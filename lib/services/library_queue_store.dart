@@ -18,7 +18,11 @@ bool _isReleaseSort(String mode) =>
     mode == 'release-newest' || mode == 'release-oldest';
 
 /// The song sorts that keep an album's songs together, in track order.
-bool isAlbumOrderSort(String mode) => _isReleaseSort(mode);
+bool isAlbumOrderSort(String mode) =>
+    _isReleaseSort(mode) ||
+    mode.startsWith('artist-') ||
+    mode.startsWith('album-') ||
+    mode.startsWith('year-');
 
 class _QueueOrderTerm {
   final String column;
@@ -1326,13 +1330,17 @@ class LibraryQueueStore {
     bool songs = false,
   }) {
     final name = _QueueOrderTerm(nameColumn);
-    final inAlbumOrder = [
-      if (songs && isAlbumOrderSort(sortMode)) ...const [
-        _QueueOrderTerm('sort_album'),
+    final albumOrder = songs && isAlbumOrderSort(sortMode);
+    final inTrackOrder = [
+      if (albumOrder) ...const [
         _QueueOrderTerm('sort_disc'),
         _QueueOrderTerm('sort_track_number'),
       ],
       name,
+    ];
+    final inAlbumOrder = [
+      if (albumOrder) const _QueueOrderTerm('sort_album'),
+      ...inTrackOrder,
     ];
     return [
       ...switch (sortMode) {
@@ -1348,11 +1356,11 @@ class LibraryQueueStore {
         'oldest' => [const _QueueOrderTerm('sort_added'), name],
         'artist-asc' || 'artist-desc' => [
           _QueueOrderTerm('sort_artist', descending: sortMode == 'artist-desc'),
-          name,
+          ...inAlbumOrder,
         ],
         'album-asc' || 'album-desc' => [
           _QueueOrderTerm('sort_album', descending: sortMode == 'album-desc'),
-          name,
+          ...inTrackOrder,
         ],
         'year-asc' || 'year-desc' || 'release-oldest' || 'release-newest' => [
           _QueueOrderTerm(

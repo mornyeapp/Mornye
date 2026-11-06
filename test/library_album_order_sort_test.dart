@@ -119,4 +119,44 @@ void main() {
       },
     );
   }
+
+  for (final mode in [
+    'artist-asc',
+    'artist-desc',
+    'album-asc',
+    'album-desc',
+    'year-asc',
+    'year-desc',
+  ]) {
+    test('$mode lists each album in track order', () async {
+      final full = _tracks(
+        await store.trackPage(QueueLibraryDbQuery(sortMode: mode, limit: 100)),
+      );
+      // Album 0001's first track is titled after its second one.
+      for (var index = 0; index < 6; index++) {
+        final at = full.indexOf('downloaded:download-$index-1');
+        expect(full.sublist(at, at + 4), album(index), reason: 'album $index');
+      }
+      final paged = <String>[];
+      QueueLibraryDbCursor? cursor;
+      for (var i = 0; i < 10; i++) {
+        final page = await store.trackPage(
+          QueueLibraryDbQuery(sortMode: mode, limit: 3, cursor: cursor),
+        );
+        if (page.rows.isEmpty) break;
+        paged.addAll(_tracks(page));
+        cursor = page.nextCursor;
+      }
+      expect(paged, full);
+    });
+  }
+
+  test('the Albums page keeps its own order under a song sort', () async {
+    for (final mode in ['artist-desc', 'album-desc', 'release-newest']) {
+      final page = await store.albumPage(
+        QueueLibraryDbQuery(sortMode: mode, limit: 100),
+      );
+      expect(page.rows, isNotEmpty, reason: mode);
+    }
+  });
 }
