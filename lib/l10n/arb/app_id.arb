@@ -3863,6 +3863,14 @@
   "@libraryFilterSortYearDesc": {
     "description": "Library sort option - release year descending"
   },
+  "libraryFilterSortReleaseAlbumNewest": "Rilis, lalu Album (Terbaru)",
+  "@libraryFilterSortReleaseAlbumNewest": {
+    "description": "Library sort option - release date, then album, newest first"
+  },
+  "libraryFilterSortReleaseAlbumOldest": "Rilis, lalu Album (Terlama)",
+  "@libraryFilterSortReleaseAlbumOldest": {
+    "description": "Library sort option - release date, then album, oldest first"
+  },
   "libraryFilterSortGenreAsc": "Genre (A-Z)",
   "@libraryFilterSortGenreAsc": {
     "description": "Sort option - genre ascending"

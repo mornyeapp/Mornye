@@ -363,6 +363,9 @@ void main() {
       await tester.pump(const Duration(milliseconds: 500));
       await tester.drag(sheetScroll, const Offset(0, -450));
       await tester.pump(const Duration(milliseconds: 400));
+      // One swipe no longer reaches the last sort.
+      await tester.ensureVisible(find.text('Genre (Z-A)'));
+      await tester.pump(const Duration(milliseconds: 400));
       await tester.tap(find.text('Genre (Z-A)').hitTestable());
       await tester.pump(const Duration(milliseconds: 400));
       await _waitFor(tester, find.text('Shell navigation').hitTestable());

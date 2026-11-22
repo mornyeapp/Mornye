@@ -4599,6 +4599,14 @@
   "@libraryFilterSortYearDesc": {
     "description": "Library sort option - release year descending"
   },
+  "libraryFilterSortReleaseAlbumNewest": "Release, then Album (Newest)",
+  "@libraryFilterSortReleaseAlbumNewest": {
+    "description": "Library sort option - release date, then album, newest first"
+  },
+  "libraryFilterSortReleaseAlbumOldest": "Release, then Album (Oldest)",
+  "@libraryFilterSortReleaseAlbumOldest": {
+    "description": "Library sort option - release date, then album, oldest first"
+  },
   "libraryFilterSortGenreAsc": "Genre (A-Z)",
   "@libraryFilterSortGenreAsc": {
     "description": "Sort option - genre ascending"
