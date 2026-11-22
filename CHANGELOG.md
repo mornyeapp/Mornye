@@ -82,6 +82,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Statistics and Rewind**: *Rewind* waits for at least a minute of listening, periods with nothing played no longer show empty headings, and with *Record listening* off the pages say that recording is off.
 - **Audio Details**: *Audio analysis* no longer shows a bit depth for lossy files, the Hi-Res check gives its errors in plain words, and a song from your own folder is labelled *Added* instead of *Downloaded*.
 - **Filename Format Checks Its Tags**: *Filename Format* no longer saves an empty name or a misspelled tag that would end up in every file name.
+- **Tags Lost When Editing Some MP3s**: Editing an MP3 whose ID3v2.4 tag starts with an extended header removed its other tags (title, cover, lyrics) and kept only the edited fields. WAV and AIFF files with such a tag showed no tags at all. Both are read correctly now. Thanks @SelmanBoray.
 - **Hidden Files Piling Up on Linux**: The AppImage and the portable copy wrote a new `userapp-Mornye-….desktop` file into `~/.local/share/applications` every time they started. They now write one, and the next start removes the ones left by earlier versions.
 - **Share on Linux**: *Share lyrics* and *Share profile* now offer *Save* only, since sharing an image always failed there.
 - **Screen Readers**: A Library collection card is read once, with the count it shows, and the button that loads more search results is called *Show more*.
