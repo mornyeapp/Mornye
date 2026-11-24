@@ -63,6 +63,14 @@ void main() {
         await tester.pumpAndSettle();
         expect(entries, findsOneWidget);
         expect(entries.evaluate().length, 1);
+
+        // A filter that hides everything does not claim there are no logs.
+        await tester.enterText(find.byType(EditableText), 'no such entry');
+        await tester.pumpAndSettle();
+        scroll.controller!.jumpTo(scroll.controller!.position.maxScrollExtent);
+        await tester.pumpAndSettle();
+        expect(find.text('No entries match this filter'), findsOneWidget);
+        expect(find.text('No logs yet'), findsNothing);
         expect(tester.takeException(), isNull);
 
         await tester.pumpWidget(const SizedBox.shrink());

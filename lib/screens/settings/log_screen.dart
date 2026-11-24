@@ -311,6 +311,7 @@ class _LogScreenState extends State<LogScreen> {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final logs = _filteredLogs;
+    final isFiltered = _selectedLevel != 'ALL' || _searchQuery.isNotEmpty;
 
     return MornyeSettingsTheme(
       child: PopScope(
@@ -497,7 +498,7 @@ class _LogScreenState extends State<LogScreen> {
 
               SliverToBoxAdapter(
                 child: SettingsSectionHeader(
-                  title: _selectedLevel != 'ALL' || _searchQuery.isNotEmpty
+                  title: isFiltered
                       ? context.l10n.logEntriesFiltered(logs.length)
                       : context.l10n.logEntries(logs.length),
                 ),
@@ -524,21 +525,28 @@ class _LogScreenState extends State<LogScreen> {
                                 ),
                                 const SizedBox(height: 16),
                                 Text(
-                                  context.l10n.logNoLogsYet,
+                                  isFiltered
+                                      ? context.l10n.logNoFilterMatches
+                                      : context.l10n.logNoLogsYet,
+                                  textAlign: TextAlign.center,
                                   style: Theme.of(context).textTheme.bodyLarge
                                       ?.copyWith(
                                         color: colorScheme.onSurfaceVariant,
                                       ),
                                 ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  context.l10n.logNoLogsYetSubtitle,
-                                  style: Theme.of(context).textTheme.bodyMedium
-                                      ?.copyWith(
-                                        color: colorScheme.onSurfaceVariant
-                                            .withValues(alpha: 0.7),
-                                      ),
-                                ),
+                                if (!isFiltered) ...[
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    context.l10n.logNoLogsYetSubtitle,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .bodyMedium
+                                        ?.copyWith(
+                                          color: colorScheme.onSurfaceVariant
+                                              .withValues(alpha: 0.7),
+                                        ),
+                                  ),
+                                ],
                               ],
                             ),
                           ),

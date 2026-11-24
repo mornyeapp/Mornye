@@ -75,6 +75,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **One Startup Dialog at a Time**: The "Storage Update Required" dialog is answered before an update notice can open, so the two no longer stack.
 - **Storage and Cache Stays in Place**: Clearing a cache or refreshing on *Storage and cache* keeps the page where it was, instead of blanking it and jumping back to the top.
 - **Clear All Cache Says What It Clears**: *Clear all cache* now says it keeps offline motion covers, which are saved with downloads, and the estimated total counts audio analysis and motion covers like the rows below it.
+- **Filtered Logs With No Match**: A level or search on *Logs* that matches nothing now says so, instead of "No logs yet".
 
 ## [5.4.5] - 2026-11-24
 

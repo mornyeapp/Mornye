@@ -4426,6 +4426,10 @@
   "@cacheClearAllExceptMotionMessage": {
     "description": "Confirm message for Clear all cache; motion covers are kept because they are saved with downloads"
   },
+  "logNoFilterMatches": "No entries match this filter",
+  "@logNoFilterMatches": {
+    "description": "Logs page empty state when a level or search filter hides every entry"
+  },
   "cacheCleanupUnused": "Cleanup unused data",
   "@cacheCleanupUnused": {
     "description": "Action title for cleaning unused entries"
