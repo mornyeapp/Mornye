@@ -77,6 +77,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Clear All Cache Says What It Clears**: *Clear all cache* now says it keeps offline motion covers, which are saved with downloads, and the estimated total counts audio analysis and motion covers like the rows below it.
 - **Filtered Logs With No Match**: A level or search on *Logs* that matches nothing now says so, instead of "No logs yet".
 - **Greyed Playback Switches Say Why**: Switches on *Playback* that another setting turns off (bit-perfect output, AutoMix, exclusive output, the Mornye style) now say which one under their description.
+- **Provider Order Pages With Nothing to Order**: *Metadata Priority* and *Download Priority* now say when no extension provides one, instead of a blank list, and the metadata page's tip no longer recommends particular services.
 
 ## [5.4.5] - 2026-11-24
 

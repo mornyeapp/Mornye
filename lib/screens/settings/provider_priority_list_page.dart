@@ -4,6 +4,7 @@ import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/widgets/discard_changes_dialog.dart';
+import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/priority_settings_scaffold.dart';
 import 'package:mornye/widgets/reorderable_priority_item.dart';
 import 'package:mornye/widgets/scaled_drag_proxy.dart';
@@ -20,6 +21,9 @@ class ProviderPriorityListPage extends ConsumerStatefulWidget {
   final String Function(BuildContext context) infoText;
   final String Function(BuildContext context) savedSnackbar;
 
+  /// Shown in place of the list when no enabled extension provides one.
+  final String Function(BuildContext context) emptyTitle;
+
   const ProviderPriorityListPage({
     super.key,
     required this.loadAllProviders,
@@ -29,6 +33,7 @@ class ProviderPriorityListPage extends ConsumerStatefulWidget {
     required this.description,
     required this.infoText,
     required this.savedSnackbar,
+    required this.emptyTitle,
   });
 
   @override
@@ -71,44 +76,52 @@ class _ProviderPriorityListPageState
       title: widget.title(context),
       description: widget.description(context),
       descriptionPadding: const EdgeInsets.all(16),
-      infoText: widget.infoText(context),
+      infoText: _providers.isEmpty ? null : widget.infoText(context),
       onSave: _saveChanges,
       onConfirmDiscard: showDiscardChangesDialog,
       slivers: [
-        SliverPadding(
-          padding: EdgeInsets.symmetric(
-            horizontal: 16 + wideListInset(context),
+        if (_providers.isEmpty)
+          SliverToBoxAdapter(
+            child: EmptyState(
+              icon: Icons.extension_outlined,
+              title: widget.emptyTitle(context),
+            ),
+          )
+        else
+          SliverPadding(
+            padding: EdgeInsets.symmetric(
+              horizontal: 16 + wideListInset(context),
+            ),
+            sliver: SliverReorderableList(
+              proxyDecorator: ScaledDragProxy.plain,
+              itemCount: _providers.length,
+              itemBuilder: (context, index) {
+                final provider = _providers[index];
+                final extension = ref
+                    .read(extensionProvider)
+                    .extensions
+                    .where((ext) => ext.id == provider)
+                    .firstOrNull;
+                return ReorderablePriorityItem(
+                  key: ValueKey(provider),
+                  index: index,
+                  isFirst: index == 0,
+                  isLast: index == _providers.length - 1,
+                  icon: Icons.extension,
+                  iconColor: Theme.of(context).colorScheme.secondary,
+                  name: extension?.displayName ?? provider,
+                  subtitle: context.l10n.providerExtension,
+                );
+              },
+              onReorderItem: (oldIndex, newIndex) {
+                setState(() {
+                  final item = _providers.removeAt(oldIndex);
+                  _providers.insert(newIndex, item);
+                  _hasChanges = true;
+                });
+              },
+            ),
           ),
-          sliver: SliverReorderableList(
-            proxyDecorator: ScaledDragProxy.plain,
-            itemCount: _providers.length,
-            itemBuilder: (context, index) {
-              final provider = _providers[index];
-              final extension = ref
-                  .read(extensionProvider)
-                  .extensions
-                  .where((ext) => ext.id == provider)
-                  .firstOrNull;
-              return ReorderablePriorityItem(
-                key: ValueKey(provider),
-                index: index,
-                isFirst: index == 0,
-                isLast: index == _providers.length - 1,
-                icon: Icons.extension,
-                iconColor: Theme.of(context).colorScheme.secondary,
-                name: extension?.displayName ?? provider,
-                subtitle: context.l10n.providerExtension,
-              );
-            },
-            onReorderItem: (oldIndex, newIndex) {
-              setState(() {
-                final item = _providers.removeAt(oldIndex);
-                _providers.insert(newIndex, item);
-                _hasChanges = true;
-              });
-            },
-          ),
-        ),
       ],
     );
   }

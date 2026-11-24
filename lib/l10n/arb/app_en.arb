@@ -4442,6 +4442,10 @@
   "@playbackNotUsedByMornyeStyle": {
     "description": "Playback setting subtitle line: why a Material-only player option is greyed out in the Mornye style"
   },
+  "metadataProviderOrderInfo": "Providers are asked in this order, from top to bottom.",
+  "@metadataProviderOrderInfo": {
+    "description": "Info card on the metadata provider priority page"
+  },
   "cacheCleanupUnused": "Cleanup unused data",
   "@cacheCleanupUnused": {
     "description": "Action title for cleaning unused entries"

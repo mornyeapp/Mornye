@@ -141,5 +141,44 @@ void main() {
         });
       }
     }
+
+    for (final metadata in [true, false]) {
+      testWidgets('metadata priority page words ($mornye, $metadata)', (
+        tester,
+      ) async {
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              settingsProvider.overrideWith(FixedSettingsNotifier.new),
+              extensionProvider.overrideWith(
+                () => _Extensions(
+                  extension.copyWith(hasMetadataProvider: metadata),
+                ),
+              ),
+            ],
+            child: MaterialApp(
+              theme: mornye ? MornyeTheme.build(Brightness.dark) : ThemeData(),
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              home: const MetadataProviderPriorityPage(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.text('No extensions with metadata provider'),
+          metadata ? findsNothing : findsOneWidget,
+        );
+        expect(
+          find.text('Providers are asked in this order, from top to bottom.'),
+          metadata ? findsOneWidget : findsNothing,
+        );
+        expect(
+          find.text('Example Music'),
+          metadata ? findsOneWidget : findsNothing,
+        );
+        expect(tester.takeException(), isNull);
+      });
+    }
   }
 }
