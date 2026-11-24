@@ -9182,6 +9182,7 @@
   "listeningStatsEmpty": "Putar musik dengan player bawaan untuk memulai ringkasan mendengarkan. Riwayat sebelumnya tidak dapat dipulihkan.",
   "listeningStatsRecordingOff": "Catat waktu mendengarkan sedang mati, jadi musik yang Anda putar tidak ditambahkan di sini. Nyalakan di atas untuk memulai ringkasan mendengarkan.",
   "lyricsEditNotPlaying": "Lagu ini sudah tidak diputar, jadi Atur waktu dan pemutaran mati sampai lagu ini diputar lagi.",
+  "lyricsTranslationEditNotPlaying": "Lagu ini sudah tidak diputar, jadi terjemahan tidak bisa disimpan sampai lagu ini diputar lagi.",
   "listeningStatsDays": "{days} hari",
   "@listeningStatsDays": {
     "placeholders": {

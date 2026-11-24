@@ -183,11 +183,23 @@ class _LyricsTranslationEditorSheetState
   }
 
   @override
+  void initState() {
+    super.initState();
+    widget.metadata.addListener(_onMetadataChanged);
+  }
+
+  @override
   void dispose() {
+    widget.metadata.removeListener(_onMetadataChanged);
     for (final line in _lines) {
       line.dispose();
     }
     super.dispose();
+  }
+
+  // Save follows the song: it turns off and on as the player moves.
+  void _onMetadataChanged() {
+    if (mounted) setState(() {});
   }
 
   bool get _editingCurrentTrack =>
@@ -432,43 +444,56 @@ class _LyricsTranslationEditorSheetState
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final mornye = context.isMornye;
+    final buttons = Row(
+      mainAxisAlignment: MainAxisAlignment.end,
+      children: [
+        mornye
+            ? AppActionButton(
+                outlined: true,
+                glass: false,
+                onPressed: _saving ? null : _close,
+                icon: const SizedBox.shrink(),
+                label: Text(l10n.dialogCancel),
+              )
+            : ExpressiveButton(
+                text: true,
+                onPressed: _saving ? null : _close,
+                child: Text(l10n.dialogCancel),
+              ),
+        const SizedBox(width: 8),
+        AppActionButton(
+          key: const ValueKey('lyrics-translation-editor-save'),
+          onPressed: _dirty && !_saving && _editingCurrentTrack ? _save : null,
+          icon: _saving
+              ? SizedBox.square(
+                  dimension: 18,
+                  child: AppLoadingIndicator(size: 18, color: scheme.onPrimary),
+                )
+              : const AppIcon(Icons.check),
+          label: Text(l10n.dialogSave),
+        ),
+      ],
+    );
     return SafeArea(
       top: false,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.end,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            mornye
-                ? AppActionButton(
-                    outlined: true,
-                    glass: false,
-                    onPressed: _saving ? null : _close,
-                    icon: const SizedBox.shrink(),
-                    label: Text(l10n.dialogCancel),
-                  )
-                : ExpressiveButton(
-                    text: true,
-                    onPressed: _saving ? null : _close,
-                    child: Text(l10n.dialogCancel),
+            if (!_editingCurrentTrack)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+                child: Text(
+                  l10n.lyricsTranslationEditNotPlaying,
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
                   ),
-            const SizedBox(width: 8),
-            AppActionButton(
-              key: const ValueKey('lyrics-translation-editor-save'),
-              onPressed: _dirty && !_saving && _editingCurrentTrack
-                  ? _save
-                  : null,
-              icon: _saving
-                  ? SizedBox.square(
-                      dimension: 18,
-                      child: AppLoadingIndicator(
-                        size: 18,
-                        color: scheme.onPrimary,
-                      ),
-                    )
-                  : const AppIcon(Icons.check),
-              label: Text(l10n.dialogSave),
-            ),
+                ),
+              ),
+            buttons,
           ],
         ),
       ),

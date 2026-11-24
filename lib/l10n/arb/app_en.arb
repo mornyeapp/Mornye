@@ -11059,6 +11059,8 @@
   "@listeningStatsRecordingOff": {"description": "Listening statistics period with no listening while Record listening is off"},
   "lyricsEditNotPlaying": "This song is no longer playing, so Set time and playback are off until it plays again.",
   "@lyricsEditNotPlaying": {"description": "Lyrics editor note after the player moved to another song"},
+  "lyricsTranslationEditNotPlaying": "This song is no longer playing, so the translation can't be saved until it plays again.",
+  "@lyricsTranslationEditNotPlaying": {"description": "Translation editor note: Save is off after the player moved to another song"},
   "listeningStatsDays": "{days} days",
   "@listeningStatsDays": { "placeholders": { "days": { "type": "int" } } },
   "listeningStatsMinutes": "{minutes} min",
