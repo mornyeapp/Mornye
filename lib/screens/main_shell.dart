@@ -527,7 +527,7 @@ class _MainShellState extends ConsumerState<MainShell>
   }
 
   /// Desktop and TV show Settings after Search in the content pane.
-  /// Phones and tablets open it as a page instead.
+  /// Phones and tablets open it as a page sheet instead.
   bool get _mornyeSettingsTab =>
       context.isMornye && (isDesktopPlatform || isAndroidTv);
 
@@ -561,11 +561,7 @@ class _MainShellState extends ConsumerState<MainShell>
     FocusManager.instance.primaryFocus?.unfocus();
     ref.read(previewPlayerProvider.notifier).stop();
     try {
-      await Navigator.of(context).push(
-        slidePageRoute<void>(
-          page: const Scaffold(body: SettingsTab(asPage: true)),
-        ),
-      );
+      await showSettingsSheet(context);
     } finally {
       _settingsPageOpen = false;
     }

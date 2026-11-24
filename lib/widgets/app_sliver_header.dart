@@ -5,6 +5,7 @@ import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
+import 'package:mornye/widgets/mornye_page_sheet.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/app_bar_layout.dart';
 
@@ -116,6 +117,15 @@ class AppSliverHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Pages inside a page sheet take its fixed header. A custom [leading]
+    // gives way to the sheet's Back, which still runs the page's PopScope.
+    if (_showLeading && MornyePageSheetScope.maybeOf(context) != null) {
+      return MornyePageSheetHeader(
+        title: title,
+        actions: actions,
+        alignToContent: alignToContent,
+      );
+    }
     final tokens = context.tokens;
     final colorScheme = Theme.of(context).colorScheme;
     final topPadding = normalizedHeaderTopPadding(context);

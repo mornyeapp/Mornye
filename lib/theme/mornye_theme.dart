@@ -5,6 +5,8 @@ import 'package:mornye/models/theme_settings.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/page_transitions.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/mornye_page_sheet.dart'
+    show MornyePageSheetScope, mornyePageSheetColor;
 
 /// Flutter counterpart of Mornye's iPhone visual system. Reference values come
 /// from AccentColor.colorset, Components.swift, PlayerViews.swift and Motion.md
@@ -519,16 +521,26 @@ class MornyeSettingsTheme extends StatelessWidget {
 
   // Reusing the derived theme keeps rebuilds from notifying the whole page.
   static final _themes = Expando<ThemeData>();
+  static final _sheetThemes = Expando<ThemeData>();
 
   @override
   Widget build(BuildContext context) {
     if (!context.isMornye) return child;
     final theme = Theme.of(context);
     final dark = theme.brightness == Brightness.dark;
-    final background = dark ? Colors.black : const Color(0xfff2f2f7);
-    final group = dark ? const Color(0xff1c1c1e) : Colors.white;
+    // A page sheet sits one level up, so its groups take the next fill.
+    final inSheet = MornyePageSheetScope.maybeOf(context) != null;
+    final background = inSheet
+        ? mornyePageSheetColor(context)
+        : dark
+        ? Colors.black
+        : const Color(0xfff2f2f7);
+    final group = dark
+        ? (inSheet ? const Color(0xff2c2c2e) : const Color(0xff1c1c1e))
+        : Colors.white;
+    final themes = inSheet ? _sheetThemes : _themes;
     return Theme(
-      data: _themes[theme] ??= theme.copyWith(
+      data: themes[theme] ??= theme.copyWith(
         scaffoldBackgroundColor: background,
         extensions: [
           for (final extension in theme.extensions.values)

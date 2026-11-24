@@ -49,6 +49,7 @@ import 'package:mornye/widgets/app_progress_indicator.dart';
 import 'package:mornye/widgets/app_search_field.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/beta_badge.dart';
+import 'package:mornye/widgets/mornye_page_sheet.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/profile_avatar.dart';
 import 'package:mornye/widgets/no_scrollbars.dart';
@@ -138,6 +139,17 @@ class _Group {
 
   final List<_Destination> destinations;
 }
+
+/// Opens Settings as a page sheet, as Mornye phones and tablets show it.
+Future<void> showSettingsSheet(
+  BuildContext context, {
+  AppRemoteConfigService? remoteConfigService,
+}) => showMornyePageSheet<void>(
+  context: context,
+  builder: (_) => Scaffold(
+    body: SettingsTab(asPage: true, remoteConfigService: remoteConfigService),
+  ),
+);
 
 class SettingsTab extends ConsumerStatefulWidget {
   const SettingsTab({super.key, this.asPage = false, this.remoteConfigService});

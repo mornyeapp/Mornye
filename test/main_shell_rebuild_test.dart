@@ -24,6 +24,7 @@ import 'package:mornye/providers/system_volume_provider.dart';
 import 'package:mornye/screens/home_tab.dart';
 import 'package:mornye/screens/main_shell.dart';
 import 'package:mornye/screens/queue_tab.dart';
+import 'package:mornye/screens/settings/settings_tab.dart';
 import 'package:mornye/services/shell_navigation_service.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
@@ -35,6 +36,7 @@ import 'package:mornye/widgets/desktop/desktop_window.dart';
 import 'package:mornye/widgets/expressive_navigation_bar.dart';
 import 'package:mornye/widgets/mini_player.dart';
 import 'package:mornye/widgets/mornye_bottom_bar.dart';
+import 'package:mornye/widgets/mornye_page_sheet.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -386,6 +388,31 @@ void main() {
         tester.state(find.byType(QueueTab, skipOffstage: false)),
         same(library),
       );
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  for (final mornye in [true, false]) {
+    final opens = mornye
+        ? 'Mornye opens a page sheet once'
+        : 'Material switches to the tab';
+    testWidgets('Settings on a phone: $opens', (tester) async {
+      await pumpShell(tester, desktop: false, mornye: mornye);
+      ShellNavigationService.requestTab(ShellTab.settings);
+      await settle(tester);
+      await settle(tester);
+      if (mornye) {
+        expect(find.byType(MornyePageSheetHeader), findsOneWidget);
+        // A second request while the sheet is open does nothing.
+        ShellNavigationService.requestTab(ShellTab.settings);
+        await settle(tester);
+        expect(find.byType(MornyePageSheetHeader), findsOneWidget);
+        expect(find.byType(SettingsTab), findsOneWidget);
+      } else {
+        expect(find.byType(MornyePageSheetHeader), findsNothing);
+        expect(find.byType(SettingsTab), findsOneWidget);
+        expect(find.byType(HomeTab), findsNothing);
+      }
       expect(tester.takeException(), isNull);
     });
   }

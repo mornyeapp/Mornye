@@ -11,6 +11,7 @@ import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
+import 'package:mornye/widgets/mornye_page_sheet.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/theme/mornye_icons.dart';
 
@@ -472,7 +473,9 @@ Future<T?> showAppModalBottomSheet<T>({
     isScrollControlled: isScrollControlled,
     isDismissible: isDismissible,
     enableDrag: enableDrag,
-    useRootNavigator: useRootNavigator,
+    // From a page sheet, a sheet covers the whole screen, not the page sheet.
+    useRootNavigator:
+        useRootNavigator || MornyePageSheetScope.maybeOf(context) != null,
     useSafeArea: useSafeArea,
     showDragHandle: showDragHandle,
     constraints: constraints,
