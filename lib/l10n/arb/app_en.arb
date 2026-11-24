@@ -5003,6 +5003,36 @@
       }
     }
   },
+  "collectionWishlistEmptyHint": "Choose {action} in a song's menu to save it for later",
+  "@collectionWishlistEmptyHint": {
+    "description": "Empty Wishlist message; action is the song menu item that adds a song to the Wishlist",
+    "placeholders": {
+      "action": {
+        "type": "String",
+        "example": "Add to Wishlist"
+      }
+    }
+  },
+  "collectionLovedEmptyHint": "Choose {action} in a song's menu to keep it here",
+  "@collectionLovedEmptyHint": {
+    "description": "Empty Loved message; action is the song menu item that loves a song",
+    "placeholders": {
+      "action": {
+        "type": "String",
+        "example": "Add to Loved"
+      }
+    }
+  },
+  "collectionPlaylistEmptyHint": "Choose {action} in a song's menu to add it here",
+  "@collectionPlaylistEmptyHint": {
+    "description": "Empty playlist message; action is the song menu item that adds a song to a playlist",
+    "placeholders": {
+      "action": {
+        "type": "String",
+        "example": "Add to playlist"
+      }
+    }
+  },
   "collectionArtistCount": "{count, plural, =1{1 artist} other{{count} artists}}",
   "@collectionArtistCount": {
     "description": "Artist count label for favorite artists",

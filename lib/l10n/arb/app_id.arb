@@ -4443,6 +4443,36 @@
       }
     }
   },
+  "collectionWishlistEmptyHint": "Pilih {action} di menu lagu untuk menyimpannya nanti",
+  "@collectionWishlistEmptyHint": {
+    "description": "Empty Wishlist message; action is the song menu item that adds a song to the Wishlist",
+    "placeholders": {
+      "action": {
+        "type": "String",
+        "example": "Add to Wishlist"
+      }
+    }
+  },
+  "collectionLovedEmptyHint": "Pilih {action} di menu lagu untuk menyimpannya di sini",
+  "@collectionLovedEmptyHint": {
+    "description": "Empty Loved message; action is the song menu item that loves a song",
+    "placeholders": {
+      "action": {
+        "type": "String",
+        "example": "Add to Loved"
+      }
+    }
+  },
+  "collectionPlaylistEmptyHint": "Pilih {action} di menu lagu untuk menambahkannya ke sini",
+  "@collectionPlaylistEmptyHint": {
+    "description": "Empty playlist message; action is the song menu item that adds a song to a playlist",
+    "placeholders": {
+      "action": {
+        "type": "String",
+        "example": "Add to playlist"
+      }
+    }
+  },
   "collectionArtistCount": "{count, plural,=1{1 artis}other{{count} artis}}",
   "@collectionArtistCount": {
     "description": "Artist count label for favorite artists",

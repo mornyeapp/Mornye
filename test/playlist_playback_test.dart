@@ -170,6 +170,22 @@ class _LocalCollections extends _Collections {
   );
 }
 
+class _EmptyCollections extends _Collections {
+  @override
+  LibraryCollectionsState build() => LibraryCollectionsState(
+    isLoaded: true,
+    playlists: [
+      UserPlaylistCollection(
+        id: 'playlist',
+        name: 'Playlist',
+        createdAt: DateTime(2026),
+        updatedAt: DateTime(2026),
+        tracks: const [],
+      ),
+    ],
+  );
+}
+
 /// How reading the songs of [_UnloadedCollections] goes: it waits for
 /// [reply], then fails while [fail] holds.
 class _PlaylistRead {
@@ -792,6 +808,55 @@ void main() {
 
   for (final mode in LibraryTracksFolderMode.values) {
     for (final mornye in [false, true]) {
+      testWidgets('empty ${mode.name} names its menu item (Mornye: $mornye)', (
+        tester,
+      ) async {
+        tester.view.physicalSize = const Size(400, 850);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              settingsProvider.overrideWith(_Settings.new),
+              musicPlayerControllerProvider.overrideWithValue(_Player()),
+              playbackProvider.overrideWith(_Playback.new),
+              libraryCollectionsProvider.overrideWith(_EmptyCollections.new),
+              localLibraryProvider.overrideWith(_Library.new),
+              downloadHistoryProvider.overrideWith(_History.new),
+              localLibraryCoverProvider.overrideWith(
+                (ref, request) async => null,
+              ),
+              localLibraryFirstCoverProvider.overrideWith(
+                (ref, request) async => null,
+              ),
+            ],
+            child: MaterialApp(
+              theme: mornye
+                  ? MornyeTheme.build(Brightness.dark)
+                  : AppTheme.light(),
+              localizationsDelegates: appLocalizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              home: LibraryTracksFolderScreen(
+                mode: mode,
+                playlistId: mode == LibraryTracksFolderMode.playlist
+                    ? 'playlist'
+                    : null,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final action = switch (mode) {
+          LibraryTracksFolderMode.wishlist => 'Add to Wishlist',
+          LibraryTracksFolderMode.loved => mornye ? 'Favorite' : 'Add to Loved',
+          LibraryTracksFolderMode.playlist => 'Add to playlist',
+        };
+        expect(find.byType(EmptyState), findsOneWidget);
+        expect(find.textContaining('Choose $action in'), findsOneWidget);
+        expect(find.textContaining('+'), findsNothing);
+        expect(tester.takeException(), isNull);
+      });
+
       testWidgets(
         'selection dispatches one ${mode.name} removal (Mornye: $mornye)',
         (tester) async {
