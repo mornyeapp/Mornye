@@ -203,6 +203,26 @@ void main() {
       expect(rewind.activeDays, 0);
     });
 
+    test('a few seconds of listening make no Rewind story', () async {
+      await db.insert('listening', {
+        ..._row('2026-10-01', 'short'),
+        'milliseconds': 20000,
+        'plays': 0,
+      });
+      var rewind = await readListeningRewind(db, _range);
+      expect(rewind.isEmpty, isTrue);
+      expect(await listeningRewindHasStory(db, _range), isFalse);
+
+      await db.insert('listening', {
+        ..._row('2026-10-02', 'played'),
+        'milliseconds': 50000,
+        'plays': 1,
+      });
+      rewind = await readListeningRewind(db, _range);
+      expect(rewind.isEmpty, isFalse);
+      expect(await listeningRewindHasStory(db, _range), isTrue);
+    });
+
     test(
       'yearly artist rankings merge collaborations and count distinct days',
       () async {
