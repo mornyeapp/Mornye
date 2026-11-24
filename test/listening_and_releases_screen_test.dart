@@ -79,6 +79,31 @@ void main() {
     );
 
     testWidgets(
+      'a period with no listening shows no empty top lists ($mornye)',
+      (tester) async {
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              settingsProvider.overrideWith(FixedSettingsNotifier.new),
+              listeningSummaryProvider.overrideWith(
+                (ref, period) async => const ListeningSummary(),
+              ),
+            ],
+            child: app(const ListeningStatisticsScreen()),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.textContaining('Play music with the built-in player'),
+          findsOneWidget,
+        );
+        expect(find.text('Top artists'), findsNothing);
+        expect(find.text('Top tracks'), findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
       'listening recap shows network covers and none for broken ones ($mornye)',
       (tester) async {
         const cover = 'network://nas/Album/cover.jpg';

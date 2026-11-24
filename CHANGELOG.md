@@ -103,6 +103,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **A Restore That Stops Part Way**: When restoring a backup fails after some of it was already applied, the message now says the restore stopped part way and some data was replaced, instead of only "Failed to restore backup".
 - **Restoring an Empty Backup**: Choosing a backup that holds nothing (for example one made of extensions while none were installed) now says so, instead of asking to restore an empty list and then reporting success.
 - **Unsaved Profile Edits**: Leaving *Edit profile* with a changed name or photo, with the back button or the back gesture, now asks before discarding the change, instead of dropping it without a word.
+- **Listening Statistics With Nothing Played**: A period with no listening on *Listening statistics* no longer shows empty *Top artists* and *Top tracks* headings under its message.
 
 ## [5.4.5] - 2026-11-24
 

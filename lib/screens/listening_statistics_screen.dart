@@ -434,11 +434,12 @@ class _ListeningStatisticsScreenState
           ),
         ),
       ],
-      SliverToBoxAdapter(
-        child: SettingsSectionHeader(
-          title: context.l10n.listeningStatsTopArtists,
+      if (topArtists.isNotEmpty)
+        SliverToBoxAdapter(
+          child: SettingsSectionHeader(
+            title: context.l10n.listeningStatsTopArtists,
+          ),
         ),
-      ),
       SliverList.list(
         children: [
           for (final (index, artist) in topArtists.indexed)
@@ -480,11 +481,12 @@ class _ListeningStatisticsScreenState
             ),
         ],
       ),
-      SliverToBoxAdapter(
-        child: SettingsSectionHeader(
-          title: context.l10n.listeningStatsTopTracks,
+      if (topTracks.isNotEmpty)
+        SliverToBoxAdapter(
+          child: SettingsSectionHeader(
+            title: context.l10n.listeningStatsTopTracks,
+          ),
         ),
-      ),
       SliverList.list(
         children: [
           for (final (index, total) in topTracks.indexed)
