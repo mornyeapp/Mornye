@@ -240,8 +240,9 @@ extension _EditMetadataSheetAutoFill on _EditMetadataSheetState {
       if (queryParts.isEmpty && album.isNotEmpty) queryParts.add(album);
 
       if (needsTrackLookup && queryParts.isEmpty) {
+        // Nothing to search with: no search ran.
         if (mounted) {
-          _showSheetSnackBar(context.l10n.editMetadataAutoFillNoResults);
+          _showSheetSnackBar(context.l10n.editMetadataAutoFillNeedsQuery);
         }
         return;
       }
@@ -271,7 +272,11 @@ extension _EditMetadataSheetAutoFill on _EditMetadataSheetState {
 
         final candidates = reEnrichCandidates(response['candidates']);
         if (candidates.isEmpty) {
-          _showSheetSnackBar(context.l10n.editMetadataAutoFillNoResults);
+          _showSheetSnackBar(
+            _autofill.orderedProviders(extensionState).isEmpty
+                ? context.l10n.editMetadataAutoFillNoProvider
+                : context.l10n.editMetadataAutoFillNoResults,
+          );
           return;
         }
 

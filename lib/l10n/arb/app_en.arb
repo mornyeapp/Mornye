@@ -1932,6 +1932,14 @@
       }
     }
   },
+  "editMetadataAutoFillNeedsQuery": "Enter a title, artist or album first",
+  "@editMetadataAutoFillNeedsQuery": {
+    "description": "Auto-fill message when the song has no title, artist or album to search with"
+  },
+  "editMetadataAutoFillNoProvider": "Install a metadata extension to auto-fill",
+  "@editMetadataAutoFillNoProvider": {
+    "description": "Auto-fill message when nothing was found and no metadata extension is installed"
+  },
   "errorUrlNotRecognized": "Link not recognized",
   "@errorUrlNotRecognized": {
     "description": "Error title - URL not handled by any extension or service"

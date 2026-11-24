@@ -1623,6 +1623,14 @@
       }
     }
   },
+  "editMetadataAutoFillNeedsQuery": "Isi judul, artis, atau album dulu",
+  "@editMetadataAutoFillNeedsQuery": {
+    "description": "Auto-fill message when the song has no title, artist or album to search with"
+  },
+  "editMetadataAutoFillNoProvider": "Pasang ekstensi metadata untuk isi otomatis",
+  "@editMetadataAutoFillNoProvider": {
+    "description": "Auto-fill message when nothing was found and no metadata extension is installed"
+  },
   "errorUrlNotRecognized": "Link tidak dikenali",
   "@errorUrlNotRecognized": {
     "description": "Error title - URL not handled by any extension or service"
