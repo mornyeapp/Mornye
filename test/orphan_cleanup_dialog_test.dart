@@ -16,10 +16,13 @@ class _Settings extends SettingsNotifier {
 }
 
 class _History extends DownloadHistoryNotifier {
+  _History({this.count = 0});
+
+  final int count;
   final cleanup = Completer<int>();
 
   @override
-  DownloadHistoryState build() => DownloadHistoryState();
+  DownloadHistoryState build() => DownloadHistoryState(totalCount: count);
 
   @override
   Future<int> cleanupOrphanedDownloads() => cleanup.future;
@@ -63,4 +66,39 @@ void main() {
     expect(find.byType(AppSettingsPage), findsOneWidget);
     expect(find.text('No orphaned entries found'), findsOneWidget);
   });
+
+  for (final count in [0, 3]) {
+    testWidgets('Clear Download History with $count downloads', (tester) async {
+      tester.view.physicalSize = const Size(400, 2000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            settingsProvider.overrideWith(_Settings.new),
+            downloadHistoryProvider.overrideWith(() => _History(count: count)),
+          ],
+          child: MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const AppSettingsPage(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // With nothing to clear the row says so and asks nothing.
+      expect(
+        find.text('No download history'),
+        count == 0 ? findsOneWidget : findsNothing,
+      );
+      await tester.tap(find.text('Clear Download History'));
+      await tester.pumpAndSettle();
+      expect(
+        find.byType(AppAlertDialog),
+        count == 0 ? findsNothing : findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    });
+  }
 }

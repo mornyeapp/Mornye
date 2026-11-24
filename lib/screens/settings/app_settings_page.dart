@@ -19,6 +19,9 @@ class AppSettingsPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(settingsProvider);
+    final hasHistory = ref.watch(
+      downloadHistoryProvider.select((state) => state.totalCount > 0),
+    );
     final colorScheme = Theme.of(context).colorScheme;
 
     return MornyeSettingsTheme(
@@ -86,12 +89,23 @@ class AppSettingsPage extends ConsumerWidget {
                     subtitle: context.l10n.cleanupOrphanedDownloadsSubtitle,
                     onTap: () => _cleanupOrphanedDownloads(context, ref),
                   ),
-                  SettingsItem(
-                    icon: Icons.delete_forever,
-                    title: context.l10n.optionsClearHistory,
-                    subtitle: context.l10n.optionsClearHistorySubtitle,
-                    onTap: () =>
-                        _showClearHistoryDialog(context, ref, colorScheme),
+                  // Greyed out with nothing to clear: say why.
+                  Opacity(
+                    opacity: hasHistory ? 1 : 0.5,
+                    child: SettingsItem(
+                      icon: Icons.delete_forever,
+                      title: context.l10n.optionsClearHistory,
+                      subtitle: hasHistory
+                          ? context.l10n.optionsClearHistorySubtitle
+                          : context.l10n.queueEmptyHistory,
+                      onTap: hasHistory
+                          ? () => _showClearHistoryDialog(
+                              context,
+                              ref,
+                              colorScheme,
+                            )
+                          : null,
+                    ),
                   ),
                   SettingsSwitchItem(
                     icon: Icons.history_toggle_off_outlined,
