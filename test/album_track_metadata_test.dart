@@ -107,7 +107,8 @@ void main() {
           expect(requests, 1);
           expect(tester.takeException(), isNull);
           await tester.pumpWidget(const SizedBox());
-          await tester.pumpAndSettle();
+          // Lets the lookup cache write its pending save.
+          await tester.pump(const Duration(seconds: 1));
         },
       );
     }
@@ -227,7 +228,8 @@ void main() {
         }
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox());
-        await tester.pumpAndSettle();
+        // Lets the lookup cache write its pending save.
+        await tester.pump(const Duration(seconds: 1));
       });
     }
   }
