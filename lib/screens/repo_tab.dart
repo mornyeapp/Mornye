@@ -432,6 +432,10 @@ class _RepoTabState extends ConsumerState<RepoTab> {
                 decoration: InputDecoration(
                   hintText: context.l10n.storeRepoUrlHint,
                   labelText: context.l10n.storeRepoUrlLabel,
+                  // Mornye draws no outline for a raised label to sit on.
+                  floatingLabelBehavior: context.isMornye
+                      ? FloatingLabelBehavior.never
+                      : null,
                   prefixIcon: const Icon(Icons.link),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(28),
