@@ -137,6 +137,7 @@ List<LibraryMix> _mixesInline({
       pastPlays: pastPlays,
       signals: [?signal],
       exists: (_) => true,
+      artistVector: taste?.artist,
     ),
   );
 }
@@ -832,6 +833,221 @@ void main() {
       final copy = LibraryMix.fromJson(mix.toJson())!;
       expect(copy.toJson(), mix.toJson());
       expect(LibraryMix.fromJson({'kind': 'unknown'}), isNull);
+    });
+  });
+
+  group('artist radio', () {
+    final day = DateTime(2026, 10, 27, 9);
+    bool exists(String _) => true;
+    const similar = {'Echo Harbor', 'Paper Comet', 'Velvet Static'};
+    const bands = {'Iron Hollow', 'Granite Choir'};
+
+    /// A synth-pop artist with [own] songs, three pop artists and a dozen
+    /// smaller pop acts like them, and two metal bands.
+    List<PlayableMedia> tagged({int own = 24}) => [
+      for (var s = 0; s < own; s++) _song('nova$s', 'Nova Lane', 'Synthpop'),
+      for (final (a, genre) in ['Electropop', 'Pop', 'Dance Pop'].indexed)
+        for (var s = 0; s < 10; s++)
+          _song('sim$a-$s', similar.elementAt(a), genre),
+      for (var a = 0; a < 12; a++)
+        for (var s = 0; s < 6; s++) _song('pop$a-$s', 'Pop Act $a', 'Pop'),
+      for (final band in bands)
+        for (var s = 0; s < 10; s++) _song('$band$s', band, 'Metal'),
+    ];
+
+    final novaPlays = {for (var s = 0; s < 6; s++) 'local_nova$s': 5.0};
+
+    List<LibraryMix> radios(List<LibraryMix> mixes) => [
+      for (final mix in mixes)
+        if (mix.kind == LibraryMixKind.artistRadio) mix,
+    ];
+
+    test('a station takes turns between an artist played much and artists '
+        'with their genres', () {
+      final songs = tagged();
+      final byId = {for (final song in songs) song.id: song};
+      final mixes = buildLibraryMixes(
+        LibraryMixRequest(
+          songs: songs,
+          at: day,
+          exists: exists,
+          plays: novaPlays,
+        ),
+      );
+      final radio = radios(mixes).single;
+      expect(radio.key, 'nova lane');
+      expect(radio.label, 'Nova Lane');
+      expect(radio.artists.first, 'Nova Lane');
+      expect(radio.artists.length, inInclusiveRange(3, 5));
+      expect(radio.songIds, hasLength(libraryMixTargetSongs));
+      expect(radio.songIds.toSet(), hasLength(radio.songIds.length));
+      final artists = [for (final id in radio.songIds) byId[id]!.artist];
+      // The seed opens, never plays twice in a row and fills half.
+      expect(artists.first, 'Nova Lane');
+      for (var i = 1; i < artists.length; i++) {
+        expect(
+          artists[i] == 'Nova Lane' && artists[i - 1] == 'Nova Lane',
+          isFalse,
+        );
+      }
+      expect(artists.where((artist) => artist == 'Nova Lane'), hasLength(20));
+      final others = artists.where((artist) => artist != 'Nova Lane').toSet();
+      expect(others, radio.artists.skip(1).toSet());
+      expect(others.length, inInclusiveRange(2, 4));
+      // The three with the most songs of the genre lead.
+      expect(others, containsAll(similar));
+      expect(others.intersection(bands), isEmpty);
+    });
+
+    test('artists played in the same sessions are alike without tags', () {
+      final songs = [
+        for (final song in tagged())
+          _song(song.id.substring(6), song.artist, null),
+      ];
+      final byId = {for (final song in songs) song.id: song};
+      final vectors = <String, List<double>>{
+        'nova lane': [1, 0, 0],
+        'echo harbor': [0.9, 0.3, 0],
+        'paper comet': [0.8, 0, 0.4],
+        // Rarely heard together, then heard apart.
+        'velvet static': [0.1, 1, 0],
+        'iron hollow': [-1, 0, 0],
+      };
+      List<double>? vector(String artist) =>
+          vectors[normalizeLookupText(artist)];
+      List<LibraryMix> build({bool sessions = true}) => buildLibraryMixes(
+        LibraryMixRequest(
+          songs: songs,
+          at: day,
+          exists: exists,
+          plays: novaPlays,
+          artistVector: sessions ? vector : null,
+        ),
+      );
+      final radio = radios(build()).single;
+      expect(radio.artists, ['Nova Lane', 'Echo Harbor', 'Paper Comet']);
+      expect(
+        {for (final id in radio.songIds) byId[id]!.artist},
+        {'Nova Lane', 'Echo Harbor', 'Paper Comet'},
+      );
+      expect(byId[radio.songIds.first]!.artist, 'Nova Lane');
+      // Without listening sessions nothing tells the artists apart.
+      expect(radios(build(sessions: false)), isEmpty);
+    });
+
+    test('no station without two similar artists or songs enough', () {
+      // One pop artist besides the seed; the rest is metal and jazz.
+      final lonely = [
+        for (final song in tagged())
+          if (song.artist == 'Nova Lane' || song.artist == 'Echo Harbor')
+            song
+          else if (!song.artist.startsWith('Pop Act'))
+            _song(song.id.substring(6), song.artist, 'Metal')
+          else
+            _song(song.id.substring(6), song.artist, 'Jazz'),
+      ];
+      for (final songs in [lonely, tagged(own: 7)]) {
+        final mixes = buildLibraryMixes(
+          LibraryMixRequest(
+            songs: songs,
+            at: day,
+            exists: exists,
+            plays: novaPlays,
+          ),
+        );
+        expect(radios(mixes), isEmpty);
+      }
+    });
+
+    test('stations keep to the cap and the overlap rule', () {
+      // Eight pop stars, all played, each with songs enough for a station.
+      final songs = [
+        for (var a = 0; a < 8; a++)
+          for (var s = 0; s < 12; s++) _song('star$a-$s', 'Star $a', 'Pop'),
+        ...tagged(),
+      ];
+      final mixes = buildLibraryMixes(
+        LibraryMixRequest(
+          songs: songs,
+          at: day,
+          exists: exists,
+          plays: {
+            ...novaPlays,
+            for (var a = 0; a < 8; a++)
+              for (var s = 0; s < 3; s++) 'local_star$a-$s': 8.0 - a,
+          },
+        ),
+      );
+      expect(radios(mixes).length, inInclusiveRange(1, 2));
+      expect(mixes.length, lessThanOrEqualTo(libraryMixMaxCount));
+      const discoveries = {
+        LibraryMixKind.fresh,
+        LibraryMixKind.rediscover,
+        LibraryMixKind.discover,
+        LibraryMixKind.deepCuts,
+      };
+      for (final radio in radios(mixes)) {
+        final songs = radio.songIds.toSet();
+        for (final other in mixes) {
+          if (identical(other, radio) || discoveries.contains(other.kind)) {
+            continue;
+          }
+          final shared = other.songIds.where(songs.contains).length;
+          expect(
+            shared,
+            lessThanOrEqualTo(0.6 * min(songs.length, other.songIds.length)),
+            reason: '${radio.key} and ${other.kind.name}:${other.key}',
+          );
+        }
+      }
+    });
+
+    test('a day keeps its stations and the seed turns over the days', () {
+      final songs = [
+        for (var a = 0; a < 6; a++)
+          for (var s = 0; s < 12; s++) _song('star$a-$s', 'Star $a', 'Pop'),
+        ...tagged(),
+      ];
+      final byId = {for (final song in songs) song.id: song};
+      List<LibraryMix> build(DateTime at) => radios(
+        buildLibraryMixes(
+          LibraryMixRequest(
+            songs: songs,
+            at: at,
+            exists: exists,
+            plays: {
+              for (var a = 0; a < 6; a++)
+                for (var s = 0; s < 3; s++) 'local_star$a-$s': 8.0 - a,
+            },
+          ),
+        ),
+      );
+      expect(
+        _json(build(day)),
+        _json(build(day.add(const Duration(hours: 5)))),
+      );
+      final seeds = <String>{};
+      for (var d = 0; d < 12; d++) {
+        final stations = build(day.add(Duration(days: d)));
+        expect(stations, isNotEmpty);
+        for (final radio in stations) {
+          expect(byId[radio.songIds.first]!.artist, radio.label);
+          seeds.add(radio.label);
+        }
+      }
+      expect(seeds.length, greaterThan(2));
+    });
+
+    test('a station survives a JSON round trip', () {
+      const mix = LibraryMix(
+        kind: LibraryMixKind.artistRadio,
+        key: 'nova lane',
+        label: 'Nova Lane',
+        artists: ['Nova Lane', 'Echo Harbor', 'Paper Comet'],
+        songIds: ['local_1', 'dl_2'],
+      );
+      final decoded = LibraryMix.fromJson(mix.toJson())!;
+      expect(decoded.toJson(), mix.toJson());
     });
   });
 

@@ -57,6 +57,7 @@ String libraryMixTitle(AppLocalizations l10n, LibraryMix mix) =>
       LibraryMixKind.discover => l10n.homeMixDiscoverTitle,
       LibraryMixKind.year => l10n.homeMixYearTitle(mix.label),
       LibraryMixKind.deepCuts => l10n.homeMixDeepCutsTitle,
+      LibraryMixKind.artistRadio => l10n.homeMixRadioTitle(mix.label),
     };
 
 /// The translated name of a genre family; null for a tag outside the
@@ -89,17 +90,18 @@ String? libraryGenreFamilyName(AppLocalizations l10n, String family) =>
     };
 
 /// The artists a mix is heard with, such as "Tyler, The Creator, Frank
-/// Ocean and more". Translations set the punctuation and word order.
-String libraryMixSubtitle(AppLocalizations l10n, LibraryMix mix) =>
-    switch (mix.artists) {
-      [] => '',
-      [final first] => l10n.homeMixArtistsOne(first),
-      [final first, final second] => l10n.homeMixArtistsTwo(first, second),
-      [final first, final second, ...] => l10n.homeMixArtistsMore(
-        first,
-        second,
-      ),
-    };
+/// Ocean and more". Translations set the punctuation and word order. A
+/// station is named "Radio Station" instead.
+String libraryMixSubtitle(
+  AppLocalizations l10n,
+  LibraryMix mix,
+) => switch (mix.artists) {
+  _ when mix.kind == LibraryMixKind.artistRadio => l10n.homeMixRadioSubtitle,
+  [] => '',
+  [final first] => l10n.homeMixArtistsOne(first),
+  [final first, final second] => l10n.homeMixArtistsTwo(first, second),
+  [final first, final second, ...] => l10n.homeMixArtistsMore(first, second),
+};
 
 /// A mix of the Library's own songs: its cover, Play, Shuffle, Save as
 /// playlist and its songs in play order. [LibraryMixScreen.genre] shows the

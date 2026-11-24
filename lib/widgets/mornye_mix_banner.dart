@@ -223,6 +223,26 @@ class MornyeMixBanner extends StatelessWidget {
   }
 }
 
+/// A color of [seed]'s field, between the two ends of its wash, for edges
+/// drawn over it.
+Color mornyeBannerFieldColor(int seed) {
+  final palette = _palettes[seed % _palettes.length];
+  return Color.lerp(palette.start, palette.end, 0.5)!;
+}
+
+/// A banner's color field alone, for a card that draws its own art over it.
+/// It flows through [drift] as [MornyeMixBanner]'s does.
+class MornyeBannerField extends StatelessWidget {
+  const MornyeBannerField({super.key, required this.seed, this.drift});
+
+  final int seed;
+  final ValueListenable<double>? drift;
+
+  @override
+  Widget build(BuildContext context) =>
+      RepaintBoundary(child: CustomPaint(painter: _BannerPainter(seed, drift)));
+}
+
 class _BannerPainter extends CustomPainter {
   const _BannerPainter(this.seed, this.phase) : super(repaint: phase);
 

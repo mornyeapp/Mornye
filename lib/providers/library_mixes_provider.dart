@@ -35,7 +35,7 @@ final _log = AppLogger('LibraryMixes');
 
 // Versioned so new kinds of mixes replace a cache made before them the
 // same day.
-const _cacheKey = 'home_library_mixes_v3';
+const _cacheKey = 'home_library_mixes_v4';
 
 final _releaseYearPattern = RegExp(r'^\s*(\d{4})');
 
@@ -581,6 +581,8 @@ List<LibraryMix>? buildLibraryMixesFrom(LibraryMixInputs inputs) {
       preference: inputs.preference,
       weights: inputs.weights,
       exists: inputs.exists,
+      // Artists played in the same sessions count as alike for stations.
+      artistVector: model?.artist,
     ),
   );
 }

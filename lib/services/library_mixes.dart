@@ -71,6 +71,25 @@ const _lovedPlays = 3.0, _queuedPlays = 1.0, _albumPlays = 0.5;
 /// Mixes sharing more of their songs than this are one mix twice.
 const _maxOverlap = 0.6;
 
+/// The most artist radio stations a shelf holds.
+const _maxRadios = 2;
+
+/// The artists played most that the day's stations are seeded from.
+const _radioChoices = 6;
+
+/// Songs the artist a station is named after needs.
+const _minRadioSeedSongs = 8;
+
+/// Songs a similar artist needs to join a station, and the most similar
+/// artists one holds. A station needs two.
+const _minRadioArtistSongs = 3;
+const _maxRadioArtists = 4;
+
+/// How alike two artists' genre tags must be (the cosine of their genre
+/// counts), or how close Autoplay's learned taste places them, to be alike.
+const _minGenreLikeness = 0.5;
+const _minSessionLikeness = 0.4;
+
 /// Mixes made from what was added or played when, not from what songs
 /// sound like.
 const _discoveries = {
@@ -102,6 +121,10 @@ enum LibraryMixKind {
 
   /// Songs not played lately by the artists played most.
   deepCuts,
+
+  /// Songs of an artist played most, by turns with songs of artists like
+  /// them: a radio station.
+  artistRadio,
 }
 
 /// One generated mix: what it is named after and its songs in play order.
@@ -124,7 +147,8 @@ class LibraryMix {
   /// other kinds.
   final String label;
 
-  /// The artists heard most in the mix, most first, for its subtitle.
+  /// The artists heard most in the mix, most first, for its subtitle. A
+  /// station's: its own artist, then the similar ones, most alike first.
   final List<String> artists;
 
   /// Library ids as [UnifiedLibraryItem] spells them (`dl_` or `local_`).
@@ -176,6 +200,7 @@ class LibraryMixRequest {
     this.preference,
     this.weights = const {},
     this.exists,
+    this.artistVector,
   });
 
   /// Every Library song, its id spelled as [LibraryMix.songIds] spells it.
@@ -209,6 +234,10 @@ class LibraryMixRequest {
   /// Whether a song's file can still play; [libraryMixFileExists] when
   /// null.
   final bool Function(String source)? exists;
+
+  /// Where Autoplay's learned taste places an artist, by name: artists
+  /// played in the same sessions sit close. Null while learning is off.
+  final List<double>? Function(String artist)? artistVector;
 }
 
 /// Whether a mix may hold [source]: a file that still exists, or a content
@@ -655,10 +684,11 @@ class _MixSignal extends AutoplaySignal {
 /// played songs and songs like them, one mix per genre family the listener
 /// plays most and one more for the day, the songs added lately, songs
 /// played before and not since, unplayed songs of the favorite genres and
-/// artists, the newest year, decades, and mixes of the artists played most.
-/// Songs are picked with Autoplay's ranking, as if Autoplay continued from
-/// the mix's best known songs, so the mix keeps its genre and spaces its
-/// artists. The same request on the same day gives the same mixes.
+/// artists, the newest year, decades, mixes of the artists played most and
+/// stations of them with artists like them. Songs are picked with
+/// Autoplay's ranking, as if Autoplay continued from the mix's best known
+/// songs, so the mix keeps its genre and spaces its artists. The same
+/// request on the same day gives the same mixes.
 List<LibraryMix> buildLibraryMixes(LibraryMixRequest request) =>
     _MixBuilder(request).build();
 
@@ -767,6 +797,18 @@ class _MixBuilder {
         if (!tried.contains(family)) family,
     ]..shuffle(_random(LibraryMixKind.genre, 'rotation'));
     final extra = make(others, genreMix, 1);
+    // Made last, so the other mixes stay as they were without stations.
+    // Artists without a mix of their own today come first.
+    final named = {for (final mix in artists) mix.key};
+    final seeds = _radioSeeds();
+    final radios = make(
+      [
+        ...seeds.where((artist) => !named.contains(artist)),
+        ...seeds.where(named.contains),
+      ],
+      _radio,
+      _maxRadios,
+    );
     // Every kind gets a turn before any gets more, so a full shelf is
     // varied before it is deep.
     final mixes = [
@@ -775,9 +817,11 @@ class _MixBuilder {
       ...found,
       ...decades.take(1),
       ...artists.take(1),
+      ...radios.take(1),
       ...genres.skip(_leadGenreMixes),
       ...decades.skip(1),
       ...artists.skip(1),
+      ...radios.skip(1),
       ...extra,
     ].take(libraryMixMaxCount).toList();
     // Favorites lead and the two mixes played most follow. Discoveries, which
@@ -1017,6 +1061,172 @@ class _MixBuilder {
       credits: {
         for (final credit in splitArtistTagValues(name)) _artistKey(credit),
       },
+    );
+  }
+
+  /// Artists that may name a station: those played most with songs enough,
+  /// from a different one of the leading few each day.
+  List<String> _radioSeeds() {
+    final heard = [
+      for (final artist in _anchorArtists())
+        if (artistSongs[artist]!.length >= _minRadioSeedSongs &&
+            artistSongs[artist]!.any((song) => plays(song) > 0))
+          artist,
+    ].take(_radioChoices).toList();
+    if (heard.isEmpty) return heard;
+    final start = _random(
+      LibraryMixKind.artistRadio,
+      'rotation',
+    ).nextInt(heard.length);
+    return [...heard.skip(start), ...heard.take(start)];
+  }
+
+  /// The cosine of two vectors, or null when either is missing or empty.
+  static double? _cosine(List<double>? a, List<double>? b) {
+    if (a == null || b == null || a.length != b.length) return null;
+    var dot = 0.0, left = 0.0, right = 0.0;
+    for (var k = 0; k < a.length; k++) {
+      dot += a[k] * b[k];
+      left += a[k] * a[k];
+      right += b[k] * b[k];
+    }
+    return left > 0 && right > 0 ? dot / sqrt(left * right) : null;
+  }
+
+  /// The cosine of two artists' genre counts; 0 when either is untagged.
+  double _genreLikeness(Map<String, int> a, Map<String, int> b) {
+    var dot = 0.0, left = 0.0, right = 0.0;
+    for (final MapEntry(:key, :value) in a.entries) {
+      dot += value * (b[key] ?? 0);
+      left += value * value;
+    }
+    for (final value in b.values) {
+      right += value * value;
+    }
+    return left > 0 && right > 0 ? dot / sqrt(left * right) : 0;
+  }
+
+  /// Up to [_maxRadioArtists] artists like [seed], most alike first: their
+  /// genre tags match, or Autoplay's taste places them close because they
+  /// are played in the same sessions. Artists played apart stay out, and
+  /// so do those credited with the seed.
+  List<String> _similarArtists(String seed) {
+    final vector = request.artistVector;
+    final seedVector = vector?.call(artistNames[seed] ?? seed);
+    final seedFamilies = artistFamilies[seed] ?? const {};
+    final seedCredits = {
+      for (final credit in splitArtistTagValues(artistNames[seed] ?? seed))
+        _artistKey(credit),
+    };
+    final scores = <String, double>{};
+    final heard = <String, double>{};
+    for (final MapEntry(key: artist, value: own) in artistSongs.entries) {
+      if (artist.isEmpty ||
+          artist == seed ||
+          own.length < _minRadioArtistSongs ||
+          splitArtistTagValues(
+            artistNames[artist] ?? artist,
+          ).any((credit) => seedCredits.contains(_artistKey(credit)))) {
+        continue;
+      }
+      final session = seedVector == null
+          ? null
+          : _cosine(seedVector, vector!(artistNames[artist] ?? artist));
+      if (session != null && session < 0) continue;
+      final genre = _genreLikeness(
+        seedFamilies,
+        artistFamilies[artist] ?? const {},
+      );
+      if (genre < _minGenreLikeness && (session ?? 0) < _minSessionLikeness) {
+        continue;
+      }
+      scores[artist] = genre + 1.5 * (session ?? 0);
+      heard[artist] = own.fold(0.0, (sum, song) => sum + plays(song));
+    }
+    return (scores.keys.toList()..sort((a, b) {
+          var order = scores[b]!.compareTo(scores[a]!);
+          if (order != 0) return order;
+          order = heard[b]!.compareTo(heard[a]!);
+          if (order != 0) return order;
+          order = artistSongs[b]!.length.compareTo(artistSongs[a]!.length);
+          return order != 0 ? order : a.compareTo(b);
+        }))
+        .take(_maxRadioArtists)
+        .toList();
+  }
+
+  /// Up to [count] of [songs] whose files exist, drawn for the day, the
+  /// songs played more coming likelier.
+  List<PlayableMedia> _draw(
+    List<PlayableMedia> songs,
+    int count,
+    Random random,
+  ) {
+    // Weighted sampling: each song's key is a random number to the power
+    // of one over its weight, and the largest keys are drawn.
+    final keyed =
+        [
+          for (final song in songs)
+            (song: song, key: pow(random.nextDouble(), 1 / (1 + plays(song)))),
+        ]..sort((a, b) {
+          final order = b.key.compareTo(a.key);
+          return order != 0 ? order : a.song.id.compareTo(b.song.id);
+        });
+    final drawn = <PlayableMedia>[];
+    for (final (:song, key: _) in keyed) {
+      if (drawn.length == count) break;
+      if (exists(song.source)) drawn.add(song);
+    }
+    return drawn;
+  }
+
+  /// A station of [seed]: about half its songs by the seed, who opens it and
+  /// never plays twice in a row, the rest by similar artists by turns.
+  /// Without two similar artists it is no station.
+  LibraryMix? _radio(String seed) {
+    final similar = _similarArtists(seed);
+    if (similar.length < 2) return null;
+    final random = _random(LibraryMixKind.artistRadio, seed);
+    var own = _draw(artistSongs[seed]!, libraryMixTargetSongs ~/ 2, random);
+    final room = min(libraryMixTargetSongs - own.length, 2 * own.length);
+    final drawn = [
+      for (final artist in similar) _draw(artistSongs[artist]!, room, random),
+    ];
+    // One song of each similar artist a round, until the room is full.
+    final others = <PlayableMedia>[];
+    final joined = <String>[];
+    for (var round = 0; others.length < room; round++) {
+      var added = false;
+      for (final (index, songs) in drawn.indexed) {
+        if (round >= songs.length || others.length == room) continue;
+        others.add(songs[round]);
+        if (round == 0) joined.add(similar[index]);
+        added = true;
+      }
+      if (!added) break;
+    }
+    if (joined.length < 2) return null;
+    // Never two seed songs in a row.
+    if (own.length > others.length) own = own.sublist(0, others.length);
+    final total = own.length + others.length;
+    if (total < libraryMixMinSongs) return null;
+    final songs = <PlayableMedia>[];
+    var next = 0;
+    for (var index = 0; index < own.length; index++) {
+      songs.add(own[index]);
+      final slot = ((index + 1) * total / own.length).round();
+      while (songs.length < slot && next < others.length) {
+        songs.add(others[next++]);
+      }
+    }
+    songs.addAll(others.skip(next));
+    final name = artistNames[seed] ?? seed;
+    return LibraryMix(
+      kind: LibraryMixKind.artistRadio,
+      key: seed,
+      label: name,
+      artists: [name, for (final artist in joined) artistNames[artist]!],
+      songIds: [for (final song in songs) song.id],
     );
   }
 

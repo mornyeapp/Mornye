@@ -15,6 +15,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 
 ### Added
 
+- **Artist Radio Stations**: Home now offers stations named after the artists you play most, each called after the artist *"& Similar Artists"*: about half the songs are theirs and the rest come from artists in your Library that share their genres or that you play in the same sessions. A station shows three round artist pictures and opens like any mix.
 - **Edit Your Library in Mornye**: The Library page has an Edit button next to Search. Uncheck the sections you do not use and drag the rest into your own order. Downloads is now one of those sections, and your profile picture sits beside the title.
 - **Settings as a Sheet in Mornye**: On phones and tablets your profile picture opens Settings as a sheet over the page you were on. Its pages open inside the sheet, and a pull down or the close button brings you back to where you were.
 - **Album Share and More Menu**: An album page now has Share next to a More button. Share sends the album's name or its link on one of your services, and More opens with Download, Favorite and Share on top, then Add to playlist, Play next, Add to queue and Open in Other Services.

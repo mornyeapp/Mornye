@@ -8758,6 +8758,15 @@
     "description": "Top Picks page: header of the shelf of playlists and albums from the Home feed extension, named by its display name",
     "placeholders": {"source": {"type": "String"}}
   },
+  "homeMixRadioTitle": "{artist} & Artis Serupa",
+  "@homeMixRadioTitle": {
+    "description": "Title of a daily radio station from the user's Library: songs by one artist they play often, taking turns with songs by artists like them",
+    "placeholders": {"artist": {"type": "String"}}
+  },
+  "homeMixRadioSubtitle": "Stasiun Radio",
+  "@homeMixRadioSubtitle": {
+    "description": "Second line under the title of a daily radio station of the user's Library, naming what it is"
+  },
   "homeRecommendedFromLibrary": "Berdasarkan Koleksimu",
   "@homeRecommendedFromLibrary": {
     "description": "Recommended page: header of the day's recommended songs, which start from songs the user plays, adds and loves; genre shelves follow"

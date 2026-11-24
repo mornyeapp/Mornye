@@ -2001,7 +2001,13 @@ class _HomeMixesShelf extends StatelessWidget {
           title: title,
           subtitle: subtitle,
           semanticLabel: subtitle.isEmpty ? title : '$title, $subtitle',
-          cover: LibraryMixCover(items: view.items, size: coverSize),
+          cover: view.mix.kind == LibraryMixKind.artistRadio
+              ? LibraryRadioCover(
+                  artists: view.mix.artists,
+                  items: view.items,
+                  size: coverSize,
+                )
+              : LibraryMixCover(items: view.items, size: coverSize),
           onTap: () =>
               pushPage<void>(context, (_) => LibraryMixScreen(view: view)),
         );
@@ -2233,6 +2239,25 @@ class _HomeTopPicksShelfState extends State<_HomeTopPicksShelf> {
   Widget _pick(BuildContext context, _TopPick pick, int? seed, double width) {
     final l10n = context.l10n;
     switch (pick) {
+      // A station shows its artists instead of its name set large.
+      case _MixPick(:final view)
+          when view.mix.kind == LibraryMixKind.artistRadio:
+        final title = libraryMixTitle(l10n, view.mix);
+        final subtitle = libraryMixSubtitle(l10n, view.mix);
+        return _card(
+          label: '$title, $subtitle',
+          onTap: () =>
+              pushPage<void>(context, (_) => LibraryMixScreen(view: view)),
+          child: MornyeRadioPick(
+            seed: seed!,
+            title: title,
+            subtitle: subtitle,
+            artists: view.mix.artists,
+            items: view.items,
+            width: width,
+            drift: widget.drift ? _drift : null,
+          ),
+        );
       case _MixPick(:final view):
         return _banner(
           seed: seed!,

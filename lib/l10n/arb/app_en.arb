@@ -10468,6 +10468,19 @@
   "@homeMixDeepCutsTitle": {
     "description": "Title of the daily mix of songs the user has not played lately, by the artists they play most"
   },
+  "homeMixRadioTitle": "{artist} & Similar Artists",
+  "@homeMixRadioTitle": {
+    "description": "Title of a daily radio station from the user's Library: songs by one artist they play often, taking turns with songs by artists like them",
+    "placeholders": {
+      "artist": {
+        "type": "String"
+      }
+    }
+  },
+  "homeMixRadioSubtitle": "Radio Station",
+  "@homeMixRadioSubtitle": {
+    "description": "Second line under the title of a daily radio station of the user's Library, naming what it is"
+  },
   "homeMixArtistsOne": "{first}",
   "@homeMixArtistsOne": {
     "description": "Subtitle of a daily mix with one main artist, naming that artist",
