@@ -1271,6 +1271,10 @@
   "@lyricsAiTestNeedsModel": {
     "description": "AI translation settings: why Test Connection is greyed out while no model is set"
   },
+  "backupRestorePartlyFailed": "Restore stopped part way. Some of your data was already replaced; try restoring the backup again.",
+  "@backupRestorePartlyFailed": {
+    "description": "Backup and restore: snackbar when a restore fails after some categories (profile, settings, history, collections) were already replaced"
+  },
   "aboutBinimumDesc": "The creator of QQDL & HiFi API. This project helped shape lossless download support.",
   "@aboutBinimumDesc": {
     "description": "Credit description for binimum"

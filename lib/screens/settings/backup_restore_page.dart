@@ -133,16 +133,20 @@ class _BackupRestorePageState extends ConsumerState<BackupRestorePage> {
     }
 
     setState(() => _isImporting = true);
+    // A failure after this turns true leaves part of the backup applied.
+    var replacedAny = false;
     try {
       if (bundle.profile != null) {
         await ref
             .read(userProfileProvider.notifier)
             .restoreFromBackup(bundle.profile!);
+        replacedAny = true;
       }
       if (bundle.hasSettings) {
         await ref
             .read(settingsProvider.notifier)
             .restoreFromBackup(bundle.settings!);
+        replacedAny = true;
       }
       if (bundle.hasHistory) {
         await ref
@@ -150,6 +154,7 @@ class _BackupRestorePageState extends ConsumerState<BackupRestorePage> {
             .restoreFromBackupOperation(
               () => BackupService.restoreHistory(bundle!),
             );
+        replacedAny = true;
       }
       if (bundle.hasCollections) {
         await ref
@@ -158,6 +163,7 @@ class _BackupRestorePageState extends ConsumerState<BackupRestorePage> {
               bundle.collections,
               coverImages: bundle.playlistCovers,
             );
+        replacedAny = true;
       }
 
       ExtensionRestoreResult? extResult;
@@ -184,7 +190,15 @@ class _BackupRestorePageState extends ConsumerState<BackupRestorePage> {
       );
     } catch (e, stack) {
       _log.e('Failed to restore backup: $e', e, stack);
-      messenger.showSnackBar(SnackBar(content: Text(l10n.backupRestoreFailed)));
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            replacedAny
+                ? l10n.backupRestorePartlyFailed
+                : l10n.backupRestoreFailed,
+          ),
+        ),
+      );
     } finally {
       await bundle.cleanup();
       if (mounted) setState(() => _isImporting = false);

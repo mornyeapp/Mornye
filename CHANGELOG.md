@@ -100,6 +100,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Built-in Lyrics Sources**: *Lyrics Provider Priority* no longer calls five of its built-in sources "Extension provider"; each now says what it gives and whether it works directly or through a proxy.
 - **Fallback Extensions Without Auto Fallback**: *Fallback Extensions* in *Download* and *Extensions* settings now says it is used only while *Auto Fallback* is on, since with the switch off a failed download never tries another extension.
 - **Greyed Test Connection Says Why**: *Test Connection* in *AI translation* now says what it still needs while it is greyed out: an API key, the server URL or a model.
+- **A Restore That Stops Part Way**: When restoring a backup fails after some of it was already applied, the message now says the restore stopped part way and some data was replaced, instead of only "Failed to restore backup".
 
 ## [5.4.5] - 2026-11-24
 
