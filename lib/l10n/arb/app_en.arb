@@ -8472,6 +8472,22 @@
       }
     }
   },
+  "folderExamplePlaylistName": "Playlist Name",
+  "@folderExamplePlaylistName": {
+    "description": "Sample folder name in the folder organization examples"
+  },
+  "folderExampleArtistName": "Artist Name",
+  "@folderExampleArtistName": {
+    "description": "Sample folder name in the folder organization examples"
+  },
+  "folderExampleAlbumName": "Album Name",
+  "@folderExampleAlbumName": {
+    "description": "Sample folder name in the folder organization examples"
+  },
+  "folderExampleTrack": "Track",
+  "@folderExampleTrack": {
+    "description": "Sample file name (before .flac) in the folder organization examples"
+  },
   "concertSetListButton": "Set List",
   "concertAddToCalendar": "Add to Calendar",
   "concertOpenMaps": "Open Maps",

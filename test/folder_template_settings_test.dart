@@ -301,6 +301,44 @@ void main() {
     );
   });
 
+  testWidgets('folder organization examples follow the app language', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(430, 932);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final container = ProviderContainer(
+      overrides: [settingsProvider.overrideWith(FixedSettingsNotifier.new)],
+    );
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          locale: const Locale('id'),
+          localizationsDelegates: appLocalizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const FilesSettingsPage(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    // The section and its row share the title; the row comes second.
+    final row = find.text('Atur Folder');
+    while (row.hitTestable().evaluate().length < 2) {
+      await tester.drag(find.byType(Scrollable).first, const Offset(0, -200));
+      await tester.pumpAndSettle();
+    }
+    await tester.tap(row.last);
+    await tester.pumpAndSettle();
+    expect(find.text('Mornye/Nama Artis/Lagu.flac'), findsOneWidget);
+    expect(find.text('Mornye/Artis/Album/Lagu.flac'), findsOneWidget);
+    expect(find.textContaining('Artist Name'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle();
+  });
+
   for (final mornye in [false, true]) {
     testWidgets('${mornye ? 'Mornye' : 'Material'} refuses an empty filename '
         'format or an unknown tag', (tester) async {

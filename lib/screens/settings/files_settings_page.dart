@@ -892,6 +892,8 @@ class _FilesSettingsPageState extends ConsumerState<FilesSettingsPage> {
     WidgetRef ref,
     String current,
   ) {
+    final l10n = context.l10n;
+    final track = '${l10n.folderExampleTrack}.flac';
     showAppScrollableBottomSheet<void>(
       context: context,
       title: context.l10n.downloadFolderOrganization,
@@ -909,31 +911,31 @@ class _FilesSettingsPageState extends ConsumerState<FilesSettingsPage> {
                     'none',
                     context.l10n.folderOrganizationNone,
                     context.l10n.folderOrganizationNoneSubtitle,
-                    'Mornye/Track.flac',
+                    'Mornye/$track',
                   ),
                   (
                     'playlist',
                     context.l10n.folderOrganizationByPlaylist,
                     context.l10n.folderOrganizationByPlaylistSubtitle,
-                    'Mornye/Playlist Name/Track.flac',
+                    'Mornye/${l10n.folderExamplePlaylistName}/$track',
                   ),
                   (
                     'artist',
                     context.l10n.folderOrganizationByArtist,
                     context.l10n.folderOrganizationByArtistSubtitle,
-                    'Mornye/Artist Name/Track.flac',
+                    'Mornye/${l10n.folderExampleArtistName}/$track',
                   ),
                   (
                     'album',
                     context.l10n.folderOrganizationByAlbum,
                     context.l10n.folderOrganizationByAlbumSubtitle,
-                    'Mornye/Album Name/Track.flac',
+                    'Mornye/${l10n.folderExampleAlbumName}/$track',
                   ),
                   (
                     'artist_album',
                     context.l10n.folderOrganizationByArtistAlbum,
                     context.l10n.folderOrganizationByArtistAlbumSubtitle,
-                    'Mornye/Artist/Album/Track.flac',
+                    'Mornye/${l10n.trackArtist}/${l10n.trackAlbum}/$track',
                   ),
                   (
                     'custom',
