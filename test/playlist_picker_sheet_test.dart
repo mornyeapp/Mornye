@@ -16,6 +16,15 @@ class _Settings extends SettingsNotifier {
   AppSettings build() => const AppSettings();
 }
 
+class _FailingCollections extends LibraryCollectionsNotifier {
+  @override
+  LibraryCollectionsState build() => LibraryCollectionsState(isLoaded: true);
+
+  @override
+  Future<String> createPlaylist(String name) async =>
+      throw StateError('disk full');
+}
+
 const _track = Track(
   id: 'song',
   name: 'Song',
@@ -28,12 +37,15 @@ Future<void> _open(
   WidgetTester tester, {
   required bool mornye,
   required Future<List<PlaylistPickerSummary>> Function() load,
+  LibraryCollectionsNotifier Function()? collections,
 }) async {
   final theme = mornye ? MornyeTheme.build(Brightness.dark) : AppTheme.light();
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
         settingsProvider.overrideWith(_Settings.new),
+        if (collections != null)
+          libraryCollectionsProvider.overrideWith(collections),
         libraryPlaylistPickerSummariesProvider.overrideWith(
           (ref, request) => load(),
         ),
@@ -79,6 +91,29 @@ void main() {
     testWidgets('no playlists says so ($mornye)', (tester) async {
       await _open(tester, mornye: mornye, load: () async => const []);
       expect(find.text('No playlists yet'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a failed new playlist says so in the sheet ($mornye)', (
+      tester,
+    ) async {
+      await _open(
+        tester,
+        mornye: mornye,
+        load: () async => const [],
+        collections: _FailingCollections.new,
+      );
+      await tester.tap(find.text('Create playlist').last);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(EditableText), 'Evening');
+      await tester.tap(find.text('Create').last);
+      await tester.pumpAndSettle();
+      // The sheet stays open and names the failure above Done.
+      expect(find.text('Done'), findsOneWidget);
+      expect(
+        find.textContaining('disk full', findRichText: true),
+        findsOneWidget,
+      );
       expect(tester.takeException(), isNull);
     });
   }

@@ -83,6 +83,10 @@ class _PlaylistPickerSheetContentState
   final Set<String> _committedPlaylistIds = {};
   bool _isSubmitting = false;
 
+  /// Why the last write failed. It shows in the sheet, as a page snackbar
+  /// would be painted behind it.
+  String? _notice;
+
   @override
   void initState() {
     super.initState();
@@ -94,7 +98,10 @@ class _PlaylistPickerSheetContentState
 
   Future<void> _handleDone(List<PlaylistPickerSummary> playlists) async {
     if (_isSubmitting) return;
-    setState(() => _isSubmitting = true);
+    setState(() {
+      _isSubmitting = true;
+      _notice = null;
+    });
     final notifier = ref.read(libraryCollectionsProvider.notifier);
     final effectiveDisabledIds = <String>{
       ..._committedPlaylistIds,
@@ -123,10 +130,10 @@ class _PlaylistPickerSheetContentState
     } catch (error, stack) {
       _log.e('Failed to add tracks to selected playlists', error, stack);
       if (!mounted) return;
-      setState(() => _isSubmitting = false);
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(context.friendlyError(error))));
+      setState(() {
+        _isSubmitting = false;
+        _notice = context.friendlyError(error);
+      });
       return;
     }
 
@@ -240,14 +247,30 @@ class _PlaylistPickerSheetContentState
                 if (name == null || name.trim().isEmpty || !context.mounted) {
                   return;
                 }
-                final playlistId = await notifier.createPlaylist(name.trim());
-                await notifier.addTracksToPlaylist(
-                  playlistId,
-                  widget.tracks,
-                  preserveOccurrences: widget.preserveOccurrences,
-                );
+                setState(() {
+                  _isSubmitting = true;
+                  _notice = null;
+                });
+                final String playlistId;
+                try {
+                  playlistId = await notifier.createPlaylist(name.trim());
+                  await notifier.addTracksToPlaylist(
+                    playlistId,
+                    widget.tracks,
+                    preserveOccurrences: widget.preserveOccurrences,
+                  );
+                } catch (error, stack) {
+                  _log.e('Failed to create playlist from picker', error, stack);
+                  if (!mounted) return;
+                  setState(() {
+                    _isSubmitting = false;
+                    _notice = context.friendlyError(error);
+                  });
+                  return;
+                }
                 if (!mounted) return;
                 setState(() {
+                  _isSubmitting = false;
                   _committedPlaylistIds.add(playlistId);
                   _selectedPlaylistIds.remove(playlistId);
                 });
@@ -347,6 +370,19 @@ class _PlaylistPickerSheetContentState
             ),
           ),
           const SizedBox(height: 8),
+          if (_notice case final notice?)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+              child: SizedBox(
+                width: double.infinity,
+                child: Text(
+                  notice,
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: Theme.of(context).colorScheme.error,
+                  ),
+                ),
+              ),
+            ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
             child: SizedBox(
