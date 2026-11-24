@@ -2,6 +2,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/screens/artist_screen.dart';
 import 'package:mornye/screens/weekly_releases_screen.dart';
@@ -26,6 +27,13 @@ class FavoriteArtistsScreen extends ConsumerWidget {
     final artists = ref.watch(
       libraryCollectionsProvider.select((state) => state.favoriteArtists),
     );
+    // The subtitle names the extension, not its id.
+    final extensionNames = {
+      for (final extension in ref.watch(
+        extensionProvider.select((state) => state.extensions),
+      ))
+        extension.id: extension.displayName,
+    };
     final colorScheme = Theme.of(context).colorScheme;
     final mornye = context.isMornye;
 
@@ -85,7 +93,8 @@ class FavoriteArtistsScreen extends ConsumerWidget {
                         artist.providerId == null || artist.providerId!.isEmpty
                         ? null
                         : Text(
-                            artist.providerId!,
+                            extensionNames[artist.providerId] ??
+                                artist.providerId!,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
