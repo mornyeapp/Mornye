@@ -650,6 +650,11 @@ class _FilesSettingsPageState extends ConsumerState<FilesSettingsPage> {
 
   void _showIOSDirectoryOptions(BuildContext context, WidgetRef ref) {
     final colorScheme = Theme.of(context).colorScheme;
+    // A folder picked in Files is saved with its access bookmark.
+    final usesFilesFolder = ref
+        .read(settingsProvider)
+        .downloadDirectoryBookmark
+        .isNotEmpty;
     showAppScrollableBottomSheet<void>(
       context: context,
       title: context.l10n.setupDownloadLocationTitle,
@@ -662,17 +667,14 @@ class _FilesSettingsPageState extends ConsumerState<FilesSettingsPage> {
           children: [
             AppSheetOptions(
               children: [
-                AppSheetOption(
+                AppSheetOption.choice(
                   leading: AppIcon(
                     Icons.folder_special,
                     color: colorScheme.primary,
                   ),
                   title: Text(context.l10n.setupAppDocumentsFolder),
                   subtitle: Text(context.l10n.setupAppDocumentsFolderSubtitle),
-                  trailing: AppIcon(
-                    Icons.check_circle,
-                    color: colorScheme.primary,
-                  ),
+                  selected: !usesFilesFolder,
                   onTap: () async {
                     final dir = await getApplicationDocumentsDirectory();
                     ref
@@ -681,7 +683,7 @@ class _FilesSettingsPageState extends ConsumerState<FilesSettingsPage> {
                     if (ctx.mounted) Navigator.pop(ctx);
                   },
                 ),
-                AppSheetOption(
+                AppSheetOption.choice(
                   leading: AppIcon(
                     Icons.cloud,
                     color: context.isMornye
@@ -690,6 +692,7 @@ class _FilesSettingsPageState extends ConsumerState<FilesSettingsPage> {
                   ),
                   title: Text(context.l10n.setupChooseFromFiles),
                   subtitle: Text(context.l10n.setupChooseFromFilesSubtitle),
+                  selected: usesFilesFolder,
                   onTap: () async {
                     Navigator.pop(ctx);
                     await Future<void>.delayed(

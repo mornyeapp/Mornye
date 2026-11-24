@@ -50,6 +50,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Stopping a File Reorganize Says So**: When you cancel *Apply Rules to Existing Files* partway, the message now says it stopped and how many files were moved, instead of reading like a finished run.
 - **No Same-Format Convert Without a Change**: *Convert Format* on a song no longer offers the song's own format when there is no lower bit depth or sample rate to pick, since that would only copy the file.
 - **Folder Examples in Your Language**: The sample paths under each choice of *Folder Organization* now use your app language instead of always showing English folder names.
+- **Download Location on iPhone and iPad**: The *Download Directory* choices now mark the folder you picked in Files, instead of always marking *App Documents Folder*.
 - **One Converted Track**: Converting a selection of one song now says "1 of 1 track" instead of "1 of 1 tracks".
 - **Cut Off Descriptions in Edit Home**: The descriptions of *Quick play* and *On repeat* in *Edit Home* are no longer cut off with "..." on phones.
 - **Adding a Repository Says What Is Wrong**: Pressing *Add Repository* with an empty field now asks for the address, and text that is not a web address gets a plain explanation instead of a technical message.
