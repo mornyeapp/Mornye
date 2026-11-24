@@ -7022,7 +7022,7 @@
   "@clickableLookingUpArtist": {
     "description": "Snackbar shown while clickable artist metadata is being resolved"
   },
-  "clickableInformationUnavailable": "{type} informasi tidak tersedia",
+  "clickableInformationUnavailable": "Informasi {type} tidak tersedia",
   "@clickableInformationUnavailable": {
     "description": "Snackbar shown when clickable metadata cannot open a destination",
     "placeholders": {
