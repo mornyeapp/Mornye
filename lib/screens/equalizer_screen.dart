@@ -123,9 +123,13 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
   /// list of the parametric filters that other tools read.
   Future<void> _export({bool filters = false}) async {
     final notifier = ref.read(equalizerProvider.notifier);
+    // The file carries the preset's own name, as the overview shows it.
     final source = filters
         ? notifier.exportFilters()
-        : notifier.exportPreset('Custom EQ');
+        : notifier.exportPreset(
+            ref.read(_selectedEqualizerPresetProvider)?.name ??
+                context.l10n.equalizerCustom,
+          );
     final box = context.findRenderObject() as RenderBox?;
     try {
       await SharePlus.instance.share(
