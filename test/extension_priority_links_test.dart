@@ -180,6 +180,45 @@ void main() {
       });
     }
 
+    testWidgets('Primary Provider without a search extension keeps its width '
+        'and a short choice ($mornye)', (tester) async {
+      tester.view.physicalSize = const Size(430, 2400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            settingsProvider.overrideWith(FixedSettingsNotifier.new),
+            extensionProvider.overrideWith(() => _Extensions(extension)),
+          ],
+          child: MaterialApp(
+            theme: mornye ? MornyeTheme.build(Brightness.dark) : ThemeData(),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const DownloadSettingsPage(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      SettingsSearchTarget target(String label) => tester.widget(
+        find.byWidgetPredicate(
+          (widget) => widget is SettingsSearchTarget && widget.label == label,
+        ),
+      );
+      double width(String label) => tester
+          .getSize(find.byWidget(target(label), skipOffstage: false))
+          .width;
+      expect(width('Primary Provider'), width('Default Search Tab'));
+      // The reason has its own line; the choice is not cut off.
+      expect(find.text('Auto'), findsOneWidget);
+      expect(
+        find.textContaining('No extensions with custom search'),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
     for (final metadata in [true, false]) {
       testWidgets('metadata priority page words ($mornye, $metadata)', (
         tester,

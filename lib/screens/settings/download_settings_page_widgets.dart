@@ -221,11 +221,12 @@ class _MetadataSourceSelector extends ConsumerWidget {
 
     final rawSearchProvider = settings.searchProvider?.trim() ?? '';
     final primarySearchExtension = defaultSearchExtension(extState.extensions);
-    final defaultProviderTarget =
-        primarySearchExtension?.displayName ??
-        context.l10n.extensionsNoCustomSearch;
-    final defaultProviderLabel =
-        '${context.l10n.extensionsHomeFeedAuto} ($defaultProviderTarget)';
+    // With no search extension the reason goes under the description: it
+    // is too long for the chip.
+    final defaultProviderLabel = primarySearchExtension == null
+        ? context.l10n.extensionsHomeFeedAuto
+        : '${context.l10n.extensionsHomeFeedAuto} '
+              '(${primarySearchExtension.displayName})';
     final searchProvider =
         extState.extensions.any(
           (e) => e.enabled && e.hasCustomSearch && e.id == rawSearchProvider,
@@ -247,7 +248,11 @@ class _MetadataSourceSelector extends ConsumerWidget {
         activeExtension.displayName,
       );
     } else {
-      subtitle = context.l10n.optionsPrimaryProviderSubtitle;
+      subtitle = [
+        context.l10n.optionsPrimaryProviderSubtitle,
+        if (primarySearchExtension == null)
+          context.l10n.extensionsNoCustomSearch,
+      ].join('\n\n');
     }
 
     final content = Padding(

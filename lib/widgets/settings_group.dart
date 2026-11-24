@@ -1023,13 +1023,18 @@ class SettingsChoiceGrid extends StatelessWidget {
         final columns = (constraints.maxWidth / 320).floor().clamp(2, 4);
         final chipWidth =
             (constraints.maxWidth - spacing * (columns - 1)) / columns;
-        return Wrap(
-          spacing: spacing,
-          runSpacing: spacing,
-          children: [
-            for (final child in children)
-              SizedBox(width: chipWidth, child: child),
-          ],
+        // Full width even with one chip, so the row around it does not
+        // shrink to its text.
+        return SizedBox(
+          width: constraints.maxWidth,
+          child: Wrap(
+            spacing: spacing,
+            runSpacing: spacing,
+            children: [
+              for (final child in children)
+                SizedBox(width: chipWidth, child: child),
+            ],
+          ),
         );
       },
     );
