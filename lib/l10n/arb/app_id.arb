@@ -4426,6 +4426,10 @@
       }
     }
   },
+  "collectionPlaylistLoadError": "Lagu di playlist ini tidak dapat dimuat",
+  "@collectionPlaylistLoadError": {
+    "description": "Error card on a playlist page when its songs could not be read; a Retry button follows"
+  },
   "collectionArtistCount": "{count, plural,=1{1 artis}other{{count} artis}}",
   "@collectionArtistCount": {
     "description": "Artist count label for favorite artists",

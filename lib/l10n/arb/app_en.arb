@@ -4986,6 +4986,10 @@
       }
     }
   },
+  "collectionPlaylistLoadError": "Could not load this playlist's songs",
+  "@collectionPlaylistLoadError": {
+    "description": "Error card on a playlist page when its songs could not be read; a Retry button follows"
+  },
   "collectionArtistCount": "{count, plural, =1{1 artist} other{{count} artists}}",
   "@collectionArtistCount": {
     "description": "Artist count label for favorite artists",

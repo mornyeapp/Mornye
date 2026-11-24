@@ -55,6 +55,7 @@ import 'package:mornye/controllers/selection_mode_mixin.dart';
 import 'package:mornye/widgets/collection_reorder_sliver.dart';
 import 'package:mornye/widgets/collection_track_sort_button.dart';
 import 'package:mornye/widgets/discard_changes_dialog.dart';
+import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/screens/track_metadata_screen.dart';
 import 'package:mornye/widgets/selection_action_button.dart';
 import 'package:mornye/widgets/destructive_selection_button.dart';
@@ -203,16 +204,30 @@ class _LibraryTracksFolderScreenState
     }
   }
 
+  /// Why the playlist's songs could not be read; null while none failed.
+  Object? _playlistLoadError;
+
   @override
   void initState() {
     super.initState();
+    if (widget.mode == LibraryTracksFolderMode.playlist &&
+        widget.playlistId != null) {
+      Future.microtask(_loadPlaylist);
+    }
+  }
+
+  Future<void> _loadPlaylist() async {
     final playlistId = widget.playlistId;
-    if (widget.mode == LibraryTracksFolderMode.playlist && playlistId != null) {
-      Future.microtask(
-        () => ref
-            .read(libraryCollectionsProvider.notifier)
-            .ensurePlaylistLoaded(playlistId),
-      );
+    if (playlistId == null || !mounted) return;
+    if (_playlistLoadError != null) {
+      setState(() => _playlistLoadError = null);
+    }
+    try {
+      await ref
+          .read(libraryCollectionsProvider.notifier)
+          .ensurePlaylistLoaded(playlistId);
+    } catch (error) {
+      if (mounted) setState(() => _playlistLoadError = error);
     }
   }
 
@@ -397,6 +412,18 @@ class _LibraryTracksFolderScreenState
         entries = playlist?.tracks ?? const <CollectionTrackEntry>[];
         break;
     }
+    // A playlist's songs are read when it first opens.
+    final collectionsLoaded = ref.watch(
+      libraryCollectionsProvider.select((state) => state.isLoaded),
+    );
+    final loadingPlaylist =
+        _playlistLoadError == null &&
+        switch (playlist) {
+          final playlist? => !playlist.tracksLoaded && playlist.trackCount > 0,
+          null =>
+            widget.mode == LibraryTracksFolderMode.playlist &&
+                !collectionsLoaded,
+        };
 
     _savedEntries = entries;
     final sort = ref.watch(
@@ -489,7 +516,24 @@ class _LibraryTracksFolderScreenState
               child: Text(context.l10n.playlistEditOrderDescription),
             ),
           ),
-        if (entries.isEmpty)
+        if (loadingPlaylist)
+          SliverToBoxAdapter(
+            child: TrackListSkeleton(
+              itemCount: min(playlist?.trackCount ?? 8, 8),
+            ),
+          )
+        else if (_playlistLoadError != null && entries.isEmpty)
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: EdgeInsets.all(context.tokens.gapLg),
+              child: ErrorCard(
+                error: context.l10n.collectionPlaylistLoadError,
+                colorScheme: colorScheme,
+                onRetry: _loadPlaylist,
+              ),
+            ),
+          )
+        else if (entries.isEmpty)
           SliverFillRemaining(
             hasScrollBody: false,
             child: _EmptyFolderState(

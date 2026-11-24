@@ -24,6 +24,8 @@ import 'package:mornye/services/music_player_service.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
+import 'package:mornye/widgets/animation_utils.dart';
+import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/song_row_tap.dart';
 import 'package:mornye/widgets/track_card.dart';
 import 'package:mornye/widgets/selection_action_button.dart';
@@ -166,6 +168,38 @@ class _LocalCollections extends _Collections {
       ),
     ],
   );
+}
+
+/// A playlist whose songs are not read yet; reading them waits for
+/// [reply], then fails while [fail] holds.
+class _UnloadedCollections extends _Collections {
+  Completer<void> reply = Completer();
+  bool fail = true;
+  int loads = 0;
+
+  @override
+  LibraryCollectionsState build() => LibraryCollectionsState(
+    isLoaded: true,
+    playlists: [
+      UserPlaylistCollection(
+        id: 'playlist',
+        name: 'Playlist',
+        createdAt: DateTime(2026),
+        updatedAt: DateTime(2026),
+        tracks: const [],
+        tracksLoaded: false,
+        trackKeys: {for (final track in _tracks) track.id},
+      ),
+    ],
+  );
+
+  @override
+  Future<void> ensurePlaylistLoaded(String playlistId) async {
+    loads++;
+    await reply.future;
+    if (fail) throw StateError('unreadable');
+    state = super.build();
+  }
 }
 
 class _RemovalCollections extends _Collections {
@@ -1003,6 +1037,65 @@ void main() {
       expect(find.textContaining('Exception'), findsNothing);
       expect(find.textContaining('Cannot open file'), findsOneWidget);
       await tester.pump(const Duration(seconds: 5));
+    });
+
+    testWidgets('playlist loads with a skeleton, fails with Retry ($mornye)', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(360, 780);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final collections = _UnloadedCollections();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            settingsProvider.overrideWith(_Settings.new),
+            musicPlayerControllerProvider.overrideWithValue(_Player()),
+            playbackProvider.overrideWith(_Playback.new),
+            libraryCollectionsProvider.overrideWith(() => collections),
+            localLibraryProvider.overrideWith(_Library.new),
+            downloadHistoryProvider.overrideWith(_History.new),
+            localLibraryCoverProvider.overrideWith(
+              (ref, request) async => null,
+            ),
+            localLibraryFirstCoverProvider.overrideWith(
+              (ref, request) async => null,
+            ),
+          ],
+          child: MaterialApp(
+            theme: mornye
+                ? MornyeTheme.build(Brightness.dark)
+                : AppTheme.light(),
+            localizationsDelegates: appLocalizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const LibraryTracksFolderScreen(
+              mode: LibraryTracksFolderMode.playlist,
+              playlistId: 'playlist',
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+
+      expect(find.byType(TrackListSkeleton), findsOneWidget);
+      expect(find.text('Playlist is empty'), findsNothing);
+
+      collections.reply.complete();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.byType(TrackListSkeleton), findsNothing);
+      expect(find.byType(ErrorCard), findsOneWidget);
+      expect(find.text("Could not load this playlist's songs"), findsOneWidget);
+      expect(find.text('Playlist is empty'), findsNothing);
+
+      collections.fail = false;
+      await tester.tap(find.text('Retry'));
+      await tester.pumpAndSettle();
+      expect(collections.loads, 2);
+      expect(find.byType(ErrorCard), findsNothing);
+      expect(find.text('First'), findsOneWidget);
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('playlist header mirrors in Arabic (Mornye: $mornye)', (

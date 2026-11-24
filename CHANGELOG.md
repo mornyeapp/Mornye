@@ -51,6 +51,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Lyrics Search Without a Connection**: When an online lyrics search cannot reach the lyrics services, the player says so and asks you to check the connection, instead of saying no lyrics were found.
 - **A Deleted Song in the Queue**: When a queued Library song cannot play because its file was deleted or moved, a message names the song and says it was taken out of the queue, instead of the song silently disappearing.
 - **Play and Shuffle on Songs Not Downloaded**: *Play* and *Shuffle* at the top of *Loved*, *Wishlist* and playlists now give a short message when none of the songs is on the device, and *Shuffle* no longer stays switched on after nothing played.
+- **Playlists While They Load**: A playlist opened for the first time shows placeholder rows while its songs load instead of saying it is empty, and a playlist whose songs cannot be read says so with *Retry*.
 
 ## [5.4.5] - 2026-11-24
 
