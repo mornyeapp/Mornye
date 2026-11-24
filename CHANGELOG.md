@@ -71,6 +71,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **No Rewind of Zeros**: *Rewind* and its Library banner now wait for at least a minute of listening and one counted play, instead of offering a story of "0 minutes" and "0 plays" after a few seconds.
 - **Translated Mix Length**: The length shown at the top of a mix, genre or artist song page ("42 min") now follows the app language.
 - **Skipped Notifications in Setup**: Tapping *Skip for now* on the notifications step now says notifications are off, instead of "Notification Permission Granted!".
+- **No Storage Update Prompt After Setup**: A new install that picked the default download folder no longer opens its first Home with "Storage Update Required" asking for the folder again.
 
 ## [5.4.5] - 2026-11-24
 

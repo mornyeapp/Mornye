@@ -24,6 +24,7 @@ import 'package:go_router/go_router.dart';
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:mornye/services/link/client/link_client_controller.dart';
 import 'package:mornye/services/local_network_access.dart';
+import 'package:mornye/services/saf_migration_prompt_store.dart';
 import 'package:mornye/services/setup_progress_store.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/l10n/l10n.dart';
@@ -676,6 +677,11 @@ class _SetupScreenState extends ConsumerState<SetupScreen>
             );
       }
 
+      // The folder was just chosen: the one-time prompt for older installs
+      // must not ask a new one again on its first Home.
+      if (_platform == TargetPlatform.android) {
+        await const SafMigrationPromptStore().markShown();
+      }
       await ref.read(settingsProvider.notifier).setFirstLaunchComplete();
       await _progressStore.clear();
 

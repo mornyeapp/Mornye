@@ -376,6 +376,30 @@ void main() {
     expect(permissionRequests, 0);
   });
 
+  testWidgets('default folder setup does not owe the storage update prompt', (
+    tester,
+  ) async {
+    final directory = Directory.systemTemp.createTempSync('mornye-setup-');
+    addTearDown(() => directory.deleteSync(recursive: true));
+    final folder = '${directory.path}/Mornye';
+    await prefs.setString(
+      'setup_progress_v1',
+      jsonEncode({'step': 4, 'directory': folder, 'treeUri': ''}),
+    );
+    await tester.pumpWidget(_setup());
+    await tester.pumpAndSettle();
+    expect(find.text(folder), findsOneWidget);
+    await tester.tap(find.text('Get Started'));
+    // The folder is created on disk, which fake time does not run.
+    for (var i = 0; i < 5; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+    expect(prefs.getBool('saf_migration_prompt_shown'), isTrue);
+  });
+
   testWidgets('skipping notifications survives reopening setup', (
     tester,
   ) async {
