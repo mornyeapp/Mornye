@@ -75,16 +75,36 @@ String? playbackTempoSummary(
   return parts.isEmpty ? null : parts.join(', ');
 }
 
-/// [playbackTempoSummary] of [settings], for menu rows.
+/// [playbackTempoSummary] of [settings], for menu rows, limited to what an
+/// output with [support] applies.
 String? playbackTempoSettingsSummary(
   AppLocalizations l10n,
-  AppSettings settings,
-) => playbackTempoSummary(
-  l10n,
-  speed: settings.playbackSpeed,
-  keepPitch: settings.playbackKeepPitch,
-  pitch: settings.playbackPitch,
-);
+  AppSettings settings, {
+  PlaybackTempoSupport support = PlaybackTempoSupport.full,
+}) {
+  final (speed, keepPitch, pitch) = _appliedTempo((
+    settings.playbackSpeed,
+    settings.playbackKeepPitch,
+    settings.playbackPitch,
+  ), support);
+  return playbackTempoSummary(
+    l10n,
+    speed: speed,
+    keepPitch: keepPitch,
+    pitch: pitch,
+  );
+}
+
+/// The speed, keep pitch and pitch an output with [support] plays [tempo]
+/// at: speed only keeps the pitch, and no support plays at normal speed.
+(double, bool, double) _appliedTempo(
+  (double, bool, double) tempo,
+  PlaybackTempoSupport support,
+) => switch (support) {
+  PlaybackTempoSupport.full => tempo,
+  PlaybackTempoSupport.speedOnly => (tempo.$1, true, 0),
+  PlaybackTempoSupport.none => (1, true, 0),
+};
 
 /// Opens the Speed and pitch controls: a sheet on phones, a compact dialog
 /// on desktop.
@@ -331,7 +351,17 @@ class PlaybackTempoBadge extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final (speed, keepPitch, pitch) = ref.watch(_tempoSettings);
+    final tempo = ref.watch(_tempoSettings);
+    // Shows only what the current output applies (none while casting).
+    return ValueListenableBuilder(
+      valueListenable: playbackTempoSupport,
+      builder: (context, support, _) =>
+          _build(context, _appliedTempo(tempo, support)),
+    );
+  }
+
+  Widget _build(BuildContext context, (double, bool, double) tempo) {
+    final (speed, keepPitch, pitch) = tempo;
     if (speed == 1 && pitch == 0) return const SizedBox.shrink();
     final l10n = context.l10n;
     final text = [

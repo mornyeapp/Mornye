@@ -46,6 +46,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Instrumental Songs in the Player**: The lyrics view of the player says "Instrumental track", as the song's details do, when the file or the online search marks a song as instrumental, instead of "No lyrics" with a *Search online* button.
 - **Equalizer Import and Limit Messages**: Importing a filter list says "Filters imported" instead of "Preset saved", a full preset list says that it is full instead of calling the file invalid, and a full filter list says why *Add filter* is off.
 - **When the Sleep Timer Ends**: The sleep timer sheet in the Material style says when a running timer stops the music (the time, or "Ends after this song"), as the player's menu row does.
+- **Speed and Pitch While Casting**: The player's speed label and the *Speed and pitch* menu row show only what the current output plays: nothing while casting, and no pitch change where only the speed can change.
 
 ## [5.4.5] - 2026-11-24
 

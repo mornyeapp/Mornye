@@ -16,6 +16,7 @@ import 'package:mornye/providers/lyrics_translation_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/equalizer_screen.dart';
+import 'package:mornye/services/playback_deck.dart' show playbackTempoSupport;
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/player_artwork_theme.dart';
@@ -688,6 +689,7 @@ class _PlayerMoreButton extends ConsumerWidget {
               subtitle: playbackTempoSettingsSummary(
                 l10n,
                 ref.read(settingsProvider),
+                support: playbackTempoSupport.value,
               ),
             ),
           ],

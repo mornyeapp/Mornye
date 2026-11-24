@@ -154,8 +154,73 @@ void main() {
     );
   });
 
+  test('menu summaries leave out what the output ignores', () {
+    final en = lookupAppLocalizations(const Locale('en'));
+    const settings = AppSettings(
+      playbackSpeed: 1.25,
+      playbackKeepPitch: false,
+      playbackPitch: 2,
+    );
+    expect(
+      playbackTempoSettingsSummary(en, settings),
+      '1.25x, Pitch follows speed, +2 semitones',
+    );
+    expect(
+      playbackTempoSettingsSummary(
+        en,
+        settings,
+        support: PlaybackTempoSupport.speedOnly,
+      ),
+      '1.25x',
+    );
+    expect(
+      playbackTempoSettingsSummary(
+        en,
+        settings,
+        support: PlaybackTempoSupport.none,
+      ),
+      isNull,
+    );
+  });
+
   for (final mornye in [false, true]) {
     final style = mornye ? 'Mornye' : 'Material';
+
+    testWidgets('$style badge shows only what the output applies', (
+      tester,
+    ) async {
+      final container = ProviderContainer(
+        overrides: [
+          initialSettingsProvider.overrideWithValue(
+            const AppSettings(playbackSpeed: 1.25, playbackPitch: 2),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      final theme = _theme(mornye);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            theme: theme,
+            locale: const Locale('en'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(
+              body: PlaybackTempoBadge(colorScheme: theme.colorScheme),
+            ),
+          ),
+        ),
+      );
+      expect(find.text('1.25x · +2'), findsOneWidget);
+      playbackTempoSupport.value = PlaybackTempoSupport.speedOnly;
+      await tester.pump();
+      expect(find.text('1.25x'), findsOneWidget);
+      playbackTempoSupport.value = PlaybackTempoSupport.none;
+      await tester.pump();
+      expect(find.byKey(const ValueKey('playback-tempo-badge')), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
 
     testWidgets('$style sheet shows the saved values and resets them', (
       tester,

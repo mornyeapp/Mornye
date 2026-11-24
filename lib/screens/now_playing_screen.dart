@@ -66,6 +66,7 @@ import 'package:mornye/widgets/mornye_motion_glow.dart';
 import 'package:mornye/widgets/mornye_player_artwork.dart';
 import 'package:mornye/providers/player_motion_artwork_provider.dart';
 import 'package:mornye/services/motion_artwork_store.dart';
+import 'package:mornye/services/playback_deck.dart' show playbackTempoSupport;
 
 export 'package:mornye/routes/now_playing_route.dart';
 
@@ -1510,7 +1511,11 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
     final sleepTimerSubtitle = _sleepTimerSubtitle(context, controller);
     final settings = ref.read(settingsProvider);
     final volumeShown = settings.playerShowVolume;
-    final tempoSubtitle = playbackTempoSettingsSummary(context.l10n, settings);
+    final tempoSubtitle = playbackTempoSettingsSummary(
+      context.l10n,
+      settings,
+      support: playbackTempoSupport.value,
+    );
     final linkClient = ref.read(linkPhoneClientProvider);
     final transfer = await linkTransferSongsOfPlaying(
       ref,
