@@ -1507,16 +1507,7 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
     Rect? anchor,
   }) async {
     final controller = ref.read(musicPlayerControllerProvider);
-    final sleepTimerEndsAt = controller.sleepTimerEndsAt;
-    final sleepTimerSubtitle = controller.sleepAtEndOfSong
-        ? context.l10n.nowPlayingSleepTimerEndOfSongActive
-        : sleepTimerEndsAt == null
-        ? null
-        : context.l10n.nowPlayingSleepTimerActive(
-            MaterialLocalizations.of(
-              context,
-            ).formatTimeOfDay(TimeOfDay.fromDateTime(sleepTimerEndsAt)),
-          );
+    final sleepTimerSubtitle = _sleepTimerSubtitle(context, controller);
     final settings = ref.read(settingsProvider);
     final volumeShown = settings.playerShowVolume;
     final tempoSubtitle = playbackTempoSettingsSummary(context.l10n, settings);
@@ -1703,6 +1694,23 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
     }
   }
 
+  /// When a running sleep timer stops playback, or null without one.
+  String? _sleepTimerSubtitle(
+    BuildContext context,
+    MusicPlayerController controller,
+  ) {
+    final endsAt = controller.sleepTimerEndsAt;
+    if (controller.sleepAtEndOfSong) {
+      return context.l10n.nowPlayingSleepTimerEndOfSongActive;
+    }
+    if (endsAt == null) return null;
+    return context.l10n.nowPlayingSleepTimerActive(
+      MaterialLocalizations.of(
+        context,
+      ).formatTimeOfDay(TimeOfDay.fromDateTime(endsAt)),
+    );
+  }
+
   Future<void> _showSleepTimerSheet(
     BuildContext context,
     MusicPlayerController controller,
@@ -1716,6 +1724,7 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
       useRootNavigator: true,
       backgroundColor: colorScheme.surfaceContainerHigh,
       title: context.l10n.nowPlayingSleepTimer,
+      subtitle: _sleepTimerSubtitle(context, controller),
       maxHeightFactor: 0.85,
       builder: (sheetContext) => SingleChildScrollView(
         padding: const EdgeInsets.only(bottom: 16),

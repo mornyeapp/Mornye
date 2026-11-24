@@ -6350,6 +6350,24 @@ void main() {
     expect(find.text('45 minutes'), findsOneWidget);
     expect(find.text('60 minutes'), findsOneWidget);
     expect(find.text('Turn off sleep timer'), findsNothing);
+    expect(find.text('Ends after this song'), findsNothing);
+  });
+
+  testWidgets('the sleep timer sheet says when a running timer ends', (
+    tester,
+  ) async {
+    await pumpNowPlaying(tester, controller: _SleepingController());
+    mediaItems.add(item('first'));
+    await settlePlayer(tester);
+
+    await tester.tap(findAppIcon(Icons.more_vert));
+    await settlePlayer(tester);
+    await tester.tap(find.text('Sleep timer'));
+    await settlePlayer(tester);
+
+    expect(find.text('15 minutes'), findsOneWidget);
+    expect(find.text('Ends after this song'), findsOneWidget);
+    expect(find.text('Turn off sleep timer'), findsOneWidget);
   });
 
   testWidgets('Now Playing menu opens Speed and pitch with its value', (
@@ -6608,6 +6626,11 @@ class _QueueController extends MusicPlayerController {
     selected.add(index);
     onSelected(index);
   }
+}
+
+class _SleepingController extends MusicPlayerController {
+  @override
+  bool get sleepAtEndOfSong => true;
 }
 
 class _SeekController extends MusicPlayerController {
