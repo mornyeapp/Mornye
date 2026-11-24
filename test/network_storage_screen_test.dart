@@ -264,6 +264,44 @@ void main() {
         },
       );
     }
+    for (final protocol in [NetworkProtocol.smb, NetworkProtocol.webdav]) {
+      testWidgets('sign-in error names a domain only for SMB '
+          '(${protocol.name}, Mornye: $mornye)', (tester) async {
+        final service = _NetworkFixture()..error = 'server returned 401';
+        await tester.pumpWidget(
+          ProviderScope(
+            child: MaterialApp(
+              theme: mornye
+                  ? MornyeTheme.build(Brightness.dark)
+                  : ThemeData(useMaterial3: true),
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              home: NetworkStorageScreen(
+                service: service,
+                connection: NetworkConnection(
+                  id: 'nas',
+                  name: 'NAS',
+                  protocol: protocol,
+                  address: protocol == NetworkProtocol.smb
+                      ? 'smb://nas.test/music/'
+                      : 'https://nas.test/music/',
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.textContaining('The server rejected the sign-in'),
+          findsOneWidget,
+        );
+        expect(
+          find.textContaining('domain'),
+          protocol == NetworkProtocol.smb ? findsOneWidget : findsNothing,
+        );
+        expect(tester.takeException(), isNull);
+      });
+    }
     testWidgets('local permission denial can be retried (Mornye: $mornye)', (
       tester,
     ) async {

@@ -103,7 +103,7 @@ class _NetworkStorageScreenState extends ConsumerState<NetworkStorageScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              '${context.l10n.networkDownloadAccessFailed} ${_networkErrorMessage(context, classifyNetworkStorageError(error))}',
+              '${context.l10n.networkDownloadAccessFailed} ${_networkErrorMessage(context, classifyNetworkStorageError(error), protocol: connection.protocol)}',
             ),
           ),
         );
@@ -126,7 +126,7 @@ class _NetworkStorageScreenState extends ConsumerState<NetworkStorageScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              '${context.l10n.networkDownloadAccessFailed} ${_networkErrorMessage(context, classifyNetworkStorageError(error))}',
+              '${context.l10n.networkDownloadAccessFailed} ${_networkErrorMessage(context, classifyNetworkStorageError(error), protocol: connection.protocol)}',
             ),
           ),
         );
@@ -165,7 +165,11 @@ class _NetworkStorageScreenState extends ConsumerState<NetworkStorageScreen> {
         showAppSnackBar(
           context,
           content: Text(
-            _networkErrorMessage(context, classifyNetworkStorageError(error)),
+            _networkErrorMessage(
+              context,
+              classifyNetworkStorageError(error),
+              protocol: connection.protocol,
+            ),
           ),
         );
       }
@@ -322,7 +326,11 @@ class _NetworkStorageScreenState extends ConsumerState<NetworkStorageScreen> {
         showAppSnackBar(
           context,
           content: Text(
-            _networkErrorMessage(context, classifyNetworkStorageError(error)),
+            _networkErrorMessage(
+              context,
+              classifyNetworkStorageError(error),
+              protocol: widget.connection?.protocol,
+            ),
           ),
         );
       }
@@ -508,7 +516,11 @@ class _NetworkStorageScreenState extends ConsumerState<NetworkStorageScreen> {
                         icon: context.isMornye
                             ? CupertinoIcons.wifi_exclamationmark
                             : Icons.wifi_off_rounded,
-                        message: _networkErrorMessage(context, _failure),
+                        message: _networkErrorMessage(
+                          context,
+                          _failure,
+                          protocol: connection?.protocol,
+                        ),
                         action: AppActionButton(
                           onPressed: _load,
                           icon: const Icon(Icons.refresh),
@@ -1065,7 +1077,11 @@ class _NetworkConnectionFormState extends State<_NetworkConnectionForm> {
                           '${context.l10n.networkCertificatePrompt}\n\n'
                               '${certificate.origin}\nSHA-256:\n'
                               '${certificate.fingerprint}',
-                        null => _networkErrorMessage(context, _failure),
+                        null => _networkErrorMessage(
+                          context,
+                          _failure,
+                          protocol: _protocol,
+                        ),
                       },
                     ),
                   if (_pendingCertificate != null)
@@ -1159,24 +1175,31 @@ String _kindLabel(NetworkConnection connection, Map<String, String> links) =>
     ? 'Mornye Link'
     : _protocolLabel(connection.protocol);
 
-String _networkErrorMessage(BuildContext context, NetworkStorageError error) =>
-    switch (error) {
-      NetworkStorageError.unreachable => context.l10n.networkErrorUnreachable,
-      NetworkStorageError.timeout => context.l10n.networkErrorTimeout,
-      NetworkStorageError.authentication =>
-        context.l10n.networkErrorAuthentication,
-      NetworkStorageError.permission => context.l10n.networkErrorPermission,
-      NetworkStorageError.localNetworkPermission =>
-        context.l10n.networkErrorLocalPermission,
-      NetworkStorageError.missingShare => context.l10n.networkErrorShare,
-      NetworkStorageError.incompatible => context.l10n.networkErrorProtocol,
-      NetworkStorageError.invalidAddress => context.l10n.networkErrorAddress,
-      NetworkStorageError.certificate => context.l10n.networkErrorCertificate,
-      NetworkStorageError.serverApi => context.l10n.subsonicErrorApi,
-      NetworkStorageError.listing => context.l10n.networkErrorListing,
-      NetworkStorageError.storage => context.l10n.networkErrorStorage,
-      NetworkStorageError.unknown => context.l10n.networkConnectionError,
-    };
+/// Why [error] happened. Only SMB has a domain, so only its sign-in error
+/// mentions one.
+String _networkErrorMessage(
+  BuildContext context,
+  NetworkStorageError error, {
+  NetworkProtocol? protocol,
+}) => switch (error) {
+  NetworkStorageError.unreachable => context.l10n.networkErrorUnreachable,
+  NetworkStorageError.timeout => context.l10n.networkErrorTimeout,
+  NetworkStorageError.authentication =>
+    protocol == null || protocol == NetworkProtocol.smb
+        ? context.l10n.networkErrorAuthentication
+        : context.l10n.networkErrorAuthenticationNoDomain,
+  NetworkStorageError.permission => context.l10n.networkErrorPermission,
+  NetworkStorageError.localNetworkPermission =>
+    context.l10n.networkErrorLocalPermission,
+  NetworkStorageError.missingShare => context.l10n.networkErrorShare,
+  NetworkStorageError.incompatible => context.l10n.networkErrorProtocol,
+  NetworkStorageError.invalidAddress => context.l10n.networkErrorAddress,
+  NetworkStorageError.certificate => context.l10n.networkErrorCertificate,
+  NetworkStorageError.serverApi => context.l10n.subsonicErrorApi,
+  NetworkStorageError.listing => context.l10n.networkErrorListing,
+  NetworkStorageError.storage => context.l10n.networkErrorStorage,
+  NetworkStorageError.unknown => context.l10n.networkConnectionError,
+};
 
 class _NetworkIconAction extends StatelessWidget {
   const _NetworkIconAction({

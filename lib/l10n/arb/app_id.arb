@@ -64,6 +64,10 @@
   "@networkUseForDownloads": {
     "description": "Action to select the current network folder as the download destination; also the settings subtitle when no network destination is selected"
   },
+  "networkErrorAuthenticationNoDomain": "Server menolak info login. Periksa info login, lalu coba lagi.",
+  "@networkErrorAuthenticationNoDomain": {
+    "description": "Error when a WebDAV, HTTP or Subsonic server rejects the sign-in; these connections have no domain field"
+  },
   "networkDownloadSelected": "Tujuan download terpilih",
   "@networkDownloadSelected": {
     "description": "Status label replacing the download destination action when the current network folder is already selected"
