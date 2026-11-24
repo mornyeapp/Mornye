@@ -10798,6 +10798,10 @@
   "@weeklyReleasesLoadErrorNoPull": {
     "description": "Error on the New releases page on desktop, where the page cannot be pulled to refresh; a Retry button follows"
   },
+  "homeContinueListeningGone": "The songs from your last session are no longer available.",
+  "@homeContinueListeningGone": {
+    "description": "Snack bar after tapping Continue listening on Home when none of the saved session's songs can be found any more; the card then leaves Home"
+  },
   "homeSectionAboutDownloads": "What is downloading, waiting and finished today",
   "@homeSectionAboutDownloads": {
     "description": "Edit Home: what the Downloads section shows"

@@ -33,8 +33,13 @@ Widget _home({
   bool saved = true,
   bool card = true,
   List<WeeklyRelease> releases = const [],
+  _GoneSession? gone,
 }) => ProviderScope(
   overrides: [
+    if (gone != null)
+      musicPlayerControllerProvider.overrideWithValue(
+        _RefusingController(gone),
+      ),
     homeNewReleasesProvider.overrideWith((ref) => Stream.value(releases)),
     weeklyReleasesProvider.overrideWith(
       (ref, refresh) async => WeeklyReleaseFeed(releases),
@@ -59,7 +64,7 @@ Widget _home({
       (ref, notifier) => Stream<MediaItem?>.value(null),
     ),
     playbackResumeProvider.overrideWith(
-      (ref) async => saved
+      (ref) async => saved && !(gone?.cleared ?? false)
           ? (
               media: const PlayableMedia(
                 id: 'network://nas/Album/song.flac',
@@ -240,6 +245,28 @@ void main() {
     });
   }
 
+  testWidgets('Continue listening says so when its songs are gone', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(400, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final gone = _GoneSession();
+    await tester.pumpWidget(_home(gone: gone));
+    await tester.pump();
+    await tester.pump();
+
+    await tester.tap(find.text('Saved song'));
+    await _settle(tester);
+    expect(gone.cleared, isTrue);
+    expect(
+      find.text('The songs from your last session are no longer available.'),
+      findsOneWidget,
+    );
+    expect(find.text('Saved song'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('a long press changes a shortcut and Reset restores them', (
     tester,
   ) async {
@@ -391,4 +418,21 @@ class _History extends DownloadHistoryNotifier {
 class _Recent extends RecentAccessNotifier {
   @override
   RecentAccessState build() => const RecentAccessState(isLoaded: true);
+}
+
+/// The saved session, cleared once a resume finds none of its songs.
+class _GoneSession {
+  bool cleared = false;
+}
+
+class _RefusingController extends MusicPlayerController {
+  _RefusingController(this.session);
+
+  final _GoneSession session;
+
+  @override
+  Future<bool> resumeSavedSession() async {
+    session.cleared = true;
+    return false;
+  }
 }

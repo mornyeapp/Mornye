@@ -1013,7 +1013,29 @@ class _HomeContinueListeningCardState
           .resumeSavedSession();
       if (!mounted) return;
       ref.invalidate(playbackResumeProvider);
-      if (resumed && openPlayer) _openPlayer();
+      if (resumed) {
+        if (openPlayer) _openPlayer();
+        return;
+      }
+      // A paired device or a newer song also refuses; only a session whose
+      // songs are all gone is cleared.
+      if (ref.read(activeRemotePlaybackProvider) != null ||
+          ref.read(currentMediaItemProvider).value != null ||
+          ref.read(settingsProvider).playerMode != 'internal') {
+        return;
+      }
+      final bool cleared;
+      try {
+        cleared = await ref.read(playbackResumeProvider.future) == null;
+      } catch (_) {
+        return;
+      }
+      if (cleared && mounted) {
+        showAppSnackBar(
+          context,
+          content: Text(context.l10n.homeContinueListeningGone),
+        );
+      }
     } finally {
       if (mounted) setState(() => _resuming = false);
     }
