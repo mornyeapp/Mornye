@@ -9,6 +9,8 @@ import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/settings/lyrics_provider_priority_page.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/widgets/app_switch.dart';
+import 'package:mornye/widgets/mornye_chrome.dart';
 
 class _Extensions extends ExtensionNotifier {
   @override
@@ -52,6 +54,50 @@ void main() {
       );
       expect(find.text(l10n.lyricsProviderPlainDirectDesc), findsOneWidget);
       expect(find.text(l10n.lyricsProviderBuiltInProxyDesc), findsNWidgets(3));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('the last source stays on with the style\'s message '
+        '(Mornye: $mornye)', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      tester.view.physicalSize = const Size(430, 2600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            initialSettingsProvider.overrideWithValue(
+              const AppSettings(lyricsProviders: ['lrclib']),
+            ),
+            extensionProvider.overrideWith(_Extensions.new),
+          ],
+          child: MaterialApp(
+            theme: mornye
+                ? MornyeTheme.build(Brightness.dark)
+                : AppTheme.light(),
+            locale: const Locale('en'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const LyricsProviderPriorityPage(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final l10n = AppLocalizations.of(
+        tester.element(find.byType(LyricsProviderPriorityPage)),
+      );
+
+      await tester.tap(find.byType(AppSwitch).first);
+      await tester.pump();
+      expect(find.text(l10n.lyricsProvidersAtLeastOne), findsOneWidget);
+      // Mornye shows its glass message, not a Material snack bar.
+      expect(
+        find.ancestor(
+          of: find.text(l10n.lyricsProvidersAtLeastOne),
+          matching: find.byType(MornyeGlassPanel),
+        ),
+        mornye ? findsOneWidget : findsNothing,
+      );
       expect(tester.takeException(), isNull);
     });
   }

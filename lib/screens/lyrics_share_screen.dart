@@ -22,6 +22,7 @@ import 'package:mornye/utils/widget_capture.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_shape.dart';
+import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/player_artwork.dart';
 import 'package:mornye/widgets/settings_group.dart';
@@ -303,13 +304,10 @@ class _LyricsShareScreenState extends State<LyricsShareScreen> {
     setState(() {
       if (_selected.remove(index)) return;
       if (_selected.length >= lyricsShareMaxLines) {
-        ScaffoldMessenger.of(context)
-          ..hideCurrentSnackBar()
-          ..showSnackBar(
-            SnackBar(
-              content: Text(context.l10n.lyricsShareLimit(lyricsShareMaxLines)),
-            ),
-          );
+        showAppSnackBar(
+          context,
+          content: Text(context.l10n.lyricsShareLimit(lyricsShareMaxLines)),
+        );
         return;
       }
       _selected.add(index);
@@ -343,7 +341,6 @@ class _LyricsShareScreenState extends State<LyricsShareScreen> {
   Future<void> _save() async {
     if (_sharing || _selected.isEmpty) return;
     final l10n = context.l10n;
-    final messenger = ScaffoldMessenger.of(context);
     final name = widget.mediaItem.title
         .replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1f]'), '_')
         .trim();
@@ -355,11 +352,13 @@ class _LyricsShareScreenState extends State<LyricsShareScreen> {
         '${name.isEmpty ? 'lyrics' : '$name lyrics'}.png',
         await file.readAsBytes(),
       );
-      if (saved) {
-        messenger.showSnackBar(SnackBar(content: Text(l10n.lyricsShareSaved)));
+      if (saved && mounted) {
+        showAppSnackBar(context, content: Text(l10n.lyricsShareSaved));
       }
     } catch (_) {
-      messenger.showSnackBar(SnackBar(content: Text(l10n.lyricsShareError)));
+      if (mounted) {
+        showAppSnackBar(context, content: Text(l10n.lyricsShareError));
+      }
     } finally {
       if (mounted) setState(() => _sharing = false);
     }
@@ -368,7 +367,6 @@ class _LyricsShareScreenState extends State<LyricsShareScreen> {
   Future<void> _share() async {
     if (_sharing || _selected.isEmpty) return;
     final l10n = context.l10n;
-    final messenger = ScaffoldMessenger.of(context);
     final origin = _originOf(_shareButtonKey.currentContext);
     setState(() => _sharing = true);
     try {
@@ -386,7 +384,9 @@ class _LyricsShareScreenState extends State<LyricsShareScreen> {
         ),
       );
     } catch (_) {
-      messenger.showSnackBar(SnackBar(content: Text(l10n.lyricsShareError)));
+      if (mounted) {
+        showAppSnackBar(context, content: Text(l10n.lyricsShareError));
+      }
     } finally {
       if (mounted) setState(() => _sharing = false);
     }

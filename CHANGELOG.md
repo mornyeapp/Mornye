@@ -41,6 +41,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Add Romanization Says Why**: In *AI translation*, a greyed out *Add Romanization* now says it needs *Romanize lyrics* on in *Settings > Lyrics*.
 - **Load Models Says What It Needs**: The *Model* sheet in *AI translation* used to leave out *Load Models* without a word until a key or server address was set. It now shows the button greyed out with what to add first.
 - **Saving an Empty Model**: Saving an empty *Model* for your own server answered only "Not set". It now asks you to enter a model ID.
+- **Lyrics Messages in the Mornye Style**: In the Mornye style, the messages of *Share lyrics* (card saved, line limit, image failed) and of the lyrics sources page now look like the app's other messages instead of a plain bar.
 
 ### Fixed
 

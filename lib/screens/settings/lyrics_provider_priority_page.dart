@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/widgets/app_icon.dart';
+import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/app_switch.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/l10n/l10n.dart';
@@ -180,8 +181,9 @@ class _LyricsProviderPriorityPageState
 
   void _disableProvider(String id) {
     if (_enabledProviders.length <= 1) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(context.l10n.lyricsProvidersAtLeastOne)),
+      showAppSnackBar(
+        context,
+        content: Text(context.l10n.lyricsProvidersAtLeastOne),
       );
       return;
     }
@@ -198,9 +200,7 @@ class _LyricsProviderPriorityPageState
       _initialProviders = List.from(_enabledProviders);
       _hasChanges = false;
     });
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(context.l10n.lyricsProvidersSaved)));
+    showAppSnackBar(context, content: Text(context.l10n.lyricsProvidersSaved));
   }
 
   static _LyricsProviderInfo _getLyricsProviderInfo(
