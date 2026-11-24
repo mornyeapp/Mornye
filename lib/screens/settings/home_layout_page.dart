@@ -225,7 +225,8 @@ class _SectionRow extends StatelessWidget {
                       ),
                       Text(
                         subtitle,
-                        maxLines: 2,
+                        // The longest descriptions take three lines on a phone.
+                        maxLines: 3,
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: colorScheme.onSurfaceVariant,
