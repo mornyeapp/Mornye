@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -86,6 +87,30 @@ void main() {
       );
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
+      expect(find.text('Retry'), findsOneWidget);
+      expect(find.text('0 tracks'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 1));
+    });
+
+    testWidgets('a playlist without songs offers Retry (mornye: $mornye)', (
+      tester,
+    ) async {
+      await _pumpPlaylist(
+        tester,
+        playlistId: 'empty-$mornye',
+        mornye: mornye,
+        metadata: () async => jsonEncode({
+          'playlist_info': {'name': 'Example Playlist'},
+          'track_list': <Object>[],
+        }),
+      );
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 300)),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('No tracks found'), findsOneWidget);
       expect(find.text('Retry'), findsOneWidget);
       expect(find.text('0 tracks'), findsNothing);
       await tester.pumpWidget(const SizedBox());

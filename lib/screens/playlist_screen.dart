@@ -230,6 +230,8 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
       final headerVideo = playlistInfo?['header_video']?.toString();
 
       setState(() {
+        // Like an online album: an empty list gets the card with Retry.
+        if (tracks.isEmpty) _error = context.l10n.errorNoTracksFound;
         _fetchedTracks = tracks;
         _resolvedPlaylistName = resolvedPlaylistName;
         _resolvedCoverUrl = (playlistInfo?['images'] ?? owner?['images'])

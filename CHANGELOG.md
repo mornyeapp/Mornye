@@ -117,6 +117,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Downloading Playlists Without a Download Extension**: Downloading selected playlists with no extension that can download now only says so, instead of also claiming the songs were added to the queue and dropping the selection.
 - **Download Time Left**: The time left under a download no longer reads "~1m60s" or "~60s" just before a full minute.
 - **Online Playlist Song Count**: An online playlist no longer reads "0 tracks" in its header while its songs load or after they failed to load.
+- **Online Playlist Without Songs**: An online playlist that loads with no songs now shows *No tracks found* with *Retry*, as an online album does, instead of a line of grey text.
 
 ## [5.4.5] - 2026-11-24
 
