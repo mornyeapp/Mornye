@@ -44,6 +44,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Adding a Repository Says What Is Wrong**: Pressing *Add Repository* with an empty field now asks for the address, and text that is not a web address gets a plain explanation instead of a technical message.
 - **Repository Address Label**: In the Mornye style, the label of the repository address field no longer sits on the field's edge while typing.
 - **Appearance Rows Line Up**: *Custom font*, *App Language* and the two *App Style* choices in *Settings > Appearance* now line up with the rows around them, and the *Beta* tag there looks like the one on other rows.
+- **Storage & Cache Wording**: *Cleanup unused data* said the same thing twice, the feed cache was still named after the old *Explore* tab, and the track lookup cache named two services. Each now has one plain line, and the feed is called the Search feed everywhere.
 - **App Settings Icons**: The icons on *Settings > App* were a mix of solid and outlined shapes. They are outlined now, like the icons on the other Settings pages.
 - **No Arrow on Choices**: In Settings, a choice you had not picked (*Card* or *Full screen*, *External player* or *Built-in player*, a download quality, a USB sample rate, a log level) showed the arrow of a row that opens a page. Choices now show only the check on the one that is picked.
 - **Counts of One**: Several English messages wrote a count of one with a plural word, such as "2 KB in 1 files", "1 entries", "1 tracks from 1 releases" or "1 tracks indexed". They now use the singular.

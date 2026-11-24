@@ -608,8 +608,7 @@ class _CacheManagementPageState extends ConsumerState<CacheManagementPage> {
                   SettingsItem(
                     icon: Icons.cleaning_services_outlined,
                     title: context.l10n.cacheCleanupUnused,
-                    subtitle:
-                        '${context.l10n.cacheCleanupUnusedDesc}\n${context.l10n.cacheCleanupUnusedSubtitle}',
+                    subtitle: context.l10n.cacheCleanupUnusedDesc,
                     trailing: _buildClearTrailing(
                       'cleanup_unused',
                       _cleanupUnusedData,

@@ -168,8 +168,8 @@ void main() {
           (
             Icons.cleaning_services_outlined,
             l10n.cacheCleanupUnused,
-            '${l10n.cacheCleanupUnusedDesc}\n'
-                '${l10n.cacheCleanupUnusedSubtitle}',
+            // One line: the row once repeated itself in other words.
+            l10n.cacheCleanupUnusedDesc,
             false,
           ),
         ],

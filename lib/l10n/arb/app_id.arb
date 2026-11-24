@@ -4099,19 +4099,19 @@
   "@cacheAudioAnalysisDesc": {
     "description": "Description of what audio analysis cache contains"
   },
-  "cacheExploreFeed": "Cache penjelajahan",
+  "cacheExploreFeed": "Cache feed Telusuri",
   "@cacheExploreFeed": {
-    "description": "Cache item title for explore home feed cache"
+    "description": "Cache item title for the cached feed shown on the Search page"
   },
-  "cacheExploreFeedDesc": "Cache dari konten termuat (rilis baru, trending). Akan direfresh setiap dibuka.",
+  "cacheExploreFeedDesc": "Feed di halaman Telusuri (rilis baru, trending). Dimuat ulang saat dibuka lagi.",
   "@cacheExploreFeedDesc": {
-    "description": "Description of what explore feed cache contains"
+    "description": "Description of what the Search feed cache contains"
   },
   "cacheTrackLookup": "Cache penelusuran lagu",
   "@cacheTrackLookup": {
     "description": "Cache item title for track ID lookup cache"
   },
-  "cacheTrackLookupDesc": "ID penelusuran lagu Spotify/Deezer. Dapat memperlambat penelusuran bila dibersihkan.",
+  "cacheTrackLookupDesc": "ID lagu hasil penelusuran yang disimpan. Membersihkannya dapat memperlambat beberapa pencarian berikutnya.",
   "@cacheTrackLookupDesc": {
     "description": "Description of what track lookup cache contains"
   },
@@ -6540,9 +6540,9 @@
       }
     }
   },
-  "extensionsNoHomeFeedExtensions": "Tak ada ekstensi feed beranda",
+  "extensionsNoHomeFeedExtensions": "Tak ada ekstensi dengan feed Telusuri",
   "@extensionsNoHomeFeedExtensions": {
-    "description": "Extensions page - shown when no installed extension has home feed"
+    "description": "Extensions page - shown when no installed extension has a feed for the Search page"
   },
   "cancelDownloadTitle": "Batalkan download?",
   "@cancelDownloadTitle": {
