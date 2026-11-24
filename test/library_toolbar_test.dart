@@ -1131,6 +1131,42 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('the Genres tab offers Retry when it cannot load', (
+    tester,
+  ) async {
+    var attempts = 0;
+    await pumpLibrary(
+      tester,
+      overrides: [
+        libraryGenresProvider.overrideWith((ref) async {
+          attempts++;
+          if (attempts == 1) throw StateError('unreadable index');
+          return const <LibraryBrowseEntry>[];
+        }),
+      ],
+    );
+    final l10n = l10nOf(tester);
+    await tester.tap(
+      find.descendant(
+        of: find.byType(TabBar),
+        matching: find.text(l10n.libraryGenres),
+      ),
+    );
+    for (var i = 0; i < 20; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(find.text(l10n.libraryGenresLoadFailed), findsOneWidget);
+    expect(find.text(l10n.libraryGenresEmpty), findsNothing);
+
+    await tester.tap(find.text(l10n.dialogRetry).hitTestable());
+    for (var i = 0; i < 20; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(attempts, 2);
+    expect(find.text(l10n.libraryGenresEmpty), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   const localLibrarySettings = AppSettings(
     defaultLibraryView: 'all',
     historyViewMode: 'list',

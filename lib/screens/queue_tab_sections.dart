@@ -448,6 +448,15 @@ extension _QueueTabSections on _QueueTabState {
                 hasScrollBody: false,
                 child: Center(child: AppLoadingIndicator()),
               )
+            else if (state.hasError && entries.isEmpty)
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: _browseLoadFailed(
+                  context,
+                  title: context.l10n.libraryArtistsLoadFailed,
+                  onRetry: () => ref.invalidate(libraryBrowseProvider(request)),
+                ),
+              )
             else if (entries.isEmpty)
               SliverFillRemaining(
                 hasScrollBody: false,
@@ -547,6 +556,15 @@ extension _QueueTabSections on _QueueTabState {
                 hasScrollBody: false,
                 child: Center(child: AppLoadingIndicator()),
               )
+            else if (state.hasError && entries.isEmpty)
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: _browseLoadFailed(
+                  context,
+                  title: context.l10n.libraryGenresLoadFailed,
+                  onRetry: () => ref.invalidate(libraryGenresProvider),
+                ),
+              )
             else if (entries.isEmpty)
               SliverFillRemaining(
                 hasScrollBody: false,
@@ -603,6 +621,24 @@ extension _QueueTabSections on _QueueTabState {
           child: content,
         );
       },
+    );
+  }
+
+  /// A browse page that could not load, as the Folders page shows it.
+  Widget _browseLoadFailed(
+    BuildContext context, {
+    required String title,
+    required VoidCallback onRetry,
+  }) {
+    return EmptyState(
+      icon: Icons.error_outline,
+      title: title,
+      action: ExpressiveButton(
+        text: true,
+        icon: const Icon(Icons.refresh),
+        onPressed: onRetry,
+        child: Text(context.l10n.dialogRetry),
+      ),
     );
   }
 }

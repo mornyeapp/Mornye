@@ -3742,6 +3742,14 @@
   "@libraryOpenSettings": {
     "description": "Button in the Library empty state after a failed scan that opens the Library settings page"
   },
+  "libraryArtistsLoadFailed": "Couldn't read your artists",
+  "@libraryArtistsLoadFailed": {
+    "description": "Shown when the Library Artists page fails to load, above a Retry button"
+  },
+  "libraryGenresLoadFailed": "Couldn't read your genres",
+  "@libraryGenresLoadFailed": {
+    "description": "Shown when the Library Genres page fails to load, above a Retry button"
+  },
   "libraryLastScannedNever": "Never",
   "@libraryLastScannedNever": {
     "description": "Shown when library has never been scanned"
