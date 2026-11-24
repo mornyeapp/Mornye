@@ -45,6 +45,7 @@ import 'package:mornye/services/update_checker.dart';
 import 'package:mornye/widgets/app_announcement_dialog.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/download_queue_feedback.dart';
+import 'package:mornye/widgets/open_audio_button.dart';
 import 'package:mornye/widgets/update_dialog.dart';
 import 'package:mornye/widgets/animation_utils.dart';
 import 'package:mornye/widgets/nav_destination_icons.dart';
@@ -412,7 +413,7 @@ class _MainShellState extends ConsumerState<MainShell>
     try {
       await ref.read(openAudioControllerProvider.notifier).open(files);
     } catch (error) {
-      if (mounted) showCannotOpenFileSnackBar(context, error);
+      if (mounted) showOpenAudioError(context, error);
     }
   }
 

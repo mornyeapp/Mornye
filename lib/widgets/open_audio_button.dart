@@ -20,12 +20,17 @@ Future<void> pickOpenAudio(
     } else {
       await controller.pickFiles();
     }
-  } on OpenAudioNoFilesException {
-    if (context.mounted) {
-      showAppSnackBar(context, content: Text(context.l10n.openAudioNoFiles));
-    }
   } catch (error) {
-    if (context.mounted) showCannotOpenFileSnackBar(context, error);
+    if (context.mounted) showOpenAudioError(context, error);
+  }
+}
+
+/// Says why an open request played nothing, from the picker or "Open with".
+void showOpenAudioError(BuildContext context, Object error) {
+  if (error is OpenAudioNoFilesException) {
+    showAppSnackBar(context, content: Text(context.l10n.openAudioNoFiles));
+  } else {
+    showCannotOpenFileSnackBar(context, error);
   }
 }
 
