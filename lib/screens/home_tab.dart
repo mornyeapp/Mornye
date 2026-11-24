@@ -200,6 +200,8 @@ class _HomeTabState extends ConsumerState<HomeTab>
   Timer? _liveSearchDebounce;
   int _searchGeneration = 0;
   static const int _minLiveSearchChars = 3;
+  // Enter and the filter chips search from two letters.
+  static const int _minSubmitSearchChars = 2;
   static const Duration _liveSearchDelay = Duration(milliseconds: 800);
 
   /// The Mornye desktop Search page can switch between the library and the
@@ -905,8 +907,11 @@ class _HomeTabState extends ConsumerState<HomeTab>
     final searchText = _showsSearch ? _urlController.text.trim() : '';
     final hasSearchInput = searchText.isNotEmpty;
     final isSearchFocused = _showsSearch && _searchFocusNode.hasFocus;
+    // A short query already searched with Enter shows its results.
     final hasShortSearchInput =
-        hasSearchInput && searchText.length < _minLiveSearchChars;
+        hasSearchInput &&
+        searchText.length < _minLiveSearchChars &&
+        _activeSearchInput != searchText;
     final hasSearchError = hasSearchInput && searchError != null;
     final hasActiveSearchSurface =
         hasSearchInput &&

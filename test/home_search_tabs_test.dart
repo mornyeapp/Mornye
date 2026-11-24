@@ -344,10 +344,10 @@ void main() {
       final feedError = find.text("Couldn't load the feed");
       expect(feedError, result == 'feed error' ? findsOneWidget : findsNothing);
       if (result == 'feed error') {
-        final fetches = explore.fetches;
+        final fetches = explore._fetches;
         await tester.tap(find.text('Retry'));
         await tester.pump();
-        expect(explore.fetches, fetches + 1);
+        expect(explore._fetches, fetches + 1);
       }
       expect(tester.takeException(), isNull);
     });
@@ -766,6 +766,48 @@ void main() {
     await tester.pumpAndSettle();
     expect(search._requests, 2);
     expect(find.text('Found artist'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a two-letter search runs again from a filter chip', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(430, 932);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final search = _Search();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          settingsProvider.overrideWith(_Settings.new),
+          extensionProvider.overrideWith(_Extensions.new),
+          exploreProvider.overrideWith(_Explore.new),
+          downloadHistoryProvider.overrideWith(_History.new),
+          recentAccessProvider.overrideWith(_Recent.new),
+          trackProvider.overrideWith(() => search),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.dark(),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const _Tabs(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Open Search'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Ab');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    expect(search._requests, 1);
+    expect(find.text('Found artist'), findsOneWidget);
+
+    final albums = find.text('Albums').first;
+    await tester.ensureVisible(albums);
+    await tester.tap(albums);
+    await tester.pumpAndSettle();
+    expect(search._requests, 2);
     expect(tester.takeException(), isNull);
   });
 
@@ -1320,11 +1362,11 @@ class _StartupExplore extends ExploreNotifier {
 
   void update(ExploreState next) => state = next;
 
-  int fetches = 0;
+  int _fetches = 0;
 
   @override
   Future<void> fetchHomeFeed({bool forceRefresh = false}) async {
-    fetches++;
+    _fetches++;
   }
 }
 

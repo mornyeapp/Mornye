@@ -990,7 +990,8 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
 
   void _triggerSearchWithFilter(String? filter) {
     final text = _urlController.text.trim();
-    if (text.isEmpty || text.length < _HomeTabState._minLiveSearchChars) return;
+    // As short as Enter accepts, so a filter applies to every result shown.
+    if (text.length < _HomeTabState._minSubmitSearchChars) return;
     if (looksLikeUrlOrSpotifyUri(text)) return;
 
     _lastSearchQuery = null;
@@ -1115,7 +1116,7 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
       return;
     }
 
-    if (text.length >= 2) {
+    if (text.length >= _HomeTabState._minSubmitSearchChars) {
       _performSearch(text);
     }
     _searchFocusNode.unfocus();
