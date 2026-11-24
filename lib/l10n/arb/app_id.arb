@@ -1027,6 +1027,10 @@
   "@trackAddedToLibrary": {
     "description": "Metadata label in track details for a Library song that was not downloaded in the app: the file's date, as Recently Added uses it"
   },
+  "trackShareFailed": "Gagal membagikan lagu ini",
+  "@trackShareFailed": {
+    "description": "Snackbar when Share in track details cannot hand the song's file to the system share sheet"
+  },
   "artistSingles": "Single & EP",
   "@artistSingles": {
     "description": "Section header for singles/EPs"

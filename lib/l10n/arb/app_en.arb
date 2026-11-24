@@ -1319,6 +1319,10 @@
   "@trackAddedToLibrary": {
     "description": "Metadata label in track details for a Library song that was not downloaded in the app: the file's date, as Recently Added uses it"
   },
+  "trackShareFailed": "Could not share this song",
+  "@trackShareFailed": {
+    "description": "Snackbar when Share in track details cannot hand the song's file to the system share sheet"
+  },
   "artistSingles": "Singles & EPs",
   "@artistSingles": {
     "description": "Section header for singles/EPs"

@@ -12,6 +12,8 @@ import 'package:mornye/services/library_database.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'support/tooltip_finder.dart';
+
 final _date = DateTime(2026, 8, 5, 14, 30);
 
 Future<void> _pump(WidgetTester tester, Widget screen, Locale locale) async {
@@ -116,4 +118,44 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('a share that fails says so in the app language', (tester) async {
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      return switch (call.method) {
+        'safStat' => jsonEncode({'exists': true, 'size': 100}),
+        'safExists' => true,
+        'shareContentUri' => throw PlatformException(code: 'unavailable'),
+        'readAudioMetadata' ||
+        'readFileMetadata' ||
+        'getSafFileModTimes' => '{}',
+        'extractCoverToFile' => jsonEncode({'error': 'No cover'}),
+        _ => null,
+      };
+    });
+    await _pump(
+      tester,
+      TrackMetadataScreen(
+        item: DownloadHistoryItem(
+          id: 'downloaded-song',
+          trackName: 'Song',
+          artistName: 'Artist',
+          albumName: 'Album',
+          filePath: 'content://library/document/song.flac',
+          service: 'example-provider',
+          downloadedAt: _date,
+          format: 'flac',
+        ),
+      ),
+      const Locale('en'),
+    );
+
+    await tester.tap(findByTooltip('Show menu'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Share').last);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Could not share this song'), findsOneWidget);
+    expect(find.textContaining('Failed to share file'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 }

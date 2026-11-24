@@ -280,27 +280,23 @@ extension _TrackMetadataFileActions on _TrackMetadataScreenState {
 
     final shareTitle = '$trackName - $artistName';
 
-    // For SAF content URIs, use native share intent directly (zero-copy)
-    if (isContentUri(sharePath)) {
-      try {
+    try {
+      // For SAF content URIs, use native share intent directly (zero-copy)
+      if (isContentUri(sharePath)) {
         await PlatformBridge.shareContentUri(sharePath, title: shareTitle);
-      } catch (_) {
-        if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                context.l10n.snackbarCannotOpenFile('Failed to share file'),
-              ),
-            ),
-          );
-        }
+      } else {
+        await SharePlus.instance.share(
+          ShareParams(files: [XFile(sharePath)], text: shareTitle),
+        );
       }
-      return;
+    } catch (error) {
+      _log.w('Could not share a track file: $error');
+      if (context.mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(context.l10n.trackShareFailed)));
+      }
     }
-
-    await SharePlus.instance.share(
-      ShareParams(files: [XFile(sharePath)], text: shareTitle),
-    );
   }
 
   String _formatFullDate(BuildContext context, DateTime date) {
