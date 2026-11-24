@@ -70,6 +70,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Emptied Mixes and Song Pages**: A mix, genre or artist song page with no songs left now says so and hides *Play*, *Shuffle* and *Save as playlist*, *Play* tells you when none of its songs are on the device, and tapping a song whose file is gone no longer starts the list from its first song.
 - **No Rewind of Zeros**: *Rewind* and its Library banner now wait for at least a minute of listening and one counted play, instead of offering a story of "0 minutes" and "0 plays" after a few seconds.
 - **Translated Mix Length**: The length shown at the top of a mix, genre or artist song page ("42 min") now follows the app language.
+- **Skipped Notifications in Setup**: Tapping *Skip for now* on the notifications step now says notifications are off, instead of "Notification Permission Granted!".
 
 ## [5.4.5] - 2026-11-24
 

@@ -385,9 +385,17 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Skip for now'));
     await tester.pumpAndSettle();
+    expect(find.text('Notification Permission Granted!'), findsNothing);
+    expect(
+      find.text(
+        'Notifications are off. You can turn them on later in system settings.',
+      ),
+      findsOneWidget,
+    );
     await tester.pumpWidget(const SizedBox());
     await tester.pumpWidget(_setup());
     await tester.pumpAndSettle();
+    expect(find.text('Notification Permission Granted!'), findsNothing);
     await tester.tap(find.text('Next'));
     await tester.pumpAndSettle();
     expect(find.text('5/5'), findsOneWidget);

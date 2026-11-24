@@ -3909,6 +3909,10 @@
   "@cacheClearAll": {
     "description": "Button label to clear all caches"
   },
+  "setupNotificationSkipped": "Notifikasi nonaktif. Kamu bisa menyalakannya nanti di pengaturan sistem.",
+  "@setupNotificationSkipped": {
+    "description": "Setup card shown after skipping the notification permission step"
+  },
   "cacheCleanupUnused": "Bersihkan data tak terpakai",
   "@cacheCleanupUnused": {
     "description": "Action title for cleaning unused entries"

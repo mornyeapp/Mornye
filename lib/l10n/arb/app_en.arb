@@ -4418,6 +4418,10 @@
   "@cacheClearAll": {
     "description": "Button label to clear all caches"
   },
+  "setupNotificationSkipped": "Notifications are off. You can turn them on later in system settings.",
+  "@setupNotificationSkipped": {
+    "description": "Setup card shown after skipping the notification permission step"
+  },
   "cacheCleanupUnused": "Cleanup unused data",
   "@cacheCleanupUnused": {
     "description": "Action title for cleaning unused entries"
