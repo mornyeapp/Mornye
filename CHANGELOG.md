@@ -42,6 +42,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 
 - **Search for a Recognized Song**: *Search* on a recognized song opened from *Finish your collection* now searches for that song, instead of opening an empty search field.
 - **Incomplete Albums Page**: The *Incomplete albums* page opened from Home now shows that it is loading, offers *Retry* when the list fails, and says when no album is missing songs, instead of staying blank.
+- **Search Error Wording**: A search for words that fails now says the search failed and to check the connection, instead of speaking of a link that was never entered.
 - **Library Folder Song Count**: A folder in *Settings > Local Library* shows how many songs it holds again ("318 tracks"); the number was missing and the row read "Online · tracks".
 - **Filters That Match Nothing**: When the Library filters hide every song or album, the page now says so and offers *Clear filters*, which keeps your sort, instead of claiming nothing was downloaded.
 - **Selection on Another Library Page**: Selected songs no longer stay selected when you switch to *Albums*, *Artists* or another Library page, where the selection buttons did nothing; the count also shows only the songs the buttons act on.

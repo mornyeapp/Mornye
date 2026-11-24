@@ -1843,6 +1843,10 @@
   "@searchEmptyResultSubtitle": {
     "description": "Subtitle shown under the empty search result state on the home screen"
   },
+  "searchFailed": "Search failed. Check your connection and try again.",
+  "@searchFailed": {
+    "description": "Error card shown when a keyword search fails"
+  },
   "errorUrlNotRecognized": "Link not recognized",
   "@errorUrlNotRecognized": {
     "description": "Error title - URL not handled by any extension or service"

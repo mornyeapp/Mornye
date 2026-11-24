@@ -107,7 +107,9 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
     }
 
     return ErrorCard(
-      error: l10n.errorUrlFetchFailed,
+      error: looksLikeUrlOrSpotifyUri(_urlController.text.trim())
+          ? l10n.errorUrlFetchFailed
+          : l10n.searchFailed,
       colorScheme: colorScheme,
       onRetry: retry,
     );

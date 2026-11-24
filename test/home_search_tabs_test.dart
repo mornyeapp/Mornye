@@ -744,6 +744,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(search._requests, 1);
     expect(find.text('Found artist'), findsNothing);
+    // Typed words, not a link: the card speaks of the search.
+    expect(
+      find.text('Search failed. Check your connection and try again.'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('this link'), findsNothing);
 
     await tester.tap(find.byType(TextField));
     await tester.testTextInput.receiveAction(TextInputAction.search);
