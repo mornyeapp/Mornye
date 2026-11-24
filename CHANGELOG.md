@@ -174,6 +174,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Storage Page That Cannot Load**: When the cache sizes cannot be read, the storage and cache page now says so with a *Retry* button, instead of spinning forever.
 - **Nothing to Clean Up**: When *Clean up unused data* finds nothing, it now says there was nothing to clean up, instead of reporting "0 orphaned downloads, 0 missing library entries".
 - **Extension Settings That Fail to Save**: When a changed extension setting cannot be saved, the page now says so and shows the value that is still in use, instead of showing the new value as if it had been kept.
+- **Microphone Allowed in Settings**: After you turn the microphone on from *Open Settings* on *Identify Song* and come back, the page now starts listening instead of still saying microphone access is off.
 
 ## [5.4.5] - 2026-11-24
 

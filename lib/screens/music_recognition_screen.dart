@@ -43,9 +43,15 @@ class MusicRecognitionScreen extends ConsumerStatefulWidget {
 
 class _MusicRecognitionScreenState
     extends ConsumerState<MusicRecognitionScreen> {
+  late final AppLifecycleListener _lifecycle;
+
+  /// Set while the system settings are open for blocked microphone access.
+  bool _awaitingSettings = false;
+
   @override
   void initState() {
     super.initState();
+    _lifecycle = AppLifecycleListener(onResume: _onResume);
     if (widget.listenOnOpen) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) unawaited(_listen());
@@ -59,6 +65,25 @@ class _MusicRecognitionScreenState
       unawaited(ref.read(musicPlayerControllerProvider).togglePlayPause(true));
     }
     await ref.read(musicRecognitionProvider.notifier).start();
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
+  Future<void> _openSettings() async {
+    _awaitingSettings = true;
+    await ref.read(musicRecognitionProvider.notifier).openSettings();
+  }
+
+  // Access turned on in the settings would otherwise still read as off.
+  void _onResume() {
+    if (!_awaitingSettings || !mounted) return;
+    _awaitingSettings = false;
+    final phase = ref.read(musicRecognitionProvider).phase;
+    if (phase == RecognitionPhase.permissionDenied) unawaited(_listen());
   }
 
   Future<void> _clearHistory() async {
@@ -112,7 +137,7 @@ class _MusicRecognitionScreenState
         actionLabel: state.canOpenSettings
             ? l10n.setupOpenSettings
             : l10n.recognizePermissionAllow,
-        onAction: state.canOpenSettings ? controller.openSettings : _listen,
+        onAction: state.canOpenSettings ? _openSettings : _listen,
       ),
     };
 

@@ -703,6 +703,37 @@ void main() {
         await tester.tap(find.text('Open Settings'));
         await settle(tester);
         expect(mic.settingsOpened, isTrue);
+
+        // Coming back with access turned on listens instead of still
+        // saying access is off.
+        mic.access = MicrophoneAccess.granted;
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.inactive,
+        );
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        await settle(tester);
+        expect(find.text('Microphone access is off'), findsNothing);
+        expect(find.text('Listening…'), findsOneWidget);
+      });
+
+      testWidgets('coming back without settings leaves access off ($name)', (
+        tester,
+      ) async {
+        final (mic, _, _) = await open(tester);
+        mic.access = MicrophoneAccess.blocked;
+        await tester.tap(find.bySemanticsLabel('Start listening'));
+        await settle(tester);
+        mic.access = MicrophoneAccess.granted;
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.inactive,
+        );
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        await settle(tester);
+        expect(find.text('Microphone access is off'), findsOneWidget);
       });
     }
   });
