@@ -370,15 +370,24 @@ class _CacheManagementPageState extends ConsumerState<CacheManagementPage> {
             AppSliverHeader.page(
               title: context.l10n.cacheTitle,
               actions: [
-                AppIconButton(
-                  tooltip: context.l10n.cacheRefresh,
-                  onPressed: _isBusy ? null : _refreshOverview,
-                  icon: const AppIcon(Icons.refresh),
-                ),
+                // A later refresh keeps the rows in place and spins here.
+                if (_isLoading && overview != null)
+                  const SizedBox.square(
+                    dimension: 48,
+                    child: Center(
+                      child: AppLoadingIndicator(size: 18, strokeWidth: 2),
+                    ),
+                  )
+                else
+                  AppIconButton(
+                    tooltip: context.l10n.cacheRefresh,
+                    onPressed: _isBusy ? null : _refreshOverview,
+                    icon: const AppIcon(Icons.refresh),
+                  ),
               ],
             ),
 
-            if (_isLoading || overview == null)
+            if (overview == null)
               const SliverFillRemaining(
                 child: Center(child: AppLoadingIndicator()),
               )
@@ -455,7 +464,9 @@ class _CacheManagementPageState extends ConsumerState<CacheManagementPage> {
                           AppActionButton(
                             outlined: true,
                             glass: false,
-                            onPressed: _isBusy ? null : _refreshOverview,
+                            onPressed: _isBusy || _isLoading
+                                ? null
+                                : _refreshOverview,
                             icon: const AppIcon(Icons.refresh),
                             label: Text(context.l10n.cacheRefreshStats),
                           ),
