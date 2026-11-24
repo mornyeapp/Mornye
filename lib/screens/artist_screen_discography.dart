@@ -281,9 +281,7 @@ extension _ArtistScreenDiscography on _ArtistScreenState {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(
-              context.l10n.discographySkippedDownloaded(0, skippedCount),
-            ),
+            content: Text(context.l10n.snackbarAllAlreadyQueued(skippedCount)),
           ),
         );
       }
@@ -304,7 +302,7 @@ extension _ArtistScreenDiscography on _ArtistScreenState {
               tracksToQueue.length,
               skippedCount,
             )
-          : context.l10n.discographyAddedToQueue(tracksToQueue.length);
+          : context.l10n.snackbarAddedTracksToQueue(tracksToQueue.length);
 
       showAppSnackBar(
         context,

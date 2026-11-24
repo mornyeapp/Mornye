@@ -119,6 +119,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Online Playlist Song Count**: An online playlist no longer reads "0 tracks" in its header while its songs load or after they failed to load.
 - **Online Playlist Without Songs**: An online playlist that loads with no songs now shows *No tracks found* with *Retry*, as an online album does, instead of a line of grey text.
 - **Queueing From Song Details After a Swipe**: After swiping to the next or previous song in a song's details, *Play next* and *Add to queue* now queue the song on screen instead of the one you first opened.
+- **Discography Download Counts**: *Download Discography* on an artist whose songs you already have now says they are all downloaded or queued instead of "0 added", and a single song reads "1 track" rather than "1 tracks".
 
 ## [5.4.5] - 2026-11-24
 

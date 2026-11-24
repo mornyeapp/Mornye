@@ -1,0 +1,136 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/models/settings.dart';
+import 'package:mornye/models/track.dart';
+import 'package:mornye/providers/download_history_provider.dart';
+import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/providers/track_provider.dart';
+import 'package:mornye/screens/artist_screen.dart';
+import 'package:mornye/services/platform_bridge.dart';
+import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/theme/mornye_theme.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'support/fixed_settings.dart';
+import 'support/tooltip_finder.dart';
+
+const _album = ArtistAlbum(
+  id: 'example-album',
+  name: 'Example Album',
+  releaseDate: '2024',
+  totalTracks: 2,
+  albumType: 'album',
+  artists: 'Example Artist',
+  providerId: 'example-provider',
+);
+
+const _topTracks = [
+  Track(
+    id: 'example-song',
+    name: 'Example Song',
+    artistName: 'Example Artist',
+    albumName: 'Example Album',
+    duration: 180,
+  ),
+];
+
+Future<void> _pumpArtist(
+  WidgetTester tester, {
+  required bool mornye,
+  required String artistId,
+  List<ArtistAlbum>? albums,
+  List<Track>? topTracks,
+  AppSettings settings = const AppSettings(),
+  List<Override> overrides = const [],
+  Future<Object?> Function(MethodCall)? backend,
+}) async {
+  SharedPreferences.setMockInitialValues({});
+  await tester.binding.setSurfaceSize(const Size(430, 932));
+  addTearDown(() => tester.binding.setSurfaceSize(null));
+  const channel = MethodChannel('com.zarz.mornye/backend');
+  final messenger =
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+  messenger.setMockMethodCallHandler(channel, backend ?? (_) async => null);
+  addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+  await PlatformBridge.clearTrackCache();
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [
+        settingsProvider.overrideWith(() => FixedSettingsNotifier(settings)),
+        ...overrides,
+      ],
+      child: MaterialApp(
+        theme: mornye ? MornyeTheme.build(Brightness.light) : AppTheme.light(),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: ArtistScreen(
+          artistId: artistId,
+          artistName: 'Example Artist',
+          extensionId: 'example-provider',
+          albums: albums,
+          topTracks: topTracks,
+        ),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+Future<void> _disposeArtist(WidgetTester tester) async {
+  expect(tester.takeException(), isNull);
+  await tester.pumpWidget(const SizedBox());
+  await tester.pumpAndSettle();
+  await PlatformBridge.clearTrackCache();
+}
+
+void main() {
+  testWidgets('a discography download with every song already there '
+      'says so instead of "0 added"', (tester) async {
+    await _pumpArtist(
+      tester,
+      mornye: false,
+      artistId: 'all-downloaded',
+      albums: const [_album],
+      topTracks: _topTracks,
+      settings: const AppSettings(askQualityBeforeDownload: false),
+      overrides: [
+        downloadHistoryBatchExistsProvider.overrideWith(
+          (ref, request) async => {
+            for (final track in request.tracks) track.lookupKey,
+          },
+        ),
+      ],
+      backend: (call) async {
+        if (call.method != 'getProviderMetadata') return null;
+        final args = call.arguments as Map<Object?, Object?>;
+        if (args['resource_type'] != 'album') return null;
+        return {
+          'track_list': [
+            for (final n in [1, 2])
+              {
+                'id': 'example-track-$n',
+                'name': 'Example Track $n',
+                'artists': 'Example Artist',
+              },
+          ],
+        };
+      },
+    );
+
+    await tester.tap(findByTooltip('Download Discography'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Download All'));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('All 2 tracks are already downloaded or queued'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('0 added'), findsNothing);
+    await _disposeArtist(tester);
+  });
+}
