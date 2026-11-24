@@ -78,6 +78,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Filtered Logs With No Match**: A level or search on *Logs* that matches nothing now says so, instead of "No logs yet".
 - **Greyed Playback Switches Say Why**: Switches on *Playback* that another setting turns off (bit-perfect output, AutoMix, exclusive output, the Mornye style) now say which one under their description.
 - **Provider Order Pages With Nothing to Order**: *Metadata Priority* and *Download Priority* now say when no extension provides one, instead of a blank list, and the metadata page's tip no longer recommends particular services.
+- **No Folder Picked in Setup**: Cancelling the folder picker in setup now just says no folder was picked, and the question about the default folder no longer calls a Downloads path "the default Music folder".
 
 ## [5.4.5] - 2026-11-24
 

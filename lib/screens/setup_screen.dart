@@ -452,7 +452,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen>
             final useDefault = await showAppConfirmDialog(
               context,
               title: context.l10n.setupUseDefaultFolder,
-              message: '${context.l10n.setupNoFolderSelected}\n\n$defaultDir',
+              message: '${context.l10n.setupNoFolderUseDefault}\n\n$defaultDir',
               confirmLabel: context.l10n.setupUseDefault,
             );
             if (useDefault) {
@@ -575,7 +575,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen>
                       if (mounted) {
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
-                            content: Text(context.l10n.setupNoFolderSelected),
+                            content: Text(context.l10n.setupNoFolderPicked),
                           ),
                         );
                       }

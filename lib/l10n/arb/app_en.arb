@@ -4446,6 +4446,14 @@
   "@metadataProviderOrderInfo": {
     "description": "Info card on the metadata provider priority page"
   },
+  "setupNoFolderUseDefault": "No folder selected. Use the default folder below?",
+  "@setupNoFolderUseDefault": {
+    "description": "Setup dialog after the folder picker was cancelled; the default folder path is shown under it"
+  },
+  "setupNoFolderPicked": "No folder selected",
+  "@setupNoFolderPicked": {
+    "description": "Setup snackbar after the folder picker was cancelled"
+  },
   "cacheCleanupUnused": "Cleanup unused data",
   "@cacheCleanupUnused": {
     "description": "Action title for cleaning unused entries"
