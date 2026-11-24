@@ -8,6 +8,7 @@ import 'package:mornye/models/settings.dart';
 import 'package:mornye/providers/download_queue_provider.dart';
 import 'package:mornye/providers/library_browse_provider.dart';
 import 'package:mornye/providers/library_search_provider.dart';
+import 'package:mornye/providers/local_library_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/mornye_library_screen.dart';
 import 'package:mornye/services/album_completeness.dart';
@@ -31,6 +32,11 @@ class _Settings extends SettingsNotifier {
 class _History extends DownloadHistoryNotifier {
   @override
   DownloadHistoryState build() => DownloadHistoryState();
+}
+
+class _Scanning extends LocalLibraryNotifier {
+  @override
+  LocalLibraryState build() => LocalLibraryState(isScanning: true);
 }
 
 LibraryBrowseEntry _album(int index) => LibraryBrowseEntry(
@@ -195,6 +201,34 @@ void main() {
     },
   );
 
+  testWidgets('an empty overview says a first scan is running', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          settingsProvider.overrideWith(_Settings.new),
+          downloadHistoryProvider.overrideWith(_History.new),
+          localLibraryProvider.overrideWith(_Scanning.new),
+          libraryBrowsePageLoaderProvider.overrideWithValue(
+            (page) async => const LibraryBrowsePage([]),
+          ),
+        ],
+        child: MaterialApp(
+          theme: MornyeTheme.build(Brightness.dark),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(body: MornyeLibraryScreen(onOpenSection: (_) {})),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Scanning...'), findsOneWidget);
+    expect(find.text('Your music will appear here'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('hiding the search field ends the search', (tester) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
@@ -233,6 +267,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(requests.last.search, 'My album');
     expect(find.text('Album 0'), findsNothing);
+    expect(find.text('Nothing matches'), findsOneWidget);
+    expect(find.text('Try another keyword'), findsOneWidget);
+    expect(find.text('Your music will appear here'), findsNothing);
 
     await tester.tap(findByTooltip('Search your library'));
     await tester.pump(const Duration(milliseconds: 350));

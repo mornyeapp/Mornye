@@ -12,6 +12,7 @@ import 'package:mornye/models/library_layout.dart';
 import 'package:mornye/providers/download_queue_provider.dart';
 import 'package:mornye/providers/library_browse_provider.dart';
 import 'package:mornye/providers/library_genres_provider.dart';
+import 'package:mornye/providers/local_library_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/downloaded_album_screen.dart';
@@ -1024,9 +1025,7 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
               rest(
                 SliverFillRemaining(
                   hasScrollBody: false,
-                  child: Center(
-                    child: Text(context.l10n.libraryEmptyCollection),
-                  ),
+                  child: _buildEmptyText(context, colors),
                 ),
               ),
           ],
@@ -1042,6 +1041,42 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
         if (!didPop && _editing) _setEditing(false);
       },
       child: scrollView,
+    );
+  }
+
+  /// Why the page has no rows: a search or filter that matches nothing, an
+  /// artist with no albums left, a first scan still running, or an empty
+  /// Library.
+  Widget _buildEmptyText(BuildContext context, ColorScheme colors) {
+    final l10n = context.l10n;
+    final filtered = _query.isNotEmpty || _completeness != null;
+    final scanning =
+        !filtered &&
+        widget.artist == null &&
+        ref.watch(localLibraryProvider.select((s) => s.isScanning));
+    final title = filtered
+        ? l10n.libraryBrowseNoMatches
+        : widget.artist != null
+        ? l10n.artistShuffleEmpty
+        : scanning
+        ? l10n.libraryScanning
+        : l10n.libraryEmptyCollection;
+    return Center(
+      child: Padding(
+        padding: EdgeInsets.symmetric(horizontal: 24 + wideListInset(context)),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(title, textAlign: TextAlign.center),
+            if (_query.isNotEmpty)
+              Text(
+                l10n.searchEmptyResultSubtitle,
+                textAlign: TextAlign.center,
+                style: TextStyle(color: colors.onSurfaceVariant),
+              ),
+          ],
+        ),
+      ),
     );
   }
 

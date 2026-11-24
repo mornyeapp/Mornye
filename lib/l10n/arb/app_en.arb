@@ -5033,6 +5033,10 @@
       }
     }
   },
+  "libraryBrowseNoMatches": "Nothing matches",
+  "@libraryBrowseNoMatches": {
+    "description": "Mornye Library albums, artists or genres page when a search or filter matches nothing"
+  },
   "collectionArtistCount": "{count, plural, =1{1 artist} other{{count} artists}}",
   "@collectionArtistCount": {
     "description": "Artist count label for favorite artists",

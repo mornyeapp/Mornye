@@ -4473,6 +4473,10 @@
       }
     }
   },
+  "libraryBrowseNoMatches": "Tidak ada yang cocok",
+  "@libraryBrowseNoMatches": {
+    "description": "Mornye Library albums, artists or genres page when a search or filter matches nothing"
+  },
   "collectionArtistCount": "{count, plural,=1{1 artis}other{{count} artis}}",
   "@collectionArtistCount": {
     "description": "Artist count label for favorite artists",
