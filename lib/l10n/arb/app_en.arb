@@ -11055,6 +11055,8 @@
   "listeningStatsRecord": "Record listening",
   "listeningStatsDescription": "Stored only on this device, starting now. Records the built-in player only; pauses, buffering and seeking add no listening time. A play counts after 30 seconds.",
   "listeningStatsEmpty": "Play music with the built-in player to start your listening recap. Earlier listening cannot be recovered.",
+  "listeningStatsRecordingOff": "Record listening is off, so nothing you play is added here. Turn it on above to start your listening recap.",
+  "@listeningStatsRecordingOff": {"description": "Listening statistics period with no listening while Record listening is off"},
   "listeningStatsDays": "{days} days",
   "@listeningStatsDays": { "placeholders": { "days": { "type": "int" } } },
   "listeningStatsMinutes": "{minutes} min",

@@ -336,6 +336,9 @@ class _ListeningStatisticsScreenState
         ? 0
         : days.map((e) => e.value).reduce((a, b) => a > b ? a : b);
     final textTheme = Theme.of(context).textTheme;
+    final recording = ref.watch(
+      settingsProvider.select((s) => s.listeningStatisticsEnabled),
+    );
     return [
       SliverToBoxAdapter(
         child: Padding(
@@ -383,7 +386,11 @@ class _ListeningStatisticsScreenState
         SliverToBoxAdapter(
           child: Padding(
             padding: const EdgeInsets.all(24),
-            child: Text(context.l10n.listeningStatsEmpty),
+            child: Text(
+              recording
+                  ? context.l10n.listeningStatsEmpty
+                  : context.l10n.listeningStatsRecordingOff,
+            ),
           ),
         ),
       if (days.isNotEmpty) ...[

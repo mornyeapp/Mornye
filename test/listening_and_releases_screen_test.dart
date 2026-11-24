@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/models/settings.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/weekly_releases_provider.dart';
@@ -99,6 +100,34 @@ void main() {
         );
         expect(find.text('Top artists'), findsNothing);
         expect(find.text('Top tracks'), findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'a period with no listening says when recording is off ($mornye)',
+      (tester) async {
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              settingsProvider.overrideWith(
+                () => FixedSettingsNotifier(
+                  const AppSettings(listeningStatisticsEnabled: false),
+                ),
+              ),
+              listeningSummaryProvider.overrideWith(
+                (ref, period) async => const ListeningSummary(),
+              ),
+            ],
+            child: app(const ListeningStatisticsScreen()),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.textContaining('Record listening is off'), findsOneWidget);
+        expect(
+          find.textContaining('Play music with the built-in player'),
+          findsNothing,
+        );
         expect(tester.takeException(), isNull);
       },
     );
