@@ -706,6 +706,12 @@ class _QueueTabState extends ConsumerState<QueueTab> {
   }
 
   void _resetFilters() {
+    _clearFilters();
+    ref.read(settingsProvider.notifier).setHistorySortMode('latest');
+  }
+
+  /// Clears the filters and keeps the chosen sort.
+  void _clearFilters() {
     setState(() {
       _filterSource = null;
       _filterQuality = null;
@@ -713,7 +719,6 @@ class _QueueTabState extends ConsumerState<QueueTab> {
       _filterMetadata = null;
       _resetLibraryPaging();
     });
-    ref.read(settingsProvider.notifier).setHistorySortMode('latest');
   }
 
   @override

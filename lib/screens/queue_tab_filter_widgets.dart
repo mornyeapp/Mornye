@@ -897,6 +897,19 @@ extension _QueueTabFilterWidgets on _QueueTabState {
     ColorScheme colorScheme,
     String filterMode,
   ) {
+    // Filters that hide everything say so, whatever the Library holds.
+    if (filterMode != 'playlists' && _activeFilterCount > 0) {
+      return EmptyState(
+        icon: Icons.filter_list,
+        title: context.l10n.libraryFiltersNoMatch,
+        message: context.l10n.libraryFiltersNoMatchMessage,
+        action: ExpressiveButton(
+          onPressed: _clearFilters,
+          child: Text(context.l10n.libraryClearFilters),
+        ),
+      );
+    }
+
     String message;
     String subtitle;
     IconData icon;

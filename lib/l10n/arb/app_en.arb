@@ -3718,6 +3718,18 @@
       }
     }
   },
+  "libraryFiltersNoMatch": "Nothing matches these filters",
+  "@libraryFiltersNoMatch": {
+    "description": "Library empty state title when the active filters hide every song or album"
+  },
+  "libraryFiltersNoMatchMessage": "Clear the filters to see your whole Library.",
+  "@libraryFiltersNoMatchMessage": {
+    "description": "Library empty state message when the active filters hide everything"
+  },
+  "libraryClearFilters": "Clear filters",
+  "@libraryClearFilters": {
+    "description": "Button in the filtered Library empty state that clears the filters and keeps the sort"
+  },
   "libraryLastScannedNever": "Never",
   "@libraryLastScannedNever": {
     "description": "Shown when library has never been scanned"

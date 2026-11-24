@@ -3308,6 +3308,18 @@
       }
     }
   },
+  "libraryFiltersNoMatch": "Tidak ada yang cocok dengan filter ini",
+  "@libraryFiltersNoMatch": {
+    "description": "Library empty state title when the active filters hide every song or album"
+  },
+  "libraryFiltersNoMatchMessage": "Hapus filter untuk melihat seluruh Koleksi.",
+  "@libraryFiltersNoMatchMessage": {
+    "description": "Library empty state message when the active filters hide everything"
+  },
+  "libraryClearFilters": "Hapus filter",
+  "@libraryClearFilters": {
+    "description": "Button in the filtered Library empty state that clears the filters and keeps the sort"
+  },
   "libraryLastScannedNever": "Tak pernah",
   "@libraryLastScannedNever": {
     "description": "Shown when library has never been scanned"

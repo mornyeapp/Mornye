@@ -443,8 +443,20 @@ void main() {
       await _waitFor(tester, find.text('Apply').hitTestable());
       await tester.tap(find.text('Apply'));
       await tester.pump(const Duration(milliseconds: 400));
-      await _waitFor(tester, find.text('No download history'));
+      await _waitFor(tester, find.text('Nothing matches these filters'));
+      expect(find.text('No download history'), findsNothing);
       expect(find.text('Song 1'), findsNothing);
+      // Clear filters brings the songs back and keeps the chosen sort.
+      await tester.tap(find.text('Clear filters').hitTestable());
+      await tester.pump(const Duration(milliseconds: 400));
+      await _waitFor(tester, find.text('Song 1').hitTestable());
+      final sortContainer = ProviderScope.containerOf(
+        tester.element(find.byType(QueueTab)),
+      );
+      expect(
+        sortContainer.read(settingsProvider).historySortMode,
+        'genre-desc',
+      );
       await tester.tap(find.text('Filters').hitTestable());
       await tester.pump(const Duration(milliseconds: 400));
       expect(find.text('M4A / MP4'), findsOneWidget);
@@ -495,7 +507,7 @@ void main() {
       // Even an empty matching result must retain the filter controls.
       await tester.enterText(find.byType(TextField), 'no-such-album');
       await tester.pump(const Duration(milliseconds: 400));
-      await _waitFor(tester, find.text('No album downloads'));
+      await _waitFor(tester, find.text('Nothing matches these filters'));
       expect(find.text('Filters').hitTestable(), findsOneWidget);
       await tester.enterText(find.byType(TextField), '');
       await tester.pump(const Duration(milliseconds: 400));

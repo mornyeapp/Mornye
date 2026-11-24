@@ -33,6 +33,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 ### Fixed
 
 - **Library Folder Song Count**: A folder in *Settings > Local Library* shows how many songs it holds again ("318 tracks"); the number was missing and the row read "Online · tracks".
+- **Filters That Match Nothing**: When the Library filters hide every song or album, the page now says so and offers *Clear filters*, which keeps your sort, instead of claiming nothing was downloaded.
 
 ## [5.4.5] - 2026-11-24
 
