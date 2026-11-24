@@ -1,10 +1,14 @@
 import 'dart:async';
 
+import 'package:flutter/physics.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/controllers/clickable_metadata.dart';
+import 'package:mornye/controllers/open_audio_controller.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/home_pin.dart';
+import 'package:mornye/models/library_layout.dart';
 import 'package:mornye/providers/download_queue_provider.dart';
 import 'package:mornye/providers/library_browse_provider.dart';
 import 'package:mornye/providers/library_genres_provider.dart';
@@ -19,6 +23,7 @@ import 'package:mornye/screens/local_album_screen.dart';
 import 'package:mornye/services/album_completeness.dart';
 import 'package:mornye/services/downloaded_embedded_cover_resolver.dart';
 import 'package:mornye/services/library_database.dart';
+import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
@@ -38,6 +43,8 @@ import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/home_pin_action.dart';
 import 'package:mornye/widgets/local_library_artwork_builder.dart';
 import 'package:mornye/widgets/library_search_results.dart';
+import 'package:mornye/widgets/mornye_library_sections.dart';
+import 'package:mornye/widgets/scaled_drag_proxy.dart';
 import 'package:mornye/widgets/sliver_layout_info_builder.dart';
 
 enum MornyeLibraryPage { overview, albums, artists, genres }
@@ -63,9 +70,20 @@ class MornyeLibraryScreen extends ConsumerStatefulWidget {
       _MornyeLibraryScreenState();
 }
 
-class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen> {
+class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
+    with TickerProviderStateMixin {
   final _scroll = ScrollController();
   final _search = TextEditingController();
+
+  /// From 0 at rest to 1 while the overview's rows are edited.
+  late final AnimationController _edit = AnimationController(vsync: this);
+  late final Animation<double> _restShown = ReverseAnimation(_edit);
+
+  /// The header's swap to Done, on the glass morph spring.
+  late final AnimationController _editHeader = AnimationController.unbounded(
+    vsync: this,
+  );
+  bool _editing = false;
   Timer? _debounce;
   bool _showSearch = false;
   String? _completeness;
@@ -78,6 +96,13 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen> {
   bool get _overview => widget.page == MornyeLibraryPage.overview;
   bool get _artists => widget.page == MornyeLibraryPage.artists;
   bool get _genres => widget.page == MornyeLibraryPage.genres;
+
+  /// The overview on phones and tablets, whose rows can be edited. Desktop
+  /// lists its sections in the sidebar and keeps the plain overview.
+  bool get _phoneOverview => _overview && !isDesktopPlatform;
+
+  /// Whether the edit rows show, including on their way in or out.
+  bool get _editShown => _editing || _edit.value > 0;
   LibraryBrowseRequest get _request => (
     artists: _artists,
     artist: widget.artist,
@@ -101,6 +126,7 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen> {
           _scroll.position.extentAfter < 500 &&
           !_loading &&
           !_genres &&
+          !_editing &&
           !(_overview && _query.isNotEmpty)) {
         unawaited(
           ref.read(libraryBrowseProvider(_request).notifier).loadMore(),
@@ -112,9 +138,191 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen> {
   @override
   void dispose() {
     _debounce?.cancel();
+    _edit.dispose();
+    _editHeader.dispose();
     _scroll.dispose();
     _search.dispose();
     super.dispose();
+  }
+
+  /// Enters or leaves editing the overview's rows. Every change is saved as
+  /// it is made, so leaving only hides the unchecked rows.
+  void _setEditing(bool editing) {
+    if (_editing == editing) return;
+    if (editing) FocusManager.instance.primaryFocus?.unfocus();
+    setState(() => _editing = editing);
+    final target = editing ? 1.0 : 0.0;
+    final still = MediaQuery.disableAnimationsOf(context);
+    for (final (controller, spring) in [
+      (_edit, MornyeMotion.standardSpring),
+      (_editHeader, MornyeMotion.glassMorphSpring),
+    ]) {
+      if (still) {
+        controller.value = target;
+        continue;
+      }
+      controller
+          .animateWith(
+            SpringSimulation(
+              spring,
+              controller.value,
+              target,
+              controller.velocity,
+              snapToEnd: true,
+            ),
+          )
+          .whenCompleteOrCancel(() {
+            // Drops the rows that left and brings back what editing hid.
+            if (mounted && identical(controller, _edit)) setState(() {});
+          });
+    }
+    // The rows sit at the top; what editing hides lies below them.
+    if (editing && _scroll.hasClients && _scroll.offset > 0) {
+      final motion = AppMotion.surface(context);
+      if (motion.duration == Duration.zero) {
+        _scroll.jumpTo(0);
+      } else {
+        unawaited(
+          _scroll.animateTo(0, duration: motion.duration, curve: motion.curve),
+        );
+      }
+    }
+  }
+
+  void _toggleSection(LibrarySection section) {
+    final layout = ref.read(settingsProvider).libraryLayout;
+    final shown = layout.shows(section);
+    // The overview keeps at least one row.
+    if (shown && layout.sections.where(layout.shows).length <= 1) return;
+    ref
+        .read(settingsProvider.notifier)
+        .setLibraryLayout(layout.withVisible(section, !shown));
+  }
+
+  void _moveSection(int from, int to) {
+    final layout = ref.read(settingsProvider).libraryLayout;
+    final sections = layout.sections;
+    sections.insert(to, sections.removeAt(from));
+    ref
+        .read(settingsProvider.notifier)
+        .setLibraryLayout(layout.withOrder(sections));
+  }
+
+  (IconData, String) _sectionLook(LibrarySection section) => switch (section) {
+    LibrarySection.playlists => (
+      Icons.queue_music,
+      context.l10n.searchPlaylists,
+    ),
+    LibrarySection.artists => (Icons.mic_none, context.l10n.searchArtists),
+    LibrarySection.albums => (Icons.album_outlined, context.l10n.searchAlbums),
+    LibrarySection.songs => (
+      Icons.music_note_outlined,
+      context.l10n.searchSongs,
+    ),
+    LibrarySection.genres => (
+      Icons.category_outlined,
+      context.l10n.libraryGenres,
+    ),
+    LibrarySection.folders => (
+      Icons.folder_outlined,
+      context.l10n.libraryFolders,
+    ),
+    LibrarySection.downloads => (
+      Icons.download_for_offline_outlined,
+      context.l10n.libraryDownloads,
+    ),
+  };
+
+  void _openSection(LibrarySection section) => switch (section) {
+    LibrarySection.playlists => widget.onOpenSection('playlists'),
+    LibrarySection.artists => _openPage(MornyeLibraryPage.artists),
+    LibrarySection.albums => _openPage(MornyeLibraryPage.albums),
+    LibrarySection.songs => widget.onOpenSection('all'),
+    LibrarySection.genres => _openPage(MornyeLibraryPage.genres),
+    LibrarySection.folders => unawaited(
+      pushPage<void>(context, (_) => const LibraryDirectoryScreen()),
+    ),
+    LibrarySection.downloads => widget.onOpenSection('downloads'),
+  };
+
+  /// The overview's rows: the person's sections, every one while editing,
+  /// then Open audio, which editing sets aside.
+  List<Widget> _buildSectionSlivers(double listInset) {
+    final colors = Theme.of(context).colorScheme;
+    final layout = ref.watch(settingsProvider.select((s) => s.libraryLayout));
+    final sections = _editShown ? layout.sections : layout.shownSections;
+    final padding = EdgeInsets.symmetric(
+      horizontal: 24 - MornyeLibrarySectionRow.padding + listInset,
+    );
+    return [
+      SliverPadding(
+        padding: padding,
+        sliver: SliverReorderableList(
+          proxyDecorator: (child, index, animation) => ScaledDragProxy(
+            animation: animation,
+            child: Material(
+              color: colors.surfaceContainerHigh,
+              borderRadius: BorderRadius.circular(12),
+              child: child,
+            ),
+          ),
+          itemCount: sections.length,
+          onReorderStart: (_) => HapticFeedback.selectionClick(),
+          onReorderItem: _moveSection,
+          itemBuilder: (context, index) {
+            final section = sections[index];
+            final (icon, label) = _sectionLook(section);
+            Widget row({int badge = 0}) => MornyeLibrarySectionRow(
+              index: index,
+              icon: icon,
+              label: label,
+              edit: _edit,
+              editing: _editing,
+              checked: layout.shows(section),
+              badge: badge,
+              onOpen: () => _openSection(section),
+              onToggle: () => _toggleSection(section),
+              onMoveUp: index > 0 ? () => _moveSection(index, index - 1) : null,
+              onMoveDown: index < sections.length - 1
+                  ? () => _moveSection(index, index + 1)
+                  : null,
+            );
+            if (section != LibrarySection.downloads) {
+              return KeyedSubtree(key: ValueKey(section), child: row());
+            }
+            return Consumer(
+              key: ValueKey(section),
+              builder: (context, ref, _) => row(
+                badge: ref.watch(
+                  downloadQueueLookupProvider.select(
+                    (s) => s.notCompletedItemIds.length,
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+      // Plays files without adding them to the Library; not a section.
+      SliverPadding(
+        padding: padding.copyWith(bottom: 20),
+        sliver: SliverToBoxAdapter(
+          child: Consumer(
+            builder: (rowContext, ref, _) => MornyeLibrarySectionRow(
+              index: 0,
+              icon: Icons.folder_open_outlined,
+              label: context.l10n.openAudio,
+              edit: _edit,
+              editing: _editing,
+              editable: false,
+              onOpen: ref.watch(openAudioControllerProvider)
+                  ? null
+                  : () => showOpenAudioMenu(rowContext, ref),
+            ),
+          ),
+        ),
+      ),
+    ];
   }
 
   void _searchChanged(String value) {
@@ -363,7 +571,12 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen> {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final searchingLibrary = _overview && _query.isNotEmpty;
+    final searchingLibrary = _overview && _query.isNotEmpty && !_editShown;
+    // What editing hides goes once the rows have settled.
+    final restHidden = _editing && _edit.value >= 1;
+    Widget rest(Widget sliver) => _phoneOverview
+        ? SliverFadeTransition(opacity: _restShown, sliver: sliver)
+        : sliver;
     final listInset = wideListInset(context);
     final result = searchingLibrary
         ? const AsyncData(LibraryBrowseState([], hasMore: false))
@@ -431,7 +644,22 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen> {
         ),
       ],
     ];
-    return AppRefreshIndicator(
+    final searchField = Padding(
+      padding: EdgeInsets.fromLTRB(24 + listInset, 8, 24 + listInset, 16),
+      child: AppSearchField(
+        controller: _search,
+        autofocus: true,
+        hintText: context.l10n.librarySearchHint,
+        clearTooltip: context.l10n.dialogClear,
+        samplesBackdrop: false,
+        onChanged: _searchChanged,
+        onClear: () {
+          _search.clear();
+          _searchChanged('');
+        },
+      ),
+    );
+    final scrollView = AppRefreshIndicator(
       onRefresh: () async {
         if (searchingLibrary) return;
         reload();
@@ -443,7 +671,20 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen> {
         controller: _scroll,
         physics: const AlwaysScrollableScrollPhysics(),
         slivers: [
-          if (_overview)
+          if (_phoneOverview)
+            AppSliverHeader.tabRoot(
+              title: title,
+              titleTrailing: MornyeLibraryHeaderControls(
+                swap: _editHeader,
+                editing: _editing,
+                onSearch: () => setState(() => _showSearch = !_showSearch),
+                onEdit: () => _setEditing(true),
+                onDone: () => _setEditing(false),
+              ),
+              titleTrailingWidth: MornyeLibraryHeaderControls.width,
+              alignToContent: true,
+            )
+          else if (_overview)
             AppSliverHeader.tabRoot(
               title: title,
               actions: actions,
@@ -451,29 +692,23 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen> {
             )
           else
             AppSliverHeader.page(title: title, actions: actions),
-          AppRefreshIndicator.sliver(enabled: !searchingLibrary),
+          AppRefreshIndicator.sliver(enabled: !searchingLibrary && !_editing),
           if (_showSearch)
             SliverToBoxAdapter(
-              child: Padding(
-                padding: EdgeInsets.fromLTRB(
-                  24 + listInset,
-                  8,
-                  24 + listInset,
-                  16,
-                ),
-                child: AppSearchField(
-                  controller: _search,
-                  autofocus: true,
-                  hintText: context.l10n.librarySearchHint,
-                  clearTooltip: context.l10n.dialogClear,
-                  samplesBackdrop: false,
-                  onChanged: _searchChanged,
-                  onClear: () {
-                    _search.clear();
-                    _searchChanged('');
-                  },
-                ),
-              ),
+              // Editing folds the field away and keeps what it holds.
+              child: _phoneOverview
+                  ? SizeTransition(
+                      sizeFactor: _restShown,
+                      alignment: Alignment.topCenter,
+                      child: FadeTransition(
+                        opacity: _restShown,
+                        child: ExcludeFocus(
+                          excluding: _editing,
+                          child: searchField,
+                        ),
+                      ),
+                    )
+                  : searchField,
             ),
           if (searchingLibrary)
             LibrarySearchResults(
@@ -496,7 +731,9 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen> {
               onOpenArtist: _openArtist,
             ),
           if (!searchingLibrary) ...[
-            if (_overview && _query.isEmpty)
+            if (_phoneOverview && (_query.isEmpty || _editShown))
+              ..._buildSectionSlivers(listInset)
+            else if (_overview && _query.isEmpty)
               SliverPadding(
                 // Rows center at the reading width on tablets.
                 padding: EdgeInsets.fromLTRB(
@@ -572,38 +809,43 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen> {
               ),
             // The seasonal Rewind, beside the listening history it replays.
             if (_overview &&
+                !restHidden &&
                 _query.isEmpty &&
                 ref.watch(playerUiEnabledProvider) &&
                 ref.watch(
                   settingsProvider.select((s) => s.listeningStatisticsEnabled),
                 ))
-              SliverToBoxAdapter(
-                child: ListeningRewindBanner(
-                  margin: EdgeInsets.fromLTRB(
-                    24 + listInset,
-                    0,
-                    24 + listInset,
-                    16,
+              rest(
+                SliverToBoxAdapter(
+                  child: ListeningRewindBanner(
+                    margin: EdgeInsets.fromLTRB(
+                      24 + listInset,
+                      0,
+                      24 + listInset,
+                      16,
+                    ),
                   ),
                 ),
               ),
-            if (_overview)
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: EdgeInsets.fromLTRB(
-                    24 + listInset,
-                    8,
-                    24 + listInset,
-                    16,
-                  ),
-                  child: Semantics(
-                    header: true,
-                    child: Text(
-                      _query.isEmpty
-                          ? context.l10n.libraryRecentlyAdded
-                          : context.l10n.searchAlbums,
-                      style: Theme.of(context).textTheme.headlineSmall
-                          ?.copyWith(fontWeight: FontWeight.bold),
+            if (_overview && !restHidden)
+              rest(
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      24 + listInset,
+                      8,
+                      24 + listInset,
+                      16,
+                    ),
+                    child: Semantics(
+                      header: true,
+                      child: Text(
+                        _query.isEmpty
+                            ? context.l10n.libraryRecentlyAdded
+                            : context.l10n.searchAlbums,
+                        style: Theme.of(context).textTheme.headlineSmall
+                            ?.copyWith(fontWeight: FontWeight.bold),
+                      ),
                     ),
                   ),
                 ),
@@ -625,7 +867,7 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen> {
                   ),
                 ),
               ),
-            if (_rows.isNotEmpty)
+            if (_rows.isNotEmpty && !restHidden)
               if (_artists || _genres)
                 SliverList.builder(
                   itemCount: _rows.length,
@@ -697,69 +939,92 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen> {
                   },
                 )
               else
-                SliverPadding(
-                  padding: EdgeInsets.symmetric(horizontal: 24 + listInset),
-                  sliver: SliverLayoutInfoBuilder(
-                    select: (constraints) => constraints.crossAxisExtent,
-                    builder: (context, crossAxisExtent) {
-                      // ~160dp covers: two on phones, more columns rather
-                      // than giant covers on tablets.
-                      final columns = (crossAxisExtent / 160).floor().clamp(
-                        2,
-                        8,
-                      );
-                      final width =
-                          (crossAxisExtent - 20 * (columns - 1)) / columns;
-                      final textHeight =
-                          MediaQuery.textScalerOf(context).scale(16) * 3.2 + 24;
-                      return SliverGrid.builder(
-                        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: columns,
-                          crossAxisSpacing: 20,
-                          mainAxisSpacing: 16,
-                          mainAxisExtent: width + textHeight,
-                        ),
-                        itemCount: _rows.length,
-                        itemBuilder: (context, index) {
-                          final entry = _rows[index];
-                          return DesktopContextMenuRegion(
-                            touch: true,
-                            onContextMenu: (position) =>
-                                _showAlbumMenu(entry, position),
-                            child: _buildAlbumTile(entry, colors),
-                          );
-                        },
-                      );
-                    },
+                rest(
+                  SliverPadding(
+                    padding: EdgeInsets.symmetric(horizontal: 24 + listInset),
+                    sliver: SliverLayoutInfoBuilder(
+                      select: (constraints) => constraints.crossAxisExtent,
+                      builder: (context, crossAxisExtent) {
+                        // ~160dp covers: two on phones, more columns rather
+                        // than giant covers on tablets.
+                        final columns = (crossAxisExtent / 160).floor().clamp(
+                          2,
+                          8,
+                        );
+                        final width =
+                            (crossAxisExtent - 20 * (columns - 1)) / columns;
+                        final textHeight =
+                            MediaQuery.textScalerOf(context).scale(16) * 3.2 +
+                            24;
+                        return SliverGrid.builder(
+                          gridDelegate:
+                              SliverGridDelegateWithFixedCrossAxisCount(
+                                crossAxisCount: columns,
+                                crossAxisSpacing: 20,
+                                mainAxisSpacing: 16,
+                                mainAxisExtent: width + textHeight,
+                              ),
+                          itemCount: _rows.length,
+                          itemBuilder: (context, index) {
+                            final entry = _rows[index];
+                            return DesktopContextMenuRegion(
+                              touch: true,
+                              onContextMenu: (position) =>
+                                  _showAlbumMenu(entry, position),
+                              child: _buildAlbumTile(entry, colors),
+                            );
+                          },
+                        );
+                      },
+                    ),
                   ),
                 ),
-            if (result.hasError || result.value?.loadMoreError != null)
-              SliverToBoxAdapter(
-                child: Center(
-                  child: ExpressiveButton(
-                    text: true,
-                    onPressed: reload,
-                    icon: const AppIcon.adaptive(Icons.refresh),
-                    child: Text(context.l10n.dialogRetry),
+            if (restHidden)
+              const SliverToBoxAdapter()
+            else if (result.hasError || result.value?.loadMoreError != null)
+              rest(
+                SliverToBoxAdapter(
+                  child: Center(
+                    child: ExpressiveButton(
+                      text: true,
+                      onPressed: reload,
+                      icon: const AppIcon.adaptive(Icons.refresh),
+                      child: Text(context.l10n.dialogRetry),
+                    ),
                   ),
                 ),
               )
             else if (_loading)
-              const SliverToBoxAdapter(
-                child: Padding(
-                  padding: EdgeInsets.all(24),
-                  child: Center(child: AppLoadingIndicator()),
+              rest(
+                const SliverToBoxAdapter(
+                  child: Padding(
+                    padding: EdgeInsets.all(24),
+                    child: Center(child: AppLoadingIndicator()),
+                  ),
                 ),
               )
             else if (_rows.isEmpty)
-              SliverFillRemaining(
-                hasScrollBody: false,
-                child: Center(child: Text(context.l10n.libraryEmptyCollection)),
+              rest(
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: Center(
+                    child: Text(context.l10n.libraryEmptyCollection),
+                  ),
+                ),
               ),
           ],
           const NavBarSliverSpacer(),
         ],
       ),
+    );
+    if (!_phoneOverview) return scrollView;
+    // Back while editing leaves editing, which has already saved.
+    return PopScope(
+      canPop: !_editing,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _editing) _setEditing(false);
+      },
+      child: scrollView,
     );
   }
 

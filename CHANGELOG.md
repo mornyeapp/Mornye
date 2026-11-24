@@ -15,6 +15,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 
 ### Added
 
+- **Edit Your Library in Mornye**: The Library page has an Edit button next to Search. Uncheck the sections you do not use and drag the rest into your own order. Downloads is now one of those sections, and your profile picture sits beside the title.
 - **Album Share and More Menu**: An album page now has Share next to a More button. Share sends the album's name or its link on one of your services, and More opens with Download, Favorite and Share on top, then Add to playlist, Play next, Add to queue and Open in Other Services.
 
 ### Improved

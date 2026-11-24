@@ -1,6 +1,7 @@
 import 'package:json_annotation/json_annotation.dart';
 import 'package:mornye/models/automix_options.dart';
 import 'package:mornye/models/home_layout.dart';
+import 'package:mornye/models/library_layout.dart';
 import 'package:mornye/models/metadata_separators.dart';
 import 'package:mornye/utils/artist_utils.dart';
 
@@ -10,6 +11,11 @@ part 'settings.g.dart';
 HomeLayout homeLayoutFromJson(Object? value) => value is Map
     ? HomeLayout.fromJson(Map<String, dynamic>.from(value))
     : const HomeLayout();
+
+/// A saved Library overview layout, or the shipped one.
+LibraryLayout libraryLayoutFromJson(Object? value) => value is Map
+    ? LibraryLayout.fromJson(Map<String, dynamic>.from(value))
+    : const LibraryLayout();
 
 /// 'default' (a card) or 'fullscreen' once chosen, else empty for the app
 /// style's own ([AppSettings.playerCoverStyleFor]).
@@ -388,6 +394,10 @@ class AppSettings {
   /// through [homeShows].
   @JsonKey(fromJson: homeLayoutFromJson)
   final HomeLayout homeLayout;
+
+  /// The order of the Mornye Library overview's rows and the ones unchecked.
+  @JsonKey(fromJson: libraryLayoutFromJson)
+  final LibraryLayout libraryLayout;
   final bool separateSingles;
   final String singleFilenameFormat;
   final String albumFolderStructure;
@@ -675,6 +685,7 @@ class AppSettings {
     this.homeContinueListening = true,
     this.homeRecommendations = true,
     this.homeLayout = const HomeLayout(),
+    this.libraryLayout = const LibraryLayout(),
     this.separateSingles = false,
     this.singleFilenameFormat = '{title} - {artist}',
     this.albumFolderStructure = 'artist_album',
@@ -886,6 +897,7 @@ class AppSettings {
     bool? homeContinueListening,
     bool? homeRecommendations,
     HomeLayout? homeLayout,
+    LibraryLayout? libraryLayout,
     bool? separateSingles,
     String? singleFilenameFormat,
     String? albumFolderStructure,
@@ -1090,6 +1102,7 @@ class AppSettings {
           homeContinueListening ?? this.homeContinueListening,
       homeRecommendations: homeRecommendations ?? this.homeRecommendations,
       homeLayout: homeLayout ?? this.homeLayout,
+      libraryLayout: libraryLayout ?? this.libraryLayout,
       separateSingles: separateSingles ?? this.separateSingles,
       singleFilenameFormat: singleFilenameFormat ?? this.singleFilenameFormat,
       albumFolderStructure: albumFolderStructure ?? this.albumFolderStructure,

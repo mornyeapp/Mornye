@@ -469,6 +469,7 @@
   "libraryDownloads": "Download",
   "libraryNoActiveDownloads": "Tidak sedang download",
   "librarySearchHint": "Telusuri koleksimu",
+  "libraryEditSections": "Atur Koleksi",
   "libraryEmptyCollection": "Musik kamu akan muncul di sini",
   "settingsTitle": "Setelan",
   "@settingsTitle": {

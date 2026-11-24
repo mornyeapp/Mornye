@@ -697,6 +697,10 @@
   "libraryDownloads": "Downloads",
   "libraryNoActiveDownloads": "No active downloads",
   "librarySearchHint": "Search your library",
+  "libraryEditSections": "Edit Library",
+  "@libraryEditSections": {
+    "description": "Tooltip of the Library header button that lets the person choose which Library sections show and drag them into another order"
+  },
   "libraryEmptyCollection": "Your music will appear here",
   "libraryFolders": "Folders",
   "@libraryFolders": {

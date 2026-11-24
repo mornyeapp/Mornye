@@ -20,6 +20,7 @@ class AppSliverHeader extends StatelessWidget {
     required this.title,
     this.actions,
     this.titleTrailing,
+    this.titleTrailingWidth,
     this.alignToContent = false,
     this.contentInset,
   }) : leading = null,
@@ -35,6 +36,7 @@ class AppSliverHeader extends StatelessWidget {
     this.alignToContent = true,
   }) : contentInset = null,
        titleTrailing = null,
+       titleTrailingWidth = null,
        _showLeading = true;
 
   final String title;
@@ -43,8 +45,13 @@ class AppSliverHeader extends StatelessWidget {
   /// One button on the title's line at its trailing end, such as Home's
   /// account avatar, as beside iOS large titles. It follows the title as the
   /// header collapses and ends centered in the bar; [actions] stay in the top
-  /// row. It must fit a [_titleTrailingExtent] square.
+  /// row. It must fit a [_titleTrailingExtent] square, or a slot of
+  /// [titleTrailingWidth] at that height, where it sits at the trailing end.
   final Widget? titleTrailing;
+
+  /// Widens the [titleTrailing] slot for a group of controls; the title
+  /// ellipsizes before it.
+  final double? titleTrailingWidth;
 
   /// Overrides the default back button. Only used by the page variant.
   final Widget? leading;
@@ -220,7 +227,9 @@ class AppSliverHeader extends StatelessWidget {
               // A long greeting ellipsizes before it reaches the avatar.
               end: titleTrailing == null
                   ? tokens.gapLg
-                  : trailingInset + _titleTrailingExtent + tokens.gapSm,
+                  : trailingInset +
+                        (titleTrailingWidth ?? _titleTrailingExtent) +
+                        tokens.gapSm,
               bottom: tokens.gapLg,
             ),
             title: Semantics(
@@ -260,9 +269,15 @@ class AppSliverHeader extends StatelessWidget {
                                           tokens.headerExpandedTitleSize) -
                                   _titleTrailingExtent) /
                               2,
-                      child: SizedBox.square(
-                        dimension: _titleTrailingExtent,
-                        child: Center(child: titleTrailing),
+                      child: SizedBox(
+                        width: titleTrailingWidth ?? _titleTrailingExtent,
+                        height: _titleTrailingExtent,
+                        child: Align(
+                          alignment: titleTrailingWidth == null
+                              ? Alignment.center
+                              : AlignmentDirectional.centerEnd,
+                          child: titleTrailing,
+                        ),
                       ),
                     ),
                   ],

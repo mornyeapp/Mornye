@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/models/home_layout.dart';
+import 'package:mornye/models/library_layout.dart';
 import 'package:mornye/models/home_shortcut.dart';
 import 'package:mornye/models/metadata_separators.dart';
 import 'package:mornye/models/automix_options.dart';
@@ -1146,6 +1147,10 @@ class SettingsNotifier extends Notifier<AppSettings> {
       homeRecommendations: true,
     ),
   );
+
+  /// The Mornye Library overview's row order and the rows unchecked.
+  void setLibraryLayout(LibraryLayout layout) =>
+      _commit(state.copyWith(libraryLayout: layout));
 
   void setDefaultLibraryView(String view) => _commit(
     state.copyWith(defaultLibraryView: _normalizeDefaultLibraryView(view)),
