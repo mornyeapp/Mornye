@@ -243,5 +243,57 @@ void main() {
         expect(tester.takeException(), isNull);
       });
     }
+
+    testWidgets('Add to queue takes the song a swipe moved to '
+        '(Mornye=$mornye)', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(393, 852));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final player = _Player();
+      LocalLibraryItem song(String id, String title) => LocalLibraryItem(
+        id: id,
+        trackName: title,
+        artistName: 'Artist',
+        albumName: 'Album',
+        filePath: 'content://library/document/$id.flac',
+        scannedAt: DateTime(2026),
+        format: 'flac',
+      );
+      final songs = [song('first', 'First'), song('second', 'Second')];
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            settingsProvider.overrideWith(_Settings.new),
+            musicPlayerControllerProvider.overrideWithValue(player),
+          ],
+          child: MaterialApp(
+            theme: mornye
+                ? MornyeTheme.build(Brightness.dark)
+                : AppTheme.dark(),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: TrackMetadataScreen(
+              localItem: songs.first,
+              localNavigationItems: songs,
+              navigationIndex: 0,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.fling(
+        find.byType(TrackMetadataScreen),
+        const Offset(-300, 0),
+        1500,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Second'), findsWidgets);
+
+      await tester.tap(findByTooltip('Add to queue'));
+      await tester.pumpAndSettle();
+      expect(player.queued.single.title, 'Second');
+      expect(player.queued.single.source, songs.last.filePath);
+      expect(tester.takeException(), isNull);
+    });
   }
 }

@@ -882,8 +882,9 @@ class _TrackMetadataScreenState extends ConsumerState<TrackMetadataScreen>
 
   Future<void> _enqueueThis(WidgetRef ref, {required bool playNext}) async {
     final controller = ref.read(musicPlayerControllerProvider);
-    final item = widget.item;
-    final localItem = widget.localItem;
+    // The song on screen, which a swipe may have changed.
+    final item = _downloadItem;
+    final localItem = _localLibraryItem;
     if (item != null) {
       if (playNext) {
         await controller.playNextHistory(item);
