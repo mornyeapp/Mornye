@@ -100,7 +100,7 @@ class _TutorialScreenState extends ConsumerState<TutorialScreen> {
       mornye: MornyeMotion.fast,
     );
 
-    final scaffold = Scaffold(
+    final tutorial = Scaffold(
       backgroundColor: colorScheme.surface,
       body: SafeArea(
         child: _desktopColumn(
@@ -303,6 +303,14 @@ class _TutorialScreenState extends ConsumerState<TutorialScreen> {
           ),
         ),
       ),
+    );
+    // System back turns to the previous page, as the on-screen arrow does.
+    final scaffold = PopScope(
+      canPop: _currentPage == 0,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _prevPage();
+      },
+      child: tutorial,
     );
     if (!isDesktopPlatform) return scaffold;
     // Enter moves on, as the default button of a desktop window would.

@@ -912,10 +912,18 @@ class _SetupScreenState extends ConsumerState<SetupScreen>
       );
     }
 
-    final scaffold = Scaffold(
-      backgroundColor: colorScheme.surface,
-      body: SafeArea(child: content),
-      floatingActionButton: _isDesktop ? null : nextButton,
+    // System back goes to the previous step, as the on-screen arrow does;
+    // the first step still leaves normally.
+    final scaffold = PopScope(
+      canPop: _currentStep == 0,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _prevPage();
+      },
+      child: Scaffold(
+        backgroundColor: colorScheme.surface,
+        body: SafeArea(child: content),
+        floatingActionButton: _isDesktop ? null : nextButton,
+      ),
     );
     if (!_isDesktop) return scaffold;
     // Enter moves on, as the default button of a desktop window would.

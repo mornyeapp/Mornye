@@ -400,6 +400,17 @@ void main() {
     expect(prefs.getBool('saf_migration_prompt_shown'), isTrue);
   });
 
+  testWidgets('system back goes to the previous step', (tester) async {
+    await prefs.setString('setup_progress_v1', '{"step":2}');
+    await tester.pumpWidget(_setup());
+    await tester.pumpAndSettle();
+    expect(find.text('3/5'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(SetupScreen), findsOneWidget);
+    expect(find.text('2/5'), findsOneWidget);
+  });
+
   testWidgets('skipping notifications survives reopening setup', (
     tester,
   ) async {
