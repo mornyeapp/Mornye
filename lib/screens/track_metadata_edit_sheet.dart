@@ -28,6 +28,7 @@ import 'package:mornye/widgets/app_progress_indicator.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
+import 'package:mornye/widgets/discard_changes_dialog.dart';
 import 'package:mornye/widgets/lyrics_provider_picker.dart';
 import 'package:mornye/widgets/metadata_editor_fields.dart';
 import 'package:mornye/widgets/metadata_text_field.dart';
@@ -216,7 +217,28 @@ class _EditMetadataSheetState extends State<EditMetadataSheet> {
   }
 
   late final MetadataEditorController _form;
+  late final Listenable _textChanges;
+  bool _textChanged = false;
   bool _fetchingMusicBrainz = false;
+
+  bool get _hasChanges =>
+      _form.hasChanges ||
+      _selectedCoverPath != null ||
+      _selectedMotionArtworkUrl != null ||
+      _coverMaxDimension != null;
+
+  // Rebuilds only when typing first changes a field or undoes the last edit.
+  void _onTextChanged() {
+    final changed = _form.hasChanges;
+    if (changed != _textChanged) setState(() => _textChanged = changed);
+  }
+
+  Future<void> _close() async {
+    if (!_saving && _hasChanges && !await showDiscardChangesDialog(context)) {
+      return;
+    }
+    if (mounted) Navigator.of(context).pop();
+  }
 
   /// Lets the user compare every enabled lyrics provider's result and puts
   /// the chosen lyrics in the field (saved with the other edits).
@@ -280,11 +302,13 @@ class _EditMetadataSheetState extends State<EditMetadataSheet> {
   void initState() {
     super.initState();
     _form = MetadataEditorController(widget.initialValues);
+    _textChanges = _form.textChanges..addListener(_onTextChanged);
     if (widget.saveTags == null) unawaited(_loadCurrentCoverPreview());
   }
 
   @override
   void dispose() {
+    _textChanges.removeListener(_onTextChanged);
     unawaited(_covers.dispose());
     _form.dispose();
     super.dispose();
@@ -361,6 +385,19 @@ class _EditMetadataSheetState extends State<EditMetadataSheet> {
   @override
   Widget build(BuildContext context) {
     final cs = widget.colorScheme;
+    // A swipe down on the header would close the sheet without asking, so
+    // while there are unsaved edits it asks instead.
+    final guardSwipe = _hasChanges && !_saving;
+    Widget swipeGuard(Widget child) => GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onVerticalDragStart: guardSwipe ? (_) {} : null,
+      onVerticalDragEnd: guardSwipe
+          ? (details) {
+              if ((details.primaryVelocity ?? 0) > 0) unawaited(_close());
+            }
+          : null,
+      child: child,
+    );
     final sheet = DraggableScrollableSheet(
       initialChildSize: 0.85,
       minChildSize: 0.5,
@@ -373,46 +410,52 @@ class _EditMetadataSheetState extends State<EditMetadataSheet> {
           resizeToAvoidBottomInset: false,
           body: Column(
             children: [
-              Padding(
-                padding: const EdgeInsets.only(top: 12, bottom: 8),
-                child: const AppSheetHandle(),
+              swipeGuard(
+                Padding(
+                  padding: const EdgeInsets.only(top: 12, bottom: 8),
+                  child: const AppSheetHandle(),
+                ),
               ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        context.l10n.trackEditMetadata,
-                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                          fontWeight: FontWeight.bold,
+              swipeGuard(
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          context.l10n.trackEditMetadata,
+                          style: Theme.of(context).textTheme.titleLarge
+                              ?.copyWith(fontWeight: FontWeight.bold),
                         ),
                       ),
-                    ),
-                    if (_saving)
-                      const Padding(
-                        padding: EdgeInsets.symmetric(horizontal: 12),
-                        child: SizedBox(
-                          width: 22,
-                          height: 22,
-                          child: AppLoadingIndicator(size: 22, strokeWidth: 2),
-                        ),
-                      )
-                    else
-                      AppActionButton(
-                        onPressed: _fetching || _fetchingMusicBrainz
-                            ? null
-                            : _save,
-                        icon: const Icon(Icons.check, size: 18),
-                        label: Text(context.l10n.dialogSave),
-                        style: FilledButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 18,
-                            vertical: 12,
+                      if (_saving)
+                        const Padding(
+                          padding: EdgeInsets.symmetric(horizontal: 12),
+                          child: SizedBox(
+                            width: 22,
+                            height: 22,
+                            child: AppLoadingIndicator(
+                              size: 22,
+                              strokeWidth: 2,
+                            ),
+                          ),
+                        )
+                      else
+                        AppActionButton(
+                          onPressed: _fetching || _fetchingMusicBrainz
+                              ? null
+                              : _save,
+                          icon: const Icon(Icons.check, size: 18),
+                          label: Text(context.l10n.dialogSave),
+                          style: FilledButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 18,
+                              vertical: 12,
+                            ),
                           ),
                         ),
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
               if (context.isMornye)
@@ -616,12 +659,20 @@ class _EditMetadataSheetState extends State<EditMetadataSheet> {
         ),
       ),
     );
-    return Builder(
-      builder: (context) => Padding(
-        padding: EdgeInsets.only(
-          bottom: MediaQuery.viewInsetsOf(context).bottom,
+    // Unsaved edits ask before back or a tap outside closes the sheet, as
+    // the lyrics editor does; a save in progress closes as before.
+    return PopScope(
+      canPop: _saving || !_hasChanges,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) unawaited(_close());
+      },
+      child: Builder(
+        builder: (context) => Padding(
+          padding: EdgeInsets.only(
+            bottom: MediaQuery.viewInsetsOf(context).bottom,
+          ),
+          child: sheet,
         ),
-        child: sheet,
       ),
     );
   }
