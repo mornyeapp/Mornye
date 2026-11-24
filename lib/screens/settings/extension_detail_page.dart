@@ -555,13 +555,34 @@ class _ExtensionDetailPageState extends ConsumerState<ExtensionDetailPage> {
     );
 
     if (confirmed && mounted) {
+      final name =
+          ref
+              .read(extensionProvider)
+              .extensions
+              .where((e) => e.id == widget.extensionId)
+              .firstOrNull
+              ?.displayName ??
+          widget.extensionId;
       final success = await ref
           .read(extensionProvider.notifier)
           .removeExtension(widget.extensionId);
-      if (success && mounted) {
-        ref.read(repoProvider.notifier).refresh();
-        Navigator.pop(this.context);
+      if (!mounted) return;
+      final l10n = this.context.l10n;
+      if (!success) {
+        showAppSnackBar(
+          this.context,
+          content: Text(
+            l10n.extensionRemoveFailed(
+              name,
+              this.context.friendlyError(ref.read(extensionProvider).error),
+            ),
+          ),
+        );
+        return;
       }
+      ref.read(repoProvider.notifier).refresh();
+      showAppSnackBar(this.context, content: Text(l10n.extensionRemoved(name)));
+      Navigator.pop(this.context);
     }
   }
 }

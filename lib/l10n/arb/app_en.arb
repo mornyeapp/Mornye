@@ -1899,6 +1899,39 @@
   "@trackNoFolderAccess": {
     "description": "Reason shown after Failed: when a cover or lyrics file cannot be written to the song's folder"
   },
+  "storeActionFailedReason": "{message}: {reason}",
+  "@storeActionFailedReason": {
+    "description": "A store failure message followed by its reason, such as Failed to install an extension: Unable to connect",
+    "placeholders": {
+      "message": {
+        "type": "String"
+      },
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "extensionRemoved": "{extensionName} removed",
+  "@extensionRemoved": {
+    "description": "Snackbar after an extension was removed",
+    "placeholders": {
+      "extensionName": {
+        "type": "String"
+      }
+    }
+  },
+  "extensionRemoveFailed": "Couldn't remove {extensionName}: {error}",
+  "@extensionRemoveFailed": {
+    "description": "Snackbar when removing an extension failed, with the reason",
+    "placeholders": {
+      "extensionName": {
+        "type": "String"
+      },
+      "error": {
+        "type": "String"
+      }
+    }
+  },
   "errorUrlNotRecognized": "Link not recognized",
   "@errorUrlNotRecognized": {
     "description": "Error title - URL not handled by any extension or service"

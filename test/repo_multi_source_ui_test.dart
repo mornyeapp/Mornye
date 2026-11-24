@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/l10n/app_localizations.dart';
+import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/providers/repo_provider.dart';
 import 'package:mornye/screens/repo/extension_details_screen.dart';
 import 'package:mornye/screens/repo/repositories_screen.dart';
@@ -105,6 +106,23 @@ class _Repo extends RepoNotifier {
   @override
   Future<void> changeExtensionSource(String id, String url) async {
     moved.add((id, url));
+  }
+}
+
+class _RemovingExtensions extends ExtensionNotifier {
+  _RemovingExtensions({required this.succeeds});
+
+  final bool succeeds;
+  final removed = <String>[];
+
+  @override
+  ExtensionState build() => const ExtensionState(isInitialized: true);
+
+  @override
+  Future<bool> removeExtension(String extensionId) async {
+    removed.add(extensionId);
+    if (!succeeds) state = state.copyWith(error: 'Package is locked');
+    return succeeds;
   }
 }
 
@@ -225,6 +243,64 @@ void main() {
       );
       await tester.pumpWidget(const SizedBox.shrink());
     });
+
+    for (final succeeds in [true, false]) {
+      testWidgets('$style store page uninstall '
+          '${succeeds ? 'says so and closes' : 'failure stays open'}', (
+        tester,
+      ) async {
+        tester.view.physicalSize = const Size(800, 1600);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        final extensions = _RemovingExtensions(succeeds: succeeds);
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              repoProvider.overrideWith(_Repo.new),
+              extensionProvider.overrideWith(() => extensions),
+            ],
+            child: MaterialApp(
+              theme: mornye
+                  ? MornyeTheme.build(Brightness.light)
+                  : AppTheme.light(),
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              home: Builder(
+                builder: (context) => Scaffold(
+                  body: TextButton(
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) =>
+                            ExtensionDetailsScreen(extension: _sources.first),
+                      ),
+                    ),
+                    child: const Text('Open store page'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.tap(find.text('Open store page'));
+        await _settle(tester);
+        await tester.tap(findByTooltip('Uninstall'));
+        await _settle(tester);
+        await tester.tap(find.text('Uninstall').last);
+        await _settle(tester);
+        expect(extensions.removed, ['ext-a']);
+        if (succeeds) {
+          expect(find.text('Example extension removed'), findsOneWidget);
+          expect(find.byType(ExtensionDetailsScreen), findsNothing);
+        } else {
+          expect(
+            find.text("Couldn't remove Example extension: Package is locked"),
+            findsOneWidget,
+          );
+          expect(find.byType(ExtensionDetailsScreen), findsOneWidget);
+        }
+        await tester.pumpWidget(const SizedBox.shrink());
+      });
+    }
 
     testWidgets('$style store page explains a repository that dropped the '
         'extension', (tester) async {

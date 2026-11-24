@@ -13,6 +13,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/controllers/clickable_metadata.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/providers/repo_provider.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/animation_utils.dart';
@@ -619,7 +620,9 @@ class _RepoTabState extends ConsumerState<RepoTab> {
         content: Text(
           success
               ? context.l10n.snackbarExtensionInstalledEnable(ext.displayName)
-              : context.l10n.snackbarFailedToInstallNamed(ext.displayName),
+              : _failureMessage(
+                  context.l10n.snackbarFailedToInstallNamed(ext.displayName),
+                ),
         ),
         behavior: SnackBarBehavior.floating,
       );
@@ -640,11 +643,24 @@ class _RepoTabState extends ConsumerState<RepoTab> {
                   ext.displayName,
                   ext.version,
                 )
-              : context.l10n.snackbarFailedToUpdateNamed(ext.displayName),
+              : _failureMessage(
+                  context.l10n.snackbarFailedToUpdateNamed(ext.displayName),
+                ),
         ),
         behavior: SnackBarBehavior.floating,
       );
     }
+  }
+
+  /// [failed] with the reason the store or the extension system kept.
+  String _failureMessage(String failed) {
+    final error =
+        ref.read(repoProvider).error ?? ref.read(extensionProvider).error;
+    if (error == null || error.trim().isEmpty) return failed;
+    return context.l10n.storeActionFailedReason(
+      failed,
+      context.friendlyError(error),
+    );
   }
 }
 
