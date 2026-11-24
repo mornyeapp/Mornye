@@ -7,6 +7,18 @@ import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/track_detail_actions.dart';
 
 void main() {
+  test('the import question counts one song in the singular', () {
+    final l10n = lookupAppLocalizations(const Locale('en'));
+    expect(
+      l10n.dialogImportPlaylistMessage(1),
+      'Found 1 track in the playlist file. Add it to the download queue?',
+    );
+    expect(
+      l10n.dialogImportPlaylistMessage(3),
+      'Found 3 tracks in the playlist file. Add them to download queue?',
+    );
+  });
+
   for (final mornye in [false, true]) {
     testWidgets('an import that adds nothing says why (mornye: $mornye)', (
       tester,

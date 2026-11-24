@@ -1642,7 +1642,15 @@
   "@dialogImportPlaylistTitle": {
     "description": "Dialog title - import CSV playlist"
   },
-  "dialogImportPlaylistMessage": "Found {count} tracks in the playlist file. Add them to download queue?",
+  "dialogImportPlaylistMessage": "{count, plural, =1{Found 1 track in the playlist file. Add it to the download queue?} other{Found {count} tracks in the playlist file. Add them to download queue?}}",
+  "@dialogImportPlaylistMessage": {
+    "description": "Import dialog - how many songs the picked playlist file holds",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "csvImportTracks": "{count} tracks from CSV",
   "@csvImportTracks": {
     "description": "Label shown in quality picker for CSV import",

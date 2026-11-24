@@ -230,7 +230,7 @@ extension _HomeTabCsvImport on _HomeTabState {
             settings.allowQualityVariants) {
           DownloadServicePicker.show(
             this.context,
-            trackName: l10n.csvImportTracks(tracksToQueue.length),
+            trackName: l10n.tracksCount(tracksToQueue.length),
             artistName: l10n.dialogImportPlaylistTitle,
             onSelect: (quality, service) {
               ref

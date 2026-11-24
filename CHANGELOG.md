@@ -112,6 +112,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Sharing a Rewind Slide**: When a *Rewind* slide cannot be turned into an image, *Share this slide* now says it could not share, as the summary card does, instead of doing nothing.
 - **Empty Rewind With Recording Off**: With *Record listening* off, an empty *Rewind* now says that recording is off and where to turn it on, instead of asking you to play some music and come back later.
 - **Importing a Playlist You Already Have**: When every song of an imported playlist file is already downloaded, the import now says so instead of "0 added".
+- **Song Counts When Importing a Playlist**: A playlist file with one song no longer reads "Found 1 tracks", and the quality picker for an M3U file no longer says its songs come "from CSV".
 
 ## [5.4.5] - 2026-11-24
 
