@@ -389,6 +389,55 @@ void main() {
     expect(save.width, lessThan(300));
   });
 
+  testWidgets('saving under a taken preset name asks before replacing', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1200, 3000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const EqualizerScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final notifier = container.read(equalizerProvider.notifier);
+    notifier.savePreset('Desk');
+    notifier.update(
+      container.read(equalizerProvider).settings.copyWith(preamp: -3),
+    );
+    await tester.pumpAndSettle();
+    double savedPreamp() =>
+        container.read(equalizerProvider).presets.single.settings.preamp;
+    Future<void> saveAs(String name) async {
+      await tester.tap(find.text('Save preset'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(EditableText), name);
+      await tester.tap(find.text('Save').last);
+      await tester.pumpAndSettle();
+    }
+
+    await saveAs('Desk');
+    expect(find.text('Replace "Desk"?'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(savedPreamp(), 0);
+    await saveAs('Desk');
+    await tester.tap(find.text('Replace'));
+    await tester.pumpAndSettle();
+    expect(savedPreamp(), -3);
+    expect(find.text('Preset saved'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   for (final mornye in [false, true]) {
     testWidgets(
       'EQ editing and dialogs fit a narrow screen with large text ($mornye)',

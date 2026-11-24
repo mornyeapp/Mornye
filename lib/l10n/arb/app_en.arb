@@ -11337,6 +11337,17 @@
   "appearanceCustomFontInvalid": "Could not load this font. Choose a valid TTF or OTF file up to 10 MB.",
   "appearanceCustomFontReset": "Use theme font",
   "equalizerTitle": "Equalizer",
+  "equalizerReplacePresetTitle": "Replace \"{name}\"?",
+  "@equalizerReplacePresetTitle": {
+    "description": "Dialog title when a new equalizer preset gets the name of a saved one",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "equalizerReplacePresetMessage": "A preset with this name is already saved. Replacing it keeps the current sound under that name.",
+  "equalizerReplacePreset": "Replace",
   "equalizerDescription": "5–31 bands or parametric filters, preamp and dynamics",
   "equalizerEnable": "Enable equalizer",
   "equalizerBands": "Bands",

@@ -65,6 +65,16 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
       builder: (context) => const _PresetNameDialog(),
     );
     if (!mounted || name == null) return;
+    // A taken name replaces that preset, so it asks first.
+    if (ref.read(equalizerProvider).presets.any((p) => p.name == name)) {
+      final replace = await showAppConfirmDialog(
+        context,
+        title: context.l10n.equalizerReplacePresetTitle(name),
+        message: context.l10n.equalizerReplacePresetMessage,
+        confirmLabel: context.l10n.equalizerReplacePreset,
+      );
+      if (!mounted || !replace) return;
+    }
     try {
       ref.read(equalizerProvider.notifier).savePreset(name);
       _message(context.l10n.equalizerSaved);

@@ -9566,6 +9566,17 @@
   "appearanceCustomFontInvalid": "Font tidak dapat dimuat. Pilih file TTF atau OTF yang valid, maksimal 10 MB.",
   "appearanceCustomFontReset": "Gunakan font tema",
   "equalizerTitle": "Equalizer",
+  "equalizerReplacePresetTitle": "Ganti \"{name}\"?",
+  "@equalizerReplacePresetTitle": {
+    "description": "Dialog title when a new equalizer preset gets the name of a saved one",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "equalizerReplacePresetMessage": "Preset dengan nama ini sudah tersimpan. Menggantinya menyimpan suara saat ini dengan nama itu.",
+  "equalizerReplacePreset": "Ganti",
   "equalizerDescription": "5–31 band atau filter parametrik, preamp, dan dinamika",
   "equalizerEnable": "Aktifkan equalizer",
   "equalizerBands": "Band",
