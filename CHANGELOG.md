@@ -35,6 +35,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Library Folder Song Count**: A folder in *Settings > Local Library* shows how many songs it holds again ("318 tracks"); the number was missing and the row read "Online · tracks".
 - **Filters That Match Nothing**: When the Library filters hide every song or album, the page now says so and offers *Clear filters*, which keeps your sort, instead of claiming nothing was downloaded.
 - **Selection on Another Library Page**: Selected songs no longer stay selected when you switch to *Albums*, *Artists* or another Library page, where the selection buttons did nothing; the count also shows only the songs the buttons act on.
+- **Create Your First Playlist in Mornye**: The empty *Playlists* page in the Mornye style now offers *Create playlist*, as its text suggests, instead of a *Search* button.
 
 ## [5.4.5] - 2026-11-24
 

@@ -1063,6 +1063,22 @@ void main() {
     expect(find.text(l10n.libraryFilterTitle), findsOneWidget);
   });
 
+  for (final mornye in [false, true]) {
+    testWidgets('an empty Playlists page offers Create playlist '
+        '(Mornye: $mornye)', (tester) async {
+      await pumpLibrary(tester, mornye: mornye, librarySection: 'playlists');
+      final l10n = l10nOf(tester);
+
+      expect(find.text(l10n.collectionNoPlaylistsYet), findsOneWidget);
+      expect(
+        find.text(l10n.collectionCreatePlaylist).hitTestable(),
+        findsOneWidget,
+      );
+      expect(find.text(l10n.mornyeSearch), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('month headers are start-aligned text headers', (tester) async {
     final now = DateTime.now();
     await pumpLibrary(tester, dates: [DateTime(2020, 1, 10), now]);

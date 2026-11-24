@@ -941,13 +941,20 @@ extension _QueueTabFilterWidgets on _QueueTabState {
         icon: icon,
         title: message,
         message: subtitle,
-        // Every empty branch here means "you have not downloaded anything of
-        // this kind yet", so the way forward is always search.
-        action: ExpressiveButton(
-          onPressed: () => ShellNavigationService.requestTab(ShellTab.search),
-          icon: const Icon(Icons.search),
-          child: Text(context.l10n.mornyeSearch),
-        ),
+        // No playlists: create the first one. Otherwise nothing of this kind
+        // is downloaded yet, so the way forward is search.
+        action: filterMode == 'playlists'
+            ? ExpressiveButton(
+                onPressed: () => _showCreatePlaylistDialog(context),
+                icon: const Icon(Icons.add),
+                child: Text(context.l10n.collectionCreatePlaylist),
+              )
+            : ExpressiveButton(
+                onPressed: () =>
+                    ShellNavigationService.requestTab(ShellTab.search),
+                icon: const Icon(Icons.search),
+                child: Text(context.l10n.mornyeSearch),
+              ),
       );
     }
 
