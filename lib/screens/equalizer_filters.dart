@@ -159,6 +159,20 @@ class _FilterList extends ConsumerWidget {
           ),
         for (var index = 0; index < filterCount; index++)
           _FilterRow(index: index, onEdit: () => _edit(context, index)),
+        // Says why Add filter below is off.
+        if (full)
+          Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: tokens.rowPaddingH,
+              vertical: tokens.gapMd,
+            ),
+            child: Text(
+              l10n.equalizerFiltersFull(EqualizerSettings.maxFilters),
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+          ),
         if (mornye)
           _ActionRow(
             label: l10n.equalizerAddFilter,

@@ -44,6 +44,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **A Song Queued Twice in Up Next**: In the Material style, only the copy that is playing is marked as playing in *Up Next*; the other copy can be swiped away again.
 - **Up Next on the Last Song**: In the Mornye style, *Up Next* says "Nothing queued after this song" while the last song of the queue plays, instead of "Queue is empty".
 - **Instrumental Songs in the Player**: The lyrics view of the player says "Instrumental track", as the song's details do, when the file or the online search marks a song as instrumental, instead of "No lyrics" with a *Search online* button.
+- **Equalizer Import and Limit Messages**: Importing a filter list says "Filters imported" instead of "Preset saved", a full preset list says that it is full instead of calling the file invalid, and a full filter list says why *Add filter* is off.
 
 ## [5.4.5] - 2026-11-24
 

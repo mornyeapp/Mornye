@@ -68,6 +68,10 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
     try {
       ref.read(equalizerProvider.notifier).savePreset(name);
       _message(context.l10n.equalizerSaved);
+    } on EqualizerPresetLimit {
+      _message(
+        context.l10n.equalizerPresetLimit(EqualizerController.maxPresets),
+      );
     } on FormatException catch (error) {
       _message(error.message);
     }
@@ -86,10 +90,18 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
       if (!mounted) return;
       final skipped = ref.read(equalizerProvider.notifier).importFile(source);
       _message(
-        skipped == 0
+        skipped != 0
+            ? context.l10n.equalizerImportSkipped(skipped)
+            : EqualizerController.isPresetFile(source)
             ? context.l10n.equalizerSaved
-            : context.l10n.equalizerImportSkipped(skipped),
+            : context.l10n.equalizerFiltersImported,
       );
+    } on EqualizerPresetLimit {
+      if (mounted) {
+        _message(
+          context.l10n.equalizerPresetLimit(EqualizerController.maxPresets),
+        );
+      }
     } catch (_) {
       if (mounted) _message(context.l10n.equalizerImportInvalid);
     } finally {

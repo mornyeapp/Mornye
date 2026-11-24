@@ -8602,6 +8602,28 @@
   "@nowPlayingNothingQueuedAfter": {
     "description": "Up Next note when the playing song is the last one in the queue"
   },
+  "equalizerFiltersImported": "Filters imported",
+  "@equalizerFiltersImported": {
+    "description": "Snackbar after a plain text filter list replaced the equalizer's filters"
+  },
+  "equalizerPresetLimit": "You can keep up to {count} presets. Delete one to add another.",
+  "@equalizerPresetLimit": {
+    "description": "Snackbar when saving or importing an equalizer preset while the preset list is full",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "equalizerFiltersFull": "Up to {count} filters. Remove one to add another.",
+  "@equalizerFiltersFull": {
+    "description": "Note in the parametric equalizer when the filter list is full and Add filter is off",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "nowPlayingNoMetadata": "No metadata available",
   "@nowPlayingNoMetadata": {
     "description": "Empty state when track metadata cannot be loaded"

@@ -7623,6 +7623,28 @@
   "@nowPlayingNothingQueuedAfter": {
     "description": "Up Next note when the playing song is the last one in the queue"
   },
+  "equalizerFiltersImported": "Filter diimpor",
+  "@equalizerFiltersImported": {
+    "description": "Snackbar after a plain text filter list replaced the equalizer's filters"
+  },
+  "equalizerPresetLimit": "Maksimal {count} preset. Hapus satu untuk menambah yang lain.",
+  "@equalizerPresetLimit": {
+    "description": "Snackbar when saving or importing an equalizer preset while the preset list is full",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "equalizerFiltersFull": "Maksimal {count} filter. Hapus satu untuk menambah yang lain.",
+  "@equalizerFiltersFull": {
+    "description": "Note in the parametric equalizer when the filter list is full and Add filter is off",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "nowPlayingNoMetadata": "Metadata tidak tersedia",
   "@nowPlayingNoMetadata": {
     "description": "Empty state when track metadata cannot be loaded"

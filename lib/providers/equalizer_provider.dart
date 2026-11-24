@@ -18,6 +18,12 @@ class EqualizerState {
   final String? error;
 }
 
+/// Saving or importing a preset while [EqualizerController.maxPresets] other
+/// presets exist.
+class EqualizerPresetLimit extends FormatException {
+  const EqualizerPresetLimit() : super('Maximum 100 custom presets.');
+}
+
 final equalizerProvider = NotifierProvider<EqualizerController, EqualizerState>(
   EqualizerController.new,
 );
@@ -114,9 +120,7 @@ class EqualizerController extends Notifier<EqualizerState> {
       throw const FormatException('Preset name must contain 1–80 characters.');
     }
     final next = state.presets.where((v) => v.name != trimmed).toList();
-    if (next.length >= 100) {
-      throw const FormatException('Maximum 100 custom presets.');
-    }
+    if (next.length >= maxPresets) throw const EqualizerPresetLimit();
     _deletedPresets.remove(trimmed);
     _commit(state.settings, [
       ...next,
@@ -142,10 +146,14 @@ class EqualizerController extends Notifier<EqualizerState> {
   /// The filters playing now as a plain text filter list.
   String exportFilters() => EqualizerFilterText.format(state.settings);
 
+  /// Whether [importFile] takes [source] as a preset file of the app rather
+  /// than a plain text filter list.
+  static bool isPresetFile(String source) => source.trimLeft().startsWith('{');
+
   /// Takes a preset file of the app or a plain text filter list. Returns how
   /// many filters of the list were of a kind the equalizer has none of.
   int importFile(String source) {
-    if (source.trimLeft().startsWith('{')) {
+    if (isPresetFile(source)) {
       importPreset(source);
       return 0;
     }
@@ -184,9 +192,7 @@ class EqualizerController extends Notifier<EqualizerState> {
     }
     final preset = EqualizerPreset.fromJson(Map<String, dynamic>.from(decoded));
     final others = state.presets.where((v) => v.name != preset.name).toList();
-    if (others.length >= 100) {
-      throw const FormatException('Maximum 100 custom presets.');
-    }
+    if (others.length >= maxPresets) throw const EqualizerPresetLimit();
     _deletedPresets.remove(preset.name);
     _commit(preset.settings.copyWith(enabled: state.settings.enabled), [
       ...others,

@@ -272,7 +272,72 @@ void main() {
     },
   );
 
+  test('a full preset list refuses an import with its own error', () async {
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    final notifier = container.read(equalizerProvider.notifier);
+    await notifier.ensureLoaded();
+    final preset = notifier.exportPreset('One more');
+    expect(EqualizerController.isPresetFile(preset), isTrue);
+    expect(EqualizerController.isPresetFile('Filter 1: ON PK'), isFalse);
+    notifier.replacePresets([
+      for (var i = 0; i < EqualizerController.maxPresets; i++)
+        EqualizerPreset('Preset $i', const EqualizerSettings()),
+    ]);
+    expect(
+      () => notifier.importFile(preset),
+      throwsA(isA<EqualizerPresetLimit>()),
+    );
+    expect(
+      () => notifier.savePreset('Another'),
+      throwsA(isA<EqualizerPresetLimit>()),
+    );
+  });
+
   for (final mornye in [false, true]) {
+    testWidgets('a full filter list says why Add filter is off '
+        '(Mornye=$mornye)', (tester) async {
+      tester.view.physicalSize = const Size(420, 4000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            theme: mornye
+                ? MornyeTheme.build(Brightness.light)
+                : AppTheme.light(),
+            locale: const Locale('en'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const EqualizerScreen(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final notifier = container.read(equalizerProvider.notifier);
+      notifier.update(
+        const EqualizerSettings(parametric: true, filters: [EqualizerFilter()]),
+      );
+      await tester.pumpAndSettle();
+      const note = 'Up to 20 filters. Remove one to add another.';
+      expect(find.text(note), findsNothing);
+      notifier.update(
+        EqualizerSettings(
+          parametric: true,
+          filters: [
+            for (var i = 0; i < EqualizerSettings.maxFilters; i++)
+              const EqualizerFilter(),
+          ],
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(note), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('the page edits filters (Mornye=$mornye)', (tester) async {
       tester.view.physicalSize = const Size(420, 2600);
       tester.view.devicePixelRatio = 1;
