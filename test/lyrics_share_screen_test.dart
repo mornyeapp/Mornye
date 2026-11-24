@@ -238,6 +238,36 @@ void main() {
     expect(find.text('Line 6'), findsOneWidget);
   });
 
+  testWidgets('only Save shows where an image cannot be shared', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1170, 2532);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: LyricsShareScreen(
+          mediaItem: const MediaItem(id: 'track', title: 'Track'),
+          lines: const [(text: 'Line 0', background: false)],
+          initialSelection: const {0},
+          canShare: false,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Share'), findsNothing);
+    final save = tester.widget<ExpressiveButton>(
+      find.ancestor(
+        of: find.text('Save'),
+        matching: find.byType(ExpressiveButton),
+      ),
+    );
+    expect(save.onPressed, isNotNull);
+    expect(tester.takeException(), isNull);
+  });
+
   test('a saved card style comes back, and unknown parts fall back', () {
     const style = LyricsCardStyle(
       background: LyricsCardBackground.light,
