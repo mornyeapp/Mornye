@@ -131,20 +131,22 @@ class PlayerLyricsSection extends ConsumerWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         AppIcon(
-          Icons.lyrics_outlined,
+          metadata.instrumental ? Icons.music_note : Icons.lyrics_outlined,
           size: 40,
           color: colorScheme.onSurfaceVariant,
         ),
         const SizedBox(height: 12),
         Text(
-          metadata.onlineSearchMissed
+          metadata.instrumental
+              ? context.l10n.trackInstrumental
+              : metadata.onlineSearchMissed
               ? context.l10n.nowPlayingNoLyricsOnline
               : context.l10n.nowPlayingNoLyrics,
           style: Theme.of(
             context,
           ).textTheme.bodyMedium?.copyWith(color: colorScheme.onSurfaceVariant),
         ),
-        if (metadata.canSearchOnline) ...[
+        if (metadata.canSearchOnline && !metadata.instrumental) ...[
           const SizedBox(height: 16),
           ExpressiveButton(
             tonal: true,

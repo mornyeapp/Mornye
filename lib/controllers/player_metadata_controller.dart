@@ -68,6 +68,8 @@ Future<String> _fetchOnlineLyrics(MediaItem item) async {
     item.artist ?? '',
     durationMs: item.duration?.inMilliseconds ?? 0,
   ).timeout(const Duration(seconds: 30));
+  // An instrumental answer comes back as the file tag that says so.
+  if (result['instrumental'] == true) return '[instrumental:true]';
   return result['lyrics']?.toString() ?? '';
 }
 
@@ -143,6 +145,7 @@ class PlayerMetadataController extends ChangeNotifier {
   MediaItem? _item;
   bool _searchingOnline = false;
   bool _onlineSearchMissed = false;
+  bool _onlineInstrumental = false;
   bool _onlineLyricsSaveFailed = false;
   (String, String, String?)? _requestKey;
   String? _loadedPath;
@@ -176,6 +179,12 @@ class PlayerMetadataController extends ChangeNotifier {
   bool get onlineSearchMissed => _onlineSearchMissed;
   bool get onlineLyricsSaveFailed => _onlineLyricsSaveFailed;
 
+  /// The song has no lyrics because it is instrumental: its file says so, or
+  /// the online search did.
+  bool get instrumental =>
+      _lyrics.isEmpty &&
+      (_onlineInstrumental || isInstrumentalLyricsMarker(_lyricsRaw));
+
   bool get canSearchOnline =>
       (_item?.title.trim().isNotEmpty ?? false) &&
       (_item?.artist?.trim().isNotEmpty ?? false);
@@ -194,6 +203,7 @@ class PlayerMetadataController extends ChangeNotifier {
     final source = this.source!;
     _searchingOnline = true;
     _onlineSearchMissed = false;
+    _onlineInstrumental = false;
     _onlineLyricsSaveFailed = false;
     notifyListeners();
     var parsed = ParsedLyrics.empty;
@@ -201,13 +211,18 @@ class PlayerMetadataController extends ChangeNotifier {
     try {
       raw = await _fetchOnline(item);
       if (_disposed || generation != _generation) return;
-      if (raw.trim().isNotEmpty) parsed = await _parseLyrics(raw);
+      if (raw.trim().isNotEmpty && !isInstrumentalLyricsMarker(raw)) {
+        parsed = await _parseLyrics(raw);
+      }
     } catch (error) {
       _log.w('Failed to search lyrics online: $error');
     }
     if (_disposed || generation != _generation) return;
     _searchingOnline = false;
-    if (parsed.isEmpty) {
+    if (parsed.isEmpty && isInstrumentalLyricsMarker(raw)) {
+      // Nothing to show or embed; the player says the song is instrumental.
+      _onlineInstrumental = true;
+    } else if (parsed.isEmpty) {
       _onlineSearchMissed = true;
     } else {
       _setFileLyrics(parsed, raw);
@@ -290,6 +305,7 @@ class PlayerMetadataController extends ChangeNotifier {
     if (edit.inLrcFile) _lrcFileLyrics = raw;
     _setFileLyrics(parsed, raw);
     _onlineSearchMissed = false;
+    _onlineInstrumental = false;
     _onlineLyricsSaveFailed = false;
     notifyListeners();
   }
@@ -607,6 +623,7 @@ class PlayerMetadataController extends ChangeNotifier {
   void _resetOnlineSearch() {
     _searchingOnline = false;
     _onlineSearchMissed = false;
+    _onlineInstrumental = false;
     _onlineLyricsSaveFailed = false;
   }
 
