@@ -1855,6 +1855,10 @@
   "@searchGetExtensions": {
     "description": "Button under the no search providers message that opens the Extensions settings page"
   },
+  "searchFeedLoadFailed": "Couldn't load the feed",
+  "@searchFeedLoadFailed": {
+    "description": "Error card on the Search tab when the feed extension fails and nothing is cached"
+  },
   "errorUrlNotRecognized": "Link not recognized",
   "@errorUrlNotRecognized": {
     "description": "Error title - URL not handled by any extension or service"

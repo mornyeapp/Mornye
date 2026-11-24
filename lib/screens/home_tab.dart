@@ -984,6 +984,17 @@ class _HomeTabState extends ConsumerState<HomeTab>
     // Only Search asks for a search provider. Home works without one, so
     // it never stops at this prompt.
     final showEmptyHomeState = nothingToSearch && !hasResults;
+    // A feed that failed with nothing cached says so above the recents,
+    // with Retry and pull to refresh.
+    final showFeedError =
+        hasHomeFeedExtension &&
+        !homeFeedDisabled &&
+        !searchToolbar &&
+        !hasExploreContent &&
+        !hasSearchInput &&
+        ref.watch(
+          exploreProvider.select((s) => s.error != null && !s.isLoading),
+        );
     final showLibraryResults = _searchingLibrary && hasSearchInput;
     // The library scope waits for input before showing local matches.
     final showLibraryPrompt = _searchingLibrary && !hasSearchInput;
@@ -1052,7 +1063,7 @@ class _HomeTabState extends ConsumerState<HomeTab>
       child: Scaffold(
         body: AppRefreshIndicator(
           onRefresh: () => ref.read(exploreProvider.notifier).refresh(),
-          notificationPredicate: (notification) => showExplore,
+          notificationPredicate: (notification) => showExplore || showFeedError,
           child: CustomScrollView(
             controller: _homeScrollController,
             keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
@@ -1063,7 +1074,7 @@ class _HomeTabState extends ConsumerState<HomeTab>
                 _buildHeaderSliver(greeting: greeting),
               if (_showsHome)
                 const SliverToBoxAdapter(child: _HomeStatusLine()),
-              AppRefreshIndicator.sliver(enabled: showExplore),
+              AppRefreshIndicator.sliver(enabled: showExplore || showFeedError),
               if (_showsHome) const SliverToBoxAdapter(child: AppCrashBanner()),
               if (_showsSearch && !searchToolbar) _buildSearchBarSliver(),
               _buildHomeIntroSliver(
@@ -1078,6 +1089,23 @@ class _HomeTabState extends ConsumerState<HomeTab>
                 _buildSearchFilterSliver(
                   colorScheme: colorScheme,
                   defaultSearchTab: defaultSearchTab,
+                ),
+              if (showFeedError)
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      16 + homeContentInset(context),
+                      8,
+                      16 + homeContentInset(context),
+                      8,
+                    ),
+                    child: ErrorCard(
+                      error: context.l10n.searchFeedLoadFailed,
+                      colorScheme: colorScheme,
+                      onRetry: () =>
+                          ref.read(exploreProvider.notifier).refresh(),
+                    ),
+                  ),
                 ),
               if (showRecentAccess && !showLibraryResults && !showLibraryPrompt)
                 _buildRecentAccessSliver(colorScheme: colorScheme),

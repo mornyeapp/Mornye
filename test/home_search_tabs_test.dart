@@ -340,6 +340,15 @@ void main() {
         find.text('Recently visited artist'),
         showsSetupPrompt ? findsNothing : findsOneWidget,
       );
+      // A failed feed says so above the recents and can be fetched again.
+      final feedError = find.text("Couldn't load the feed");
+      expect(feedError, result == 'feed error' ? findsOneWidget : findsNothing);
+      if (result == 'feed error') {
+        final fetches = explore.fetches;
+        await tester.tap(find.text('Retry'));
+        await tester.pump();
+        expect(explore.fetches, fetches + 1);
+      }
       expect(tester.takeException(), isNull);
     });
   }
@@ -1311,8 +1320,12 @@ class _StartupExplore extends ExploreNotifier {
 
   void update(ExploreState next) => state = next;
 
+  int fetches = 0;
+
   @override
-  Future<void> fetchHomeFeed({bool forceRefresh = false}) async {}
+  Future<void> fetchHomeFeed({bool forceRefresh = false}) async {
+    fetches++;
+  }
 }
 
 class _Extensions extends ExtensionNotifier {
