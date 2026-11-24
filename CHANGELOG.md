@@ -30,6 +30,10 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 
 - **An Emptied Home Says So**: When every Home section that has something to show is turned off in *Edit Home*, Home now says it is empty and offers *Edit Home* right there, instead of a blank page.
 
+### Fixed
+
+- **Library Folder Song Count**: A folder in *Settings > Local Library* shows how many songs it holds again ("318 tracks"); the number was missing and the row read "Online · tracks".
+
 ## [5.4.5] - 2026-11-24
 
 ### Added

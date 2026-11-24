@@ -198,7 +198,7 @@ class _LibrarySourceSettingsItem extends StatelessWidget {
     final pathLine = source.displayName == title ? null : source.displayName;
     final details = [
       status,
-      context.l10n.libraryTracksUnit(source.trackCount),
+      context.l10n.tracksCount(source.trackCount),
       context.l10n.libraryLastScanned(_lastScanned(context)),
     ].join(' · ');
 
