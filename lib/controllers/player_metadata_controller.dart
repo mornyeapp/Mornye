@@ -145,6 +145,7 @@ class PlayerMetadataController extends ChangeNotifier {
   MediaItem? _item;
   bool _searchingOnline = false;
   bool _onlineSearchMissed = false;
+  bool _onlineSearchFailed = false;
   bool _onlineInstrumental = false;
   bool _onlineLyricsSaveFailed = false;
   (String, String, String?)? _requestKey;
@@ -177,6 +178,10 @@ class PlayerMetadataController extends ChangeNotifier {
   bool get searchingOnline => _searchingOnline;
 
   bool get onlineSearchMissed => _onlineSearchMissed;
+
+  /// The last online search could not finish (no connection, a timeout),
+  /// rather than finding nothing.
+  bool get onlineSearchFailed => _onlineSearchFailed;
   bool get onlineLyricsSaveFailed => _onlineLyricsSaveFailed;
 
   /// The song has no lyrics because it is instrumental: its file says so, or
@@ -203,13 +208,16 @@ class PlayerMetadataController extends ChangeNotifier {
     final source = this.source!;
     _searchingOnline = true;
     _onlineSearchMissed = false;
+    _onlineSearchFailed = false;
     _onlineInstrumental = false;
     _onlineLyricsSaveFailed = false;
     notifyListeners();
     var parsed = ParsedLyrics.empty;
     var raw = '';
+    var fetched = false;
     try {
       raw = await _fetchOnline(item);
+      fetched = true;
       if (_disposed || generation != _generation) return;
       if (raw.trim().isNotEmpty && !isInstrumentalLyricsMarker(raw)) {
         parsed = await _parseLyrics(raw);
@@ -219,7 +227,9 @@ class PlayerMetadataController extends ChangeNotifier {
     }
     if (_disposed || generation != _generation) return;
     _searchingOnline = false;
-    if (parsed.isEmpty && isInstrumentalLyricsMarker(raw)) {
+    if (!fetched) {
+      _onlineSearchFailed = true;
+    } else if (parsed.isEmpty && isInstrumentalLyricsMarker(raw)) {
       // Nothing to show or embed; the player says the song is instrumental.
       _onlineInstrumental = true;
     } else if (parsed.isEmpty) {
@@ -305,6 +315,7 @@ class PlayerMetadataController extends ChangeNotifier {
     if (edit.inLrcFile) _lrcFileLyrics = raw;
     _setFileLyrics(parsed, raw);
     _onlineSearchMissed = false;
+    _onlineSearchFailed = false;
     _onlineInstrumental = false;
     _onlineLyricsSaveFailed = false;
     notifyListeners();
@@ -623,6 +634,7 @@ class PlayerMetadataController extends ChangeNotifier {
   void _resetOnlineSearch() {
     _searchingOnline = false;
     _onlineSearchMissed = false;
+    _onlineSearchFailed = false;
     _onlineInstrumental = false;
     _onlineLyricsSaveFailed = false;
   }

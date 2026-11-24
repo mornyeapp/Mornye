@@ -139,9 +139,12 @@ class PlayerLyricsSection extends ConsumerWidget {
         Text(
           metadata.instrumental
               ? context.l10n.trackInstrumental
+              : metadata.onlineSearchFailed
+              ? context.l10n.nowPlayingLyricsSearchFailed
               : metadata.onlineSearchMissed
               ? context.l10n.nowPlayingNoLyricsOnline
               : context.l10n.nowPlayingNoLyrics,
+          textAlign: TextAlign.center,
           style: Theme.of(
             context,
           ).textTheme.bodyMedium?.copyWith(color: colorScheme.onSurfaceVariant),

@@ -593,11 +593,15 @@ void main() {
       await controller.load(_item('a'));
       await controller.searchOnline();
       expect(controller.onlineSearchMissed, isTrue);
+      expect(controller.onlineSearchFailed, isFalse);
+      // A search that could not finish is a failure, not a miss.
       await controller.searchOnline();
-      expect(controller.onlineSearchMissed, isTrue);
+      expect(controller.onlineSearchMissed, isFalse);
+      expect(controller.onlineSearchFailed, isTrue);
       expect(controller.lyrics.isEmpty, isTrue);
       await controller.load(_item('b'));
       expect(controller.onlineSearchMissed, isFalse);
+      expect(controller.onlineSearchFailed, isFalse);
     });
 
     test('a late result cannot replace the next track', () async {

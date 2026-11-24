@@ -8628,6 +8628,10 @@
   "@audioOutputCastNothingFound": {
     "description": "Shown on the receiver sheet when a search has found no receiver for a while; the search goes on"
   },
+  "nowPlayingLyricsSearchFailed": "Couldn't reach the lyrics services. Check your connection and try again.",
+  "@nowPlayingLyricsSearchFailed": {
+    "description": "Lyrics view after an online lyrics search failed (no connection or timeout), as opposed to finding nothing"
+  },
   "nowPlayingNoMetadata": "No metadata available",
   "@nowPlayingNoMetadata": {
     "description": "Empty state when track metadata cannot be loaded"
