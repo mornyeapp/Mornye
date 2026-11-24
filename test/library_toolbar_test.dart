@@ -1131,6 +1131,31 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('Singles with no singles shows no empty track row', (
+    tester,
+  ) async {
+    await pumpLibrary(tester, dates: const [], withQueueItem: false);
+    final l10n = l10nOf(tester);
+    await tester.tap(
+      find.descendant(
+        of: find.byType(TabBar),
+        matching: find.text(l10n.historyFilterAlbums),
+      ),
+    );
+    for (var i = 0; i < 40; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    await tester.tap(find.text(l10n.historyFilterSingles).hitTestable());
+    for (var i = 0; i < 20; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+
+    expect(find.text(l10n.queueEmptySingles), findsOneWidget);
+    expect(find.text(l10n.queueTrackCount(0)), findsNothing);
+    expect(find.text(l10n.libraryFilterTitle), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('the Genres tab offers Retry when it cannot load', (
     tester,
   ) async {

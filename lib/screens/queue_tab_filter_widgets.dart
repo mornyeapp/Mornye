@@ -643,7 +643,7 @@ extension _QueueTabFilterWidgets on _QueueTabState {
         ],
 
         if (filterMode == 'singles') ...[
-          trackCountHeader(),
+          if (totalTrackCount > 0) trackCountHeader(),
           _buildQueueHeaderSliver(context, colorScheme),
         ],
 

@@ -40,6 +40,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Playlists Count**: The *Playlists* page no longer reads "0 playlists" above your *Loved* and *Wishlist* tiles; it counts every tile, as its tab does.
 - **Translated Song Counts on Collection Rows**: The song count on playlist, *Loved* and *Wishlist* rows in the Library now follows the app language instead of always reading "tracks" in English.
 - **Artists and Genres Retry**: When the Material *Artists* or *Genres* page cannot load, it now says so and offers *Retry*, instead of saying they appear once you download music.
+- **Empty Singles Page**: The *Singles* page with no singles no longer shows a "0 tracks" row with sort and filter buttons above its empty message.
 
 ## [5.4.5] - 2026-11-24
 
