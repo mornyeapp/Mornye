@@ -821,22 +821,13 @@ class _LanguageSelector extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final content = ListTile(
-      leading: context.isMornye
-          ? null
-          : AppIcon(Icons.language, color: colorScheme.onSurfaceVariant),
-      title: Text(context.l10n.appearanceLanguage),
-      subtitle: Text(_getLanguageName(currentLocale)),
-      trailing: AppIcon(
-        Icons.chevron_right,
-        color: colorScheme.onSurfaceVariant,
-      ),
+    // The shared row, so it lines up with the other Settings rows.
+    return SettingsItem(
+      icon: Icons.language,
+      title: context.l10n.appearanceLanguage,
+      subtitle: _getLanguageName(currentLocale),
       onTap: () => _showLanguagePicker(context),
-    );
-    return SettingsSearchTarget(
-      label: context.l10n.appearanceLanguage,
-      child: content,
+      showDivider: false,
     );
   }
 

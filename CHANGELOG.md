@@ -43,6 +43,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Cut Off Descriptions in Edit Home**: The descriptions of *Quick play* and *On repeat* in *Edit Home* are no longer cut off with "..." on phones.
 - **Adding a Repository Says What Is Wrong**: Pressing *Add Repository* with an empty field now asks for the address, and text that is not a web address gets a plain explanation instead of a technical message.
 - **Repository Address Label**: In the Mornye style, the label of the repository address field no longer sits on the field's edge while typing.
+- **Appearance Rows Line Up**: *Custom font* and *App Language* in *Settings > Appearance* now line up with the rows around them.
 - **Accent Colors on One Row**: The Mornye accent colors in *Settings > Appearance* now fit on one row on phones, instead of leaving the last color alone on a second row.
 - **Greyed Out Find Moved Downloads**: *Find Moved Downloads* in *Settings > Local Library* now says there are no downloads to look for while it is greyed out.
 - **Search for a Recognized Song**: *Search* on a recognized song opened from *Finish your collection* now searches for that song, instead of opening an empty search field.

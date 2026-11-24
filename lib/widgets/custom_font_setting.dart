@@ -4,9 +4,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/theme_provider.dart';
 import 'package:mornye/services/custom_font_service.dart';
-import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
+import 'package:mornye/widgets/settings_group.dart';
 
 class CustomFontSetting extends ConsumerStatefulWidget {
   const CustomFontSetting({super.key});
@@ -48,14 +48,13 @@ class _CustomFontSettingState extends ConsumerState<CustomFontSetting> {
   @override
   Widget build(BuildContext context) {
     final theme = ref.watch(themeProvider);
-    return ListTile(
-      leading: context.isMornye ? null : const Icon(Icons.text_fields),
-      title: Text(context.l10n.appearanceCustomFont),
-      subtitle: Text(
-        theme.customFontId.isEmpty
-            ? context.l10n.appearanceCustomFontSubtitle
-            : theme.customFontName,
-      ),
+    // The shared row, so the icon and text line up with the rows around it.
+    return SettingsItem(
+      icon: Icons.text_fields,
+      title: context.l10n.appearanceCustomFont,
+      subtitle: theme.customFontId.isEmpty
+          ? context.l10n.appearanceCustomFontSubtitle
+          : theme.customFontName,
       onTap: _importing ? null : _import,
       trailing: _importing
           ? const AppLoadingIndicator(size: 24, strokeWidth: 2)

@@ -445,6 +445,30 @@ void main() {
   });
 
   for (final style in AppThemeStyle.values) {
+    testWidgets('Custom font and App Language line up with their '
+        'neighbours ($style)', (tester) async {
+      SharedPreferences.setMockInitialValues({kThemeStyleKey: style.name});
+      final prefs = await SharedPreferences.getInstance();
+      await openSettings(tester, prefs);
+      Future<double> left(String title) async {
+        final text = find.text(title);
+        await tester.scrollUntilVisible(
+          text,
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pumpAndSettle();
+        return tester.getTopLeft(text).dx;
+      }
+
+      final neighbour = await left('Use system font');
+      expect(await left('Custom font'), neighbour);
+      expect(await left('App Language'), neighbour);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  for (final style in AppThemeStyle.values) {
     testWidgets(
       'system font persists and restores the default ($style)',
       (tester) async {
