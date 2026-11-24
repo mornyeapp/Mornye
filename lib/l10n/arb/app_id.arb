@@ -1109,6 +1109,36 @@
       }
     }
   },
+  "extensionPermissionAllDomains": "Akses jaringan ke semua domain",
+  "@extensionPermissionAllDomains": {
+    "description": "Extension permission row: the extension may connect to any web address"
+  },
+  "extensionPermissionHttp": "Koneksi HTTP tanpa enkripsi diizinkan",
+  "@extensionPermissionHttp": {
+    "description": "Extension permission row: the extension may use plain HTTP without encryption"
+  },
+  "extensionPermissionNetwork": "Akses jaringan ke {domain}",
+  "@extensionPermissionNetwork": {
+    "description": "Extension permission row: the extension may connect to this domain",
+    "placeholders": {
+      "domain": {
+        "type": "String"
+      }
+    }
+  },
+  "extensionPermissionStorage": "Akses penyimpanan: {scope}",
+  "@extensionPermissionStorage": {
+    "description": "Extension permission row: the storage area the extension may use, as the extension names it",
+    "placeholders": {
+      "scope": {
+        "type": "String"
+      }
+    }
+  },
+  "extensionBrowserOpenFailed": "Tidak bisa membuka browser.",
+  "@extensionBrowserOpenFailed": {
+    "description": "Snackbar when an extension's sign-in page could not be opened in the browser"
+  },
   "setupStorageAccessRequired": "Akses Penyimpanan Diperlukan",
   "@setupStorageAccessRequired": {
     "description": "Title when storage access needed"

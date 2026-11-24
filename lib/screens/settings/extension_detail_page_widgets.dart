@@ -367,16 +367,20 @@ class _PermissionItem extends StatelessWidget {
 
     if (permission == 'network:*') {
       icon = Icons.language;
-      description = 'Network access to: all domains';
+      description = context.l10n.extensionPermissionAllDomains;
     } else if (permission == 'network:http') {
       icon = Icons.warning_amber_outlined;
-      description = 'Unencrypted HTTP connections allowed';
+      description = context.l10n.extensionPermissionHttp;
     } else if (permission.startsWith('network:')) {
       icon = Icons.language;
-      description = 'Network access to: ${permission.substring(8)}';
+      description = context.l10n.extensionPermissionNetwork(
+        permission.substring(8),
+      );
     } else if (permission.startsWith('storage:')) {
       icon = Icons.folder;
-      description = 'Storage access: ${permission.substring(8)}';
+      description = context.l10n.extensionPermissionStorage(
+        permission.substring(8),
+      );
     }
 
     return Column(
@@ -594,9 +598,7 @@ class _SettingItemState extends State<_SettingItem> {
             if (!launched && context.mounted) {
               showAppSnackBar(
                 context,
-                content: Text(
-                  context.l10n.snackbarError('Could not open browser'),
-                ),
+                content: Text(context.l10n.extensionBrowserOpenFailed),
               );
             }
           }

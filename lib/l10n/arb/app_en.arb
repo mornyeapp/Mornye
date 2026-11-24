@@ -1406,6 +1406,36 @@
       }
     }
   },
+  "extensionPermissionAllDomains": "Network access to all domains",
+  "@extensionPermissionAllDomains": {
+    "description": "Extension permission row: the extension may connect to any web address"
+  },
+  "extensionPermissionHttp": "Unencrypted HTTP connections allowed",
+  "@extensionPermissionHttp": {
+    "description": "Extension permission row: the extension may use plain HTTP without encryption"
+  },
+  "extensionPermissionNetwork": "Network access to {domain}",
+  "@extensionPermissionNetwork": {
+    "description": "Extension permission row: the extension may connect to this domain",
+    "placeholders": {
+      "domain": {
+        "type": "String"
+      }
+    }
+  },
+  "extensionPermissionStorage": "Storage access: {scope}",
+  "@extensionPermissionStorage": {
+    "description": "Extension permission row: the storage area the extension may use, as the extension names it",
+    "placeholders": {
+      "scope": {
+        "type": "String"
+      }
+    }
+  },
+  "extensionBrowserOpenFailed": "Couldn't open the browser.",
+  "@extensionBrowserOpenFailed": {
+    "description": "Snackbar when an extension's sign-in page could not be opened in the browser"
+  },
   "setupStorageAccessRequired": "Storage Access Required",
   "@setupStorageAccessRequired": {
     "description": "Title when storage access needed"

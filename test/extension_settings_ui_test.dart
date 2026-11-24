@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mornye/l10n/app_localizations.dart';
+import 'package:mornye/l10n/l10n.dart' show appLocalizationsDelegates;
 import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/settings/extension_detail_page.dart';
@@ -63,6 +64,25 @@ class _IconExtensions extends _Extensions {
     return initial.copyWith(
       extensions: [
         initial.extensions.single.copyWith(iconPath: '/example-icon.png'),
+      ],
+    );
+  }
+}
+
+class _PermissionExtensions extends _Extensions {
+  @override
+  ExtensionState build() {
+    final initial = super.build();
+    return initial.copyWith(
+      extensions: [
+        initial.extensions.single.copyWith(
+          permissions: const [
+            'network:*',
+            'network:http',
+            'network:example.com',
+            'storage:cache',
+          ],
+        ),
       ],
     );
   }
@@ -217,6 +237,38 @@ void main() {
       },
     );
   }
+
+  testWidgets('extension permissions read in the app language', (tester) async {
+    tester.view.physicalSize = const Size(800, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          channel,
+          (call) async => call.method == 'getExtensionSettings' ? '{}' : null,
+        );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          settingsProvider.overrideWith(FixedSettingsNotifier.new),
+          extensionProvider.overrideWith(_PermissionExtensions.new),
+        ],
+        child: const MaterialApp(
+          locale: Locale('id'),
+          localizationsDelegates: appLocalizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: ExtensionDetailPage(extensionId: 'example.account'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Akses jaringan ke semua domain'), findsOneWidget);
+    expect(find.text('Koneksi HTTP tanpa enkripsi diizinkan'), findsOneWidget);
+    expect(find.text('Akses jaringan ke example.com'), findsOneWidget);
+    expect(find.text('Akses penyimpanan: cache'), findsOneWidget);
+    expect(find.textContaining('Network access'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 
   for (final page in [
     const ExtensionDetailPage(extensionId: 'example.account'),

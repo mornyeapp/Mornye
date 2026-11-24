@@ -161,6 +161,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Find Metadata Before Choosing Fields**: In the tag editor's *Auto-fill from online*, *Find metadata* is no longer greyed out without a reason while no field is chosen; a tap now asks you to choose at least one.
 - **Get Started Waits for a Folder**: On the last setup step, *Get Started* stays off until a download folder is chosen, instead of doing nothing when tapped.
 - **Extensions That Need a Newer App**: An extension's page in the *Store* now says when it needs a newer version of the app, as its row in the list already did, before you press *Install* or *Update*.
+- **Extension Permissions in Your Language**: The *Permissions* of an installed extension, and the message shown when its sign-in page cannot open in the browser, now follow the app language instead of always being in English.
 
 ## [5.4.5] - 2026-11-24
 
