@@ -116,6 +116,26 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
   }
 
   Widget _buildEmptySearchResultWidget(ColorScheme colorScheme) {
+    final settings = ref.read(settingsProvider);
+    final extensions = ref.read(extensionProvider).extensions;
+    // Nothing could have searched: the cause is a missing extension, not
+    // the keyword.
+    final canSearch =
+        HomeSearchProviderPolicy.hasProvider(
+          settings.searchProvider,
+          extensions,
+        ) ||
+        (settings.useExtensionProviders &&
+            extensions.any((e) => e.enabled && e.hasMetadataProvider));
+    if (!canSearch) return _buildNoSearchProviderMessage(colorScheme);
+    final filter = HomeSearchProviderPolicy.canonicalFilterId(
+      HomeSearchProviderPolicy.displayFilterSelection(
+        ref.read(trackProvider).selectedSearchFilter,
+        settings.defaultSearchTab,
+        settings.searchProvider,
+        extensions,
+      ),
+    );
     return ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 340),
       child: Column(
@@ -133,7 +153,9 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
           ),
           const SizedBox(height: 16),
           Text(
-            context.l10n.errorNoTracksFound,
+            filter == 'track'
+                ? context.l10n.errorNoTracksFound
+                : context.l10n.searchNoResults,
             textAlign: TextAlign.center,
             style: Theme.of(context).textTheme.titleMedium?.copyWith(
               color: colorScheme.onSurface,

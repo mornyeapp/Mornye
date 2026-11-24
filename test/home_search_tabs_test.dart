@@ -15,6 +15,7 @@ import 'package:mornye/providers/recent_access_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/track_provider.dart';
 import 'package:mornye/screens/home_tab.dart';
+import 'package:mornye/screens/settings/extensions_page.dart';
 import 'package:mornye/services/library_search.dart';
 import 'package:mornye/services/music_player_service.dart'
     show PlayableMedia, PlaybackResumePreview;
@@ -759,6 +760,55 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  for (final withSearchExtension in [true, false]) {
+    testWidgets('an empty search names its cause '
+        '(search extension: $withSearchExtension)', (tester) async {
+      tester.view.physicalSize = const Size(430, 932);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            settingsProvider.overrideWith(_Settings.new),
+            extensionProvider.overrideWith(
+              withSearchExtension ? _Extensions.new : _NoExtensions.new,
+            ),
+            exploreProvider.overrideWith(_Explore.new),
+            downloadHistoryProvider.overrideWith(_History.new),
+            recentAccessProvider.overrideWith(_Recent.new),
+            trackProvider.overrideWith(_EmptySearch.new),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.dark(),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const _Tabs(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Open Search'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'Example');
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await tester.pumpAndSettle();
+      if (withSearchExtension) {
+        // A mixed search found nothing of any kind.
+        expect(find.text('No results'), findsOneWidget);
+        expect(find.text('No tracks found'), findsNothing);
+        expect(find.text('Get extensions'), findsNothing);
+      } else {
+        // Nothing could search: the keyword is not the cause.
+        expect(find.text('No search providers yet'), findsOneWidget);
+        expect(find.text('Try another keyword'), findsNothing);
+        await tester.tap(find.text('Get extensions'));
+        await tester.pumpAndSettle();
+        expect(find.byType(ExtensionsPage), findsOneWidget);
+      }
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('Search lists collection sections and guards missing sources', (
     tester,
   ) async {
@@ -1360,6 +1410,24 @@ class _CollectionSearch extends TrackNotifier {
           ),
       ],
     );
+  }
+}
+
+class _EmptySearch extends TrackNotifier {
+  @override
+  Future<void> search(String query, {String? filterOverride}) async {
+    state = const TrackState(hasSearchText: true);
+  }
+
+  @override
+  Future<void> customSearch(
+    String extensionId,
+    String query, {
+    Map<String, dynamic>? options,
+    String? selectedFilter,
+    bool allowVerificationRetry = true,
+  }) async {
+    state = const TrackState(hasSearchText: true);
   }
 }
 

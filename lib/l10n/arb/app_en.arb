@@ -1847,6 +1847,14 @@
   "@searchFailed": {
     "description": "Error card shown when a keyword search fails"
   },
+  "searchNoResults": "No results",
+  "@searchNoResults": {
+    "description": "Title of the empty search result when the active filter is albums, artists, playlists or all kinds"
+  },
+  "searchGetExtensions": "Get extensions",
+  "@searchGetExtensions": {
+    "description": "Button under the no search providers message that opens the Extensions settings page"
+  },
   "errorUrlNotRecognized": "Link not recognized",
   "@errorUrlNotRecognized": {
     "description": "Error title - URL not handled by any extension or service"
