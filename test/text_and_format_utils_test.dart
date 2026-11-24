@@ -7,6 +7,13 @@ import 'package:mornye/utils/path_match_keys.dart';
 import 'package:mornye/utils/string_utils.dart';
 
 void main() {
+  // Cover sizes in the tag editor use this, so a large cover reads in MB.
+  test('formatBytes picks the unit by size', () {
+    expect(formatBytes(512), '512 B');
+    expect(formatBytes(3482), '3.4 KB');
+    expect(formatBytes(3 * 1024 * 1024), '3.0 MB');
+  });
+
   group('artist utils', () {
     test('splits common artist separators and removes duplicates for tags', () {
       expect(splitArtistNames(' A, B & C feat. D x E with F '), [

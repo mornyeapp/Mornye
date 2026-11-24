@@ -44,6 +44,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Adding a Repository Says What Is Wrong**: Pressing *Add Repository* with an empty field now asks for the address, and text that is not a web address gets a plain explanation instead of a technical message.
 - **Repository Address Label**: In the Mornye style, the label of the repository address field no longer sits on the field's edge while typing.
 - **Appearance Rows Line Up**: *Custom font*, *App Language* and the two *App Style* choices in *Settings > Appearance* now line up with the rows around them, and the *Beta* tag there looks like the one on other rows.
+- **Cover Sizes in MB**: The cover size in *Edit metadata* and in the metadata results was always written in KB, so a large cover read "3072.0 KB". It now reads "3.0 MB".
 - **Clear Download History With No History**: With nothing downloaded yet, *Clear Download History* asked "Are you sure?" and then said "History cleared". The row is now greyed out and says there is no download history.
 - **Indonesian "Information Not Available"**: The Indonesian message for a missing artist or album read "Album informasi tidak tersedia". It now reads "Informasi Album tidak tersedia".
 - **Artist Album Captions**: Album tiles on an artist page read "2024 12 tracks", or started with a space when the album had no date. The year and the song count are now separated like everywhere else.

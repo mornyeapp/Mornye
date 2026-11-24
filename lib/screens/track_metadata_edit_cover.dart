@@ -36,9 +36,8 @@ extension _EditMetadataSheetCover on _EditMetadataSheetState {
         '${_formatCoverBytes(details.bytes)}';
   }
 
-  String _formatCoverBytes(int bytes) {
-    return '${(bytes / 1024).toStringAsFixed(1)} KB';
-  }
+  // The shared sizes, so a large cover reads "3.0 MB", not "3072.0 KB".
+  String _formatCoverBytes(int bytes) => formatBytes(bytes);
 
   Future<void> _loadCoverDetails(String path) async {
     if (_coverDetails.containsKey(path) || !_coverDetailLoads.add(path)) {
