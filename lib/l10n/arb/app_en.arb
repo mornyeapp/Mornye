@@ -1859,6 +1859,33 @@
   "@searchFeedLoadFailed": {
     "description": "Error card on the Search tab when the feed extension fails and nothing is cached"
   },
+  "queuePausedCount": "Paused ({count})",
+  "@queuePausedCount": {
+    "description": "Download queue header while the queue is paused, with the number of unfinished items",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "queueFailedCount": "{count, plural, =1{1 failed} other{{count} failed}}",
+  "@queueFailedCount": {
+    "description": "Download queue header when every unfinished item failed",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "queueStoppedCount": "Stopped ({count})",
+  "@queueStoppedCount": {
+    "description": "Download queue header when nothing is downloading and the unfinished items failed or were cancelled",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "errorUrlNotRecognized": "Link not recognized",
   "@errorUrlNotRecognized": {
     "description": "Error title - URL not handled by any extension or service"

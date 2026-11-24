@@ -1330,6 +1330,17 @@ class _QueueTabState extends ConsumerState<QueueTab> {
         final isPaused = ref.watch(
           downloadQueueProvider.select((state) => state.isPaused),
         );
+        final activeCount = ref.watch(
+          downloadQueueProvider.select((state) => state.queuedCount),
+        );
+        // Says what the unfinished items are doing, not always Downloading.
+        final title = activeCount == 0
+            ? failedCount == queueCount
+                  ? context.l10n.queueFailedCount(queueCount)
+                  : context.l10n.queueStoppedCount(queueCount)
+            : isPaused
+            ? context.l10n.queuePausedCount(queueCount)
+            : context.l10n.queueDownloadingCount(queueCount);
         // The header opens on the default spatial spring and fades on the
         // effects spring, both on one switcher clock; it leaves in the
         // fade's shorter time. Reduced motion switches at once.
@@ -1385,7 +1396,7 @@ class _QueueTabState extends ConsumerState<QueueTab> {
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
-                              context.l10n.queueDownloadingCount(queueCount),
+                              title,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: Theme.of(context).textTheme.labelLarge
