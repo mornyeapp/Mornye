@@ -261,7 +261,7 @@ extension _TrackMetadataCards on _TrackMetadataScreenState {
           '${dimensions.width} × ${dimensions.height} px',
         ),
       _MetadataItem(l10n.trackMetadataService, _service.toUpperCase()),
-      _MetadataItem(l10n.trackDownloaded, _formatFullDate(_addedAt)),
+      _MetadataItem(l10n.trackDownloaded, _formatFullDate(context, _addedAt)),
     ];
 
     return (

@@ -303,9 +303,8 @@ extension _TrackMetadataFileActions on _TrackMetadataScreenState {
     );
   }
 
-  String _formatFullDate(DateTime date) {
-    return '${date.day} ${shortMonthNames[date.month - 1]} ${date.year}, '
-        '${date.hour.toString().padLeft(2, '0')}:'
-        '${date.minute.toString().padLeft(2, '0')}';
+  String _formatFullDate(BuildContext context, DateTime date) {
+    final locale = Localizations.localeOf(context).toLanguageTag();
+    return DateFormat.yMMMd(locale).add_Hm().format(date);
   }
 }
