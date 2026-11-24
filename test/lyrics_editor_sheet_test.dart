@@ -202,6 +202,8 @@ void main() {
         '[00:01.00]Original lyrics',
         mornye: mornye,
       );
+      const notPlaying = 'This song is no longer playing';
+      expect(find.textContaining(notPlaying), findsNothing);
       await metadata.load(
         _item.copyWith(
           id: 'next',
@@ -211,6 +213,8 @@ void main() {
       );
       playback.add(PlaybackState(updatePosition: const Duration(seconds: 90)));
       await tester.pumpAndSettle();
+      // The greyed sync tools say why.
+      expect(find.textContaining(notPlaying), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('lyrics-editor-set-time')));
       await tester.tap(find.text('00:01.00'));
       await tester.tap(findByTooltip('Play'));
@@ -232,6 +236,7 @@ void main() {
       expect(find.text('00:01.10'), findsOneWidget);
       await metadata.load(_item);
       await tester.pumpAndSettle();
+      expect(find.textContaining(notPlaying), findsNothing);
       await tester.tap(find.text('00:01.10'));
       await tester.tap(find.byKey(const ValueKey('lyrics-editor-set-time')));
       await tester.pump();

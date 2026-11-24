@@ -105,6 +105,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Unsaved Profile Edits**: Leaving *Edit profile* with a changed name or photo, with the back button or the back gesture, now asks before discarding the change, instead of dropping it without a word.
 - **Listening Statistics With Nothing Played**: A period with no listening on *Listening statistics* no longer shows empty *Top artists* and *Top tracks* headings under its message.
 - **Listening Statistics With Recording Off**: With *Record listening* off, a period with no listening now says that recording is off and to turn it on, instead of asking you to play music that would not be counted.
+- **Lyrics Editor After the Song Changes**: When another song starts while you edit lyrics, the editor now says why *Set time*, play and the seek bar went grey, and that they come back when the song plays again.
 
 ## [5.4.5] - 2026-11-24
 

@@ -11057,6 +11057,8 @@
   "listeningStatsEmpty": "Play music with the built-in player to start your listening recap. Earlier listening cannot be recovered.",
   "listeningStatsRecordingOff": "Record listening is off, so nothing you play is added here. Turn it on above to start your listening recap.",
   "@listeningStatsRecordingOff": {"description": "Listening statistics period with no listening while Record listening is off"},
+  "lyricsEditNotPlaying": "This song is no longer playing, so Set time and playback are off until it plays again.",
+  "@lyricsEditNotPlaying": {"description": "Lyrics editor note after the player moved to another song"},
   "listeningStatsDays": "{days} days",
   "@listeningStatsDays": { "placeholders": { "days": { "type": "int" } } },
   "listeningStatsMinutes": "{minutes} min",

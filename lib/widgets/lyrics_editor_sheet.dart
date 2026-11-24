@@ -562,6 +562,17 @@ class _LyricsEditorSheetState extends ConsumerState<LyricsEditorSheet> {
                 ],
               ),
             ),
+            if (!active)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+                child: Text(
+                  l10n.lyricsEditNotPlaying,
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
             const SizedBox(height: 4),
             if (mornye)
               Row(
