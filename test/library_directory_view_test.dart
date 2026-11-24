@@ -261,6 +261,27 @@ void main() {
     expect(find.text('This folder is no longer in your Library'), findsOne);
   });
 
+  for (final mornye in [false, true]) {
+    testWidgets('songs that fail to load say so (Mornye: $mornye)', (
+      tester,
+    ) async {
+      var fail = true;
+      await _pump(
+        tester,
+        mornye: mornye,
+        song: (id) => fail ? throw StateError('unreadable') : _item(id),
+      );
+
+      expect(find.text("Couldn't read the songs in this folder"), findsOne);
+      expect(find.widgetWithText(TrackCard, 'Song loose'), findsNothing);
+      fail = false;
+      await tester.tap(find.text('Retry'));
+      await tester.pumpAndSettle();
+      expect(find.text("Couldn't read the songs in this folder"), findsNothing);
+      expect(find.widgetWithText(TrackCard, 'Song loose'), findsOneWidget);
+    });
+  }
+
   testWidgets('Mornye lists folders and songs as flat rows', (tester) async {
     await _pump(tester, mornye: true);
 

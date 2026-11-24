@@ -135,6 +135,10 @@
   "@networkAddWhileScanning": {
     "description": "Snackbar when Add to Library is tapped on a network folder or server while a Library scan runs; nothing was added"
   },
+  "libraryFolderSongsLoadFailed": "Couldn't read the songs in this folder",
+  "@libraryFolderSongsLoadFailed": {
+    "description": "Library folder page: shown above Retry when the folder's own songs could not be loaded"
+  },
   "networkDownloadSelected": "Selected download destination",
   "@networkDownloadSelected": {
     "description": "Status label replacing the download destination action when the current network folder is already selected"

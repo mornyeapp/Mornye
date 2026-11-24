@@ -708,13 +708,27 @@ class _LibraryDirectoryViewState extends ConsumerState<LibraryDirectoryView>
         const SliverToBoxAdapter(child: SizedBox.shrink())
       else if (!songsValue.hasValue && songsValue.hasError)
         SliverToBoxAdapter(
-          child: Center(
-            child: ExpressiveButton(
-              text: true,
-              icon: const Icon(Icons.refresh),
-              onPressed: () =>
-                  ref.invalidate(libraryDirectoryTracksProvider(folder.key)),
-              child: Text(context.l10n.dialogRetry),
+          child: Padding(
+            padding: EdgeInsets.symmetric(horizontal: gutter),
+            child: Column(
+              children: [
+                Text(
+                  context.l10n.libraryFolderSongsLoadFailed,
+                  textAlign: TextAlign.center,
+                  style: textTheme.bodyMedium?.copyWith(
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                SizedBox(height: tokens.gapSm),
+                ExpressiveButton(
+                  text: true,
+                  icon: const Icon(Icons.refresh),
+                  onPressed: () => ref.invalidate(
+                    libraryDirectoryTracksProvider(folder.key),
+                  ),
+                  child: Text(context.l10n.dialogRetry),
+                ),
+              ],
             ),
           ),
         )

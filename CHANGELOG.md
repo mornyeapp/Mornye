@@ -141,6 +141,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Choosing an Upload Folder**: While choosing where to upload, a folder with no folders inside now says so and that you can upload there, instead of saying no music files were found next to songs that are there.
 - **Network Folders Already in the Library**: Opening a network folder or server you added to the Library before now shows it as added, instead of offering to add it again.
 - **Adding a Network Folder During a Scan**: *Add folder to Library* while the Library is being scanned now says to try again when the scan finishes, instead of only "Scanning...".
+- **Folder Songs That Cannot Load**: When the songs of a Library folder cannot be read, the folder page now says so above *Retry*, instead of showing a lone *Retry* button.
 
 ## [5.4.5] - 2026-11-24
 

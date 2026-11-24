@@ -76,6 +76,10 @@
   "@networkAddWhileScanning": {
     "description": "Snackbar when Add to Library is tapped on a network folder or server while a Library scan runs; nothing was added"
   },
+  "libraryFolderSongsLoadFailed": "Tidak dapat membaca lagu di folder ini",
+  "@libraryFolderSongsLoadFailed": {
+    "description": "Library folder page: shown above Retry when the folder's own songs could not be loaded"
+  },
   "networkDownloadSelected": "Tujuan download terpilih",
   "@networkDownloadSelected": {
     "description": "Status label replacing the download destination action when the current network folder is already selected"
