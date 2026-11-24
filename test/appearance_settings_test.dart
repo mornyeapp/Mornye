@@ -14,6 +14,7 @@ import 'package:mornye/widgets/app_slider.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/settings_group.dart';
 
+import 'support/app_icon_finder.dart';
 import 'support/tooltip_finder.dart';
 
 void main() {
@@ -476,7 +477,7 @@ void main() {
         );
         for (final arrow in [Icons.chevron_right, CupertinoIcons.forward]) {
           expect(
-            find.descendant(of: row, matching: find.byIcon(arrow)),
+            find.descendant(of: row, matching: findAppIcon(arrow)),
             findsNothing,
           );
         }

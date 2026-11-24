@@ -96,7 +96,6 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
 
   Future<void> _showUsbMaxSampleRate(int current) async {
     const rates = [0, 48000, 96000, 192000];
-    final colorScheme = Theme.of(context).colorScheme;
     final rate = await showAppBottomSheet<int>(
       context: context,
       title: context.l10n.usbMaxSampleRate,
@@ -108,9 +107,7 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
               SettingsItem(
                 title: _usbRateLabel(rate),
                 selected: rate == current,
-                trailing: rate == current
-                    ? AppIcon(Icons.check, color: colorScheme.primary)
-                    : null,
+                trailing: SettingsChoiceMark(selected: rate == current),
                 showDivider: rate != rates.last,
                 onTap: () => Navigator.pop(sheetContext, rate),
               ),

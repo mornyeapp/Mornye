@@ -267,7 +267,6 @@ class _LogScreenState extends State<LogScreen> {
   }
 
   Future<void> _showLevelPicker(BuildContext context) async {
-    final colorScheme = Theme.of(context).colorScheme;
     final level = await showAppBottomSheet<String>(
       context: context,
       title: context.l10n.logFilterLevel,
@@ -279,9 +278,7 @@ class _LogScreenState extends State<LogScreen> {
               SettingsItem(
                 title: level,
                 selected: level == _selectedLevel,
-                trailing: level == _selectedLevel
-                    ? AppIcon(Icons.check, color: colorScheme.primary)
-                    : null,
+                trailing: SettingsChoiceMark(selected: level == _selectedLevel),
                 showDivider: level != _levels.last,
                 onTap: () => Navigator.pop(sheetContext, level),
               ),
