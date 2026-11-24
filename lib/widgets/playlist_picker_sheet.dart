@@ -337,7 +337,7 @@ class _PlaylistPickerSheetContentState
                 error: (_, _) => Padding(
                   padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
                   child: Text(
-                    context.l10n.collectionNoPlaylistsYet,
+                    context.l10n.collectionPlaylistsLoadFailed,
                     style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                       color: Theme.of(context).colorScheme.onSurfaceVariant,
                     ),

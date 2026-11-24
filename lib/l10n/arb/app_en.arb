@@ -1740,6 +1740,10 @@
   "@duplicatesTitle": {
     "description": "Title of the duplicate review sheet"
   },
+  "collectionPlaylistsLoadFailed": "Couldn't load your playlists",
+  "@collectionPlaylistsLoadFailed": {
+    "description": "Add to playlist sheet: the list of playlists could not be read"
+  },
   "duplicatesEmpty": "No duplicate tracks found.",
   "@duplicatesEmpty": {
     "description": "Shown when the duplicate review sheet finds nothing"

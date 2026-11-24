@@ -144,6 +144,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Adding a Network Folder During a Scan**: *Add folder to Library* while the Library is being scanned now says to try again when the scan finishes, instead of only "Scanning...".
 - **Folder Songs That Cannot Load**: When the songs of a Library folder cannot be read, the folder page now says so above *Retry*, instead of showing a lone *Retry* button.
 - **Opening a Folder Without Music**: *Open audio* on a folder with no music the app can play now says so in your language and suggests choosing another, instead of "Cannot open file" followed by an English message. The same goes for a file or folder sent to the app with the system's *Open with*.
+- **Playlists That Cannot Load**: When *Add to playlist* cannot read your playlists, it now says so instead of "No playlists yet".
 
 ## [5.4.5] - 2026-11-24
 
