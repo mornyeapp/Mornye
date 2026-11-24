@@ -37,7 +37,7 @@ class AppSettingsPage extends ConsumerWidget {
                 connected: true,
                 children: [
                   SettingsSwitchItem(
-                    icon: Icons.extension,
+                    icon: Icons.extension_outlined,
                     title: context.l10n.optionsExtensionStore,
                     subtitle: context.l10n.optionsExtensionStoreSubtitle,
                     value: settings.showExtensionStore,
@@ -61,7 +61,7 @@ class AppSettingsPage extends ConsumerWidget {
                         .setExtensionVerificationBrowserMode(mode),
                   ),
                   SettingsSwitchItem(
-                    icon: Icons.system_update,
+                    icon: Icons.system_update_outlined,
                     title: context.l10n.optionsCheckUpdates,
                     subtitle: context.l10n.optionsCheckUpdatesSubtitle,
                     value: settings.checkForUpdates,
@@ -93,7 +93,7 @@ class AppSettingsPage extends ConsumerWidget {
                   Opacity(
                     opacity: hasHistory ? 1 : 0.5,
                     child: SettingsItem(
-                      icon: Icons.delete_forever,
+                      icon: Icons.delete_forever_outlined,
                       title: context.l10n.optionsClearHistory,
                       subtitle: hasHistory
                           ? context.l10n.optionsClearHistorySubtitle
@@ -142,7 +142,7 @@ class AppSettingsPage extends ConsumerWidget {
                 title: context.l10n.sectionDebug,
                 children: [
                   SettingsSwitchItem(
-                    icon: Icons.bug_report,
+                    icon: Icons.bug_report_outlined,
                     title: context.l10n.optionsDetailedLogging,
                     subtitle: settings.enableLogging
                         ? context.l10n.optionsDetailedLoggingOn
@@ -300,7 +300,7 @@ class _UpdateChannelSelector extends StatelessWidget {
           Row(
             children: [
               AppIcon(
-                context.adaptiveIcon(Icons.new_releases),
+                context.adaptiveIcon(Icons.new_releases_outlined),
                 color: context.isMornye
                     ? colorScheme.primary
                     : colorScheme.onSurfaceVariant,

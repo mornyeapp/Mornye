@@ -39,6 +39,15 @@ void main() {
       icon: Symbols.drive_file_move_rounded,
       filled: false,
     ));
+    // The App settings rows: outlined like the rest of Settings.
+    expect(materialSymbolFor(Icons.system_update_outlined), (
+      icon: Symbols.system_update_rounded,
+      filled: false,
+    ));
+    expect(materialSymbolFor(Icons.delete_forever_outlined), (
+      icon: Symbols.delete_forever_rounded,
+      filled: false,
+    ));
   });
 
   test('unmapped and non-Material icons have no symbol', () {

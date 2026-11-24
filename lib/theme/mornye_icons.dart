@@ -243,7 +243,8 @@ IconData _cupertinoFor(IconData icon) {
     Icons.refresh ||
     Icons.refresh_rounded ||
     Icons.update ||
-    Icons.system_update => CupertinoIcons.arrow_clockwise,
+    Icons.system_update ||
+    Icons.system_update_outlined => CupertinoIcons.arrow_clockwise,
     Icons.undo => CupertinoIcons.arrow_uturn_left,
     Icons.content_copy_outlined ||
     Icons.content_copy_rounded ||
