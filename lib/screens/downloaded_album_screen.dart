@@ -837,11 +837,10 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
     List<DownloadHistoryItem> navigationItems,
     int navigationIndex,
   ) {
-    final subtitle = Text(
-      track.artistName,
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-    );
+    final subtitle =
+        albumRowOmitsArtist(context, track.artistName, widget.artistName)
+        ? null
+        : Text(track.artistName, maxLines: 1, overflow: TextOverflow.ellipsis);
     return slideSelectRow(
       track.id,
       _TrackPlaybackBuilder(

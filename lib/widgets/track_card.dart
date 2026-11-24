@@ -30,6 +30,17 @@ enum TrackCardStyle {
 TrackCardStyle collectionTrackCardStyle(BuildContext context) =>
     context.isMornye ? TrackCardStyle.flat : TrackCardStyle.filled;
 
+/// Whether an album's song row leaves [artist] out: Mornye names the
+/// album's own artist once, in the header, and keeps such rows to one line.
+bool albumRowOmitsArtist(
+  BuildContext context,
+  String artist,
+  String? albumArtist,
+) =>
+    context.isMornye &&
+    albumArtist != null &&
+    artist.trim().toLowerCase() == albumArtist.trim().toLowerCase();
+
 /// Space between a collection header and the Material run of rows under it,
 /// which would otherwise start at the header's edge. Flat rows need none.
 double collectionRunTopGap(BuildContext context) =>
@@ -113,6 +124,7 @@ class TrackCard extends StatelessWidget {
     super.key,
     required this.leading,
     required this.title,
+    this.titleBadges = const [],
     this.subtitle,
     this.trailing,
     this.background,
@@ -126,6 +138,7 @@ class TrackCard extends StatelessWidget {
     this.isCurrent = false,
     this.isPlaying = false,
     this.leadingArtwork = false,
+    this.leadingWidth,
     this.queueSwipe,
   });
 
@@ -135,6 +148,10 @@ class TrackCard extends StatelessWidget {
   final Widget leading;
 
   final String title;
+
+  /// Small badges after the title, for a row without a [subtitle] to
+  /// carry them.
+  final List<Widget> titleBadges;
 
   /// Secondary line. A widget rather than a string because callers mix in
   /// clickable artist names, quality badges and status text. `Text` without
@@ -181,6 +198,10 @@ class TrackCard extends StatelessWidget {
   /// circle while the row is current.
   final bool leadingArtwork;
 
+  /// The width of a [leading] that is not a list cover, such as a track
+  /// number. The Mornye separator then starts under the title.
+  final double? leadingWidth;
+
   /// A sideways swipe that plays the song next or adds it to the queue
   /// ([QueueSwipe]). Pass the same actions the row's menu offers, or null
   /// where the menu has none. Selection mode turns it off.
@@ -220,13 +241,11 @@ class TrackCard extends StatelessWidget {
                 horizontal: tokens.gapLg,
                 vertical: tokens.gapXs,
               ));
+    // A Mornye row of one line is as tall as its trailing control.
+    final singleLine = !material && subtitle == null;
+    final flatInset = singleLine ? 0.0 : tokens.gapMd;
     final contentPadding = style == TrackCardStyle.flat
-        ? EdgeInsetsDirectional.fromSTEB(
-            tokens.gapMd,
-            tokens.gapMd,
-            6,
-            tokens.gapMd,
-          )
+        ? EdgeInsetsDirectional.fromSTEB(tokens.gapMd, flatInset, 6, flatInset)
         : EdgeInsetsDirectional.all(tokens.gapMd);
 
     // Material selection and the current track use solid roles. A selected
@@ -328,8 +347,11 @@ class TrackCard extends StatelessWidget {
           // Inside the card, so the swipe's actions join the row's node.
           if (queueSwipe != null)
             const Positioned.fill(child: QueueSwipeSemantics()),
-          Padding(
+          Container(
             padding: contentPadding,
+            constraints: BoxConstraints(
+              minHeight: singleLine ? tokens.minTouchTarget : 0,
+            ),
             child: Row(
               children: [
                 if (isSelectionMode) ...[
@@ -356,20 +378,30 @@ class TrackCard extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text(
-                        title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodyLarge?.copyWith(
-                          fontWeight: current
-                              ? FontWeight.w700
-                              : FontWeight.w500,
-                          // The accent as status: Mornye's only sign of
-                          // the current track.
-                          color: isCurrent && !material
-                              ? colorScheme.primary
-                              : contentColor,
-                        ),
+                      Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.bodyLarge?.copyWith(
+                                fontWeight: current
+                                    ? FontWeight.w700
+                                    : FontWeight.w500,
+                                // The accent as status: Mornye's only sign
+                                // of the current track.
+                                color: isCurrent && !material
+                                    ? colorScheme.primary
+                                    : contentColor,
+                              ),
+                            ),
+                          ),
+                          for (final badge in titleBadges) ...[
+                            const SizedBox(width: 6),
+                            badge,
+                          ],
+                        ],
                       ),
                       if (subtitle != null) ...[
                         const SizedBox(height: 2),
@@ -435,10 +467,15 @@ class TrackCard extends StatelessWidget {
             card,
             Padding(
               padding: EdgeInsetsDirectional.only(
-                start: tokens.coverList + 40,
+                start: leadingWidth == null
+                    ? tokens.coverList + 40
+                    : tokens.gapSm + 2 * tokens.gapMd + leadingWidth!,
                 end: 20,
               ),
-              child: const Divider(),
+              // A light line on a dark page and a dark one on a light page.
+              child: Divider(
+                color: colorScheme.onSurface.withValues(alpha: 0.16),
+              ),
             ),
           ],
         ),

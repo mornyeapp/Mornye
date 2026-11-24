@@ -35,7 +35,9 @@ class AlbumTrackTile extends ConsumerWidget {
 
   final int? trackNumber;
   final String trackName;
-  final Widget subtitle;
+
+  /// Null for a row of one line. See [albumRowOmitsArtist].
+  final Widget? subtitle;
   final bool isSelectionMode;
   final bool isSelected;
   final VoidCallback onToggleSelection;
@@ -68,6 +70,7 @@ class AlbumTrackTile extends ConsumerWidget {
           ? onToggleSelection
           : songRowTap(ref, path: filePath, openDetails: onOpen, play: onPlay),
       onLongPress: onEnterSelectionMode,
+      leadingWidth: 24,
       leading: SizedBox(
         width: 24,
         // Takes the row's supporting colour, which follows a current fill.

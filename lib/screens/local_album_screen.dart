@@ -907,24 +907,31 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
             isPlaying: isPlaying,
             trackNumber: track.trackNumber,
             trackName: track.trackName,
-            subtitle: Row(
-              children: [
-                Flexible(
-                  child: Text(
-                    track.artistName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+            subtitle:
+                albumRowOmitsArtist(
+                  context,
+                  track.artistName,
+                  widget.artistName,
+                )
+                ? null
+                : Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          track.artistName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      if (track.format != null) ...[
+                        const Text(' • ', style: TextStyle(fontSize: 12)),
+                        Text(
+                          track.format!.toUpperCase(),
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                      ],
+                    ],
                   ),
-                ),
-                if (track.format != null) ...[
-                  const Text(' • ', style: TextStyle(fontSize: 12)),
-                  Text(
-                    track.format!.toUpperCase(),
-                    style: const TextStyle(fontSize: 12),
-                  ),
-                ],
-              ],
-            ),
             isSelectionMode: isSelectionMode,
             isSelected: selectedIds.contains(track.id),
             onToggleSelection: () => toggleSelection(track.id),

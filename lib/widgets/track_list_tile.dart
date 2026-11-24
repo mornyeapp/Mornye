@@ -35,10 +35,16 @@ class TrackListTile extends ConsumerWidget {
   /// [leading] is cover art. See [TrackCard.leadingArtwork].
   final bool leadingArtwork;
 
+  /// See [TrackCard.leadingWidth].
+  final double? leadingWidth;
+
   /// The album or playlist holding [track] at [queueIndex]; a local tap plays
   /// on through it. See [playLocalIfAvailable].
   final List<Track>? queue;
   final int queueIndex;
+
+  /// The artist of the album listing [track]. See [albumRowOmitsArtist].
+  final String? albumArtist;
 
   const TrackListTile({
     super.key,
@@ -53,8 +59,10 @@ class TrackListTile extends ConsumerWidget {
     this.onToggleSelection,
     this.onEnterSelectionMode,
     this.leadingArtwork = false,
+    this.leadingWidth,
     this.queue,
     this.queueIndex = 0,
+    this.albumArtist,
   }) : assert(!isSelectionMode || onToggleSelection != null);
 
   @override
@@ -86,6 +94,20 @@ class TrackListTile extends ConsumerWidget {
             ),
           )
         : false;
+    final badges = [
+      ...buildQualityBadges(
+        audioQuality: showQualityBadges ? track.audioQuality : null,
+        audioModes: showQualityBadges ? track.audioModes : null,
+        colorScheme: colorScheme,
+        explicit: track.isExplicit,
+      ),
+      if (isInLocalLibrary || isInHistory) const InLibraryBadge(),
+    ];
+    final omitArtist = albumRowOmitsArtist(
+      context,
+      track.artistName,
+      albumArtist,
+    );
 
     return TrackCard(
       style: collectionTrackCardStyle(context),
@@ -94,31 +116,27 @@ class TrackListTile extends ConsumerWidget {
       isCurrent: playback.isCurrent,
       isPlaying: playback.isPlaying,
       leadingArtwork: leadingArtwork,
+      leadingWidth: leadingWidth,
       leading: leading,
       title: track.name,
-      subtitle: TrackMetadataBadgesLine(
-        primary: clickableArtist && !isSelectionMode
-            ? ClickableArtistName(
-                artistName: track.artistName,
-                artistId: track.artistId,
-                coverUrl: track.coverUrl,
-                extensionId: track.source,
-              )
-            : Text(
-                track.artistName,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-        badges: [
-          ...buildQualityBadges(
-            audioQuality: showQualityBadges ? track.audioQuality : null,
-            audioModes: showQualityBadges ? track.audioModes : null,
-            colorScheme: colorScheme,
-            explicit: track.isExplicit,
-          ),
-          if (isInLocalLibrary || isInHistory) const InLibraryBadge(),
-        ],
-      ),
+      titleBadges: omitArtist ? badges : const [],
+      subtitle: omitArtist
+          ? null
+          : TrackMetadataBadgesLine(
+              primary: clickableArtist && !isSelectionMode
+                  ? ClickableArtistName(
+                      artistName: track.artistName,
+                      artistId: track.artistId,
+                      coverUrl: track.coverUrl,
+                      extensionId: track.source,
+                    )
+                  : Text(
+                      track.artistName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+              badges: badges,
+            ),
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
