@@ -55,6 +55,11 @@ class _DuplicateReviewSheetState extends ConsumerState<DuplicateReviewSheet> {
   bool _deletedLocalRows = false;
   bool _deleteActionInProgress = false;
 
+  /// What the last delete did. It shows in the sheet, as a page snackbar
+  /// would be painted behind it.
+  String? _notice;
+  bool _noticeIsError = false;
+
   @override
   void initState() {
     super.initState();
@@ -159,9 +164,13 @@ class _DuplicateReviewSheetState extends ConsumerState<DuplicateReviewSheet> {
       },
     );
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(context.l10n.snackbarDeletedTracks(deleted))),
-    );
+    final failed = entries.length - deleted;
+    _notice = [
+      if (deleted > 0 || failed == 0)
+        context.l10n.snackbarDeletedTracks(deleted),
+      if (failed > 0) context.l10n.duplicatesCopiesNotDeleted(failed),
+    ].join('\n');
+    _noticeIsError = failed > 0;
     _reload();
   }
 
@@ -179,9 +188,8 @@ class _DuplicateReviewSheetState extends ConsumerState<DuplicateReviewSheet> {
       }
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(context.friendlyError(error))));
+        _notice = context.friendlyError(error);
+        _noticeIsError = true;
         _reload();
       }
     } finally {
@@ -268,11 +276,18 @@ class _DuplicateReviewSheetState extends ConsumerState<DuplicateReviewSheet> {
         if (groups.isEmpty) {
           return Padding(
             padding: const EdgeInsets.fromLTRB(24, 8, 24, 32),
-            child: Text(
-              context.l10n.duplicatesEmpty,
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: colorScheme.onSurfaceVariant,
-              ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                ?_buildNotice(context, colorScheme),
+                Text(
+                  context.l10n.duplicatesEmpty,
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
             ),
           );
         }
@@ -295,6 +310,20 @@ class _DuplicateReviewSheetState extends ConsumerState<DuplicateReviewSheet> {
     );
   }
 
+  Widget? _buildNotice(BuildContext context, ColorScheme colorScheme) {
+    final notice = _notice;
+    if (notice == null) return null;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Text(
+        notice,
+        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+          color: _noticeIsError ? colorScheme.error : colorScheme.onSurface,
+        ),
+      ),
+    );
+  }
+
   Widget _buildKeepBestAllAction(
     BuildContext context,
     ColorScheme colorScheme,
@@ -302,25 +331,29 @@ class _DuplicateReviewSheetState extends ConsumerState<DuplicateReviewSheet> {
   ) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-      child: SizedBox(
-        width: double.infinity,
-        child: ExpressiveButton(
-          onPressed: _deleteActionInProgress
-              ? null
-              : () => _keepBestAll(groups),
-          style: FilledButton.styleFrom(
-            backgroundColor: colorScheme.error,
-            foregroundColor: colorScheme.onError,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ?_buildNotice(context, colorScheme),
+          ExpressiveButton(
+            onPressed: _deleteActionInProgress
+                ? null
+                : () => _keepBestAll(groups),
+            style: FilledButton.styleFrom(
+              backgroundColor: colorScheme.error,
+              foregroundColor: colorScheme.onError,
+            ),
+            icon: _deleteActionInProgress
+                ? AppLoadingIndicator(
+                    size: 18,
+                    strokeWidth: 2,
+                    color: colorScheme.onError,
+                  )
+                : const Icon(Icons.delete_sweep_outlined),
+            child: Text(context.l10n.duplicatesKeepBestAll),
           ),
-          icon: _deleteActionInProgress
-              ? AppLoadingIndicator(
-                  size: 18,
-                  strokeWidth: 2,
-                  color: colorScheme.onError,
-                )
-              : const Icon(Icons.delete_sweep_outlined),
-          child: Text(context.l10n.duplicatesKeepBestAll),
-        ),
+        ],
       ),
     );
   }
