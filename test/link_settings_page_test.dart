@@ -23,6 +23,7 @@ import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/link/link_metadata_update_page.dart';
 import 'package:mornye/widgets/link/link_transfer_tile.dart';
 import 'package:mornye/widgets/link/link_transfers_view.dart';
+import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/link_client_fakes.dart';
@@ -350,6 +351,14 @@ void main() {
           expect(harness.pairing.pins, ['123456']);
           expect(find.byType(LinkPinDialog), findsNothing);
           expect(find.text(_l10n.linkPaired('Desktop b')), findsOneWidget);
+          // The message wears the style's own chrome, as on the other pages.
+          expect(
+            find.ancestor(
+              of: find.text(_l10n.linkPaired('Desktop b')),
+              matching: find.byType(MornyeGlassPanel),
+            ),
+            mornye ? findsOneWidget : findsNothing,
+          );
           expect(find.text(_l10n.linkPairedSection), findsOneWidget);
           expect(harness.sessions.single.server.serverId, 'b');
           expect(harness.sessions.single.server.typedAddress, isFalse);
