@@ -34,6 +34,7 @@ import 'package:mornye/screens/track_metadata_screen.dart';
 import 'package:mornye/services/downloaded_embedded_cover_resolver.dart';
 import 'package:mornye/widgets/collection_scaffold.dart';
 import 'package:mornye/widgets/collection_suggestions_section.dart';
+import 'package:mornye/widgets/album_related_shelves.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/desktop/desktop_selection.dart';
@@ -357,6 +358,16 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
                     isrc: item.isrc,
                   ),
               ],
+            ),
+          if (!showsSelectionBar)
+            LibraryAlbumRelatedShelves(
+              albumName: widget.albumName,
+              artistName: widget.artistName,
+              tracks: [
+                for (final item in tracks)
+                  UnifiedLibraryItem.fromDownloadHistory(item).toTrack(),
+              ],
+              genres: [for (final item in tracks) item.genre],
             ),
         ],
         selectionBar: _buildSelectionBottomBar(tracks, bottomPadding),

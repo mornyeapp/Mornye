@@ -12694,6 +12694,23 @@
   "@collectionSuggestionsRefresh": {
     "description": "Tooltip of the button that loads other suggestions"
   },
+  "albumMoreByArtist": "More by {artist}",
+  "@albumMoreByArtist": {
+    "description": "Heading of the shelf of the artist's other albums at the end of an album page",
+    "placeholders": {
+      "artist": {
+        "type": "String"
+      }
+    }
+  },
+  "albumFeaturedOn": "Featured on",
+  "@albumFeaturedOn": {
+    "description": "Heading of the shelf of the user's playlists that hold songs of the album, at the end of an album page"
+  },
+  "albumYouMightAlsoLike": "You might also like",
+  "@albumYouMightAlsoLike": {
+    "description": "Heading of the shelf of other artists' Library albums in the album's genre, at the end of an album page"
+  },
   "lastfmDescription": "Track your listening and show what is playing on Last.fm.",
   "lastfmConnect": "Connect Last.fm",
   "lastfmConnecting": "Connecting to Last.fm...",

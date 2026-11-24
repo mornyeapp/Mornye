@@ -987,6 +987,9 @@
   "@artistCompilations": {
     "description": "Section header for compilations"
   },
+  "albumMoreByArtist": "Lainnya dari {artist}",
+  "albumFeaturedOn": "Ada di playlist",
+  "albumYouMightAlsoLike": "Mungkin kamu juga suka",
   "artistPopular": "Populer",
   "@artistPopular": {
     "description": "Section header for popular/top tracks"

@@ -26,6 +26,9 @@ class LibraryBrowseEntry {
   final int trackCount;
   final AlbumCompleteness? completeness;
 
+  /// An album's release year when its songs carry one.
+  final int? year;
+
   const LibraryBrowseEntry({
     required this.source,
     required this.key,
@@ -35,6 +38,7 @@ class LibraryBrowseEntry {
     required this.samplePath,
     required this.trackCount,
     this.completeness,
+    this.year,
   });
 
   factory LibraryBrowseEntry.fromRow(
@@ -54,7 +58,18 @@ class LibraryBrowseEntry {
       samplePath: row['sample_file_path'] as String? ?? '',
       trackCount: (row['track_count'] as num?)?.toInt() ?? 0,
       completeness: AlbumCompleteness.fromRow(row),
+      year: isArtist ? null : _releaseYear(row['sort_release']),
     );
+  }
+
+  /// The year sorts write as a number, the others as the newest date.
+  static int? _releaseYear(Object? value) {
+    final year = switch (value) {
+      num() => value.toInt(),
+      String() when value.length >= 4 => int.tryParse(value.substring(0, 4)),
+      _ => null,
+    };
+    return year != null && year > 0 && year < 10000 ? year : null;
   }
 }
 

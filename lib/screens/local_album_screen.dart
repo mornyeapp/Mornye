@@ -37,6 +37,7 @@ import 'package:mornye/screens/track_metadata_screen.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/collection_scaffold.dart';
 import 'package:mornye/widgets/collection_suggestions_section.dart';
+import 'package:mornye/widgets/album_related_shelves.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/desktop/desktop_selection.dart';
@@ -367,6 +368,13 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
                     isrc: item.isrc,
                   ),
               ],
+            ),
+          if (!_loadingTracks && !showsSelectionBar)
+            LibraryAlbumRelatedShelves(
+              albumName: widget.albumName,
+              artistName: widget.artistName,
+              tracks: [for (final item in _albumItems()) item.toTrack()],
+              genres: [for (final item in tracks) item.genre],
             ),
         ],
       ],

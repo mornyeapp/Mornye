@@ -54,6 +54,7 @@ import 'package:mornye/widgets/motion_header_banner.dart';
 import 'package:mornye/widgets/track_detail_actions.dart';
 import 'package:mornye/widgets/selection_action_button.dart';
 import 'package:mornye/widgets/collection_suggestions_section.dart';
+import 'package:mornye/widgets/album_related_shelves.dart';
 import 'package:mornye/widgets/downloadable_cover.dart';
 import 'package:mornye/widgets/disc_separator_chip.dart';
 import 'package:mornye/widgets/mornye_artist_header.dart';
@@ -544,6 +545,18 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
             CollectionSuggestionsSliver(
               collectionKey: 'album:${widget.extensionId}:${widget.albumId}',
               tracks: tracks,
+            ),
+          if (!isSelectionMode)
+            CatalogAlbumRelatedShelves(
+              albumId: widget.albumId,
+              albumName: widget.albumName,
+              providerId: _directMetadataProviderId(),
+              artistId: _artistId,
+              artistName:
+                  widget.artistName ??
+                  tracks.first.albumArtist ??
+                  tracks.first.artistName,
+              extensionId: widget.extensionId,
             ),
         ],
       ],

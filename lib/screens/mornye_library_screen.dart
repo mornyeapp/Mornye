@@ -881,7 +881,7 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
                         : _openArtist(entry.artist);
                     final artwork = SizedBox.square(
                       dimension: 56,
-                      child: _LibraryBrowseArtwork(entry: entry),
+                      child: LibraryBrowseArtwork(entry: entry),
                     );
                     return Column(
                       children: [
@@ -1086,7 +1086,7 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
                 children: [
                   ClipRRect(
                     borderRadius: BorderRadius.circular(8),
-                    child: _LibraryBrowseArtwork(entry: entry),
+                    child: LibraryBrowseArtwork(entry: entry),
                   ),
                   if (entry.completeness != null)
                     PositionedDirectional(
@@ -1121,15 +1121,20 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
   }
 }
 
-class _LibraryBrowseArtwork extends StatefulWidget {
-  const _LibraryBrowseArtwork({required this.entry});
+/// A Library album's cover: a scanned album's stored or embedded picture,
+/// or a download's stored cover with its embedded one as fallback.
+class LibraryBrowseArtwork extends StatefulWidget {
+  const LibraryBrowseArtwork({super.key, required this.entry, this.cacheWidth});
   final LibraryBrowseEntry entry;
 
+  /// The decode width in pixels; null decodes at the image's own size.
+  final int? cacheWidth;
+
   @override
-  State<_LibraryBrowseArtwork> createState() => _LibraryBrowseArtworkState();
+  State<LibraryBrowseArtwork> createState() => _LibraryBrowseArtworkState();
 }
 
-class _LibraryBrowseArtworkState extends State<_LibraryBrowseArtwork> {
+class _LibraryBrowseArtworkState extends State<LibraryBrowseArtwork> {
   @override
   void initState() {
     super.initState();
@@ -1167,7 +1172,12 @@ class _LibraryBrowseArtworkState extends State<_LibraryBrowseArtwork> {
         filePath: entry.samplePath,
         builder: (context, cover) => cover == null
             ? fallback(context)
-            : LocalOrNetworkCoverImage(url: cover, placeholder: fallback),
+            : LocalOrNetworkCoverImage(
+                url: cover,
+                placeholder: fallback,
+                localCacheWidth: widget.cacheWidth,
+                networkCacheWidth: widget.cacheWidth,
+              ),
       );
     }
     final stored = entry.cover?.isNotEmpty == true;
@@ -1184,6 +1194,8 @@ class _LibraryBrowseArtworkState extends State<_LibraryBrowseArtwork> {
             url: cover,
             placeholder: fallback,
             songFile: stored ? entry.samplePath : null,
+            localCacheWidth: widget.cacheWidth,
+            networkCacheWidth: widget.cacheWidth,
           );
   }
 }

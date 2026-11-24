@@ -106,6 +106,16 @@ final libraryGenresProvider =
       );
     });
 
+/// For each genre key, the song genre tags that list it.
+final libraryGenreTagsProvider =
+    FutureProvider.autoDispose<Map<String, List<String>>>((ref) async {
+      final separator = _watchSeparator(ref);
+      return libraryGenreTagsFromRows(
+        await ref.watch(_libraryGenreRowsProvider.future),
+        separator: separator,
+      );
+    });
+
 /// The songs of the genre with the given key, by title, read in bounded
 /// pages of the Songs list's query.
 final libraryGenreSongsProvider = FutureProvider.autoDispose
