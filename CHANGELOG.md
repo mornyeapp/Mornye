@@ -72,6 +72,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Translated Mix Length**: The length shown at the top of a mix, genre or artist song page ("42 min") now follows the app language.
 - **Skipped Notifications in Setup**: Tapping *Skip for now* on the notifications step now says notifications are off, instead of "Notification Permission Granted!".
 - **No Storage Update Prompt After Setup**: A new install that picked the default download folder no longer opens its first Home with "Storage Update Required" asking for the folder again.
+- **One Startup Dialog at a Time**: The "Storage Update Required" dialog is answered before an update notice can open, so the two no longer stack.
 
 ## [5.4.5] - 2026-11-24
 

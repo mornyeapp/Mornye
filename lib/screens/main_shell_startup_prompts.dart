@@ -164,7 +164,8 @@ extension _MainShellStartupPrompts on _MainShellState {
 
     final colorScheme = Theme.of(context).colorScheme;
 
-    showAppDialog<void>(
+    // Awaited so the update dialog that follows does not open on top.
+    await showAppDialog<void>(
       context: context,
       barrierDismissible: false,
       builder: (ctx) => AppAlertDialog(
