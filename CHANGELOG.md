@@ -107,6 +107,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Listening Statistics With Recording Off**: With *Record listening* off, a period with no listening now says that recording is off and to turn it on, instead of asking you to play music that would not be counted.
 - **Lyrics Editor After the Song Changes**: When another song starts while you edit lyrics, the editor now says why *Set time*, play and the seek bar went grey, and that they come back when the song plays again.
 - **Translation Editor After the Song Changes**: When another song starts while you write a translation, *Save* now turns off with a note that says why, instead of staying lit and doing nothing when tapped, and comes back as soon as the song plays again.
+- **Sharing a Rewind Slide**: When a *Rewind* slide cannot be turned into an image, *Share this slide* now says it could not share, as the summary card does, instead of doing nothing.
 
 ## [5.4.5] - 2026-11-24
 

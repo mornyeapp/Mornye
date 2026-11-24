@@ -200,7 +200,7 @@ class _RewindStoryState extends State<_RewindStory>
     setState(() => _sharing = true);
     try {
       final file = await _capture(pixelRatio);
-      if (file == null) return;
+      if (file == null) throw StateError('Slide could not be captured');
       await SharePlus.instance.share(
         ShareParams(
           files: [XFile(file.path, mimeType: 'image/png')],
