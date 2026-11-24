@@ -69,6 +69,9 @@ class _NetworkStorageScreenState extends ConsumerState<NetworkStorageScreen> {
   bool _selectingDestination = false;
   int _loadGeneration = 0;
   final _search = TextEditingController();
+
+  /// Whether [_entries] are search results rather than a folder.
+  bool _searched = false;
   bool get _subsonic => widget.connection?.protocol == NetworkProtocol.subsonic;
 
   @override
@@ -209,10 +212,14 @@ class _NetworkStorageScreenState extends ConsumerState<NetworkStorageScreen> {
         final connections = await service.connections();
         if (isCurrent()) _connections = connections;
       } else {
-        final entries = _subsonic && _search.text.trim().isNotEmpty
+        final searching = _subsonic && _search.text.trim().isNotEmpty;
+        final entries = searching
             ? await service.searchSubsonic(connection, _search.text)
             : await service.list(connection, widget.path);
-        if (isCurrent()) _entries = entries;
+        if (isCurrent()) {
+          _entries = entries;
+          _searched = searching;
+        }
       }
     } catch (error) {
       if (isCurrent()) {
@@ -607,10 +614,15 @@ class _NetworkStorageScreenState extends ConsumerState<NetworkStorageScreen> {
                     if (visible.isEmpty)
                       SliverToBoxAdapter(
                         child: _NetworkMessage(
-                          icon: context.isMornye
-                              ? CupertinoIcons.folder
-                              : Icons.folder_open_rounded,
-                          message: context.l10n.networkNoFiles,
+                          icon: switch ((_searched, context.isMornye)) {
+                            (true, true) => CupertinoIcons.search,
+                            (true, false) => Icons.search_off_rounded,
+                            (false, true) => CupertinoIcons.folder,
+                            (false, false) => Icons.folder_open_rounded,
+                          },
+                          message: _searched
+                              ? context.l10n.searchNoResults
+                              : context.l10n.networkNoFiles,
                         ),
                       ),
                     SliverList.builder(
