@@ -259,6 +259,23 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('Find Moved Downloads says why it is off ($mornye)', (
+      tester,
+    ) async {
+      await _mount(
+        tester,
+        mornye: mornye,
+        library: _Library(LocalLibraryState(totalCount: 5), () async => 0),
+        history: _History(0, () async => 0),
+      );
+      await tester.ensureVisible(find.text('Find Moved Downloads'));
+      await tester.pumpAndSettle();
+      final row = tester.widget<SettingsItem>(_findMovedRow);
+      expect(row.onTap, isNull);
+      expect(row.subtitle, 'No downloads to look for yet');
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('Find Moved Downloads relinks without removing ($mornye)', (
       tester,
     ) async {

@@ -1015,8 +1015,10 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
                         child: SettingsItem(
                           icon: Icons.manage_search,
                           title: context.l10n.libraryFindMovedDownloads,
-                          subtitle:
-                              context.l10n.libraryFindMovedDownloadsSubtitle,
+                          // Greyed out with no downloads: say why.
+                          subtitle: hasDownloads
+                              ? context.l10n.libraryFindMovedDownloadsSubtitle
+                              : context.l10n.libraryFindMovedDownloadsNone,
                           trailing: _isFindingMovedDownloads
                               ? const AppLoadingIndicator(
                                   size: 20,

@@ -3350,6 +3350,10 @@
   "@libraryCleanupMissingFiles": {
     "description": "Button to remove entries for missing files"
   },
+  "libraryFindMovedDownloadsNone": "Belum ada unduhan untuk dicari",
+  "@libraryFindMovedDownloadsNone": {
+    "description": "Subtitle of the greyed out Find Moved Downloads action while nothing has been downloaded with the app"
+  },
   "libraryCleanupMissingFilesSubtitle": "Bersihkan lagu yang sudah tidak ada",
   "@libraryCleanupMissingFilesSubtitle": {
     "description": "Subtitle for cleanup button"

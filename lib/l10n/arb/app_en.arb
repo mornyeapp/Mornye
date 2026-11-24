@@ -3752,6 +3752,10 @@
   "@libraryFindMovedDownloadsSubtitle": {
     "description": "Subtitle for the Find Moved Downloads action"
   },
+  "libraryFindMovedDownloadsNone": "No downloads to look for yet",
+  "@libraryFindMovedDownloadsNone": {
+    "description": "Subtitle of the greyed out Find Moved Downloads action while nothing has been downloaded with the app"
+  },
   "libraryFindMovedDownloadsResult": "{relinked, plural, =0{No moved downloads found} =1{Relinked 1 download} other{Relinked {relinked} downloads}}{missing, plural, =0{} =1{ · 1 file still missing} other{ · {missing} files still missing}}",
   "@libraryFindMovedDownloadsResult": {
     "description": "Snackbar after Find Moved Downloads: downloads relinked, then downloads whose files are still missing",

@@ -41,6 +41,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 ### Fixed
 
 - **Cut Off Descriptions in Edit Home**: The descriptions of *Quick play* and *On repeat* in *Edit Home* are no longer cut off with "..." on phones.
+- **Greyed Out Find Moved Downloads**: *Find Moved Downloads* in *Settings > Local Library* now says there are no downloads to look for while it is greyed out.
 - **Search for a Recognized Song**: *Search* on a recognized song opened from *Finish your collection* now searches for that song, instead of opening an empty search field.
 - **Incomplete Albums Page**: The *Incomplete albums* page opened from Home now shows that it is loading, offers *Retry* when the list fails, and says when no album is missing songs, instead of staying blank.
 - **Albums Without Songs**: An online album that loads with no songs now says "No tracks found" with *Retry*, instead of opening on a header with nothing below it.
