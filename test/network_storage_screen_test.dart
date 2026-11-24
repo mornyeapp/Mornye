@@ -7,7 +7,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/models/library_database_models.dart';
 import 'package:mornye/models/settings.dart';
+import 'package:mornye/providers/local_library_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/network_upload_provider.dart';
 import 'package:mornye/providers/playback_provider.dart';
@@ -302,6 +304,56 @@ void main() {
         expect(tester.takeException(), isNull);
       });
     }
+    testWidgets(
+      'a folder already in Library reads as added (Mornye: $mornye)',
+      (tester) async {
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              localLibraryProvider.overrideWith(
+                () => _Library(
+                  LocalLibraryState(
+                    sources: [
+                      LocalLibrarySource(
+                        id: 'source',
+                        path: NetworkStorageService.source('nas', 'Album'),
+                        displayName: 'NAS / Album',
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+            child: MaterialApp(
+              theme: mornye
+                  ? MornyeTheme.build(Brightness.dark)
+                  : ThemeData(useMaterial3: true),
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              home: NetworkStorageScreen(
+                service: _CoverFolder(),
+                path: 'Album',
+                connection: const NetworkConnection(
+                  id: 'nas',
+                  name: 'NAS',
+                  protocol: NetworkProtocol.webdav,
+                  address: 'https://nas.test/music/',
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final added = find.widgetWithText(
+          AppActionButton,
+          'Folder added to Library',
+        );
+        expect(added, findsOneWidget);
+        expect(tester.widget<AppActionButton>(added).onPressed, isNull);
+        expect(find.text('Add folder to Library'), findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
     testWidgets('a folder without folders says so while picking an upload '
         'folder (Mornye: $mornye)', (tester) async {
       await tester.pumpWidget(
@@ -759,6 +811,14 @@ class _CoverFolder extends NetworkStorageService {
     resolved.add(source);
     return 'http://127.0.0.1:1/${resolved.length}';
   }
+}
+
+class _Library extends LocalLibraryNotifier {
+  _Library(this.initial);
+  final LocalLibraryState initial;
+
+  @override
+  LocalLibraryState build() => initial;
 }
 
 class _ExternalSettings extends SettingsNotifier {

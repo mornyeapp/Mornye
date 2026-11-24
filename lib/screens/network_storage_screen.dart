@@ -354,6 +354,23 @@ class _NetworkStorageScreenState extends ConsumerState<NetworkStorageScreen> {
         connection != null &&
         ref.watch(settingsProvider.select((s) => s.networkDownloadFolder)) ==
             NetworkStorageService.source(connection.id, widget.path);
+    // A folder added before, on an earlier visit, reads as added too.
+    final added =
+        _added ||
+        connection != null &&
+            ref.watch(
+              localLibraryProvider.select(
+                (s) => s.sources.any(
+                  (source) =>
+                      source.enabled &&
+                      source.path ==
+                          NetworkStorageService.source(
+                            connection.id,
+                            widget.path,
+                          ),
+                ),
+              ),
+            );
     final title = connection == null
         ? context.l10n.networkStorage
         : widget.path.isEmpty
@@ -455,16 +472,16 @@ class _NetworkStorageScreenState extends ConsumerState<NetworkStorageScreen> {
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             AppActionButton(
-                              onPressed: _adding || _added
+                              onPressed: _adding || added
                                   ? null
                                   : _addToLibrary,
                               icon: Icon(
-                                _added
+                                added
                                     ? Icons.check
                                     : Icons.library_add_outlined,
                               ),
                               label: Text(
-                                _added
+                                added
                                     ? (_subsonic
                                           ? context.l10n.subsonicLibraryAdded
                                           : context.l10n.networkLibraryAdded)

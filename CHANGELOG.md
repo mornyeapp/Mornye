@@ -139,6 +139,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Typed Connection Kept on Back**: Going back from *Add connection* or *Edit connection* with something typed or changed now asks before throwing it away, instead of losing the address and password at once.
 - **Server Search With No Results**: A search on a Subsonic server that finds nothing now says "No results" instead of "No supported music files or folders found".
 - **Choosing an Upload Folder**: While choosing where to upload, a folder with no folders inside now says so and that you can upload there, instead of saying no music files were found next to songs that are there.
+- **Network Folders Already in the Library**: Opening a network folder or server you added to the Library before now shows it as added, instead of offering to add it again.
 
 ## [5.4.5] - 2026-11-24
 
