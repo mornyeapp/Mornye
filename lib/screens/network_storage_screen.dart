@@ -25,6 +25,7 @@ import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/app_progress_indicator.dart';
+import 'package:mornye/widgets/discard_changes_dialog.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/expressive_icon_button.dart';
 import 'package:mornye/widgets/link/link_transfer_tile.dart';
@@ -718,16 +719,44 @@ class _NetworkConnectionFormState extends State<_NetworkConnectionForm> {
   bool _failed = false;
   NetworkStorageError _failure = NetworkStorageError.unknown;
 
+  /// The form as it opened, so a back press can ask before losing edits.
+  late final String _initial;
+  bool _changedShown = false;
+
+  List<TextEditingController> get _controllers => [
+    _name,
+    _address,
+    _user,
+    _password,
+    _domain,
+    _apiKey,
+  ];
+
+  String _snapshot() => [
+    for (final controller in _controllers) controller.text,
+    _protocol.name,
+    _auth.name,
+    _smbEncrypt,
+  ].join('\u0000');
+
+  bool get _changed => _snapshot() != _initial;
+
+  void _onEdited() {
+    if (_changed != _changedShown) setState(() {});
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _initial = _snapshot();
+    for (final controller in _controllers) {
+      controller.addListener(_onEdited);
+    }
+  }
+
   @override
   void dispose() {
-    for (final controller in [
-      _name,
-      _address,
-      _user,
-      _password,
-      _domain,
-      _apiKey,
-    ]) {
+    for (final controller in _controllers) {
       controller.dispose();
     }
     super.dispose();
@@ -774,6 +803,8 @@ class _NetworkConnectionFormState extends State<_NetworkConnectionForm> {
       );
       c.validate();
       await widget.service.verify(c);
+      // Left with Discard while it connected: keep nothing.
+      if (!mounted) return;
       saving = true;
       await widget.service.save(c);
       if (mounted) Navigator.pop(context);
@@ -927,8 +958,25 @@ class _NetworkConnectionFormState extends State<_NetworkConnectionForm> {
     );
   }
 
+  Future<void> _leave() async {
+    if (await showDiscardChangesDialog(context) && mounted) {
+      Navigator.pop(context);
+    }
+  }
+
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) {
+    _changedShown = _changed;
+    return PopScope(
+      canPop: !_changedShown,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _leave();
+      },
+      child: _buildPage(context),
+    );
+  }
+
+  Widget _buildPage(BuildContext context) => Scaffold(
     body: CustomScrollView(
       slivers: [
         AppSliverHeader.page(

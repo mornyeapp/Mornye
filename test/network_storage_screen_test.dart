@@ -302,6 +302,57 @@ void main() {
         expect(tester.takeException(), isNull);
       });
     }
+    testWidgets(
+      'back asks before losing a typed connection (Mornye: $mornye)',
+      (tester) async {
+        final service = _NetworkFixture();
+        await tester.pumpWidget(
+          ProviderScope(
+            child: MaterialApp(
+              theme: mornye
+                  ? MornyeTheme.build(Brightness.dark)
+                  : ThemeData(useMaterial3: true),
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              home: NetworkStorageScreen(service: service),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        // An untouched form closes at once.
+        await tester.tap(findByTooltip('Add connection'));
+        await tester.pumpAndSettle();
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(find.text('Discard Changes?'), findsNothing);
+        expect(find.byKey(const ValueKey('Name')), findsNothing);
+
+        await tester.tap(findByTooltip('Add connection'));
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.descendant(
+            of: find.byKey(const ValueKey('Name')),
+            matching: find.byType(EditableText),
+          ),
+          'Home music',
+        );
+        await tester.pumpAndSettle();
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(find.text('Discard Changes?'), findsOneWidget);
+        await tester.tap(find.text('Cancel'));
+        await tester.pumpAndSettle();
+        expect(find.text('Home music'), findsOneWidget);
+
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Discard'));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('Name')), findsNothing);
+        expect(await service.connections(), isEmpty);
+        expect(tester.takeException(), isNull);
+      },
+    );
     testWidgets('local permission denial can be retried (Mornye: $mornye)', (
       tester,
     ) async {

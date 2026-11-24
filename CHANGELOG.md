@@ -136,6 +136,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Conversions That All Failed**: When no selected song could be converted, the message now starts with "Conversion failed" and the reason, instead of "Converted 0 of 3 tracks".
 - **Translated Album Lookup**: *Go to album* now says "Looking up album" and that the album could not be found in your language, instead of in English.
 - **Sign-in Errors for Network Storage**: When a WebDAV, HTTP or Subsonic server rejects the sign-in, the message no longer asks you to check a domain those connections do not have.
+- **Typed Connection Kept on Back**: Going back from *Add connection* or *Edit connection* with something typed or changed now asks before throwing it away, instead of losing the address and password at once.
 
 ## [5.4.5] - 2026-11-24
 
