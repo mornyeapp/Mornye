@@ -211,6 +211,20 @@ void main() {
       expect(settings.homeShows(HomeSection.recommended), isFalse);
       expect(settings.homeShows(HomeSection.shortcuts), isTrue);
     });
+
+    test('Hi-Res is offered only where a DAC or exclusive output plays', () {
+      for (final mornye in [false, true]) {
+        expect(HomeSection.hiRes.availableIn(mornye: mornye), isTrue);
+        expect(
+          HomeSection.hiRes.availableIn(mornye: mornye, player: false),
+          isFalse,
+        );
+        expect(
+          HomeSection.hiRes.availableIn(mornye: mornye, ios: true),
+          isFalse,
+        );
+      }
+    });
   });
 
   group('Home follows the layout', () {

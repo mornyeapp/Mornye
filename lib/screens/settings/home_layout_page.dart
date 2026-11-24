@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
@@ -81,6 +82,7 @@ class HomeLayoutPage extends ConsumerWidget {
       mornye: mornye,
       player: player,
       desktop: isDesktopPlatform,
+      ios: defaultTargetPlatform == TargetPlatform.iOS,
     );
     final sections = settings.homeLayout.sections.where(available).toList();
     final side = wideListInset(context);
