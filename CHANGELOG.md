@@ -124,6 +124,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Artist Shuffle With Another Player**: In the Mornye style, an artist page no longer offers *Shuffle* while another app plays your music, where it started the hidden built-in player.
 - **Extension Names in Favorite Artists**: *Favorite Artists* now shows the name of the extension each artist comes from, instead of its internal id.
 - **Translated Dates in Song Details**: The date in a song's *File Info* now follows the app language, instead of always using English month names.
+- **Library Songs Not Called Downloaded**: The details of a song from your own music folder label its date *Added*, instead of *Downloaded*, since the app did not download it.
 
 ## [5.4.5] - 2026-11-24
 

@@ -8,6 +8,7 @@ import 'package:intl/intl.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/download_history_provider.dart';
 import 'package:mornye/screens/track_metadata_screen.dart';
+import 'package:mornye/services/library_database.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -76,4 +77,43 @@ void main() {
     expect(find.textContaining('Aug'), findsNothing);
     expect(tester.takeException(), isNull);
   });
+
+  for (final local in [false, true]) {
+    testWidgets('the file date is called Downloaded only for downloads '
+        '(local=$local)', (tester) async {
+      const path = 'content://library/document/song.flac';
+      await _pump(
+        tester,
+        local
+            ? TrackMetadataScreen(
+                localItem: LocalLibraryItem(
+                  id: 'local-song',
+                  trackName: 'Song',
+                  artistName: 'Artist',
+                  albumName: 'Album',
+                  filePath: path,
+                  scannedAt: _date,
+                  format: 'flac',
+                ),
+              )
+            : TrackMetadataScreen(
+                item: DownloadHistoryItem(
+                  id: 'downloaded-song',
+                  trackName: 'Song',
+                  artistName: 'Artist',
+                  albumName: 'Album',
+                  filePath: path,
+                  service: 'example-provider',
+                  downloadedAt: _date,
+                  format: 'flac',
+                ),
+              ),
+        const Locale('en'),
+      );
+
+      expect(find.text('Downloaded'), local ? findsNothing : findsOneWidget);
+      expect(find.text('Added'), local ? findsOneWidget : findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  }
 }

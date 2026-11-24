@@ -1023,6 +1023,10 @@
   "@artistNoReleasesMessage": {
     "description": "Empty state message on an artist page that loaded with no albums, singles or popular songs"
   },
+  "trackAddedToLibrary": "Ditambahkan",
+  "@trackAddedToLibrary": {
+    "description": "Metadata label in track details for a Library song that was not downloaded in the app: the file's date, as Recently Added uses it"
+  },
   "artistSingles": "Single & EP",
   "@artistSingles": {
     "description": "Section header for singles/EPs"
