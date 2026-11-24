@@ -2130,7 +2130,7 @@ class _HomeTopPicksShelfState extends State<_HomeTopPicksShelf> {
   static const _gap = 16.0;
 
   /// One loop that every banner's field flows through.
-  final _drift = DecorativePhase(const Duration(seconds: 30));
+  final _drift = DecorativePhase(const Duration(seconds: 22));
   bool _motion = false;
   bool _onScreen = true;
 
@@ -2359,7 +2359,8 @@ class _HomeTopPicksShelfState extends State<_HomeTopPicksShelf> {
         final content = constraints.maxWidth - 2 * inset;
         final width = isDesktopPlatform
             ? ((content + _gap) / 4.6 - _gap).clamp(180.0, 320.0)
-            : math.min(content - 44, 280.0);
+            // A phone shows one card and a good part of the next.
+            : math.min(constraints.maxWidth * 0.61, 280.0);
         return SizedBox(
           height: width / MornyeMixBanner.aspectRatio,
           child: DesktopScrollArrows(

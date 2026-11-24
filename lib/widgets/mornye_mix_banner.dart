@@ -256,11 +256,12 @@ class _BannerPainter extends CustomPainter {
     final loop = phase?.value ?? 0;
     final way = (seed >> 3).isEven ? 1.0 : -1.0;
     final breath = math.sin(2 * math.pi * loop);
+    final pulse = math.sin(4 * math.pi * loop);
     _paint.shader = LinearGradient(
       begin: Alignment.topLeft,
       end: Alignment.bottomRight,
       colors: [palette.start, palette.end],
-      transform: GradientRotation(way * 0.5 * breath),
+      transform: GradientRotation(way * 0.9 * breath),
     ).createShader(rect);
     canvas.drawRect(rect, _paint);
     // The seed's upper bits place the blooms, apart from the palette's choice.
@@ -283,21 +284,36 @@ class _BannerPainter extends CustomPainter {
     bloom(
       Offset(
         size.width * _swing(0.15, 0.95, 0.55 + 0.4 * drift, way * 2 * loop),
-        size.height * _swing(0.1, 0.42, 0.12 + 0.28 * lean, way * 3 * loop),
+        size.height * _swing(0.06, 0.52, 0.12 + 0.28 * lean, way * 3 * loop),
       ),
-      size.width * 0.86 * (1 + 0.12 * breath),
+      size.width * 0.86 * (1 + 0.2 * pulse),
       palette.glow,
       0.9,
     );
     bloom(
       Offset(
-        size.width * _swing(0.05, 0.85, 0.05 + 0.4 * lean, -way * 2 * loop),
-        size.height * _swing(0.56, 0.96, 0.82 + 0.14 * drift, -way * 3 * loop),
+        size.width * _swing(0.0, 0.95, 0.05 + 0.4 * lean, -way * 2 * loop),
+        size.height * _swing(0.44, 1.0, 0.82 + 0.14 * drift, -way * 3 * loop),
       ),
-      size.width * 0.96 * (1 - 0.1 * breath),
+      size.width * 0.96 * (1 - 0.18 * pulse),
       palette.depth,
       0.82,
     );
+    // A third field crosses the other two mid-loop, so their shapes fold
+    // into each other. It is absent where the loop starts and ends.
+    final crossing = math.sin(math.pi * loop);
+    if (crossing > 0) {
+      final turn = 2 * math.pi * (way * loop + drift);
+      bloom(
+        Offset(
+          size.width * (0.5 + 0.42 * math.cos(turn)),
+          size.height * (0.46 + 0.3 * math.sin(turn)),
+        ),
+        size.width * 0.7,
+        Color.lerp(palette.glow, palette.depth, 0.35)!,
+        0.6 * crossing * crossing,
+      );
+    }
     // Keeps the small caption legible on the brightest blooms.
     final caption = Rect.fromLTRB(
       0,

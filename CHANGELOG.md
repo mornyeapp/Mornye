@@ -20,6 +20,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 ### Improved
 
 - **Mornye Tab Bar**: In the dark theme the selected tab now sits in a dark well, so its icon stands out over any page, and the glass you hold and drag across the tabs bends what is under it more, with a touch of color at its edge.
+- **Top Picks in Mornye**: The cards are a little smaller on a phone, so more of the next one shows, and the color on the mix cards moves more.
 - **Shorter Album Rows in Mornye**: A song by the album's own artist now takes one line in an album, so more of the album fits on the screen, and the lines between rows stay visible on a dark or tinted page.
 
 ## [5.4.5] - 2026-11-24
