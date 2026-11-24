@@ -92,13 +92,17 @@ class _Local extends LocalLibraryNotifier {
 }
 
 class _Collections extends LibraryCollectionsNotifier {
-  _Collections(this.playlists);
+  _Collections(this.playlists, [this.loved = const []]);
 
   final List<UserPlaylistCollection> playlists;
+  final List<CollectionTrackEntry> loved;
 
   @override
-  LibraryCollectionsState build() =>
-      LibraryCollectionsState(isLoaded: true, playlists: playlists);
+  LibraryCollectionsState build() => LibraryCollectionsState(
+    isLoaded: true,
+    playlists: playlists,
+    loved: loved,
+  );
 }
 
 class _Queue extends DownloadQueueNotifier {
@@ -194,6 +198,7 @@ void main() {
     bool reduceMotion = false,
     List<DateTime>? dates,
     List<UserPlaylistCollection> playlists = const [],
+    List<CollectionTrackEntry> loved = const [],
     bool withQueueItem = true,
     String? librarySection,
     List<Override> overrides = const [],
@@ -240,7 +245,7 @@ void main() {
           ),
           localLibraryProvider.overrideWith(() => _Local(local)),
           libraryCollectionsProvider.overrideWith(
-            () => _Collections(playlists),
+            () => _Collections(playlists, loved),
           ),
           downloadQueueProvider.overrideWith(_Queue.new),
           downloadQueueLookupProvider.overrideWithValue(queue),
@@ -1085,6 +1090,46 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('Material counts Loved with the playlists it leads', (
+    tester,
+  ) async {
+    final now = DateTime(2026);
+    await pumpLibrary(
+      tester,
+      loved: [
+        for (var i = 0; i < 2; i++)
+          CollectionTrackEntry(
+            key: 'example:$i',
+            addedAt: now,
+            track: Track(
+              id: 'example:$i',
+              name: 'Loved song $i',
+              artistName: 'Example Artist',
+              albumName: 'Example Album',
+              duration: 180,
+              source: 'example',
+            ),
+          ),
+      ],
+    );
+    final l10n = l10nOf(tester);
+    await tester.tap(
+      find.descendant(
+        of: find.byType(TabBar),
+        matching: find.text(l10n.searchPlaylists),
+      ),
+    );
+    for (var i = 0; i < 40; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+
+    // One tile, Loved with its two songs; no "0 playlists" above it.
+    expect(find.text(l10n.itemCount(1)), findsOneWidget);
+    expect(find.text(l10n.itemCount(2)), findsOneWidget);
+    expect(find.text(l10n.queuePlaylistCount(0)), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 
   const localLibrarySettings = AppSettings(
     defaultLibraryView: 'all',

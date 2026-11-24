@@ -578,7 +578,13 @@ extension _QueueTabFilterWidgets on _QueueTabState {
           SliverToBoxAdapter(
             child: _countHeaderRow(
               context,
-              context.l10n.queuePlaylistCount(playlistIndexes.length),
+              // With Loved and Wishlist leading the grid, count every tile as
+              // the tab does.
+              specialEntries.isEmpty
+                  ? context.l10n.queuePlaylistCount(playlistIndexes.length)
+                  : context.l10n.itemCount(
+                      specialEntries.length + playlistIndexes.length,
+                    ),
               [
                 if (!_isPlaylistSelectionMode)
                   ExpressiveButton(
