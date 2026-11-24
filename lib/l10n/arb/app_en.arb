@@ -2212,6 +2212,10 @@
   "@updateLater": {
     "description": "Update button - dismiss"
   },
+  "clickableLookingUpAlbum": "Looking up album...",
+  "@clickableLookingUpAlbum": {
+    "description": "Snackbar shown while the album of a song or a tapped album name is being looked up online"
+  },
   "updateStartingDownload": "Starting download...",
   "@updateStartingDownload": {
     "description": "Update status - initializing"

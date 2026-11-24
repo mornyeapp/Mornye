@@ -1,0 +1,42 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:mornye/controllers/clickable_metadata.dart';
+import 'package:mornye/l10n/l10n.dart';
+
+Widget _app(Locale locale, void Function(BuildContext) onPressed) =>
+    ProviderScope(
+      child: MaterialApp(
+        locale: locale,
+        localizationsDelegates: appLocalizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () => onPressed(context),
+              child: const Text('Open'),
+            ),
+          ),
+        ),
+      ),
+    );
+
+void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  testWidgets('an album that cannot be found names it in the app language', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _app(
+        const Locale('es', 'ES'),
+        (context) => navigateToAlbum(context, albumName: 'Example Album'),
+      ),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    expect(find.text('Álbum información no disponible'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+}

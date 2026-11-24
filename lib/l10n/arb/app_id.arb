@@ -1895,6 +1895,10 @@
   "@updateLater": {
     "description": "Update button - dismiss"
   },
+  "clickableLookingUpAlbum": "Menelusuri album...",
+  "@clickableLookingUpAlbum": {
+    "description": "Snackbar shown while the album of a song or a tapped album name is being looked up online"
+  },
   "updateStartingDownload": "Memulai download...",
   "@updateStartingDownload": {
     "description": "Update status - initializing"
