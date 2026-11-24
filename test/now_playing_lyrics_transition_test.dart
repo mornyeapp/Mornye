@@ -5316,30 +5316,33 @@ void main() {
       await settlePlayer(tester);
       await tester.tap(findAppIcon(CupertinoIcons.quote_bubble));
       await settlePlayer(tester);
-      final options = find.byKey(const ValueKey('lyrics-language-options'));
-      if (supplement == 'none') {
-        expect(options, findsNothing);
-      } else {
-        await tester.tap(options);
-        await settlePlayer(tester);
-        final glass = tester.widget<MornyeGlassPanel>(
-          find.byType(MornyeGlassPanel).last,
+      // A translation can be written by hand, so the menu is there with
+      // neither supplement too; it then offers nothing to show or hide.
+      await tester.tap(find.byKey(const ValueKey('lyrics-language-options')));
+      await settlePlayer(tester);
+      final glass = tester.widget<MornyeGlassPanel>(
+        find.byType(MornyeGlassPanel).last,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(MornyeGlassPanel).last,
+          matching: find.byType(BackdropFilter),
+        ),
+        findsOneWidget,
+      );
+      expect(glass.tintOpacity, inExclusiveRange(0, 1));
+      for (final action in ['Hide', 'Show']) {
+        expect(
+          find.text('$action Pronunciation'),
+          action == 'Hide' && supplement == 'pronunciation'
+              ? findsOneWidget
+              : findsNothing,
         );
         expect(
-          find.descendant(
-            of: find.byType(MornyeGlassPanel).last,
-            matching: find.byType(BackdropFilter),
-          ),
-          findsOneWidget,
-        );
-        expect(glass.tintOpacity, inExclusiveRange(0, 1));
-        expect(
-          find.text('Hide Pronunciation'),
-          supplement == 'pronunciation' ? findsOneWidget : findsNothing,
-        );
-        expect(
-          find.text('Hide Translation'),
-          supplement == 'translation' ? findsOneWidget : findsNothing,
+          find.text('$action Translation'),
+          action == 'Hide' && supplement == 'translation'
+              ? findsOneWidget
+              : findsNothing,
         );
       }
       expect(tester.takeException(), isNull);
