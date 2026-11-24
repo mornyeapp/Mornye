@@ -396,7 +396,7 @@ class SettingsSearchCatalog {
              ],
            ),
            SettingsSearchEntry(
-             icon: Icons.speed,
+             icon: Icons.speed_outlined,
              title: l10n.playbackTempoTitle,
              subtitle: l10n.playbackTempoDescription,
              keywords: const [

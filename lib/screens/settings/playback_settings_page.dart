@@ -284,7 +284,7 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
                       pushPage<void>(context, (_) => const EqualizerScreen()),
                 ),
                 SettingsItem(
-                  icon: Icons.speed,
+                  icon: Icons.speed_outlined,
                   title: context.l10n.playbackTempoTitle,
                   subtitle:
                       playbackTempoSettingsSummary(context.l10n, settings) ??
@@ -862,7 +862,7 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
                             .setUsbDsdOverPcm(value),
                       ),
                       SettingsItem(
-                        icon: Icons.speed,
+                        icon: Icons.speed_outlined,
                         title: context.l10n.usbMaxSampleRate,
                         subtitle: [
                           _usbRateLabel(settings.usbMaxSampleRate),
@@ -933,7 +933,7 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
                       ),
                     ],
                     SettingsSwitchItem(
-                      icon: Icons.headphones,
+                      icon: Icons.headphones_outlined,
                       title: context.l10n.dapExclusive,
                       titleTrailing: const BetaBadge(),
                       subtitle: context.l10n.dapExclusiveDescription,
