@@ -46,8 +46,11 @@ void main() {
       );
 
       expect(find.text(l10n.lyricsProviderExtensionDesc), findsNothing);
-      expect(find.text(l10n.lyricsProviderKugouDesc), findsOneWidget);
-      expect(find.text(l10n.lyricsProviderGeniusDesc), findsOneWidget);
+      expect(
+        find.text(l10n.lyricsProviderLineSyncedDirectDesc),
+        findsOneWidget,
+      );
+      expect(find.text(l10n.lyricsProviderPlainDirectDesc), findsOneWidget);
       expect(find.text(l10n.lyricsProviderBuiltInProxyDesc), findsNWidgets(3));
       expect(tester.takeException(), isNull);
     });

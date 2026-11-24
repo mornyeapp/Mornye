@@ -1247,13 +1247,13 @@
   "@lyricsProviderBuiltInProxyDesc": {
     "description": "Lyrics provider priority: description of a built-in lyrics source that is reached through the app's proxy"
   },
-  "lyricsProviderKugouDesc": "Line-synced lyrics (direct)",
-  "@lyricsProviderKugouDesc": {
-    "description": "Lyrics provider priority: description of the built-in Kugou source, which returns line-synced lyrics directly"
+  "lyricsProviderLineSyncedDirectDesc": "Line-synced lyrics (direct)",
+  "@lyricsProviderLineSyncedDirectDesc": {
+    "description": "Lyrics provider priority: description of a built-in source that returns line-synced lyrics directly"
   },
-  "lyricsProviderGeniusDesc": "Plain lyrics without timing (direct)",
-  "@lyricsProviderGeniusDesc": {
-    "description": "Lyrics provider priority: description of the built-in Genius source, which returns plain unsynced lyrics directly"
+  "lyricsProviderPlainDirectDesc": "Plain lyrics without timing (direct)",
+  "@lyricsProviderPlainDirectDesc": {
+    "description": "Lyrics provider priority: description of a built-in source that returns plain unsynced lyrics directly"
   },
   "downloadFallbackNeedsAutoFallback": "Used only while Auto Fallback is on.",
   "@downloadFallbackNeedsAutoFallback": {

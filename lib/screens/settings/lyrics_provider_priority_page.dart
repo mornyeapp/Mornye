@@ -266,13 +266,13 @@ class _LyricsProviderPriorityPageState
       case 'kugou':
         return _LyricsProviderInfo(
           name: 'Kugou',
-          description: context.l10n.lyricsProviderKugouDesc,
+          description: context.l10n.lyricsProviderLineSyncedDirectDesc,
           icon: Icons.library_music_outlined,
         );
       case 'genius':
         return _LyricsProviderInfo(
           name: 'Genius',
-          description: context.l10n.lyricsProviderGeniusDesc,
+          description: context.l10n.lyricsProviderPlainDirectDesc,
           icon: Icons.auto_awesome_outlined,
         );
       case 'lyricsplus':

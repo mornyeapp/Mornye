@@ -955,13 +955,13 @@
   "@lyricsProviderBuiltInProxyDesc": {
     "description": "Lyrics provider priority: description of a built-in lyrics source that is reached through the app's proxy"
   },
-  "lyricsProviderKugouDesc": "Lirik berjalan per baris (langsung)",
-  "@lyricsProviderKugouDesc": {
-    "description": "Lyrics provider priority: description of the built-in Kugou source, which returns line-synced lyrics directly"
+  "lyricsProviderLineSyncedDirectDesc": "Lirik berjalan per baris (langsung)",
+  "@lyricsProviderLineSyncedDirectDesc": {
+    "description": "Lyrics provider priority: description of a built-in source that returns line-synced lyrics directly"
   },
-  "lyricsProviderGeniusDesc": "Lirik biasa tanpa waktu (langsung)",
-  "@lyricsProviderGeniusDesc": {
-    "description": "Lyrics provider priority: description of the built-in Genius source, which returns plain unsynced lyrics directly"
+  "lyricsProviderPlainDirectDesc": "Lirik biasa tanpa waktu (langsung)",
+  "@lyricsProviderPlainDirectDesc": {
+    "description": "Lyrics provider priority: description of a built-in source that returns plain unsynced lyrics directly"
   },
   "downloadFallbackNeedsAutoFallback": "Hanya dipakai saat Layanan Cadangan aktif.",
   "@downloadFallbackNeedsAutoFallback": {
