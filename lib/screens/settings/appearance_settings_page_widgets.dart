@@ -380,40 +380,63 @@ class _MornyeAccentPicker extends StatelessWidget {
     };
     return Padding(
       padding: const EdgeInsets.all(16),
-      child: Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        children: [
-          for (final accent in MornyeAccent.values)
-            Builder(
-              builder: (context) {
-                final color = MornyeTheme.accentColor(
-                  accent,
-                  Theme.of(context).brightness,
-                );
-                final foreground =
-                    ThemeData.estimateBrightnessForColor(color) ==
-                        Brightness.dark
-                    ? Colors.white
-                    : Colors.black;
-                return Semantics(
-                  selected: selected == accent,
-                  child: IconButton(
-                    tooltip: labels[accent],
-                    onPressed: () => onChanged(accent),
-                    style: IconButton.styleFrom(
-                      backgroundColor: color,
-                      foregroundColor: foreground,
-                      minimumSize: const Size.square(48),
-                    ),
-                    icon: selected == accent
-                        ? const AppIcon(Icons.check)
-                        : const SizedBox.square(dimension: 24),
-                  ),
-                );
-              },
-            ),
-        ],
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          const count = 7;
+          assert(MornyeAccent.values.length == count);
+          final width = constraints.maxWidth;
+          final roomy = width >= count * _full + (count - 1) * 8;
+          // A phone is a little too narrow for seven full swatches: shrink
+          // them to one row rather than leave the last one on its own.
+          final size = roomy
+              ? _full
+              : ((width - (count - 1) * 6) / count).clamp(_smallest, _full);
+          final swatches = [
+            for (final accent in MornyeAccent.values)
+              _swatch(context, accent, labels[accent]!, size),
+          ];
+          if (roomy || size * count > width) {
+            return Wrap(spacing: 8, runSpacing: 8, children: swatches);
+          }
+          return Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: swatches,
+          );
+        },
+      ),
+    );
+  }
+
+  static const double _full = 48;
+  static const double _smallest = 36;
+
+  Widget _swatch(
+    BuildContext context,
+    MornyeAccent accent,
+    String label,
+    double size,
+  ) {
+    final color = MornyeTheme.accentColor(accent, Theme.of(context).brightness);
+    final foreground =
+        ThemeData.estimateBrightnessForColor(color) == Brightness.dark
+        ? Colors.white
+        : Colors.black;
+    return Semantics(
+      selected: selected == accent,
+      child: IconButton(
+        tooltip: label,
+        onPressed: () => onChanged(accent),
+        style: IconButton.styleFrom(
+          backgroundColor: color,
+          foregroundColor: foreground,
+          minimumSize: Size.square(size),
+          fixedSize: Size.square(size),
+          padding: EdgeInsets.zero,
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        ),
+        icon: selected == accent
+            ? const AppIcon(Icons.check)
+            : const SizedBox.square(dimension: 24),
       ),
     );
   }

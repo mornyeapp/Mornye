@@ -420,6 +420,30 @@ void main() {
     });
   }
 
+  testWidgets('Mornye accent swatches share one row on a phone', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({kThemeStyleKey: 'mornye'});
+    final prefs = await SharedPreferences.getInstance();
+    await openSettings(tester, prefs);
+    final first = findByTooltip('Red (default)');
+    await tester.ensureVisible(first);
+    await tester.pumpAndSettle();
+    final swatches = find.descendant(
+      of: find.ancestor(of: first, matching: find.byType(Row)).first,
+      matching: find.byType(IconButton),
+    );
+    expect(swatches, findsNWidgets(MornyeAccent.values.length));
+    final top = tester.getTopLeft(first).dy;
+    for (final swatch in swatches.evaluate()) {
+      final box = swatch.renderObject! as RenderBox;
+      expect(box.localToGlobal(Offset.zero).dy, top);
+      expect(box.size.width, inInclusiveRange(36, 48));
+      expect(box.size.height, box.size.width);
+    }
+    expect(tester.takeException(), isNull);
+  });
+
   for (final style in AppThemeStyle.values) {
     testWidgets(
       'system font persists and restores the default ($style)',
