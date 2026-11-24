@@ -44,6 +44,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Adding a Repository Says What Is Wrong**: Pressing *Add Repository* with an empty field now asks for the address, and text that is not a web address gets a plain explanation instead of a technical message.
 - **Repository Address Label**: In the Mornye style, the label of the repository address field no longer sits on the field's edge while typing.
 - **Appearance Rows Line Up**: *Custom font*, *App Language* and the two *App Style* choices in *Settings > Appearance* now line up with the rows around them, and the *Beta* tag there looks like the one on other rows.
+- **Selection Sheet Group Name**: With songs selected, the *Edit Metadata* line above the file actions looked like one more button. It is now a small muted caption.
 - **History View Choice in Mornye**: *History View* in Appearance had a small grey label and its own kind of buttons. In the Mornye style it now reads like the rows around it and uses the same control as the theme choice.
 - **App Settings Blocks Line Up**: In the Mornye style, *Verification browser* and *Update Channel* started further right than the rows around them and used a different choice control. They now match the same blocks on the Playback page in both styles.
 - **Storage & Cache Wording**: *Cleanup unused data* said the same thing twice, the feed cache was still named after the old *Explore* tab, and the track lookup cache named two services. Each now has one plain line, and the feed is called the Search feed everywhere.

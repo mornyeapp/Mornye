@@ -75,7 +75,13 @@ class LibraryTrackSelectionBar extends StatelessWidget {
         if (playbackActions != null)
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
-            child: Text(context.l10n.trackEditMetadata),
+            // A muted caption, so the group name is not read as a button.
+            child: Text(
+              context.l10n.trackEditMetadata,
+              style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                color: colorScheme.onSurfaceVariant,
+              ),
+            ),
           ),
         SelectionActionGrid(
           children: [
