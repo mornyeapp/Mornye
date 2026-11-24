@@ -107,6 +107,9 @@ class _ExtensionPriorityLink extends ConsumerWidget {
               e.enabled &&
               (metadata ? e.hasMetadataProvider : e.hasDownloadProvider),
         );
+    final autoFallbackOff =
+        kind == _PriorityLink.fallback &&
+        !ref.watch(settingsProvider.select((s) => s.autoFallback));
     final (icon, title, subtitle, page) = switch (kind) {
       _PriorityLink.download => (
         Icons.download,
@@ -136,7 +139,10 @@ class _ExtensionPriorityLink extends ConsumerWidget {
         icon: icon,
         title: title,
         subtitle: enabled
-            ? subtitle
+            ? [
+                subtitle,
+                if (autoFallbackOff) l10n.downloadFallbackNeedsAutoFallback,
+              ].join('\n\n')
             : metadata
             ? l10n.extensionsNoMetadataProvider
             : l10n.extensionsNoDownloadProvider,

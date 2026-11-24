@@ -1255,6 +1255,10 @@
   "@lyricsProviderGeniusDesc": {
     "description": "Lyrics provider priority: description of the built-in Genius source, which returns plain unsynced lyrics directly"
   },
+  "downloadFallbackNeedsAutoFallback": "Used only while Auto Fallback is on.",
+  "@downloadFallbackNeedsAutoFallback": {
+    "description": "Fallback Extensions row subtitle line: the chosen extensions are used only while the Auto Fallback switch is on"
+  },
   "aboutBinimumDesc": "The creator of QQDL & HiFi API. This project helped shape lossless download support.",
   "@aboutBinimumDesc": {
     "description": "Credit description for binimum"

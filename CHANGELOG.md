@@ -98,6 +98,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Back Gesture in Setup and the Tutorial**: The system back button or swipe now goes to the previous step of setup or page of the tutorial, as the on-screen back arrow does, instead of closing the app.
 - **Settings Search Lands on the Right Row**: Searching for *Clear all cache* now opens *Storage and cache* at its button instead of the bottom of the page, a library folder search shows *Add library folder*, and a result for a lossy format setting that no page has is gone.
 - **Built-in Lyrics Sources**: *Lyrics Provider Priority* no longer calls five of its built-in sources "Extension provider"; each now says what it gives and whether it works directly or through a proxy.
+- **Fallback Extensions Without Auto Fallback**: *Fallback Extensions* in *Download* and *Extensions* settings now says it is used only while *Auto Fallback* is on, since with the switch off a failed download never tries another extension.
 
 ## [5.4.5] - 2026-11-24
 

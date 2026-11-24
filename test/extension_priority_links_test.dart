@@ -2,9 +2,11 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/l10n/app_localizations.dart';
+import 'package:mornye/models/settings.dart';
 import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/settings/download_fallback_extensions_page.dart';
+import 'package:mornye/screens/settings/download_settings_page.dart';
 import 'package:mornye/screens/settings/extensions_page.dart';
 import 'package:mornye/screens/settings/metadata_provider_priority_page.dart';
 import 'package:mornye/screens/settings/provider_priority_page.dart';
@@ -140,6 +142,42 @@ void main() {
           await tester.pumpWidget(const SizedBox.shrink());
         });
       }
+    }
+
+    for (final page in [ExtensionsPage, DownloadSettingsPage]) {
+      testWidgets('Fallback Extensions says it needs Auto Fallback '
+          '($mornye, $page)', (tester) async {
+        tester.view.physicalSize = const Size(430, 2400);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              settingsProvider.overrideWith(
+                () => FixedSettingsNotifier(
+                  const AppSettings(autoFallback: false),
+                ),
+              ),
+              extensionProvider.overrideWith(() => _Extensions(extension)),
+            ],
+            child: MaterialApp(
+              theme: mornye ? MornyeTheme.build(Brightness.dark) : ThemeData(),
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              home: page == ExtensionsPage
+                  ? const ExtensionsPage()
+                  : const DownloadSettingsPage(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.textContaining('Used only while Auto Fallback is on.'),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox.shrink());
+      });
     }
 
     for (final metadata in [true, false]) {

@@ -963,6 +963,10 @@
   "@lyricsProviderGeniusDesc": {
     "description": "Lyrics provider priority: description of the built-in Genius source, which returns plain unsynced lyrics directly"
   },
+  "downloadFallbackNeedsAutoFallback": "Hanya dipakai saat Layanan Cadangan aktif.",
+  "@downloadFallbackNeedsAutoFallback": {
+    "description": "Fallback Extensions row subtitle line: the chosen extensions are used only while the Auto Fallback switch is on"
+  },
   "aboutBinimumDesc": "Pembuat API QQDL & HiFi. Proyeknya membantu membuat dukungan download lossless.",
   "@aboutBinimumDesc": {
     "description": "Credit description for binimum"

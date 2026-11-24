@@ -303,7 +303,11 @@ class _DownloadSettingsPageState extends ConsumerState<DownloadSettingsPage> {
                 SettingsItem(
                   icon: Icons.extension_outlined,
                   title: context.l10n.downloadFallbackExtensions,
-                  subtitle: context.l10n.downloadFallbackExtensionsSubtitle,
+                  subtitle: [
+                    context.l10n.downloadFallbackExtensionsSubtitle,
+                    if (!settings.autoFallback)
+                      context.l10n.downloadFallbackNeedsAutoFallback,
+                  ].join('\n\n'),
                   onTap: () => pushPage<void>(
                     context,
                     (_) => const DownloadFallbackExtensionsPage(),
