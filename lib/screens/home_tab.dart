@@ -483,13 +483,24 @@ class _HomeTabState extends ConsumerState<HomeTab>
   void _focusSearchFromShell() {
     if (!_showsSearch) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      final query = ShellNavigationService.takePendingSearchQuery();
       if (!mounted ||
           !_showsSearch ||
           !TickerMode.getValuesNotifier(context).value.enabled) {
         return;
       }
       if (_homeScrollController.hasClients) _homeScrollController.jumpTo(0);
-      _searchFocusNode.requestFocus();
+      if (query == null) {
+        _searchFocusNode.requestFocus();
+        return;
+      }
+      _urlController.text = query;
+      // As from the field's own recognition button: the search goes online.
+      if (_searchesLibrary) {
+        _setSearchScope(library: false);
+      } else {
+        _onSearchSubmitted();
+      }
     });
   }
 

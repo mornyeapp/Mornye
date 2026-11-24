@@ -98,7 +98,7 @@ class _HomeUnfinishedSection extends ConsumerWidget {
       (_) => const MusicRecognitionScreen(listenOnOpen: false),
     );
     if (query != null && query.trim().isNotEmpty) {
-      ShellNavigationService.requestSearch();
+      ShellNavigationService.requestSearch(query: query);
     }
   }
 }

@@ -88,9 +88,11 @@ class ShellNavigationService {
     WidgetsBinding.instance.ensureVisualUpdate();
   }
 
-  static void requestSearch() {
+  /// Opens Search at its field. A [query] fills the field and runs it there.
+  static void requestSearch({String? query}) {
     if (!requestTab(ShellTab.search)) return;
     final generation = ++_searchGeneration;
+    _pendingSearchQuery = query?.trim();
     final owner = _tabSelectionOwner;
     // PageView creates Search lazily. Deliver the request after its navigator
     // and focus listener mount, rather than losing the first tap on another tab.
@@ -107,6 +109,15 @@ class ShellNavigationService {
       WidgetsBinding.instance.ensureVisualUpdate();
     });
     WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  static String? _pendingSearchQuery;
+
+  /// The query of the last [requestSearch], given to Search once.
+  static String? takePendingSearchQuery() {
+    final query = _pendingSearchQuery;
+    _pendingSearchQuery = null;
+    return query == null || query.isEmpty ? null : query;
   }
 
   static final GlobalKey<NavigatorState> homeTabNavigatorKey =

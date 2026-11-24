@@ -86,6 +86,36 @@ void main() {
     },
   );
 
+  testWidgets('a search request hands its query to Search once', (
+    tester,
+  ) async {
+    final owner = Object();
+    ShellNavigationService.syncState(currentTabIndex: 0, showRepoTab: false);
+    final received = <String?>[];
+    void onSearch() =>
+        received.add(ShellNavigationService.takePendingSearchQuery());
+
+    ShellNavigationService.searchRequests.addListener(onSearch);
+    addTearDown(() {
+      ShellNavigationService.searchRequests.removeListener(onSearch);
+      ShellNavigationService.unregisterTabSelectionHandler(owner);
+    });
+    ShellNavigationService.registerTabSelectionHandler(
+      owner: owner,
+      handler: (_) => ShellNavigationService.syncState(
+        currentTabIndex: 2,
+        showRepoTab: false,
+      ),
+    );
+    ShellNavigationService.requestSearch(query: '  Song Artist ');
+    await tester.pump();
+    ShellNavigationService.requestSearch();
+    await tester.pump();
+
+    expect(received, ['Song Artist', null]);
+    expect(ShellNavigationService.takePendingSearchQuery(), isNull);
+  });
+
   group('ShellNavigationService tab requests', () {
     test('forwards a named tab request to the registered shell', () {
       final owner = Object();
