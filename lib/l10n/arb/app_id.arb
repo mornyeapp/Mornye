@@ -991,6 +991,16 @@
   "@lyricsAiTestNeedsKey": {
     "description": "AI translation settings: why Test Connection is greyed out while the provider has no API key"
   },
+  "lyricsSettingNeedsSwitch": "Hanya dipakai saat {setting} aktif.",
+  "@lyricsSettingNeedsSwitch": {
+    "description": "Lyrics settings: second line under a greyed-out switch that depends on another switch on the same page, named by its title",
+    "placeholders": {
+      "setting": {
+        "type": "String",
+        "example": "Lyrics on lock screen"
+      }
+    }
+  },
   "lyricsAiTestNeedsUrl": "Atur URL server dulu.",
   "@lyricsAiTestNeedsUrl": {
     "description": "AI translation settings: why Test Connection is greyed out while a custom provider has no valid server URL"

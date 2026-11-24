@@ -37,6 +37,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Empty Home With Another Player**: While another app plays your music, an empty Home no longer says that songs you play show up there.
 - **New Releases Error on Desktop**: When *New releases* cannot be checked on a computer, the message no longer asks you to pull to refresh; *Retry* is right below it.
 - **Continue Listening With Missing Songs**: When none of the songs of your last session can be found any more, tapping *Continue listening* now says so instead of the card vanishing without a word.
+- **Greyed Lyrics Switches Say Why**: In *Settings > Lyrics*, *Keep the song title* and *Translation in lyric line* now say which switch they need when they are greyed out.
 
 ### Fixed
 

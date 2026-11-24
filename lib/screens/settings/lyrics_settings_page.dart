@@ -83,7 +83,13 @@ class LyricsSettingsPage extends ConsumerWidget {
                       key: const ValueKey('lock-screen-lyrics-keep-title'),
                       icon: Icons.title_rounded,
                       title: context.l10n.lyricsLockScreenKeepTitle,
-                      subtitle: context.l10n.lyricsLockScreenKeepTitleSubtitle,
+                      subtitle: [
+                        context.l10n.lyricsLockScreenKeepTitleSubtitle,
+                        if (!settings.lockScreenLyrics)
+                          context.l10n.lyricsSettingNeedsSwitch(
+                            context.l10n.lyricsLockScreen,
+                          ),
+                      ].join('\n\n'),
                       value: settings.lockScreenLyricsKeepTitle,
                       enabled: settings.lockScreenLyrics,
                       onChanged: (value) => ref
@@ -104,8 +110,13 @@ class LyricsSettingsPage extends ConsumerWidget {
                     key: const ValueKey('lyric-snippet-translation'),
                     icon: Icons.translate_rounded,
                     title: context.l10n.lyricsPlayerPreviewTranslation,
-                    subtitle:
-                        context.l10n.lyricsPlayerPreviewTranslationSubtitle,
+                    subtitle: [
+                      context.l10n.lyricsPlayerPreviewTranslationSubtitle,
+                      if (!settings.playerShowLyricSnippet)
+                        context.l10n.lyricsSettingNeedsSwitch(
+                          context.l10n.lyricsPlayerPreview,
+                        ),
+                    ].join('\n\n'),
                     value: settings.playerLyricSnippetTranslation,
                     enabled: settings.playerShowLyricSnippet,
                     onChanged: (value) => ref

@@ -113,6 +113,57 @@ void main() {
         expect(tester.takeException(), isNull);
       },
     );
+
+    testWidgets('a greyed lyric line switch says why (Mornye: $mornye)', (
+      tester,
+    ) async {
+      SharedPreferences.setMockInitialValues({});
+      tester.view.physicalSize = const Size(430, 2400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final container = ProviderContainer(
+        overrides: [
+          initialSettingsProvider.overrideWithValue(const AppSettings()),
+          extensionProvider.overrideWith(_Extensions.new),
+        ],
+      );
+      addTearDown(container.dispose);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            theme: mornye
+                ? MornyeTheme.build(Brightness.dark)
+                : AppTheme.light(),
+            locale: const Locale('en'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const LyricsSettingsPage(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final l10n = AppLocalizations.of(
+        tester.element(find.byType(LyricsSettingsPage)),
+      );
+      final translation = find.byKey(
+        const ValueKey('lyric-snippet-translation'),
+      );
+      final reason = find.descendant(
+        of: translation,
+        matching: find.textContaining(
+          l10n.lyricsSettingNeedsSwitch(l10n.lyricsPlayerPreview),
+        ),
+      );
+      expect(tester.widget<SettingsSwitchItem>(translation).enabled, isFalse);
+      expect(reason, findsOneWidget);
+
+      container.read(settingsProvider.notifier).setPlayerShowLyricSnippet(true);
+      await tester.pumpAndSettle();
+      expect(tester.widget<SettingsSwitchItem>(translation).enabled, isTrue);
+      expect(reason, findsNothing);
+      expect(tester.takeException(), isNull);
+    });
   }
 
   testWidgets('settings search lists Best timing first', (tester) async {
