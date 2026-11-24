@@ -52,7 +52,12 @@ class HomeLayoutPage extends ConsumerWidget {
       context: context,
       builder: (context) => AppAlertDialog(
         title: Text(l10n.homeReset),
-        content: Text(l10n.homeResetMessage),
+        // Mornye's Home has no Shortcuts to bring back.
+        content: Text(
+          context.isMornye
+              ? l10n.homeResetMessageNoShortcuts
+              : l10n.homeResetMessage,
+        ),
         actions: [
           AppDialogAction(
             onPressed: () => Navigator.pop(context, false),

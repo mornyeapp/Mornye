@@ -404,6 +404,16 @@ void main() {
       expect(settings.homeLayout, const HomeLayout());
       expect(settings.homeContinueListening, isTrue);
     });
+
+    testWidgets('Mornye\'s Reset Home promises no shortcuts', (tester) async {
+      await _open(tester, const HomeLayoutPage(), mornye: true);
+      await tester.scrollUntilVisible(find.text('Reset Home'), 200);
+      await tester.tap(find.text('Reset Home'));
+      await _settle(tester);
+      expect(find.textContaining('What you pinned stays'), findsOneWidget);
+      expect(find.textContaining('shortcuts'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
   });
 
   testWidgets('with an external player a Recently added song opens in the '

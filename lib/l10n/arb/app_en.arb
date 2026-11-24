@@ -10782,6 +10782,10 @@
   "@weeklyReleasesNoFavoritesMessage": {
     "description": "Message on the New releases page while the person has no favorite artists, under collectionFavoriteArtistsEmptyTitle"
   },
+  "homeResetMessageNoShortcuts": "Home's sections go back to the order they came in and to showing or hiding as they did at first. What you pinned stays.",
+  "@homeResetMessageNoShortcuts": {
+    "description": "Message of the Reset Home confirmation in the Mornye style, whose Home has no Shortcuts section"
+  },
   "homeSectionAboutDownloads": "What is downloading, waiting and finished today",
   "@homeSectionAboutDownloads": {
     "description": "Edit Home: what the Downloads section shows"

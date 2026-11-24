@@ -32,6 +32,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Pins While Their Section Is Off**: *Pin to Home* now says so when the Home section that shows pins is turned off, with a button that opens *Edit Home*.
 - **New Releases Without Favorite Artists**: *New releases* now says you have no favorite artists yet and how to add one, instead of suggesting a longer period.
 - **Hi-Res Shelf in Edit Home**: *Edit Home* no longer lists *Hi-Res in your Library* on iOS or while another app plays your music, where that shelf can never show.
+- **Reset Home in the Mornye Style**: The *Reset Home* question no longer promises shortcuts that the Mornye Home does not have.
 
 ### Fixed
 
