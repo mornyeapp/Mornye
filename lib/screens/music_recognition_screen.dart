@@ -557,6 +557,10 @@ class _ResultStageState extends ConsumerState<_ResultStage> {
     final theme = Theme.of(context);
     final tokens = context.tokens;
     final l10n = context.l10n;
+    // Without the built-in player the song opens in another app.
+    final playLabel = ref.watch(playerUiEnabledProvider)
+        ? l10n.recognizePlay
+        : l10n.trackMetadataPlay;
     final webUrl =
         song.webUrl ??
         (song.key.isEmpty ? null : 'https://www.shazam.com/track/${song.key}');
@@ -580,9 +584,7 @@ class _ResultStageState extends ConsumerState<_ResultStage> {
               ? () => _play(match)
               : () => Navigator.of(context).pop(song.searchQuery),
           icon: Icon(match != null ? Icons.play_arrow : Icons.search),
-          label: Text(
-            match != null ? l10n.recognizePlay : l10n.recognizeSearch,
-          ),
+          label: Text(match != null ? playLabel : l10n.recognizeSearch),
         );
       },
     );
