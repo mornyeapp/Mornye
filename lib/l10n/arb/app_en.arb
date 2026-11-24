@@ -2827,6 +2827,14 @@
   "@storeRepoAlreadyAdded": {
     "description": "Error when adding a repository that is already in the list"
   },
+  "storeRepoUrlEmpty": "Enter the repository address first",
+  "@storeRepoUrlEmpty": {
+    "description": "Add repository form - shown when Add is pressed with an empty address field"
+  },
+  "storeRepoUrlInvalid": "This is not a repository address. Paste the full link, starting with https://",
+  "@storeRepoUrlInvalid": {
+    "description": "Add repository form - shown when the typed text is not a web address the store can open"
+  },
   "storeExtensionRepository": "Repository",
   "@storeExtensionRepository": {
     "description": "Extension store page - row label naming the repository the extension installs and updates from"

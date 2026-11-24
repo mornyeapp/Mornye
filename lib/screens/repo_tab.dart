@@ -516,7 +516,11 @@ class _RepoTabState extends ConsumerState<RepoTab> {
 
   Future<void> _submitRepoUrl() async {
     final url = _repoUrlController.text.trim();
-    if (url.isEmpty || ref.read(repoProvider).isAddingRepository) return;
+    if (ref.read(repoProvider).isAddingRepository) return;
+    if (url.isEmpty) {
+      setState(() => _setupError = context.l10n.storeRepoUrlEmpty);
+      return;
+    }
     setState(() => _setupError = null);
     final result = await ref.read(repoProvider.notifier).addRegistryUrl(url);
     if (!mounted) return;
@@ -524,7 +528,7 @@ class _RepoTabState extends ConsumerState<RepoTab> {
       _setupError = switch (result.status) {
         RepoAddStatus.added => null,
         RepoAddStatus.duplicate => context.l10n.storeRepoAlreadyAdded,
-        RepoAddStatus.failed => result.error,
+        RepoAddStatus.failed => repoAddFailureMessage(context, result.error),
       };
     });
   }

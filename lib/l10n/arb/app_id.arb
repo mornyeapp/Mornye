@@ -2458,6 +2458,18 @@
   "@storeRepoUrlHint": {
     "description": "Hint/placeholder for the repository URL input field"
   },
+  "storeRepoAlreadyAdded": "Repositori ini sudah ditambahkan",
+  "@storeRepoAlreadyAdded": {
+    "description": "Error when adding a repository that is already in the list"
+  },
+  "storeRepoUrlEmpty": "Masukkan alamat repositori dulu",
+  "@storeRepoUrlEmpty": {
+    "description": "Add repository form - shown when Add is pressed with an empty address field"
+  },
+  "storeRepoUrlInvalid": "Ini bukan alamat repositori. Tempel tautan lengkapnya, diawali https://",
+  "@storeRepoUrlInvalid": {
+    "description": "Add repository form - shown when the typed text is not a web address the store can open"
+  },
   "storeAddRepoButton": "Tambah Repositori",
   "@storeAddRepoButton": {
     "description": "Button to submit a new repository URL"

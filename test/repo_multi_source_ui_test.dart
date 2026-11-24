@@ -98,6 +98,12 @@ class _Repo extends RepoNotifier {
     if (state.registryUrls.contains(url)) {
       return RepoAddResult(RepoAddStatus.duplicate, registryUrl: url);
     }
+    if (!url.startsWith('https://')) {
+      return RepoAddResult(
+        RepoAddStatus.failed,
+        error: 'registry URL is invalid: $url',
+      );
+    }
     added.add(url);
     state = state.copyWith(registryUrls: [...state.registryUrls, url]);
     return RepoAddResult(RepoAddStatus.added, registryUrl: url);
@@ -199,6 +205,16 @@ void main() {
 
         await tester.tap(find.byKey(const ValueKey('repository-add')));
         await _settle(tester);
+        await submit('');
+        expect(find.text('Enter the repository address first'), findsOneWidget);
+        await submit('example');
+        expect(
+          find.textContaining('This is not a repository address'),
+          findsOneWidget,
+        );
+        expect(find.textContaining('registry URL'), findsNothing);
+        expect(repo.added, isEmpty);
+
         await submit(_first);
         expect(find.text('This repository is already added'), findsOneWidget);
         expect(repo.added, isEmpty);
@@ -321,6 +337,36 @@ void main() {
         find.descendant(of: row, matching: find.text('Example Three')),
         findsOneWidget,
       );
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('$style first repository form says why nothing was added', (
+      tester,
+    ) async {
+      const paths = MethodChannel('plugins.flutter.io/path_provider');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(
+        paths,
+        (_) async => '/tmp/mornye-repo-test',
+      );
+      addTearDown(() => messenger.setMockMethodCallHandler(paths, null));
+      final repo = _Repo(urls: const []);
+      await tester.pumpWidget(app(repo, const RepoTab()));
+      await _settle(tester);
+
+      await tester.tap(find.text('Add Repository'));
+      await _settle(tester);
+      expect(find.text('Enter the repository address first'), findsOneWidget);
+
+      await tester.enterText(find.byType(EditableText), 'example');
+      await tester.tap(find.text('Add Repository'));
+      await _settle(tester);
+      expect(
+        find.textContaining('This is not a repository address'),
+        findsOneWidget,
+      );
+      expect(repo.added, isEmpty);
       await tester.pumpWidget(const SizedBox.shrink());
     });
 
