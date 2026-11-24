@@ -769,7 +769,9 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
           showMessage(
             published
                 ? successMessage()
-                : context.l10n.trackSaveFailed('No storage access'),
+                : context.l10n.trackSaveFailed(
+                    context.l10n.trackNoFolderAccess,
+                  ),
           );
         }
       } finally {
@@ -822,7 +824,9 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
         : await PlatformBridge.startAccessingIosBookmark(bookmark);
     if (bookmark != null && access == null) {
       if (mounted) {
-        showMessage(context.l10n.trackSaveFailed('No storage access'));
+        showMessage(
+          context.l10n.trackSaveFailed(context.l10n.trackNoFolderAccess),
+        );
       }
       return;
     }

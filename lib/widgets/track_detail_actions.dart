@@ -126,7 +126,9 @@ void confirmDownloadAllDialog(
 void showQueuedSnackbar(BuildContext context, int added, int skipped) {
   if (!context.mounted) return;
   final message = skipped > 0
-      ? context.l10n.discographySkippedDownloaded(added, skipped)
+      ? added == 0
+            ? context.l10n.snackbarAllAlreadyQueued(skipped)
+            : context.l10n.discographySkippedDownloaded(added, skipped)
       : context.l10n.snackbarAddedTracksToQueue(added);
   showAppSnackBar(context, content: Text(message));
 }
@@ -260,9 +262,7 @@ Future<void> queueTracksSkippingDownloaded(
   if (tracksToQueue.isEmpty) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(
-          context.l10n.discographySkippedDownloaded(0, skippedCount),
-        ),
+        content: Text(context.l10n.snackbarAllAlreadyQueued(skippedCount)),
       ),
     );
     return;
@@ -275,7 +275,7 @@ Future<void> queueTracksSkippingDownloaded(
   )) {
     DownloadServicePicker.show(
       context,
-      trackName: '${tracksToQueue.length} tracks',
+      trackName: context.l10n.tracksCount(tracksToQueue.length),
       artistName: artistNameForPicker,
       recommendedService: recommendedService,
       onSelect: (quality, service) {
@@ -362,7 +362,11 @@ Widget buildTrackListFooter(
     lines.add(formatReleaseDate(releaseDate));
   }
   final countText = context.l10n.tracksCount(tracks.length);
-  lines.add(totalMinutes > 0 ? '$countText • $totalMinutes min' : countText);
+  lines.add(
+    totalMinutes > 0
+        ? '$countText • ${context.l10n.listeningStatsMinutes(totalMinutes)}'
+        : countText,
+  );
 
   // Lines up with the track list, which centers on tablets.
   final inset = wideListInset(context);

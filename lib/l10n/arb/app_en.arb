@@ -1722,7 +1722,7 @@
       }
     }
   },
-  "snackbarAddedTracksToQueue": "Added {count} tracks to queue",
+  "snackbarAddedTracksToQueue": "{count, plural, =1{Added 1 track to queue} other{Added {count} tracks to queue}}",
   "@snackbarAddedTracksToQueue": {
     "description": "Snackbar - multiple tracks added to queue",
     "placeholders": {
@@ -1885,6 +1885,19 @@
         "type": "int"
       }
     }
+  },
+  "snackbarAllAlreadyQueued": "{count, plural, =1{This track is already downloaded or queued} other{All {count} tracks are already downloaded or queued}}",
+  "@snackbarAllAlreadyQueued": {
+    "description": "Snackbar after Download all when every track was already downloaded or in the queue",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "trackNoFolderAccess": "No access to this folder",
+  "@trackNoFolderAccess": {
+    "description": "Reason shown after Failed: when a cover or lyrics file cannot be written to the song's folder"
   },
   "errorUrlNotRecognized": "Link not recognized",
   "@errorUrlNotRecognized": {
@@ -5697,7 +5710,7 @@
   "@dialogDownloadAllTitle": {
     "description": "Dialog title for bulk download confirmation"
   },
-  "dialogDownloadAllMessage": "Download {count} tracks?",
+  "dialogDownloadAllMessage": "{count, plural, =1{Download 1 track?} other{Download {count} tracks?}}",
   "@dialogDownloadAllMessage": {
     "description": "Body of the Download All confirmation dialog",
     "placeholders": {
@@ -7306,7 +7319,7 @@
   "@nowPlayingRepeatOne": {
     "description": "Repeat toggle tooltip when the current track repeats"
   },
-  "queueNetworkFailedOffline": "{count} downloads failed while offline",
+  "queueNetworkFailedOffline": "{count, plural, =1{1 download failed while offline} other{{count} downloads failed while offline}}",
   "@queueNetworkFailedOffline": {
     "description": "Snackbar shown when connectivity returns and network-failed downloads can be retried",
     "placeholders": {

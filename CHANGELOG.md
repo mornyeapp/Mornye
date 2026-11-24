@@ -42,6 +42,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 
 - **Search for a Recognized Song**: *Search* on a recognized song opened from *Finish your collection* now searches for that song, instead of opening an empty search field.
 - **Incomplete Albums Page**: The *Incomplete albums* page opened from Home now shows that it is loading, offers *Retry* when the list fails, and says when no album is missing songs, instead of staying blank.
+- **Download Counts**: *Download All* on songs you already have now says they are all downloaded or queued instead of "0 added", single songs read "1 track" rather than "1 tracks", and the quality picker and album length follow your language.
 - **Unsaved Tag Edits**: Leaving *Edit metadata* with unsaved changes (back, a tap outside or a swipe down on its header) now asks before discarding them, as the lyrics editor does.
 - **Download Queue Header**: The queue header says "Paused" while the queue is paused and "2 failed" or "Stopped" when nothing is downloading, instead of always saying "Downloading".
 - **Search Feed Retry**: When the Search feed cannot load and nothing is saved from before, Search now says so above your recent items with *Retry*, and pulling down tries again, instead of quietly dropping the feed until the app restarts.

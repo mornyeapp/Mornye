@@ -1577,6 +1577,19 @@
       }
     }
   },
+  "snackbarAllAlreadyQueued": "{count, plural, =1{Lagu ini sudah didownload atau ada di antrean} other{Semua {count} lagu sudah didownload atau ada di antrean}}",
+  "@snackbarAllAlreadyQueued": {
+    "description": "Snackbar after Download all when every track was already downloaded or in the queue",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "trackNoFolderAccess": "Tidak ada akses ke folder ini",
+  "@trackNoFolderAccess": {
+    "description": "Reason shown after Failed: when a cover or lyrics file cannot be written to the song's folder"
+  },
   "errorUrlNotRecognized": "Link tidak dikenali",
   "@errorUrlNotRecognized": {
     "description": "Error title - URL not handled by any extension or service"
