@@ -102,6 +102,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Greyed Test Connection Says Why**: *Test Connection* in *AI translation* now says what it still needs while it is greyed out: an API key, the server URL or a model.
 - **A Restore That Stops Part Way**: When restoring a backup fails after some of it was already applied, the message now says the restore stopped part way and some data was replaced, instead of only "Failed to restore backup".
 - **Restoring an Empty Backup**: Choosing a backup that holds nothing (for example one made of extensions while none were installed) now says so, instead of asking to restore an empty list and then reporting success.
+- **Unsaved Profile Edits**: Leaving *Edit profile* with a changed name or photo, with the back button or the back gesture, now asks before discarding the change, instead of dropping it without a word.
 
 ## [5.4.5] - 2026-11-24
 

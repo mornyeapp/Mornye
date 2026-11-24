@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
@@ -13,6 +14,7 @@ import 'package:mornye/widgets/app_action_button.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
+import 'package:mornye/widgets/discard_changes_dialog.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/profile_avatar.dart';
@@ -33,11 +35,35 @@ class _ProfileEditPageState extends ConsumerState<ProfileEditPage> {
   Uint8List? _photo;
   bool _removePhoto = false;
   bool _busy = false;
+  bool _nameChanged = false;
+
+  bool get _hasChanges =>
+      _nameChanged ||
+      _photo != null ||
+      (_removePhoto && widget.profile.photoPath != null);
+
+  @override
+  void initState() {
+    super.initState();
+    _name.addListener(_onNameChanged);
+  }
 
   @override
   void dispose() {
     _name.dispose();
     super.dispose();
+  }
+
+  // Rebuilds only when typing first changes the name or undoes the change.
+  void _onNameChanged() {
+    final changed = _name.text.trim() != widget.profile.name.trim();
+    if (changed != _nameChanged) setState(() => _nameChanged = changed);
+  }
+
+  Future<void> _close() async {
+    if (_busy) return;
+    if (_hasChanges && !await showDiscardChangesDialog(context)) return;
+    if (mounted) Navigator.of(context).pop();
   }
 
   Future<void> _pickPhoto() async {
@@ -94,11 +120,17 @@ class _ProfileEditPageState extends ConsumerState<ProfileEditPage> {
         _photo != null || (!_removePhoto && widget.profile.photoPath != null);
     return MornyeSettingsTheme(
       child: PopScope(
-        canPop: !_busy,
+        canPop: !_busy && !_hasChanges,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) unawaited(_close());
+        },
         child: Scaffold(
           body: CustomScrollView(
             slivers: [
-              AppSliverHeader.page(title: context.l10n.profileEditAction),
+              AppSliverHeader.page(
+                title: context.l10n.profileEditAction,
+                onBack: _close,
+              ),
               SliverPadding(
                 padding: EdgeInsets.fromLTRB(24 + inset, 16, 24 + inset, 32),
                 sliver: SliverToBoxAdapter(

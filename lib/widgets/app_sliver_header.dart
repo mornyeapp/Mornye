@@ -25,6 +25,7 @@ class AppSliverHeader extends StatelessWidget {
     this.alignToContent = false,
     this.contentInset,
   }) : leading = null,
+       onBack = null,
        _showLeading = false;
 
   /// A pushed page: shows [leading] (a back button by default) and slides the
@@ -34,6 +35,7 @@ class AppSliverHeader extends StatelessWidget {
     required this.title,
     this.actions,
     this.leading,
+    this.onBack,
     this.alignToContent = true,
   }) : contentInset = null,
        titleTrailing = null,
@@ -56,6 +58,9 @@ class AppSliverHeader extends StatelessWidget {
 
   /// Overrides the default back button. Only used by the page variant.
   final Widget? leading;
+
+  /// What the default back button does, in place of popping the page.
+  final VoidCallback? onBack;
 
   /// Lines the expanded title up with content centered by [wideListInset] on
   /// tablets. Full-bleed pages (carousels, grids) keep it at the screen edge.
@@ -168,7 +173,7 @@ class AppSliverHeader extends StatelessWidget {
                             context,
                           ).backButtonTooltip,
                           icon: const AppIcon.adaptive(Icons.arrow_back),
-                          onPressed: () => Navigator.pop(context),
+                          onPressed: onBack ?? () => Navigator.pop(context),
                         )
                       // Expressive app bars hold navigation in a tonal circle.
                       : AppIconButton.filledTonal(
@@ -184,7 +189,7 @@ class AppSliverHeader extends StatelessWidget {
                               colorScheme.onSurface,
                             ),
                           ),
-                          onPressed: () => Navigator.pop(context),
+                          onPressed: onBack ?? () => Navigator.pop(context),
                         )),
             )
           : null,
