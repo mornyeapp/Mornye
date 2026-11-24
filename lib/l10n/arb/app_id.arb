@@ -6450,6 +6450,8 @@
   "homeEdit": "Atur Beranda",
   "homeEditSubtitle": "Bagian mana yang tampil, dan urutannya",
   "homeEditHint": "Seret untuk mengurutkan. Bagian yang belum ada isinya tidak tampil di Beranda.",
+  "homeAllHiddenTitle": "Beranda kosong",
+  "homeAllHiddenMessage": "Bagian yang punya isi sedang dimatikan.",
   "homeSectionAboutDownloads": "Yang sedang diunduh, menunggu, dan selesai hari ini",
   "homeSectionAboutTopPicks": "Mix dan playlist hari ini sebagai banner",
   "homeSectionAboutRecentlyPlayed": "Album yang baru kamu putar",

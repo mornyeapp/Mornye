@@ -10622,6 +10622,14 @@
   "@homeEditHint": {
     "description": "Hint above the list of Home sections on the Edit Home page"
   },
+  "homeAllHiddenTitle": "Home is empty",
+  "@homeAllHiddenTitle": {
+    "description": "Title on Home when every section that has something to show is turned off in Edit Home"
+  },
+  "homeAllHiddenMessage": "The sections with something to show are turned off.",
+  "@homeAllHiddenMessage": {
+    "description": "Message under homeAllHiddenTitle, above the Edit Home button"
+  },
   "homeSectionAboutDownloads": "What is downloading, waiting and finished today",
   "@homeSectionAboutDownloads": {
     "description": "Edit Home: what the Downloads section shows"

@@ -747,6 +747,29 @@ class _HomeSections extends ConsumerWidget {
       if (mornye && sections.isEmpty) return nothingYet;
     }
 
+    // Everything with something to show is turned off: say so rather than
+    // leave a blank page, once the shown shelves have answered.
+    Widget? allHidden;
+    if (sections.isEmpty && !bare && shownLoads.every(answered)) {
+      allHidden = ConstrainedBox(
+        constraints: BoxConstraints(
+          minHeight: MediaQuery.sizeOf(context).height * (mornye ? 0.5 : 0.3),
+        ),
+        child: EmptyState(
+          icon: Icons.visibility_off_outlined,
+          title: l10n.homeAllHiddenTitle,
+          message: l10n.homeAllHiddenMessage,
+          action: ExpressiveButton(
+            onPressed: () =>
+                pushPage<void>(context, (_) => const HomeLayoutPage()),
+            icon: const Icon(Icons.tune),
+            child: Text(l10n.homeEdit),
+          ),
+        ),
+      );
+      if (mornye) return allHidden;
+    }
+
     return Padding(
       padding: const EdgeInsets.only(top: 8, bottom: 24),
       child: Column(
@@ -758,7 +781,12 @@ class _HomeSections extends ConsumerWidget {
           ],
           ?nothingYet,
           // Nothing to arrange while Home has nothing: Find music leads.
-          if (!bare) ...[const SizedBox(height: 28), const _HomeEditButton()],
+          if (allHidden != null)
+            allHidden
+          else if (!bare) ...[
+            const SizedBox(height: 28),
+            const _HomeEditButton(),
+          ],
         ],
       ),
     );

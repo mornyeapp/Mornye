@@ -355,6 +355,41 @@ void main() {
       expect(find.text('From your Library'), findsNothing);
       expect(find.text(_title), findsNothing);
       expect(find.text('Edit Home'), findsOneWidget);
+      // Material still has its Shortcuts, so Home is not empty there.
+      expect(
+        find.text('Home is empty'),
+        mornye ? findsOneWidget : findsNothing,
+      );
+    });
+
+    testWidgets('a Home with every section turned off says so ($style)', (
+      tester,
+    ) async {
+      var layout = const HomeLayout();
+      for (final section in HomeSection.values) {
+        layout = layout.withVisible(section, false);
+      }
+      await _open(
+        tester,
+        _home(
+          mornye: mornye,
+          added: added,
+          settings: AppSettings(homeFeedProvider: off, homeLayout: layout),
+        ),
+      );
+      expect(tester.takeException(), isNull);
+
+      expect(find.text('Recently added'), findsNothing);
+      expect(find.text('Shortcuts'), findsNothing);
+      expect(find.text(_title), findsNothing);
+      expect(find.byType(EmptyState), findsOneWidget);
+      expect(find.text('Home is empty'), findsOneWidget);
+      expect(
+        find.text('The sections with something to show are turned off.'),
+        findsOneWidget,
+      );
+      // One way back to the page that turns them on again.
+      expect(find.text('Edit Home'), findsOneWidget);
     });
 
     testWidgets('the message waits for a hidden shelf to answer ($style)', (
