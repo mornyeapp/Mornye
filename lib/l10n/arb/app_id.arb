@@ -5714,6 +5714,10 @@
       }
     }
   },
+  "playlistImportReading": "Membaca file playlist...",
+  "@playlistImportReading": {
+    "description": "Import progress dialog - shown from picking a CSV or M3U file until its songs are looked up"
+  },
   "queueFilteringIndicator": "Memfilter...",
   "@queueFilteringIndicator": {
     "description": "Shown while filter results are being computed"

@@ -31,9 +31,11 @@ class CsvImportService {
 
   /// Null when no file was picked; empty when the file has no usable rows.
   /// [beforeEnrich] runs once rows were found, before any lookup.
+  /// [onPicked] runs once a file was picked, before it is read.
   static Future<List<Track>?> pickAndParseCsv({
     void Function(int current, int total)? onProgress,
     Future<void> Function()? beforeEnrich,
+    VoidCallback? onPicked,
   }) async {
     try {
       final picked = await FilePicker.pickFile(
@@ -42,6 +44,7 @@ class CsvImportService {
       );
 
       if (picked != null) {
+        onPicked?.call();
         final bytes = await picked.readAsBytes();
         final extension = p.extension(picked.name).toLowerCase();
         final tracks = await parsePlaylistInBackground(

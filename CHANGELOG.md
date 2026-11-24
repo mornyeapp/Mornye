@@ -113,6 +113,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Empty Rewind With Recording Off**: With *Record listening* off, an empty *Rewind* now says that recording is off and where to turn it on, instead of asking you to play some music and come back later.
 - **Importing a Playlist You Already Have**: When every song of an imported playlist file is already downloaded, the import now says so instead of "0 added".
 - **Song Counts When Importing a Playlist**: A playlist file with one song no longer reads "Found 1 tracks", and the quality picker for an M3U file no longer says its songs come "from CSV".
+- **Importing a Playlist Shows Progress at Once**: After you pick a playlist file, a progress dialog now shows right away while the file is read and its first songs are looked up, instead of nothing happening for a few seconds.
 - **Downloading Playlists Without a Download Extension**: Downloading selected playlists with no extension that can download now only says so, instead of also claiming the songs were added to the queue and dropping the selection.
 - **Download Time Left**: The time left under a download no longer reads "~1m60s" or "~60s" just before a full minute.
 - **Online Playlist Song Count**: An online playlist no longer reads "0 tracks" in its header while its songs load or after they failed to load.

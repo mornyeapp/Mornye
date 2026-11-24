@@ -37,7 +37,7 @@ extension _HomeTabCsvImport on _HomeTabState {
                             currentProgress,
                             totalTracks,
                           )
-                        : context.l10n.progressReadingCsv,
+                        : context.l10n.playlistImportReading,
                   ),
                 ],
               ),
@@ -71,6 +71,8 @@ extension _HomeTabCsvImport on _HomeTabState {
       final List<Track> tracks;
       try {
         final parsed = await CsvImportService.pickAndParseCsv(
+          // Reading and the first lookups can take seconds.
+          onPicked: showProgressDialog,
           onProgress: (current, total) {
             currentProgress = current;
             totalTracks = total;

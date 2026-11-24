@@ -17,6 +17,12 @@ void main() {
       l10n.dialogImportPlaylistMessage(3),
       'Found 3 tracks in the playlist file. Add them to download queue?',
     );
+    // The reading step names no file type, since M3U files import too.
+    expect(l10n.playlistImportReading, 'Reading the playlist file...');
+    expect(
+      lookupAppLocalizations(const Locale('id')).playlistImportReading,
+      'Membaca file playlist...',
+    );
   });
 
   for (final mornye in [false, true]) {
