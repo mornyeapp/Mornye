@@ -183,6 +183,7 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
     );
     if (removeLibrary == null || !mounted) return;
     await _controller.forget(record.serverId, removeLibrary: removeLibrary);
+    if (mounted) _showMessage(context.l10n.linkForgotten(record.name));
   }
 
   Future<void> _allowLocalNetwork() async {

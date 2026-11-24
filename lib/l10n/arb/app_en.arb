@@ -55,6 +55,13 @@
   "@linkHideDisconnectedNeedsSongs": {
     "description": "Link page: why Hide songs while disconnected is greyed out while songs from paired devices are hidden"
   },
+  "linkForgotten": "{name} forgotten",
+  "@linkForgotten": {
+    "description": "Link page: message after a paired device is forgotten",
+    "placeholders": {
+      "name": {"type": "String"}
+    }
+  },
   "linkFileJobRequestedBy": "From {name}",
   "@linkFileJobRequestedBy": {
     "placeholders": {

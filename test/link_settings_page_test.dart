@@ -21,6 +21,7 @@ import 'package:mornye/services/link/link_transfers.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/link/link_metadata_update_page.dart';
+import 'package:mornye/widgets/link/link_row_action.dart';
 import 'package:mornye/widgets/link/link_transfer_tile.dart';
 import 'package:mornye/widgets/link/link_transfers_view.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
@@ -580,6 +581,32 @@ void main() {
       await _settle(tester);
       expect(find.byKey(LinkPhoneHostSection.contentKey), findsNothing);
       expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump();
+    });
+
+    testWidgets('says when a paired computer was forgotten', (tester) async {
+      await pumpPage(tester);
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(LinkSettingsPage)),
+      );
+      final record = await container
+          .read(linkClientControllerProvider.notifier)
+          .pair(linkTestTarget('a'), '123456');
+      await _settle(tester);
+      final name = record.name;
+
+      await tester.tap(find.byType(LinkRowAction));
+      await _settle(tester);
+      expect(find.text(_l10n.linkForgetTitle(name)), findsOneWidget);
+      await tester.tap(find.text(_l10n.linkForget).last);
+      await _settle(tester);
+      // Forgetting ends the session, which finishes outside the fake clock.
+      await tester.pump(const Duration(seconds: 1));
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      await _settle(tester);
+      expect(container.read(linkClientControllerProvider).servers, isEmpty);
+      expect(find.text(_l10n.linkForgotten(name)), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
       await tester.pump();
     });

@@ -26,6 +26,7 @@
   "linkDesktopFileJobsSubtitle": "Perubahan yang diminta dari HP kamu",
   "linkDesktopFileJobsEmptyMessage": "Edit, konversi, dan penghapusan yang diminta dari HP kamu akan muncul di sini.",
   "linkHideDisconnectedNeedsSongs": "Aktifkan Tampilkan lagu dari perangkat terpasang untuk memakai ini.",
+  "linkForgotten": "{name} dilupakan",
   "linkFileJobRequestedBy": "Dari {name}",
   "linkFileJobsView": "Lihat",
   "linkFileJobProgress": "{finished} dari {total} lagu",
