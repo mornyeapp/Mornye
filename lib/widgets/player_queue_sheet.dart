@@ -127,6 +127,8 @@ class _PlayerQueueSheetState extends ConsumerState<PlayerQueueSheet> {
       currentMediaItemProvider.select((s) => s.value?.id),
     );
     if (queue.isNotEmpty && currentId != null) _openAtPlayingSong();
+    // By position: a song queued twice has two rows with one id.
+    final currentIndex = ref.watch(currentQueueIndexProvider);
     // A queue that got shorter leaves room its sheet gives back.
     ref.listen(playQueueProvider.select((state) => state.value?.length), (
       _,
@@ -276,7 +278,7 @@ class _PlayerQueueSheetState extends ConsumerState<PlayerQueueSheet> {
                     height: _passedRowHeight,
                   );
                 }
-                final isCurrent = currentId == item.id;
+                final isCurrent = i == currentIndex;
                 final radius = connectedRowRadius(
                   context,
                   first: i == 0,
