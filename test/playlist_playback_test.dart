@@ -954,6 +954,57 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('header shuffle without files keeps shuffle off ($mornye)', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(360, 780);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final player = _Player();
+      final playback = _Playback()..paths.clear();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            settingsProvider.overrideWith(_Settings.new),
+            musicPlayerControllerProvider.overrideWithValue(player),
+            playbackProvider.overrideWith(() => playback),
+            libraryCollectionsProvider.overrideWith(_Collections.new),
+            localLibraryProvider.overrideWith(_Library.new),
+            downloadHistoryProvider.overrideWith(_History.new),
+            localLibraryCoverProvider.overrideWith(
+              (ref, request) async => null,
+            ),
+            localLibraryFirstCoverProvider.overrideWith(
+              (ref, request) async => null,
+            ),
+          ],
+          child: MaterialApp(
+            theme: mornye
+                ? MornyeTheme.build(Brightness.dark)
+                : AppTheme.light(),
+            localizationsDelegates: appLocalizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const Scaffold(
+              body: LibraryTracksFolderScreen(
+                mode: LibraryTracksFolderMode.playlist,
+                playlistId: 'playlist',
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('collection-shuffle')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+
+      expect(player.shuffle, isNull);
+      expect(player.queue, isEmpty);
+      expect(find.textContaining('Exception'), findsNothing);
+      expect(find.textContaining('Cannot open file'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 5));
+    });
+
     testWidgets('playlist header mirrors in Arabic (Mornye: $mornye)', (
       tester,
     ) async {

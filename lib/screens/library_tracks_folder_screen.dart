@@ -1205,27 +1205,22 @@ class _LibraryTracksFolderScreenState
       await ref.read(musicPlayerControllerProvider).setShuffle(false);
       await ref.read(playbackProvider.notifier).playTrackList(tracks);
     } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(context.l10n.snackbarCannotOpenFile('$e'))),
-      );
+      if (mounted) showCannotOpenFileSnackBar(context, e);
     }
   }
 
-  /// Turns shuffle on and starts from a random song, as album headers do.
+  /// Starts from a random song, then turns shuffle on, so a list with
+  /// nothing to play leaves shuffle as it was.
   Future<void> _shuffleAll(List<Track> tracks) async {
     if (tracks.isEmpty) return;
 
     try {
-      await ref.read(musicPlayerControllerProvider).setShuffle(true);
       await ref
           .read(playbackProvider.notifier)
           .playTrackList(tracks, startIndex: Random().nextInt(tracks.length));
+      await ref.read(musicPlayerControllerProvider).setShuffle(true);
     } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(context.l10n.snackbarCannotOpenFile('$e'))),
-      );
+      if (mounted) showCannotOpenFileSnackBar(context, e);
     }
   }
 
