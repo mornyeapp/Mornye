@@ -111,6 +111,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Translation Editor After the Song Changes**: When another song starts while you write a translation, *Save* now turns off with a note that says why, instead of staying lit and doing nothing when tapped, and comes back as soon as the song plays again.
 - **Sharing a Rewind Slide**: When a *Rewind* slide cannot be turned into an image, *Share this slide* now says it could not share, as the summary card does, instead of doing nothing.
 - **Empty Rewind With Recording Off**: With *Record listening* off, an empty *Rewind* now says that recording is off and where to turn it on, instead of asking you to play some music and come back later.
+- **Importing a Playlist You Already Have**: When every song of an imported playlist file is already downloaded, the import now says so instead of "0 added".
 
 ## [5.4.5] - 2026-11-24
 

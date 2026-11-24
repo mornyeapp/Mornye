@@ -212,13 +212,7 @@ extension _HomeTabCsvImport on _HomeTabState {
 
         if (tracksToQueue.isEmpty) {
           if (mounted) {
-            ScaffoldMessenger.of(this.context).showSnackBar(
-              SnackBar(
-                content: Text(
-                  l10n.discographySkippedDownloaded(0, skippedDownloadedCount),
-                ),
-              ),
-            );
+            showQueuedSnackbar(this.context, 0, skippedDownloadedCount);
           }
           return;
         }
