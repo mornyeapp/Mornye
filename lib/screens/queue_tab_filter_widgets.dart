@@ -910,6 +910,73 @@ extension _QueueTabFilterWidgets on _QueueTabState {
       );
     }
 
+    final nothingYet = _buildNothingYetState(context, filterMode);
+    if (filterMode == 'playlists' ||
+        !ref.read(settingsProvider).localLibraryEnabled) {
+      return nothingYet;
+    }
+    // A first scan, or a failed one, explains a Library with no songs.
+    return Consumer(
+      builder: (context, ref, _) {
+        final historyEmpty = ref.watch(
+          downloadHistoryProvider.select((s) => s.totalCount == 0),
+        );
+        final scan = ref.watch(
+          localLibraryProvider.select(
+            (s) => (
+              empty: s.totalCount == 0,
+              scanning: s.isScanning,
+              finalizing: s.scanIsFinalizing,
+              paused: s.scanIsPaused,
+              progress: s.scanProgress.round(),
+              total: s.scanTotalFiles,
+              scanned: s.scannedFiles,
+              failed: s.sources.any(
+                (source) =>
+                    source.enabled &&
+                    (source.lastScanError?.trim().isNotEmpty ?? false),
+              ),
+            ),
+          ),
+        );
+        if (!historyEmpty || !scan.empty) return nothingYet;
+        if (scan.scanning) {
+          return EmptyState(
+            icon: Icons.sync,
+            title: context.l10n.libraryScanning,
+            message: scan.finalizing
+                ? context.l10n.libraryScanFinalizing
+                : scan.total > 0
+                ? context.l10n.libraryScanProgress(
+                    '${scan.progress}',
+                    scan.total,
+                  )
+                : scan.paused
+                ? context.l10n.libraryScanPaused
+                : scan.scanned > 0
+                ? '${scan.scanned} ${context.l10n.libraryFilesUnit(scan.scanned)}'
+                : null,
+          );
+        }
+        if (scan.failed) {
+          return EmptyState(
+            icon: Icons.error_outline,
+            title: context.l10n.libraryScanFailedEmpty,
+            message: context.l10n.libraryScanFailedEmptyMessage,
+            action: ExpressiveButton(
+              onPressed: () =>
+                  pushPage<void>(context, (_) => const LibrarySettingsPage()),
+              child: Text(context.l10n.libraryOpenSettings),
+            ),
+          );
+        }
+        return nothingYet;
+      },
+    );
+  }
+
+  /// The empty page of a Library with nothing of [filterMode]'s kind.
+  Widget _buildNothingYetState(BuildContext context, String filterMode) {
     String message;
     String subtitle;
     IconData icon;

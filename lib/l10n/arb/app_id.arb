@@ -3320,6 +3320,18 @@
   "@libraryClearFilters": {
     "description": "Button in the filtered Library empty state that clears the filters and keeps the sort"
   },
+  "libraryScanFailedEmpty": "Gagal memindai folder musik",
+  "@libraryScanFailedEmpty": {
+    "description": "Library empty state title when the last scan of a Library folder failed and the Library has no songs"
+  },
+  "libraryScanFailedEmptyMessage": "Lihat penyebabnya dan pindai ulang di pengaturan Koleksi Lokal.",
+  "@libraryScanFailedEmptyMessage": {
+    "description": "Library empty state message after a failed folder scan"
+  },
+  "libraryOpenSettings": "Buka pengaturan Koleksi Lokal",
+  "@libraryOpenSettings": {
+    "description": "Button in the Library empty state after a failed scan that opens the Library settings page"
+  },
   "libraryLastScannedNever": "Tak pernah",
   "@libraryLastScannedNever": {
     "description": "Shown when library has never been scanned"

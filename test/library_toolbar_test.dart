@@ -83,8 +83,12 @@ class _History extends DownloadHistoryNotifier {
 }
 
 class _Local extends LocalLibraryNotifier {
+  _Local([this.initial]);
+
+  final LocalLibraryState? initial;
+
   @override
-  LocalLibraryState build() => LocalLibraryState();
+  LocalLibraryState build() => initial ?? LocalLibraryState();
 }
 
 class _Collections extends LibraryCollectionsNotifier {
@@ -194,6 +198,8 @@ void main() {
     String? librarySection,
     List<Override> overrides = const [],
     Size size = const Size(1280, 900),
+    AppSettings? settings,
+    LocalLibraryState? local,
   }) async {
     final preferences = await SharedPreferences.getInstance();
     debugDesktopPlatformOverride = desktop;
@@ -223,15 +229,16 @@ void main() {
           librarySongTapPlaysProvider.overrideWithValue(true),
           settingsProvider.overrideWith(
             () => _Settings(
-              hasPersistedAppSettings(preferences)
-                  ? loadBootstrapSettings(preferences)
-                  : null,
+              settings ??
+                  (hasPersistedAppSettings(preferences)
+                      ? loadBootstrapSettings(preferences)
+                      : null),
             ),
           ),
           downloadHistoryProvider.overrideWith(
             () => _History(dates ?? [DateTime(2026, 1, 10)]),
           ),
-          localLibraryProvider.overrideWith(_Local.new),
+          localLibraryProvider.overrideWith(() => _Local(local)),
           libraryCollectionsProvider.overrideWith(
             () => _Collections(playlists),
           ),
@@ -1075,6 +1082,64 @@ void main() {
         findsOneWidget,
       );
       expect(find.text(l10n.mornyeSearch), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  const localLibrarySettings = AppSettings(
+    defaultLibraryView: 'all',
+    historyViewMode: 'list',
+    listeningStatisticsEnabled: false,
+    localLibraryEnabled: true,
+  );
+
+  for (final mornye in [false, true]) {
+    testWidgets('an empty Library shows a running first scan '
+        '(Mornye: $mornye)', (tester) async {
+      await pumpLibrary(
+        tester,
+        mornye: mornye,
+        dates: const [],
+        withQueueItem: false,
+        settings: localLibrarySettings,
+        local: LocalLibraryState(
+          isScanning: true,
+          scanTotalFiles: 200,
+          scanProgress: 40,
+        ),
+      );
+      final l10n = l10nOf(tester);
+
+      expect(find.text(l10n.libraryScanning), findsOneWidget);
+      expect(find.text(l10n.libraryScanProgress('40', 200)), findsOneWidget);
+      expect(find.text(l10n.queueEmptyHistory), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('an empty Library after a failed scan points to the Library '
+        'settings (Mornye: $mornye)', (tester) async {
+      await pumpLibrary(
+        tester,
+        mornye: mornye,
+        dates: const [],
+        withQueueItem: false,
+        settings: localLibrarySettings,
+        local: LocalLibraryState(
+          sources: const [
+            LocalLibrarySource(
+              id: 'music',
+              path: '/music',
+              displayName: 'Music',
+              lastScanError: 'Folder is not readable',
+            ),
+          ],
+        ),
+      );
+      final l10n = l10nOf(tester);
+
+      expect(find.text(l10n.libraryScanFailedEmpty), findsOneWidget);
+      expect(find.text(l10n.libraryOpenSettings).hitTestable(), findsOneWidget);
+      expect(find.text(l10n.queueEmptyHistory), findsNothing);
       expect(tester.takeException(), isNull);
     });
   }
