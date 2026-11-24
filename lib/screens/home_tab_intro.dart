@@ -736,7 +736,10 @@ class _HomeSections extends ConsumerWidget {
         child: EmptyState(
           icon: Icons.music_note,
           title: l10n.homeNothingYetTitle,
-          message: l10n.homeNothingYetMessage,
+          // With another app playing, nothing played is recorded here.
+          message: showPlayer
+              ? l10n.homeNothingYetMessage
+              : l10n.homeNothingYetMessageNoPlayer,
           action: ExpressiveButton(
             onPressed: () => ShellNavigationService.requestTab(ShellTab.search),
             icon: const Icon(Icons.search),

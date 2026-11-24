@@ -10790,6 +10790,10 @@
   "@homeSectionAboutShortcutsNoPins": {
     "description": "Edit Home: what the Shortcuts section shows where pins have their own Pinned section (Material on desktop)"
   },
+  "homeNothingYetMessageNoPlayer": "Songs you add to your Library show up here.",
+  "@homeNothingYetMessageNoPlayer": {
+    "description": "Message under homeNothingYetTitle on an empty Home while another app plays music, so plays are not recorded"
+  },
   "homeSectionAboutDownloads": "What is downloading, waiting and finished today",
   "@homeSectionAboutDownloads": {
     "description": "Edit Home: what the Downloads section shows"

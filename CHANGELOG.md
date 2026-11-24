@@ -34,6 +34,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Hi-Res Shelf in Edit Home**: *Edit Home* no longer lists *Hi-Res in your Library* on iOS or while another app plays your music, where that shelf can never show.
 - **Reset Home in the Mornye Style**: The *Reset Home* question no longer promises shortcuts that the Mornye Home does not have.
 - **Shortcuts on the Desktop**: In the Material style on desktop, *Edit Home* no longer says *Shortcuts* holds your pins, since *Pinned* is its own section there.
+- **Empty Home With Another Player**: While another app plays your music, an empty Home no longer says that songs you play show up there.
 
 ### Fixed
 

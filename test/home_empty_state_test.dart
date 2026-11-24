@@ -56,6 +56,7 @@ Widget _home({
   ),
   List<String>? reads,
   Future<List<LibraryBrowseEntry>> Function()? libraryAlbums,
+  bool player = true,
 }) => ProviderScope(
   overrides: [
     homeRecommendationsProvider.overrideWith((ref) async => recommended),
@@ -100,7 +101,7 @@ Widget _home({
       return 0;
     }),
     homeQuickSongsProvider.overrideWith((ref) async => const []),
-    playerUiEnabledProvider.overrideWithValue(true),
+    playerUiEnabledProvider.overrideWithValue(player),
     currentMediaItemProvider.overrideWithBuild(
       (ref, notifier) => Stream<MediaItem?>.value(null),
     ),
@@ -359,6 +360,18 @@ void main() {
       expect(
         find.text('Home is empty'),
         mornye ? findsOneWidget : findsNothing,
+      );
+    });
+
+    testWidgets('an empty Home with another app playing does not promise '
+        'played songs ($style)', (tester) async {
+      await _open(tester, _home(mornye: mornye, player: false));
+      expect(tester.takeException(), isNull);
+
+      expect(find.text(_title), findsOneWidget);
+      expect(
+        find.text('Songs you add to your Library show up here.'),
+        findsOneWidget,
       );
     });
 
