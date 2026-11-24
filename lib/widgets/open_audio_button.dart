@@ -20,6 +20,10 @@ Future<void> pickOpenAudio(
     } else {
       await controller.pickFiles();
     }
+  } on OpenAudioNoFilesException {
+    if (context.mounted) {
+      showAppSnackBar(context, content: Text(context.l10n.openAudioNoFiles));
+    }
   } catch (error) {
     if (context.mounted) showCannotOpenFileSnackBar(context, error);
   }

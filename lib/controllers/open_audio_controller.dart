@@ -12,6 +12,11 @@ import 'package:mornye/utils/audio_format_utils.dart';
 import 'package:mornye/utils/desktop_folders.dart';
 import 'package:path/path.dart' as p;
 
+/// What was picked holds no audio file the app can play.
+class OpenAudioNoFilesException extends FileSystemException {
+  const OpenAudioNoFilesException() : super('No supported audio files found');
+}
+
 final openAudioControllerProvider = NotifierProvider<OpenAudioController, bool>(
   OpenAudioController.new,
 );
@@ -103,7 +108,7 @@ class OpenAudioController extends Notifier<bool> {
       final files = await collectOpenAudioFiles(inputs);
       if (!ref.mounted || request != _request) return;
       if (files.isEmpty) {
-        throw const FileSystemException('No supported audio files found');
+        throw const OpenAudioNoFilesException();
       }
       // An explicit Open with Mornye request must not launch the OS handler
       // again when the user's ordinary Library player is external.

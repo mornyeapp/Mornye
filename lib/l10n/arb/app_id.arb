@@ -80,6 +80,10 @@
   "@libraryFolderSongsLoadFailed": {
     "description": "Library folder page: shown above Retry when the folder's own songs could not be loaded"
   },
+  "openAudioNoFiles": "Tidak ada file audio yang didukung di sana. Pilih folder atau file lain.",
+  "@openAudioNoFiles": {
+    "description": "Snackbar after Open audio when the picked folder or files hold no audio the app can play"
+  },
   "networkDownloadSelected": "Tujuan download terpilih",
   "@networkDownloadSelected": {
     "description": "Status label replacing the download destination action when the current network folder is already selected"

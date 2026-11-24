@@ -81,7 +81,7 @@ void main() {
         container.read(openAudioControllerProvider.notifier).open([
           OpenAudioFile(folder.path),
         ]),
-        throwsA(isA<FileSystemException>()),
+        throwsA(isA<OpenAudioNoFilesException>()),
       );
       expect(player.queues, isEmpty);
       expect(container.read(settingsProvider).playerMode, 'external');
