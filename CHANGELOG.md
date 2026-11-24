@@ -176,6 +176,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Extension Settings That Fail to Save**: When a changed extension setting cannot be saved, the page now says so and shows the value that is still in use, instead of showing the new value as if it had been kept.
 - **Microphone Allowed in Settings**: After you turn the microphone on from *Open Settings* on *Identify Song* and come back, the page now starts listening instead of still saying microphone access is off.
 - **Concerts Without a Venue**: A concert page with no venue name now shows its city on its own, instead of an empty line above it, and shared text and calendar entries no longer start with a blank line or a comma.
+- **Rewind Card That Cannot Be Shared**: When *Share summary card* fails, the message now shows in the share sheet itself instead of behind it, where it could not be seen.
 
 ## [5.4.5] - 2026-11-24
 

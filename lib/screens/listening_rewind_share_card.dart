@@ -250,15 +250,20 @@ class _RewindShareSheetState extends State<_RewindShareSheet> {
   final _shareButtonKey = GlobalKey();
   var _sharing = false;
 
+  /// Shown in the sheet, since a page message would sit behind it.
+  String? _notice;
+
   Future<void> _share() async {
     if (_sharing) return;
     final l10n = context.l10n;
-    final messenger = ScaffoldMessenger.of(context);
     final button = _shareButtonKey.currentContext?.findRenderObject();
     final origin = button is RenderBox && button.hasSize
         ? button.localToGlobal(Offset.zero) & button.size
         : null;
-    setState(() => _sharing = true);
+    setState(() {
+      _sharing = true;
+      _notice = null;
+    });
     try {
       // A cover color can still be waiting for paint when Share is tapped.
       await WidgetsBinding.instance.endOfFrame;
@@ -277,9 +282,7 @@ class _RewindShareSheetState extends State<_RewindShareSheet> {
         ),
       );
     } catch (_) {
-      messenger.showSnackBar(
-        SnackBar(content: Text(l10n.listeningRewindShareError)),
-      );
+      if (mounted) setState(() => _notice = l10n.listeningRewindShareError);
     } finally {
       if (mounted) setState(() => _sharing = false);
     }
@@ -320,6 +323,19 @@ class _RewindShareSheetState extends State<_RewindShareSheet> {
               ),
             ),
             const SizedBox(height: 16),
+            if (_notice case final notice?) ...[
+              Semantics(
+                liveRegion: true,
+                child: Text(
+                  notice,
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: Theme.of(context).colorScheme.error,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+            ],
             AppActionButton(
               key: _shareButtonKey,
               onPressed: _sharing ? null : _share,
