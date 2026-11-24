@@ -488,7 +488,8 @@ class _ExtensionAlbumScreenState extends ConsumerState<ExtensionAlbumScreen> {
       final trackList =
           result['track_list'] as List<dynamic>? ??
           result['tracks'] as List<dynamic>?;
-      if (trackList == null) {
+      // An album without songs would open on a header with nothing below.
+      if (trackList == null || trackList.isEmpty) {
         setState(() {
           _error = context.l10n.errorNoTracksFound;
           _isLoading = false;

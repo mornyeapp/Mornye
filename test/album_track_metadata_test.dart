@@ -113,6 +113,47 @@ void main() {
     }
   }
 
+  testWidgets('extension album without songs offers Retry', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await tester.binding.setSurfaceSize(const Size(430, 1200));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    const channel = MethodChannel('com.zarz.mornye/backend');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    var requests = 0;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method != 'getProviderMetadata') return null;
+      requests++;
+      return jsonEncode({
+        'album_info': {'name': 'Example Album', 'artists': 'Example Artist'},
+        'track_list': <Object>[],
+      });
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: MornyeTheme.build(Brightness.light),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const ExtensionAlbumScreen(
+            extensionId: 'example-metadata',
+            albumId: 'example-album',
+            albumName: 'Album',
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(AlbumScreen), findsNothing);
+    expect(find.text('No tracks found'), findsOneWidget);
+    expect(find.text('Retry'), findsOneWidget);
+    expect(requests, 1);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    // Lets the lookup cache write its pending save.
+    await tester.pump(const Duration(seconds: 1));
+  });
+
   for (final mornye in [false, true]) {
     for (final discs in [1, 2]) {
       testWidgets('online album disc groups (Mornye: $mornye, discs: $discs)', (
