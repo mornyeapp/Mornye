@@ -12,7 +12,9 @@ extension _SetupScreenSteps on _SetupScreenState {
                   ? AppLoadingIndicator(size: 24, color: colorScheme.onPrimary)
                   : const AppIcon(Icons.check),
               color: M3EFabColor.primaryFilled,
-              onPressed: _isLoading ? null : _completeSetup,
+              onPressed: _isLoading || _selectedDirectory == null
+                  ? null
+                  : _completeSetup,
             )
           : M3EExtendedFab(
               label: context.l10n.setupNext,

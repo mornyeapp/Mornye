@@ -6,6 +6,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_3_expressive/material_3_expressive.dart'
+    show M3EExtendedFab;
 import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mornye/l10n/l10n.dart';
@@ -197,6 +199,22 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('Get Started waits for a folder on the last step', (
+    tester,
+  ) async {
+    await openFolderStep(tester);
+    M3EExtendedFab fab() => tester.widget(find.byType(M3EExtendedFab));
+    expect(find.text('Get Started'), findsOneWidget);
+    expect(fab().onPressed, isNull);
+    await tester.tap(find.text('Select Folder'));
+    await tester.pump();
+    retainedSelection = _selection;
+    picker.complete(_selection);
+    await tester.pumpAndSettle();
+    expect(find.text('Music'), findsOneWidget);
+    expect(fab().onPressed, isNotNull);
+  });
 
   testWidgets('normal picker return saves folder without restarting setup', (
     tester,

@@ -159,6 +159,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Shared Equalizer Presets Keep Their Name**: *Share preset* now names the file's preset after the one you have chosen, so it arrives under that name instead of "Custom EQ".
 - **Typing an Equalizer Filter Value**: When the typed frequency, gain or Q is not a number, *Save* now says which numbers it takes, instead of doing nothing.
 - **Find Metadata Before Choosing Fields**: In the tag editor's *Auto-fill from online*, *Find metadata* is no longer greyed out without a reason while no field is chosen; a tap now asks you to choose at least one.
+- **Get Started Waits for a Folder**: On the last setup step, *Get Started* stays off until a download folder is chosen, instead of doing nothing when tapped.
 
 ## [5.4.5] - 2026-11-24
 

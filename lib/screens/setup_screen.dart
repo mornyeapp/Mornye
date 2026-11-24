@@ -809,7 +809,10 @@ class _SetupScreenState extends ConsumerState<SetupScreen>
             icon: const SizedBox.shrink(), // Custom layout
           )
         : FloatingActionButton.extended(
-            onPressed: _isLoading ? null : _completeSetup,
+            // Like Next, it waits for this step: no folder, nothing to save.
+            onPressed: _isLoading || _selectedDirectory == null
+                ? null
+                : _completeSetup,
             label: _isLoading
                 ? AppLoadingIndicator(size: 20, color: colorScheme.onPrimary)
                 : Text(context.l10n.setupGetStarted),
