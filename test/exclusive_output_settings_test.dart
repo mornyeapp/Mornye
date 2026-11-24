@@ -103,6 +103,14 @@ void main() {
         await _scrollTo(tester, find.text('AutoMix'), -300);
         expect(_switch(tester, 'AutoMix').enabled, isFalse);
         expect(_switch(tester, 'AutoMix').value, isFalse);
+        expect(
+          _switch(tester, 'AutoMix').subtitle,
+          endsWith('\n\nOff while exclusive output is on.'),
+        );
+        expect(
+          _switch(tester, 'Gapless playback').subtitle,
+          isNot(contains('Off while')),
+        );
         expect(_switch(tester, 'Gapless playback').enabled, isTrue);
         expect(_switch(tester, 'Gapless playback').value, isTrue);
         expect(container.read(settingsProvider).autoMix, isTrue);

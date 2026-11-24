@@ -298,7 +298,11 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
                 SettingsSwitchItem(
                   icon: Icons.graphic_eq,
                   title: context.l10n.libraryPlaybackNormalization,
-                  subtitle: context.l10n.libraryPlaybackNormalizationSubtitle,
+                  subtitle: [
+                    context.l10n.libraryPlaybackNormalizationSubtitle,
+                    if (settings.usbBitPerfect)
+                      context.l10n.playbackOffWhileBitPerfect,
+                  ].join('\n\n'),
                   value: settings.playbackNormalization,
                   enabled: !settings.usbBitPerfect,
                   onChanged: (value) => ref
@@ -312,7 +316,11 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
                   SettingsSwitchItem(
                     icon: Icons.trending_up,
                     title: context.l10n.playbackNormalizationBoost,
-                    subtitle: context.l10n.playbackNormalizationBoostSubtitle,
+                    subtitle: [
+                      context.l10n.playbackNormalizationBoostSubtitle,
+                      if (settings.usbBitPerfect)
+                        context.l10n.playbackOffWhileBitPerfect,
+                    ].join('\n\n'),
                     value: settings.playbackNormalizationBoost,
                     enabled: !settings.usbBitPerfect,
                     onChanged: (value) => ref
@@ -355,7 +363,13 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
                 SettingsSwitchItem(
                   icon: Icons.linear_scale,
                   title: context.l10n.gaplessPlayback,
-                  subtitle: context.l10n.gaplessPlaybackDescription,
+                  subtitle: [
+                    context.l10n.gaplessPlaybackDescription,
+                    if (settings.usbBitPerfect)
+                      context.l10n.playbackOffWhileBitPerfect
+                    else if (autoMixActive)
+                      context.l10n.skipSilenceAutoMix,
+                  ].join('\n\n'),
                   value: settings.gaplessPlayback && !autoMixActive,
                   enabled:
                       settings.playerMode == 'internal' &&
@@ -368,7 +382,13 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
                 SettingsSwitchItem(
                   icon: Icons.compare_arrows,
                   title: 'AutoMix',
-                  subtitle: context.l10n.autoMixDescription,
+                  subtitle: [
+                    context.l10n.autoMixDescription,
+                    if (settings.usbBitPerfect)
+                      context.l10n.playbackOffWhileBitPerfect
+                    else if (isDesktopPlatform && settings.exclusiveOutput)
+                      context.l10n.playbackOffWhileExclusiveOutput,
+                  ].join('\n\n'),
                   value: autoMixActive,
                   enabled:
                       !settings.usbBitPerfect &&
@@ -534,7 +554,11 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
                   SettingsSwitchItem(
                     icon: Icons.volume_off_outlined,
                     title: context.l10n.playbackPauseOnMute,
-                    subtitle: context.l10n.playbackPauseOnMuteDescription,
+                    subtitle: [
+                      context.l10n.playbackPauseOnMuteDescription,
+                      if (settings.usbBitPerfect)
+                        context.l10n.playbackOffWhileBitPerfect,
+                    ].join('\n\n'),
                     value: settings.pauseOnMute,
                     enabled:
                         settings.playerMode == 'internal' &&
@@ -605,7 +629,11 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
                 SettingsSwitchItem(
                   icon: Icons.splitscreen_outlined,
                   title: context.l10n.landscapeLyricsArtwork,
-                  subtitle: context.l10n.landscapeLyricsArtworkDescription,
+                  subtitle: [
+                    context.l10n.landscapeLyricsArtworkDescription,
+                    if (context.isMornye)
+                      context.l10n.playbackNotUsedByMornyeStyle,
+                  ].join('\n\n'),
                   value: settings.landscapeLyricsArtwork,
                   enabled: !context.isMornye,
                   onChanged: (value) => ref
@@ -632,7 +660,11 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
                 SettingsSwitchItem(
                   icon: Icons.short_text,
                   title: context.l10n.compactPlayer,
-                  subtitle: context.l10n.compactPlayerDescription,
+                  subtitle: [
+                    context.l10n.compactPlayerDescription,
+                    if (context.isMornye)
+                      context.l10n.playbackNotUsedByMornyeStyle,
+                  ].join('\n\n'),
                   value: settings.compactPlayer,
                   enabled: !context.isMornye,
                   onChanged: (value) => ref

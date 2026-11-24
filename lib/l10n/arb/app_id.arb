@@ -3921,6 +3921,18 @@
   "@logNoFilterMatches": {
     "description": "Logs page empty state when a level or search filter hides every entry"
   },
+  "playbackOffWhileBitPerfect": "Nonaktif selama output bit-perfect aktif.",
+  "@playbackOffWhileBitPerfect": {
+    "description": "Playback setting subtitle line: why a switch is greyed out while Hi-res and bit-perfect audio is on"
+  },
+  "playbackOffWhileExclusiveOutput": "Nonaktif selama output eksklusif aktif.",
+  "@playbackOffWhileExclusiveOutput": {
+    "description": "Playback setting subtitle line: why AutoMix is greyed out while desktop exclusive output is on"
+  },
+  "playbackNotUsedByMornyeStyle": "Tidak dipakai di gaya Mornye.",
+  "@playbackNotUsedByMornyeStyle": {
+    "description": "Playback setting subtitle line: why a Material-only player option is greyed out in the Mornye style"
+  },
   "cacheCleanupUnused": "Bersihkan data tak terpakai",
   "@cacheCleanupUnused": {
     "description": "Action title for cleaning unused entries"

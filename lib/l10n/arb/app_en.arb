@@ -4430,6 +4430,18 @@
   "@logNoFilterMatches": {
     "description": "Logs page empty state when a level or search filter hides every entry"
   },
+  "playbackOffWhileBitPerfect": "Off while bit-perfect output is on.",
+  "@playbackOffWhileBitPerfect": {
+    "description": "Playback setting subtitle line: why a switch is greyed out while Hi-res and bit-perfect audio is on"
+  },
+  "playbackOffWhileExclusiveOutput": "Off while exclusive output is on.",
+  "@playbackOffWhileExclusiveOutput": {
+    "description": "Playback setting subtitle line: why AutoMix is greyed out while desktop exclusive output is on"
+  },
+  "playbackNotUsedByMornyeStyle": "Not used by the Mornye style.",
+  "@playbackNotUsedByMornyeStyle": {
+    "description": "Playback setting subtitle line: why a Material-only player option is greyed out in the Mornye style"
+  },
   "cacheCleanupUnused": "Cleanup unused data",
   "@cacheCleanupUnused": {
     "description": "Action title for cleaning unused entries"

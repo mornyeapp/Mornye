@@ -198,6 +198,47 @@ void main() {
     expect(item.subtitle, endsWith('Off while AutoMix is on.'));
   });
 
+  testWidgets('greyed playback switches say why', (tester) async {
+    await _pumpPage(
+      tester,
+      mornye: true,
+      settings: const AppSettings(
+        usbBitPerfect: true,
+        playbackNormalization: true,
+      ),
+    );
+    Future<SettingsSwitchItem> item(String title) async {
+      final finder = find.byWidgetPredicate(
+        (widget) => widget is SettingsSwitchItem && widget.title == title,
+      );
+      await tester.scrollUntilVisible(
+        finder,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      return tester.widget<SettingsSwitchItem>(finder);
+    }
+
+    for (final title in [
+      'Volume normalization',
+      'Gapless playback',
+      'AutoMix',
+    ]) {
+      final row = await item(title);
+      expect(row.enabled, isFalse, reason: title);
+      expect(
+        row.subtitle,
+        endsWith('\n\nOff while bit-perfect output is on.'),
+        reason: title,
+      );
+    }
+    final compact = await item('Compact player');
+    expect(compact.enabled, isFalse);
+    expect(compact.subtitle, endsWith('\n\nNot used by the Mornye style.'));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('Android TV does not show skip silence', (tester) async {
     debugAndroidAudioSettingsOverride = true;
     debugAndroidTvOverride = true;
