@@ -10764,6 +10764,16 @@
   "@homeAllHiddenMessage": {
     "description": "Message under homeAllHiddenTitle, above the Edit Home button"
   },
+  "homePinSectionOff": "Pinned, but the {section} section is turned off on Home.",
+  "@homePinSectionOff": {
+    "description": "Snack bar after Pin to Home while the Home section that shows pins is turned off; its action opens Edit Home",
+    "placeholders": {
+      "section": {
+        "type": "String",
+        "example": "Shortcuts"
+      }
+    }
+  },
   "homeSectionAboutDownloads": "What is downloading, waiting and finished today",
   "@homeSectionAboutDownloads": {
     "description": "Edit Home: what the Downloads section shows"

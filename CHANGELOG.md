@@ -29,6 +29,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 ### Improved
 
 - **An Emptied Home Says So**: When every Home section that has something to show is turned off in *Edit Home*, Home now says it is empty and offers *Edit Home* right there, instead of a blank page.
+- **Pins While Their Section Is Off**: *Pin to Home* now says so when the Home section that shows pins is turned off, with a button that opens *Edit Home*.
 
 ### Fixed
 

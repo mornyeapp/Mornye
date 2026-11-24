@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/app_localizations.dart';
+import 'package:mornye/models/home_layout.dart';
 import 'package:mornye/models/home_pin.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/models/unified_library_item.dart';
@@ -24,6 +25,7 @@ import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/weekly_releases_provider.dart';
 import 'package:mornye/screens/home_tab.dart';
 import 'package:mornye/screens/library_directory_screen.dart';
+import 'package:mornye/screens/settings/home_layout_page.dart';
 import 'package:mornye/services/library_directory_index.dart';
 import 'package:mornye/services/weekly_releases.dart';
 import 'package:mornye/theme/app_theme.dart';
@@ -412,6 +414,57 @@ void main() {
       await tester.tap(find.text('Unpin from Home'));
       await _settle(tester);
       expect(container.read(homePinsProvider), isEmpty);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('pinning on $style while Pinned is off says so and opens '
+        'Edit Home', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      debugDesktopPlatformOverride = true;
+      addTearDown(() => debugDesktopPlatformOverride = null);
+      tester.view.physicalSize = const Size(1000, 1600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            ..._libraryOverrides(),
+            playerUiEnabledProvider.overrideWithValue(true),
+            settingsProvider.overrideWith(
+              () => FixedSettingsNotifier(
+                const AppSettings(homeLayout: HomeLayout(hidden: {'pins'})),
+              ),
+            ),
+          ],
+          child: MaterialApp(
+            theme: mornye
+                ? MornyeTheme.build(Brightness.light)
+                : AppTheme.light(),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const LibraryDirectoryScreen(),
+          ),
+        ),
+      );
+      await _settle(tester);
+
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.text('First Album')),
+        kind: PointerDeviceKind.mouse,
+        buttons: kSecondaryMouseButton,
+      );
+      await gesture.up();
+      await _settle(tester);
+      await tester.tap(find.text('Pin to Home'));
+      await _settle(tester);
+      expect(
+        find.text('Pinned, but the Pinned section is turned off on Home.'),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.text('Edit Home'));
+      await _settle(tester);
+      expect(find.byType(HomeLayoutPage), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   }
