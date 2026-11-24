@@ -951,6 +951,18 @@
   "@aboutVersion": {
     "description": "Version info label"
   },
+  "lyricsProviderBuiltInProxyDesc": "Sumber bawaan (lewat proxy)",
+  "@lyricsProviderBuiltInProxyDesc": {
+    "description": "Lyrics provider priority: description of a built-in lyrics source that is reached through the app's proxy"
+  },
+  "lyricsProviderKugouDesc": "Lirik berjalan per baris (langsung)",
+  "@lyricsProviderKugouDesc": {
+    "description": "Lyrics provider priority: description of the built-in Kugou source, which returns line-synced lyrics directly"
+  },
+  "lyricsProviderGeniusDesc": "Lirik biasa tanpa waktu (langsung)",
+  "@lyricsProviderGeniusDesc": {
+    "description": "Lyrics provider priority: description of the built-in Genius source, which returns plain unsynced lyrics directly"
+  },
   "aboutBinimumDesc": "Pembuat API QQDL & HiFi. Proyeknya membantu membuat dukungan download lossless.",
   "@aboutBinimumDesc": {
     "description": "Credit description for binimum"

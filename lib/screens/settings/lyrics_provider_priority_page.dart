@@ -248,31 +248,31 @@ class _LyricsProviderPriorityPageState
       case MusicServices.spotify:
         return _LyricsProviderInfo(
           name: 'Spotify',
-          description: context.l10n.lyricsProviderExtensionDesc,
+          description: context.l10n.lyricsProviderBuiltInProxyDesc,
           icon: Icons.graphic_eq,
         );
       case MusicServices.deezer:
         return _LyricsProviderInfo(
           name: 'Deezer',
-          description: context.l10n.lyricsProviderExtensionDesc,
+          description: context.l10n.lyricsProviderBuiltInProxyDesc,
           icon: Icons.album_outlined,
         );
       case 'youtube':
         return _LyricsProviderInfo(
           name: 'YouTube',
-          description: context.l10n.lyricsProviderExtensionDesc,
+          description: context.l10n.lyricsProviderBuiltInProxyDesc,
           icon: Icons.smart_display_outlined,
         );
       case 'kugou':
         return _LyricsProviderInfo(
           name: 'Kugou',
-          description: context.l10n.lyricsProviderExtensionDesc,
+          description: context.l10n.lyricsProviderKugouDesc,
           icon: Icons.library_music_outlined,
         );
       case 'genius':
         return _LyricsProviderInfo(
           name: 'Genius',
-          description: context.l10n.lyricsProviderExtensionDesc,
+          description: context.l10n.lyricsProviderGeniusDesc,
           icon: Icons.auto_awesome_outlined,
         );
       case 'lyricsplus':

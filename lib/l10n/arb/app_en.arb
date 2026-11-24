@@ -1243,6 +1243,18 @@
   "@aboutVersion": {
     "description": "Version info label"
   },
+  "lyricsProviderBuiltInProxyDesc": "Built-in source (via proxy)",
+  "@lyricsProviderBuiltInProxyDesc": {
+    "description": "Lyrics provider priority: description of a built-in lyrics source that is reached through the app's proxy"
+  },
+  "lyricsProviderKugouDesc": "Line-synced lyrics (direct)",
+  "@lyricsProviderKugouDesc": {
+    "description": "Lyrics provider priority: description of the built-in Kugou source, which returns line-synced lyrics directly"
+  },
+  "lyricsProviderGeniusDesc": "Plain lyrics without timing (direct)",
+  "@lyricsProviderGeniusDesc": {
+    "description": "Lyrics provider priority: description of the built-in Genius source, which returns plain unsynced lyrics directly"
+  },
   "aboutBinimumDesc": "The creator of QQDL & HiFi API. This project helped shape lossless download support.",
   "@aboutBinimumDesc": {
     "description": "Credit description for binimum"

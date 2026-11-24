@@ -97,6 +97,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **No Folder Picked in Setup**: Cancelling the folder picker in setup now just says no folder was picked, and the question about the default folder no longer calls a Downloads path "the default Music folder".
 - **Back Gesture in Setup and the Tutorial**: The system back button or swipe now goes to the previous step of setup or page of the tutorial, as the on-screen back arrow does, instead of closing the app.
 - **Settings Search Lands on the Right Row**: Searching for *Clear all cache* now opens *Storage and cache* at its button instead of the bottom of the page, a library folder search shows *Add library folder*, and a result for a lossy format setting that no page has is gone.
+- **Built-in Lyrics Sources**: *Lyrics Provider Priority* no longer calls five of its built-in sources "Extension provider"; each now says what it gives and whether it works directly or through a proxy.
 
 ## [5.4.5] - 2026-11-24
 
