@@ -763,6 +763,38 @@ class _HistoryViewSelector extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    if (context.isMornye) {
+      // A row title over the segmented control, as the page's other choices.
+      final labels = {
+        'list': context.l10n.appearanceHistoryViewList,
+        'grid': context.l10n.appearanceHistoryViewGrid,
+      };
+      return SettingsSearchTarget(
+        label: context.l10n.appearanceHistoryView,
+        child: Padding(
+          padding: EdgeInsets.symmetric(
+            horizontal: context.tokens.rowPaddingH,
+            vertical: context.tokens.rowPaddingVCompact,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                context.l10n.appearanceHistoryView,
+                style: Theme.of(context).textTheme.bodyLarge,
+              ),
+              const SizedBox(height: 12),
+              MornyeSegmentedControl(
+                labels: labels.values.toList(),
+                selectedIndex: currentMode == 'list' ? 0 : 1,
+                onChanged: (index) => onChanged(labels.keys.elementAt(index)),
+                samplesBackdrop: false,
+              ),
+            ],
+          ),
+        ),
+      );
+    }
     final content = Padding(
       padding: const EdgeInsets.all(12),
       child: Column(

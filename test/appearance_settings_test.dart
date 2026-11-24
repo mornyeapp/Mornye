@@ -486,6 +486,24 @@ void main() {
       expect(styleRow, neighbour);
       expect(await left('Custom font'), neighbour);
       expect(await left('App Language'), neighbour);
+      if (style == AppThemeStyle.mornye) {
+        // History View is a row title over the same control as the theme.
+        expect(await left('History View'), neighbour);
+        final block = find.ancestor(
+          of: find.text('History View'),
+          matching: find.byType(SettingsSearchTarget),
+        );
+        expect(
+          find.descendant(
+            of: block,
+            matching: find.byType(MornyeSegmentedControl),
+          ),
+          findsOneWidget,
+        );
+        await tester.tap(find.text('List'));
+        await tester.pumpAndSettle();
+        expect(prefs.getString('app_settings'), contains('"list"'));
+      }
       expect(tester.takeException(), isNull);
     });
   }
