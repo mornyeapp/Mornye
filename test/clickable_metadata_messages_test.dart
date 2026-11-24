@@ -39,4 +39,19 @@ void main() {
     expect(find.text('Álbum información no disponible'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
+
+  testWidgets('Go to artist on a song without an artist says so', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _app(
+        const Locale('en'),
+        (context) => navigateToArtistCredits(context, artistNames: ' '),
+      ),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    expect(find.text('Artist information not available'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
 }

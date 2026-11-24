@@ -154,7 +154,10 @@ Future<void> navigateToArtistCredits(
   String? extensionId,
 }) async {
   final artists = _buildArtistTapTargets(artistNames, artistIds);
-  if (artists.isEmpty) return;
+  if (artists.isEmpty) {
+    _showUnavailable(context, context.l10n.trackArtist);
+    return;
+  }
   final selected = artists.length == 1
       ? artists.single
       : await showAppBottomSheet<_ArtistTapTarget>(
@@ -195,7 +198,10 @@ Future<void> navigateToArtist(
   String? coverUrl,
   String? extensionId,
 }) async {
-  if (artistName.isEmpty) return;
+  if (artistName.trim().isEmpty) {
+    _showUnavailable(context, context.l10n.trackArtist);
+    return;
+  }
 
   final normalizedArtistId = _normalizeArtistId(artistId);
 
@@ -304,7 +310,10 @@ Future<void> navigateToAlbum(
   String? coverUrl,
   String? extensionId,
 }) async {
-  if (albumName.isEmpty) return;
+  if (albumName.trim().isEmpty) {
+    _showUnavailable(context, context.l10n.trackAlbum);
+    return;
+  }
 
   if (albumId != null && albumId.isNotEmpty && !_isUnknownResourceId(albumId)) {
     _pushAlbumScreen(
