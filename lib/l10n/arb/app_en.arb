@@ -10794,6 +10794,10 @@
   "@homeNothingYetMessageNoPlayer": {
     "description": "Message under homeNothingYetTitle on an empty Home while another app plays music, so plays are not recorded"
   },
+  "weeklyReleasesLoadErrorNoPull": "Could not check new releases.",
+  "@weeklyReleasesLoadErrorNoPull": {
+    "description": "Error on the New releases page on desktop, where the page cannot be pulled to refresh; a Retry button follows"
+  },
   "homeSectionAboutDownloads": "What is downloading, waiting and finished today",
   "@homeSectionAboutDownloads": {
     "description": "Edit Home: what the Downloads section shows"

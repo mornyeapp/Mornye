@@ -35,6 +35,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Reset Home in the Mornye Style**: The *Reset Home* question no longer promises shortcuts that the Mornye Home does not have.
 - **Shortcuts on the Desktop**: In the Material style on desktop, *Edit Home* no longer says *Shortcuts* holds your pins, since *Pinned* is its own section there.
 - **Empty Home With Another Player**: While another app plays your music, an empty Home no longer says that songs you play show up there.
+- **New Releases Error on Desktop**: When *New releases* cannot be checked on a computer, the message no longer asks you to pull to refresh; *Retry* is right below it.
 
 ### Fixed
 

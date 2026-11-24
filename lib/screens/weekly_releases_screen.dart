@@ -7,6 +7,7 @@ import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/weekly_releases_provider.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
@@ -101,7 +102,10 @@ class _WeeklyReleasesScreenState extends ConsumerState<WeeklyReleasesScreen> {
                         child: Padding(
                           padding: const EdgeInsets.all(16),
                           child: ErrorCard(
-                            error: context.l10n.weeklyReleasesLoadError,
+                            // Nothing can be pulled with a mouse; Retry stays.
+                            error: isDesktopPlatform
+                                ? context.l10n.weeklyReleasesLoadErrorNoPull
+                                : context.l10n.weeklyReleasesLoadError,
                             colorScheme: Theme.of(context).colorScheme,
                             onRetry: _reload,
                           ),
