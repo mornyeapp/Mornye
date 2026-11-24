@@ -281,9 +281,11 @@ class _ArtistAlbumCaption extends StatelessWidget {
         ),
         const SizedBox(height: 2),
         Text(
-          album.totalTracks > 0
-              ? '$year ${context.l10n.tracksCount(album.totalTracks)}'
-              : year,
+          [
+            if (year.isNotEmpty) year,
+            if (album.totalTracks > 0)
+              context.l10n.tracksCount(album.totalTracks),
+          ].join(' · '),
           style: theme.textTheme.bodySmall?.copyWith(
             color: theme.colorScheme.onSurfaceVariant,
           ),

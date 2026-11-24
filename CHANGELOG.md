@@ -44,6 +44,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Adding a Repository Says What Is Wrong**: Pressing *Add Repository* with an empty field now asks for the address, and text that is not a web address gets a plain explanation instead of a technical message.
 - **Repository Address Label**: In the Mornye style, the label of the repository address field no longer sits on the field's edge while typing.
 - **Appearance Rows Line Up**: *Custom font* and *App Language* in *Settings > Appearance* now line up with the rows around them.
+- **Artist Album Captions**: Album tiles on an artist page read "2024 12 tracks", or started with a space when the album had no date. The year and the song count are now separated like everywhere else.
 - **Library Row Dates in the App Language**: The date on a Library song row used English month names in every language. It now follows the app language.
 - **Primary Provider Without a Search Extension**: In *Settings > Download*, the *Primary Provider* block is as wide as the rows around it again, and its only choice reads *Auto* with the reason on its own line instead of a label cut off with "...".
 - **Accent Colors on One Row**: The Mornye accent colors in *Settings > Appearance* now fit on one row on phones, instead of leaving the last color alone on a second row.

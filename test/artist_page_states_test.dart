@@ -177,6 +177,33 @@ void main() {
     });
   }
 
+  testWidgets('an album caption separates the year from the song count', (
+    tester,
+  ) async {
+    await _pumpArtist(
+      tester,
+      mornye: false,
+      artistId: 'captions',
+      albums: const [
+        _album,
+        ArtistAlbum(
+          id: 'undated-album',
+          name: 'Undated Album',
+          releaseDate: '',
+          totalTracks: 3,
+          albumType: 'album',
+          artists: 'Example Artist',
+          providerId: 'example-provider',
+        ),
+      ],
+      topTracks: _topTracks,
+    );
+    expect(find.text('2024 · 2 tracks'), findsOneWidget);
+    // No leading space when the album has no date.
+    expect(find.text('3 tracks'), findsOneWidget);
+    await _disposeArtist(tester);
+  });
+
   for (final player in ['internal', 'external']) {
     testWidgets('Mornye artist Shuffle follows the built-in player '
         '(player=$player)', (tester) async {
