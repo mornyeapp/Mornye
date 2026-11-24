@@ -130,25 +130,35 @@ Future<void> _reorganizeExistingDownloads(
   }
 
   if (!context.mounted) return;
-  final failed = result.failed + result.missing;
   messenger
     ..clearSnackBars()
     ..showSnackBar(
       SnackBar(
         content: Text(
-          failed == 0
-              ? context.l10n.reorganizeLibraryDone(
-                  result.moved,
-                  ready.moves.length,
-                )
-              : context.l10n.reorganizeLibraryDoneWithFailures(
-                  result.moved,
-                  ready.moves.length,
-                  failed,
-                ),
+          reorganizeLibraryResultMessage(
+            context.l10n,
+            result,
+            ready.moves.length,
+          ),
         ),
       ),
     );
+}
+
+/// The snackbar after moving files; a cancelled run says it stopped.
+@visibleForTesting
+String reorganizeLibraryResultMessage(
+  AppLocalizations l10n,
+  LibraryReorganizationResult result,
+  int total,
+) {
+  final failed = result.failed + result.missing;
+  if (result.cancelled) {
+    return l10n.reorganizeLibraryStopped(result.moved, total, failed);
+  }
+  return failed == 0
+      ? l10n.reorganizeLibraryDone(result.moved, total)
+      : l10n.reorganizeLibraryDoneWithFailures(result.moved, total, failed);
 }
 
 class _ReorganizeScanningDialog extends StatelessWidget {

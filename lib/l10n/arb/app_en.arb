@@ -8457,6 +8457,21 @@
   "@filenameFormatInvalid": {
     "description": "Validation error under the filename format field when it is empty or has an unknown or unclosed tag"
   },
+  "reorganizeLibraryStopped": "Stopped after moving {moved} of {total} {total, plural, =1{file} other{files}}{failed, plural, =0{} other{ · {failed} failed}}",
+  "@reorganizeLibraryStopped": {
+    "description": "Snackbar after the person cancels reorganizing files partway",
+    "placeholders": {
+      "moved": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      },
+      "failed": {
+        "type": "int"
+      }
+    }
+  },
   "concertSetListButton": "Set List",
   "concertAddToCalendar": "Add to Calendar",
   "concertOpenMaps": "Open Maps",

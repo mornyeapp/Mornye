@@ -12,6 +12,7 @@ import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/settings/files_settings_page.dart';
 import 'package:mornye/services/backend/native_backend_transport.dart';
 import 'package:mornye/services/backend/rust_ffi_backend.dart';
+import 'package:mornye/services/library_reorganizer.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
@@ -261,6 +262,43 @@ void main() {
     );
     await tester.pumpWidget(const SizedBox());
     await tester.pumpAndSettle();
+  });
+
+  test('a cancelled reorganize says it stopped', () {
+    final l10n = lookupAppLocalizations(const Locale('en'));
+    expect(
+      reorganizeLibraryResultMessage(
+        l10n,
+        const LibraryReorganizationResult(moved: 3, cancelled: true),
+        10,
+      ),
+      'Stopped after moving 3 of 10 files',
+    );
+    expect(
+      reorganizeLibraryResultMessage(
+        l10n,
+        const LibraryReorganizationResult(moved: 0, failed: 1, cancelled: true),
+        1,
+      ),
+      'Stopped after moving 0 of 1 file · 1 failed',
+    );
+    expect(
+      reorganizeLibraryResultMessage(
+        l10n,
+        const LibraryReorganizationResult(moved: 10),
+        10,
+      ),
+      'Moved 10 of 10 files',
+    );
+    final id = lookupAppLocalizations(const Locale('id'));
+    expect(
+      reorganizeLibraryResultMessage(
+        id,
+        const LibraryReorganizationResult(moved: 2, failed: 1, cancelled: true),
+        5,
+      ),
+      'Dihentikan setelah memindahkan 2 dari 5 file · 1 gagal',
+    );
   });
 
   for (final mornye in [false, true]) {
