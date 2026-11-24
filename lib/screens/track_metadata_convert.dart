@@ -1,5 +1,29 @@
 part of 'track_metadata_screen.dart';
 
+/// The formats one song can be converted to. Its own format is offered only
+/// when a lower bit depth or sample rate exists, else it would copy the song.
+@visibleForTesting
+List<String> trackConversionTargetFormats({
+  required String sourceFormat,
+  int? sourceBitDepth,
+  int? sourceSampleRate,
+}) {
+  final canReduce =
+      availableLosslessBitDepthOptions(sourceBitDepth).isNotEmpty ||
+      availableLosslessSampleRateOptions(sourceSampleRate).isNotEmpty;
+  final source = sourceFormat.trim().toUpperCase();
+  return audioConversionTargetFormats
+      .where(
+        (target) =>
+            canConvertAudioFormat(
+              sourceFormat: sourceFormat,
+              targetFormat: target,
+            ) &&
+            (canReduce || target.toUpperCase() != source),
+      )
+      .toList(growable: false);
+}
+
 extension _TrackMetadataConvertAndCueSplit on _TrackMetadataScreenState {
   bool get _isConvertibleFormat {
     final lower = cleanFilePath.toLowerCase();
@@ -202,14 +226,11 @@ extension _TrackMetadataConvertAndCueSplit on _TrackMetadataScreenState {
     final currentFormat = _currentFileFormat;
     final isLosslessSource = isLosslessConversionSource(currentFormat);
 
-    final formats = audioConversionTargetFormats
-        .where(
-          (target) => canConvertAudioFormat(
-            sourceFormat: currentFormat,
-            targetFormat: target,
-          ),
-        )
-        .toList(growable: false);
+    final formats = trackConversionTargetFormats(
+      sourceFormat: currentFormat,
+      sourceBitDepth: bitDepth,
+      sourceSampleRate: sampleRate,
+    );
 
     final labels = context.l10n.losslessConversionLabels;
 

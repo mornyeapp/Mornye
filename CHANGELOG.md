@@ -48,6 +48,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 
 - **Filename Format Checks Its Tags**: *Filename Format* and *Single Filename Format* no longer save an empty name or a misspelled tag that would end up in every file name; the field says what to fix and *Save* waits until it is right.
 - **Stopping a File Reorganize Says So**: When you cancel *Apply Rules to Existing Files* partway, the message now says it stopped and how many files were moved, instead of reading like a finished run.
+- **No Same-Format Convert Without a Change**: *Convert Format* on a song no longer offers the song's own format when there is no lower bit depth or sample rate to pick, since that would only copy the file.
 - **Cut Off Descriptions in Edit Home**: The descriptions of *Quick play* and *On repeat* in *Edit Home* are no longer cut off with "..." on phones.
 - **Adding a Repository Says What Is Wrong**: Pressing *Add Repository* with an empty field now asks for the address, and text that is not a web address gets a plain explanation instead of a technical message.
 - **Repository Address Label**: In the Mornye style, the label of the repository address field no longer sits on the field's edge while typing.
