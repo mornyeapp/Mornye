@@ -162,6 +162,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Get Started Waits for a Folder**: On the last setup step, *Get Started* stays off until a download folder is chosen, instead of doing nothing when tapped.
 - **Extensions That Need a Newer App**: An extension's page in the *Store* now says when it needs a newer version of the app, as its row in the list already did, before you press *Install* or *Update*.
 - **Extension Permissions in Your Language**: The *Permissions* of an installed extension, and the message shown when its sign-in page cannot open in the browser, now follow the app language instead of always being in English.
+- **Storage Page That Cannot Load**: When the cache sizes cannot be read, the storage and cache page now says so with a *Retry* button, instead of spinning forever.
 
 ## [5.4.5] - 2026-11-24
 

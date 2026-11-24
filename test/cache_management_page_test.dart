@@ -250,6 +250,55 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('a failed first read says so and retries (Mornye: $mornye)', (
+      tester,
+    ) async {
+      var available = false;
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(_pathProvider, (call) async {
+            // Only the first directory the page awaits fails.
+            if (!available && call.method == 'getApplicationCacheDirectory') {
+              return null;
+            }
+            return {
+              'getApplicationCacheDirectory': '${root.path}/cache',
+              'getTemporaryDirectory': '${root.path}/tmp',
+              'getApplicationSupportDirectory': '${root.path}/support',
+            }[call.method];
+          });
+      Future<void> settle(bool Function() done) => tester.runAsync(() async {
+        for (var i = 0; i < 50 && !done(); i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+          await tester.pump();
+        }
+      });
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            theme: mornye
+                ? MornyeTheme.build(Brightness.dark)
+                : AppTheme.light(),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const CacheManagementPage(),
+          ),
+        ),
+      );
+      final l10n = tester.element(find.byType(CacheManagementPage)).l10n;
+      final retry = find.text(l10n.dialogRetry);
+      await settle(() => retry.evaluate().isNotEmpty);
+      expect(retry, findsOneWidget);
+      expect(find.textContaining("Couldn't read the cache sizes"), findsOne);
+      expect(find.byType(SnackBar), findsNothing);
+
+      available = true;
+      await tester.tap(retry);
+      await settle(() => find.byType(SettingsItem).evaluate().isNotEmpty);
+      expect(find.byType(SettingsItem), findsWidgets);
+      expect(retry, findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
     testWidgets('a Clear all search result highlights the Clear all button '
         '(Mornye: $mornye)', (tester) async {
       await tester.runAsync(() async {

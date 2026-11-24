@@ -32,6 +32,7 @@ import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
+import 'package:mornye/widgets/error_card.dart';
 
 class CacheManagementPage extends ConsumerStatefulWidget {
   const CacheManagementPage({super.key});
@@ -45,6 +46,9 @@ class _CacheManagementPageState extends ConsumerState<CacheManagementPage> {
   _CacheOverview? _overview;
   bool _isLoading = true;
   String? _busyAction;
+
+  /// Why the first read failed, shown in place of the rows.
+  Object? _loadError;
 
   @override
   void initState() {
@@ -64,10 +68,16 @@ class _CacheManagementPageState extends ConsumerState<CacheManagementPage> {
       setState(() {
         _overview = overview;
         _isLoading = false;
+        _loadError = null;
       });
     } catch (e) {
       if (!mounted) return;
-      setState(() => _isLoading = false);
+      setState(() {
+        _isLoading = false;
+        _loadError = e;
+      });
+      // Without rows the page itself says it; a later refresh keeps them.
+      if (_overview == null) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(context.l10n.snackbarError(context.friendlyError(e))),
@@ -387,7 +397,20 @@ class _CacheManagementPageState extends ConsumerState<CacheManagementPage> {
               ],
             ),
 
-            if (overview == null)
+            if (overview == null && !_isLoading && _loadError != null)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: ErrorCard(
+                    error: context.l10n.cacheLoadFailed(
+                      context.friendlyError(_loadError),
+                    ),
+                    colorScheme: colorScheme,
+                    onRetry: _refreshOverview,
+                  ),
+                ),
+              )
+            else if (overview == null)
               const SliverFillRemaining(
                 child: Center(child: AppLoadingIndicator()),
               )

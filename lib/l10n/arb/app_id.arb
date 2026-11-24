@@ -1139,6 +1139,15 @@
   "@extensionBrowserOpenFailed": {
     "description": "Snackbar when an extension's sign-in page could not be opened in the browser"
   },
+  "cacheLoadFailed": "Gagal membaca ukuran cache: {error}",
+  "@cacheLoadFailed": {
+    "description": "Shown on the storage and cache page when its sizes could not be read, with a Retry button",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
   "setupStorageAccessRequired": "Akses Penyimpanan Diperlukan",
   "@setupStorageAccessRequired": {
     "description": "Title when storage access needed"

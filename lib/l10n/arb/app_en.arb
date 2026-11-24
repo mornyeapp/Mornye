@@ -1436,6 +1436,15 @@
   "@extensionBrowserOpenFailed": {
     "description": "Snackbar when an extension's sign-in page could not be opened in the browser"
   },
+  "cacheLoadFailed": "Couldn't read the cache sizes: {error}",
+  "@cacheLoadFailed": {
+    "description": "Shown on the storage and cache page when its sizes could not be read, with a Retry button",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
   "setupStorageAccessRequired": "Storage Access Required",
   "@setupStorageAccessRequired": {
     "description": "Title when storage access needed"
