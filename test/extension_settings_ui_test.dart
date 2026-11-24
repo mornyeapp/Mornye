@@ -238,6 +238,44 @@ void main() {
     );
   }
 
+  testWidgets('a setting that fails to save says so and keeps its value', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(800, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+          if (call.method == 'getExtensionSettings') return '{}';
+          if (call.method == 'setExtensionSettings') {
+            throw PlatformException(code: 'failed', message: 'Disk is full');
+          }
+          return null;
+        });
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          settingsProvider.overrideWith(FixedSettingsNotifier.new),
+          extensionProvider.overrideWith(_Extensions.new),
+        ],
+        child: const MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: ExtensionDetailPage(extensionId: 'example.account'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Download account'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Personal account with extended access'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining("Couldn't save Download account"), findsOne);
+    expect(find.text('Shared account'), findsOneWidget);
+    expect(find.text('Personal account with extended access'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('extension permissions read in the app language', (tester) async {
     tester.view.physicalSize = const Size(800, 2400);
     tester.view.devicePixelRatio = 1;

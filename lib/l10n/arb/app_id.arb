@@ -1152,6 +1152,18 @@
   "@cacheCleanupNothing": {
     "description": "Snackbar after Clean up unused data found no download history entry and no Library song whose file is gone"
   },
+  "extensionSettingSaveFailed": "{setting} gagal disimpan: {error}",
+  "@extensionSettingSaveFailed": {
+    "description": "Snackbar when a changed extension setting could not be saved; the setting keeps its earlier value",
+    "placeholders": {
+      "setting": {
+        "type": "String"
+      },
+      "error": {
+        "type": "String"
+      }
+    }
+  },
   "setupStorageAccessRequired": "Akses Penyimpanan Diperlukan",
   "@setupStorageAccessRequired": {
     "description": "Title when storage access needed"

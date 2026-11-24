@@ -512,12 +512,36 @@ class _ExtensionDetailPageState extends ConsumerState<ExtensionDetailPage> {
   }
 
   Future<void> _updateSetting(String key, dynamic value) async {
+    final previous = Map<String, dynamic>.of(_settings);
     setState(() {
       _settings[key] = value;
     });
-    await ref
+    final saved = await ref
         .read(extensionProvider.notifier)
         .setExtensionSettings(widget.extensionId, _settings);
+    if (saved || !mounted) return;
+    // Show the value that is actually kept, and why the new one was not.
+    setState(() => _settings = previous);
+    final label =
+        ref
+            .read(extensionProvider)
+            .extensions
+            .where((e) => e.id == widget.extensionId)
+            .firstOrNull
+            ?.settings
+            .where((s) => s.key == key)
+            .firstOrNull
+            ?.label ??
+        key;
+    showAppSnackBar(
+      context,
+      content: Text(
+        context.l10n.extensionSettingSaveFailed(
+          label,
+          context.friendlyError(ref.read(extensionProvider).error),
+        ),
+      ),
+    );
   }
 
   /// Extensions may return `setting_updates` from button actions (e.g. OAuth URL field).
