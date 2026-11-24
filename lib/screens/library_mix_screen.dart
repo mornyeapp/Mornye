@@ -404,7 +404,7 @@ class _LibraryMixScreenState extends ConsumerState<LibraryMixScreen>
       meta: HeaderMetaRow(
         items: [
           if (count != null && !empty) HeaderMetaItem(l10n.tracksCount(count)),
-          if (minutes > 0) HeaderMetaItem('$minutes min'),
+          if (minutes > 0) HeaderMetaItem(l10n.listeningStatsMinutes(minutes)),
           if (mix != null) HeaderMetaItem(l10n.homeMixUpdatedDaily),
         ],
       ),

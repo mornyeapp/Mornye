@@ -59,6 +59,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Mornye Library Says Why a Page Is Empty**: The Mornye *Albums*, *Artists* and *Genres* pages say "Nothing matches" when a search or filter finds nothing, a Library artist with no albums left says so, and the Library says it is scanning during a first scan, instead of "Your music will appear here".
 - **Emptied Mixes and Song Pages**: A mix, genre or artist song page with no songs left now says so and hides *Play*, *Shuffle* and *Save as playlist*, *Play* tells you when none of its songs are on the device, and tapping a song whose file is gone no longer starts the list from its first song.
 - **No Rewind of Zeros**: *Rewind* and its Library banner now wait for at least a minute of listening and one counted play, instead of offering a story of "0 minutes" and "0 plays" after a few seconds.
+- **Translated Mix Length**: The length shown at the top of a mix, genre or artist song page ("42 min") now follows the app language.
 
 ## [5.4.5] - 2026-11-24
 
