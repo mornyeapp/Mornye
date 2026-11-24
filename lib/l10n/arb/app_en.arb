@@ -4422,6 +4422,10 @@
   "@setupNotificationSkipped": {
     "description": "Setup card shown after skipping the notification permission step"
   },
+  "cacheClearAllExceptMotionMessage": "This clears every category on this page except offline motion covers. Downloaded music files will not be deleted.",
+  "@cacheClearAllExceptMotionMessage": {
+    "description": "Confirm message for Clear all cache; motion covers are kept because they are saved with downloads"
+  },
   "cacheCleanupUnused": "Cleanup unused data",
   "@cacheCleanupUnused": {
     "description": "Action title for cleaning unused entries"

@@ -3913,6 +3913,10 @@
   "@setupNotificationSkipped": {
     "description": "Setup card shown after skipping the notification permission step"
   },
+  "cacheClearAllExceptMotionMessage": "Tindakan ini menghapus semua kategori di halaman ini kecuali cover bergerak offline. Hasil download tidak akan dihapus.",
+  "@cacheClearAllExceptMotionMessage": {
+    "description": "Confirm message for Clear all cache; motion covers are kept because they are saved with downloads"
+  },
   "cacheCleanupUnused": "Bersihkan data tak terpakai",
   "@cacheCleanupUnused": {
     "description": "Action title for cleaning unused entries"

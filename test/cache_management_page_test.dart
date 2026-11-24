@@ -153,6 +153,25 @@ void main() {
       for (final row in rows) {
         expect(row.trailing, isA<ExpressiveButton>(), reason: row.title);
       }
+      // The total counts every sized row, audio analysis and motion included.
+      expect(
+        find.text(
+          l10n.cacheEstimatedTotal(formatBytes(1500 + 2048 + 300 + 4096)),
+        ),
+        findsOneWidget,
+      );
+
+      // Clear all says it keeps the motion covers, which it does not clear.
+      await tester.tap(find.text(l10n.cacheClearAll));
+      await tester.pumpAndSettle();
+      expect(
+        (tester.widget<AppAlertDialog>(find.byType(AppAlertDialog)).content!
+                as Text)
+            .data,
+        l10n.cacheClearAllExceptMotionMessage,
+      );
+      await tester.tap(find.text(l10n.dialogCancel));
+      await tester.pumpAndSettle();
 
       // A row's clear button names that cache in the confirm dialog, and
       // cancelling clears nothing.

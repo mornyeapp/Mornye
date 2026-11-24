@@ -446,7 +446,7 @@ class _CacheManagementPageState extends ConsumerState<CacheManagementPage> {
                                     final l10n = context.l10n;
                                     final confirmed = await _confirmClear(
                                       l10n.cacheClearAllConfirmTitle,
-                                      l10n.cacheClearAllConfirmMessage,
+                                      l10n.cacheClearAllExceptMotionMessage,
                                     );
                                     if (!confirmed) return;
                                     if (!mounted) return;
@@ -629,6 +629,8 @@ class _CacheOverview {
         (tempStats?.totalSizeBytes ?? 0) +
         coverStats.totalSizeBytes +
         libraryCoverStats.totalSizeBytes +
+        audioAnalysisStats.totalSizeBytes +
+        motionStats.totalSizeBytes +
         exploreCacheBytes;
   }
 }
