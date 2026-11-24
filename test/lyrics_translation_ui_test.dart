@@ -1202,6 +1202,39 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('the model sheet asks for a model it has no default for '
+        '($mornye)', (tester) async {
+      tester.view.physicalSize = const Size(420, 1400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        _app(
+          mornye: mornye,
+          overrides: [
+            initialSettingsProvider.overrideWithValue(
+              const AppSettings(
+                lyricsAiProvider: 'custom',
+                lyricsAiBaseUrl: 'http://localhost:11434/v1',
+              ),
+            ),
+            lyricsAiKeyStoreProvider.overrideWithValue(
+              MemoryLyricsAiKeyStore(),
+            ),
+            lyricsTranslationCacheProvider.overrideWithValue(_MemoryCache()),
+          ],
+          home: const LyricsAiTranslationPage(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Model'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      expect(find.text('Enter a model ID first.'), findsOneWidget);
+      expect(find.text('Load Models'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('settings pick where translations are saved ($mornye)', (
       tester,
     ) async {

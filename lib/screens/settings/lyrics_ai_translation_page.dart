@@ -751,7 +751,7 @@ class _ModelSheetState extends State<_ModelSheet> {
   void _save() {
     final value = _controller.text.trim();
     if (value.isEmpty && widget.defaultModel == null) {
-      setState(() => _message = context.l10n.lyricsAiNotSet);
+      setState(() => _message = context.l10n.lyricsAiModelNeeded);
       return;
     }
     Navigator.pop(context, value);

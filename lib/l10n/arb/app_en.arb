@@ -1303,6 +1303,10 @@
       }
     }
   },
+  "lyricsAiModelNeeded": "Enter a model ID first.",
+  "@lyricsAiModelNeeded": {
+    "description": "AI translation Model sheet: shown when Save is pressed with an empty field for a provider that has no default model"
+  },
   "lyricsAiTestNeedsUrl": "Set the server URL first.",
   "@lyricsAiTestNeedsUrl": {
     "description": "AI translation settings: why Test Connection is greyed out while a custom provider has no valid server URL"

@@ -40,6 +40,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Greyed Lyrics Switches Say Why**: In *Settings > Lyrics*, *Keep the song title* and *Translation in lyric line* now say which switch they need when they are greyed out.
 - **Add Romanization Says Why**: In *AI translation*, a greyed out *Add Romanization* now says it needs *Romanize lyrics* on in *Settings > Lyrics*.
 - **Load Models Says What It Needs**: The *Model* sheet in *AI translation* used to leave out *Load Models* without a word until a key or server address was set. It now shows the button greyed out with what to add first.
+- **Saving an Empty Model**: Saving an empty *Model* for your own server answered only "Not set". It now asks you to enter a model ID.
 
 ### Fixed
 
