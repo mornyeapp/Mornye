@@ -49,6 +49,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Speed and Pitch While Casting**: The player's speed label and the *Speed and pitch* menu row show only what the current output plays: nothing while casting, and no pitch change where only the speed can change.
 - **No TVs or Speakers Found**: When the device list for casting finds nothing for 15 seconds, it says so and suggests checking that the TV or speaker is on and on the same Wi-Fi; it keeps looking.
 - **Lyrics Search Without a Connection**: When an online lyrics search cannot reach the lyrics services, the player says so and asks you to check the connection, instead of saying no lyrics were found.
+- **A Deleted Song in the Queue**: When a queued Library song cannot play because its file was deleted or moved, a message names the song and says it was taken out of the queue, instead of the song silently disappearing.
 
 ## [5.4.5] - 2026-11-24
 

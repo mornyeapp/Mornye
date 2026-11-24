@@ -94,6 +94,7 @@ class _MusicFailures {
     if (removed == null) return false;
     handler._autoplay.dismiss(media);
     _log.w('Removing missing local audio from the queue: ${media.title}');
+    handler._runtime.notifyMissingSong(media.title);
     final count = handler._media.length;
     final next = removed.nextIndex;
     // Source changes are serialized. Do not await a new one from _loadIndex.

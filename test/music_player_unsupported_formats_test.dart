@@ -135,6 +135,7 @@ class _Player {
       hapticPulse: (_, _) async {},
     );
     _subscription = runtime.unplayableSongs.listen(notices.add);
+    _missingSubscription = runtime.missingSongs.listen(missing.add);
   }
 
   final MusicPlayerRuntime runtime;
@@ -142,11 +143,14 @@ class _Player {
   late final MusicPlayerHandler handler;
   final List<List<String>> conversions;
   final notices = <UnplayableSong>[];
+  final missing = <String>[];
   late final StreamSubscription<UnplayableSong> _subscription;
+  late final StreamSubscription<String> _missingSubscription;
 
   Future<void> dispose() async {
     await handler.dispose();
     await _subscription.cancel();
+    await _missingSubscription.cancel();
     await runtime.dispose();
   }
 }
@@ -324,6 +328,7 @@ void main() {
     await waitUntil(() => native.resumedSources.isNotEmpty);
 
     expect(p.notices, isEmpty);
+    expect(p.missing, ['one.ape']);
     expect(p.handler.mediaItem.value?.id, 'two.flac');
     expect(p.handler.playbackState.value.errorMessage, isNull);
     expect(p.handler.queue.value.map((item) => item.id), ['two.flac']);
@@ -391,6 +396,7 @@ void main() {
           .where((call) => call.$2 == 'setSourceUrl')
           .map((call) => call.$3['url']);
       expect(opened, [missing[1].source, missing[0].source]);
+      expect(p.missing, ['two.flac', 'one.flac']);
       expect(p.handler.playbackState.value.playing, isFalse);
       expect(native.resumedSources, isEmpty);
       expect(p.handler.queue.value, isEmpty);

@@ -391,6 +391,7 @@ class MusicPlayerRuntime {
   final _handlers = StreamController<MusicPlayerHandler?>.broadcast(sync: true);
   final _mutedPlaybackEvents = StreamController<void>.broadcast();
   final _unplayableSongs = StreamController<UnplayableSong>.broadcast();
+  final _missingSongs = StreamController<String>.broadcast();
   bool _initializing = false;
   bool _disposed = false;
   Future<void>? _disposeFuture;
@@ -434,6 +435,13 @@ class MusicPlayerRuntime {
 
   void notifyUnplayableSong(String format, {required bool skipped}) {
     if (!_disposed) _unplayableSongs.add((format: format, skipped: skipped));
+  }
+
+  /// Titles of songs taken out of the queue because their file is gone.
+  Stream<String> get missingSongs => _missingSongs.stream;
+
+  void notifyMissingSong(String title) {
+    if (!_disposed) _missingSongs.add(title);
   }
 
   /// Feeds the exclusive output setting to the decks.
@@ -822,6 +830,7 @@ class MusicPlayerRuntime {
     await _handlers.close();
     await _mutedPlaybackEvents.close();
     await _unplayableSongs.close();
+    await _missingSongs.close();
   }
 
   Stream<T> _events<T>(

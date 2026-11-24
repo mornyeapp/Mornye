@@ -7653,6 +7653,15 @@
   "@nowPlayingLyricsSearchFailed": {
     "description": "Lyrics view after an online lyrics search failed (no connection or timeout), as opposed to finding nothing"
   },
+  "snackbarPlaybackFileMissing": "File {title} sudah tidak ada, jadi lagu ini dihapus dari antrean",
+  "@snackbarPlaybackFileMissing": {
+    "description": "Snackbar when a queued Library song could not play because its file was deleted or moved; the player skips it",
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
   "nowPlayingNoMetadata": "Metadata tidak tersedia",
   "@nowPlayingNoMetadata": {
     "description": "Empty state when track metadata cannot be loaded"

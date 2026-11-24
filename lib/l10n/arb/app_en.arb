@@ -8632,6 +8632,15 @@
   "@nowPlayingLyricsSearchFailed": {
     "description": "Lyrics view after an online lyrics search failed (no connection or timeout), as opposed to finding nothing"
   },
+  "snackbarPlaybackFileMissing": "The file of {title} is gone, so it was taken out of the queue",
+  "@snackbarPlaybackFileMissing": {
+    "description": "Snackbar when a queued Library song could not play because its file was deleted or moved; the player skips it",
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
   "nowPlayingNoMetadata": "No metadata available",
   "@nowPlayingNoMetadata": {
     "description": "Empty state when track metadata cannot be loaded"

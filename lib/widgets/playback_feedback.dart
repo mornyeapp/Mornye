@@ -20,6 +20,7 @@ class PlaybackFeedback extends ConsumerStatefulWidget {
 class _PlaybackFeedbackState extends ConsumerState<PlaybackFeedback> {
   StreamSubscription<void>? _subscription;
   StreamSubscription<UnplayableSong>? _unplayableSubscription;
+  StreamSubscription<String>? _missingSubscription;
   int _subscriptionRevision = 0;
   Timer? _errorTimer;
   ScaffoldFeatureController<SnackBar, SnackBarClosedReason>? _errorNotice;
@@ -114,6 +115,19 @@ class _PlaybackFeedbackState extends ConsumerState<PlaybackFeedback> {
           }),
         );
       });
+      unawaited(_missingSubscription?.cancel());
+      _missingSubscription = runtime.missingSongs.listen((title) {
+        if (!mounted ||
+            revision != _subscriptionRevision ||
+            WidgetsBinding.instance.lifecycleState !=
+                AppLifecycleState.resumed) {
+          return;
+        }
+        showAppSnackBar(
+          context,
+          content: Text(context.l10n.snackbarPlaybackFileMissing(title)),
+        );
+      });
     }, fireImmediately: true);
   }
 
@@ -123,6 +137,7 @@ class _PlaybackFeedbackState extends ConsumerState<PlaybackFeedback> {
     _errorTimer?.cancel();
     unawaited(_subscription?.cancel());
     unawaited(_unplayableSubscription?.cancel());
+    unawaited(_missingSubscription?.cancel());
     super.dispose();
   }
 
