@@ -1148,6 +1148,10 @@
       }
     }
   },
+  "cacheCleanupNothing": "Tidak ada yang perlu dibersihkan. Semua download dan lagu di koleksi masih ada filenya.",
+  "@cacheCleanupNothing": {
+    "description": "Snackbar after Clean up unused data found no download history entry and no Library song whose file is gone"
+  },
   "setupStorageAccessRequired": "Akses Penyimpanan Diperlukan",
   "@setupStorageAccessRequired": {
     "description": "Title when storage access needed"

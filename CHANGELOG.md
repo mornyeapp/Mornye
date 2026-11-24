@@ -163,6 +163,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Extensions That Need a Newer App**: An extension's page in the *Store* now says when it needs a newer version of the app, as its row in the list already did, before you press *Install* or *Update*.
 - **Extension Permissions in Your Language**: The *Permissions* of an installed extension, and the message shown when its sign-in page cannot open in the browser, now follow the app language instead of always being in English.
 - **Storage Page That Cannot Load**: When the cache sizes cannot be read, the storage and cache page now says so with a *Retry* button, instead of spinning forever.
+- **Nothing to Clean Up**: When *Clean up unused data* finds nothing, it now says there was nothing to clean up, instead of reporting "0 orphaned downloads, 0 missing library entries".
 
 ## [5.4.5] - 2026-11-24
 

@@ -295,10 +295,12 @@ class _CacheManagementPageState extends ConsumerState<CacheManagementPage> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            context.l10n.cacheCleanupResult(
-              orphanedDownloads,
-              missingLibraryEntries,
-            ),
+            orphanedDownloads == 0 && missingLibraryEntries == 0
+                ? context.l10n.cacheCleanupNothing
+                : context.l10n.cacheCleanupResult(
+                    orphanedDownloads,
+                    missingLibraryEntries,
+                  ),
           ),
         ),
       );

@@ -6,6 +6,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/providers/download_history_provider.dart';
+import 'package:mornye/providers/local_library_provider.dart';
+import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/settings/cache_management_page.dart';
 import 'package:mornye/services/explore_cache_store.dart';
 import 'package:mornye/theme/app_theme.dart';
@@ -15,9 +18,30 @@ import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/settings_group.dart';
 
+import 'support/fixed_settings.dart';
 import 'support/tooltip_finder.dart';
 
 const _pathProvider = MethodChannel('plugins.flutter.io/path_provider');
+
+class _History extends DownloadHistoryNotifier {
+  _History(this.orphaned);
+
+  final int orphaned;
+
+  @override
+  DownloadHistoryState build() => DownloadHistoryState();
+
+  @override
+  Future<int> cleanupOrphanedDownloads() async => orphaned;
+}
+
+class _Library extends LocalLibraryNotifier {
+  @override
+  LocalLibraryState build() => LocalLibraryState();
+
+  @override
+  Future<int> cleanupMissingFiles({String? iosBookmark}) async => 0;
+}
 
 Future<void> _write(String path, int bytes) async {
   final file = File(path);
@@ -297,6 +321,60 @@ void main() {
       expect(find.byType(SettingsItem), findsWidgets);
       expect(retry, findsNothing);
       await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('clean up says when there was nothing to clean '
+        '(Mornye: $mornye)', (tester) async {
+      tester.view.physicalSize = const Size(430, 2400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      for (final orphaned in [0, 2]) {
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              settingsProvider.overrideWith(FixedSettingsNotifier.new),
+              downloadHistoryProvider.overrideWith(() => _History(orphaned)),
+              localLibraryProvider.overrideWith(_Library.new),
+            ],
+            child: MaterialApp(
+              theme: mornye
+                  ? MornyeTheme.build(Brightness.dark)
+                  : AppTheme.light(),
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              home: const CacheManagementPage(),
+            ),
+          ),
+        );
+        final l10n = tester.element(find.byType(CacheManagementPage)).l10n;
+        final message = orphaned == 0
+            ? l10n.cacheCleanupNothing
+            : l10n.cacheCleanupResult(orphaned, 0);
+        await tester.runAsync(() async {
+          for (var i = 0; i < 50; i++) {
+            await Future<void>.delayed(const Duration(milliseconds: 20));
+            await tester.pump();
+            if (find.byType(SettingsItem).evaluate().isNotEmpty) break;
+          }
+          final cleanup = find.byWidgetPredicate(
+            (w) => w is SettingsItem && w.title == l10n.cacheCleanupUnused,
+          );
+          final button = find.descendant(
+            of: cleanup,
+            matching: find.byType(ExpressiveButton),
+          );
+          await tester.ensureVisible(button);
+          await tester.pump();
+          await tester.tap(button);
+          for (var i = 0; i < 50; i++) {
+            await Future<void>.delayed(const Duration(milliseconds: 20));
+            await tester.pump();
+            if (find.text(message).evaluate().isNotEmpty) break;
+          }
+        });
+        expect(find.text(message), findsOneWidget);
+        await tester.pumpWidget(const SizedBox.shrink());
+      }
     });
 
     testWidgets('a Clear all search result highlights the Clear all button '

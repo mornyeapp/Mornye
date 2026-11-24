@@ -1445,6 +1445,10 @@
       }
     }
   },
+  "cacheCleanupNothing": "Nothing to clean up. Every download and Library song still has its file.",
+  "@cacheCleanupNothing": {
+    "description": "Snackbar after Clean up unused data found no download history entry and no Library song whose file is gone"
+  },
   "setupStorageAccessRequired": "Storage Access Required",
   "@setupStorageAccessRequired": {
     "description": "Title when storage access needed"
