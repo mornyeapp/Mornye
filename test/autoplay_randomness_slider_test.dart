@@ -51,7 +51,14 @@ void main() {
                   data: MediaQuery.of(
                     context,
                   ).copyWith(textScaler: TextScaler.linear(2)),
-                  child: child!,
+                  // Arabic is not a shipped language, so its direction is
+                  // set here instead of coming from the locale.
+                  child: locale == 'ar'
+                      ? Directionality(
+                          textDirection: TextDirection.rtl,
+                          child: child!,
+                        )
+                      : child!,
                 ),
                 home: const Scaffold(
                   body: SingleChildScrollView(
