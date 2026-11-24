@@ -35,6 +35,7 @@ import 'package:mornye/services/music_recognition_library.dart';
 import 'package:mornye/services/weekly_releases.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/widgets/error_card.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/fixed_settings.dart';
@@ -301,6 +302,27 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('the $style incomplete albums page offers Retry after a '
+        'failure and says when nothing is missing', (tester) async {
+      final harness = _Harness(
+        mornye: mornye,
+        incompleteAlbums: 1,
+        albumsFail: true,
+      );
+      await _open(tester, harness);
+
+      await tester.tap(find.text('1 album is missing songs'));
+      await _settle(tester);
+      expect(find.byType(ErrorCard), findsOneWidget);
+
+      harness.albumsFail = false;
+      await tester.tap(find.text('Retry'));
+      await _settle(tester);
+      expect(find.byType(ErrorCard), findsNothing);
+      expect(find.text('No album is missing songs'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('the $style Home keeps the rows readable on a wide pane', (
       tester,
     ) async {
@@ -351,6 +373,7 @@ class _Harness {
     this.recognized = 0,
     this.albums = const [],
     this.turnedOn = true,
+    this.albumsFail = false,
   }) : collections = _Collections(wishlist),
        queue = _Queue(failed);
 
@@ -363,6 +386,9 @@ class _Harness {
   final int incompleteAlbums;
   final int recognized;
   final List<LibraryBrowseEntry> albums;
+
+  /// Whether the Library's album list fails to load.
+  bool albumsFail;
 
   Widget build() => ProviderScope(
     overrides: [
@@ -406,7 +432,9 @@ class _Harness {
       ),
       homeRecognizedMissingProvider.overrideWith((ref) async => recognized),
       libraryBrowsePageLoaderProvider.overrideWithValue(
-        (request) async => LibraryBrowsePage(albums),
+        (request) async => albumsFail
+            ? throw StateError('Library unavailable')
+            : LibraryBrowsePage(albums),
       ),
       recognitionHistoryProvider.overrideWith(
         () => _RecognitionHistory(const []),

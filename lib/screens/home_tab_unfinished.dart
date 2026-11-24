@@ -147,12 +147,39 @@ class _HomeIncompleteAlbumsPage extends ConsumerWidget {
             slivers: [
               AppSliverHeader.page(title: l10n.libraryFilterIncompleteAlbums),
               const SliverToBoxAdapter(child: SizedBox(height: 8)),
-              SliverSettingsGroup(
-                margin: EdgeInsets.symmetric(horizontal: inset),
-                itemCount: entries.length,
-                itemBuilder: (context, index) =>
-                    _HomeIncompleteAlbumRow(album: entries[index]),
-              ),
+              if (!albums.hasValue && !albums.isLoading && albums.hasError)
+                SliverPadding(
+                  padding: EdgeInsets.symmetric(horizontal: inset),
+                  sliver: SliverToBoxAdapter(
+                    child: ErrorCard(
+                      error: '${albums.error}',
+                      colorScheme: Theme.of(context).colorScheme,
+                      onRetry: () => ref.invalidate(
+                        libraryBrowseProvider(_homeIncompleteAlbumsRequest),
+                      ),
+                    ),
+                  ),
+                )
+              else if (!albums.hasValue)
+                const SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: Center(child: AppLoadingIndicator()),
+                )
+              else if (entries.isEmpty)
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: EmptyState(
+                    icon: Icons.rule,
+                    title: l10n.homeUnfinishedAlbumsNone,
+                  ),
+                )
+              else
+                SliverSettingsGroup(
+                  margin: EdgeInsets.symmetric(horizontal: inset),
+                  itemCount: entries.length,
+                  itemBuilder: (context, index) =>
+                      _HomeIncompleteAlbumRow(album: entries[index]),
+                ),
               const NavBarSliverSpacer(),
             ],
           ),

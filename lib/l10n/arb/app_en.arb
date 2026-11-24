@@ -10774,6 +10774,10 @@
       }
     }
   },
+  "homeUnfinishedAlbumsNone": "No album is missing songs",
+  "@homeUnfinishedAlbumsNone": {
+    "description": "Empty state of the Incomplete albums page opened from Home, when every Library album has all its songs"
+  },
   "homeSectionAboutDownloads": "What is downloading, waiting and finished today",
   "@homeSectionAboutDownloads": {
     "description": "Edit Home: what the Downloads section shows"
