@@ -131,6 +131,10 @@
   "@networkUploadNoFolders": {
     "description": "Shown while choosing a network folder to upload into, when the open folder has no folders inside it"
   },
+  "networkAddWhileScanning": "The Library is being scanned. Try again when the scan finishes.",
+  "@networkAddWhileScanning": {
+    "description": "Snackbar when Add to Library is tapped on a network folder or server while a Library scan runs; nothing was added"
+  },
   "networkDownloadSelected": "Selected download destination",
   "@networkDownloadSelected": {
     "description": "Status label replacing the download destination action when the current network folder is already selected"

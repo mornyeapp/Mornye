@@ -147,7 +147,10 @@ class _NetworkStorageScreenState extends ConsumerState<NetworkStorageScreen> {
     try {
       final library = ref.read(localLibraryProvider.notifier);
       if (ref.read(localLibraryProvider).isScanning) {
-        showAppSnackBar(context, content: Text(context.l10n.libraryScanning));
+        showAppSnackBar(
+          context,
+          content: Text(context.l10n.networkAddWhileScanning),
+        );
         return;
       }
       final folder = widget.path

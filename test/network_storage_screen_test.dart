@@ -354,6 +354,46 @@ void main() {
         expect(tester.takeException(), isNull);
       },
     );
+    testWidgets('adding during a Library scan says to wait (Mornye: $mornye)', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            localLibraryProvider.overrideWith(
+              () => _Library(LocalLibraryState(isScanning: true)),
+            ),
+          ],
+          child: MaterialApp(
+            theme: mornye
+                ? MornyeTheme.build(Brightness.dark)
+                : ThemeData(useMaterial3: true),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: NetworkStorageScreen(
+              service: _CoverFolder(),
+              path: 'Album',
+              connection: const NetworkConnection(
+                id: 'nas',
+                name: 'NAS',
+                protocol: NetworkProtocol.webdav,
+                address: 'https://nas.test/music/',
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Add folder to Library'));
+      await tester.pump();
+      expect(
+        find.textContaining('Try again when the scan finishes'),
+        findsOneWidget,
+      );
+      expect(find.text('Add folder to Library'), findsOneWidget);
+      await tester.pumpAndSettle(const Duration(seconds: 5));
+      expect(tester.takeException(), isNull);
+    });
     testWidgets('a folder without folders says so while picking an upload '
         'folder (Mornye: $mornye)', (tester) async {
       await tester.pumpWidget(
