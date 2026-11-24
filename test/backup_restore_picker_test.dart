@@ -42,8 +42,12 @@ class _BackupFilePicker extends FilePickerPlatform {
   }
 }
 
-/// Serves one JSON backup with settings and history, read from memory.
+/// Serves one JSON backup holding [data], read from memory.
 class _BackupBytesPicker extends FilePickerPlatform {
+  _BackupBytesPicker(this.data);
+
+  final Map<String, Object> data;
+
   @override
   Future<PlatformFile?> pickFile({
     String? dialogTitle,
@@ -59,13 +63,7 @@ class _BackupBytesPicker extends FilePickerPlatform {
     WebOptions webOptions = const WebOptions(),
   }) async {
     final bytes = utf8.encode(
-      jsonEncode({
-        'magic': BackupService.magic,
-        'data': {
-          'settings': const AppSettings().toJson(),
-          'history': <Object>[],
-        },
-      }),
+      jsonEncode({'magic': BackupService.magic, 'data': data}),
     );
     return _MemoryFile(Uint8List.fromList(bytes));
   }
@@ -182,7 +180,10 @@ void main() {
     tester,
   ) async {
     final original = FilePickerPlatform.instance;
-    FilePickerPlatform.instance = _BackupBytesPicker();
+    FilePickerPlatform.instance = _BackupBytesPicker({
+      'settings': const AppSettings().toJson(),
+      'history': <Object>[],
+    });
     addTearDown(() => FilePickerPlatform.instance = original);
     await tester.pumpWidget(
       ProviderScope(
@@ -205,6 +206,33 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('Restore stopped part way.'), findsOneWidget);
     expect(find.text('Failed to restore backup'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a backup with nothing in it says so instead of restoring', (
+    tester,
+  ) async {
+    final original = FilePickerPlatform.instance;
+    // Extensions only, made while none were installed.
+    FilePickerPlatform.instance = _BackupBytesPicker({
+      'extensions': {'items': <Object>[]},
+    });
+    addTearDown(() => FilePickerPlatform.instance = original);
+    await tester.pumpWidget(
+      const ProviderScope(
+        child: MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: BackupRestorePage(),
+        ),
+      ),
+    );
+    final restore = find.text('Choose backup file');
+    await tester.scrollUntilVisible(restore, 300);
+    await tester.tap(restore);
+    await tester.pumpAndSettle();
+    expect(find.text('This backup has nothing to restore.'), findsOneWidget);
+    expect(find.text('Restore'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 }

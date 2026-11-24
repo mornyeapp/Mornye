@@ -122,6 +122,19 @@ class _BackupRestorePageState extends ConsumerState<BackupRestorePage> {
       return;
     }
 
+    // For example a backup of extensions made while none were installed.
+    if (!bundle.hasSettings &&
+        bundle.profile == null &&
+        !bundle.hasHistory &&
+        !bundle.hasCollections &&
+        !bundle.hasExtensions) {
+      await bundle.cleanup();
+      messenger.showSnackBar(
+        SnackBar(content: Text(l10n.backupNothingToRestore)),
+      );
+      return;
+    }
+
     if (!mounted) {
       await bundle.cleanup();
       return;

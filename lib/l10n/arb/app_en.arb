@@ -1275,6 +1275,10 @@
   "@backupRestorePartlyFailed": {
     "description": "Backup and restore: snackbar when a restore fails after some categories (profile, settings, history, collections) were already replaced"
   },
+  "backupNothingToRestore": "This backup has nothing to restore.",
+  "@backupNothingToRestore": {
+    "description": "Backup and restore: snackbar when a valid backup file holds no settings, profile, history, collections or extensions"
+  },
   "aboutBinimumDesc": "The creator of QQDL & HiFi API. This project helped shape lossless download support.",
   "@aboutBinimumDesc": {
     "description": "Credit description for binimum"
