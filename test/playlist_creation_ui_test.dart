@@ -21,6 +21,9 @@ class _Settings extends SettingsNotifier {
 class _Collections extends LibraryCollectionsNotifier {
   final orders = <List<String>>[];
   final createdNames = <String>[];
+  _Collections({this.failCreate = false});
+
+  final bool failCreate;
 
   @override
   LibraryCollectionsState build() {
@@ -63,6 +66,7 @@ class _Collections extends LibraryCollectionsNotifier {
 
   @override
   Future<String> createPlaylist(String name) async {
+    if (failCreate) throw StateError('disk full');
     createdNames.add(name);
     return name;
   }
@@ -180,6 +184,38 @@ void main() {
       await tester.tap(find.text('Create'));
       await tester.pumpAndSettle();
       expect(collections.createdNames, ['Evening']);
+    });
+
+    testWidgets('a playlist that cannot be saved says so (Mornye: $mornye)', (
+      tester,
+    ) async {
+      final collections = _Collections(failCreate: true);
+      await tester.pumpWidget(
+        _app(
+          Consumer(
+            builder: (context, ref, _) => Scaffold(
+              body: TextButton(
+                onPressed: () => showCreatePlaylistSheet(context, ref),
+                child: const Text('create'),
+              ),
+            ),
+          ),
+          collections,
+          mornye: mornye,
+        ),
+      );
+      await tester.tap(find.text('create'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Empty playlist'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(EditableText), 'Evening');
+      await tester.tap(find.text('Create'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text("Couldn't create the playlist. Try again."),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
     });
   }
 }

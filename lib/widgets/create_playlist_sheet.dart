@@ -93,8 +93,27 @@ Future<String?> _promptName(BuildContext context, [String? initialName]) =>
 
 Future<void> _createEmpty(BuildContext context, WidgetRef ref) async {
   final name = await _promptName(context);
-  if (name == null || name.isEmpty) return;
-  await ref.read(libraryCollectionsProvider.notifier).createPlaylist(name);
+  if (name == null || name.isEmpty || !context.mounted) return;
+  await _guardCreate(
+    context,
+    () => ref.read(libraryCollectionsProvider.notifier).createPlaylist(name),
+  );
+}
+
+/// Runs [create] and says so when it fails, which would otherwise end
+/// without a word.
+Future<T?> _guardCreate<T>(
+  BuildContext context,
+  Future<T> Function() create,
+) async {
+  final failed = context.l10n.playlistCreateFailed;
+  try {
+    return await create();
+  } catch (error, stack) {
+    _log.e('Failed to create playlist', error, stack);
+    if (context.mounted) showAppSnackBar(context, content: Text(failed));
+    return null;
+  }
 }
 
 Future<void> _createFromFolder(BuildContext context, WidgetRef ref) async {
@@ -111,11 +130,13 @@ Future<void> _createFromFolder(BuildContext context, WidgetRef ref) async {
   final name = await _promptName(context, folder.name);
   if (name == null || name.isEmpty || !context.mounted) return;
 
-  final tracks = await libraryFolderTreeTracks(folder, library);
   final notifier = ref.read(libraryCollectionsProvider.notifier);
-  final id = await notifier.createPlaylist(name);
-  final result = await notifier.addTracksToPlaylist(id, tracks);
-  if (!context.mounted) return;
+  final result = await _guardCreate(context, () async {
+    final tracks = await libraryFolderTreeTracks(folder, library);
+    final id = await notifier.createPlaylist(name);
+    return notifier.addTracksToPlaylist(id, tracks);
+  });
+  if (result == null || !context.mounted) return;
   showAppSnackBar(
     context,
     content: Text(
@@ -154,14 +175,19 @@ Future<void> _importFile(BuildContext context, WidgetRef ref) async {
   final name = await _promptName(context, p.basenameWithoutExtension(fileName));
   if (name == null || name.isEmpty || !context.mounted) return;
 
-  final match = await matchPlaylistImport(entries, LibraryDatabase.instance);
   final notifier = ref.read(libraryCollectionsProvider.notifier);
-  final id = await notifier.createPlaylist(name);
-  final result = await notifier.addTracksToPlaylist(
-    id,
-    match.tracks,
-    preserveOccurrences: true,
-  );
+  final imported = await _guardCreate(context, () async {
+    final match = await matchPlaylistImport(entries, LibraryDatabase.instance);
+    final id = await notifier.createPlaylist(name);
+    final result = await notifier.addTracksToPlaylist(
+      id,
+      match.tracks,
+      preserveOccurrences: true,
+    );
+    return (match, result);
+  });
+  if (imported == null) return;
+  final (match, result) = imported;
   _log.i(
     'Imported ${result.addedCount} of ${match.tracks.length} playlist '
     'entries, ${result.alreadyInPlaylistCount} skipped as already present',

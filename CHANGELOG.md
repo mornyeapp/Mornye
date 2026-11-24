@@ -146,6 +146,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Opening a Folder Without Music**: *Open audio* on a folder with no music the app can play now says so in your language and suggests choosing another, instead of "Cannot open file" followed by an English message. The same goes for a file or folder sent to the app with the system's *Open with*.
 - **Playlists That Cannot Load**: When *Add to playlist* cannot read your playlists, it now says so instead of "No playlists yet".
 - **Failed Playlist Additions**: When *Create playlist* or *Done* in *Add to playlist* cannot save, the sheet now says so above *Done*, instead of failing without a word or with a message hidden behind the sheet.
+- **New Playlists That Cannot Be Saved**: Creating an empty playlist, one from a folder or one from an imported file now says when the playlist could not be saved, instead of ending without a word.
 
 ## [5.4.5] - 2026-11-24
 

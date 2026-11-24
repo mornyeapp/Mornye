@@ -1744,6 +1744,10 @@
   "@collectionPlaylistsLoadFailed": {
     "description": "Add to playlist sheet: the list of playlists could not be read"
   },
+  "playlistCreateFailed": "Couldn't create the playlist. Try again.",
+  "@playlistCreateFailed": {
+    "description": "Snackbar when a new playlist (empty, from a folder or an imported file) could not be saved"
+  },
   "duplicatesEmpty": "No duplicate tracks found.",
   "@duplicatesEmpty": {
     "description": "Shown when the duplicate review sheet finds nothing"
