@@ -7934,6 +7934,10 @@
   "@shareSongLinkSubtitle": {
     "description": "Subtitle of the Share link option: the song is searched for on the installed services"
   },
+  "shareAlbumLinkSubtitle": "Find this album on your services",
+  "@shareAlbumLinkSubtitle": {
+    "description": "Subtitle of the Share link option on an album: the album is searched for on the installed services"
+  },
   "shareSongLinkNoServices": "No installed extension can look up song links",
   "@shareSongLinkNoServices": {
     "description": "Empty state of the Share link list when no metadata extension is installed"

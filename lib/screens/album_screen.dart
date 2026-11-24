@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
@@ -9,9 +11,15 @@ import 'package:mornye/services/cover_cache_manager.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/track.dart';
 import 'package:mornye/providers/download_queue_provider.dart';
+import 'package:mornye/providers/collection_track_files_provider.dart';
 import 'package:mornye/providers/extension_provider.dart';
+import 'package:mornye/providers/library_collections_provider.dart';
+import 'package:mornye/providers/music_player_provider.dart';
+import 'package:mornye/providers/playback_provider.dart';
 import 'package:mornye/providers/recent_access_provider.dart';
 import 'package:mornye/services/platform_bridge.dart';
+import 'package:mornye/services/playable_media.dart';
+import 'package:mornye/widgets/song_share_sheet.dart';
 import 'package:mornye/utils/image_cache_utils.dart';
 import 'package:mornye/utils/string_utils.dart';
 import 'package:mornye/utils/cover_art_utils.dart';
@@ -694,22 +702,44 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
       appBarActions: isSelectionMode
           ? const []
           : [
-              HeaderToolbarActions(
-                actions: (toolbar, ref) => [
-                  ?linkDownloadOnDesktopAction(
-                    toolbar,
-                    ref,
-                    tracks,
-                    service: _recommendedDownloadService(),
-                  ),
-                  ContextMenuAction(
-                    icon: Icons.open_in_new_rounded,
-                    label: context.l10n.openInOtherServices,
-                    onSelected: () =>
-                        _showShareSheet(context, tracks, artistName),
-                  ),
-                ],
-              ),
+              if (isDesktopPlatform)
+                HeaderToolbarActions(
+                  actions: (toolbar, ref) => [
+                    ?linkDownloadOnDesktopAction(
+                      toolbar,
+                      ref,
+                      tracks,
+                      service: _recommendedDownloadService(),
+                    ),
+                    ContextMenuAction(
+                      icon: Icons.open_in_new_rounded,
+                      label: context.l10n.openInOtherServices,
+                      onSelected: () =>
+                          _showShareSheet(context, tracks, artistName),
+                    ),
+                  ],
+                )
+              else
+                // Share stays a button; the album's other actions share More.
+                HeaderToolbarGroup(
+                  children: [
+                    HeaderCircleButton(
+                      icon: Icons.ios_share,
+                      tooltip: context.l10n.trackMetadataShare,
+                      onPressed: () => _shareAlbum(tracks, artistName),
+                    ),
+                    Builder(
+                      builder: (button) => HeaderCircleButton(
+                        icon: Icons.more_horiz,
+                        tooltip: MaterialLocalizations.of(
+                          context,
+                        ).showMenuTooltip,
+                        onPressed: () =>
+                            _showAlbumMenu(button, tracks, artistName),
+                      ),
+                    ),
+                  ],
+                ),
             ],
     );
   }
@@ -814,6 +844,10 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
                   isInHistory: isInHistory,
                   queue: tracks,
                   queueIndex: index,
+                  albumArtist:
+                      widget.artistName ??
+                      tracks.first.albumArtist ??
+                      tracks.first.artistName,
                   onDownload: ({bool forceQualityPicker = false}) =>
                       _downloadTrack(
                         context,
@@ -830,6 +864,7 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
                   isSelected: selectedIds.contains(selectionId),
                   onToggleSelection: () => toggleSelection(selectionId),
                   onEnterSelectionMode: () => holdToSelect(selectionId),
+                  leadingWidth: 32,
                   leading: SizedBox(
                     width: 32,
                     child: Center(
@@ -955,6 +990,102 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
       tracks,
       artistNameForPicker: widget.albumName,
       recommendedService: _recommendedDownloadService(),
+    );
+  }
+
+  String _albumArtists(List<Track> tracks, String? artistName) =>
+      artistName ??
+      tracks.firstOrNull?.albumArtist ??
+      tracks.firstOrNull?.artistName ??
+      '';
+
+  void _shareAlbum(List<Track> tracks, String? artistName) => showSongShare(
+    context,
+    title: widget.albumName,
+    artist: _albumArtists(tracks, artistName),
+    album: true,
+  );
+
+  /// The More menu of a phone header: shortcuts for the album's main
+  /// actions, then the rest. Queue rows show once a song has a file.
+  Future<void> _showAlbumMenu(
+    BuildContext button,
+    List<Track> tracks,
+    String? artistName,
+  ) async {
+    final position = contextMenuPositionBelow(button);
+    final origin = contextMenuOriginOf(button);
+    final media = ref.read(playerUiEnabledProvider) && tracks.isNotEmpty
+        ? await resolveCollectionTrackFiles(
+            ref.read(playbackProvider.notifier),
+            tracks,
+          ).catchError((Object _) => <PlayableMedia>[])
+        : const <PlayableMedia>[];
+    if (!mounted || !button.mounted) return;
+    final l10n = context.l10n;
+    final collections = ref.read(libraryCollectionsProvider);
+    final allLoved = tracks.isNotEmpty && tracks.every(collections.isLoved);
+    final enabled = tracks.isNotEmpty;
+    void enqueue({required bool playNext}) => unawaited(
+      ref
+          .read(musicPlayerControllerProvider)
+          .enqueueMedia(media, playNext: playNext),
+    );
+    await showContextMenu(
+      button,
+      position: position ?? origin ?? Offset.zero,
+      origin: origin,
+      quickActions: [
+        ContextMenuAction(
+          icon: Icons.download,
+          label: l10n.dialogDownload,
+          onSelected: enabled ? () => _downloadAll(context) : null,
+        ),
+        ContextMenuAction(
+          icon: allLoved ? Icons.favorite : Icons.favorite_border,
+          label: allLoved ? l10n.mornyeFavorited : l10n.mornyeFavorite,
+          checked: allLoved,
+          onSelected: enabled
+              ? () => loveAllTracks(context, ref, tracks)
+              : null,
+        ),
+        ContextMenuAction(
+          icon: Icons.ios_share,
+          label: l10n.trackMetadataShare,
+          onSelected: () => _shareAlbum(tracks, artistName),
+        ),
+      ],
+      groups: [
+        [
+          ContextMenuAction(
+            icon: Icons.playlist_add,
+            label: l10n.collectionAddToPlaylist,
+            onSelected: enabled
+                ? () => showAddTracksToPlaylistSheet(context, ref, tracks)
+                : null,
+          ),
+        ],
+        if (media.isNotEmpty)
+          [
+            ContextMenuAction(
+              icon: Icons.playlist_play,
+              label: l10n.trackPlayNext,
+              onSelected: () => enqueue(playNext: true),
+            ),
+            ContextMenuAction(
+              icon: Icons.queue_music,
+              label: l10n.trackAddToQueue,
+              onSelected: () => enqueue(playNext: false),
+            ),
+          ],
+        [
+          ContextMenuAction(
+            icon: Icons.open_in_new_rounded,
+            label: l10n.openInOtherServices,
+            onSelected: () => _showShareSheet(context, tracks, artistName),
+          ),
+        ],
+      ],
     );
   }
 

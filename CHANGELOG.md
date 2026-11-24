@@ -13,6 +13,10 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 
 ## [Unreleased]
 
+### Added
+
+- **Album Share and More Menu**: An album page now has Share next to a More button. Share sends the album's name or its link on one of your services, and More opens with Download, Favorite and Share on top, then Add to playlist, Play next, Add to queue and Open in Other Services.
+
 ### Improved
 
 - **Shorter Album Rows in Mornye**: A song by the album's own artist now takes one line in an album, so more of the album fits on the screen, and the lines between rows stay visible on a dark or tinted page.

@@ -13,11 +13,13 @@ String songShareText(String title, String artist) {
 }
 
 /// Share for a song: its name as text, or its link on one of the person's
-/// services, which are searched for it when Share link is picked.
+/// services, which are searched for it when Share link is picked. An album
+/// is shared the same way with [album] set.
 Future<void> showSongShare(
   BuildContext context, {
   required String title,
   required String artist,
+  bool album = false,
 }) {
   final root = Navigator.of(context, rootNavigator: true).context;
   final text = songShareText(title, artist);
@@ -50,7 +52,11 @@ Future<void> showSongShare(
             key: const ValueKey('song-share-link'),
             leading: const AppIcon(Icons.link_rounded),
             title: Text(sheetContext.l10n.shareSongLink),
-            subtitle: Text(sheetContext.l10n.shareSongLinkSubtitle),
+            subtitle: Text(
+              album
+                  ? sheetContext.l10n.shareAlbumLinkSubtitle
+                  : sheetContext.l10n.shareSongLinkSubtitle,
+            ),
             onTap: () {
               Navigator.pop(sheetContext);
               // The opener's own theme, as the player has, while it lasts.
@@ -60,7 +66,7 @@ Future<void> showSongShare(
                 host,
                 name: title.trim(),
                 artists: artist.trim(),
-                type: 'track',
+                type: album ? 'album' : 'track',
                 sourceExtensionId: '',
                 share: true,
               );

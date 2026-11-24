@@ -55,21 +55,35 @@ const double _mornyeMenuWidth = 280;
 /// with whether a row was chosen.
 ///
 /// The Mornye menu opens out of [origin], the control that asked for it,
-/// or else out of [position].
+/// or else out of [position]. It shows [quickActions] as a row of
+/// shortcuts above the groups; Material lists them as its first group.
 Future<bool> showContextMenu(
   BuildContext context, {
   required Offset position,
   required List<List<ContextMenuAction>> groups,
+  List<ContextMenuAction> quickActions = const [],
   Offset? origin,
 }) async {
+  final mornye = context.isMornye;
   final visible = [
+    if (!mornye && quickActions.isNotEmpty) quickActions,
     for (final group in groups)
       if (group.isNotEmpty) group,
   ];
-  if (visible.isEmpty) return false;
+  if (visible.isEmpty && quickActions.isEmpty) return false;
   final navigator = Navigator.of(context, rootNavigator: true);
   final themes = InheritedTheme.capture(from: context, to: navigator.context);
-  if (context.isMornye) {
+  if (mornye) {
+    MornyeMenuAction row(BuildContext menuContext, ContextMenuAction action) =>
+        MornyeMenuAction(
+          icon: mornyeIconFor(action.icon),
+          label: action.label,
+          selected: action.checked,
+          destructive: action.destructive,
+          onPressed: action.onSelected == null
+              ? null
+              : () => Navigator.pop(menuContext, action),
+        );
     final chosen = await showMornyeContextMenu<ContextMenuAction>(
       context: context,
       // The layout aligns the menu's trailing edge with the anchor's, so a
@@ -80,20 +94,12 @@ Future<bool> showContextMenu(
       maxWidth: _mornyeMenuWidth,
       builder: (menuContext) => MornyeContextMenu(
         dense: true,
+        quickActions: [
+          for (final action in quickActions) row(menuContext, action),
+        ],
         groups: [
           for (final group in visible)
-            [
-              for (final action in group)
-                MornyeMenuAction(
-                  icon: mornyeIconFor(action.icon),
-                  label: action.label,
-                  selected: action.checked,
-                  destructive: action.destructive,
-                  onPressed: action.onSelected == null
-                      ? null
-                      : () => Navigator.pop(menuContext, action),
-                ),
-            ],
+            [for (final action in group) row(menuContext, action)],
         ],
       ),
     );

@@ -7375,6 +7375,7 @@
   "@shareSongLinkSubtitle": {
     "description": "Subtitle of the Share link option: the song is searched for on the installed services"
   },
+  "shareAlbumLinkSubtitle": "Cari album ini di layanan kamu",
   "shareSongLinkNoServices": "Belum ada extension terpasang yang bisa mencari tautan lagu",
   "@shareSongLinkNoServices": {
     "description": "Empty state of the Share link list when no metadata extension is installed"

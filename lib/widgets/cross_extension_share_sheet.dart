@@ -154,7 +154,7 @@ class _CrossExtensionShareSheetState
             height: 180,
             child: Center(
               child: Text(
-                widget.share
+                widget.share && widget.type == 'track'
                     ? context.l10n.shareSongLinkNoServices
                     : context.l10n.shareSheetNoExtensions,
                 textAlign: TextAlign.center,
