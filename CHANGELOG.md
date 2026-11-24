@@ -38,6 +38,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Create Your First Playlist in Mornye**: The empty *Playlists* page in the Mornye style now offers *Create playlist*, as its text suggests, instead of a *Search* button.
 - **Library While the First Scan Runs**: An empty Library now shows the scan and its progress while your music folder is first scanned, and says so when the scan failed, with a button to the *Local Library* settings, instead of "No download history".
 - **Playlists Count**: The *Playlists* page no longer reads "0 playlists" above your *Loved* and *Wishlist* tiles; it counts every tile, as its tab does.
+- **Translated Song Counts on Collection Rows**: The song count on playlist, *Loved* and *Wishlist* rows in the Library now follows the app language instead of always reading "tracks" in English.
 
 ## [5.4.5] - 2026-11-24
 

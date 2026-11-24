@@ -845,7 +845,7 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
       );
       final countText = entry.type == _CollectionEntryType.favoriteArtists
           ? context.l10n.collectionArtistCount(count)
-          : '$count ${count == 1 ? 'track' : 'tracks'}';
+          : context.l10n.collectionPlaylistTracks(count);
       return _buildCollectionListItem(
         context: context,
         colorScheme: colorScheme,
@@ -899,8 +899,9 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
                 56,
               ),
               title: playlist.name,
-              subtitle:
-                  '${playlist.trackCount} ${playlist.trackCount == 1 ? 'track' : 'tracks'}',
+              subtitle: context.l10n.collectionPlaylistTracks(
+                playlist.trackCount,
+              ),
               onTap: onTap,
               onLongPress: onLongPress,
               onContextMenu: (position) =>
