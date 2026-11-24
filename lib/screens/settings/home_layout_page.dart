@@ -121,7 +121,11 @@ class HomeLayoutPage extends ConsumerWidget {
                   last: index == sections.length - 1,
                   icon: homeSectionIcon(section),
                   title: homeSectionName(l10n, section),
-                  subtitle: homeSectionAbout(l10n, section),
+                  subtitle: homeSectionAbout(
+                    l10n,
+                    section,
+                    pinsApart: available(HomeSection.pins),
+                  ),
                   shown: settings.homeShows(section),
                   onShown: (shown) => ref
                       .read(settingsProvider.notifier)

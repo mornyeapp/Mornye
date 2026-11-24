@@ -23,24 +23,31 @@ String homeSectionName(AppLocalizations l10n, HomeSection section) =>
     };
 
 /// One line on what [section] shows, for the page that arranges Home.
-String homeSectionAbout(AppLocalizations l10n, HomeSection section) =>
-    switch (section) {
-      HomeSection.downloads => l10n.homeSectionAboutDownloads,
-      HomeSection.topPicks => l10n.homeSectionAboutTopPicks,
-      HomeSection.recentlyPlayed => l10n.homeSectionAboutRecentlyPlayed,
-      HomeSection.continueListening => l10n.appearanceContinueListeningSubtitle,
-      HomeSection.quickPlay => l10n.homeSectionAboutQuickPlay,
-      HomeSection.shortcuts => l10n.homeSectionAboutShortcuts,
-      HomeSection.pins => l10n.homeSectionAboutPins,
-      HomeSection.link => l10n.homeSectionAboutLink,
-      HomeSection.hiRes => l10n.homeSectionAboutHiRes,
-      HomeSection.mixes => l10n.homeSectionAboutMixes,
-      HomeSection.recentlyAdded => l10n.homeSectionAboutRecentlyAdded,
-      HomeSection.unfinished => l10n.homeSectionAboutUnfinished,
-      HomeSection.recommended => l10n.appearanceRecommendationsSubtitle,
-      HomeSection.newReleases => l10n.homeSectionAboutNewReleases,
-      HomeSection.onRepeat => l10n.homeSectionAboutOnRepeat,
-    };
+/// [pinsApart] when the style has its own Pinned section.
+String homeSectionAbout(
+  AppLocalizations l10n,
+  HomeSection section, {
+  bool pinsApart = false,
+}) => switch (section) {
+  HomeSection.downloads => l10n.homeSectionAboutDownloads,
+  HomeSection.topPicks => l10n.homeSectionAboutTopPicks,
+  HomeSection.recentlyPlayed => l10n.homeSectionAboutRecentlyPlayed,
+  HomeSection.continueListening => l10n.appearanceContinueListeningSubtitle,
+  HomeSection.quickPlay => l10n.homeSectionAboutQuickPlay,
+  HomeSection.shortcuts =>
+    pinsApart
+        ? l10n.homeSectionAboutShortcutsNoPins
+        : l10n.homeSectionAboutShortcuts,
+  HomeSection.pins => l10n.homeSectionAboutPins,
+  HomeSection.link => l10n.homeSectionAboutLink,
+  HomeSection.hiRes => l10n.homeSectionAboutHiRes,
+  HomeSection.mixes => l10n.homeSectionAboutMixes,
+  HomeSection.recentlyAdded => l10n.homeSectionAboutRecentlyAdded,
+  HomeSection.unfinished => l10n.homeSectionAboutUnfinished,
+  HomeSection.recommended => l10n.appearanceRecommendationsSubtitle,
+  HomeSection.newReleases => l10n.homeSectionAboutNewReleases,
+  HomeSection.onRepeat => l10n.homeSectionAboutOnRepeat,
+};
 
 IconData homeSectionIcon(HomeSection section) => switch (section) {
   HomeSection.downloads => Icons.download_outlined,

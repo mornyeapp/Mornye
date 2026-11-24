@@ -10786,6 +10786,10 @@
   "@homeResetMessageNoShortcuts": {
     "description": "Message of the Reset Home confirmation in the Mornye style, whose Home has no Shortcuts section"
   },
+  "homeSectionAboutShortcutsNoPins": "Quick ways into tools and collections",
+  "@homeSectionAboutShortcutsNoPins": {
+    "description": "Edit Home: what the Shortcuts section shows where pins have their own Pinned section (Material on desktop)"
+  },
   "homeSectionAboutDownloads": "What is downloading, waiting and finished today",
   "@homeSectionAboutDownloads": {
     "description": "Edit Home: what the Downloads section shows"

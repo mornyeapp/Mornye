@@ -26,6 +26,7 @@ import 'package:mornye/screens/settings/home_layout_page.dart';
 import 'package:mornye/services/weekly_releases.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_switch.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -403,6 +404,21 @@ void main() {
       final settings = _settingsOf(tester, HomeLayoutPage);
       expect(settings.homeLayout, const HomeLayout());
       expect(settings.homeContinueListening, isTrue);
+    });
+
+    testWidgets('the Material desktop keeps pins out of Shortcuts\' line', (
+      tester,
+    ) async {
+      debugDesktopPlatformOverride = true;
+      addTearDown(() => debugDesktopPlatformOverride = null);
+      await _open(tester, const HomeLayoutPage());
+      expect(tester.takeException(), isNull);
+      expect(find.text('Pinned'), findsOneWidget);
+      expect(
+        find.text('Quick ways into tools and collections'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('what you pinned'), findsNothing);
     });
 
     testWidgets('Mornye\'s Reset Home promises no shortcuts', (tester) async {
