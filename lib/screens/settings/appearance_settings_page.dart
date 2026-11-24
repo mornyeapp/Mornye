@@ -22,6 +22,7 @@ import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
+import 'package:mornye/widgets/beta_badge.dart';
 import 'package:mornye/widgets/custom_font_setting.dart';
 import 'package:mornye/widgets/desktop/desktop_window_controls.dart';
 
@@ -51,44 +52,18 @@ class AppearanceSettingsPage extends ConsumerWidget {
               title: context.l10n.appearanceStyle,
               children: [
                 for (final style in AppThemeStyle.values)
-                  ListTile(
-                    title: Wrap(
-                      spacing: 8,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        Text(
-                          style == AppThemeStyle.mornye ? 'Mornye' : 'Material',
-                        ),
-                        if (style == AppThemeStyle.mornye)
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 7,
-                              vertical: 2,
-                            ),
-                            decoration: BoxDecoration(
-                              color: Theme.of(
-                                context,
-                              ).colorScheme.primary.withValues(alpha: 0.12),
-                              borderRadius: BorderRadius.circular(6),
-                            ),
-                            child: Text(
-                              'Beta',
-                              style: TextStyle(
-                                color: Theme.of(context).colorScheme.primary,
-                                fontSize: 11,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                    leading: context.isMornye
-                        ? null
-                        : AppIcon(
-                            style == AppThemeStyle.mornye
-                                ? Icons.music_note_outlined
-                                : Icons.palette_outlined,
-                          ),
+                  // The standard row, so the pair lines up with every other
+                  // Settings row.
+                  SettingsItem(
+                    title: style == AppThemeStyle.mornye
+                        ? 'Mornye'
+                        : 'Material',
+                    titleTrailing: style == AppThemeStyle.mornye
+                        ? const BetaBadge()
+                        : null,
+                    icon: style == AppThemeStyle.mornye
+                        ? Icons.music_note_outlined
+                        : Icons.palette_outlined,
                     trailing: themeSettings.style == style
                         ? AppIcon(
                             Icons.check_circle,
@@ -98,6 +73,7 @@ class AppearanceSettingsPage extends ConsumerWidget {
                     selected: themeSettings.style == style,
                     onTap: () =>
                         ref.read(themeProvider.notifier).setStyle(style),
+                    showDivider: style != AppThemeStyle.values.last,
                   ),
               ],
             ),

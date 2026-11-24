@@ -461,7 +461,9 @@ void main() {
         return tester.getTopLeft(text).dx;
       }
 
+      final styleRow = await left('Material');
       final neighbour = await left('Use system font');
+      expect(styleRow, neighbour);
       expect(await left('Custom font'), neighbour);
       expect(await left('App Language'), neighbour);
       expect(tester.takeException(), isNull);
