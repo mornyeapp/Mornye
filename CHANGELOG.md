@@ -55,6 +55,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Removing a Network Server Asks First**: *Remove connection* in *Network storage* now asks before it removes the server and its sign-in, as removing a Library folder does.
 - **Clear Messages After Removing or Downloading Songs**: Removing selected songs from *Loved*, *Wishlist* or a playlist now says how many were removed, and downloading songs from the *Wishlist* says how many were queued, instead of only "3 selected".
 - **Empty Loved, Wishlist and Playlist Hints**: An empty *Loved*, *Wishlist* or playlist now names the song menu item that fills it (such as *Add to Wishlist*, or *Favorite* in the Mornye style), instead of a "+" button that does not exist.
+- **Hiding Library Search Ends It**: In the Mornye Library and on a Library artist's page, tapping *Search* again to hide the field now also clears the search, so the full list comes back.
 
 ## [5.4.5] - 2026-11-24
 

@@ -336,6 +336,23 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
     });
   }
 
+  /// Shows or hides the search field; hiding it also ends the search.
+  void _toggleSearch() {
+    if (!_showSearch) {
+      setState(() => _showSearch = true);
+      return;
+    }
+    _debounce?.cancel();
+    _search.clear();
+    setState(() {
+      _showSearch = false;
+      if (_query.isNotEmpty) {
+        _query = '';
+        _rows = const [];
+      }
+    });
+  }
+
   void _openPage(MornyeLibraryPage page) {
     pushPage<void>(
       context,
@@ -603,7 +620,7 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
       IconButton(
         tooltip: context.l10n.librarySearchHint,
         icon: const Icon(Icons.search),
-        onPressed: () => setState(() => _showSearch = !_showSearch),
+        onPressed: _toggleSearch,
       ),
       if (_overview)
         Consumer(
