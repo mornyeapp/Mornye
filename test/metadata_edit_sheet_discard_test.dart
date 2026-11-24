@@ -55,7 +55,7 @@ Future<void> _openSheet(
 }
 
 Finder get _titleField => find.byWidgetPredicate(
-  (widget) => widget is TextField && widget.controller?.text == 'Song',
+  (widget) => widget is EditableText && widget.controller.text == 'Song',
 );
 
 Future<void> _pressBack(WidgetTester tester) async {
