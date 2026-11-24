@@ -430,17 +430,23 @@ class _LyricsAiTranslationPageState
 
   Future<void> _editModel(LyricsAiProvider provider, String apiKey) async {
     final settings = ref.read(settingsProvider);
+    final l10n = context.l10n;
+    final loadBlocker =
+        provider == LyricsAiProvider.custom &&
+            !isValidLyricsAiBaseUrl(settings.lyricsAiBaseUrl)
+        ? l10n.lyricsAiTestNeedsUrl
+        : provider.requiresKey && apiKey.isEmpty
+        ? l10n.lyricsAiTestNeedsKey
+        : null;
     final value = await showAppScrollableBottomSheet<String>(
       context: context,
-      title: context.l10n.lyricsAiModel,
+      title: l10n.lyricsAiModel,
       builder: (sheetContext, controller) => _ModelSheet(
         scrollController: controller,
         initial: settings.lyricsAiModel,
         defaultModel: provider.defaultModel,
-        loadModels:
-            (provider == LyricsAiProvider.custom &&
-                    !isValidLyricsAiBaseUrl(settings.lyricsAiBaseUrl)) ||
-                (provider.requiresKey && apiKey.isEmpty)
+        loadBlocker: loadBlocker,
+        loadModels: loadBlocker != null
             ? null
             : () => ref
                   .read(lyricsTranslationProvider.notifier)
@@ -689,6 +695,7 @@ class _ModelSheet extends StatefulWidget {
     required this.initial,
     required this.defaultModel,
     required this.loadModels,
+    this.loadBlocker,
   });
 
   final ScrollController scrollController;
@@ -697,6 +704,9 @@ class _ModelSheet extends StatefulWidget {
 
   /// Null while the provider is missing its key or server.
   final Future<List<String>> Function()? loadModels;
+
+  /// Why the model list can't load yet, shown under its greyed button.
+  final String? loadBlocker;
 
   @override
   State<_ModelSheet> createState() => _ModelSheetState();
@@ -816,18 +826,31 @@ class _ModelSheetState extends State<_ModelSheet> {
               children: actions,
             ),
           ),
-          if (widget.loadModels != null && _models == null)
+          if ((widget.loadModels != null || widget.loadBlocker != null) &&
+              _models == null)
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
               child: Align(
                 alignment: AlignmentDirectional.centerStart,
                 child: ExpressiveButton(
                   tonal: true,
-                  onPressed: _loading ? null : _load,
+                  onPressed: _loading || widget.loadModels == null
+                      ? null
+                      : _load,
                   icon: _loading
                       ? const AppLoadingIndicator(size: 18)
                       : const Icon(Icons.list_alt_outlined),
                   child: Text(l10n.lyricsAiModelLoad),
+                ),
+              ),
+            ),
+          if (widget.loadBlocker != null)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
+              child: Text(
+                widget.loadBlocker!,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
                 ),
               ),
             ),

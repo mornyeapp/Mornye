@@ -28,6 +28,7 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/lyrics_parser.dart';
 import 'package:mornye/utils/playback_seek_preview.dart';
+import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/lyrics_options_button.dart';
 import 'package:mornye/widgets/lyrics_options_activity.dart';
 import 'package:mornye/widgets/player_lyrics_section.dart';
@@ -1165,6 +1166,39 @@ void main() {
       container.read(settingsProvider.notifier).setLyricsRomanize(true);
       await tester.pumpAndSettle();
       expect(reason, findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('the model sheet says why its list cannot load ($mornye)', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(420, 1400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        _app(
+          mornye: mornye,
+          overrides: [
+            initialSettingsProvider.overrideWithValue(const AppSettings()),
+            lyricsAiKeyStoreProvider.overrideWithValue(
+              MemoryLyricsAiKeyStore(),
+            ),
+            lyricsTranslationCacheProvider.overrideWithValue(_MemoryCache()),
+          ],
+          home: const LyricsAiTranslationPage(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Default (gpt-6-luna)'));
+      await tester.pumpAndSettle();
+
+      final load = find.ancestor(
+        of: find.text('Load Models'),
+        matching: find.byType(ExpressiveButton),
+      );
+      expect(load, findsOneWidget);
+      expect(tester.widget<ExpressiveButton>(load).onPressed, isNull);
+      expect(find.text('Add an API key first.'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 

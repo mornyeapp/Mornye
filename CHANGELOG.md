@@ -39,6 +39,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Continue Listening With Missing Songs**: When none of the songs of your last session can be found any more, tapping *Continue listening* now says so instead of the card vanishing without a word.
 - **Greyed Lyrics Switches Say Why**: In *Settings > Lyrics*, *Keep the song title* and *Translation in lyric line* now say which switch they need when they are greyed out.
 - **Add Romanization Says Why**: In *AI translation*, a greyed out *Add Romanization* now says it needs *Romanize lyrics* on in *Settings > Lyrics*.
+- **Load Models Says What It Needs**: The *Model* sheet in *AI translation* used to leave out *Load Models* without a word until a key or server address was set. It now shows the button greyed out with what to add first.
 
 ### Fixed
 
