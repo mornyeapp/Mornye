@@ -7,10 +7,11 @@ extension _QueueTabItemWidgets on _QueueTabState {
     List<UnifiedLibraryItem> unifiedItems,
     double bottomPadding,
   ) {
-    final selectedCount = _selectedIds.length;
+    // Count the selected songs this page lists, the ones the actions reach.
+    final selectedItems = _selectedItemsFromAll(unifiedItems);
+    final selectedCount = selectedItems.length;
     final allSelected =
         selectedCount == unifiedItems.length && unifiedItems.isNotEmpty;
-    final selectedItems = _selectedItemsFromAll(unifiedItems);
     final localOnlySelection =
         selectedItems.isNotEmpty &&
         selectedItems.every((item) => item.localItem != null);

@@ -600,6 +600,8 @@ class _QueueTabState extends ConsumerState<QueueTab> {
 
   void _onFilterPageChanged(int index) {
     if (widget.librarySection != null) return;
+    // Selected songs belong to the page they were picked on.
+    if (_isSelectionMode) _exitSelectionMode();
     HapticFeedback.selectionClick();
     ref
         .read(settingsProvider.notifier)
@@ -610,6 +612,7 @@ class _QueueTabState extends ConsumerState<QueueTab> {
     if (index >= 0 && index < _filterModes.length) {
       final filterMode = _modeForPage(index);
       if (ref.read(settingsProvider).historyFilterMode != filterMode) {
+        if (_isSelectionMode) _exitSelectionMode();
         ref.read(settingsProvider.notifier).setHistoryFilterMode(filterMode);
       }
     }
@@ -626,6 +629,7 @@ class _QueueTabState extends ConsumerState<QueueTab> {
 
   void _setAlbumsShowSingles(bool singles) {
     if (_albumsShowSingles == singles) return;
+    if (_isSelectionMode) _exitSelectionMode();
     HapticFeedback.selectionClick();
     setState(() => _albumsShowSingles = singles);
     ref

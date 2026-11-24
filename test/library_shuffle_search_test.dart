@@ -416,6 +416,24 @@ void main() {
     });
   }
 
+  testWidgets('Material leaves song selection on another Library page', (
+    tester,
+  ) async {
+    await pumpLibrary(tester);
+    final l10n = l10nOf(tester);
+
+    await tester.longPress(find.text('Song 1').hitTestable());
+    await settle(tester, 10);
+    expect(find.text(l10n.selectionSelected(1)), findsOneWidget);
+
+    await openTab(tester, l10n.historyFilterAlbums);
+    expect(find.text(l10n.selectionSelected(1)), findsNothing);
+    await openTab(tester, l10n.searchSongs);
+    expect(find.text(l10n.selectionSelected(1)), findsNothing);
+    expect(shuffleButton(tester, mornye: false), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   for (final section in ['albums', 'playlists']) {
     testWidgets('Mornye shows no Shuffle on the $section section', (
       tester,
