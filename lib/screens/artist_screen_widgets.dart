@@ -117,6 +117,7 @@ extension _ArtistScreenSections on _ArtistScreenState {
     }
 
     if (context.isMornye) {
+      final showPlayer = ref.watch(playerUiEnabledProvider);
       final artwork = hasValidImage
           ? DownloadableCover(
               coverUrl: imageUrl,
@@ -180,7 +181,10 @@ extension _ArtistScreenSections on _ArtistScreenState {
             ? const []
             : [
                 // Balances the star, keeping the larger button centered.
-                if (_isLoadingDiscography || hasDiscography)
+                // Shuffle plays here, so another player keeps only the space.
+                if ((_isLoadingDiscography || hasDiscography) && !showPlayer)
+                  const SizedBox.square(dimension: 50)
+                else if (_isLoadingDiscography || hasDiscography)
                   HeaderCircleButton(
                     icon: CupertinoIcons.shuffle,
                     buttonSize: 50,

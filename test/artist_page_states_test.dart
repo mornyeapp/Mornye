@@ -176,4 +176,23 @@ void main() {
       await _disposeArtist(tester);
     });
   }
+
+  for (final player in ['internal', 'external']) {
+    testWidgets('Mornye artist Shuffle follows the built-in player '
+        '(player=$player)', (tester) async {
+      await _pumpArtist(
+        tester,
+        mornye: true,
+        artistId: 'shuffle-$player',
+        albums: const [_album],
+        topTracks: _topTracks,
+        settings: AppSettings(playerMode: player),
+      );
+      expect(
+        findByTooltip('Shuffle'),
+        player == 'internal' ? findsOneWidget : findsNothing,
+      );
+      await _disposeArtist(tester);
+    });
+  }
 }
