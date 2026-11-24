@@ -967,6 +967,18 @@
   "@downloadFallbackNeedsAutoFallback": {
     "description": "Fallback Extensions row subtitle line: the chosen extensions are used only while the Auto Fallback switch is on"
   },
+  "lyricsAiTestNeedsKey": "Tambahkan API key dulu.",
+  "@lyricsAiTestNeedsKey": {
+    "description": "AI translation settings: why Test Connection is greyed out while the provider has no API key"
+  },
+  "lyricsAiTestNeedsUrl": "Atur URL server dulu.",
+  "@lyricsAiTestNeedsUrl": {
+    "description": "AI translation settings: why Test Connection is greyed out while a custom provider has no valid server URL"
+  },
+  "lyricsAiTestNeedsModel": "Pilih model dulu.",
+  "@lyricsAiTestNeedsModel": {
+    "description": "AI translation settings: why Test Connection is greyed out while no model is set"
+  },
   "aboutBinimumDesc": "Pembuat API QQDL & HiFi. Proyeknya membantu membuat dukungan download lossless.",
   "@aboutBinimumDesc": {
     "description": "Credit description for binimum"

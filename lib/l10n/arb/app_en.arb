@@ -1259,6 +1259,18 @@
   "@downloadFallbackNeedsAutoFallback": {
     "description": "Fallback Extensions row subtitle line: the chosen extensions are used only while the Auto Fallback switch is on"
   },
+  "lyricsAiTestNeedsKey": "Add an API key first.",
+  "@lyricsAiTestNeedsKey": {
+    "description": "AI translation settings: why Test Connection is greyed out while the provider has no API key"
+  },
+  "lyricsAiTestNeedsUrl": "Set the server URL first.",
+  "@lyricsAiTestNeedsUrl": {
+    "description": "AI translation settings: why Test Connection is greyed out while a custom provider has no valid server URL"
+  },
+  "lyricsAiTestNeedsModel": "Choose a model first.",
+  "@lyricsAiTestNeedsModel": {
+    "description": "AI translation settings: why Test Connection is greyed out while no model is set"
+  },
   "aboutBinimumDesc": "The creator of QQDL & HiFi API. This project helped shape lossless download support.",
   "@aboutBinimumDesc": {
     "description": "Credit description for binimum"

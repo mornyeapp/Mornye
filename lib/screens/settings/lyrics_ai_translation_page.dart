@@ -71,6 +71,16 @@ class _LyricsAiTranslationPageState
       settings.copyWith(lyricsTranslationLanguage: ''),
     );
     final ready = lyricsAiReady(settings, apiKey);
+    // Why Test Connection is greyed, checked in the order of the rows.
+    final testBlocker = ready
+        ? null
+        : provider == LyricsAiProvider.custom
+        ? (isValidLyricsAiBaseUrl(settings.lyricsAiBaseUrl)
+              ? l10n.lyricsAiTestNeedsModel
+              : l10n.lyricsAiTestNeedsUrl)
+        : apiKey.isEmpty
+        ? l10n.lyricsAiTestNeedsKey
+        : l10n.lyricsAiTestNeedsModel;
 
     return MornyeSettingsTheme(
       child: Scaffold(
@@ -126,7 +136,10 @@ class _LyricsAiTranslationPageState
                   key: const ValueKey('lyrics-ai-test'),
                   icon: Icons.network_check_outlined,
                   title: l10n.lyricsAiTestConnection,
-                  subtitle: l10n.lyricsAiTestConnectionSubtitle,
+                  subtitle: [
+                    l10n.lyricsAiTestConnectionSubtitle,
+                    ?testBlocker,
+                  ].join('\n\n'),
                   trailing: _testing
                       ? const AppLoadingIndicator(size: 24)
                       : null,
