@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
+import 'package:mornye/widgets/expressive_button.dart';
 import 'package:flutter/services.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/services/platform_bridge.dart';
@@ -121,6 +122,27 @@ class _OpenOnPlatformSheetState extends State<OpenOnPlatformSheet> {
           return const Padding(
             padding: EdgeInsets.all(32),
             child: Center(child: AppLoadingIndicator()),
+          );
+        }
+        if (snapshot.hasError) {
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(24, 8, 24, 32),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  context.l10n.trackOpenOnLoadFailed,
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                ExpressiveButton(
+                  onPressed: () => setState(_loadLinks),
+                  child: Text(context.l10n.dialogRetry),
+                ),
+              ],
+            ),
           );
         }
         final links = snapshot.data ?? const <String, String>{};

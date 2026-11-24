@@ -1748,6 +1748,10 @@
   "@playlistCreateFailed": {
     "description": "Snackbar when a new playlist (empty, from a folder or an imported file) could not be saved"
   },
+  "trackOpenOnLoadFailed": "Couldn't look up the links for this track. Check your connection and try again.",
+  "@trackOpenOnLoadFailed": {
+    "description": "Open on sheet: the platform link lookup failed"
+  },
   "duplicatesEmpty": "No duplicate tracks found.",
   "@duplicatesEmpty": {
     "description": "Shown when the duplicate review sheet finds nothing"
