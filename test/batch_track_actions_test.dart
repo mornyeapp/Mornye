@@ -50,6 +50,35 @@ void main() {
     });
   }
 
+  testWidgets('a selection with nothing to convert says so', (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: _BatchConvertHarness(
+            items: [
+              UnifiedLibraryItem(
+                id: 'track-1',
+                trackName: 'Track',
+                artistName: 'Artist',
+                albumName: 'Album',
+                filePath: '/music/track.dsf',
+                addedAt: DateTime(2026),
+                source: LibraryItemSource.local,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.byKey(const Key('open-batch-convert')));
+    await tester.pumpAndSettle();
+    expect(find.text('No convertible tracks selected'), findsOneWidget);
+    expect(find.byKey(const Key('open-batch-convert')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'batch conversion keeps a valid context after its launcher is removed',
     (tester) async {

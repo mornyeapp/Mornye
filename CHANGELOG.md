@@ -131,6 +131,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Play Next on Selected Songs**: *Play next* and *Add to queue* on selected Library songs, and in the song menu on a computer, now say "Playing next" or "Added to queue", as swiping a song does.
 - **Failed Downloads on a Computer**: The *Downloads* panel in the desktop toolbar now says how many downloads failed, instead of only "No active downloads"; *Show all* lists them.
 - **Go to Artist Without an Artist**: *Go to artist* or *Go to album* on a song whose tags name no artist or album now says the information is not available, instead of doing nothing.
+- **Convert With Nothing to Convert**: *Convert* on selected songs whose format cannot be converted (for example WavPack files) now says no selected track can be converted, instead of doing nothing.
 - **Translated Album Lookup**: *Go to album* now says "Looking up album" and that the album could not be found in your language, instead of in English.
 
 ## [5.4.5] - 2026-11-24

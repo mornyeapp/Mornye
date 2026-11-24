@@ -123,7 +123,12 @@ Future<void> showBatchConvertSheet(
       )
       .toList();
 
-  if (formats.isEmpty) return;
+  if (formats.isEmpty) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(context.l10n.selectionConvertNoConvertible)),
+    );
+    return;
+  }
 
   var didStartConversion = false;
 
