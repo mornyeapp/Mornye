@@ -33,7 +33,6 @@ import 'package:mornye/widgets/animation_utils.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_progress_indicator.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
-import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/beta_badge.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
@@ -1033,7 +1032,7 @@ class _HeadphoneResumeChoice extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    return _SegmentedSettingRow(
+    return SettingsSegmentedRow(
       icon: Icons.headphones_outlined,
       title: l10n.playbackOnHeadphonesConnected,
       description: switch (mode) {
@@ -1068,7 +1067,7 @@ class _CoverFadeChoice extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    return _SegmentedSettingRow(
+    return SettingsSegmentedRow(
       icon: Icons.blur_linear,
       title: l10n.playerCoverFade,
       description: l10n.playerCoverFadeDescription,
@@ -1081,107 +1080,6 @@ class _CoverFadeChoice extends StatelessWidget {
       enabled: enabled,
       onChanged: onChanged,
     );
-  }
-}
-
-/// A setting with a few short choices: its title and description over a
-/// connected choice, keyed by the stored value in [labels].
-class _SegmentedSettingRow extends StatelessWidget {
-  const _SegmentedSettingRow({
-    required this.icon,
-    required this.title,
-    required this.description,
-    required this.labels,
-    required this.selected,
-    required this.enabled,
-    required this.onChanged,
-  });
-
-  final IconData icon;
-  final String title;
-  final String description;
-  final Map<String, String> labels;
-  final String selected;
-  final bool enabled;
-  final ValueChanged<String> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final textTheme = Theme.of(context).textTheme;
-    final showIcon = !context.isMornye;
-    final choice = context.isMornye
-        ? MornyeSegmentedControl(
-            labels: labels.values.toList(),
-            selectedIndex: labels.keys.toList().indexOf(selected),
-            onChanged: (index) => onChanged(labels.keys.elementAt(index)),
-            samplesBackdrop: false,
-          )
-        : SettingsSegmentedChoice<String>(
-            selected: selected,
-            onChanged: onChanged,
-            semanticLabel: title,
-            options: [
-              for (final MapEntry(:key, :value) in labels.entries)
-                SettingsSegmentOption(value: key, label: value),
-            ],
-          );
-    final content = Opacity(
-      opacity: enabled ? 1 : 0.5,
-      child: Padding(
-        padding: EdgeInsets.symmetric(
-          horizontal: context.tokens.rowPaddingH,
-          vertical: context.tokens.rowPaddingVCompact,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                if (showIcon) ...[
-                  AppIcon(
-                    icon,
-                    color: enabled
-                        ? colorScheme.onSurfaceVariant
-                        : colorScheme.outline,
-                    size: 24,
-                  ),
-                  SizedBox(width: context.tokens.rowIconGap),
-                ],
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title,
-                        style: textTheme.bodyLarge?.copyWith(
-                          color: enabled ? null : colorScheme.outline,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        description,
-                        style: textTheme.bodyMedium?.copyWith(
-                          color: enabled
-                              ? colorScheme.onSurfaceVariant
-                              : colorScheme.outline,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            IgnorePointer(
-              ignoring: !enabled,
-              child: ExcludeSemantics(excluding: !enabled, child: choice),
-            ),
-          ],
-        ),
-      ),
-    );
-    return SettingsSearchTarget(label: title, child: content);
   }
 }
 

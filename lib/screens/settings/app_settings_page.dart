@@ -1,5 +1,4 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:mornye/theme/mornye_icons.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -291,85 +290,37 @@ class _UpdateChannelSelector extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-
-    final content = Padding(
-      padding: const EdgeInsets.all(20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+    // The shared row, so the title lines up with the rows around it.
+    return SettingsSegmentedRow(
+      icon: Icons.new_releases_outlined,
+      title: context.l10n.optionsUpdateChannel,
+      description: currentChannel == 'preview'
+          ? context.l10n.optionsUpdateChannelPreview
+          : context.l10n.optionsUpdateChannelStable,
+      labels: {
+        'stable': context.l10n.channelStable,
+        'preview': context.l10n.channelPreview,
+      },
+      selected: currentChannel == 'preview' ? 'preview' : 'stable',
+      onChanged: onChanged,
+      footer: Row(
         children: [
-          Row(
-            children: [
-              AppIcon(
-                context.adaptiveIcon(Icons.new_releases_outlined),
-                color: context.isMornye
-                    ? colorScheme.primary
-                    : colorScheme.onSurfaceVariant,
-                size: 24,
-              ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      context.l10n.optionsUpdateChannel,
-                      style: Theme.of(context).textTheme.bodyLarge,
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      currentChannel == 'preview'
-                          ? context.l10n.optionsUpdateChannelPreview
-                          : context.l10n.optionsUpdateChannelStable,
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
+          AppIcon(
+            Icons.info_outline,
+            size: 16,
+            color: colorScheme.onSurfaceVariant,
           ),
-          const SizedBox(height: 16),
-          SettingsSegmentedChoice<String>(
-            selected: currentChannel,
-            onChanged: onChanged,
-            semanticLabel: context.l10n.optionsUpdateChannel,
-            options: [
-              SettingsSegmentOption(
-                value: 'stable',
-                label: context.l10n.channelStable,
-              ),
-              SettingsSegmentOption(
-                value: 'preview',
-                label: context.l10n.channelPreview,
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              AppIcon(
-                Icons.info_outline,
-                size: 16,
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              context.l10n.optionsUpdateChannelWarning,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
                 color: colorScheme.onSurfaceVariant,
               ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  context.l10n.optionsUpdateChannelWarning,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ),
-            ],
+            ),
           ),
         ],
       ),
-    );
-    return SettingsSearchTarget(
-      label: context.l10n.optionsUpdateChannel,
-      child: content,
     );
   }
 }
@@ -385,88 +336,20 @@ class _VerificationBrowserModeSelector extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final normalizedMode = currentMode == 'in_app_first'
-        ? 'in_app_first'
-        : currentMode == 'external_first'
-        ? 'external_first'
-        : 'in_app_first';
-
-    final content = Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Padding(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  AppIcon(
-                    context.adaptiveIcon(Icons.open_in_browser),
-                    color: context.isMornye
-                        ? colorScheme.primary
-                        : colorScheme.onSurfaceVariant,
-                    size: 24,
-                  ),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          context.l10n.extensionVerificationBrowserTitle,
-                          style: Theme.of(context).textTheme.bodyLarge,
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          normalizedMode == 'external_first'
-                              ? context
-                                    .l10n
-                                    .extensionVerificationBrowserSubtitleExternal
-                              : context
-                                    .l10n
-                                    .extensionVerificationBrowserSubtitleInApp,
-                          style: Theme.of(context).textTheme.bodyMedium
-                              ?.copyWith(color: colorScheme.onSurfaceVariant),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              SettingsSegmentedChoice<String>(
-                selected: normalizedMode,
-                onChanged: onChanged,
-                semanticLabel: context.l10n.extensionVerificationBrowserTitle,
-                options: [
-                  SettingsSegmentOption(
-                    value: 'external_first',
-                    label: context.l10n.extensionVerificationBrowserExternal,
-                  ),
-                  SettingsSegmentOption(
-                    value: 'in_app_first',
-                    label: context.l10n.extensionVerificationBrowserInApp,
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-        if (!settingsRowsConnected(context))
-          Divider(
-            height: 1,
-            thickness: 1,
-            indent: 56,
-            endIndent: 20,
-            color: colorScheme.outlineVariant.withValues(alpha: 0.3),
-          ),
-      ],
-    );
-    return SettingsSearchTarget(
-      label: context.l10n.extensionVerificationBrowserTitle,
-      child: content,
+    final external = currentMode == 'external_first';
+    return SettingsSegmentedRow(
+      icon: Icons.open_in_browser,
+      title: context.l10n.extensionVerificationBrowserTitle,
+      description: external
+          ? context.l10n.extensionVerificationBrowserSubtitleExternal
+          : context.l10n.extensionVerificationBrowserSubtitleInApp,
+      labels: {
+        'external_first': context.l10n.extensionVerificationBrowserExternal,
+        'in_app_first': context.l10n.extensionVerificationBrowserInApp,
+      },
+      selected: external ? 'external_first' : 'in_app_first',
+      onChanged: onChanged,
+      showDivider: true,
     );
   }
 }

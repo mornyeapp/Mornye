@@ -1027,6 +1027,135 @@ class SettingsSegmentedChoice<T> extends StatelessWidget {
   }
 }
 
+/// A setting with a few short choices: its title and description over a
+/// connected choice, keyed by the stored value in [labels].
+class SettingsSegmentedRow extends StatelessWidget {
+  const SettingsSegmentedRow({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.description,
+    required this.labels,
+    required this.selected,
+    required this.onChanged,
+    this.enabled = true,
+    this.footer,
+    this.showDivider = false,
+  });
+
+  final IconData icon;
+  final String title;
+  final String description;
+  final Map<String, String> labels;
+  final String selected;
+  final ValueChanged<String> onChanged;
+  final bool enabled;
+
+  /// A note under the choice, such as a warning about one option.
+  final Widget? footer;
+  final bool showDivider;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    // Mornye rows carry no icon; the title starts at the row edge.
+    final showIcon = !context.isMornye;
+    final choice = context.isMornye
+        ? MornyeSegmentedControl(
+            labels: labels.values.toList(),
+            selectedIndex: labels.keys.toList().indexOf(selected),
+            onChanged: (index) => onChanged(labels.keys.elementAt(index)),
+            samplesBackdrop: false,
+          )
+        : SettingsSegmentedChoice<String>(
+            selected: selected,
+            onChanged: onChanged,
+            semanticLabel: title,
+            options: [
+              for (final MapEntry(:key, :value) in labels.entries)
+                SettingsSegmentOption(value: key, label: value),
+            ],
+          );
+    final content = Opacity(
+      opacity: enabled ? 1 : 0.5,
+      child: Padding(
+        padding: EdgeInsets.symmetric(
+          horizontal: context.tokens.rowPaddingH,
+          vertical: context.tokens.rowPaddingVCompact,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                if (showIcon) ...[
+                  AppIcon(
+                    icon,
+                    color: enabled
+                        ? colorScheme.onSurfaceVariant
+                        : colorScheme.outline,
+                    size: 24,
+                  ),
+                  SizedBox(width: context.tokens.rowIconGap),
+                ],
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: textTheme.bodyLarge?.copyWith(
+                          color: enabled ? null : colorScheme.outline,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        description,
+                        style: textTheme.bodyMedium?.copyWith(
+                          color: enabled
+                              ? colorScheme.onSurfaceVariant
+                              : colorScheme.outline,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            IgnorePointer(
+              ignoring: !enabled,
+              child: ExcludeSemantics(excluding: !enabled, child: choice),
+            ),
+            if (footer != null) ...[const SizedBox(height: 12), footer!],
+          ],
+        ),
+      ),
+    );
+    return SettingsSearchTarget(
+      label: title,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          content,
+          if (showDivider && !settingsRowsConnected(context))
+            Divider(
+              height: 1,
+              indent: showIcon
+                  ? context.tokens.rowIconDividerIndent
+                  : context.tokens.rowPaddingH,
+              endIndent: context.tokens.rowPaddingH,
+              color: context.isMornye
+                  ? colorScheme.outlineVariant
+                  : colorScheme.outlineVariant.withValues(alpha: 0.3),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
 /// Lays out [SettingsChoiceChip]s in an even grid that reflows by width.
 class SettingsChoiceGrid extends StatelessWidget {
   const SettingsChoiceGrid({super.key, required this.children});
