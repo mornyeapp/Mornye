@@ -59,18 +59,46 @@ class CastDeviceList extends StatefulWidget {
 }
 
 class _CastDeviceListState extends State<CastDeviceList> {
+  /// How long an empty list waits before it says nothing was found.
+  static const _patience = Duration(seconds: 15);
+
   String? _connecting;
+  Timer? _emptyTimer;
+  bool _nothingFound = false;
+
+  List<CastDevice> get _devices => [
+    for (final device in widget.output.devices)
+      if (widget.kinds == null || widget.kinds!.contains(device.kind)) device,
+  ];
 
   @override
   void initState() {
     super.initState();
     unawaited(_discover(true));
+    widget.output.addListener(_watchEmpty);
+    _watchEmpty();
   }
 
   @override
   void dispose() {
+    _emptyTimer?.cancel();
+    widget.output.removeListener(_watchEmpty);
     unawaited(_discover(false));
     super.dispose();
+  }
+
+  /// Starts the wait while no device is listed; a listed device resets it.
+  void _watchEmpty() {
+    if (_devices.isNotEmpty) {
+      _emptyTimer?.cancel();
+      _emptyTimer = null;
+      _nothingFound = false;
+    } else if (_emptyTimer == null && !_nothingFound) {
+      _emptyTimer = Timer(_patience, () {
+        _emptyTimer = null;
+        if (mounted) setState(() => _nothingFound = true);
+      });
+    }
   }
 
   Future<void> _discover(bool on) async {
@@ -138,10 +166,7 @@ class _CastDeviceListState extends State<CastDeviceList> {
       listenable: widget.output,
       builder: (context, _) {
         final output = widget.output;
-        final devices = [
-          for (final device in output.devices)
-            if (kinds == null || kinds.contains(device.kind)) device,
-        ];
+        final devices = _devices;
         // A session of a kind this sheet does not list belongs to another row.
         final connected =
             output.connected && (kinds == null || kinds.contains(output.kind));
@@ -160,10 +185,13 @@ class _CastDeviceListState extends State<CastDeviceList> {
                     const AppLoadingIndicator(size: 24, strokeWidth: 2.5),
                     const SizedBox(width: 16),
                     Expanded(
+                      // The search goes on after it says nothing was found.
                       child: Text(
-                        l10n.audioOutputCastSearching(
-                          castKindNames(l10n, kinds),
-                        ),
+                        _nothingFound
+                            ? l10n.audioOutputCastNothingFound
+                            : l10n.audioOutputCastSearching(
+                                castKindNames(l10n, kinds),
+                              ),
                       ),
                     ),
                   ],

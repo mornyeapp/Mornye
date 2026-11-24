@@ -8624,6 +8624,10 @@
       }
     }
   },
+  "audioOutputCastNothingFound": "No devices found yet. Check that the TV or speaker is on and on the same Wi-Fi as this device.",
+  "@audioOutputCastNothingFound": {
+    "description": "Shown on the receiver sheet when a search has found no receiver for a while; the search goes on"
+  },
   "nowPlayingNoMetadata": "No metadata available",
   "@nowPlayingNoMetadata": {
     "description": "Empty state when track metadata cannot be loaded"

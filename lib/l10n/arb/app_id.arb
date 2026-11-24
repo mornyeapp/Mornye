@@ -7645,6 +7645,10 @@
       }
     }
   },
+  "audioOutputCastNothingFound": "Belum ada perangkat yang ditemukan. Pastikan TV atau speaker menyala dan memakai Wi-Fi yang sama dengan perangkat ini.",
+  "@audioOutputCastNothingFound": {
+    "description": "Shown on the receiver sheet when a search has found no receiver for a while; the search goes on"
+  },
   "nowPlayingNoMetadata": "Metadata tidak tersedia",
   "@nowPlayingNoMetadata": {
     "description": "Empty state when track metadata cannot be loaded"

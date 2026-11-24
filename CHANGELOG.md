@@ -47,6 +47,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Equalizer Import and Limit Messages**: Importing a filter list says "Filters imported" instead of "Preset saved", a full preset list says that it is full instead of calling the file invalid, and a full filter list says why *Add filter* is off.
 - **When the Sleep Timer Ends**: The sleep timer sheet in the Material style says when a running timer stops the music (the time, or "Ends after this song"), as the player's menu row does.
 - **Speed and Pitch While Casting**: The player's speed label and the *Speed and pitch* menu row show only what the current output plays: nothing while casting, and no pitch change where only the speed can change.
+- **No TVs or Speakers Found**: When the device list for casting finds nothing for 15 seconds, it says so and suggests checking that the TV or speaker is on and on the same Wi-Fi; it keeps looking.
 
 ## [5.4.5] - 2026-11-24
 

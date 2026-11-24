@@ -214,6 +214,35 @@ void main() {
     });
   }
 
+  testWidgets('a search that finds nothing says what to check', (tester) async {
+    const searching = 'Looking for Google Cast, DLNA and FCast devices…';
+    const nothing =
+        'No devices found yet. Check that the TV or speaker is on and on '
+        'the same Wi-Fi as this device.';
+    await open(tester, mornye: false);
+    await tester.pump(const Duration(seconds: 10));
+    expect(find.text(searching), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    expect(find.text(nothing), findsOneWidget);
+    expect(find.text(searching), findsNothing);
+    // Discovery keeps running.
+    expect(lastCall('discover'), {'on': true});
+
+    sender.devices(_receivers);
+    await tester.pump();
+    expect(find.text('Living Room'), findsOneWidget);
+    expect(find.text(nothing), findsNothing);
+
+    // An emptied list waits again before it says so.
+    sender.devices(const []);
+    await tester.pump();
+    expect(find.text(searching), findsOneWidget);
+    await tester.pump(const Duration(seconds: 14));
+    expect(find.text(searching), findsOneWidget);
+    await tester.pump(const Duration(seconds: 2));
+    expect(find.text(nothing), findsOneWidget);
+  });
+
   testWidgets('a failed connect stays open and says so', (tester) async {
     output.dispose();
     final failing = output = CastOutput(
