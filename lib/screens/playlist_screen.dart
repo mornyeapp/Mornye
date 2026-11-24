@@ -371,10 +371,12 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
                 : playlistPlaceholder(size: 48),
       meta: HeaderMetaRow(
         items: [
-          HeaderMetaItem(
-            context.l10n.tracksCount(_tracks.length),
-            icon: Icons.playlist_play,
-          ),
+          // No "0 tracks" while the songs load or after they failed to.
+          if (!_isLoading && _error == null)
+            HeaderMetaItem(
+              context.l10n.tracksCount(_tracks.length),
+              icon: Icons.playlist_play,
+            ),
         ],
       ),
       appBarActions: ref.watch(linkPhoneClientProvider) == null
