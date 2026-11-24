@@ -1307,6 +1307,14 @@
   "@artistAlbums": {
     "description": "Section header for artist albums"
   },
+  "artistNoReleasesTitle": "No releases found",
+  "@artistNoReleasesTitle": {
+    "description": "Empty state title on an artist page that loaded with no albums, singles or popular songs"
+  },
+  "artistNoReleasesMessage": "This source has no albums or songs by this artist.",
+  "@artistNoReleasesMessage": {
+    "description": "Empty state message on an artist page that loaded with no albums, singles or popular songs"
+  },
   "artistSingles": "Singles & EPs",
   "@artistSingles": {
     "description": "Section header for singles/EPs"

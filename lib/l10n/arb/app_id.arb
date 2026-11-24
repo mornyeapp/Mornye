@@ -1015,6 +1015,14 @@
   "@artistAlbums": {
     "description": "Section header for artist albums"
   },
+  "artistNoReleasesTitle": "Rilisan tidak ditemukan",
+  "@artistNoReleasesTitle": {
+    "description": "Empty state title on an artist page that loaded with no albums, singles or popular songs"
+  },
+  "artistNoReleasesMessage": "Sumber ini tidak punya album atau lagu dari artis ini.",
+  "@artistNoReleasesMessage": {
+    "description": "Empty state message on an artist page that loaded with no albums, singles or popular songs"
+  },
   "artistSingles": "Single & EP",
   "@artistSingles": {
     "description": "Section header for singles/EPs"

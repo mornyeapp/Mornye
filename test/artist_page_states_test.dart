@@ -133,4 +133,47 @@ void main() {
     expect(find.textContaining('0 added'), findsNothing);
     await _disposeArtist(tester);
   });
+
+  for (final mornye in [false, true]) {
+    testWidgets('an artist with nothing to list says so '
+        '(Mornye=$mornye)', (tester) async {
+      await _pumpArtist(
+        tester,
+        mornye: mornye,
+        artistId: 'empty-artist-$mornye',
+        backend: (call) async {
+          if (call.method != 'getProviderMetadata') return null;
+          return {'albums': <Object>[], 'top_tracks': <Object>[]};
+        },
+      );
+      expect(find.text('No releases found'), findsOneWidget);
+      expect(
+        find.text('This source has no albums or songs by this artist.'),
+        findsOneWidget,
+      );
+      await _disposeArtist(tester);
+    });
+
+    testWidgets('an artist with only popular songs has no empty note '
+        '(Mornye=$mornye)', (tester) async {
+      await _pumpArtist(
+        tester,
+        mornye: mornye,
+        artistId: 'songs-only-$mornye',
+        topTracks: _topTracks,
+        backend: (call) async {
+          if (call.method != 'getProviderMetadata') return null;
+          return {
+            'albums': <Object>[],
+            'top_tracks': [
+              {'id': 'example-song', 'name': 'Example Song'},
+            ],
+          };
+        },
+      );
+      expect(find.text('Example Song'), findsWidgets);
+      expect(find.text('No releases found'), findsNothing);
+      await _disposeArtist(tester);
+    });
+  }
 }

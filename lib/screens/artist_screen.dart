@@ -947,6 +947,17 @@ class _ArtistScreenState extends ConsumerState<ArtistScreen>
                                 listing: _bucket(() => _compilationsBucket),
                               ),
                             ),
+                          if (albums.isEmpty &&
+                              releases.isEmpty &&
+                              (_topTracks?.isEmpty ?? true))
+                            SliverToBoxAdapter(
+                              key: const ValueKey('artist-empty'),
+                              child: EmptyState(
+                                icon: Icons.album_outlined,
+                                title: context.l10n.artistNoReleasesTitle,
+                                message: context.l10n.artistNoReleasesMessage,
+                              ),
+                            ),
                         ],
                         if (_isLoadingMoreAlbums || _albumsPageError != null)
                           SliverToBoxAdapter(
