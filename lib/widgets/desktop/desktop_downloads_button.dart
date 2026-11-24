@@ -195,6 +195,9 @@ class DesktopDownloadsPopover extends ConsumerWidget {
     final activeIds = ref.watch(
       downloadQueueLookupProvider.select((lookup) => lookup.activeItemIds),
     );
+    final failedCount = ref.watch(
+      downloadQueueLookupProvider.select((lookup) => lookup.failedCount),
+    );
     final rowCount = activeIds.length.clamp(0, _maxRows);
     return SizedBox(
       key: const ValueKey('desktop-downloads-popover'),
@@ -239,6 +242,18 @@ class DesktopDownloadsPopover extends ConsumerWidget {
                 itemBuilder: (context, index) => _DownloadRow(
                   key: ValueKey(activeIds[index]),
                   itemId: activeIds[index],
+                ),
+              ),
+            ),
+          // Failed downloads are not listed here; Show all has them.
+          if (failedCount > 0)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+              child: Text(
+                key: const ValueKey('desktop-downloads-failed'),
+                l10n.queueFailedCount(failedCount),
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.error,
                 ),
               ),
             ),
