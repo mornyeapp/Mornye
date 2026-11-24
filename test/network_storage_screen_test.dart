@@ -302,6 +302,36 @@ void main() {
         expect(tester.takeException(), isNull);
       });
     }
+    testWidgets('a folder without folders says so while picking an upload '
+        'folder (Mornye: $mornye)', (tester) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            theme: mornye
+                ? MornyeTheme.build(Brightness.dark)
+                : ThemeData(useMaterial3: true),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: NetworkStorageScreen(
+              service: _CoverFolder(),
+              path: 'Album',
+              pickUploadFolder: true,
+              connection: const NetworkConnection(
+                id: 'nas',
+                name: 'NAS',
+                protocol: NetworkProtocol.webdav,
+                address: 'https://nas.test/music/',
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('No folders inside this one'), findsOneWidget);
+      expect(find.textContaining('No supported music files'), findsNothing);
+      expect(find.text('Upload to this folder'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
     testWidgets(
       'back asks before losing a typed connection (Mornye: $mornye)',
       (tester) async {

@@ -622,6 +622,8 @@ class _NetworkStorageScreenState extends ConsumerState<NetworkStorageScreen> {
                           },
                           message: _searched
                               ? context.l10n.searchNoResults
+                              : widget.pickUploadFolder
+                              ? context.l10n.networkUploadNoFolders
                               : context.l10n.networkNoFiles,
                         ),
                       ),

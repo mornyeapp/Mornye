@@ -68,6 +68,10 @@
   "@networkErrorAuthenticationNoDomain": {
     "description": "Error when a WebDAV, HTTP or Subsonic server rejects the sign-in; these connections have no domain field"
   },
+  "networkUploadNoFolders": "Tidak ada folder di dalamnya. Upload ke sini, atau kembali untuk memilih folder lain.",
+  "@networkUploadNoFolders": {
+    "description": "Shown while choosing a network folder to upload into, when the open folder has no folders inside it"
+  },
   "networkDownloadSelected": "Tujuan download terpilih",
   "@networkDownloadSelected": {
     "description": "Status label replacing the download destination action when the current network folder is already selected"
