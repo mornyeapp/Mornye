@@ -11,6 +11,7 @@ import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
+import 'package:mornye/widgets/app_snack_bar.dart';
 
 class AboutPage extends StatelessWidget {
   const AboutPage({super.key});
@@ -91,37 +92,42 @@ class AboutPage extends StatelessWidget {
                   icon: Icons.swap_horiz_rounded,
                   title: 'UniTune',
                   subtitle: context.l10n.aboutUnituneDesc,
-                  onTap: () =>
-                      _launchUrl('https://github.com/FlazeIGuess/unitune-api'),
+                  onTap: () => _launchUrl(
+                    context,
+                    'https://github.com/FlazeIGuess/unitune-api',
+                  ),
                   showDivider: true,
                 ),
                 _AboutSettingsItem(
                   icon: Icons.library_music_outlined,
                   title: 'MusicBrainz',
                   subtitle: context.l10n.aboutMusicBrainzDesc,
-                  onTap: () => _launchUrl('https://musicbrainz.org'),
+                  onTap: () => _launchUrl(context, 'https://musicbrainz.org'),
                   showDivider: true,
                 ),
                 _AboutSettingsItem(
                   icon: Icons.hub_outlined,
                   title: 'Squigly',
                   subtitle: context.l10n.aboutSquiglyDesc,
-                  onTap: () => _launchUrl('https://squigly.link'),
+                  onTap: () => _launchUrl(context, 'https://squigly.link'),
                   showDivider: true,
                 ),
                 _AboutSettingsItem(
                   icon: Icons.lyrics_outlined,
                   title: 'Zarz-LRC',
                   subtitle: context.l10n.lyricsProviderZarzLrcDesc,
-                  onTap: () =>
-                      _launchUrl('https://api.zarz.moe/apple-music/docs'),
+                  onTap: () => _launchUrl(
+                    context,
+                    'https://api.zarz.moe/apple-music/docs',
+                  ),
                   showDivider: true,
                 ),
                 _AboutSettingsItem(
                   icon: Icons.lyrics_outlined,
                   title: 'Paxsenix',
                   subtitle: context.l10n.aboutPaxsenixSubtitle,
-                  onTap: () => _launchUrl('https://lyrics.paxsenix.org'),
+                  onTap: () =>
+                      _launchUrl(context, 'https://lyrics.paxsenix.org'),
                   showDivider: false,
                 ),
               ],
@@ -135,35 +141,37 @@ class AboutPage extends StatelessWidget {
                   icon: Icons.phone_android,
                   title: context.l10n.aboutMobileSource,
                   subtitle: 'github.com/${AppInfo.githubRepo}',
-                  onTap: () => _launchUrl(AppInfo.githubUrl),
+                  onTap: () => _launchUrl(context, AppInfo.githubUrl),
                   showDivider: true,
                 ),
                 _AboutSettingsItem(
                   icon: Icons.lyrics_outlined,
                   title: context.l10n.aboutLyricsWebsite,
                   subtitle: 'lyrics.zarz.moe',
-                  onTap: () => _launchUrl('https://lyrics.zarz.moe'),
+                  onTap: () => _launchUrl(context, 'https://lyrics.zarz.moe'),
                   showDivider: true,
                 ),
                 _AboutSettingsItem(
                   icon: Icons.monitor_heart_outlined,
                   title: context.l10n.aboutServiceStatus,
                   subtitle: 'status.zarz.moe',
-                  onTap: () => _launchUrl('https://status.zarz.moe'),
+                  onTap: () => _launchUrl(context, 'https://status.zarz.moe'),
                   showDivider: true,
                 ),
                 _AboutSettingsItem(
                   icon: Icons.bug_report_outlined,
                   title: context.l10n.aboutReportIssue,
                   subtitle: context.l10n.aboutReportIssueSubtitle,
-                  onTap: () => _launchUrl('${AppInfo.githubUrl}/issues/new'),
+                  onTap: () =>
+                      _launchUrl(context, '${AppInfo.githubUrl}/issues/new'),
                   showDivider: true,
                 ),
                 _AboutSettingsItem(
                   icon: Icons.lightbulb_outline,
                   title: context.l10n.aboutFeatureRequest,
                   subtitle: context.l10n.aboutFeatureRequestSubtitle,
-                  onTap: () => _launchUrl('${AppInfo.githubUrl}/issues/new'),
+                  onTap: () =>
+                      _launchUrl(context, '${AppInfo.githubUrl}/issues/new'),
                   showDivider: false,
                 ),
               ],
@@ -177,14 +185,16 @@ class AboutPage extends StatelessWidget {
                   icon: Icons.telegram,
                   title: context.l10n.aboutTelegramChannel,
                   subtitle: context.l10n.aboutTelegramChannelSubtitle,
-                  onTap: () => _launchUrl('https://t.me/mornyeupdates'),
+                  onTap: () =>
+                      _launchUrl(context, 'https://t.me/mornyeupdates'),
                   showDivider: true,
                 ),
                 _AboutSettingsItem(
                   icon: Icons.forum_outlined,
                   title: context.l10n.aboutTelegramChat,
                   subtitle: context.l10n.aboutTelegramChatSubtitle,
-                  onTap: () => _launchUrl('https://t.me/mornyecommunity'),
+                  onTap: () =>
+                      _launchUrl(context, 'https://t.me/mornyecommunity'),
                   showDivider: false,
                 ),
               ],
@@ -242,9 +252,20 @@ class AboutPage extends StatelessWidget {
   }
 }
 
-Future<void> _launchUrl(String url) async {
-  final uri = Uri.parse(url);
-  await launchUrl(uri, mode: LaunchMode.inAppBrowserView);
+/// Opens [url]; a link nothing can open says so instead of doing nothing.
+Future<void> _launchUrl(BuildContext context, String url) async {
+  var opened = false;
+  try {
+    opened = await launchUrl(Uri.parse(url), mode: LaunchMode.inAppBrowserView);
+  } on Object {
+    // Reported below.
+  }
+  if (!opened && context.mounted) {
+    showAppSnackBar(
+      context,
+      content: Text(context.l10n.announcementUnableToOpenLink),
+    );
+  }
 }
 
 class _AppHeaderCard extends StatelessWidget {
@@ -377,7 +398,8 @@ class _ContributorItem extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         InkWell(
-          onTap: () => _launchUrl('https://github.com/$githubUsername'),
+          onTap: () =>
+              _launchUrl(context, 'https://github.com/$githubUsername'),
           splashColor: colorScheme.primary.withValues(alpha: 0.12),
           highlightColor: colorScheme.primary.withValues(alpha: 0.08),
           child: Padding(
@@ -570,6 +592,7 @@ class _TranslatorChip extends StatelessWidget {
       borderRadius: BorderRadius.circular(20),
       child: InkWell(
         onTap: () => _launchUrl(
+          context,
           'https://crowdin.com/profile/${translator.crowdinUsername}',
         ),
         borderRadius: BorderRadius.circular(20),
