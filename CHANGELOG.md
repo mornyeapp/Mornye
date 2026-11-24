@@ -185,6 +185,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Rewind Card That Cannot Be Shared**: When *Share summary card* fails, the message now shows in the share sheet itself instead of behind it, where it could not be seen.
 - **Identify Song With Another Player**: When another app plays your music, an identified song you already have now offers *Play* instead of *Play in Mornye*, since it opens in that app.
 - **Links That Cannot Open**: A link on the *About* or *Donate* page that no app can open now says so, instead of doing nothing.
+- **Greyed Link Switch Explained**: On the *Devices* page, *Hide songs while disconnected* now says to turn on *Show songs from paired devices* while it is greyed out.
 
 ## [5.4.5] - 2026-11-24
 

@@ -25,6 +25,7 @@
   "linkFileJobsEmptyMessage": "Edit, konversi, dan penghapusan lagu di komputer yang kamu mulai dari HP ini akan muncul di sini.",
   "linkDesktopFileJobsSubtitle": "Perubahan yang diminta dari HP kamu",
   "linkDesktopFileJobsEmptyMessage": "Edit, konversi, dan penghapusan yang diminta dari HP kamu akan muncul di sini.",
+  "linkHideDisconnectedNeedsSongs": "Aktifkan Tampilkan lagu dari perangkat terpasang untuk memakai ini.",
   "linkFileJobRequestedBy": "Dari {name}",
   "linkFileJobsView": "Lihat",
   "linkFileJobProgress": "{finished} dari {total} lagu",

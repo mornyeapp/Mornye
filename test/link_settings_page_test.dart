@@ -369,9 +369,16 @@ void main() {
           );
           expect(harness.bridge.librarySources.values, everyElement(isFalse));
           expect(harness.sessions.single.disposed, isFalse);
+          // The greyed switch below says why.
+          expect(
+            find.text(_l10n.linkHideDisconnectedNeedsSongs),
+            findsOneWidget,
+          );
           await tester.tap(computerSongs);
           await _settle(tester);
           expect(harness.bridge.librarySources.values, everyElement(isTrue));
+          expect(find.text(_l10n.linkHideDisconnectedNeedsSongs), findsNothing);
+          expect(find.text(_l10n.linkHideDisconnectedSubtitle), findsOneWidget);
 
           final follow = find.text(_l10n.linkFollowDesktopTitle);
           await tester.ensureVisible(follow);

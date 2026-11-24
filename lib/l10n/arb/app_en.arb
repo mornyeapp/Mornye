@@ -51,6 +51,10 @@
   "linkFileJobsEmptyMessage": "Edits, conversions and deletions you start on the computer's songs from this phone appear here.",
   "linkDesktopFileJobsSubtitle": "Changes requested from your phones",
   "linkDesktopFileJobsEmptyMessage": "Edits, conversions and deletions requested from your phones appear here.",
+  "linkHideDisconnectedNeedsSongs": "Turn on Show songs from paired devices to use this.",
+  "@linkHideDisconnectedNeedsSongs": {
+    "description": "Link page: why Hide songs while disconnected is greyed out while songs from paired devices are hidden"
+  },
   "linkFileJobRequestedBy": "From {name}",
   "@linkFileJobRequestedBy": {
     "placeholders": {

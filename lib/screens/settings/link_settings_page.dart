@@ -377,7 +377,9 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
                   SettingsSwitchItem(
                     icon: Icons.visibility_off,
                     title: l10n.linkHideDisconnectedTitle,
-                    subtitle: l10n.linkHideDisconnectedSubtitle,
+                    subtitle: options.showComputerSongs
+                        ? l10n.linkHideDisconnectedSubtitle
+                        : l10n.linkHideDisconnectedNeedsSongs,
                     value: hideDisconnected,
                     onChanged: options.showComputerSongs
                         ? ref
