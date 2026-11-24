@@ -484,7 +484,8 @@ class _LyricPreviewLineState extends ConsumerState<_LyricPreviewLine> {
                   },
             borderRadius: BorderRadius.circular(8),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
+              // No leading inset: the line starts under the title's edge.
+              padding: const EdgeInsetsDirectional.fromSTEB(0, 3, 4, 3),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [

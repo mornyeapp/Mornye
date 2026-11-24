@@ -148,6 +148,11 @@ void main() {
       view.playback.add(_at(const Duration(seconds: 6), playing: false));
       await tester.pumpAndSettle();
       expect(find.text('First example line'), findsOneWidget);
+      // The line starts at the row's edge, under the title above it.
+      expect(
+        tester.getTopLeft(find.text('First example line')).dx,
+        tester.getTopLeft(find.byType(PlayerLyricPreview)).dx,
+      );
       expect(
         find.bySemanticsLabel('Lyrics'),
         findsOneWidget,
