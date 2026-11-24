@@ -1,5 +1,15 @@
 part of 'queue_tab.dart';
 
+final _libraryRowDateFormats = <String, DateFormat>{};
+
+/// "May 5, 14:30" in the app language, for the date on a Library row.
+String libraryRowDate(BuildContext context, DateTime date) {
+  final locale = Localizations.localeOf(context).toLanguageTag();
+  return _libraryRowDateFormats
+      .putIfAbsent(locale, () => DateFormat.MMMd(locale).addPattern('Hm', ', '))
+      .format(date);
+}
+
 extension _QueueTabItemWidgets on _QueueTabState {
   Widget _buildSelectionBottomBar(
     BuildContext context,
@@ -1161,9 +1171,7 @@ extension _QueueTabItemWidgets on _QueueTabState {
   }) {
     final fileExistsListenable = _fileExistsListenable(item.filePath);
     final isSelected = _selectedIds.contains(item.id);
-    final date = item.addedAt;
-    final dateStr =
-        '${shortMonthNames[date.month - 1]} ${date.day}, ${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
+    final dateStr = libraryRowDate(context, item.addedAt);
 
     final isDownloaded = item.source == LibraryItemSource.downloaded;
     final quality = item.qualityForMode(_libraryQualityLabelMode);
