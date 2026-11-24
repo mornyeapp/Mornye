@@ -9,6 +9,7 @@ import 'package:mornye/l10n/app_localizations.dart';
 import 'package:mornye/models/artist_concert.dart';
 import 'package:mornye/screens/artist_concerts_screen.dart';
 import 'package:mornye/screens/concert_detail_screen.dart';
+import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/animation_utils.dart';
 
@@ -159,6 +160,63 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
     },
   );
+
+  for (final mornye in [true, false]) {
+    testWidgets(
+      'a concert without a venue shows its place alone (mornye: $mornye)',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 1000);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        messenger.setMockMethodCallHandler(backend, (call) async {
+          if (call.method != 'getProviderMetadata') return null;
+          return {
+            'concert': {'start_at': '2026-10-07T01:00:00Z'},
+          };
+        });
+        final calendarCalls = <MethodCall>[];
+        messenger.setMockMethodCallHandler(calendar, (call) async {
+          calendarCalls.add(call);
+          return true;
+        });
+        // The lookup cache would otherwise wait in an earlier test's zone.
+        await PlatformBridge.clearTrackCache();
+        final concert = ArtistConcert.parseList([
+          {
+            'id': 'no-venue',
+            'location': 'Example City',
+            'start_at': '2026-10-07T01:00:00Z',
+            'detail_id': 'no-venue',
+          },
+        ]).single;
+        await tester.pumpWidget(
+          ProviderScope(
+            child: MaterialApp(
+              theme: mornye ? MornyeTheme.build(Brightness.light) : ThemeData(),
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              home: ConcertDetailScreen(
+                artistName: 'Example Artist',
+                providerId: 'example.metadata',
+                concert: concert,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Example City'), findsOneWidget);
+        expect(find.text(''), findsNothing);
+        await tester.tap(findByTooltip('Add to Calendar'));
+        await tester.pumpAndSettle();
+        expect(
+          calendarCalls.single.arguments,
+          containsPair('location', 'Example City'),
+        );
+        await tester.pump(const Duration(seconds: 1));
+      },
+    );
+  }
 
   test(
     'optional fields and unsafe links cannot create bogus detail actions',

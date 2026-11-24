@@ -336,8 +336,8 @@ class _ConcertDetailScreenState extends State<ConcertDetailScreen> {
                             ),
                             const Divider(color: Colors.white24, height: 1),
                             _infoRow(
-                              _detail.venue ?? widget.concert.venue,
-                              _detail.address ?? widget.concert.location,
+                              _place.$1,
+                              _place.$2,
                               CupertinoIcons.map_pin_ellipse,
                               _detail.mapUrl == null
                                   ? null
@@ -446,8 +446,7 @@ class _ConcertDetailScreenState extends State<ConcertDetailScreen> {
     final locale = Localizations.localeOf(context).toString();
     final date = widget.concert.date;
     final artist = _detail.artistName ?? widget.artistName;
-    final venue = _detail.venue ?? widget.concert.venue;
-    final address = _detail.address ?? widget.concert.location;
+    final (venue, address) = _place;
     final hasTicket = _detail.ticketUrl != null;
     final hasSetList = _detail.setListId != null && widget.providerId != null;
     final photoSize = (MediaQuery.sizeOf(context).width * 0.5).clamp(
@@ -717,6 +716,13 @@ class _ConcertDetailScreenState extends State<ConcertDetailScreen> {
     );
   }
 
+  /// The venue over its address, or the address alone when no venue is known.
+  (String, String) get _place {
+    final venue = _detail.venue ?? widget.concert.venue;
+    final address = _detail.address ?? widget.concert.location;
+    return venue.isEmpty ? (address, '') : (venue, address);
+  }
+
   BoxDecoration get _glassDecoration => BoxDecoration(
     color: Colors.black.withValues(alpha: 0.15),
     borderRadius: BorderRadius.circular(28),
@@ -817,8 +823,11 @@ class _ConcertDetailScreenState extends State<ConcertDetailScreen> {
     final box = context.findRenderObject() as RenderBox?;
     await SharePlus.instance.share(
       ShareParams(
-        text:
-            '${_detail.artistName ?? widget.artistName}\n${_detail.venue ?? widget.concert.venue}\n${_detail.url ?? widget.concert.url ?? ''}',
+        text: [
+          _detail.artistName ?? widget.artistName,
+          _place.$1,
+          _detail.url ?? widget.concert.url ?? '',
+        ].where((line) => line.isNotEmpty).join('\n'),
         sharePositionOrigin: box == null
             ? null
             : box.localToGlobal(Offset.zero) & box.size,
@@ -833,9 +842,9 @@ class _ConcertDetailScreenState extends State<ConcertDetailScreen> {
       final opened = await ConcertCalendarService.add(
         title: _detail.title ?? widget.artistName,
         location: [
-          _detail.venue ?? widget.concert.venue,
-          _detail.address ?? widget.concert.location,
-        ].join(', '),
+          _place.$1,
+          _place.$2,
+        ].where((part) => part.isNotEmpty).join(', '),
         start: _detail.start!.millisecondsSinceEpoch,
         end: _detail.end?.millisecondsSinceEpoch,
         url: _detail.url ?? widget.concert.url,
