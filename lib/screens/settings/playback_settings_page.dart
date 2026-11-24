@@ -245,9 +245,9 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
                 title: context.l10n.libraryExternalPlayer,
                 subtitle: context.l10n.libraryExternalPlayerSubtitle,
                 selected: settings.playerMode == 'external',
-                trailing: settings.playerMode == 'external'
-                    ? AppIcon(Icons.check, color: colorScheme.primary)
-                    : null,
+                trailing: SettingsChoiceMark(
+                  selected: settings.playerMode == 'external',
+                ),
                 onTap: () => ref
                     .read(settingsProvider.notifier)
                     .setPlayerMode('external'),
@@ -257,9 +257,9 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
                 title: context.l10n.libraryBuiltInPreviewPlayer,
                 subtitle: context.l10n.libraryBuiltInPreviewPlayerSubtitle,
                 selected: settings.playerMode == 'internal',
-                trailing: settings.playerMode == 'internal'
-                    ? AppIcon(Icons.check, color: colorScheme.primary)
-                    : null,
+                trailing: SettingsChoiceMark(
+                  selected: settings.playerMode == 'internal',
+                ),
                 onTap: () => ref
                     .read(settingsProvider.notifier)
                     .setPlayerMode('internal'),
@@ -598,9 +598,7 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
                     title: title,
                     subtitle: subtitle,
                     selected: coverStyle == style,
-                    trailing: coverStyle == style
-                        ? AppIcon(Icons.check, color: colorScheme.primary)
-                        : null,
+                    trailing: SettingsChoiceMark(selected: coverStyle == style),
                     onTap: () => ref
                         .read(settingsProvider.notifier)
                         .setPlayerCoverStyle(style),

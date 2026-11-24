@@ -1,3 +1,4 @@
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -11,6 +12,7 @@ import 'package:mornye/theme/dynamic_color_wrapper.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/app_slider.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
+import 'package:mornye/widgets/settings_group.dart';
 
 import 'support/tooltip_finder.dart';
 
@@ -462,6 +464,23 @@ void main() {
       }
 
       final styleRow = await left('Material');
+      // A style is chosen in place: one check, and no arrow on the other.
+      for (final name in ['Material', 'Mornye']) {
+        final row = find.ancestor(
+          of: find.text(name),
+          matching: find.byType(SettingsItem),
+        );
+        expect(
+          find.descendant(of: row, matching: find.byType(SettingsChoiceMark)),
+          findsOneWidget,
+        );
+        for (final arrow in [Icons.chevron_right, CupertinoIcons.forward]) {
+          expect(
+            find.descendant(of: row, matching: find.byIcon(arrow)),
+            findsNothing,
+          );
+        }
+      }
       final neighbour = await left('Use system font');
       expect(styleRow, neighbour);
       expect(await left('Custom font'), neighbour);

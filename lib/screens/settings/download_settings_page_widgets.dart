@@ -120,15 +120,12 @@ class _QualityOption extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
     return SettingsItem(
       icon: icon,
       title: title,
       subtitle: subtitle,
       selected: isSelected,
-      trailing: isSelected
-          ? AppIcon(Icons.check, color: colorScheme.primary)
-          : null,
+      trailing: SettingsChoiceMark(selected: isSelected),
       onTap: onTap,
       showDivider: showDivider,
     );

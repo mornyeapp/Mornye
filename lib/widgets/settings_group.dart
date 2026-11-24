@@ -463,6 +463,24 @@ class SliverSettingsGroup extends StatelessWidget {
   );
 }
 
+/// The trailing mark of a choice row on a page: a check when [selected],
+/// else an empty slot, so an unselected choice shows no "opens a page" arrow.
+class SettingsChoiceMark extends StatelessWidget {
+  const SettingsChoiceMark({
+    super.key,
+    required this.selected,
+    this.icon = Icons.check,
+  });
+
+  final bool selected;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) => selected
+      ? AppIcon(icon, color: Theme.of(context).colorScheme.primary)
+      : const SizedBox.square(dimension: 24);
+}
+
 class SettingsItem extends StatelessWidget {
   final IconData? icon;
   final Color? iconColor;

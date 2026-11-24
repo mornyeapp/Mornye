@@ -64,12 +64,10 @@ class AppearanceSettingsPage extends ConsumerWidget {
                     icon: style == AppThemeStyle.mornye
                         ? Icons.music_note_outlined
                         : Icons.palette_outlined,
-                    trailing: themeSettings.style == style
-                        ? AppIcon(
-                            Icons.check_circle,
-                            color: Theme.of(context).colorScheme.primary,
-                          )
-                        : null,
+                    trailing: SettingsChoiceMark(
+                      selected: themeSettings.style == style,
+                      icon: Icons.check_circle,
+                    ),
                     selected: themeSettings.style == style,
                     onTap: () =>
                         ref.read(themeProvider.notifier).setStyle(style),
