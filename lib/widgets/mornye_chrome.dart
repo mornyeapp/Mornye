@@ -671,6 +671,10 @@ class MornyeTabBar extends ConsumerWidget {
       child: MornyeSelectionPill(
         contrastBlocked: contrastBlocked,
         selectionColor: scheme.primary,
+        // A dark well keeps the accent glyph readable on dark glass.
+        restingFill: scheme.brightness == Brightness.dark
+            ? Colors.black.withValues(alpha: 0.42)
+            : null,
         maskItemForeground: false,
         liquidInteraction:
             floating && MornyeTheme.glassClarityOf(context) > 0.2,

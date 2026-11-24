@@ -18,6 +18,7 @@ class MornyeLiquidBackdrop extends StatelessWidget {
     this.progress = 1,
     this.refractionDepth = 0.30,
     this.refractiveIndex,
+    this.chromaticAberration,
     this.pinch = 0,
     this.smoothCorners = false,
     this.highlightIntensity = 1,
@@ -61,6 +62,9 @@ class MornyeLiquidBackdrop extends StatelessWidget {
   /// Null keeps the material's refractive index.
   final double? refractiveIndex;
 
+  /// Colour fringes along the bend of a lens. Null keeps the material's.
+  final double? chromaticAberration;
+
   /// How far a held lens draws its backdrop in from its ends, from 0 to 1.
   final double pinch;
   final bool smoothCorners;
@@ -88,6 +92,7 @@ class MornyeLiquidBackdrop extends StatelessWidget {
           frost: base.frost * density * scale,
           thickness: base.thickness * scale * refractionDepth / 0.30,
           refractiveIndex: refractiveIndex,
+          chromaticAberration: chromaticAberration,
           rimLight: base.rimLight * rim,
           rimShade: base.rimShade * rim,
           // The caller draws one shadow for every glass level.

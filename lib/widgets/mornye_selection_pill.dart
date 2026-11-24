@@ -14,7 +14,11 @@ import 'package:mornye/widgets/mornye_liquid_backdrop.dart';
 Future<ui.FragmentProgram>? _selectionMaskProgram;
 ui.FragmentProgram? _loadedSelectionMaskProgram;
 const _heldWidthGrowth = 0.28;
-const _heldHeightGrowth = 0.24;
+const _heldHeightGrowth = 0.34;
+// The glass package's note for a native rim band: thickness 32 at 1.24.
+const _heldLensDepth = 0.34;
+const _heldLensIndex = 1.24;
+const _heldLensFringe = 0.25;
 const _pillRadius = 32.0;
 
 /// Selection with a transient lens over the fixed-size foreground while held.
@@ -30,6 +34,7 @@ class MornyeSelectionPill extends StatefulWidget {
     this.liquidInteraction = false,
     this.contrastBlocked,
     this.selectionColor,
+    this.restingFill,
     this.maskItemForeground = true,
     this.interactionBuilder,
   });
@@ -50,6 +55,9 @@ class MornyeSelectionPill extends StatefulWidget {
   /// entire item at a tab boundary. Builders receive `selected: false` in this
   /// mode so the unmasked foreground retains its normal color.
   final Color? selectionColor;
+
+  /// The pill at rest. Null keeps the faint fill of a segmented control.
+  final Color? restingFill;
   final bool maskItemForeground;
 
   /// Lets the bar animate its glass behind the fixed-size foreground using the
@@ -248,6 +256,9 @@ class _MornyeSelectionPillState extends State<MornyeSelectionPill>
         !(widget.contrastBlocked ?? MediaQuery.highContrastOf(context));
     final outlines = MornyeTheme.glassOutlinesOf(context);
     final isDark = scheme.brightness == Brightness.dark;
+    final resting =
+        widget.restingFill ??
+        scheme.onSurface.withValues(alpha: isDark ? 0.12 : 0.08);
     final content = Listener(
       // An accepted drag can end with a PointerCancelEvent. Do not navigate
       // when the OS interrupts the gesture (e.g. opening system controls).
@@ -345,10 +356,8 @@ class _MornyeSelectionPillState extends State<MornyeSelectionPill>
                                 scaleY: 1 + _heldHeightGrowth * pressProgress,
                                 child: DecoratedBox(
                                   decoration: BoxDecoration(
-                                    color: scheme.onSurface.withValues(
-                                      alpha:
-                                          restingOpacity *
-                                          (isDark ? 0.12 : 0.08),
+                                    color: resting.withValues(
+                                      alpha: resting.a * restingOpacity,
                                     ),
                                     borderRadius: BorderRadius.circular(
                                       _pillRadius,
@@ -501,6 +510,10 @@ class _MornyeSelectionPillState extends State<MornyeSelectionPill>
                       borderRadius: BorderRadius.circular(_pillRadius),
                       interaction: true,
                       progress: progress,
+                      // A deep bend with colour at its fold, as held glass has.
+                      refractionDepth: _heldLensDepth,
+                      refractiveIndex: _heldLensIndex,
+                      chromaticAberration: _heldLensFringe,
                       child: const SizedBox.expand(),
                     ),
                   ),

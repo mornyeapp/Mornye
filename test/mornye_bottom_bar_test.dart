@@ -296,7 +296,9 @@ void main() {
         final gesture = await tester.startGesture(
           tester.getCenter(find.text('Home').first),
         );
-        await gesture.moveBy(const Offset(100, 0));
+        // Short of the sample: the dark selection well's edge is a step of
+        // its own, which is not the backdrop showing through.
+        await gesture.moveBy(const Offset(60, 0));
         await tester.pump(const Duration(milliseconds: 100));
         await expectBlur(capsuleSample, 'Dragging the selected tab');
         await gesture.up();
