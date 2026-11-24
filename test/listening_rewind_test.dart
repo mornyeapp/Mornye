@@ -2,11 +2,14 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/models/settings.dart';
+import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/listening_rewind_screen.dart';
 import 'package:mornye/services/listening_rewind.dart';
 import 'package:mornye/services/listening_statistics.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 
+import 'support/fixed_settings.dart';
 import 'support/sqlite_process_database.dart';
 import 'support/tooltip_finder.dart';
 
@@ -647,27 +650,47 @@ void main() {
     expect(find.byType(InkWell), findsNothing);
   });
 
-  testWidgets('empty windows explain how to fill a Rewind', (tester) async {
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          listeningRewindProvider.overrideWith(
-            (ref, period) async => ListeningRewind.compute(
-              range: _range,
-              summary: const ListeningSummary(),
-              previousMilliseconds: 0,
+  for (final recording in [true, false]) {
+    testWidgets('empty windows explain how to fill a Rewind ($recording)', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            settingsProvider.overrideWith(
+              () => FixedSettingsNotifier(
+                AppSettings(listeningStatisticsEnabled: recording),
+              ),
+            ),
+            listeningRewindProvider.overrideWith(
+              (ref, period) async => ListeningRewind.compute(
+                range: _range,
+                summary: const ListeningSummary(),
+                previousMilliseconds: 0,
+              ),
+            ),
+          ],
+          child: MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const ListeningRewindScreen(
+              period: ListeningRewindPeriod.year,
             ),
           ),
-        ],
-        child: MaterialApp(
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          home: const ListeningRewindScreen(period: ListeningRewindPeriod.year),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(find.textContaining('Not enough listening'), findsOneWidget);
-    expect(findByTooltip('Close'), findsOneWidget);
-  });
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Not enough listening'), findsOneWidget);
+      // Off, the message says so instead of asking for more listening.
+      expect(
+        find.textContaining('Record listening is off'),
+        recording ? findsNothing : findsOneWidget,
+      );
+      expect(
+        find.textContaining('Play some music'),
+        recording ? findsOneWidget : findsNothing,
+      );
+      expect(findByTooltip('Close'), findsOneWidget);
+    });
+  }
 }

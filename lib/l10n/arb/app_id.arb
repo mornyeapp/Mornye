@@ -9183,6 +9183,7 @@
   "listeningStatsRecordingOff": "Catat waktu mendengarkan sedang mati, jadi musik yang Anda putar tidak ditambahkan di sini. Nyalakan di atas untuk memulai ringkasan mendengarkan.",
   "lyricsEditNotPlaying": "Lagu ini sudah tidak diputar, jadi Atur waktu dan pemutaran mati sampai lagu ini diputar lagi.",
   "lyricsTranslationEditNotPlaying": "Lagu ini sudah tidak diputar, jadi terjemahan tidak bisa disimpan sampai lagu ini diputar lagi.",
+  "listeningRewindRecordingOff": "Belum cukup aktivitas mendengarkan di periode ini, dan Catat waktu mendengarkan sedang mati, jadi tidak ada yang ditambahkan. Nyalakan di Statistik mendengarkan.",
   "listeningStatsDays": "{days} hari",
   "@listeningStatsDays": {
     "placeholders": {
