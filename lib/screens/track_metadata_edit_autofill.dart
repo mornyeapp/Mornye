@@ -568,9 +568,8 @@ extension _EditMetadataSheetAutoFill on _EditMetadataSheetState {
             width: double.infinity,
             child: AppActionButton(
               glass: false,
-              onPressed: (_fetching || _saving || _form.autoFillFields.isEmpty)
-                  ? null
-                  : _fetchAutoFillPreview,
+              // With no field chosen a tap says to choose one.
+              onPressed: (_fetching || _saving) ? null : _fetchAutoFillPreview,
               style: FilledButton.styleFrom(
                 padding: const EdgeInsets.symmetric(vertical: 12),
                 shape: RoundedRectangleBorder(

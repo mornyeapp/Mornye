@@ -106,4 +106,43 @@ void main() {
     expect(saved.single['title'], 'Edited song');
     expect(results, [true]);
   });
+
+  testWidgets('Find metadata with no field chosen says to choose one', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(430, 932);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: AppTheme.dark(),
+          localizationsDelegates: appLocalizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: EditMetadataSheet(
+                colorScheme: Theme.of(context).colorScheme,
+                initialValues: const {'title': 'Song'},
+                filePath: '/music/song.flac',
+                durationMs: 0,
+                artistTagMode: 'all',
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    // The embedded cover read never finishes here, so no pumpAndSettle.
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.tap(find.text('Auto-fill from online'));
+    await tester.pump(const Duration(milliseconds: 500));
+    final findButton = find.text('Find metadata');
+    await tester.ensureVisible(findButton);
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.tap(findButton);
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('Select at least one field to auto-fill'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 }
