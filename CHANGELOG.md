@@ -42,6 +42,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 
 - **Search for a Recognized Song**: *Search* on a recognized song opened from *Finish your collection* now searches for that song, instead of opening an empty search field.
 - **Incomplete Albums Page**: The *Incomplete albums* page opened from Home now shows that it is loading, offers *Retry* when the list fails, and says when no album is missing songs, instead of staying blank.
+- **Store Refresh Offline**: Pulling down to refresh the store while offline now says the repository could not be loaded, instead of ending without a word.
 - **Two-letter Searches**: After searching two letters with Enter, the *Albums*, *Artists* and other filters now search again instead of staying on the same results, and the results no longer give way to recent searches.
 - **Auto-fill Messages**: *Find metadata* on a song with no title, artist or album now asks for one first, and with no metadata extension installed it says one is needed, instead of claiming nothing matched online.
 - **Extension Install and Remove Feedback**: A failed install or update in the store now says why (for example no connection), removing an extension confirms it, and a removal that fails says so and keeps the page open instead of closing as if it worked.

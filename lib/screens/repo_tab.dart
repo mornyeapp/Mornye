@@ -152,8 +152,7 @@ class _RepoTabState extends ConsumerState<RepoTab> {
 
     return Scaffold(
       body: AppRefreshIndicator(
-        onRefresh: () =>
-            ref.read(repoProvider.notifier).refresh(forceRefresh: true),
+        onRefresh: _refreshStore,
         child: CustomScrollView(
           slivers: [
             AppSliverHeader.tabRoot(
@@ -650,6 +649,25 @@ class _RepoTabState extends ConsumerState<RepoTab> {
         behavior: SnackBarBehavior.floating,
       );
     }
+  }
+
+  /// Pull to refresh. A failure with the old list still on screen would
+  /// otherwise change nothing visible, so it says so.
+  Future<void> _refreshStore() async {
+    await ref.read(repoProvider.notifier).refresh(forceRefresh: true);
+    final state = ref.read(repoProvider);
+    final error = state.error;
+    if (!mounted || error == null || state.extensions.isEmpty) return;
+    showAppSnackBar(
+      context,
+      content: Text(
+        context.l10n.storeActionFailedReason(
+          context.l10n.storeLoadError,
+          context.friendlyError(error),
+        ),
+      ),
+      behavior: SnackBarBehavior.floating,
+    );
   }
 
   /// [failed] with the reason the store or the extension system kept.
