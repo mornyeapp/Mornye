@@ -466,6 +466,14 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('Home music'), findsOneWidget);
 
+        // The header arrow asks too.
+        await tester.tap(findByTooltip('Back').last);
+        await tester.pumpAndSettle();
+        expect(find.text('Discard Changes?'), findsOneWidget);
+        await tester.tap(find.text('Cancel'));
+        await tester.pumpAndSettle();
+        expect(find.text('Home music'), findsOneWidget);
+
         await tester.binding.handlePopRoute();
         await tester.pumpAndSettle();
         await tester.tap(find.text('Discard'));

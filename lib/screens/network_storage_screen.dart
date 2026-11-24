@@ -1017,6 +1017,8 @@ class _NetworkConnectionFormState extends State<_NetworkConnectionForm> {
           title: widget.connection == null
               ? context.l10n.networkAddConnection
               : context.l10n.networkEditConnection,
+          // The arrow asks like the system back does.
+          onBack: _changedShown ? _leave : null,
         ),
         SliverPadding(
           // Centered at the reading width on tablets, under the title.
