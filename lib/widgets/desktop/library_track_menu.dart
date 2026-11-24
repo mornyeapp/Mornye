@@ -7,6 +7,7 @@ import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/desktop/desktop_link_transfer_actions.dart';
 import 'package:mornye/widgets/hires_batch_check_sheet.dart';
+import 'package:mornye/widgets/library_selection_playback_actions.dart';
 import 'package:mornye/widgets/playlist_picker_sheet.dart';
 import 'package:mornye/widgets/track_collection_quick_actions.dart';
 import 'package:mornye/services/network_offline_saver.dart';
@@ -42,9 +43,12 @@ List<List<ContextMenuAction>> libraryTrackMenuGroups(
   final showPlayer = ref.read(playerUiEnabledProvider);
 
   Future<void> enqueue({required bool playNext}) async {
-    await ref
-        .read(musicPlayerControllerProvider)
-        .enqueueLibraryItems(items, playNext: playNext);
+    await enqueueLibraryItemsWithFeedback(
+      root,
+      ref.read(musicPlayerControllerProvider),
+      items,
+      playNext: playNext,
+    );
     onDone?.call();
   }
 

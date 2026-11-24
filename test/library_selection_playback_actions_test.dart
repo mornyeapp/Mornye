@@ -111,6 +111,7 @@ void main() {
         expect(controller.enqueued, items.map((item) => item.id));
         expect(controller.insertedNext, isTrue);
         expect(closed, isTrue);
+        expect(find.text('Playing next'), findsOneWidget);
         expect(tester.takeException(), isNull);
       });
     }
