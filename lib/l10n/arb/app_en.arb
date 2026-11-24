@@ -5037,6 +5037,14 @@
   "@libraryBrowseNoMatches": {
     "description": "Mornye Library albums, artists or genres page when a search or filter matches nothing"
   },
+  "libraryMixEmpty": "No songs here anymore",
+  "@libraryMixEmpty": {
+    "description": "Empty state of a mix, genre or Library artist song page whose songs were all removed"
+  },
+  "collectionNothingPlayable": "None of these songs are on this device",
+  "@collectionNothingPlayable": {
+    "description": "Snackbar when Play or Shuffle finds no song in the list whose file can play"
+  },
   "collectionArtistCount": "{count, plural, =1{1 artist} other{{count} artists}}",
   "@collectionArtistCount": {
     "description": "Artist count label for favorite artists",

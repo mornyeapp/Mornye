@@ -27,12 +27,14 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/file_access.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
 import 'package:mornye/widgets/animation_utils.dart';
+import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/collection_scaffold.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/desktop/desktop_selection.dart';
 import 'package:mornye/widgets/desktop/detail_header.dart';
 import 'package:mornye/widgets/desktop/library_track_menu.dart';
 import 'package:mornye/widgets/desktop/track_table.dart';
+import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/home_pin_action.dart';
 import 'package:mornye/widgets/library_mix_cover.dart';
@@ -236,6 +238,14 @@ class _LibraryMixScreenState extends ConsumerState<LibraryMixScreen>
                       itemCount: min(widget.genre?.trackCount ?? 8, 8),
                     ),
                   )
+          else if (_items.isEmpty)
+            SliverFillRemaining(
+              hasScrollBody: false,
+              child: EmptyState(
+                icon: Icons.music_note_outlined,
+                title: context.l10n.libraryMixEmpty,
+              ),
+            )
           else if (isDesktopPlatform)
             _buildDesktopTable(context, ids)
           else
@@ -349,6 +359,8 @@ class _LibraryMixScreenState extends ConsumerState<LibraryMixScreen>
     final count = _songsProvider != null && _loadedGenreSongs == null
         ? widget.genre?.trackCount
         : _items.length;
+    // A page left with no songs has nothing to play or save.
+    final empty = count == 0;
     final minutes =
         _items.fold<int>(
           0,
@@ -391,13 +403,13 @@ class _LibraryMixScreenState extends ConsumerState<LibraryMixScreen>
             ),
       meta: HeaderMetaRow(
         items: [
-          if (count != null) HeaderMetaItem(l10n.tracksCount(count)),
+          if (count != null && !empty) HeaderMetaItem(l10n.tracksCount(count)),
           if (minutes > 0) HeaderMetaItem('$minutes min'),
           if (mix != null) HeaderMetaItem(l10n.homeMixUpdatedDaily),
         ],
       ),
       // Phones save from the toolbar; the desktop header has its own "+".
-      appBarActions: isDesktopPlatform
+      appBarActions: isDesktopPlatform || empty
           ? null
           : [
               HeaderCircleButton(
@@ -406,31 +418,34 @@ class _LibraryMixScreenState extends ConsumerState<LibraryMixScreen>
                 onPressed: () => _saveAsPlaylist(context),
               ),
             ],
-      actions: Consumer(
-        builder: (context, ref, _) {
-          final isCurrent = ref.watch(
-            currentMediaItemProvider.select(
-              (state) => _items.any(
-                (item) => mediaItemPlaysRow(state.value, _rowKey(item)),
-              ),
+      actions: empty
+          ? null
+          : Consumer(
+              builder: (context, ref, _) {
+                final isCurrent = ref.watch(
+                  currentMediaItemProvider.select(
+                    (state) => _items.any(
+                      (item) => mediaItemPlaysRow(state.value, _rowKey(item)),
+                    ),
+                  ),
+                );
+                final isPlaying =
+                    isCurrent && ref.watch(playbackPlayingProvider);
+                return AlbumPlayActions(
+                  isPlaying: isPlaying,
+                  playLabel: isPlaying ? l10n.actionPause : l10n.tooltipPlay,
+                  shuffleTooltip: l10n.actionShuffle,
+                  onPlay: isCurrent
+                      ? () => ref
+                            .read(musicPlayerControllerProvider)
+                            .togglePlayPause(isPlaying)
+                      : () => _play(0),
+                  onShuffle: _shuffle,
+                  showShuffle: ref.watch(playerUiEnabledProvider),
+                  onAddToPlaylist: () => _saveAsPlaylist(context),
+                );
+              },
             ),
-          );
-          final isPlaying = isCurrent && ref.watch(playbackPlayingProvider);
-          return AlbumPlayActions(
-            isPlaying: isPlaying,
-            playLabel: isPlaying ? l10n.actionPause : l10n.tooltipPlay,
-            shuffleTooltip: l10n.actionShuffle,
-            onPlay: isCurrent
-                ? () => ref
-                      .read(musicPlayerControllerProvider)
-                      .togglePlayPause(isPlaying)
-                : () => _play(0),
-            onShuffle: _shuffle,
-            showShuffle: ref.watch(playerUiEnabledProvider),
-            onAddToPlaylist: () => _saveAsPlaylist(context),
-          );
-        },
-      ),
       moreMenu: () {
         final groups = libraryTrackMenuGroups(
           context,
@@ -608,16 +623,35 @@ class _LibraryMixScreenState extends ConsumerState<LibraryMixScreen>
   /// playable one after it.
   Future<void> _play(int index) async {
     final songs = await _playable();
-    if (songs.isEmpty || !mounted) return;
+    if (!mounted) return;
     final start = songs.indexWhere((song) => song.$1 >= index);
+    if (start < 0) {
+      // Nothing from this song on can play; the list does not wrap around.
+      showAppSnackBar(
+        context,
+        content: Text(
+          songs.isEmpty
+              ? context.l10n.collectionNothingPlayable
+              : context.l10n.snackbarFileNotFound,
+        ),
+      );
+      return;
+    }
     final controller = ref.read(musicPlayerControllerProvider);
     await controller.setShuffle(false);
-    await _queue([for (final song in songs) song.$2], max(0, start));
+    await _queue([for (final song in songs) song.$2], start);
   }
 
   Future<void> _shuffle() async {
     final songs = await _playable();
-    if (songs.isEmpty || !mounted) return;
+    if (!mounted) return;
+    if (songs.isEmpty) {
+      showAppSnackBar(
+        context,
+        content: Text(context.l10n.collectionNothingPlayable),
+      );
+      return;
+    }
     final controller = ref.read(musicPlayerControllerProvider);
     await _queue([
       for (final song in songs) song.$2,

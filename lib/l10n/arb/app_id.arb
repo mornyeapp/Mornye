@@ -4477,6 +4477,14 @@
   "@libraryBrowseNoMatches": {
     "description": "Mornye Library albums, artists or genres page when a search or filter matches nothing"
   },
+  "libraryMixEmpty": "Tidak ada lagu lagi di sini",
+  "@libraryMixEmpty": {
+    "description": "Empty state of a mix, genre or Library artist song page whose songs were all removed"
+  },
+  "collectionNothingPlayable": "Tidak satu pun lagu ini ada di perangkat ini",
+  "@collectionNothingPlayable": {
+    "description": "Snackbar when Play or Shuffle finds no song in the list whose file can play"
+  },
   "collectionArtistCount": "{count, plural,=1{1 artis}other{{count} artis}}",
   "@collectionArtistCount": {
     "description": "Artist count label for favorite artists",

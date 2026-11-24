@@ -57,6 +57,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Empty Loved, Wishlist and Playlist Hints**: An empty *Loved*, *Wishlist* or playlist now names the song menu item that fills it (such as *Add to Wishlist*, or *Favorite* in the Mornye style), instead of a "+" button that does not exist.
 - **Hiding Library Search Ends It**: In the Mornye Library and on a Library artist's page, tapping *Search* again to hide the field now also clears the search, so the full list comes back.
 - **Mornye Library Says Why a Page Is Empty**: The Mornye *Albums*, *Artists* and *Genres* pages say "Nothing matches" when a search or filter finds nothing, a Library artist with no albums left says so, and the Library says it is scanning during a first scan, instead of "Your music will appear here".
+- **Emptied Mixes and Song Pages**: A mix, genre or artist song page with no songs left now says so and hides *Play*, *Shuffle* and *Save as playlist*, *Play* tells you when none of its songs are on the device, and tapping a song whose file is gone no longer starts the list from its first song.
 
 ## [5.4.5] - 2026-11-24
 

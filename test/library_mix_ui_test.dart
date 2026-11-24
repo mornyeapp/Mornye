@@ -283,6 +283,54 @@ void main() {
     });
   }
 
+  for (final mornye in [false, true]) {
+    testWidgets('an emptied mix says so without Play (Mornye: $mornye)', (
+      tester,
+    ) async {
+      debugDesktopPlatformOverride = false;
+      addTearDown(() => debugDesktopPlatformOverride = null);
+      tester.view.physicalSize = const Size(430, 932);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await _pumpMix(
+        tester,
+        mornye: mornye,
+        view: LibraryMixView(mix: _mix.mix, items: const []),
+      );
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(find.text('No songs here anymore'), findsOneWidget);
+      expect(find.text('0 tracks'), findsNothing);
+      expect(find.text('Play'), findsNothing);
+      expect(findByTooltip('Save as playlist'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('Play on a mix without files says so (Mornye: $mornye)', (
+      tester,
+    ) async {
+      debugDesktopPlatformOverride = false;
+      addTearDown(() => debugDesktopPlatformOverride = null);
+      tester.view.physicalSize = const Size(430, 932);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await _pumpMix(tester, mornye: mornye);
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.tap(find.text('Play'));
+      // The files are looked up on disk.
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 200)),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(
+        find.text('None of these songs are on this device'),
+        findsOneWidget,
+      );
+      await tester.pump(const Duration(seconds: 5));
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('a station card keeps its circles clear of the caption at any '
       'width and text size', (tester) async {
     for (final width in [180.0, 238.0, 280.0]) {
@@ -495,7 +543,11 @@ void main() {
   });
 }
 
-Future<void> _pumpMix(WidgetTester tester, {required bool mornye}) async {
+Future<void> _pumpMix(
+  WidgetTester tester, {
+  required bool mornye,
+  LibraryMixView? view,
+}) async {
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
@@ -508,7 +560,7 @@ Future<void> _pumpMix(WidgetTester tester, {required bool mornye}) async {
         theme: mornye ? MornyeTheme.build(Brightness.dark) : AppTheme.dark(),
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        home: LibraryMixScreen(view: _mix),
+        home: LibraryMixScreen(view: view ?? _mix),
       ),
     ),
   );
