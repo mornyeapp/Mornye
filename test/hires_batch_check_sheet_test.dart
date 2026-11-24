@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
@@ -207,6 +208,28 @@ void main() {
           .spectrumColor,
       orange,
     );
+  });
+
+  testWidgets('a platform failure reads as plain words', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        localizationsDelegates: appLocalizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: HiResBatchCheck(
+            songs: [_song('Broken')],
+            check: (path) async => throw PlatformException(
+              code: 'read_failed',
+              message: 'File not found',
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Hi-Res check failed: File not found'), findsOneWidget);
+    expect(find.textContaining('PlatformException'), findsNothing);
   });
 
   testWidgets('songs past the eighth share one color', (tester) async {
