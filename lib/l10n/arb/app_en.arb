@@ -4994,6 +4994,15 @@
   "@networkRemoveConnectionMessage": {
     "description": "Confirmation shown before removing a saved network storage connection"
   },
+  "collectionRemovedTracks": "{count, plural, =1{Removed 1 track} other{Removed {count} tracks}}",
+  "@collectionRemovedTracks": {
+    "description": "Snackbar after removing selected songs from Loved, the Wishlist or a playlist",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "collectionArtistCount": "{count, plural, =1{1 artist} other{{count} artists}}",
   "@collectionArtistCount": {
     "description": "Artist count label for favorite artists",

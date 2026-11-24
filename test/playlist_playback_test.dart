@@ -170,12 +170,18 @@ class _LocalCollections extends _Collections {
   );
 }
 
-/// A playlist whose songs are not read yet; reading them waits for
+/// How reading the songs of [_UnloadedCollections] goes: it waits for
 /// [reply], then fails while [fail] holds.
-class _UnloadedCollections extends _Collections {
-  Completer<void> reply = Completer();
+class _PlaylistRead {
+  final reply = Completer<void>();
   bool fail = true;
   int loads = 0;
+}
+
+/// A playlist whose songs are not read yet.
+class _UnloadedCollections extends _Collections {
+  _UnloadedCollections(this._read);
+  final _PlaylistRead _read;
 
   @override
   LibraryCollectionsState build() => LibraryCollectionsState(
@@ -195,9 +201,9 @@ class _UnloadedCollections extends _Collections {
 
   @override
   Future<void> ensurePlaylistLoaded(String playlistId) async {
-    loads++;
-    await reply.future;
-    if (fail) throw StateError('unreadable');
+    _read.loads++;
+    await _read.reply.future;
+    if (_read.fail) throw StateError('unreadable');
     state = super.build();
   }
 }
@@ -777,7 +783,7 @@ void main() {
       expect(calls.single.$1, [_tracks[0], _tracks[1]]);
       expect(calls.single.$2, 'example');
       expect(findAppIcon(Icons.remove_circle_outline), findsNothing);
-      expect(find.text(l10n.selectionSelected(2)), findsOneWidget);
+      expect(find.text(l10n.snackbarAddedTracksToQueue(2)), findsOneWidget);
       expect(find.text('First'), findsOneWidget);
       expect(find.text('Unavailable'), findsOneWidget);
       expect(tester.takeException(), isNull);
@@ -853,7 +859,8 @@ void main() {
           final l10n = AppLocalizations.of(
             tester.element(find.byType(LibraryTracksFolderScreen)),
           );
-          expect(find.text(l10n.selectionSelected(2)), findsOneWidget);
+          expect(find.text(l10n.collectionRemovedTracks(2)), findsOneWidget);
+          expect(find.text('Removed 2 tracks'), findsOneWidget);
           expect(tester.takeException(), isNull);
         },
       );
@@ -1045,14 +1052,16 @@ void main() {
       tester.view.physicalSize = const Size(360, 780);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
-      final collections = _UnloadedCollections();
+      final read = _PlaylistRead();
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
             settingsProvider.overrideWith(_Settings.new),
             musicPlayerControllerProvider.overrideWithValue(_Player()),
             playbackProvider.overrideWith(_Playback.new),
-            libraryCollectionsProvider.overrideWith(() => collections),
+            libraryCollectionsProvider.overrideWith(
+              () => _UnloadedCollections(read),
+            ),
             localLibraryProvider.overrideWith(_Library.new),
             downloadHistoryProvider.overrideWith(_History.new),
             localLibraryCoverProvider.overrideWith(
@@ -1081,7 +1090,7 @@ void main() {
       expect(find.byType(TrackListSkeleton), findsOneWidget);
       expect(find.text('Playlist is empty'), findsNothing);
 
-      collections.reply.complete();
+      read.reply.complete();
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
       expect(find.byType(TrackListSkeleton), findsNothing);
@@ -1089,10 +1098,10 @@ void main() {
       expect(find.text("Could not load this playlist's songs"), findsOneWidget);
       expect(find.text('Playlist is empty'), findsNothing);
 
-      collections.fail = false;
+      read.fail = false;
       await tester.tap(find.text('Retry'));
       await tester.pumpAndSettle();
-      expect(collections.loads, 2);
+      expect(read.loads, 2);
       expect(find.byType(ErrorCard), findsNothing);
       expect(find.text('First'), findsOneWidget);
       expect(tester.takeException(), isNull);

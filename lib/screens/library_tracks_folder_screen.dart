@@ -329,8 +329,9 @@ class _LibraryTracksFolderScreenState
     exitSelectionMode();
 
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(context.l10n.selectionSelected(count))),
+    showAppSnackBar(
+      context,
+      content: Text(context.l10n.collectionRemovedTracks(count)),
     );
   }
 
@@ -366,8 +367,9 @@ class _LibraryTracksFolderScreenState
     exitSelectionMode();
 
     if (!mounted || count == 0) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(context.l10n.selectionSelected(count))),
+    showAppSnackBar(
+      context,
+      content: Text(context.l10n.snackbarAddedTracksToQueue(count)),
     );
   }
 

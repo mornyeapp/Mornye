@@ -53,6 +53,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Play and Shuffle on Songs Not Downloaded**: *Play* and *Shuffle* at the top of *Loved*, *Wishlist* and playlists now give a short message when none of the songs is on the device, and *Shuffle* no longer stays switched on after nothing played.
 - **Playlists While They Load**: A playlist opened for the first time shows placeholder rows while its songs load instead of saying it is empty, and a playlist whose songs cannot be read says so with *Retry*.
 - **Removing a Network Server Asks First**: *Remove connection* in *Network storage* now asks before it removes the server and its sign-in, as removing a Library folder does.
+- **Clear Messages After Removing or Downloading Songs**: Removing selected songs from *Loved*, *Wishlist* or a playlist now says how many were removed, and downloading songs from the *Wishlist* says how many were queued, instead of only "3 selected".
 
 ## [5.4.5] - 2026-11-24
 
