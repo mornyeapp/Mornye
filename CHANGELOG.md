@@ -148,6 +148,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Failed Playlist Additions**: When *Create playlist* or *Done* in *Add to playlist* cannot save, the sheet now says so above *Done*, instead of failing without a word or with a message hidden behind the sheet.
 - **New Playlists That Cannot Be Saved**: Creating an empty playlist, one from a folder or one from an imported file now says when the playlist could not be saved, instead of ending without a word.
 - **Open On Without a Connection**: When *Open on...* cannot look up a song's links, for example while offline, it now says so and offers *Retry*, instead of saying the song has no links.
+- **Copy Report in Audio Info**: *Copy report* in *Audio info* now confirms on the button itself for a moment, instead of with a message hidden behind the sheet.
 
 ## [5.4.5] - 2026-11-24
 

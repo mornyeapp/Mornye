@@ -84,6 +84,10 @@ class _AudioInfoSheetState extends State<_AudioInfoSheet>
   Timer? _statusTimer;
   (bool?, double?, double?) _processingSnapshot = (null, null, null);
 
+  /// Shows the copy confirmation on the button, as a page snackbar would be
+  /// painted behind this sheet.
+  Timer? _copiedTimer;
+
   @override
   void initState() {
     super.initState();
@@ -103,6 +107,7 @@ class _AudioInfoSheetState extends State<_AudioInfoSheet>
     usbAudioStatus.removeListener(_usbChanged);
     playbackExclusiveStatus.removeListener(_usbChanged);
     _statusTimer?.cancel();
+    _copiedTimer?.cancel();
     super.dispose();
   }
 
@@ -225,6 +230,9 @@ class _AudioInfoSheetState extends State<_AudioInfoSheet>
           path.isNotEmpty &&
           !const {'http', 'https'}.contains(Uri.tryParse(path)?.scheme);
       final format = widget.metadata.metadata?['format']?.toString();
+      final copyLabel = _copiedTimer == null
+          ? context.l10n.audioInfoCopy
+          : context.l10n.audioInfoCopied;
       return SingleChildScrollView(
         controller: widget.controller,
         padding: EdgeInsets.only(bottom: context.tokens.gapLg),
@@ -267,7 +275,7 @@ class _AudioInfoSheetState extends State<_AudioInfoSheet>
                     padding: const EdgeInsets.symmetric(vertical: 14),
                     onPressed: () => _copy(context, sections),
                     child: Text(
-                      context.l10n.audioInfoCopy,
+                      copyLabel,
                       style: Theme.of(context).textTheme.bodyLarge?.copyWith(
                         color: Theme.of(context).colorScheme.primary,
                       ),
@@ -279,9 +287,11 @@ class _AudioInfoSheetState extends State<_AudioInfoSheet>
               Center(
                 child: ExpressiveButton(
                   tonal: true,
-                  icon: const AppIcon(Icons.copy_rounded),
+                  icon: AppIcon(
+                    _copiedTimer == null ? Icons.copy_rounded : Icons.check,
+                  ),
                   onPressed: () => _copy(context, sections),
-                  child: Text(context.l10n.audioInfoCopy),
+                  child: Text(copyLabel),
                 ),
               ),
           ],
@@ -291,8 +301,6 @@ class _AudioInfoSheetState extends State<_AudioInfoSheet>
   );
 
   Future<void> _copy(BuildContext context, List<_Section> sections) async {
-    final messenger = ScaffoldMessenger.maybeOf(context);
-    final copied = context.l10n.audioInfoCopied;
     final report = StringBuffer(widget.metadata.qualityLabel ?? '');
     for (final section in sections) {
       report
@@ -305,7 +313,13 @@ class _AudioInfoSheetState extends State<_AudioInfoSheet>
       }
     }
     await Clipboard.setData(ClipboardData(text: report.toString().trim()));
-    messenger?.showSnackBar(SnackBar(content: Text(copied)));
+    if (!mounted) return;
+    _copiedTimer?.cancel();
+    setState(() {
+      _copiedTimer = Timer(const Duration(seconds: 2), () {
+        if (mounted) setState(() => _copiedTimer = null);
+      });
+    });
   }
 }
 

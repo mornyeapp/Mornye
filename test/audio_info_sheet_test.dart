@@ -581,6 +581,67 @@ void main() {
   });
 
   for (final mornye in [false, true]) {
+    testWidgets('Copy report confirms on its button (Mornye=$mornye)', (
+      tester,
+    ) async {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(_route, (call) async => null);
+      final copied = <Object?>[];
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, (call) async {
+            if (call.method == 'Clipboard.setData') copied.add(call.arguments);
+            return null;
+          });
+      addTearDown(
+        () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(SystemChannels.platform, null),
+      );
+      final metadata = PlayerMetadataController(
+        readMetadata: (_) async => const {'format': 'mp3'},
+      );
+      addTearDown(metadata.dispose);
+      await metadata.load(
+        const MediaItem(
+          id: 'track',
+          title: 'Track',
+          extras: {'source': 'https://example.test/song.mp3'},
+        ),
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            theme: mornye ? MornyeTheme.build(Brightness.dark) : null,
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Builder(
+              builder: (context) => TextButton(
+                onPressed: () =>
+                    showAudioInfoSheet(context, metadata: metadata),
+                child: const Text('open'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Copy report'),
+        200,
+        scrollable: find.byType(Scrollable).last,
+      );
+      await tester.tap(find.text('Copy report'));
+      await tester.pump();
+      expect(copied, hasLength(1));
+      expect(find.text('Audio info copied'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pumpAndSettle();
+      expect(find.text('Copy report'), findsOneWidget);
+    });
+  }
+
+  for (final mornye in [false, true]) {
     testWidgets(
       'SAF ReplayGain is loaded on opening Audio info (Mornye=$mornye)',
       (tester) async {
