@@ -150,6 +150,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Open On Without a Connection**: When *Open on...* cannot look up a song's links, for example while offline, it now says so and offers *Retry*, instead of saying the song has no links.
 - **Copy Report in Audio Info**: *Copy report* in *Audio info* now confirms on the button itself for a moment, instead of with a message hidden behind the sheet.
 - **Hi-Res Check Errors in Plain Words**: When the Hi-Res check cannot read a file, it now gives the reason in plain words instead of an internal error code.
+- **Download From a Provider Without Qualities**: When the chosen download provider offers no quality choices, the download picker now shows a *Download* row instead of an empty *Select Quality* list with no way to start the download.
 
 ## [5.4.5] - 2026-11-24
 

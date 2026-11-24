@@ -1435,6 +1435,10 @@
   "@trackOpenOnLoadFailed": {
     "description": "Open on sheet: the platform link lookup failed"
   },
+  "downloadNoQualityChoices": "Penyedia ini tidak punya pilihan kualitas",
+  "@downloadNoQualityChoices": {
+    "description": "Download picker: subtitle of the single Download row for a provider that lists no qualities"
+  },
   "duplicatesEmpty": "Tidak menemukan lagu duplikat.",
   "@duplicatesEmpty": {
     "description": "Shown when the duplicate review sheet finds nothing"
