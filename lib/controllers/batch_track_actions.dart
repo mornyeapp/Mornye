@@ -319,7 +319,7 @@ Future<void> _performBatchConversion(
       successCount++;
     } else {
       final detail = result.failureDetail;
-      failures.add('${item.trackName} — $detail');
+      failures.add('${item.trackName} - $detail');
       _batchActionsLog.e(
         'Batch conversion failed for ${item.trackName} at ${result.failureStage}',
         result.error,
@@ -341,12 +341,39 @@ Future<void> _performBatchConversion(
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          '${context.l10n.selectionBatchConvertSuccess(successCount, total, targetFormat)}'
-          '${failures.isEmpty ? '' : ' • ${context.l10n.trackConvertFailed}: ${failures.length} (${failures.first})'}',
+          batchConvertResultMessage(
+            context.l10n,
+            successCount: successCount,
+            total: total,
+            targetFormat: targetFormat,
+            failures: failures,
+          ),
         ),
       ),
     );
   }
+}
+
+/// The snackbar after a batch conversion. With nothing converted it leads
+/// with the failure instead of "Converted 0 of 3".
+@visibleForTesting
+String batchConvertResultMessage(
+  AppLocalizations l10n, {
+  required int successCount,
+  required int total,
+  required String targetFormat,
+  required List<String> failures,
+}) {
+  final failed = failures.isEmpty
+      ? null
+      : '${l10n.trackConvertFailed}: ${failures.length} (${failures.first})';
+  if (failed != null && successCount == 0) return failed;
+  final converted = l10n.selectionBatchConvertSuccess(
+    successCount,
+    total,
+    targetFormat,
+  );
+  return failed == null ? converted : '$converted • $failed';
 }
 
 /// Converts the track at [filePath] to [targetFormat], publishes SAF output

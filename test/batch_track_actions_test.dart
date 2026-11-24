@@ -50,6 +50,29 @@ void main() {
     });
   }
 
+  test('a batch where every file failed leads with the failure', () {
+    final l10n = lookupAppLocalizations(const Locale('en'));
+    final failed = batchConvertResultMessage(
+      l10n,
+      successCount: 0,
+      total: 2,
+      targetFormat: 'MP3',
+      failures: ['Song - convert: no output', 'Other - convert: no output'],
+    );
+    expect(failed, 'Conversion failed: 2 (Song - convert: no output)');
+    expect(
+      batchConvertResultMessage(
+        l10n,
+        successCount: 1,
+        total: 2,
+        targetFormat: 'MP3',
+        failures: ['Song - convert: no output'],
+      ),
+      'Converted 1 of 2 tracks to MP3 • '
+      'Conversion failed: 1 (Song - convert: no output)',
+    );
+  });
+
   testWidgets('a selection with nothing to convert says so', (tester) async {
     await tester.pumpWidget(
       ProviderScope(

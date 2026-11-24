@@ -133,6 +133,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Go to Artist Without an Artist**: *Go to artist* or *Go to album* on a song whose tags name no artist or album now says the information is not available, instead of doing nothing.
 - **Convert With Nothing to Convert**: *Convert* on selected songs whose format cannot be converted (for example WavPack files) now says no selected track can be converted, instead of doing nothing.
 - **One Song in Batch Messages**: The ReplayGain questions no longer say "track(s)", and *Queue FLAC* says "Added 1 track to queue" instead of "Added 1 tracks".
+- **Conversions That All Failed**: When no selected song could be converted, the message now starts with "Conversion failed" and the reason, instead of "Converted 0 of 3 tracks".
 - **Translated Album Lookup**: *Go to album* now says "Looking up album" and that the album could not be found in your language, instead of in English.
 
 ## [5.4.5] - 2026-11-24
