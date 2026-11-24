@@ -405,6 +405,19 @@ void main() {
       await tester.tap(find.text('Save'));
       await tester.pumpAndSettle();
       expect(settings().filters.single.gain, -24);
+      // Text that is not a number keeps the dialog open and says why.
+      await tester.tap(find.byTooltip('Type the value: Gain'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(EditableText), '-');
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      expect(find.text('Enter a number from -24 to 24'), findsOneWidget);
+      expect(settings().filters.single.gain, -24);
+      await tester.enterText(find.byType(EditableText), '-99');
+      await tester.pumpAndSettle();
+      expect(find.text('Enter a number from -24 to 24'), findsNothing);
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
       expect(find.text('105.5 Hz'), findsWidgets);
 
       await tester.tapAt(const Offset(10, 10));

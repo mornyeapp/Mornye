@@ -156,6 +156,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Saving an Equalizer Preset Under a Taken Name**: *Save preset* with the name of a preset you already saved now asks before replacing it, instead of overwriting it without a word.
 - **Deleting an Equalizer Preset**: The delete button beside a saved preset in *Manage presets* now asks before the preset is gone, instead of deleting it at the first tap.
 - **Shared Equalizer Presets Keep Their Name**: *Share preset* now names the file's preset after the one you have chosen, so it arrives under that name instead of "Custom EQ".
+- **Typing an Equalizer Filter Value**: When the typed frequency, gain or Q is not a number, *Save* now says which numbers it takes, instead of doing nothing.
 
 ## [5.4.5] - 2026-11-24
 

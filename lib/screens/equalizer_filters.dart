@@ -527,9 +527,13 @@ class _NumberDialog extends StatefulWidget {
 }
 
 class _NumberDialogState extends State<_NumberDialog> {
-  late final _controller = TextEditingController(
-    text: widget.value.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), ''),
-  );
+  static String _plain(double value) =>
+      value.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '');
+
+  late final _controller = TextEditingController(text: _plain(widget.value));
+
+  /// Shown after Save on text that is not a number, until the next edit.
+  String? _error;
 
   @override
   void dispose() {
@@ -540,7 +544,15 @@ class _NumberDialogState extends State<_NumberDialog> {
   void _submit() {
     // A decimal comma is what many keyboards offer.
     final value = double.tryParse(_controller.text.trim().replaceAll(',', '.'));
-    if (value == null || !value.isFinite) return;
+    if (value == null || !value.isFinite) {
+      setState(
+        () => _error = context.l10n.equalizerValueInvalid(
+          _plain(widget.min),
+          _plain(widget.max),
+        ),
+      );
+      return;
+    }
     Navigator.pop(context, value.clamp(widget.min, widget.max));
   }
 
@@ -552,11 +564,15 @@ class _NumberDialogState extends State<_NumberDialog> {
       label: widget.unit.isEmpty
           ? widget.title
           : '${widget.title} (${widget.unit})',
+      errorText: _error,
       keyboardType: const TextInputType.numberWithOptions(
         decimal: true,
         signed: true,
       ),
       autofocus: true,
+      onChanged: (_) {
+        if (_error != null) setState(() => _error = null);
+      },
       onSubmitted: (_) => _submit(),
     ),
     actions: [

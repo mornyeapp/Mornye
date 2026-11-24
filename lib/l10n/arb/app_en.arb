@@ -11357,6 +11357,18 @@
       }
     }
   },
+  "equalizerValueInvalid": "Enter a number from {min} to {max}",
+  "@equalizerValueInvalid": {
+    "description": "Error under the field for typing an equalizer filter value when the text is not a number",
+    "placeholders": {
+      "min": {
+        "type": "String"
+      },
+      "max": {
+        "type": "String"
+      }
+    }
+  },
   "equalizerDescription": "5–31 bands or parametric filters, preamp and dynamics",
   "equalizerEnable": "Enable equalizer",
   "equalizerBands": "Bands",

@@ -9586,6 +9586,18 @@
       }
     }
   },
+  "equalizerValueInvalid": "Masukkan angka dari {min} sampai {max}",
+  "@equalizerValueInvalid": {
+    "description": "Error under the field for typing an equalizer filter value when the text is not a number",
+    "placeholders": {
+      "min": {
+        "type": "String"
+      },
+      "max": {
+        "type": "String"
+      }
+    }
+  },
   "equalizerDescription": "5–31 band atau filter parametrik, preamp, dan dinamika",
   "equalizerEnable": "Aktifkan equalizer",
   "equalizerBands": "Band",
