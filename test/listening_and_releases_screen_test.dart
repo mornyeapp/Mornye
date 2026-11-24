@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/weekly_releases_provider.dart';
 import 'package:mornye/screens/listening_statistics_screen.dart';
@@ -171,5 +172,32 @@ void main() {
         expect(tester.takeException(), isNull);
       },
     );
+
+    testWidgets(
+      'new releases without favorite artists says how to add one ($mornye)',
+      (tester) async {
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              weeklyReleasesProvider.overrideWith(
+                (ref, refresh) async => const WeeklyReleaseFeed([]),
+              ),
+              libraryCollectionsProvider.overrideWith(_NoFavorites.new),
+            ],
+            child: app(const WeeklyReleasesScreen()),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('No favorite artists yet'), findsOneWidget);
+        expect(find.textContaining('Tap the heart'), findsOneWidget);
+        expect(find.textContaining('try a longer period'), findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
   }
+}
+
+class _NoFavorites extends LibraryCollectionsNotifier {
+  @override
+  LibraryCollectionsState build() => LibraryCollectionsState(isLoaded: true);
 }

@@ -10778,6 +10778,10 @@
   "@homeUnfinishedAlbumsNone": {
     "description": "Empty state of the Incomplete albums page opened from Home, when every Library album has all its songs"
   },
+  "weeklyReleasesNoFavoritesMessage": "New albums and singles from your favorite artists show up here. Tap the heart on an artist page to add one.",
+  "@weeklyReleasesNoFavoritesMessage": {
+    "description": "Message on the New releases page while the person has no favorite artists, under collectionFavoriteArtistsEmptyTitle"
+  },
   "homeSectionAboutDownloads": "What is downloading, waiting and finished today",
   "@homeSectionAboutDownloads": {
     "description": "Edit Home: what the Downloads section shows"

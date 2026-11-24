@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:mornye/controllers/clickable_metadata.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/weekly_releases_provider.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
@@ -41,6 +42,13 @@ class _WeeklyReleasesScreenState extends ConsumerState<WeeklyReleasesScreen> {
       if (mounted) setState(() => _refresh = false);
     }
   }
+
+  /// No period can help then, so the empty page says how to add artists.
+  bool _noFavoriteArtists() => ref.watch(
+    libraryCollectionsProvider.select(
+      (s) => s.isLoaded && s.favoriteArtists.isEmpty,
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -113,7 +121,18 @@ class _WeeklyReleasesScreenState extends ConsumerState<WeeklyReleasesScreen> {
                               ),
                             ),
                           ),
-                        if (releases.isEmpty)
+                        if (releases.isEmpty && _noFavoriteArtists())
+                          SliverToBoxAdapter(
+                            child: EmptyState(
+                              icon: Icons.favorite_border,
+                              title: context
+                                  .l10n
+                                  .collectionFavoriteArtistsEmptyTitle,
+                              message:
+                                  context.l10n.weeklyReleasesNoFavoritesMessage,
+                            ),
+                          )
+                        else if (releases.isEmpty)
                           SliverToBoxAdapter(
                             child: EmptyState(
                               icon: Icons.new_releases_outlined,
