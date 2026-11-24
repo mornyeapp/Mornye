@@ -71,6 +71,16 @@ void main() {
       'Converted 1 of 2 tracks to MP3 • '
       'Conversion failed: 1 (Song - convert: no output)',
     );
+    expect(
+      batchConvertResultMessage(
+        l10n,
+        successCount: 1,
+        total: 1,
+        targetFormat: 'MP3',
+        failures: const [],
+      ),
+      'Converted 1 of 1 track to MP3',
+    );
   });
 
   testWidgets('a selection with nothing to convert says so', (tester) async {
