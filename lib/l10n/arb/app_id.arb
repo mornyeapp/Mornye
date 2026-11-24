@@ -7619,6 +7619,10 @@
   "@nowPlayingQueueEmpty": {
     "description": "Empty state when the playback queue has no items"
   },
+  "nowPlayingNothingQueuedAfter": "Tidak ada lagu lagi setelah lagu ini",
+  "@nowPlayingNothingQueuedAfter": {
+    "description": "Up Next note when the playing song is the last one in the queue"
+  },
   "nowPlayingNoMetadata": "Metadata tidak tersedia",
   "@nowPlayingNoMetadata": {
     "description": "Empty state when track metadata cannot be loaded"

@@ -116,6 +116,51 @@ void main() {
     },
   );
 
+  for (final empty in [false, true]) {
+    testWidgets('nothing after the playing song reads right (empty: $empty)', (
+      tester,
+    ) async {
+      final song = MediaItem(id: 'Only', title: 'Only', artist: 'Artist');
+      final theme = MornyeTheme.build(Brightness.dark);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            settingsProvider.overrideWith(_Settings.new),
+            musicPlayerControllerProvider.overrideWithValue(_Player()),
+            currentMediaItemProvider.overrideWithBuild(
+              (ref, notifier) => Stream.value(empty ? null : song),
+            ),
+            playQueueProvider.overrideWith(
+              (ref) => Stream.value(empty ? const <MediaItem>[] : [song]),
+            ),
+            playbackStateProvider.overrideWith(
+              (ref) => Stream.value(PlaybackState(queueIndex: empty ? -1 : 0)),
+            ),
+          ],
+          child: MaterialApp(
+            theme: theme,
+            locale: const Locale('en'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(
+              body: MornyePlayerQueue(colorScheme: theme.colorScheme),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Queue is empty'),
+        empty ? findsOneWidget : findsNothing,
+      );
+      expect(
+        find.text('Nothing queued after this song'),
+        empty ? findsNothing : findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('a list left far down opens there without building the rows '
       'above', (tester) async {
     final built = <int>{};

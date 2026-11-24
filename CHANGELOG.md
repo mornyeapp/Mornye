@@ -42,6 +42,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Artists and Genres Retry**: When the Material *Artists* or *Genres* page cannot load, it now says so and offers *Retry*, instead of saying they appear once you download music.
 - **Empty Singles Page**: The *Singles* page with no singles no longer shows a "0 tracks" row with sort and filter buttons above its empty message.
 - **A Song Queued Twice in Up Next**: In the Material style, only the copy that is playing is marked as playing in *Up Next*; the other copy can be swiped away again.
+- **Up Next on the Last Song**: In the Mornye style, *Up Next* says "Nothing queued after this song" while the last song of the queue plays, instead of "Queue is empty".
 
 ## [5.4.5] - 2026-11-24
 

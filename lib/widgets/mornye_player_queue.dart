@@ -334,7 +334,9 @@ class _MornyePlayerQueueState extends ConsumerState<MornyePlayerQueue> {
             padding: const EdgeInsets.all(28),
             sliver: SliverToBoxAdapter(
               child: Text(
-                context.l10n.nowPlayingQueueEmpty,
+                queue.isEmpty
+                    ? context.l10n.nowPlayingQueueEmpty
+                    : context.l10n.nowPlayingNothingQueuedAfter,
                 style: type.bodyMedium?.copyWith(color: Colors.white70),
               ),
             ),
