@@ -8453,6 +8453,10 @@
   "@nowPlayingLyricsProvider": {"placeholders": {"provider": {"type": "String"}}},
   "concertGetTickets": "Get Tickets",
   "concertSetList": "Concert Set List",
+  "filenameFormatInvalid": "Enter a filename using the tags below, spelled exactly as shown.",
+  "@filenameFormatInvalid": {
+    "description": "Validation error under the filename format field when it is empty or has an unknown or unclosed tag"
+  },
   "concertSetListButton": "Set List",
   "concertAddToCalendar": "Add to Calendar",
   "concertOpenMaps": "Open Maps",

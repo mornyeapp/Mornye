@@ -7900,6 +7900,7 @@
   },
   "concertGetTickets": "Dapatkan Tiket",
   "concertSetList": "Daftar Set Konser",
+  "filenameFormatInvalid": "Isi nama file dengan tag di bawah, ditulis persis seperti yang ditampilkan.",
   "concertSetListButton": "Atur Daftar",
   "concertAddToCalendar": "Tambah ke Kalender",
   "concertOpenMaps": "Buka Maps",

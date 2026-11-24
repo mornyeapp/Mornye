@@ -262,4 +262,57 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await tester.pumpAndSettle();
   });
+
+  for (final mornye in [false, true]) {
+    testWidgets('${mornye ? 'Mornye' : 'Material'} refuses an empty filename '
+        'format or an unknown tag', (tester) async {
+      tester.view.physicalSize = const Size(430, 932);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final container = ProviderContainer(
+        overrides: [settingsProvider.overrideWith(FixedSettingsNotifier.new)],
+      );
+      addTearDown(container.dispose);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            theme: mornye
+                ? MornyeTheme.build(Brightness.light)
+                : AppTheme.light(),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const FilesSettingsPage(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Filename Format'));
+      await tester.pumpAndSettle();
+      final input = find.byType(EditableText);
+      final save = find.widgetWithText(AppDialogAction, 'Save');
+      final error = find.textContaining('Enter a filename using the tags');
+
+      for (final format in ['  ', '{artsit} - {title}', '{title} - {album']) {
+        await tester.enterText(input, format);
+        await tester.pumpAndSettle();
+        expect(tester.widget<AppDialogAction>(save).onPressed, isNull);
+        expect(error, findsOneWidget);
+      }
+
+      await tester.enterText(input, '{track:02} - {title} ({date:%Y})');
+      await tester.pumpAndSettle();
+      expect(error, findsNothing);
+      await tester.ensureVisible(save);
+      await tester.pumpAndSettle();
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(
+        container.read(settingsProvider).filenameFormat,
+        '{track:02} - {title} ({date:%Y})',
+      );
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpAndSettle();
+    });
+  }
 }
