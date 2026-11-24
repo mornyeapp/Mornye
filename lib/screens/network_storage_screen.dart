@@ -21,6 +21,7 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/page_transitions.dart';
 import 'package:mornye/widgets/app_action_button.dart';
+import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/app_progress_indicator.dart';
@@ -785,6 +786,16 @@ class _NetworkConnectionFormState extends State<_NetworkConnectionForm> {
   }
 
   Future<void> _remove() async {
+    final confirmed = await showAppConfirmDialog(
+      context,
+      title: context.l10n.networkRemoveConnection,
+      message: context.l10n.networkRemoveConnectionMessage,
+      confirmLabel: context.l10n.dialogRemove,
+      cancelIsDefault: true,
+      destructive: true,
+      errorConfirm: true,
+    );
+    if (!confirmed || !mounted) return;
     setState(() => _busy = true);
     try {
       await widget.service.remove(widget.connection!.id);

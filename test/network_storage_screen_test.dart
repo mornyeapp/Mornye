@@ -415,6 +415,49 @@ void main() {
         expect(tester.takeException(), isNull);
       },
     );
+    testWidgets('removing a connection asks first (Mornye: $mornye)', (
+      tester,
+    ) async {
+      final service = _NetworkFixture();
+      await service.save(
+        const NetworkConnection(
+          id: 'nas',
+          name: 'My NAS',
+          protocol: NetworkProtocol.webdav,
+          address: 'https://nas.test/music/',
+        ),
+      );
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            theme: mornye
+                ? MornyeTheme.build(Brightness.dark)
+                : ThemeData(useMaterial3: true),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: NetworkStorageScreen(service: service),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(findByTooltip('Edit connection'));
+      await tester.pumpAndSettle();
+      final remove = find.text('Remove connection');
+      await _reveal(tester, remove);
+      await tester.tap(remove);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('go offline in your Library'), findsOneWidget);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(await service.connections(), hasLength(1));
+
+      await tester.tap(remove);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Remove'));
+      await tester.pumpAndSettle();
+      expect(await service.connections(), isEmpty);
+      expect(tester.takeException(), isNull);
+    });
     testWidgets('the upload stays reachable here (Mornye: $mornye)', (
       tester,
     ) async {

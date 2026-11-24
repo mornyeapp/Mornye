@@ -4430,6 +4430,10 @@
   "@collectionPlaylistLoadError": {
     "description": "Error card on a playlist page when its songs could not be read; a Retry button follows"
   },
+  "networkRemoveConnectionMessage": "Lagu dari server ini menjadi offline di Library Anda, dan detail loginnya dihapus dari perangkat ini. Tidak ada yang dihapus di server.",
+  "@networkRemoveConnectionMessage": {
+    "description": "Confirmation shown before removing a saved network storage connection"
+  },
   "collectionArtistCount": "{count, plural,=1{1 artis}other{{count} artis}}",
   "@collectionArtistCount": {
     "description": "Artist count label for favorite artists",

@@ -4990,6 +4990,10 @@
   "@collectionPlaylistLoadError": {
     "description": "Error card on a playlist page when its songs could not be read; a Retry button follows"
   },
+  "networkRemoveConnectionMessage": "Songs from this server go offline in your Library, and its sign-in details are removed from this device. Nothing on the server is deleted.",
+  "@networkRemoveConnectionMessage": {
+    "description": "Confirmation shown before removing a saved network storage connection"
+  },
   "collectionArtistCount": "{count, plural, =1{1 artist} other{{count} artists}}",
   "@collectionArtistCount": {
     "description": "Artist count label for favorite artists",
