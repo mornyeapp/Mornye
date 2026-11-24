@@ -11348,6 +11348,15 @@
   },
   "equalizerReplacePresetMessage": "A preset with this name is already saved. Replacing it keeps the current sound under that name.",
   "equalizerReplacePreset": "Replace",
+  "equalizerDeletePresetTitle": "Delete \"{name}\"?",
+  "@equalizerDeletePresetTitle": {
+    "description": "Dialog title before a saved equalizer preset is deleted",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "equalizerDescription": "5–31 bands or parametric filters, preamp and dynamics",
   "equalizerEnable": "Enable equalizer",
   "equalizerBands": "Bands",

@@ -195,9 +195,21 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
                                   IconButton(
                                     tooltip: context.l10n.equalizerDeletePreset,
                                     icon: const AppIcon(Icons.delete_outline),
-                                    onPressed: () => ref
-                                        .read(equalizerProvider.notifier)
-                                        .deletePreset(preset.name),
+                                    onPressed: () async {
+                                      final delete = await showAppConfirmDialog(
+                                        context,
+                                        title: context.l10n
+                                            .equalizerDeletePresetTitle(
+                                              preset.name,
+                                            ),
+                                        confirmLabel: context.l10n.dialogDelete,
+                                        destructive: true,
+                                      );
+                                      if (!delete) return;
+                                      ref
+                                          .read(equalizerProvider.notifier)
+                                          .deletePreset(preset.name);
+                                    },
                                   ),
                               ],
                             )

@@ -9577,6 +9577,15 @@
   },
   "equalizerReplacePresetMessage": "Preset dengan nama ini sudah tersimpan. Menggantinya menyimpan suara saat ini dengan nama itu.",
   "equalizerReplacePreset": "Ganti",
+  "equalizerDeletePresetTitle": "Hapus \"{name}\"?",
+  "@equalizerDeletePresetTitle": {
+    "description": "Dialog title before a saved equalizer preset is deleted",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "equalizerDescription": "5–31 band atau filter parametrik, preamp, dan dinamika",
   "equalizerEnable": "Aktifkan equalizer",
   "equalizerBands": "Band",

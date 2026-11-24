@@ -20,6 +20,8 @@ import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/mornye_level_slider.dart';
 import 'package:mornye/widgets/slider_value_header.dart';
 
+import 'support/tooltip_finder.dart';
+
 class _CountedSettings extends EqualizerSettings {
   _CountedSettings(double preamp, this.serialized) : super(preamp: preamp);
 
@@ -435,6 +437,49 @@ void main() {
     await tester.pumpAndSettle();
     expect(savedPreamp(), -3);
     expect(find.text('Preset saved'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('deleting a saved preset asks first', (tester) async {
+    tester.view.physicalSize = const Size(1200, 3000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const EqualizerScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    container.read(equalizerProvider.notifier).savePreset('Desk');
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byWidgetPredicate(
+        (widget) => widget is AppMenuButton && widget.tooltip == 'Presets',
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Manage presets'));
+    await tester.pumpAndSettle();
+    final delete = findByTooltip('Delete preset');
+    await tester.tap(delete.first);
+    await tester.pumpAndSettle();
+    expect(find.text('Delete "Desk"?'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(container.read(equalizerProvider).presets, isNotEmpty);
+    await tester.tap(delete.first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete'));
+    await tester.pumpAndSettle();
+    expect(container.read(equalizerProvider).presets, isEmpty);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
