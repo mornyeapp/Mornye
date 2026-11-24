@@ -170,6 +170,8 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
   Future<void> _addManually() async {
     final address = await showAppDialog<({String host, int port})>(
       context: context,
+      // A stray tap beside the dialog would drop the typed address.
+      barrierDismissible: false,
       builder: (_) => const LinkManualAddDialog(),
     );
     if (address == null || !mounted) return;

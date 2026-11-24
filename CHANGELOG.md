@@ -188,6 +188,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Greyed Link Switch Explained**: On the *Devices* page, *Hide songs while disconnected* now says to turn on *Show songs from paired devices* while it is greyed out.
 - **Devices Page Messages in the Mornye Style**: Messages on the *Devices* page, such as *Paired with* or a wrong address, now use the Mornye style's own look instead of the Material one.
 - **Forgetting a Device Says So**: After you *Forget* a paired device on the *Devices* page, a message now confirms it, as *Remove* already does for shared phones.
+- **Typed Address Kept**: A stray tap beside the *Add by address* window no longer closes it and throws away the address you typed. *Cancel* still closes it.
 
 ## [5.4.5] - 2026-11-24
 

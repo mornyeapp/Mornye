@@ -585,6 +585,34 @@ void main() {
       await tester.pump();
     });
 
+    for (final mornye in [false, true]) {
+      testWidgets(
+        '${mornye ? 'Mornye' : 'Material'}: a tap beside Add by address keeps it',
+        (tester) async {
+          await pumpPage(tester, mornye: mornye);
+          final add = find.text(_l10n.linkAddManually);
+          await tester.scrollUntilVisible(add, 300);
+          await tester.ensureVisible(add);
+          await tester.pump();
+          await tester.tap(add);
+          await _settle(tester);
+          await tester.enterText(
+            find.byKey(LinkManualAddDialog.hostKey),
+            '10.0.0.7',
+          );
+          await tester.tapAt(const Offset(4, 4));
+          await _settle(tester);
+          expect(find.byType(LinkManualAddDialog), findsOneWidget);
+          expect(find.text('10.0.0.7'), findsOneWidget);
+          await tester.tap(find.text(_l10n.dialogCancel));
+          await _settle(tester);
+          expect(find.byType(LinkManualAddDialog), findsNothing);
+          await tester.pumpWidget(const SizedBox());
+          await tester.pump();
+        },
+      );
+    }
+
     testWidgets('says when a paired computer was forgotten', (tester) async {
       await pumpPage(tester);
       final container = ProviderScope.containerOf(
