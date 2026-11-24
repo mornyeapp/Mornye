@@ -218,9 +218,16 @@ class _LyricsAiTranslationPageState
                   onChanged: notifier.setLyricsAutoTranslate,
                 ),
                 SettingsSwitchItem(
+                  key: const ValueKey('lyrics-ai-romanize'),
                   icon: Icons.record_voice_over_outlined,
                   title: l10n.lyricsAiRomanize,
-                  subtitle: l10n.lyricsAiRomanizeSubtitle,
+                  // The Romanize lyrics switch shows only with the built-in
+                  // player, so only then is it worth pointing at.
+                  subtitle: [
+                    l10n.lyricsAiRomanizeSubtitle,
+                    if (!settings.lyricsRomanize && settings.usesBuiltInPlayer)
+                      l10n.lyricsAiRomanizeNeedsRomanize(l10n.lyricsRomanize),
+                  ].join('\n\n'),
                   // Romanization off in Lyrics settings turns it off here too.
                   value: settings.lyricsRomanize && settings.lyricsAiRomanize,
                   enabled: settings.lyricsRomanize,

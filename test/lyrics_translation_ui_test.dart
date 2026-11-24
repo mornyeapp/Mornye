@@ -1128,6 +1128,46 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('a greyed Add Romanization says why ($mornye)', (tester) async {
+      tester.view.physicalSize = const Size(420, 2400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        _app(
+          mornye: mornye,
+          overrides: [
+            initialSettingsProvider.overrideWithValue(
+              const AppSettings(lyricsRomanize: false),
+            ),
+            lyricsAiKeyStoreProvider.overrideWithValue(
+              MemoryLyricsAiKeyStore(),
+            ),
+            lyricsTranslationCacheProvider.overrideWithValue(_MemoryCache()),
+          ],
+          home: const LyricsAiTranslationPage(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final row = find.byKey(const ValueKey('lyrics-ai-romanize'));
+      await tester.ensureVisible(row);
+      await tester.pumpAndSettle();
+      final reason = find.descendant(
+        of: row,
+        matching: find.textContaining(
+          'Used only while Romanize lyrics is on in Lyrics settings.',
+        ),
+      );
+      expect(reason, findsOneWidget);
+
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(LyricsAiTranslationPage)),
+      );
+      container.read(settingsProvider.notifier).setLyricsRomanize(true);
+      await tester.pumpAndSettle();
+      expect(reason, findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('settings pick where translations are saved ($mornye)', (
       tester,
     ) async {

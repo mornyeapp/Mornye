@@ -1293,6 +1293,16 @@
       }
     }
   },
+  "lyricsAiRomanizeNeedsRomanize": "Used only while {setting} is on in Lyrics settings.",
+  "@lyricsAiRomanizeNeedsRomanize": {
+    "description": "AI translation settings: second line under the greyed-out Add Romanization switch, naming the Romanize lyrics switch on the Lyrics settings page",
+    "placeholders": {
+      "setting": {
+        "type": "String",
+        "example": "Romanize lyrics"
+      }
+    }
+  },
   "lyricsAiTestNeedsUrl": "Set the server URL first.",
   "@lyricsAiTestNeedsUrl": {
     "description": "AI translation settings: why Test Connection is greyed out while a custom provider has no valid server URL"
