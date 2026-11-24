@@ -160,6 +160,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Typing an Equalizer Filter Value**: When the typed frequency, gain or Q is not a number, *Save* now says which numbers it takes, instead of doing nothing.
 - **Find Metadata Before Choosing Fields**: In the tag editor's *Auto-fill from online*, *Find metadata* is no longer greyed out without a reason while no field is chosen; a tap now asks you to choose at least one.
 - **Get Started Waits for a Folder**: On the last setup step, *Get Started* stays off until a download folder is chosen, instead of doing nothing when tapped.
+- **Extensions That Need a Newer App**: An extension's page in the *Store* now says when it needs a newer version of the app, as its row in the list already did, before you press *Install* or *Update*.
 
 ## [5.4.5] - 2026-11-24
 

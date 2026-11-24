@@ -78,6 +78,22 @@ class _ExtensionDetailsScreenState
                   ),
                 ),
               ),
+            // The store row warns about this too; say it before Install.
+            if (liveExtension.requiresNewerApp)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding:
+                      const EdgeInsets.fromLTRB(16, 0, 16, 16) +
+                      EdgeInsets.symmetric(horizontal: wideListInset(context)),
+                  child: ErrorCard(
+                    key: const ValueKey('store-requires-newer-app'),
+                    error: context.l10n.storeRequiresNewerApp(
+                      liveExtension.minAppVersion ?? '',
+                    ),
+                    colorScheme: colorScheme,
+                  ),
+                ),
+              ),
             _buildSectionHeader(
               context,
               context.l10n.aboutTitle,

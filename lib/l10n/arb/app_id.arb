@@ -1100,6 +1100,15 @@
   "@setupSkip": {
     "description": "Skip current step button"
   },
+  "storeRequiresNewerApp": "Versi ini butuh aplikasi versi {version} atau yang lebih baru. Update aplikasi dulu.",
+  "@storeRequiresNewerApp": {
+    "description": "Notice on a store extension page when the extension needs a newer app version than the one installed",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
   "setupStorageAccessRequired": "Akses Penyimpanan Diperlukan",
   "@setupStorageAccessRequired": {
     "description": "Title when storage access needed"

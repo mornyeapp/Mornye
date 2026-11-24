@@ -340,6 +340,49 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     });
 
+    testWidgets('$style store page says an extension needs a newer app', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(800, 1600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      Future<void> open(String? minAppVersion) async {
+        await tester.pumpWidget(
+          app(
+            _Repo(),
+            ExtensionDetailsScreen(
+              extension: RepoExtension(
+                id: 'example-provider',
+                name: 'example-provider',
+                displayName: 'Example provider',
+                version: '1.0.0',
+                description: 'An example',
+                category: RepoCategory.metadata,
+                updatedAt: '',
+                minAppVersion: minAppVersion,
+              ),
+            ),
+          ),
+        );
+        await _settle(tester);
+      }
+
+      await open('999.0.0');
+      expect(
+        find.text(
+          'This version needs app version 999.0.0 or newer. '
+          'Update the app first.',
+        ),
+        findsOneWidget,
+      );
+      await open('1.0.0');
+      expect(
+        find.byKey(const ValueKey('store-requires-newer-app')),
+        findsNothing,
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
     testWidgets('$style first repository form says why nothing was added', (
       tester,
     ) async {

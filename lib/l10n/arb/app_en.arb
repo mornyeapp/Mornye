@@ -1397,6 +1397,15 @@
   "@setupSkip": {
     "description": "Skip current step button"
   },
+  "storeRequiresNewerApp": "This version needs app version {version} or newer. Update the app first.",
+  "@storeRequiresNewerApp": {
+    "description": "Notice on a store extension page when the extension needs a newer app version than the one installed",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
   "setupStorageAccessRequired": "Storage Access Required",
   "@setupStorageAccessRequired": {
     "description": "Title when storage access needed"
