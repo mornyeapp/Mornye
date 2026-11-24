@@ -263,9 +263,10 @@ class SettingsSearchCatalog {
              keywords: const ['local music'],
            ),
            SettingsSearchEntry(
-             icon: Icons.folder_outlined,
-             title: l10n.libraryFolder,
-             keywords: const ['local path', 'scan folder'],
+             icon: Icons.create_new_folder_outlined,
+             title: l10n.libraryAddFolder,
+             subtitle: l10n.libraryAddFolderSubtitle,
+             keywords: const ['library folder', 'local path', 'scan folder'],
            ),
            SettingsSearchEntry(
              icon: Icons.content_copy_outlined,
@@ -908,11 +909,6 @@ class SettingsSearchCatalog {
            keywords: const ['quality picker', 'ask quality'],
          ),
          SettingsSearchEntry(
-           icon: Icons.audiotrack,
-           title: l10n.downloadLossyFormat,
-           keywords: const ['mp3', 'aac', 'opus'],
-         ),
-         SettingsSearchEntry(
            icon: Icons.verified_outlined,
            title: l10n.downloadRedownloadFakeHiRes,
            subtitle: l10n.downloadRedownloadFakeHiResSubtitle,
@@ -1210,7 +1206,6 @@ class SettingsSearchCatalog {
          SettingsSearchEntry(
            icon: Icons.delete_sweep_outlined,
            title: l10n.cacheClearAll,
-           targetLabel: l10n.cacheSectionMaintenance,
            keywords: const ['delete all cache'],
          ),
        ],

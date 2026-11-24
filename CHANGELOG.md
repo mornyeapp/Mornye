@@ -80,6 +80,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Provider Order Pages With Nothing to Order**: *Metadata Priority* and *Download Priority* now say when no extension provides one, instead of a blank list, and the metadata page's tip no longer recommends particular services.
 - **No Folder Picked in Setup**: Cancelling the folder picker in setup now just says no folder was picked, and the question about the default folder no longer calls a Downloads path "the default Music folder".
 - **Back Gesture in Setup and the Tutorial**: The system back button or swipe now goes to the previous step of setup or page of the tutorial, as the on-screen back arrow does, instead of closing the app.
+- **Settings Search Lands on the Right Row**: Searching for *Clear all cache* now opens *Storage and cache* at its button instead of the bottom of the page, a library folder search shows *Add library folder*, and a result for a lossy format setting that no page has is gone.
 
 ## [5.4.5] - 2026-11-24
 

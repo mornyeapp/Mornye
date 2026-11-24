@@ -249,5 +249,45 @@ void main() {
       expect(exploreRow()?.subtitle, contains(l10n.cacheNoData));
       expect(tester.takeException(), isNull);
     });
+
+    testWidgets('a Clear all search result highlights the Clear all button '
+        '(Mornye: $mornye)', (tester) async {
+      await tester.runAsync(() async {
+        await tester.pumpWidget(
+          ProviderScope(
+            child: MaterialApp(
+              theme: mornye
+                  ? MornyeTheme.build(Brightness.dark)
+                  : AppTheme.light(),
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              home: const SettingsSearchHighlightScope(
+                targetLabel: 'Clear all cache',
+                child: CacheManagementPage(),
+              ),
+            ),
+          ),
+        );
+        for (var i = 0; i < 50; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+          await tester.pump();
+          if (find.byType(SettingsItem).evaluate().isNotEmpty) break;
+        }
+      });
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+
+      final highlight = find.byKey(
+        const ValueKey('settings-highlight:Clear all cache'),
+      );
+      expect(highlight, findsOneWidget);
+      expect(
+        find.descendant(of: highlight, matching: find.text('Clear all cache')),
+        findsOneWidget,
+      );
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    });
   }
 }

@@ -430,47 +430,51 @@ class _CacheManagementPageState extends ConsumerState<CacheManagementPage> {
                         ),
                       ),
                       const SizedBox(height: 12),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          AppActionButton(
-                            isDestructive: true,
-                            style: FilledButton.styleFrom(
-                              backgroundColor: colorScheme.secondaryContainer,
-                              foregroundColor: colorScheme.onSecondaryContainer,
+                      SettingsSearchTarget(
+                        label: context.l10n.cacheClearAll,
+                        child: Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            AppActionButton(
+                              isDestructive: true,
+                              style: FilledButton.styleFrom(
+                                backgroundColor: colorScheme.secondaryContainer,
+                                foregroundColor:
+                                    colorScheme.onSecondaryContainer,
+                              ),
+                              onPressed: _isBusy
+                                  ? null
+                                  : () async {
+                                      final l10n = context.l10n;
+                                      final confirmed = await _confirmClear(
+                                        l10n.cacheClearAllConfirmTitle,
+                                        l10n.cacheClearAllExceptMotionMessage,
+                                      );
+                                      if (!confirmed) return;
+                                      if (!mounted) return;
+                                      await _runAction(
+                                        'clear_all',
+                                        _clearAllCaches,
+                                        successMessage: l10n.cacheClearSuccess(
+                                          l10n.cacheClearAll,
+                                        ),
+                                      );
+                                    },
+                              icon: const AppIcon(Icons.delete_sweep_outlined),
+                              label: Text(context.l10n.cacheClearAll),
                             ),
-                            onPressed: _isBusy
-                                ? null
-                                : () async {
-                                    final l10n = context.l10n;
-                                    final confirmed = await _confirmClear(
-                                      l10n.cacheClearAllConfirmTitle,
-                                      l10n.cacheClearAllExceptMotionMessage,
-                                    );
-                                    if (!confirmed) return;
-                                    if (!mounted) return;
-                                    await _runAction(
-                                      'clear_all',
-                                      _clearAllCaches,
-                                      successMessage: l10n.cacheClearSuccess(
-                                        l10n.cacheClearAll,
-                                      ),
-                                    );
-                                  },
-                            icon: const AppIcon(Icons.delete_sweep_outlined),
-                            label: Text(context.l10n.cacheClearAll),
-                          ),
-                          AppActionButton(
-                            outlined: true,
-                            glass: false,
-                            onPressed: _isBusy || _isLoading
-                                ? null
-                                : _refreshOverview,
-                            icon: const AppIcon(Icons.refresh),
-                            label: Text(context.l10n.cacheRefreshStats),
-                          ),
-                        ],
+                            AppActionButton(
+                              outlined: true,
+                              glass: false,
+                              onPressed: _isBusy || _isLoading
+                                  ? null
+                                  : _refreshOverview,
+                              icon: const AppIcon(Icons.refresh),
+                              label: Text(context.l10n.cacheRefreshStats),
+                            ),
+                          ],
+                        ),
                       ),
                     ],
                   ),
