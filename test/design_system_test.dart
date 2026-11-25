@@ -867,6 +867,34 @@ void main() {
       expect(taps, 1);
     });
 
+    for (final mornye in [false, true]) {
+      testWidgets('grid variant names its song in the main text colour '
+          '(mornye=$mornye)', (tester) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: mornye
+                ? MornyeTheme.build(Brightness.light)
+                : AppTheme.light(),
+            home: const Scaffold(
+              body: SizedBox(
+                width: 160,
+                child: TrackGridCard(
+                  cover: ColoredBox(color: Colors.grey),
+                  title: 'Song',
+                  subtitle: Text('Artist'),
+                ),
+              ),
+            ),
+          ),
+        );
+
+        final name = find.text('Song');
+        final text = tester.widget<Text>(name);
+        final scheme = Theme.of(tester.element(name)).colorScheme;
+        expect(text.style?.color, scheme.onSurface);
+      });
+    }
+
     testWidgets('grid play action keeps a compact visual and 48dp hit box', (
       tester,
     ) async {

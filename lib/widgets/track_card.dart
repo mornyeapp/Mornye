@@ -665,8 +665,10 @@ class TrackGridCard extends StatelessWidget {
               title,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
+              // Mornye's small body text is the secondary colour.
               style: theme.textTheme.bodySmall?.copyWith(
                 fontWeight: FontWeight.w500,
+                color: colorScheme.onSurface,
               ),
             ),
             if (subtitle != null)
