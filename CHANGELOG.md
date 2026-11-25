@@ -26,8 +26,6 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Mornye Tab Bar**: In the dark theme the selected tab now sits in a dark well, so its icon stands out over any page, and the glass you hold and drag across the tabs bends what is under it more, with a touch of color at its edge.
 - **Top Picks in Mornye**: The cards are a little smaller on a phone, so more of the next one shows, and the color on the mix cards moves more.
 - **Shorter Album Rows in Mornye**: A song by the album's own artist now takes one line in an album, so more of the album fits on the screen, and the lines between rows stay visible on a dark or tinted page.
-### Improved
-
 - **An Emptied Home Says So**: When every Home section that has something to show is turned off in *Edit Home*, Home now says it is empty and offers *Edit Home* right there, instead of a blank page.
 - **Pins While Their Section Is Off**: *Pin to Home* now says so when the Home section that shows pins is turned off, with a button that opens *Edit Home*.
 - **New Releases Without Favorite Artists**: *New releases* now says you have no favorite artists yet and how to add one, instead of suggesting a longer period.
@@ -100,7 +98,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Wide Title in the Mornye Style Preview**: The preview on the Appearance page drew its *Library* title with wider letter spacing than a real page title. It now matches.
 - **English Count While Dragging Songs**: The chip under the finger while several songs are dragged onto a playlist said "3 tracks" in every language, and was grey in the Mornye style. It now uses the app language and the main text colour.
 - **Plain Messages on Artist Pages in Mornye**: Shuffle with no songs of the artist in the Library, following an artist and a download with no provider showed plain bars in the Mornye style. They now look like every other message.
-- **Tab Bar Edge Under the Mornye Selection Bar**: On phones in the Mornye style, the lower edge of the tab bar showed below the selection bar. The selection bar now ends level with it.
+- **Tab Bar Edge Under the Mornye Selection Bar**: On phones in the Mornye style, the lower edge of the tab bar showed below the selection bar. The selection bar now ends level with it, and its last button keeps the same gap from the lower edge as from the sides.
 - **Keyboard Stays After an Empty Playlist Name**: Tapping *Create* or *Rename* with no playlist name closed the keyboard along with showing the error. The cursor and keyboard now stay so you can type the name.
 - **Back to Settings After Trying the Other Style**: On a phone, switching to the Mornye style from *Settings > Appearance* and back to Material left you on Home. You now return to Settings, unless you opened another tab in between.
 - **Player Controls After Audio Output and a Rotation**: Turning the phone while the *Audio output* sheet was open left the player's controls showing over the lyrics for good. They hide again once the sheet closes.

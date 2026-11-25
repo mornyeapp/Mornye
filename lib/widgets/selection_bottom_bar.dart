@@ -749,10 +749,14 @@ class _SelectionPanelDragState extends State<_SelectionPanelDrag>
               16,
               16,
               16,
-              math.max(
-                0,
-                (widget.bottomPadding > 0 ? 8 : 16) - widget.floatingMargin,
-              ),
+              // The glass panel shows its edge: the same gap as the sides.
+              context.isMornye
+                  ? 16
+                  : math.max(
+                      0,
+                      (widget.bottomPadding > 0 ? 8 : 16) -
+                          widget.floatingMargin,
+                    ),
             ),
             child: Column(
               mainAxisSize: MainAxisSize.min,

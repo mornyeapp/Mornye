@@ -1054,7 +1054,9 @@ void main() {
                   onClose: () {},
                   onToggleSelectAll: () {},
                   bottomPadding: 0,
-                  children: const [SizedBox(height: 40)],
+                  children: const [
+                    SizedBox(key: ValueKey('last-action'), height: 40),
+                  ],
                 ),
               ),
             ),
@@ -1062,11 +1064,11 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(
-        tester.getRect(find.byType(MornyeGlassPanel)).bottom,
-        800 - margin,
-        reason: 'system inset $inset',
-      );
+      final panel = tester.getRect(find.byType(MornyeGlassPanel));
+      expect(panel.bottom, 800 - margin, reason: 'system inset $inset');
+      // The last action keeps the 16 of the sides from the lower edge.
+      final action = tester.getRect(find.byKey(const ValueKey('last-action')));
+      expect(panel.bottom - action.bottom, 16);
     }
   });
 
