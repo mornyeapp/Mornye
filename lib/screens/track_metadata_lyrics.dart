@@ -544,25 +544,24 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
             _lyricsEmbedded = true;
             _isEmbedding = false;
           });
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(context.l10n.trackLyricsEmbedded)),
+          showAppSnackBar(
+            context,
+            content: Text(context.l10n.trackLyricsEmbedded),
           );
         } else {
           _setState(() => _isEmbedding = false);
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(error ?? context.l10n.snackbarFailedToEmbedLyrics),
-            ),
+          showAppSnackBar(
+            context,
+            content: Text(error ?? context.l10n.snackbarFailedToEmbedLyrics),
           );
         }
       }
     } catch (e) {
       if (mounted) {
         _setState(() => _isEmbedding = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(context.l10n.snackbarError(context.friendlyError(e))),
-          ),
+        showAppSnackBar(
+          context,
+          content: Text(context.l10n.snackbarError(context.friendlyError(e))),
         );
       }
     } finally {
@@ -726,11 +725,7 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
     required Future<Map<String, dynamic>?> Function(String outputPath) writeTo,
   }) async {
     void showMessage(String message) {
-      final messenger = ScaffoldMessenger.of(context);
-      if (hideCurrentSnackBar) {
-        messenger.hideCurrentSnackBar();
-      }
-      messenger.showSnackBar(SnackBar(content: Text(message)));
+      showAppSnackBar(context, content: Text(message));
     }
 
     final fileName = '$baseName.$extension';
@@ -929,8 +924,9 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
             return {'success': true};
           }
           if (result == null && mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text(context.l10n.trackCoverNoSource)),
+            showAppSnackBar(
+              context,
+              content: Text(context.l10n.trackCoverNoSource),
             );
           }
           return result;
@@ -938,12 +934,9 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
       );
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              context.l10n.trackSaveFailed(context.friendlyError(e)),
-            ),
-          ),
+        showAppSnackBar(
+          context,
+          content: Text(context.l10n.trackSaveFailed(context.friendlyError(e))),
         );
       }
     }
@@ -954,11 +947,10 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
       final baseName = _buildSaveBaseName();
       final durationMs = (duration ?? 0) * 1000;
       if (mounted) {
-        ScaffoldMessenger.of(context)
-          ..hideCurrentSnackBar()
-          ..showSnackBar(
-            SnackBar(content: Text(context.l10n.trackSaveLyricsProgress)),
-          );
+        showAppSnackBar(
+          context,
+          content: Text(context.l10n.trackSaveLyricsProgress),
+        );
       }
 
       final networkFile = _isNetworkItem;
@@ -996,15 +988,10 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
       );
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-          ..hideCurrentSnackBar()
-          ..showSnackBar(
-            SnackBar(
-              content: Text(
-                context.l10n.trackSaveFailed(context.friendlyError(e)),
-              ),
-            ),
-          );
+        showAppSnackBar(
+          context,
+          content: Text(context.l10n.trackSaveFailed(context.friendlyError(e))),
+        );
       }
     }
   }

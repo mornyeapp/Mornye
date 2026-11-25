@@ -50,8 +50,9 @@ extension _TrackMetadataFileActions on _TrackMetadataScreenState {
     );
 
     if (saved == true && mounted && sourcePath == cleanFilePath) {
-      ScaffoldMessenger.of(this.context).showSnackBar(
-        SnackBar(content: Text(this.context.l10n.snackbarMetadataSaved)),
+      showAppSnackBar(
+        this.context,
+        content: Text(this.context.l10n.snackbarMetadataSaved),
       );
       try {
         final refreshed = await readPlaybackFileMetadataWithRetry(sourcePath);
@@ -190,10 +191,9 @@ extension _TrackMetadataFileActions on _TrackMetadataScreenState {
       } else {
         if (!await container.read(songLeftoversProvider).delete(filePath)) {
           if (screenContext.mounted) {
-            ScaffoldMessenger.of(screenContext).showSnackBar(
-              SnackBar(
-                content: Text(screenContext.l10n.snackbarDeleteTracksFailed(1)),
-              ),
+            showAppSnackBar(
+              screenContext,
+              content: Text(screenContext.l10n.snackbarDeleteTracksFailed(1)),
             );
           }
           return;
@@ -254,11 +254,10 @@ extension _TrackMetadataFileActions on _TrackMetadataScreenState {
 
   void _copyToClipboard(BuildContext context, String text) {
     Clipboard.setData(ClipboardData(text: text));
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(context.l10n.trackCopiedToClipboard),
-        duration: const Duration(seconds: 2),
-      ),
+    showAppSnackBar(
+      context,
+      content: Text(context.l10n.trackCopiedToClipboard),
+      duration: const Duration(seconds: 2),
     );
   }
 
@@ -271,8 +270,9 @@ extension _TrackMetadataFileActions on _TrackMetadataScreenState {
     String sharePath = cleanFilePath;
     if (!await fileExists(sharePath)) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(context.l10n.snackbarFileNotFound)),
+        showAppSnackBar(
+          context,
+          content: Text(context.l10n.snackbarFileNotFound),
         );
       }
       return;
@@ -292,9 +292,7 @@ extension _TrackMetadataFileActions on _TrackMetadataScreenState {
     } catch (error) {
       _log.w('Could not share a track file: $error');
       if (context.mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(context.l10n.trackShareFailed)));
+        showAppSnackBar(context, content: Text(context.l10n.trackShareFailed));
       }
     }
   }

@@ -70,8 +70,9 @@ void downloadSingleTrack(
     );
     if (service.isEmpty) {
       if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(context.l10n.extensionsNoDownloadProvider)),
+      showAppSnackBar(
+        context,
+        content: Text(context.l10n.extensionsNoDownloadProvider),
       );
       return;
     }
@@ -260,10 +261,9 @@ Future<void> queueTracksSkippingDownloaded(
   }
 
   if (tracksToQueue.isEmpty) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(context.l10n.snackbarAllAlreadyQueued(skippedCount)),
-      ),
+    showAppSnackBar(
+      context,
+      content: Text(context.l10n.snackbarAllAlreadyQueued(skippedCount)),
     );
     return;
   }
@@ -302,8 +302,9 @@ Future<void> queueTracksSkippingDownloaded(
       extensionState,
     );
     if (service.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(context.l10n.extensionsNoDownloadProvider)),
+      showAppSnackBar(
+        context,
+        content: Text(context.l10n.extensionsNoDownloadProvider),
       );
       return;
     }
@@ -406,13 +407,12 @@ Future<void> loveAllTracks(
       .read(libraryCollectionsProvider.notifier)
       .toggleLovedTracks(tracks);
   if (context.mounted) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          result.removed
-              ? context.l10n.snackbarRemovedTracksFromLoved(result.count)
-              : context.l10n.snackbarAddedTracksToLoved(result.count),
-        ),
+    showAppSnackBar(
+      context,
+      content: Text(
+        result.removed
+            ? context.l10n.snackbarRemovedTracksFromLoved(result.count)
+            : context.l10n.snackbarAddedTracksToLoved(result.count),
       ),
     );
   }

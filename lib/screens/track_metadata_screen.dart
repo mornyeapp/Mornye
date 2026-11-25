@@ -900,13 +900,12 @@ class _TrackMetadataScreenState extends ConsumerState<TrackMetadataScreen>
       }
     }
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          playNext
-              ? context.l10n.snackbarPlayingNext
-              : context.l10n.snackbarAddedToQueueGeneric,
-        ),
+    showAppSnackBar(
+      context,
+      content: Text(
+        playNext
+            ? context.l10n.snackbarPlayingNext
+            : context.l10n.snackbarAddedToQueueGeneric,
       ),
     );
   }

@@ -297,8 +297,9 @@ extension _TrackMetadataConvertAndCueSplit on _TrackMetadataScreenState {
       cuePath = cuePath.replaceFirst(trackSuffix, '');
     }
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(context.l10n.snackbarLoadingCueSheet)),
+    showAppSnackBar(
+      context,
+      content: Text(context.l10n.snackbarLoadingCueSheet),
     );
 
     try {
@@ -470,7 +471,6 @@ extension _TrackMetadataConvertAndCueSplit on _TrackMetadataScreenState {
       );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(this.context).hideCurrentSnackBar();
       _showSnackBarMessage(this.context.l10n.cueSplitFailed);
       _log.e('Failed to parse CUE sheet: $e');
     }
@@ -660,7 +660,6 @@ extension _TrackMetadataConvertAndCueSplit on _TrackMetadataScreenState {
         coverPath: coverPath,
         onProgress: (current, total) {
           if (mounted) {
-            ScaffoldMessenger.of(context).hideCurrentSnackBar();
             _showLongSnackBarMessage(
               context.l10n.cueSplitSplitting(current, total),
             );
@@ -724,7 +723,6 @@ extension _TrackMetadataConvertAndCueSplit on _TrackMetadataScreenState {
       }
 
       if (mounted) {
-        ScaffoldMessenger.of(context).hideCurrentSnackBar();
         if (complete) {
           _showSnackBarMessage(
             context.l10n.cueSplitSuccess(finalOutputPaths.length),
@@ -736,7 +734,6 @@ extension _TrackMetadataConvertAndCueSplit on _TrackMetadataScreenState {
     } catch (e) {
       _log.e('CUE split failed: $e');
       if (mounted) {
-        ScaffoldMessenger.of(context).hideCurrentSnackBar();
         _showSnackBarMessage(context.l10n.cueSplitFailed);
       }
     } finally {
@@ -843,8 +840,9 @@ extension _TrackMetadataConvertAndCueSplit on _TrackMetadataScreenState {
     final losslessLabels = context.l10n.losslessConversionLabels;
 
     try {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(context.l10n.trackConvertConverting)),
+      showAppSnackBar(
+        context,
+        content: Text(context.l10n.trackConvertConverting),
       );
 
       final settings = ref.read(settingsProvider);
@@ -891,27 +889,24 @@ extension _TrackMetadataConvertAndCueSplit on _TrackMetadataScreenState {
       if (mounted) {
         _setState(() => _isConverting = false);
         if (!result.succeeded) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(context.l10n.trackConvertFailed)),
+          showAppSnackBar(
+            context,
+            content: Text(context.l10n.trackConvertFailed),
           );
           return;
         }
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(context.l10n.trackConvertSuccess(targetFormat)),
-          ),
+        showAppSnackBar(
+          context,
+          content: Text(context.l10n.trackConvertSuccess(targetFormat)),
         );
         Navigator.pop(context, true);
       }
     } catch (e) {
       if (mounted) {
         _setState(() => _isConverting = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              context.l10n.trackSaveFailed(context.friendlyError(e)),
-            ),
-          ),
+        showAppSnackBar(
+          context,
+          content: Text(context.l10n.trackSaveFailed(context.friendlyError(e))),
         );
       }
     }

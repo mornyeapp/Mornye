@@ -99,20 +99,18 @@ extension _TrackMetadataDisplay on _TrackMetadataScreenState {
   }
 
   void _showCueVirtualTrackSnackBar(BuildContext context) {
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(_cueVirtualTrackGuidance(context))));
+    showAppSnackBar(context, content: Text(_cueVirtualTrackGuidance(context)));
   }
 
   void _showSnackBarMessage(String message) {
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(message)));
+    showAppSnackBar(context, content: Text(message));
   }
 
   void _showLongSnackBarMessage(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message), duration: const Duration(seconds: 60)),
+    showAppSnackBar(
+      context,
+      content: Text(message),
+      duration: const Duration(seconds: 60),
     );
   }
 

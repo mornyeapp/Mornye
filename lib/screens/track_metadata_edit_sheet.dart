@@ -92,8 +92,8 @@ class _EditMetadataSheetState extends State<EditMetadataSheet> {
   final Set<String> _coverDetailLoads = {};
   String? _selectedMetadataProviderId;
   _AutoFillPreview? _autoFillPreview;
-  final GlobalKey<ScaffoldMessengerState> _sheetMessengerKey =
-      GlobalKey<ScaffoldMessengerState>();
+  // Below the sheet's own messenger, so its messages show over the sheet.
+  final GlobalKey<ScaffoldState> _sheetScaffoldKey = GlobalKey<ScaffoldState>();
 
   /// setState is @protected, so the extension part files route rebuilds
   /// through this forwarder.
@@ -206,15 +206,12 @@ class _EditMetadataSheetState extends State<EditMetadataSheet> {
   }
 
   void _showSheetSnackBar(String message) {
-    final snackBar = SnackBar(content: Text(message));
-    final messenger = _sheetMessengerKey.currentState;
-    if (messenger != null) {
-      messenger
-        ..hideCurrentSnackBar()
-        ..showSnackBar(snackBar);
+    final sheetContext = _sheetScaffoldKey.currentContext ?? context;
+    if (!sheetContext.mounted ||
+        ScaffoldMessenger.maybeOf(sheetContext) == null) {
       return;
     }
-    ScaffoldMessenger.maybeOf(context)?.showSnackBar(snackBar);
+    showAppSnackBar(sheetContext, content: Text(message));
   }
 
   late final MetadataEditorController _form;
@@ -405,8 +402,8 @@ class _EditMetadataSheetState extends State<EditMetadataSheet> {
       maxChildSize: 0.95,
       expand: false,
       builder: (context, scrollController) => AppScaffoldMessenger(
-        key: _sheetMessengerKey,
         child: Scaffold(
+          key: _sheetScaffoldKey,
           backgroundColor: Colors.transparent,
           resizeToAvoidBottomInset: false,
           body: Column(

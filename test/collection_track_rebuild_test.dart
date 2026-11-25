@@ -14,6 +14,7 @@ import 'package:mornye/screens/playlist_screen.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
+import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/track_list_tile.dart';
 import 'package:mornye/widgets/track_detail_actions.dart';
 
@@ -179,6 +180,14 @@ void main() {
         expect(
           find.text(context.l10n.snackbarAddedTracksToLoved(1)),
           findsOneWidget,
+        );
+        // The Mornye style shows its glass message, not a plain bar.
+        expect(
+          find.ancestor(
+            of: find.text(context.l10n.snackbarAddedTracksToLoved(1)),
+            matching: find.byType(MornyeGlassPanel),
+          ),
+          mornye ? findsOneWidget : findsNothing,
         );
         ScaffoldMessenger.of(context).removeCurrentSnackBar();
         await tester.pumpAndSettle();
