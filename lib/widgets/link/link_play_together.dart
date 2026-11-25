@@ -13,6 +13,7 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_progress_indicator.dart';
 import 'package:mornye/widgets/app_slider.dart';
+import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/beta_badge.dart';
 import 'package:mornye/widgets/download_state_switcher.dart';
 import 'package:mornye/widgets/settings_group.dart';
@@ -69,7 +70,7 @@ Future<void> linkStartPlayTogether(BuildContext context, WidgetRef ref) async {
   final client = ref.read(linkPhoneClientProvider);
   if (client == null) return;
   final together = ref.read(linkPlayTogetherProvider.notifier);
-  final messenger = ScaffoldMessenger.maybeOf(context);
+  final root = Navigator.of(context, rootNavigator: true).context;
   final l10n = context.l10n;
   final name = linkDesktopName(client);
   final outcome = await together.start();
@@ -81,7 +82,7 @@ Future<void> linkStartPlayTogether(BuildContext context, WidgetRef ref) async {
   };
   if (message == null) return;
   if (context.mounted) Navigator.pop(context);
-  messenger?.showSnackBar(SnackBar(content: Text(message)));
+  if (root.mounted) showAppSnackBar(root, content: Text(message));
 }
 
 /// The phone timing as the slider shows it: signed with a real minus sign,

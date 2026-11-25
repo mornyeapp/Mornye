@@ -16,6 +16,7 @@ import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/app_progress_indicator.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
+import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/error_card.dart' show EmptyState;
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/sliver_layout_info_builder.dart';
@@ -208,15 +209,14 @@ class _LinkMetadataUpdatePageState
       _progress = null;
     });
     final l10n = context.l10n;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          [
-            l10n.linkMetadataUpdateResult(result.updated.length),
-            if (result.failed > 0)
-              l10n.linkMetadataUpdateResultFailed(result.failed),
-          ].join('. '),
-        ),
+    showAppSnackBar(
+      context,
+      content: Text(
+        [
+          l10n.linkMetadataUpdateResult(result.updated.length),
+          if (result.failed > 0)
+            l10n.linkMetadataUpdateResultFailed(result.failed),
+        ].join('. '),
       ),
     );
   }

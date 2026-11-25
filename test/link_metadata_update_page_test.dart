@@ -17,6 +17,7 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/app_switch.dart';
 import 'package:mornye/widgets/error_card.dart' show EmptyState;
 import 'package:mornye/widgets/link/link_metadata_update_page.dart';
+import 'package:mornye/widgets/mornye_chrome.dart';
 
 import 'support/page_back.dart';
 
@@ -240,12 +241,15 @@ void main() {
         'genre': 'Rock',
       });
       expect(host.records.single.trackName, 'New one');
+      final result = find.text(
+        '${_l10n.linkMetadataUpdateResult(1)}. '
+        '${_l10n.linkMetadataUpdateResultFailed(1)}',
+      );
+      expect(result, findsOneWidget);
+      // The message wears the style's own chrome.
       expect(
-        find.text(
-          '${_l10n.linkMetadataUpdateResult(1)}. '
-          '${_l10n.linkMetadataUpdateResultFailed(1)}',
-        ),
-        findsOneWidget,
+        find.ancestor(of: result, matching: find.byType(MornyeGlassPanel)),
+        mornye ? findsOneWidget : findsNothing,
       );
       // The song that failed stays listed to try again.
       expect(_songRow('1'), findsNothing);

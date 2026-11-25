@@ -21,6 +21,7 @@ import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/app_progress_indicator.dart';
+import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/batch_convert_sheet.dart';
 import 'package:mornye/widgets/batch_progress_dialog.dart';
 import 'package:mornye/widgets/error_card.dart';
@@ -88,9 +89,7 @@ Future<void> runLinkLibraryAction(
   ];
   void notify(String message, {SnackBarAction? action}) {
     if (context.mounted) {
-      ScaffoldMessenger.of(context)
-        ..clearSnackBars()
-        ..showSnackBar(SnackBar(content: Text(message), action: action));
+      showAppSnackBar(context, content: Text(message), action: action);
     }
   }
 

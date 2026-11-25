@@ -20,6 +20,7 @@ import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_slider.dart';
 import 'package:mornye/widgets/beta_badge.dart';
 import 'package:mornye/widgets/link/link_devices_sheet.dart';
+import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/settings_group.dart';
 
 import 'support/link_fakes.dart';
@@ -631,9 +632,14 @@ void main() {
         await tester.pump(const Duration(seconds: 1));
 
         expect(find.byType(LinkDevicesSheet), findsNothing);
+        final message = find.text(
+          'Update Mornye on Studio PC to play together',
+        );
+        expect(message, findsOneWidget);
+        // The message wears the style's own chrome.
         expect(
-          find.text('Update Mornye on Studio PC to play together'),
-          findsOneWidget,
+          find.ancestor(of: message, matching: find.byType(MornyeGlassPanel)),
+          style == 'mornye' ? findsOneWidget : findsNothing,
         );
       });
 

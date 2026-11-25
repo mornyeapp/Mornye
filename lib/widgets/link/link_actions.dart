@@ -41,7 +41,7 @@ String linkTitleList(Iterable<String> titles) {
 
 void _notify(BuildContext context, String message) {
   if (!context.mounted) return;
-  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+  showAppSnackBar(context, content: Text(message));
 }
 
 void _failed(BuildContext context, LinkClientApi client, Object error) {
