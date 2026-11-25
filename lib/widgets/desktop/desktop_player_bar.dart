@@ -41,6 +41,8 @@ import 'package:mornye/widgets/mornye_playback_button.dart';
 import 'package:mornye/widgets/mornye_player_background.dart';
 import 'package:mornye/widgets/overflow_marquee.dart';
 import 'package:mornye/widgets/player_artwork.dart';
+import 'package:mornye/widgets/player_kinds/player_kind_state.dart';
+import 'package:mornye/widgets/player_kinds/player_kind_widgets.dart';
 import 'package:mornye/widgets/player_lyrics.dart';
 import 'package:mornye/widgets/player_playback_controls.dart';
 import 'package:mornye/widgets/player_track_crossfade.dart';
@@ -210,8 +212,18 @@ class _MaterialTransportRow extends StatelessWidget {
       iconSize: 20,
       enabled: enabled,
     );
-    final shuffle = mode(PlayerPlaybackMode.shuffle);
-    final repeat = mode(PlayerPlaybackMode.repeat);
+    final shuffle = _KindStepButton(
+      next: false,
+      enabled: enabled,
+      size: _modeSize,
+      song: mode(PlayerPlaybackMode.shuffle),
+    );
+    final repeat = _KindStepButton(
+      next: true,
+      enabled: enabled,
+      size: _modeSize,
+      song: mode(PlayerPlaybackMode.repeat),
+    );
     return LayoutBuilder(
       builder: (context, constraints) {
         if (constraints.maxWidth < _transportWidth + 2 * (_modeSize + _gap)) {
@@ -266,9 +278,23 @@ class _MornyePlayerBar extends StatelessWidget {
             padding: const EdgeInsetsDirectional.fromSTEB(8, 4, 8, 4),
             child: Row(
               children: [
-                _MornyeModeButton(mode: _MornyeMode.shuffle, enabled: loaded),
+                _KindStepButton(
+                  next: false,
+                  enabled: loaded,
+                  song: _MornyeModeButton(
+                    mode: _MornyeMode.shuffle,
+                    enabled: loaded,
+                  ),
+                ),
                 _Transport(enabled: loaded),
-                _MornyeModeButton(mode: _MornyeMode.repeat, enabled: loaded),
+                _KindStepButton(
+                  next: true,
+                  enabled: loaded,
+                  song: _MornyeModeButton(
+                    mode: _MornyeMode.repeat,
+                    enabled: loaded,
+                  ),
+                ),
                 const SizedBox(width: 8),
                 Expanded(child: _MornyeLcd(mediaItem: mediaItem)),
                 const SizedBox(width: 8),
@@ -422,13 +448,15 @@ class _TitleAndArtist extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
-          Text(
-            mediaItem.artist ?? '',
-            style: textTheme.bodySmall?.copyWith(
-              color: colorScheme.onSurfaceVariant,
+          Consumer(
+            builder: (context, ref, _) => Text(
+              playerSubtitle(context, ref, mediaItem),
+              style: textTheme.bodySmall?.copyWith(
+                color: colorScheme.onSurfaceVariant,
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
             ),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
           ),
           // While the desktop follows a phone, the bar shows and drives it.
           LinkPlayingOnText(
@@ -493,37 +521,57 @@ class _Transport extends ConsumerWidget {
     final isLoading = ref.watch(playbackLoadingProvider);
     final colorScheme = Theme.of(context).colorScheme;
     final l10n = context.l10n;
+    // Talk skips by seconds on both sides of play; previous and next move
+    // to the slots around the transport.
+    final kind = ref.watch(playerMediaKindProvider);
+    final skip = kind.isSpoken ? watchSkipSeconds(ref) : null;
     final playTooltip = desktopTooltip(
       context,
       isPlaying ? l10n.actionPause : l10n.tooltipPlay,
       DesktopCommand.playPause,
     );
-    final previousTooltip = desktopTooltip(
-      context,
-      l10n.nowPlayingPreviousTrack,
-      DesktopCommand.previous,
-    );
-    final nextTooltip = desktopTooltip(
-      context,
-      l10n.nowPlayingNextTrack,
-      DesktopCommand.next,
-    );
+    final previousTooltip = skip != null
+        ? l10n.playerSkipBack(skip.back)
+        : desktopTooltip(
+            context,
+            playerPreviousTooltip(l10n, kind),
+            DesktopCommand.previous,
+          );
+    final nextTooltip = skip != null
+        ? l10n.playerSkipForward(skip.forward)
+        : desktopTooltip(
+            context,
+            playerNextTooltip(l10n, kind),
+            DesktopCommand.next,
+          );
     final onPlayPause = enabled && !isLoading
         ? () => controller.togglePlayPause(isPlaying)
         : null;
+    final VoidCallback? onPrevious = !enabled
+        ? null
+        : skip != null
+        ? controller.skipBack
+        : controller.previous;
+    final VoidCallback? onNext = !enabled
+        ? null
+        : skip != null
+        ? controller.skipForward
+        : controller.next;
 
     if (context.isMornye) {
       return Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           MornyePlaybackButton(
-            icon: CupertinoIcons.backward_fill,
+            icon: skip != null
+                ? SkipSecondsIcon.cupertinoGlyph(skip.back, forward: false)
+                : CupertinoIcons.backward_fill,
             tooltip: previousTooltip,
             color: colorScheme.onSurface,
             iconSize: 18,
             padding: const EdgeInsets.all(7),
             pointerPress: true,
-            onPressed: enabled ? controller.previous : null,
+            onPressed: onPrevious,
           ),
           MornyePlaybackButton(
             icon: isPlaying
@@ -538,17 +586,25 @@ class _Transport extends ConsumerWidget {
             onPressed: onPlayPause,
           ),
           MornyePlaybackButton(
-            icon: CupertinoIcons.forward_fill,
+            icon: skip != null
+                ? SkipSecondsIcon.cupertinoGlyph(skip.forward, forward: true)
+                : CupertinoIcons.forward_fill,
             tooltip: nextTooltip,
             color: colorScheme.onSurface,
             iconSize: 18,
             padding: const EdgeInsets.all(7),
             pointerPress: true,
-            onPressed: enabled ? controller.next : null,
+            onPressed: onNext,
           ),
         ],
       );
     }
+    final previousIcon = skip == null
+        ? null
+        : SkipSecondsIcon(seconds: skip.back, forward: false);
+    final nextIcon = skip == null
+        ? null
+        : SkipSecondsIcon(seconds: skip.forward, forward: true);
     if (materialExpressiveEnabled(context)) {
       return SizedBox(
         width: 192,
@@ -561,8 +617,10 @@ class _Transport extends ConsumerWidget {
           previousTooltip: previousTooltip,
           nextTooltip: nextTooltip,
           onPlayPause: onPlayPause,
-          onPrevious: enabled ? controller.previous : null,
-          onNext: enabled ? controller.next : null,
+          onPrevious: onPrevious,
+          onNext: onNext,
+          previousIcon: previousIcon,
+          nextIcon: nextIcon,
         ),
       );
     }
@@ -571,8 +629,8 @@ class _Transport extends ConsumerWidget {
       children: [
         AppIconButton(
           tooltip: previousTooltip,
-          icon: const AppIcon(Icons.skip_previous),
-          onPressed: enabled ? controller.previous : null,
+          icon: previousIcon ?? const AppIcon(Icons.skip_previous),
+          onPressed: onPrevious,
         ),
         const SizedBox(width: 8),
         AppIconButton.filled(
@@ -593,11 +651,74 @@ class _Transport extends ConsumerWidget {
         const SizedBox(width: 8),
         AppIconButton(
           tooltip: nextTooltip,
-          icon: const AppIcon(Icons.skip_next),
-          onPressed: enabled ? controller.next : null,
+          icon: nextIcon ?? const AppIcon(Icons.skip_next),
+          onPressed: onNext,
         ),
       ],
     );
+  }
+}
+
+/// Where a song has shuffle or repeat beside the transport: previous or
+/// next for an episode or book file, which move by chapter where it has
+/// chapters, and nothing for a station.
+class _KindStepButton extends ConsumerWidget {
+  const _KindStepButton({
+    required this.next,
+    required this.enabled,
+    required this.song,
+    this.size,
+  });
+
+  final bool next;
+  final bool enabled;
+
+  /// What a song shows here.
+  final Widget song;
+
+  /// The Material slot's size.
+  final double? size;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final kind = ref.watch(playerMediaKindProvider);
+    if (kind.isSong) return song;
+    if (kind.isLive) return const SizedBox.shrink();
+    final controller = ref.read(musicPlayerControllerProvider);
+    final l10n = context.l10n;
+    final chapters = ref.watch(playerChaptersProvider).isNotEmpty;
+    final mornye = context.isMornye;
+    final tooltip = desktopTooltip(
+      context,
+      next
+          ? playerNextTooltip(l10n, kind, chapters: chapters)
+          : playerPreviousTooltip(l10n, kind, chapters: chapters),
+      next ? DesktopCommand.next : DesktopCommand.previous,
+    );
+    final button = AppIconButton(
+      key: ValueKey(
+        next ? 'desktop-player-step-next' : 'desktop-player-step-previous',
+      ),
+      tooltip: tooltip,
+      iconSize: mornye ? 15 : 20,
+      color: Theme.of(context).colorScheme.onSurfaceVariant,
+      icon: AppIcon(
+        mornye
+            ? (next
+                  ? CupertinoIcons.forward_end_fill
+                  : CupertinoIcons.backward_end_fill)
+            : (next ? Icons.skip_next : Icons.skip_previous),
+      ),
+      onPressed: enabled
+          ? (next ? controller.next : controller.previous)
+          : null,
+    );
+    return size == null
+        ? button
+        : SizedBox.square(
+            dimension: size,
+            child: Center(child: button),
+          );
   }
 }
 
@@ -624,6 +745,14 @@ class _SeekRow extends ConsumerWidget {
     final item = mediaItem;
     final colorScheme = Theme.of(context).colorScheme;
     final mornye = context.isMornye;
+    final kind = mediaKindOf(item);
+    // A station has no length to seek in.
+    // The LCD keeps its on-air line alone.
+    if (kind.isLive) {
+      if (dense) return const SizedBox.shrink();
+      return Center(child: PlayerLiveMark(color: colorScheme.onSurfaceVariant));
+    }
+    final clock = kind.isSpoken ? formatPlayerClock : formatClock;
     final duration = item?.duration ?? Duration.zero;
     final visible = TickerMode.valuesOf(context).enabled;
     final position = item == null
@@ -669,14 +798,14 @@ class _SeekRow extends ConsumerWidget {
     if (dense) return slider;
     return Row(
       children: [
-        Text(formatClock(elapsed), style: timeStyle),
+        Text(clock(elapsed), style: timeStyle),
         const SizedBox(width: 8),
         Expanded(child: slider),
         const SizedBox(width: 8),
         Text(
           mornye
-              ? '-${formatClock(duration.inSeconds - elapsed)}'
-              : formatClock(duration.inSeconds),
+              ? '-${clock(duration.inSeconds - elapsed)}'
+              : clock(duration.inSeconds),
           style: timeStyle,
         ),
       ],
@@ -837,10 +966,13 @@ class _MornyeLcdLines extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final textTheme = Theme.of(context).textTheme;
     final colorScheme = Theme.of(context).colorScheme;
-    final subtitle = [
-      mediaItem.artist,
-      mediaItem.album,
-    ].where((part) => part != null && part.trim().isNotEmpty).join(' · ');
+    // A station shows what is on air; a book or episode its author or show.
+    final subtitle = mediaKindOf(mediaItem).isSong
+        ? [
+            mediaItem.artist,
+            mediaItem.album,
+          ].where((part) => part != null && part.trim().isNotEmpty).join(' · ')
+        : playerSubtitle(context, ref, mediaItem);
     final playing = ref.watch(playbackPlayingProvider);
     final style = textTheme.bodyMedium?.copyWith(fontSize: 13, height: 1.25);
     return PlayerTrackCrossfade(
@@ -935,7 +1067,11 @@ class _TrailingControls extends ConsumerWidget {
           valueListenable: desktopInspectorPanel,
           builder: (context, panel, _) => Row(
             mainAxisSize: MainAxisSize.min,
-            children: _inspectorToggles(context, panel),
+            children: _inspectorToggles(
+              context,
+              panel,
+              lyrics: ref.watch(playerMediaKindProvider).isSong,
+            ),
           ),
         ),
         if (desktopMiniPlayerSupported) _miniPlayerButton(context),
@@ -952,13 +1088,17 @@ class _TrailingControls extends ConsumerWidget {
     final colorScheme = Theme.of(context).colorScheme;
     final appTheme = this.appTheme ?? Theme.of(context);
     final link = ref.watch(linkDevicesAvailableProvider);
-    final buttons = 3 + (desktopMiniPlayerSupported ? 1 : 0) + (link ? 1 : 0);
+    final lyrics = ref.watch(playerMediaKindProvider).isSong;
+    final buttons =
+        (lyrics ? 3 : 2) +
+        (desktopMiniPlayerSupported ? 1 : 0) +
+        (link ? 1 : 0);
     Widget group(bool cast) => ValueListenableBuilder<DesktopInspectorPanel?>(
       valueListenable: desktopInspectorPanel,
       builder: (context, panel, _) => ConnectedIconButtons(
         colorScheme: colorScheme,
         children: [
-          ..._inspectorToggles(context, panel),
+          ..._inspectorToggles(context, panel, lyrics: lyrics),
           if (desktopMiniPlayerSupported) _miniPlayerButton(context),
           // The menus and sheets these open keep the app scheme.
           if (link)
@@ -1011,23 +1151,26 @@ class _TrailingControls extends ConsumerWidget {
 
   List<Widget> _inspectorToggles(
     BuildContext context,
-    DesktopInspectorPanel? panel,
-  ) {
+    DesktopInspectorPanel? panel, {
+    required bool lyrics,
+  }) {
     final mornye = context.isMornye;
     final l10n = context.l10n;
     return [
-      _InspectorToggle(
-        key: const ValueKey('desktop-player-lyrics'),
-        panel: DesktopInspectorPanel.lyrics,
-        selected: panel == DesktopInspectorPanel.lyrics,
-        enabled: enabled,
-        tooltip: desktopTooltip(
-          context,
-          l10n.nowPlayingTabLyrics,
-          DesktopCommand.lyrics,
+      // A station or talk has no lyrics.
+      if (lyrics)
+        _InspectorToggle(
+          key: const ValueKey('desktop-player-lyrics'),
+          panel: DesktopInspectorPanel.lyrics,
+          selected: panel == DesktopInspectorPanel.lyrics,
+          enabled: enabled,
+          tooltip: desktopTooltip(
+            context,
+            l10n.nowPlayingTabLyrics,
+            DesktopCommand.lyrics,
+          ),
+          icon: mornye ? CupertinoIcons.quote_bubble : Icons.lyrics_outlined,
         ),
-        icon: mornye ? CupertinoIcons.quote_bubble : Icons.lyrics_outlined,
-      ),
       _InspectorToggle(
         key: const ValueKey('desktop-player-up-next'),
         panel: DesktopInspectorPanel.upNext,

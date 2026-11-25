@@ -97,8 +97,13 @@ class _DesktopMiniPlayerState extends ConsumerState<DesktopMiniPlayer> {
       currentMediaItemProvider,
       (previous, next) {
         if (previous?.value?.id == next.value?.id && previous != null) return;
+        // A station or talk has no lyrics to read.
+        final item = next.value;
         unawaited(
-          _metadata.load(next.value, inspectUnresolvedContentUri: true),
+          _metadata.load(
+            mediaKindOf(item).isSong ? item : null,
+            inspectUnresolvedContentUri: true,
+          ),
         );
       },
       fireImmediately: true,
@@ -178,6 +183,7 @@ class _DesktopMiniPlayerState extends ConsumerState<DesktopMiniPlayer> {
     final mornye = context.isMornye;
     final colorScheme = Theme.of(context).colorScheme;
     final l10n = context.l10n;
+    final song = mediaKindOf(mediaItem).isSong;
     final buttonStyle = IconButton.styleFrom(
       minimumSize: const Size.square(36),
       padding: const EdgeInsets.all(6),
@@ -232,22 +238,23 @@ class _DesktopMiniPlayerState extends ConsumerState<DesktopMiniPlayer> {
                     ),
                     onPressed: () => setDesktopMiniPlayer(open: false),
                   ),
-                  AppIconButton(
-                    key: const ValueKey('desktop-mini-player-lyrics'),
-                    tooltip: l10n.nowPlayingTabLyrics,
-                    iconSize: 20,
-                    style: buttonStyle,
-                    isSelected: lyrics,
-                    color: lyrics
-                        ? colorScheme.primary
-                        : colorScheme.onSurfaceVariant,
-                    icon: AppIcon(
-                      mornye
-                          ? CupertinoIcons.quote_bubble
-                          : Icons.lyrics_outlined,
+                  if (song)
+                    AppIconButton(
+                      key: const ValueKey('desktop-mini-player-lyrics'),
+                      tooltip: l10n.nowPlayingTabLyrics,
+                      iconSize: 20,
+                      style: buttonStyle,
+                      isSelected: lyrics,
+                      color: lyrics
+                          ? colorScheme.primary
+                          : colorScheme.onSurfaceVariant,
+                      icon: AppIcon(
+                        mornye
+                            ? CupertinoIcons.quote_bubble
+                            : Icons.lyrics_outlined,
+                      ),
+                      onPressed: _toggleMiniPlayerLyrics,
                     ),
-                    onPressed: _toggleMiniPlayerLyrics,
-                  ),
                 ],
               ),
             ],
@@ -264,7 +271,7 @@ class _DesktopMiniPlayerState extends ConsumerState<DesktopMiniPlayer> {
             child: _SeekRow(mediaItem: mediaItem, dense: true),
           ),
         ),
-        if (lyrics)
+        if (lyrics && song)
           Expanded(
             // Says nothing plays, as the inspector does, not "No lyrics".
             child: mediaItem == null

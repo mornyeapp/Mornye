@@ -35,6 +35,8 @@ import 'package:mornye/widgets/decorative_phase.dart';
 import 'package:mornye/widgets/link/link_devices_sheet.dart';
 import 'package:mornye/widgets/overflow_marquee.dart';
 import 'package:mornye/widgets/player_artwork.dart';
+import 'package:mornye/widgets/player_kinds/player_kind_state.dart';
+import 'package:mornye/widgets/player_kinds/player_kind_widgets.dart';
 import 'package:mornye/widgets/player_track_crossfade.dart';
 import 'package:mornye/widgets/player_track_swipe.dart';
 import 'package:mornye/widgets/settings_group.dart';
@@ -281,8 +283,9 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody> {
             resetKey: (mediaItem.id, mediaItem.artist),
             maxCycles: marqueeCycles,
             playing: playing,
+            // A station's line is what is on air.
             child: Text(
-              mediaItem.artist ?? '',
+              playerSubtitle(context, ref, mediaItem),
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
                 color: mornye
                     ? Color.lerp(
@@ -315,6 +318,15 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody> {
     final colorScheme = Theme.of(context).colorScheme;
     final mornye = context.isMornye;
     final expressive = materialExpressiveEnabled(context);
+    // Talk skips back where a song has Next, as after a lapse of attention.
+    final kind = mediaKindOf(mediaItem);
+    final skipBack = kind.isSpoken ? watchSkipSeconds(ref).back : null;
+    final nextTooltip = skipBack != null
+        ? context.l10n.playerSkipBack(skipBack)
+        : playerNextTooltip(context.l10n, kind);
+    final VoidCallback onNext = skipBack != null
+        ? controller.skipBack
+        : controller.next;
     final compact = mornye && widget.compact;
     // Every marquee frame re-filters the glass chrome around it, so Mornye
     // stops the title after a few passes on every glass level.
@@ -328,7 +340,22 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (!mornye)
+              // A station has no progress; the empty line keeps the height.
+              if (!mornye && kind.isLive)
+                ExcludeSemantics(
+                  child: TickerMode(
+                    enabled: false,
+                    child: Opacity(
+                      opacity: 0,
+                      child: _MiniPlayerProgress(
+                        duration: Duration.zero,
+                        backgroundColor: colorScheme.surfaceContainerHighest,
+                        playing: false,
+                      ),
+                    ),
+                  ),
+                )
+              else if (!mornye)
                 _MiniPlayerProgress(
                   duration: mediaItem.duration ?? Duration.zero,
                   backgroundColor: colorScheme.surfaceContainerHighest,
@@ -409,11 +436,17 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody> {
                             ? context.l10n.actionPause
                             : context.l10n.tooltipPlay,
                         previousTooltip: context.l10n.nowPlayingPreviousTrack,
-                        nextTooltip: context.l10n.nowPlayingNextTrack,
+                        nextTooltip: nextTooltip,
                         onPlayPause: () =>
                             controller.togglePlayPause(isPlaying),
                         onPrevious: controller.previous,
-                        onNext: controller.next,
+                        onNext: onNext,
+                        nextIcon: skipBack == null
+                            ? null
+                            : SkipSecondsIcon(
+                                seconds: skipBack,
+                                forward: false,
+                              ),
                       ),
                     ] else ...[
                       Row(
@@ -446,13 +479,18 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody> {
                           if (!compact)
                             AppIconButton(
                               color: mornye ? colorScheme.onSurface : null,
-                              tooltip: context.l10n.nowPlayingNextTrack,
-                              icon: AppIcon(
-                                mornye
-                                    ? CupertinoIcons.forward_fill
-                                    : Icons.skip_next,
-                              ),
-                              onPressed: controller.next,
+                              tooltip: nextTooltip,
+                              icon: skipBack != null
+                                  ? SkipSecondsIcon(
+                                      seconds: skipBack,
+                                      forward: false,
+                                    )
+                                  : AppIcon(
+                                      mornye
+                                          ? CupertinoIcons.forward_fill
+                                          : Icons.skip_next,
+                                    ),
+                              onPressed: onNext,
                             ),
                         ],
                       ),
@@ -499,7 +537,9 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody> {
             child: Stack(
               fit: StackFit.passthrough,
               children: [
-                _MiniPlayerMotionArtworkPrewarmer(mediaItem: mediaItem),
+                // Motion covers belong to songs' albums.
+                if (kind.isSong)
+                  _MiniPlayerMotionArtworkPrewarmer(mediaItem: mediaItem),
                 MornyeGlassPress(
                   radius: 32,
                   child: MornyeGlass.navigation(

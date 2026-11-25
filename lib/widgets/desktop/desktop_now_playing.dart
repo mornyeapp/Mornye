@@ -31,11 +31,14 @@ import 'package:mornye/widgets/material_player_backdrop.dart';
 import 'package:mornye/widgets/mornye_context_menu.dart';
 import 'package:mornye/widgets/mornye_playback_button.dart';
 import 'package:mornye/widgets/mornye_player_background.dart';
-import 'package:mornye/widgets/mornye_player_favorite_button.dart';
 import 'package:mornye/widgets/mornye_player_queue.dart';
 import 'package:mornye/widgets/no_scrollbars.dart';
 import 'package:mornye/widgets/player_artwork.dart';
 import 'package:mornye/widgets/player_details_sheet.dart';
+import 'package:mornye/widgets/player_kinds/player_chapters_sheet.dart';
+import 'package:mornye/widgets/player_kinds/player_kind_actions.dart';
+import 'package:mornye/widgets/player_kinds/player_kind_state.dart';
+import 'package:mornye/widgets/player_kinds/player_kind_widgets.dart';
 import 'package:mornye/widgets/player_lyrics_section.dart';
 import 'package:mornye/widgets/player_metadata_title.dart';
 import 'package:mornye/widgets/playback_source_label.dart';
@@ -85,8 +88,13 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
       (previous, next) {
         if (previous?.value?.id != next.value?.id) _seekPreview.reset();
         if (previous?.value?.id == next.value?.id && previous != null) return;
+        // A station or talk has no tags, lyrics or format to read.
+        final item = next.value;
         unawaited(
-          _metadata.load(next.value, inspectUnresolvedContentUri: true),
+          _metadata.load(
+            mediaKindOf(item).isSong ? item : null,
+            inspectUnresolvedContentUri: true,
+          ),
         );
       },
       fireImmediately: true,
@@ -202,59 +210,77 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
               child: ValueListenableBuilder<DesktopInspectorPanel?>(
                 valueListenable: desktopInspectorPanel,
                 builder: (context, panel, _) => _Capsule(
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      // Mornye reaches Speed and pitch from its More menu;
-                      // the Material player has no More menu.
-                      if (!mornye) ...[
-                        Consumer(
-                          builder: (context, ref, _) => _RoundButton(
-                            key: const ValueKey('desktop-now-playing-tempo'),
-                            tooltip: context.l10n.playbackTempoTitle,
-                            icon: Icons.speed,
-                            selected: ref.watch(
-                              settingsProvider.select(
-                                (settings) =>
-                                    settings.playbackSpeed != 1 ||
-                                    settings.playbackPitch != 0,
+                  child: Consumer(
+                    builder: (context, ref, upNext) {
+                      final kind = ref.watch(playerMediaKindProvider);
+                      final chapters =
+                          kind.isSpoken &&
+                          ref.watch(playerChaptersProvider).isNotEmpty;
+                      return Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          // Mornye reaches Speed and pitch from its More
+                          // menu; the Material player has no More menu. A
+                          // station has no speed to set.
+                          if (!mornye && !kind.isLive) ...[
+                            _RoundButton(
+                              key: const ValueKey('desktop-now-playing-tempo'),
+                              tooltip: context.l10n.playbackTempoTitle,
+                              icon: Icons.speed,
+                              selected: kind.isSpoken
+                                  ? ref.watch(playerSpokenSpeedProvider) != 1
+                                  : ref.watch(
+                                      settingsProvider.select(
+                                        (settings) =>
+                                            settings.playbackSpeed != 1 ||
+                                            settings.playbackPitch != 0,
+                                      ),
+                                    ),
+                              onPressed: () => showPlaybackTempoSheet(context),
+                            ),
+                            const SizedBox(width: 4),
+                          ],
+                          // Talk lists its chapters where songs show lyrics.
+                          if (kind.isSong || chapters) ...[
+                            _RoundButton(
+                              tooltip: kind.isSong
+                                  ? desktopTooltip(
+                                      context,
+                                      context.l10n.nowPlayingTabLyrics,
+                                      DesktopCommand.lyrics,
+                                    )
+                                  : context.l10n.playerChapters,
+                              icon: !kind.isSong
+                                  ? (mornye
+                                        ? CupertinoIcons.list_number
+                                        : Icons.format_list_numbered)
+                                  : mornye
+                                  ? CupertinoIcons.quote_bubble
+                                  : Icons.lyrics_outlined,
+                              selected: panel == DesktopInspectorPanel.lyrics,
+                              onPressed: () => toggleDesktopInspector(
+                                DesktopInspectorPanel.lyrics,
                               ),
                             ),
-                            onPressed: () => showPlaybackTempoSheet(context),
-                          ),
-                        ),
-                        const SizedBox(width: 4),
-                      ],
-                      _RoundButton(
-                        tooltip: desktopTooltip(
-                          context,
-                          context.l10n.nowPlayingTabLyrics,
-                          DesktopCommand.lyrics,
-                        ),
-                        icon: mornye
-                            ? CupertinoIcons.quote_bubble
-                            : Icons.lyrics_outlined,
-                        selected: panel == DesktopInspectorPanel.lyrics,
-                        onPressed: () => toggleDesktopInspector(
-                          DesktopInspectorPanel.lyrics,
-                        ),
+                            const SizedBox(width: 4),
+                          ],
+                          upNext!,
+                        ],
+                      );
+                    },
+                    child: _RoundButton(
+                      tooltip: desktopTooltip(
+                        context,
+                        context.l10n.nowPlayingUpNext,
+                        DesktopCommand.upNext,
                       ),
-                      const SizedBox(width: 4),
-                      _RoundButton(
-                        tooltip: desktopTooltip(
-                          context,
-                          context.l10n.nowPlayingUpNext,
-                          DesktopCommand.upNext,
-                        ),
-                        icon: mornye
-                            ? CupertinoIcons.list_bullet
-                            : Icons.queue_music,
-                        selected: panel == DesktopInspectorPanel.upNext,
-                        onPressed: () => toggleDesktopInspector(
-                          DesktopInspectorPanel.upNext,
-                        ),
-                      ),
-                    ],
+                      icon: mornye
+                          ? CupertinoIcons.list_bullet
+                          : Icons.queue_music,
+                      selected: panel == DesktopInspectorPanel.upNext,
+                      onPressed: () =>
+                          toggleDesktopInspector(DesktopInspectorPanel.upNext),
+                    ),
                   ),
                 ),
               ),
@@ -442,16 +468,26 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
                 duration: switchDuration,
                 curve: crossFade.curve,
                 child: NoScrollbars(
-                  child: PlayerLyricsSection(
-                    metadata: _metadata,
-                    seekPreview: _seekPreview,
-                    colorScheme: colorScheme,
-                    isActive: true,
-                    animateWords: showsLyrics,
-                    options: LyricsOptionsButton(
+                  // An episode's or book's chapters take the lyrics' place.
+                  child: Consumer(
+                    builder: (context, ref, lyrics) =>
+                        ref.watch(playerMediaKindProvider).isSpoken
+                        ? const Align(
+                            alignment: AlignmentDirectional.topStart,
+                            child: PlayerChaptersList(padding: EdgeInsets.zero),
+                          )
+                        : lyrics!,
+                    child: PlayerLyricsSection(
                       metadata: _metadata,
+                      seekPreview: _seekPreview,
                       colorScheme: colorScheme,
-                      translationOwner: this,
+                      isActive: true,
+                      animateWords: showsLyrics,
+                      options: LyricsOptionsButton(
+                        metadata: _metadata,
+                        colorScheme: colorScheme,
+                        translationOwner: this,
+                      ),
                     ),
                   ),
                 ),
@@ -511,10 +547,13 @@ class _PlayerColumn extends StatelessWidget {
       cacheWidth: (decodeSize * MediaQuery.devicePixelRatioOf(context)).round(),
       crossfade: playerTrackChangeMotion(context),
     );
+    final kind = mediaKindOf(mediaItem);
     final subtitle = [
       mediaItem.artist,
       mediaItem.album,
     ].whereType<String>().where((part) => part.trim().isNotEmpty).join(' · ');
+    final subtitleStyle = (mornye ? textTheme.bodyMedium : textTheme.titleSmall)
+        ?.copyWith(color: colorScheme.onSurfaceVariant);
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -561,35 +600,47 @@ class _PlayerColumn extends StatelessWidget {
                               ),
                       maxLines: 1,
                     ),
-                    if (subtitle.isNotEmpty)
+                    if (!kind.isSong)
+                      PlayerKindSubtitle(item: mediaItem, style: subtitleStyle)
+                    else if (subtitle.isNotEmpty)
                       Text(
                         subtitle,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style:
-                            (mornye
-                                    ? textTheme.bodyMedium
-                                    : textTheme.titleSmall)
-                                ?.copyWith(color: colorScheme.onSurfaceVariant),
+                        style: subtitleStyle,
                       ),
                     PlaybackSourceLabel(
                       item: mediaItem,
                       color: colorScheme.onSurfaceVariant,
+                    ),
+                    // The chapter list opens in the side panel.
+                    PlayerSpokenDetails(
+                      kind: kind,
+                      color: colorScheme.onSurfaceVariant,
+                      onChaptersTap: () {
+                        if (desktopInspectorPanel.value !=
+                            DesktopInspectorPanel.lyrics) {
+                          toggleDesktopInspector(DesktopInspectorPanel.lyrics);
+                        }
+                      },
                     ),
                   ],
                 ),
               ),
             ),
             if (mornye) ...[
-              const SizedBox(width: 8),
-              _ActionDisc(
-                child: MornyePlayerFavoriteButton(
-                  mediaItem: mediaItem,
-                  color: colorScheme.onSurface,
-                  iconSize: _actionIconSize,
-                  padding: _actionPadding,
+              // Talk has no star to give.
+              if (!kind.isSpoken) ...[
+                const SizedBox(width: 8),
+                _ActionDisc(
+                  child: PlayerFavoriteSlot(
+                    mediaItem: mediaItem,
+                    color: colorScheme.onSurface,
+                    iconSize: _actionIconSize,
+                    padding: _actionPadding,
+                  ),
                 ),
-              ),
+              ],
               const SizedBox(width: 8),
               _ActionDisc(
                 child: _PlayerMoreButton(
@@ -610,6 +661,7 @@ class _PlayerColumn extends StatelessWidget {
           metadata: metadata,
           compact: true,
           edgeAligned: true,
+          kind: kind,
         ),
       ],
     );
@@ -686,6 +738,49 @@ class _PlayerMoreButton extends ConsumerWidget {
         Navigator.of(menuContext).pop();
       }
     });
+    final kind = mediaKindOf(mediaItem);
+    final stationSaved =
+        kind.isLive &&
+        ref.read(
+          playerStationFavoriteProvider(
+            mediaCollectionOf(mediaItem) ?? mediaItem.id,
+          ),
+        );
+    // A station, episode or book file: its own actions and the playback
+    // ones that apply, none of a song's.
+    List<List<MornyeMenuAction>> kindGroups(BuildContext menuContext) => [
+      [
+        if (kind.isLive)
+          row(
+            menuContext,
+            'stationFavorite',
+            stationSaved ? l10n.playerStationRemove : l10n.playerStationAdd,
+            selected: stationSaved,
+          ),
+        if (kind == MediaKind.book) ...[
+          row(menuContext, 'bookmark', l10n.playerAddBookmark),
+          row(menuContext, 'book', l10n.playerGoToBook),
+        ],
+        if (kind == MediaKind.episode) ...[
+          row(menuContext, 'markPlayed', l10n.playerMarkPlayed),
+          row(menuContext, 'show', l10n.playerGoToShow),
+        ],
+      ],
+      [
+        row(menuContext, 'equalizer', l10n.equalizerTitle),
+        if (kind.isSpoken)
+          row(
+            menuContext,
+            'tempo',
+            l10n.playbackTempoTitle,
+            subtitle: playbackTempoSettingsSummary(
+              l10n,
+              ref.read(settingsProvider),
+              support: playbackTempoSupport.value,
+            ),
+          ),
+      ],
+    ];
     final action = await showMornyeContextMenu<String>(
       context: context,
       anchor: anchor,
@@ -693,56 +788,68 @@ class _PlayerMoreButton extends ConsumerWidget {
       maxWidth: 240,
       builder: (menuContext) => MornyeContextMenu(
         dense: true,
-        groups: [
-          [
-            row(
-              menuContext,
-              'playlist',
-              l10n.collectionAddToPlaylist,
-              disclosure: true,
-            ),
-          ],
-          [
-            row(menuContext, 'details', l10n.mornyeGetInfo),
-            row(
-              menuContext,
-              'favorite',
-              loved ? l10n.mornyeFavorited : l10n.mornyeFavorite,
-              selected: loved,
-            ),
-            row(menuContext, 'equalizer', l10n.equalizerTitle),
-            row(
-              menuContext,
-              'tempo',
-              l10n.playbackTempoTitle,
-              subtitle: playbackTempoSettingsSummary(
-                l10n,
-                ref.read(settingsProvider),
-                support: playbackTempoSupport.value,
-              ),
-            ),
-          ],
-          [
-            if ((mediaItem.album ?? '').trim().isNotEmpty)
-              row(menuContext, 'album', l10n.homeGoToAlbum),
-            if ((mediaItem.artist ?? '').trim().isNotEmpty)
-              row(menuContext, 'artist', l10n.mornyeGoToArtist),
-          ],
-          [
-            row(
-              menuContext,
-              'share',
-              l10n.trackMetadataShare,
-              icon: CupertinoIcons.share,
-              disclosure: true,
-            ),
-          ],
-        ],
+        groups: !kind.isSong
+            ? kindGroups(menuContext)
+            : [
+                [
+                  row(
+                    menuContext,
+                    'playlist',
+                    l10n.collectionAddToPlaylist,
+                    disclosure: true,
+                  ),
+                ],
+                [
+                  row(menuContext, 'details', l10n.mornyeGetInfo),
+                  row(
+                    menuContext,
+                    'favorite',
+                    loved ? l10n.mornyeFavorited : l10n.mornyeFavorite,
+                    selected: loved,
+                  ),
+                  row(menuContext, 'equalizer', l10n.equalizerTitle),
+                  row(
+                    menuContext,
+                    'tempo',
+                    l10n.playbackTempoTitle,
+                    subtitle: playbackTempoSettingsSummary(
+                      l10n,
+                      ref.read(settingsProvider),
+                      support: playbackTempoSupport.value,
+                    ),
+                  ),
+                ],
+                [
+                  if ((mediaItem.album ?? '').trim().isNotEmpty)
+                    row(menuContext, 'album', l10n.homeGoToAlbum),
+                  if ((mediaItem.artist ?? '').trim().isNotEmpty)
+                    row(menuContext, 'artist', l10n.mornyeGoToArtist),
+                ],
+                [
+                  row(
+                    menuContext,
+                    'share',
+                    l10n.trackMetadataShare,
+                    icon: CupertinoIcons.share,
+                    disclosure: true,
+                  ),
+                ],
+              ],
       ),
     );
     songChange.close();
     if (action == null || !context.mounted) return;
     switch (action) {
+      case 'stationFavorite':
+        await togglePlayerStationFavorite(context, ref, mediaItem);
+      case 'bookmark':
+        await addPlayerBookmark(context, ref, mediaItem);
+      case 'markPlayed':
+        await markPlayerEpisodePlayed(context, ref, mediaItem);
+      case 'show':
+        await openPlayerShow(context, ref, mediaItem);
+      case 'book':
+        openPlayerBook(context, ref, mediaItem);
       case 'playlist' || 'favorite':
         await _updateCollection(context, ref, favorite: action == 'favorite');
       case 'details':

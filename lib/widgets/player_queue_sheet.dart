@@ -14,6 +14,7 @@ import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/expressive_icon_button.dart';
 import 'package:mornye/widgets/now_playing_indicator.dart';
 import 'package:mornye/widgets/player_playback_controls.dart';
+import 'package:mornye/widgets/player_kinds/player_kind_state.dart';
 import 'package:mornye/widgets/player_queue_artwork.dart';
 import 'package:mornye/widgets/player_queue_dismissible.dart';
 import 'package:mornye/widgets/queue_save_playlist.dart';
@@ -139,6 +140,7 @@ class _PlayerQueueSheetState extends ConsumerState<PlayerQueueSheet> {
     final controller = ref.read(musicPlayerControllerProvider);
     // Locked: no reordering or swiping songs away here; adding still works.
     final locked = ref.watch(settingsProvider.select((s) => s.queueLocked));
+    final songs = ref.watch(playerMediaKindProvider).isSong;
     final swipeToPlayNext = queueEntrySwipeEnabled(ref);
     final textTheme = Theme.of(context).textTheme;
     final expressive = materialExpressiveEnabled(context);
@@ -164,15 +166,18 @@ class _PlayerQueueSheetState extends ConsumerState<PlayerQueueSheet> {
                         ),
                       ),
               ),
-              ExpressiveIconButton(
-                tooltip: context.l10n.queueSaveAsPlaylist,
-                icon: const Icon(Icons.playlist_add),
-                foregroundColor: colorScheme.onSurfaceVariant,
-                onPressed: queue.isEmpty
-                    ? null
-                    : () => saveQueueAsPlaylist(context, ref),
-              ),
-              const SizedBox(width: 4),
+              // Playlists, autoplay, repeat and shuffle are for songs.
+              if (songs) ...[
+                ExpressiveIconButton(
+                  tooltip: context.l10n.queueSaveAsPlaylist,
+                  icon: const Icon(Icons.playlist_add),
+                  foregroundColor: colorScheme.onSurfaceVariant,
+                  onPressed: queue.isEmpty
+                      ? null
+                      : () => saveQueueAsPlaylist(context, ref),
+                ),
+                const SizedBox(width: 4),
+              ],
               ExpressiveIconButton(
                 selected: locked,
                 tooltip: locked
@@ -186,24 +191,26 @@ class _PlayerQueueSheetState extends ConsumerState<PlayerQueueSheet> {
                 onPressed: () =>
                     ref.read(settingsProvider.notifier).setQueueLocked(!locked),
               ),
-              const SizedBox(width: 4),
-              PlayerPlaybackModeButton(
-                mode: PlayerPlaybackMode.autoplay,
-                colorScheme: colorScheme,
-                secondary: true,
-              ),
-              const SizedBox(width: 4),
-              PlayerPlaybackModeButton(
-                mode: PlayerPlaybackMode.repeat,
-                colorScheme: colorScheme,
-                secondary: true,
-              ),
-              const SizedBox(width: 4),
-              PlayerPlaybackModeButton(
-                mode: PlayerPlaybackMode.shuffle,
-                colorScheme: colorScheme,
-                secondary: true,
-              ),
+              if (songs) ...[
+                const SizedBox(width: 4),
+                PlayerPlaybackModeButton(
+                  mode: PlayerPlaybackMode.autoplay,
+                  colorScheme: colorScheme,
+                  secondary: true,
+                ),
+                const SizedBox(width: 4),
+                PlayerPlaybackModeButton(
+                  mode: PlayerPlaybackMode.repeat,
+                  colorScheme: colorScheme,
+                  secondary: true,
+                ),
+                const SizedBox(width: 4),
+                PlayerPlaybackModeButton(
+                  mode: PlayerPlaybackMode.shuffle,
+                  colorScheme: colorScheme,
+                  secondary: true,
+                ),
+              ],
             ],
           ),
         ),
@@ -358,7 +365,7 @@ class _PlayerQueueSheetState extends ConsumerState<PlayerQueueSheet> {
                           ),
                         ),
                         subtitle: Text(
-                          item.artist ?? '',
+                          playerQueueSubtitle(context.l10n, ref, item),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: textTheme.bodySmall?.copyWith(

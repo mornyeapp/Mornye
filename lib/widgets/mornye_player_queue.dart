@@ -8,6 +8,7 @@ import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/mornye_squircle_border.dart';
+import 'package:mornye/widgets/player_kinds/player_kind_state.dart';
 import 'package:mornye/widgets/player_queue_artwork.dart';
 import 'package:mornye/widgets/player_queue_dismissible.dart';
 import 'package:mornye/widgets/queue_save_playlist.dart';
@@ -98,6 +99,7 @@ class _MornyePlayerQueueState extends ConsumerState<MornyePlayerQueue> {
     final autoplay = ref.watch(settingsProvider.select((s) => s.autoplay));
     // Locked: no reordering or swiping songs away here; adding still works.
     final locked = ref.watch(settingsProvider.select((s) => s.queueLocked));
+    final songs = ref.watch(playerMediaKindProvider).isSong;
     final swipeToPlayNext = queueEntrySwipeEnabled(ref);
     final type = Theme.of(context).textTheme;
     final repeatLabel = switch (playback.repeat) {
@@ -175,7 +177,8 @@ class _MornyePlayerQueueState extends ConsumerState<MornyePlayerQueue> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (isDesktopPlatform)
+                // Shuffle, repeat, autoplay and AutoMix are for songs.
+                if (songs && isDesktopPlatform)
                   Row(
                     children: [
                       desktopModeButton(
@@ -203,7 +206,7 @@ class _MornyePlayerQueueState extends ConsumerState<MornyePlayerQueue> {
                       ),
                     ],
                   )
-                else
+                else if (songs)
                   Row(
                     children: [
                       modeButton(
@@ -270,7 +273,8 @@ class _MornyePlayerQueueState extends ConsumerState<MornyePlayerQueue> {
                                 color: Colors.white,
                               ),
                             ),
-                            if (autoplay &&
+                            if (songs &&
+                                autoplay &&
                                 playback.repeat == AudioServiceRepeatMode.none)
                               Text(
                                 context.l10n.autoplayFromLibrary,
@@ -281,21 +285,22 @@ class _MornyePlayerQueueState extends ConsumerState<MornyePlayerQueue> {
                           ],
                         ),
                       ),
-                      IconButton(
-                        tooltip: context.l10n.queueSaveAsPlaylist,
-                        style: IconButton.styleFrom(
-                          minimumSize: const Size.square(44),
-                          foregroundColor: Colors.white,
-                          disabledForegroundColor: Colors.white38,
+                      if (songs)
+                        IconButton(
+                          tooltip: context.l10n.queueSaveAsPlaylist,
+                          style: IconButton.styleFrom(
+                            minimumSize: const Size.square(44),
+                            foregroundColor: Colors.white,
+                            disabledForegroundColor: Colors.white38,
+                          ),
+                          icon: const Icon(
+                            CupertinoIcons.text_badge_plus,
+                            size: 20,
+                          ),
+                          onPressed: queue.isEmpty
+                              ? null
+                              : () => saveQueueAsPlaylist(context, ref),
                         ),
-                        icon: const Icon(
-                          CupertinoIcons.text_badge_plus,
-                          size: 20,
-                        ),
-                        onPressed: queue.isEmpty
-                            ? null
-                            : () => saveQueueAsPlaylist(context, ref),
-                      ),
                       // A toggle: a fill marks it on, as on the mode buttons.
                       Semantics(
                         toggled: locked,
@@ -400,7 +405,7 @@ class _MornyePlayerQueueState extends ConsumerState<MornyePlayerQueue> {
                       style: type.bodyLarge?.copyWith(color: Colors.white),
                     ),
                     subtitle: Text(
-                      item.artist ?? '',
+                      playerQueueSubtitle(context.l10n, ref, item),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: type.bodySmall?.copyWith(color: Colors.white70),
