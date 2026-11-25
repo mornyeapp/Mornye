@@ -145,7 +145,7 @@ class _LyricsAiTranslationPageState
                     ].join('\n\n'),
                     trailing: _testing
                         ? const AppLoadingIndicator(size: 24)
-                        : null,
+                        : const SizedBox.shrink(),
                     onTap: ready && !_testing
                         ? () => _testConnection(apiKey)
                         : null,

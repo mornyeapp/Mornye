@@ -86,6 +86,8 @@ class AppSettingsPage extends ConsumerWidget {
                     icon: Icons.cleaning_services_outlined,
                     title: context.l10n.cleanupOrphanedDownloads,
                     subtitle: context.l10n.cleanupOrphanedDownloadsSubtitle,
+                    // Acts at once: no page arrow.
+                    trailing: const SizedBox.shrink(),
                     onTap: () => _cleanupOrphanedDownloads(context, ref),
                   ),
                   // Greyed out with nothing to clear: say why.

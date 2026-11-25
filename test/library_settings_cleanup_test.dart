@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -17,6 +18,7 @@ import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/settings_group.dart';
 
+import 'support/app_icon_finder.dart';
 import 'support/fixed_settings.dart';
 
 class _Library extends LocalLibraryNotifier {
@@ -435,6 +437,31 @@ void main() {
       await tester.pump();
       expect(localCalls, 0);
       expect(downloadCalls, 0);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('rows that act at once show no page arrow ($mornye)', (
+      tester,
+    ) async {
+      await _mount(
+        tester,
+        mornye: mornye,
+        library: _Library(LocalLibraryState(totalCount: 1), () async => 0),
+        history: _History(1, () async => 0),
+      );
+      final arrow = mornye ? CupertinoIcons.forward : Icons.chevron_right;
+      Finder arrowOf(String title) => find.descendant(
+        of: find.byWidgetPredicate(
+          (widget) => widget is SettingsItem && widget.title == title,
+        ),
+        matching: findAppIcon(arrow),
+      );
+      expect(arrowOf('Cleanup Missing Files'), findsNothing);
+      expect(arrowOf('Find Moved Downloads'), findsNothing);
+      // Clear Library asks first, so it keeps its arrow.
+      await tester.scrollUntilVisible(find.text('Clear Library'), 200);
+      await tester.pumpAndSettle();
+      expect(arrowOf('Clear Library'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   }

@@ -9,6 +9,9 @@ import 'package:mornye/providers/download_history_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/settings/app_settings_page.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
+import 'package:mornye/widgets/settings_group.dart';
+
+import 'support/app_icon_finder.dart';
 
 class _Settings extends SettingsNotifier {
   @override
@@ -54,6 +57,18 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+
+    // It acts at once, so it shows no page arrow.
+    expect(
+      find.descendant(
+        of: find.ancestor(
+          of: find.text('Cleanup Orphaned Downloads'),
+          matching: find.byType(SettingsItem),
+        ),
+        matching: findAppIcon(Icons.chevron_right),
+      ),
+      findsNothing,
+    );
 
     await tester.tap(find.text('Cleanup Orphaned Downloads'));
     await tester.pump(const Duration(milliseconds: 500));

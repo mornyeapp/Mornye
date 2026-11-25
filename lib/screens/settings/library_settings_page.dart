@@ -925,6 +925,8 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
                             subtitle: librarySources.isEmpty
                                 ? context.l10n.libraryScanSelectFolderFirst
                                 : context.l10n.libraryScanSubtitle,
+                            // Acts at once: no page arrow.
+                            trailing: const SizedBox.shrink(),
                             onTap: librarySources.isNotEmpty
                                 ? _startScan
                                 : null,
@@ -936,6 +938,7 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
                             icon: Icons.sync,
                             title: context.l10n.libraryForceFullScan,
                             subtitle: context.l10n.libraryForceFullScanSubtitle,
+                            trailing: const SizedBox.shrink(),
                             onTap: librarySources.isNotEmpty
                                 ? () => _startScan(forceFullScan: true)
                                 : null,
@@ -1013,7 +1016,7 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
                                   size: 20,
                                   strokeWidth: 2,
                                 )
-                              : null,
+                              : const SizedBox.shrink(),
                           onTap: canFindMoved ? _findMovedDownloads : null,
                         ),
                       ),
@@ -1031,7 +1034,7 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
                                   size: 20,
                                   strokeWidth: 2,
                                 )
-                              : null,
+                              : const SizedBox.shrink(),
                           onTap: canCleanup ? _cleanupMissingFiles : null,
                         ),
                       ),

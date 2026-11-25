@@ -167,6 +167,8 @@ class _FilesSettingsPageState extends ConsumerState<FilesSettingsPage> {
                   SettingsItem(
                     icon: Icons.phone_android_outlined,
                     title: context.l10n.networkUseLocalDownloads,
+                    // Acts at once: no page arrow.
+                    trailing: const SizedBox.shrink(),
                     onTap: () => ref
                         .read(settingsProvider.notifier)
                         .setNetworkDownloadFolder('', ''),
