@@ -1657,7 +1657,7 @@ String networkContentType(String name) =>
     switch (name.split('.').last.toLowerCase()) {
       'mp3' => 'audio/mpeg',
       'flac' => 'audio/flac',
-      'm4a' || 'mp4' || 'alac' => 'audio/mp4',
+      'm4a' || 'm4b' || 'mp4' || 'alac' => 'audio/mp4',
       'aac' => 'audio/aac',
       'ogg' || 'opus' => 'audio/ogg',
       'wav' => 'audio/wav',
