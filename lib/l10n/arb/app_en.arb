@@ -7540,6 +7540,469 @@
       }
     }
   },
+  "podcastTitle": "Podcasts",
+  "@podcastTitle": {
+    "description": "Podcasts page: page title"
+  },
+  "podcastSearchHint": "Search shows or paste a feed link",
+  "@podcastSearchHint": {
+    "description": "Podcasts page: placeholder of the search field"
+  },
+  "podcastSearchClear": "Clear search",
+  "@podcastSearchClear": {
+    "description": "Podcasts page: tooltip of the button that empties the search field"
+  },
+  "podcastOpenFeed": "Open this feed",
+  "@podcastOpenFeed": {
+    "description": "Podcasts page: row shown when the search field holds a link, opening the show behind it"
+  },
+  "podcastSearchNoResults": "No shows found for \"{query}\"",
+  "@podcastSearchNoResults": {
+    "description": "Podcasts page: shown when a directory search finds nothing",
+    "placeholders": {
+      "query": {
+        "type": "String"
+      }
+    }
+  },
+  "podcastContinueListening": "Continue listening",
+  "@podcastContinueListening": {
+    "description": "Podcasts page: section of episodes started and not finished"
+  },
+  "podcastYourShows": "Your shows",
+  "@podcastYourShows": {
+    "description": "Podcasts page: section of the shows the listener follows"
+  },
+  "podcastNewEpisodes": "New episodes",
+  "@podcastNewEpisodes": {
+    "description": "Podcasts page: section and page of the newest episodes of followed shows"
+  },
+  "podcastPopular": "Popular",
+  "@podcastPopular": {
+    "description": "Podcasts page: section of the most popular shows in the listener's country"
+  },
+  "podcastPopularTitle": "Popular shows",
+  "@podcastPopularTitle": {
+    "description": "Title of the page listing the whole popular shows chart"
+  },
+  "podcastEmptyTitle": "No shows yet",
+  "@podcastEmptyTitle": {
+    "description": "Podcasts page: empty state title when no show is followed"
+  },
+  "podcastEmptyMessage": "Search above or paste a feed link to find shows to follow.",
+  "@podcastEmptyMessage": {
+    "description": "Podcasts page: empty state message when no show is followed"
+  },
+  "podcastNewCount": "{count, plural, =1{1 new} other{{count} new}}",
+  "@podcastNewCount": {
+    "description": "Under a show's cover: how many new episodes it has",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "podcastShowNewLabel": "{title}, {count, plural, =1{1 new episode} other{{count} new episodes}}",
+  "@podcastShowNewLabel": {
+    "description": "Screen reader label of a show cover that has new episodes",
+    "placeholders": {
+      "title": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "podcastRefresh": "Refresh",
+  "@podcastRefresh": {
+    "description": "Podcasts menus: check feeds for new episodes"
+  },
+  "podcastRefreshing": "Checking for new episodes",
+  "@podcastRefreshing": {
+    "description": "Screen reader label of the progress line while feeds are checked"
+  },
+  "podcastRefreshFailed": "{count, plural, =1{Couldn't refresh 1 show} other{Couldn't refresh {count} shows}}",
+  "@podcastRefreshFailed": {
+    "description": "Message after a refresh in which some feeds could not be read",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "podcastAddByLink": "Add by link",
+  "@podcastAddByLink": {
+    "description": "Podcasts menu: open a show by typing or pasting its feed link"
+  },
+  "podcastFeedLink": "Feed link",
+  "@podcastFeedLink": {
+    "description": "Label of the text field for a show's feed link"
+  },
+  "podcastOpen": "Open",
+  "@podcastOpen": {
+    "description": "Button that opens the show of the typed feed link"
+  },
+  "podcastImportOpml": "Import OPML",
+  "@podcastImportOpml": {
+    "description": "Podcasts menu: follow every show listed in an OPML file"
+  },
+  "podcastExportOpml": "Export OPML",
+  "@podcastExportOpml": {
+    "description": "Podcasts menu: save the followed shows as an OPML file"
+  },
+  "podcastImporting": "Following the shows in the file",
+  "@podcastImporting": {
+    "description": "Message while an OPML file is imported"
+  },
+  "podcastImportResult": "{count, plural, =0{No new shows to follow} =1{Followed 1 show} other{Followed {count} shows}}",
+  "@podcastImportResult": {
+    "description": "Message after an OPML import: how many shows were followed",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "podcastImportFailures": "{count, plural, =1{1 feed couldn't be read} other{{count} feeds couldn't be read}}",
+  "@podcastImportFailures": {
+    "description": "Added to the OPML import message when some feeds failed",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "podcastImportInvalid": "This file isn't an OPML list of shows.",
+  "@podcastImportInvalid": {
+    "description": "Message when the picked file is not an OPML file"
+  },
+  "podcastExported": "Shows exported",
+  "@podcastExported": {
+    "description": "Message after the followed shows were saved as OPML"
+  },
+  "podcastExportEmpty": "Follow a show before exporting.",
+  "@podcastExportEmpty": {
+    "description": "Message when OPML export is chosen with no followed shows"
+  },
+  "podcastDownloads": "Downloads",
+  "@podcastDownloads": {
+    "description": "Podcasts menu item and page title: downloaded and downloading episodes"
+  },
+  "podcastDownloadsTotal": "{size} in all",
+  "@podcastDownloadsTotal": {
+    "description": "Downloads page: the space all downloaded episodes take",
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "podcastDownloading": "Downloading",
+  "@podcastDownloading": {
+    "description": "Downloads page: section of episodes downloading or waiting to"
+  },
+  "podcastDownloadsEmptyTitle": "No downloaded episodes",
+  "@podcastDownloadsEmptyTitle": {
+    "description": "Empty state title of the downloads page and of the downloaded filter"
+  },
+  "podcastDownloadsEmptyMessage": "Download an episode to listen without a connection.",
+  "@podcastDownloadsEmptyMessage": {
+    "description": "Empty state message of the downloads page and of the downloaded filter"
+  },
+  "podcastFollow": "Follow",
+  "@podcastFollow": {
+    "description": "Show page: button that follows the show"
+  },
+  "podcastFollowing": "Following",
+  "@podcastFollowing": {
+    "description": "Show page: the follow button once the show is followed"
+  },
+  "podcastUnfollow": "Unfollow",
+  "@podcastUnfollow": {
+    "description": "Show page: stop following the show"
+  },
+  "podcastUnfollowTitle": "Unfollow {title}?",
+  "@podcastUnfollowTitle": {
+    "description": "Title of the dialog confirming to stop following a show",
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "podcastUnfollowMessage": "Its downloaded episodes and listening progress will be removed.",
+  "@podcastUnfollowMessage": {
+    "description": "Message of the dialog confirming to stop following a show"
+  },
+  "podcastMarkAllPlayed": "Mark all as played",
+  "@podcastMarkAllPlayed": {
+    "description": "Show page menu: mark every episode of the show as played"
+  },
+  "podcastSort": "Sort",
+  "@podcastSort": {
+    "description": "Show page menu: choose the episode order"
+  },
+  "podcastSortNewest": "Newest first",
+  "@podcastSortNewest": {
+    "description": "Episode order: newest episodes first"
+  },
+  "podcastSortOldest": "Oldest first",
+  "@podcastSortOldest": {
+    "description": "Episode order: oldest episodes first"
+  },
+  "podcastFilter": "Filter",
+  "@podcastFilter": {
+    "description": "Show page menu: choose which episodes are listed"
+  },
+  "podcastFilterAll": "All episodes",
+  "@podcastFilterAll": {
+    "description": "Episode filter: every episode"
+  },
+  "podcastFilterUnplayed": "Not played",
+  "@podcastFilterUnplayed": {
+    "description": "Episode filter: episodes not played to the end"
+  },
+  "podcastFilterDownloaded": "Downloaded",
+  "@podcastFilterDownloaded": {
+    "description": "Episode filter: downloaded episodes"
+  },
+  "podcastFilterUnplayedEmpty": "You've played every episode",
+  "@podcastFilterUnplayedEmpty": {
+    "description": "Show page: empty state of the not played filter"
+  },
+  "podcastShowNoEpisodes": "This show has no episodes yet",
+  "@podcastShowNoEpisodes": {
+    "description": "Show page: empty state when the feed lists no episodes"
+  },
+  "podcastOpenWebsite": "Open website",
+  "@podcastOpenWebsite": {
+    "description": "Show page menu: open the show's website"
+  },
+  "podcastCopyFeedLink": "Copy feed link",
+  "@podcastCopyFeedLink": {
+    "description": "Show page menu: copy the show's feed link"
+  },
+  "podcastFeedLinkCopied": "Feed link copied",
+  "@podcastFeedLinkCopied": {
+    "description": "Message after the feed link was copied"
+  },
+  "podcastEpisodeCount": "{count, plural, =1{1 episode} other{{count} episodes}}",
+  "@podcastEpisodeCount": {
+    "description": "Show page header: how many episodes the show has",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "podcastNew": "New",
+  "@podcastNew": {
+    "description": "Mark on an episode found since the show was last opened"
+  },
+  "podcastPlayed": "Played",
+  "@podcastPlayed": {
+    "description": "Mark on an episode played to the end"
+  },
+  "podcastMarkPlayed": "Mark as played",
+  "@podcastMarkPlayed": {
+    "description": "Episode menu: mark the episode as played"
+  },
+  "podcastMarkUnplayed": "Mark as not played",
+  "@podcastMarkUnplayed": {
+    "description": "Episode menu: mark the episode as not played"
+  },
+  "podcastTimeLeft": "{time} left",
+  "@podcastTimeLeft": {
+    "description": "Episode row: listening time left in a started episode",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "podcastHoursMinutes": "{hours} h {minutes} min",
+  "@podcastHoursMinutes": {
+    "description": "A length in hours and minutes",
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      },
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "podcastMinutes": "{minutes} min",
+  "@podcastMinutes": {
+    "description": "A length in minutes",
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "podcastDownloadEpisode": "Download",
+  "@podcastDownloadEpisode": {
+    "description": "Episode row and menu: download the episode"
+  },
+  "podcastDownloadNeedsFollow": "Follow the show to download",
+  "@podcastDownloadNeedsFollow": {
+    "description": "Disabled download control of an episode of a show not followed"
+  },
+  "podcastDownloadCancel": "Cancel download",
+  "@podcastDownloadCancel": {
+    "description": "Episode row: stop a download in progress"
+  },
+  "podcastDownloadQueued": "Waiting to download",
+  "@podcastDownloadQueued": {
+    "description": "Episode row: the download waits its turn"
+  },
+  "podcastDownloadWaitingWifi": "Waiting for Wi-Fi",
+  "@podcastDownloadWaitingWifi": {
+    "description": "Episode row: the download waits for Wi-Fi as the download settings ask"
+  },
+  "podcastDownloadProgress": "Downloading, {percent}%",
+  "@podcastDownloadProgress": {
+    "description": "Episode row: download progress",
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "podcastDownloaded": "Downloaded",
+  "@podcastDownloaded": {
+    "description": "Episode row: the episode is downloaded"
+  },
+  "podcastRemoveDownload": "Remove download",
+  "@podcastRemoveDownload": {
+    "description": "Episode menu and downloads page: delete the downloaded file"
+  },
+  "podcastRemoveDownloadMessage": "Remove the downloaded file of \"{title}\"?",
+  "@podcastRemoveDownloadMessage": {
+    "description": "Dialog confirming to delete an episode's downloaded file",
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "podcastDownloadFailed": "Download failed",
+  "@podcastDownloadFailed": {
+    "description": "Episode row: the download stopped with an error"
+  },
+  "podcastDownloadErrorNetwork": "The connection dropped.",
+  "@podcastDownloadErrorNetwork": {
+    "description": "Why a download failed: the connection failed or ended early"
+  },
+  "podcastDownloadErrorStatus": "The server answered with an error.",
+  "@podcastDownloadErrorStatus": {
+    "description": "Why a download failed: the server sent an error status"
+  },
+  "podcastDownloadErrorNotAudio": "The link led to a web page, not audio.",
+  "@podcastDownloadErrorNotAudio": {
+    "description": "Why a download failed: the server sent a web page"
+  },
+  "podcastDownloadErrorStorage": "There isn't enough room to save it.",
+  "@podcastDownloadErrorStorage": {
+    "description": "Why a download failed: the file could not be written"
+  },
+  "podcastTryAgain": "Try again",
+  "@podcastTryAgain": {
+    "description": "Button that repeats a failed feed read, search or download"
+  },
+  "podcastShareEpisode": "Share episode link",
+  "@podcastShareEpisode": {
+    "description": "Episode menu: share the episode's link"
+  },
+  "podcastEpisodeDetails": "Episode details",
+  "@podcastEpisodeDetails": {
+    "description": "Episode menu: open the show notes and chapters"
+  },
+  "podcastShowNotes": "Show notes",
+  "@podcastShowNotes": {
+    "description": "Episode details: heading of the episode's notes"
+  },
+  "podcastChapters": "Chapters",
+  "@podcastChapters": {
+    "description": "Episode details: heading of the episode's chapters"
+  },
+  "podcastPlayFromChapter": "Play from {title}",
+  "@podcastPlayFromChapter": {
+    "description": "Screen reader hint of a chapter row",
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "podcastPublished": "Published",
+  "@podcastPublished": {
+    "description": "Episode details: label of the publication date"
+  },
+  "podcastLength": "Length",
+  "@podcastLength": {
+    "description": "Episode details: label of the episode length"
+  },
+  "podcastSize": "Size",
+  "@podcastSize": {
+    "description": "Episode details: label of the file size"
+  },
+  "podcastFeedErrorTitle": "Couldn't open this show",
+  "@podcastFeedErrorTitle": {
+    "description": "Show page: title of the state shown when its feed cannot be read"
+  },
+  "podcastFeedErrorInvalidUrl": "This isn't a web address.",
+  "@podcastFeedErrorInvalidUrl": {
+    "description": "Why a feed could not be read: the link is not a web address"
+  },
+  "podcastFeedErrorNetwork": "Couldn't reach the feed. Check your connection.",
+  "@podcastFeedErrorNetwork": {
+    "description": "Why a feed could not be read: no connection to its server"
+  },
+  "podcastFeedErrorTimeout": "The feed took too long to answer.",
+  "@podcastFeedErrorTimeout": {
+    "description": "Why a feed could not be read: its server did not answer in time"
+  },
+  "podcastFeedErrorStatus": "The feed's server answered with error {status}.",
+  "@podcastFeedErrorStatus": {
+    "description": "Why a feed could not be read: its server sent an error status",
+    "placeholders": {
+      "status": {
+        "type": "int"
+      }
+    }
+  },
+  "podcastFeedErrorTooLarge": "This feed is too large to read.",
+  "@podcastFeedErrorTooLarge": {
+    "description": "Why a feed could not be read: it is larger than the app reads"
+  },
+  "podcastFeedErrorNotAFeed": "This link doesn't lead to a podcast feed.",
+  "@podcastFeedErrorNotAFeed": {
+    "description": "Why a feed could not be read: the page is not a feed"
+  },
+  "podcastFeedErrorNoEpisodes": "This feed has no episodes to play.",
+  "@podcastFeedErrorNoEpisodes": {
+    "description": "Why a feed could not be used: it lists no audio episodes"
+  },
+  "podcastDirectoryErrorNetwork": "Couldn't reach the show directory. Check your connection.",
+  "@podcastDirectoryErrorNetwork": {
+    "description": "Why a show search or the popular chart failed: no connection"
+  },
+  "podcastDirectoryErrorStatus": "The show directory answered with error {status}.",
+  "@podcastDirectoryErrorStatus": {
+    "description": "Why a show search or the popular chart failed: an error status",
+    "placeholders": {
+      "status": {
+        "type": "int"
+      }
+    }
+  },
+  "podcastDirectoryErrorBadAnswer": "The show directory sent an answer the app couldn't read.",
+  "@podcastDirectoryErrorBadAnswer": {
+    "description": "Why a show search or the popular chart failed: an unreadable answer"
+  },
   "searchTracks": "Tracks",
   "@searchTracks": {
     "description": "Search filter label - tracks"

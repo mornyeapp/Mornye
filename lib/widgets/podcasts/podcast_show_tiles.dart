@@ -1,0 +1,158 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:mornye/controllers/clickable_metadata.dart';
+import 'package:mornye/providers/podcast_provider.dart';
+import 'package:mornye/screens/podcasts/podcast_show_screen.dart';
+import 'package:mornye/theme/app_tokens.dart';
+import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/widgets/animation_utils.dart';
+import 'package:mornye/widgets/podcasts/podcast_common.dart';
+import 'package:mornye/widgets/track_card.dart';
+
+/// Opens the show behind [feedUrl], followed or not.
+Future<void> openPodcastShow(BuildContext context, String feedUrl) =>
+    pushPage<void>(context, (_) => PodcastShowScreen(feedUrl: feedUrl));
+
+/// A show found by a search or the chart: cover, title, author and genre.
+class PodcastShowRow extends StatelessWidget {
+  const PodcastShowRow({super.key, required this.result});
+
+  final PodcastSearchResult result;
+
+  @override
+  Widget build(BuildContext context) {
+    final details = [
+      if (result.author.trim().isNotEmpty) result.author.trim(),
+      if (result.genre case final genre? when genre.trim().isNotEmpty)
+        genre.trim(),
+    ];
+    return TrackCard(
+      style: collectionTrackCardStyle(context),
+      leadingArtwork: true,
+      leading: PodcastArtwork(
+        url: result.imageUrl,
+        size: context.tokens.coverList,
+      ),
+      title: result.title,
+      subtitle: details.isEmpty
+          ? null
+          : Text(
+              details.join(' · '),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+      onTap: () => openPodcastShow(context, result.feedUrl),
+    );
+  }
+}
+
+/// The corner radius of a show cover in a grid or shelf.
+double podcastCoverRadius(BuildContext context) =>
+    context.isMornye ? 10 : context.tokens.radiusCover;
+
+/// A show cover with its title and one line under it, for the grid of
+/// followed shows and the chart shelf.
+class PodcastShowTile extends StatelessWidget {
+  const PodcastShowTile({
+    super.key,
+    required this.title,
+    required this.subtitle,
+    required this.imageUrl,
+    required this.onTap,
+    this.highlight = false,
+    this.semanticLabel,
+    this.width,
+  });
+
+  final String title;
+  final String subtitle;
+  final String? imageUrl;
+  final VoidCallback onTap;
+
+  /// Shows [subtitle] in the accent, as a count of new episodes.
+  final bool highlight;
+  final String? semanticLabel;
+
+  /// Null fills the grid cell.
+  final double? width;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final radius = BorderRadius.circular(podcastCoverRadius(context));
+    return Semantics(
+      button: true,
+      label: semanticLabel ?? '$title, $subtitle',
+      excludeSemantics: true,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: radius,
+        child: SizedBox(
+          width: width,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              AspectRatio(
+                aspectRatio: 1,
+                child: PodcastArtwork(url: imageUrl, borderRadius: radius),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.labelLarge?.copyWith(
+                  color: colorScheme.onSurface,
+                ),
+              ),
+              Text(
+                subtitle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: highlight
+                      ? colorScheme.primary
+                      : colorScheme.onSurfaceVariant,
+                  fontWeight: highlight ? FontWeight.w600 : null,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A cover tile while it loads: the square and two text lines.
+class PodcastShowTileSkeleton extends StatelessWidget {
+  const PodcastShowTileSkeleton({super.key, this.width});
+
+  final double? width;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: width,
+    child: LayoutBuilder(
+      builder: (context, constraints) {
+        final side = constraints.maxWidth;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SkeletonBox(
+              width: side,
+              height: side,
+              borderRadius: podcastCoverRadius(context),
+            ),
+            const SizedBox(height: 10),
+            SkeletonBox(width: side * 0.8, height: 12, borderRadius: 4),
+            const SizedBox(height: 6),
+            SkeletonBox(width: side * 0.5, height: 10, borderRadius: 4),
+          ],
+        );
+      },
+    ),
+  );
+}

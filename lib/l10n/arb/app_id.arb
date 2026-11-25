@@ -6949,6 +6949,469 @@
       }
     }
   },
+  "podcastTitle": "Podcast",
+  "@podcastTitle": {
+    "description": "Podcasts page: page title"
+  },
+  "podcastSearchHint": "Cari acara atau tempel tautan feed",
+  "@podcastSearchHint": {
+    "description": "Podcasts page: placeholder of the search field"
+  },
+  "podcastSearchClear": "Hapus pencarian",
+  "@podcastSearchClear": {
+    "description": "Podcasts page: tooltip of the button that empties the search field"
+  },
+  "podcastOpenFeed": "Buka feed ini",
+  "@podcastOpenFeed": {
+    "description": "Podcasts page: row shown when the search field holds a link, opening the show behind it"
+  },
+  "podcastSearchNoResults": "Tidak ada acara untuk \"{query}\"",
+  "@podcastSearchNoResults": {
+    "description": "Podcasts page: shown when a directory search finds nothing",
+    "placeholders": {
+      "query": {
+        "type": "String"
+      }
+    }
+  },
+  "podcastContinueListening": "Lanjutkan mendengarkan",
+  "@podcastContinueListening": {
+    "description": "Podcasts page: section of episodes started and not finished"
+  },
+  "podcastYourShows": "Acara Anda",
+  "@podcastYourShows": {
+    "description": "Podcasts page: section of the shows the listener follows"
+  },
+  "podcastNewEpisodes": "Episode baru",
+  "@podcastNewEpisodes": {
+    "description": "Podcasts page: section and page of the newest episodes of followed shows"
+  },
+  "podcastPopular": "Populer",
+  "@podcastPopular": {
+    "description": "Podcasts page: section of the most popular shows in the listener's country"
+  },
+  "podcastPopularTitle": "Acara populer",
+  "@podcastPopularTitle": {
+    "description": "Title of the page listing the whole popular shows chart"
+  },
+  "podcastEmptyTitle": "Belum ada acara",
+  "@podcastEmptyTitle": {
+    "description": "Podcasts page: empty state title when no show is followed"
+  },
+  "podcastEmptyMessage": "Cari di atas atau tempel tautan feed untuk menemukan acara yang bisa diikuti.",
+  "@podcastEmptyMessage": {
+    "description": "Podcasts page: empty state message when no show is followed"
+  },
+  "podcastNewCount": "{count, plural, other{{count} baru}}",
+  "@podcastNewCount": {
+    "description": "Under a show's cover: how many new episodes it has",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "podcastShowNewLabel": "{title}, {count, plural, other{{count} episode baru}}",
+  "@podcastShowNewLabel": {
+    "description": "Screen reader label of a show cover that has new episodes",
+    "placeholders": {
+      "title": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "podcastRefresh": "Muat ulang",
+  "@podcastRefresh": {
+    "description": "Podcasts menus: check feeds for new episodes"
+  },
+  "podcastRefreshing": "Memeriksa episode baru",
+  "@podcastRefreshing": {
+    "description": "Screen reader label of the progress line while feeds are checked"
+  },
+  "podcastRefreshFailed": "{count, plural, other{Gagal memuat ulang {count} acara}}",
+  "@podcastRefreshFailed": {
+    "description": "Message after a refresh in which some feeds could not be read",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "podcastAddByLink": "Tambah lewat tautan",
+  "@podcastAddByLink": {
+    "description": "Podcasts menu: open a show by typing or pasting its feed link"
+  },
+  "podcastFeedLink": "Tautan feed",
+  "@podcastFeedLink": {
+    "description": "Label of the text field for a show's feed link"
+  },
+  "podcastOpen": "Buka",
+  "@podcastOpen": {
+    "description": "Button that opens the show of the typed feed link"
+  },
+  "podcastImportOpml": "Impor OPML",
+  "@podcastImportOpml": {
+    "description": "Podcasts menu: follow every show listed in an OPML file"
+  },
+  "podcastExportOpml": "Ekspor OPML",
+  "@podcastExportOpml": {
+    "description": "Podcasts menu: save the followed shows as an OPML file"
+  },
+  "podcastImporting": "Mengikuti acara dari berkas",
+  "@podcastImporting": {
+    "description": "Message while an OPML file is imported"
+  },
+  "podcastImportResult": "{count, plural, =0{Tidak ada acara baru untuk diikuti} other{{count} acara diikuti}}",
+  "@podcastImportResult": {
+    "description": "Message after an OPML import: how many shows were followed",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "podcastImportFailures": "{count, plural, other{{count} feed tidak bisa dibaca}}",
+  "@podcastImportFailures": {
+    "description": "Added to the OPML import message when some feeds failed",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "podcastImportInvalid": "Berkas ini bukan daftar acara OPML.",
+  "@podcastImportInvalid": {
+    "description": "Message when the picked file is not an OPML file"
+  },
+  "podcastExported": "Acara diekspor",
+  "@podcastExported": {
+    "description": "Message after the followed shows were saved as OPML"
+  },
+  "podcastExportEmpty": "Ikuti sebuah acara sebelum mengekspor.",
+  "@podcastExportEmpty": {
+    "description": "Message when OPML export is chosen with no followed shows"
+  },
+  "podcastDownloads": "Unduhan",
+  "@podcastDownloads": {
+    "description": "Podcasts menu item and page title: downloaded and downloading episodes"
+  },
+  "podcastDownloadsTotal": "Total {size}",
+  "@podcastDownloadsTotal": {
+    "description": "Downloads page: the space all downloaded episodes take",
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "podcastDownloading": "Sedang diunduh",
+  "@podcastDownloading": {
+    "description": "Downloads page: section of episodes downloading or waiting to"
+  },
+  "podcastDownloadsEmptyTitle": "Belum ada episode yang diunduh",
+  "@podcastDownloadsEmptyTitle": {
+    "description": "Empty state title of the downloads page and of the downloaded filter"
+  },
+  "podcastDownloadsEmptyMessage": "Unduh episode agar bisa didengarkan tanpa koneksi.",
+  "@podcastDownloadsEmptyMessage": {
+    "description": "Empty state message of the downloads page and of the downloaded filter"
+  },
+  "podcastFollow": "Ikuti",
+  "@podcastFollow": {
+    "description": "Show page: button that follows the show"
+  },
+  "podcastFollowing": "Diikuti",
+  "@podcastFollowing": {
+    "description": "Show page: the follow button once the show is followed"
+  },
+  "podcastUnfollow": "Berhenti mengikuti",
+  "@podcastUnfollow": {
+    "description": "Show page: stop following the show"
+  },
+  "podcastUnfollowTitle": "Berhenti mengikuti {title}?",
+  "@podcastUnfollowTitle": {
+    "description": "Title of the dialog confirming to stop following a show",
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "podcastUnfollowMessage": "Episode yang diunduh dan progres mendengarkan acara ini akan dihapus.",
+  "@podcastUnfollowMessage": {
+    "description": "Message of the dialog confirming to stop following a show"
+  },
+  "podcastMarkAllPlayed": "Tandai semua sudah diputar",
+  "@podcastMarkAllPlayed": {
+    "description": "Show page menu: mark every episode of the show as played"
+  },
+  "podcastSort": "Urutkan",
+  "@podcastSort": {
+    "description": "Show page menu: choose the episode order"
+  },
+  "podcastSortNewest": "Terbaru dulu",
+  "@podcastSortNewest": {
+    "description": "Episode order: newest episodes first"
+  },
+  "podcastSortOldest": "Terlama dulu",
+  "@podcastSortOldest": {
+    "description": "Episode order: oldest episodes first"
+  },
+  "podcastFilter": "Saring",
+  "@podcastFilter": {
+    "description": "Show page menu: choose which episodes are listed"
+  },
+  "podcastFilterAll": "Semua episode",
+  "@podcastFilterAll": {
+    "description": "Episode filter: every episode"
+  },
+  "podcastFilterUnplayed": "Belum diputar",
+  "@podcastFilterUnplayed": {
+    "description": "Episode filter: episodes not played to the end"
+  },
+  "podcastFilterDownloaded": "Diunduh",
+  "@podcastFilterDownloaded": {
+    "description": "Episode filter: downloaded episodes"
+  },
+  "podcastFilterUnplayedEmpty": "Semua episode sudah Anda putar",
+  "@podcastFilterUnplayedEmpty": {
+    "description": "Show page: empty state of the not played filter"
+  },
+  "podcastShowNoEpisodes": "Acara ini belum punya episode",
+  "@podcastShowNoEpisodes": {
+    "description": "Show page: empty state when the feed lists no episodes"
+  },
+  "podcastOpenWebsite": "Buka situs web",
+  "@podcastOpenWebsite": {
+    "description": "Show page menu: open the show's website"
+  },
+  "podcastCopyFeedLink": "Salin tautan feed",
+  "@podcastCopyFeedLink": {
+    "description": "Show page menu: copy the show's feed link"
+  },
+  "podcastFeedLinkCopied": "Tautan feed disalin",
+  "@podcastFeedLinkCopied": {
+    "description": "Message after the feed link was copied"
+  },
+  "podcastEpisodeCount": "{count, plural, other{{count} episode}}",
+  "@podcastEpisodeCount": {
+    "description": "Show page header: how many episodes the show has",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "podcastNew": "Baru",
+  "@podcastNew": {
+    "description": "Mark on an episode found since the show was last opened"
+  },
+  "podcastPlayed": "Sudah diputar",
+  "@podcastPlayed": {
+    "description": "Mark on an episode played to the end"
+  },
+  "podcastMarkPlayed": "Tandai sudah diputar",
+  "@podcastMarkPlayed": {
+    "description": "Episode menu: mark the episode as played"
+  },
+  "podcastMarkUnplayed": "Tandai belum diputar",
+  "@podcastMarkUnplayed": {
+    "description": "Episode menu: mark the episode as not played"
+  },
+  "podcastTimeLeft": "Sisa {time}",
+  "@podcastTimeLeft": {
+    "description": "Episode row: listening time left in a started episode",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "podcastHoursMinutes": "{hours} j {minutes} mnt",
+  "@podcastHoursMinutes": {
+    "description": "A length in hours and minutes",
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      },
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "podcastMinutes": "{minutes} mnt",
+  "@podcastMinutes": {
+    "description": "A length in minutes",
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "podcastDownloadEpisode": "Unduh",
+  "@podcastDownloadEpisode": {
+    "description": "Episode row and menu: download the episode"
+  },
+  "podcastDownloadNeedsFollow": "Ikuti acara ini untuk mengunduh",
+  "@podcastDownloadNeedsFollow": {
+    "description": "Disabled download control of an episode of a show not followed"
+  },
+  "podcastDownloadCancel": "Batalkan unduhan",
+  "@podcastDownloadCancel": {
+    "description": "Episode row: stop a download in progress"
+  },
+  "podcastDownloadQueued": "Menunggu giliran diunduh",
+  "@podcastDownloadQueued": {
+    "description": "Episode row: the download waits its turn"
+  },
+  "podcastDownloadWaitingWifi": "Menunggu Wi-Fi",
+  "@podcastDownloadWaitingWifi": {
+    "description": "Episode row: the download waits for Wi-Fi as the download settings ask"
+  },
+  "podcastDownloadProgress": "Mengunduh, {percent}%",
+  "@podcastDownloadProgress": {
+    "description": "Episode row: download progress",
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "podcastDownloaded": "Sudah diunduh",
+  "@podcastDownloaded": {
+    "description": "Episode row: the episode is downloaded"
+  },
+  "podcastRemoveDownload": "Hapus unduhan",
+  "@podcastRemoveDownload": {
+    "description": "Episode menu and downloads page: delete the downloaded file"
+  },
+  "podcastRemoveDownloadMessage": "Hapus berkas unduhan \"{title}\"?",
+  "@podcastRemoveDownloadMessage": {
+    "description": "Dialog confirming to delete an episode's downloaded file",
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "podcastDownloadFailed": "Unduhan gagal",
+  "@podcastDownloadFailed": {
+    "description": "Episode row: the download stopped with an error"
+  },
+  "podcastDownloadErrorNetwork": "Koneksinya terputus.",
+  "@podcastDownloadErrorNetwork": {
+    "description": "Why a download failed: the connection failed or ended early"
+  },
+  "podcastDownloadErrorStatus": "Server menjawab dengan galat.",
+  "@podcastDownloadErrorStatus": {
+    "description": "Why a download failed: the server sent an error status"
+  },
+  "podcastDownloadErrorNotAudio": "Tautannya mengarah ke halaman web, bukan audio.",
+  "@podcastDownloadErrorNotAudio": {
+    "description": "Why a download failed: the server sent a web page"
+  },
+  "podcastDownloadErrorStorage": "Ruang penyimpanan tidak cukup.",
+  "@podcastDownloadErrorStorage": {
+    "description": "Why a download failed: the file could not be written"
+  },
+  "podcastTryAgain": "Coba lagi",
+  "@podcastTryAgain": {
+    "description": "Button that repeats a failed feed read, search or download"
+  },
+  "podcastShareEpisode": "Bagikan tautan episode",
+  "@podcastShareEpisode": {
+    "description": "Episode menu: share the episode's link"
+  },
+  "podcastEpisodeDetails": "Detail episode",
+  "@podcastEpisodeDetails": {
+    "description": "Episode menu: open the show notes and chapters"
+  },
+  "podcastShowNotes": "Catatan episode",
+  "@podcastShowNotes": {
+    "description": "Episode details: heading of the episode's notes"
+  },
+  "podcastChapters": "Bab",
+  "@podcastChapters": {
+    "description": "Episode details: heading of the episode's chapters"
+  },
+  "podcastPlayFromChapter": "Putar dari {title}",
+  "@podcastPlayFromChapter": {
+    "description": "Screen reader hint of a chapter row",
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "podcastPublished": "Terbit",
+  "@podcastPublished": {
+    "description": "Episode details: label of the publication date"
+  },
+  "podcastLength": "Durasi",
+  "@podcastLength": {
+    "description": "Episode details: label of the episode length"
+  },
+  "podcastSize": "Ukuran",
+  "@podcastSize": {
+    "description": "Episode details: label of the file size"
+  },
+  "podcastFeedErrorTitle": "Acara ini tidak bisa dibuka",
+  "@podcastFeedErrorTitle": {
+    "description": "Show page: title of the state shown when its feed cannot be read"
+  },
+  "podcastFeedErrorInvalidUrl": "Ini bukan alamat web.",
+  "@podcastFeedErrorInvalidUrl": {
+    "description": "Why a feed could not be read: the link is not a web address"
+  },
+  "podcastFeedErrorNetwork": "Feed tidak bisa dijangkau. Periksa koneksi Anda.",
+  "@podcastFeedErrorNetwork": {
+    "description": "Why a feed could not be read: no connection to its server"
+  },
+  "podcastFeedErrorTimeout": "Feed terlalu lama menjawab.",
+  "@podcastFeedErrorTimeout": {
+    "description": "Why a feed could not be read: its server did not answer in time"
+  },
+  "podcastFeedErrorStatus": "Server feed menjawab dengan galat {status}.",
+  "@podcastFeedErrorStatus": {
+    "description": "Why a feed could not be read: its server sent an error status",
+    "placeholders": {
+      "status": {
+        "type": "int"
+      }
+    }
+  },
+  "podcastFeedErrorTooLarge": "Feed ini terlalu besar untuk dibaca.",
+  "@podcastFeedErrorTooLarge": {
+    "description": "Why a feed could not be read: it is larger than the app reads"
+  },
+  "podcastFeedErrorNotAFeed": "Tautan ini tidak mengarah ke feed podcast.",
+  "@podcastFeedErrorNotAFeed": {
+    "description": "Why a feed could not be read: the page is not a feed"
+  },
+  "podcastFeedErrorNoEpisodes": "Feed ini tidak punya episode yang bisa diputar.",
+  "@podcastFeedErrorNoEpisodes": {
+    "description": "Why a feed could not be used: it lists no audio episodes"
+  },
+  "podcastDirectoryErrorNetwork": "Direktori acara tidak bisa dijangkau. Periksa koneksi Anda.",
+  "@podcastDirectoryErrorNetwork": {
+    "description": "Why a show search or the popular chart failed: no connection"
+  },
+  "podcastDirectoryErrorStatus": "Direktori acara menjawab dengan galat {status}.",
+  "@podcastDirectoryErrorStatus": {
+    "description": "Why a show search or the popular chart failed: an error status",
+    "placeholders": {
+      "status": {
+        "type": "int"
+      }
+    }
+  },
+  "podcastDirectoryErrorBadAnswer": "Jawaban direktori acara tidak bisa dibaca aplikasi.",
+  "@podcastDirectoryErrorBadAnswer": {
+    "description": "Why a show search or the popular chart failed: an unreadable answer"
+  },
   "searchTracks": "Lagu",
   "@searchTracks": {
     "description": "Search filter label - tracks"
