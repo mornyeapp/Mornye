@@ -424,6 +424,8 @@ void main() {
     testWidgets('Mornye\'s Reset Home promises no shortcuts', (tester) async {
       await _open(tester, const HomeLayoutPage(), mornye: true);
       await tester.scrollUntilVisible(find.text('Reset Home'), 200);
+      await tester.ensureVisible(find.text('Reset Home'));
+      await tester.pump();
       await tester.tap(find.text('Reset Home'));
       await _settle(tester);
       expect(find.textContaining('What you pinned stays'), findsOneWidget);

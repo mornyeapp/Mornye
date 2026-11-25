@@ -12,6 +12,9 @@ enum HomeSection {
   /// Mornye's shelf of albums played lately.
   recentlyPlayed,
   continueListening,
+
+  /// Episodes and audiobooks started and not finished.
+  spokenContinue,
   shortcuts,
 
   /// Nine Library songs as a grid of covers, each one tap from playing.
@@ -29,6 +32,12 @@ enum HomeSection {
   /// The Material mixes shelf; Mornye shows the mixes in [topPicks].
   mixes,
   recentlyAdded,
+
+  /// The newest episodes of the followed shows.
+  newEpisodes,
+
+  /// The favorite live radio stations.
+  stations,
 
   /// Loose ends of the collection: wishlist, albums with gaps and the like.
   unfinished,
@@ -53,6 +62,8 @@ enum HomeSection {
     topPicks => mornye,
     recentlyPlayed => mornye && player,
     continueListening || quickPlay => player,
+    // Spoken items and live radio play only in the built-in player.
+    spokenContinue || newEpisodes || stations => player,
     shortcuts => !mornye,
     // Material phones and tablets show the pins among the Shortcuts.
     pins => mornye || desktop,

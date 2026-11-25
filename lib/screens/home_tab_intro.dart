@@ -567,6 +567,17 @@ class _HomeSections extends ConsumerWidget {
           (pickedAlbums.isNotEmpty ||
               pickedReleases.isNotEmpty ||
               _HomeTopPicksSection.hasPicks(ref, mixes: showPlayer));
+      // Spoken items and live radio play only in the built-in player.
+      final spoken = showPlayer && reads(HomeSection.spokenContinue)
+          ? shelf(loads, _homeSpokenContinueProvider) ??
+                const <_HomeSpokenItem>[]
+          : const <_HomeSpokenItem>[];
+      final newEpisodes = showPlayer && reads(HomeSection.newEpisodes)
+          ? shelf(loads, podcastLatestProvider) ?? const <PodcastEpisodeView>[]
+          : const <PodcastEpisodeView>[];
+      final stations = showPlayer && reads(HomeSection.stations)
+          ? ref.watch(radioProvider.select((s) => s.favorites))
+          : const <RadioStation>[];
       final readsUnfinished = reads(HomeSection.unfinished);
       if (readsUnfinished) {
         loads.addAll([
@@ -618,6 +629,16 @@ class _HomeSections extends ConsumerWidget {
               child: const _HomeShortcuts(),
             ),
         },
+        if (spoken.isNotEmpty)
+          HomeSection.spokenContinue: _HomeSection(
+            title: l10n.homeSectionSpokenContinue,
+            inset: inset,
+            shelf: true,
+            child: _HomeSpokenContinueShelf(
+              items: spoken,
+              inset: mornye ? inset + 8 : inset,
+            ),
+          ),
         if (quickSongs.isNotEmpty)
           HomeSection.quickPlay: _HomeSection(
             title: l10n.homeQuickPlay,
@@ -653,6 +674,30 @@ class _HomeSections extends ConsumerWidget {
             child: _HomeRecentlyAddedShelf(
               items: recentlyAdded.items,
               trackCount: recentlyAdded.trackCount,
+              inset: mornye ? inset + 8 : inset,
+            ),
+          ),
+        if (newEpisodes.isNotEmpty)
+          HomeSection.newEpisodes: _HomeSection(
+            title: l10n.homeSectionNewEpisodes,
+            inset: inset,
+            shelf: true,
+            onShowAll: () =>
+                pushPage<void>(context, (_) => const PodcastsScreen()),
+            child: _HomeNewEpisodesShelf(
+              episodes: newEpisodes.take(_homeSpokenShelfLimit).toList(),
+              inset: mornye ? inset + 8 : inset,
+            ),
+          ),
+        if (stations.isNotEmpty)
+          HomeSection.stations: _HomeSection(
+            title: l10n.homeSectionStations,
+            inset: inset,
+            shelf: true,
+            onShowAll: () =>
+                pushPage<void>(context, (_) => const RadioScreen()),
+            child: _HomeStationsShelf(
+              stations: stations,
               inset: mornye ? inset + 8 : inset,
             ),
           ),
@@ -807,6 +852,10 @@ const _homeStandingSections = {
   HomeSection.downloads,
   HomeSection.shortcuts,
   HomeSection.link,
+  // Episodes, books and stations are no songs in the Library.
+  HomeSection.spokenContinue,
+  HomeSection.newEpisodes,
+  HomeSection.stations,
 };
 
 /// The way from the end of Home to the page that arranges it.

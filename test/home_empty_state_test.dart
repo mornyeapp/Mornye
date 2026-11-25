@@ -18,7 +18,10 @@ import 'package:mornye/providers/home_top_picks_provider.dart';
 import 'package:mornye/providers/home_unfinished_provider.dart';
 import 'package:mornye/providers/library_browse_provider.dart';
 import 'package:mornye/providers/library_mixes_provider.dart';
+import 'package:mornye/providers/audiobook_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
+import 'package:mornye/providers/podcast_provider.dart';
+import 'package:mornye/providers/radio_provider.dart';
 import 'package:mornye/providers/recent_access_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/weekly_releases_provider.dart';
@@ -101,6 +104,10 @@ Widget _home({
       return 0;
     }),
     homeQuickSongsProvider.overrideWith((ref) async => const []),
+    podcastInProgressProvider.overrideWith((ref) async => const []),
+    podcastLatestProvider.overrideWith((ref) async => const []),
+    audiobooksInProgressProvider.overrideWith((ref) async => const []),
+    radioProvider.overrideWith(_Radio.new),
     playerUiEnabledProvider.overrideWithValue(player),
     currentMediaItemProvider.overrideWithBuild(
       (ref, notifier) => Stream<MediaItem?>.value(null),
@@ -460,4 +467,9 @@ class _History extends DownloadHistoryNotifier {
 class _Recent extends RecentAccessNotifier {
   @override
   RecentAccessState build() => const RecentAccessState(isLoaded: true);
+}
+
+class _Radio extends RadioNotifier {
+  @override
+  RadioState build() => RadioState(isLoaded: true);
 }
