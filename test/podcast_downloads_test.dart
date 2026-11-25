@@ -1,0 +1,397 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mornye/services/media_kind.dart';
+import 'package:mornye/services/media_progress.dart';
+import 'package:mornye/services/podcasts/podcast_database.dart';
+import 'package:mornye/services/podcasts/podcast_downloads.dart';
+import 'package:mornye/services/podcasts/podcast_models.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+final _audio = Uint8List.fromList(List.generate(4000, (i) => i % 251));
+
+Future<PodcastDownloadState> _settled(
+  PodcastDownloads downloads,
+  String id,
+) async {
+  await downloads.whenIdle();
+  return downloads.stateOf(id).value;
+}
+
+void main() {
+  late HttpServer server;
+  late String base;
+  late Database podcastDb;
+  late Database progressDb;
+  late PodcastDatabase database;
+  late MediaProgressStore progress;
+  late Directory root;
+  final requests = <HttpRequest>[];
+  final gates = <String, Completer<void>>{};
+  var active = 0;
+  var peak = 0;
+  final work = <String>[];
+  final show = PodcastShow(
+    id: podcastShowId('https://example.com/feed.xml'),
+    feedUrl: 'https://example.com/feed.xml',
+    title: 'Example Show',
+    subscribedAt: DateTime.utc(2026, 11, 25),
+  );
+
+  PodcastEpisode episode(String guid, String path, {String? mime}) =>
+      PodcastEpisode(
+        id: podcastEpisodeId(show.id, guid),
+        showId: show.id,
+        guid: guid,
+        title: 'Episode $guid',
+        audioUrl: '$base$path',
+        mimeType: mime,
+      );
+
+  PodcastDownloads make({
+    Future<List<ConnectivityResult>> Function()? connectivity,
+    Stream<List<ConnectivityResult>>? changes,
+  }) => PodcastDownloads(
+    database: database,
+    root: () async => root,
+    progress: progress,
+    connectivity: connectivity ?? () async => [ConnectivityResult.wifi],
+    connectivityChanges: changes ?? const Stream.empty(),
+    beginWork: (title) async => work.add('begin $title'),
+    endWork: () async => work.add('end'),
+    idleTimeout: const Duration(seconds: 5),
+  );
+
+  setUp(() async {
+    requests.clear();
+    gates.clear();
+    work.clear();
+    active = 0;
+    peak = 0;
+    server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    base = 'http://${server.address.host}:${server.port}';
+    server.listen((request) async {
+      requests.add(request);
+      active++;
+      if (active > peak) peak = active;
+      final response = request.response;
+      try {
+        final path = request.uri.path;
+        final gate = gates[path];
+        if (gate != null) await gate.future;
+        if (path.startsWith('/missing')) {
+          response.statusCode = 404;
+        } else if (path.startsWith('/page')) {
+          response.headers.contentType = ContentType.html;
+          response.write('<html></html>');
+        } else if (path.startsWith('/stall')) {
+          response.headers.contentType = ContentType('audio', 'mpeg');
+          response.contentLength = _audio.length;
+          response.add(_audio.sublist(0, 1000));
+          await response.flush();
+          await Completer<void>().future.timeout(
+            const Duration(seconds: 3),
+            onTimeout: () {},
+          );
+        } else {
+          final ignoreRange = path.startsWith('/norange');
+          final range = request.headers.value('range');
+          final match = RegExp(r'bytes=(\d+)-').firstMatch(range ?? '');
+          response.headers.contentType = ContentType('audio', 'mpeg');
+          if (match != null && !ignoreRange) {
+            final start = int.parse(match.group(1)!);
+            if (start >= _audio.length) {
+              response.statusCode = 416;
+              response.headers.set('content-range', 'bytes */${_audio.length}');
+            } else {
+              response.statusCode = 206;
+              response.headers.set(
+                'content-range',
+                'bytes $start-${_audio.length - 1}/${_audio.length}',
+              );
+              response.contentLength = _audio.length - start;
+              response.add(_audio.sublist(start));
+            }
+          } else {
+            response.contentLength = _audio.length;
+            response.add(_audio);
+          }
+        }
+        await response.close();
+      } on Object {
+        // The client went away.
+      } finally {
+        active--;
+      }
+    });
+
+    sqfliteFfiInit();
+    progressDb = await MediaProgressStore.openWithFactory(
+      databaseFactoryFfi,
+      inMemoryDatabasePath,
+    );
+    podcastDb = await PodcastDatabase.openWithFactory(
+      databaseFactoryFfi,
+      inMemoryDatabasePath,
+    );
+    database = PodcastDatabase.withDatabase(podcastDb);
+    progress = MediaProgressStore.withDatabase(progressDb);
+    root = await Directory.systemTemp.createTemp('podcast_downloads_');
+  });
+
+  tearDown(() async {
+    for (final gate in gates.values) {
+      if (!gate.isCompleted) gate.complete();
+    }
+    await server.close(force: true);
+    await podcastDb.close();
+    await progressDb.close();
+    if (await root.exists()) await root.delete(recursive: true);
+  });
+
+  test('downloads to the show folder through a part file', () async {
+    final one = episode('a', '/audio/one.mp3');
+    await database.saveFeed(show, [one], markNew: false);
+    final downloads = make();
+    await downloads.enqueue(one);
+    final state = await _settled(downloads, one.id);
+
+    expect(state.phase, PodcastDownloadPhase.done);
+    final file = await downloads.fileFor(one);
+    expect(
+      file.path,
+      '${root.path}/podcasts/${podcastShowHash(show.id)}/'
+      '${podcastEpisodeHash(one.id)}.mp3',
+    );
+    expect(state.path, file.path);
+    expect(await file.readAsBytes(), _audio);
+    expect(await File('${file.path}.part').exists(), isFalse);
+    final record = (await database.episode(one.id))!;
+    expect(record.downloadState, 'done');
+    expect(record.downloadedPath, file.path);
+    expect(await downloads.downloadedPath(one.id), file.path);
+    expect(await downloads.sizeOnDisk(), _audio.length);
+    expect(work, ['begin Episode a', 'end']);
+    expect(requests.single.headers.value('user-agent'), podcastUserAgent);
+  });
+
+  test('the extension follows the mime type when the link has none', () {
+    expect(
+      podcastFileExtension(episode('x', '/stream', mime: 'audio/mp4')),
+      'm4a',
+    );
+    expect(podcastFileExtension(episode('x', '/a.opus?x=1')), 'opus');
+    expect(podcastFileExtension(episode('x', '/stream')), 'mp3');
+  });
+
+  test('a part file resumes with a range request', () async {
+    final one = episode('a', '/audio/one.mp3');
+    final downloads = make();
+    final file = await downloads.fileFor(one);
+    await file.parent.create(recursive: true);
+    await File('${file.path}.part').writeAsBytes(_audio.sublist(0, 1500));
+
+    await downloads.enqueue(one);
+    final state = await _settled(downloads, one.id);
+    expect(state.phase, PodcastDownloadPhase.done);
+    expect(requests.single.headers.value('range'), 'bytes=1500-');
+    expect(await file.readAsBytes(), _audio);
+  });
+
+  test('a server that ignores the range starts over', () async {
+    final one = episode('a', '/norange/one.mp3');
+    final downloads = make();
+    final file = await downloads.fileFor(one);
+    await file.parent.create(recursive: true);
+    await File('${file.path}.part').writeAsBytes(List.filled(1500, 9));
+
+    await downloads.enqueue(one);
+    expect(
+      (await _settled(downloads, one.id)).phase,
+      PodcastDownloadPhase.done,
+    );
+    expect(await file.readAsBytes(), _audio);
+  });
+
+  test('a complete part file answered 416 is finished', () async {
+    final one = episode('a', '/audio/one.mp3');
+    final downloads = make();
+    final file = await downloads.fileFor(one);
+    await file.parent.create(recursive: true);
+    await File('${file.path}.part').writeAsBytes(_audio);
+
+    await downloads.enqueue(one);
+    expect(
+      (await _settled(downloads, one.id)).phase,
+      PodcastDownloadPhase.done,
+    );
+    expect(await file.readAsBytes(), _audio);
+  });
+
+  test('cancel stops a running download and deletes its part', () async {
+    final one = episode('a', '/stall/one.mp3');
+    final downloads = make();
+    await downloads.enqueue(one);
+    final state = downloads.stateOf(one.id);
+    while (state.value.phase != PodcastDownloadPhase.running) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    await downloads.cancel(one.id);
+    await downloads.whenIdle();
+    expect(state.value, PodcastDownloadState.none);
+    final file = await downloads.fileFor(one);
+    expect(await file.exists(), isFalse);
+    expect(await File('${file.path}.part').exists(), isFalse);
+    expect(work.last, 'end');
+  });
+
+  test('failures carry their kind', () async {
+    final missing = episode('m', '/missing/x.mp3');
+    final page = episode('p', '/page/x.mp3');
+    final downloads = make();
+    await downloads.enqueue(missing);
+    await downloads.enqueue(page);
+    await downloads.whenIdle();
+    final missingState = downloads.stateOf(missing.id).value;
+    expect(missingState.phase, PodcastDownloadPhase.failed);
+    expect(missingState.failure, PodcastDownloadFailure.httpStatus);
+    expect(missingState.status, 404);
+    final pageState = downloads.stateOf(page.id).value;
+    expect(pageState.failure, PodcastDownloadFailure.notAudio);
+  });
+
+  test('a connection cut short fails as network and keeps the part', () async {
+    final raw = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(raw.close);
+    raw.listen((socket) async {
+      await socket.first;
+      socket.add(
+        'HTTP/1.1 200 OK\r\nContent-Type: audio/mpeg\r\n'
+                'Content-Length: ${_audio.length}\r\n\r\n'
+            .codeUnits,
+      );
+      socket.add(_audio.sublist(0, 700));
+      await socket.flush();
+      socket.destroy();
+    });
+    final cut = PodcastEpisode(
+      id: podcastEpisodeId(show.id, 'cut'),
+      showId: show.id,
+      guid: 'cut',
+      title: 'Cut',
+      audioUrl: 'http://${raw.address.host}:${raw.port}/cut.mp3',
+    );
+    final downloads = make();
+    await downloads.enqueue(cut);
+    final state = await _settled(downloads, cut.id);
+    expect(state.phase, PodcastDownloadPhase.failed);
+    expect(state.failure, PodcastDownloadFailure.network);
+    final part = File('${(await downloads.fileFor(cut)).path}.part');
+    expect(await part.length(), 700);
+  });
+
+  test('at most two run at a time', () async {
+    final episodes = [
+      for (var i = 0; i < 4; i++) episode('e$i', '/gated$i/e.mp3'),
+    ];
+    for (var i = 0; i < 4; i++) {
+      gates['/gated$i/e.mp3'] = Completer<void>();
+    }
+    final downloads = make();
+    for (final item in episodes) {
+      await downloads.enqueue(item);
+    }
+    while (requests.length < 2) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect(requests, hasLength(2));
+    expect(downloads.summary.value.running, 2);
+    expect(downloads.summary.value.queued, 2);
+    expect(
+      downloads.stateOf(episodes[3].id).value.phase,
+      PodcastDownloadPhase.queued,
+    );
+    for (final gate in gates.values) {
+      gate.complete();
+    }
+    await downloads.whenIdle();
+    expect(peak, 2);
+    expect(
+      episodes.map((e) => downloads.stateOf(e.id).value.phase),
+      everyElement(PodcastDownloadPhase.done),
+    );
+  });
+
+  test('Wi-Fi only waits for Wi-Fi', () async {
+    final changes = StreamController<List<ConnectivityResult>>.broadcast();
+    addTearDown(changes.close);
+    var network = [ConnectivityResult.mobile];
+    final downloads = make(
+      connectivity: () async => network,
+      changes: changes.stream,
+    )..networkMode = 'wifi_only';
+    final one = episode('a', '/audio/one.mp3');
+    await downloads.enqueue(one);
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    final state = downloads.stateOf(one.id);
+    expect(state.value.phase, PodcastDownloadPhase.queued);
+    expect(state.value.waitingForWifi, isTrue);
+    expect(downloads.summary.value.waitingForWifi, isTrue);
+    expect(requests, isEmpty);
+
+    network = [ConnectivityResult.wifi];
+    changes.add(network);
+    await downloads.whenIdle();
+    expect(state.value.phase, PodcastDownloadPhase.done);
+  });
+
+  test('removePlayed deletes only finished episodes', () async {
+    final heard = episode('h', '/audio/h.mp3');
+    final open = episode('o', '/audio/o.mp3');
+    await database.saveFeed(show, [heard, open], markNew: false);
+    final downloads = make();
+    await downloads.enqueue(heard);
+    await downloads.enqueue(open);
+    await downloads.whenIdle();
+    await progress.setFinished(
+      mediaId: heard.id,
+      kind: MediaKind.episode,
+      collectionId: show.id,
+      finished: true,
+    );
+    await progress.save(
+      mediaId: open.id,
+      kind: MediaKind.episode,
+      collectionId: show.id,
+      position: const Duration(minutes: 1),
+      duration: const Duration(minutes: 30),
+    );
+
+    expect(await downloads.removePlayed(), 1);
+    expect(await (await downloads.fileFor(heard)).exists(), isFalse);
+    expect(await (await downloads.fileFor(open)).exists(), isTrue);
+    expect(downloads.stateOf(heard.id).value.phase, PodcastDownloadPhase.none);
+    expect((await database.episode(heard.id))!.downloadState, isNull);
+  });
+
+  test('a new instance restores finished and queued downloads', () async {
+    final done = episode('d', '/audio/d.mp3');
+    final queued = episode('q', '/audio/q.mp3');
+    await database.saveFeed(show, [done, queued], markNew: false);
+    final first = make();
+    await first.enqueue(done);
+    await first.whenIdle();
+    await database.setDownload(queued.id, state: 'queued');
+
+    final second = make();
+    await second.load();
+    await second.whenIdle();
+    expect(second.stateOf(done.id).value.phase, PodcastDownloadPhase.done);
+    expect(second.stateOf(queued.id).value.phase, PodcastDownloadPhase.done);
+    expect(requests, hasLength(2));
+  });
+}
