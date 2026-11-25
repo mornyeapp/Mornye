@@ -115,21 +115,7 @@ class AppTextField extends StatelessWidget {
         ? base.copyWith(errorMaxLines: 3)
         : base;
     if (validator != null) {
-      return TextFormField(
-        controller: controller,
-        decoration: decoration,
-        keyboardType: keyboardType,
-        textInputAction: textInputAction,
-        inputFormatters: inputFormatters,
-        maxLines: maxLines,
-        maxLength: maxLength,
-        autofocus: autofocus,
-        onChanged: onChanged,
-        onFieldSubmitted: onSubmitted,
-        validator: validator,
-        scrollPadding: scrollPadding,
-        autocorrect: autocorrect,
-      );
+      return _PlainTextFormField(field: this, decoration: decoration);
     }
     return TextField(
       controller: controller,
@@ -148,6 +134,46 @@ class AppTextField extends StatelessWidget {
   }
 }
 
+class _PlainTextFormField extends StatefulWidget {
+  const _PlainTextFormField({required this.field, required this.decoration});
+
+  final AppTextField field;
+  final InputDecoration decoration;
+
+  @override
+  State<_PlainTextFormField> createState() => _PlainTextFormFieldState();
+}
+
+class _PlainTextFormFieldState extends State<_PlainTextFormField> {
+  final _fieldKey = GlobalKey<FormFieldState<String>>();
+
+  @override
+  Widget build(BuildContext context) {
+    final field = widget.field;
+    return TextFormField(
+      key: _fieldKey,
+      controller: field.controller,
+      decoration: widget.decoration,
+      keyboardType: field.keyboardType,
+      textInputAction: field.textInputAction,
+      inputFormatters: field.inputFormatters,
+      maxLines: field.maxLines,
+      maxLength: field.maxLength,
+      autofocus: field.autofocus,
+      onChanged: (value) {
+        // An error shown follows the typing instead of waiting for submit.
+        final state = _fieldKey.currentState;
+        if (state != null && state.hasError) state.validate();
+        field.onChanged?.call(value);
+      },
+      onFieldSubmitted: field.onSubmitted,
+      validator: field.validator,
+      scrollPadding: field.scrollPadding,
+      autocorrect: field.autocorrect,
+    );
+  }
+}
+
 class _ExpressiveTextFormField extends FormField<String> {
   _ExpressiveTextFormField({required this.field})
     : super(
@@ -161,6 +187,9 @@ class _ExpressiveTextFormField extends FormField<String> {
           formFocusNode: state._focusNode,
           onChanged: (value) {
             state.didChange(value);
+            // An error shown follows the typing instead of waiting for
+            // submit.
+            if (state.hasError) state.validate();
             field.onChanged?.call(value);
           },
         ),
