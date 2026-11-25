@@ -13715,7 +13715,7 @@
   },
   "reorganizeLibraryMoreChanges": "…and {count} more",
   "@reorganizeLibraryMoreChanges": {
-    "description": "Shown under the sample moves when more files will be moved",
+    "description": "Last line of a list cut short: the sample moves of Reorganize, the songs of a playlist shared as text",
     "placeholders": {
       "count": {
         "type": "int"

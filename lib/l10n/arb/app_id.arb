@@ -10572,5 +10572,9 @@
   "linkMetadataUpdateOnPhone": "Di ponsel ini: {value}",
   "linkMetadataUpdateOnHost": "Di {name}: {value}",
   "linkMetadataUpdateEmpty": "Kosong",
-  "linkMetadataFieldYear": "Tahun"
+  "linkMetadataFieldYear": "Tahun",
+  "albumSortSongs": "Urutkan Lagu",
+  "albumSortAlbumOrder": "Urutan Album",
+  "albumSortMostPlayed": "Paling Sering Diputar",
+  "albumSortCustom": "Urutan Sendiri"
 }

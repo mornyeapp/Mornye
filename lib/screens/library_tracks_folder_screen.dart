@@ -24,6 +24,7 @@ import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:share_plus/share_plus.dart' show ShareParams, SharePlus, XFile;
 import 'package:mornye/widgets/album_detail_header.dart';
 import 'package:mornye/widgets/header_toolbar_actions.dart';
+import 'package:mornye/widgets/song_share_sheet.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/l10n/l10n.dart';
@@ -1124,6 +1125,7 @@ class _LibraryTracksFolderScreenState
             placeholder: (_) => Container(color: colorScheme.surface),
           )
         : coverFallback;
+    final sortable = !_editingOrder && !isSelectionMode && entries.length > 1;
     final toolbarActions = <Widget>[
       if (_editingOrder)
         ExpressiveButton(
@@ -1134,11 +1136,32 @@ class _LibraryTracksFolderScreenState
               : _saveOrder,
           child: Text(context.l10n.dialogSave),
         ),
-      if (!_editingOrder && !isSelectionMode && entries.length > 1)
+      if (sortable && isDesktopPlatform)
         CollectionTrackSortButton(sortKey: _sortKey),
-      // The desktop header adds its own from [moreMenu].
+      // Phones: Share stays a button; Sort and the rest share More. The
+      // desktop header adds its own More from [moreMenu].
       if (moreMenu != null && !isDesktopPlatform)
-        HeaderMoreButton(groups: moreMenu),
+        Builder(
+          builder: (toolbar) => HeaderShareMore(
+            onShare: entries.isEmpty
+                ? null
+                : () => sharePlaylist(
+                    toolbar,
+                    name: title,
+                    tracks: [for (final entry in entries) entry.track],
+                  ),
+            onMore: (button) => showHeaderMenu(
+              button,
+              groups: [
+                [
+                  if (sortable)
+                    collectionTrackSortAction(button, ref, _sortKey),
+                ],
+                ...moreMenu(),
+              ],
+            ),
+          ),
+        ),
     ];
 
     return AlbumDetailHeader(

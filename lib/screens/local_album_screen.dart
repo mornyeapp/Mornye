@@ -62,6 +62,7 @@ import 'package:mornye/widgets/local_library_artwork_builder.dart';
 import 'package:mornye/widgets/disc_separator_chip.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
 import 'package:mornye/widgets/header_toolbar_actions.dart';
+import 'package:mornye/widgets/song_share_sheet.dart';
 import 'package:mornye/widgets/mornye_artist_header.dart';
 import 'package:mornye/widgets/motion_header_banner.dart';
 import 'package:mornye/widgets/queue_swipe.dart';
@@ -432,6 +433,21 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
             )).select((lookup) => lookup.value),
           )
         : null;
+    // The album's menu rows, built when a menu opens.
+    List<List<ContextMenuAction>> menuGroups({bool play = true}) =>
+        _withArtworkActions(
+          libraryTrackMenuGroups(
+            context,
+            ref,
+            items: _albumItems(),
+            onPlay: play ? _playAll : null,
+          ),
+          hasCover: coverPath != null,
+          hasMotion:
+              motion != null ||
+              !context.isMornye ||
+              MediaQuery.disableAnimationsOf(context),
+        );
 
     final cacheWidth = detailHeaderCoverCacheWidth(context);
     final bgCacheWidth = !context.isMornye
@@ -511,20 +527,60 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
       ),
       meta: _buildLocalHeaderMeta(context, qualityLabelMode),
       appBarActions: [
-        HeaderToolbarActions(
-          sort: AlbumTrackSortButton(
-            albumKey: _sortKey,
-            songs: [for (final track in _sortedTracksCache) track.trackName],
+        if (isDesktopPlatform)
+          HeaderToolbarActions(
+            sort: AlbumTrackSortButton(
+              albumKey: _sortKey,
+              songs: [for (final track in _sortedTracksCache) track.trackName],
+            ),
+            actions: (context, ref) {
+              final items = _albumItems();
+              return [
+                ?networkOfflineItemsAction(context, ref, items),
+                ?networkUploadAction(context, ref, items),
+                ...linkTransferActions(context, ref, items),
+              ];
+            },
+          )
+        else
+          // Share stays a button; Sort and the album's other actions share
+          // More.
+          Consumer(
+            builder: (toolbar, ref, _) {
+              final transfers = linkTransferActions(
+                toolbar,
+                ref,
+                _albumItems(),
+              );
+              return HeaderShareMore(
+                onShare: () => showSongShare(
+                  context,
+                  title: widget.albumName,
+                  artist: widget.artistName,
+                  album: true,
+                ),
+                onMore: (button) => showHeaderMenu(
+                  button,
+                  groups: [
+                    [
+                      albumTrackSortAction(
+                        button,
+                        ref,
+                        albumKey: _sortKey,
+                        songs: [
+                          for (final track in _sortedTracksCache)
+                            track.trackName,
+                        ],
+                      ),
+                    ],
+                    // Play is the header's own button.
+                    ...menuGroups(play: false),
+                    transfers,
+                  ],
+                ),
+              );
+            },
           ),
-          actions: (context, ref) {
-            final items = _albumItems();
-            return [
-              ?networkOfflineItemsAction(context, ref, items),
-              ?networkUploadAction(context, ref, items),
-              ...linkTransferActions(context, ref, items),
-            ];
-          },
-        ),
       ],
       actions: Consumer(
         builder: (context, ref, _) {
@@ -557,19 +613,7 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
           );
         },
       ),
-      moreMenu: () => _withArtworkActions(
-        libraryTrackMenuGroups(
-          context,
-          ref,
-          items: _albumItems(),
-          onPlay: _playAll,
-        ),
-        hasCover: coverPath != null,
-        hasMotion:
-            motion != null ||
-            !context.isMornye ||
-            MediaQuery.disableAnimationsOf(context),
-      ),
+      moreMenu: menuGroups,
     );
   }
 

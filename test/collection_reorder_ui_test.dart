@@ -14,7 +14,6 @@ import 'package:mornye/services/link/desktop/link_desktop_host.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
-import 'package:mornye/widgets/album_detail_header.dart';
 import 'package:mornye/widgets/collection_reorder_sliver.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -109,6 +108,9 @@ void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
   tearDown(() => debugDesktopPlatformOverride = null);
 
+  // The header's More button, on a phone and on desktop.
+  final more = findByTooltip('Show menu').hitTestable().first;
+
   Future<_Collections> open(
     WidgetTester tester, {
     bool desktop = false,
@@ -152,7 +154,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     if (!editOrder) return collections;
-    await tester.tap(find.byType(HeaderMoreButton));
+    await tester.tap(more);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Edit order'));
     await tester.pumpAndSettle();
@@ -250,11 +252,14 @@ void main() {
         mode: LibraryTracksFolderMode.playlist,
         editOrder: false,
       );
-      expect(find.byType(HeaderMoreButton), findsOneWidget);
-      expect(find.byIcon(Icons.ios_share), findsNothing);
+      // A phone pairs More with Share; the desktop header has More alone.
+      expect(
+        findByTooltip('Share').hitTestable(),
+        desktop ? findsNothing : findsWidgets,
+      );
       expect(find.byIcon(Icons.camera_alt_outlined), findsNothing);
 
-      await tester.tap(find.byType(HeaderMoreButton));
+      await tester.tap(more);
       await tester.pumpAndSettle();
       for (final label in [
         'Export as M3U8',

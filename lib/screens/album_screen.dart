@@ -734,24 +734,24 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
                 )
               else
                 // Share stays a button; the album's other actions share More.
-                HeaderToolbarGroup(
-                  children: [
-                    HeaderCircleButton(
-                      icon: Icons.ios_share,
-                      tooltip: context.l10n.trackMetadataShare,
-                      onPressed: () => _shareAlbum(tracks, artistName),
-                    ),
-                    Builder(
-                      builder: (button) => HeaderCircleButton(
-                        icon: Icons.more_horiz,
-                        tooltip: MaterialLocalizations.of(
-                          context,
-                        ).showMenuTooltip,
-                        onPressed: () =>
-                            _showAlbumMenu(button, tracks, artistName),
+                Consumer(
+                  builder: (toolbar, ref, _) {
+                    final onDesktop = linkDownloadOnDesktopAction(
+                      toolbar,
+                      ref,
+                      tracks,
+                      service: _recommendedDownloadService(),
+                    );
+                    return HeaderShareMore(
+                      onShare: () => _shareAlbum(tracks, artistName),
+                      onMore: (button) => _showAlbumMenu(
+                        button,
+                        tracks,
+                        artistName,
+                        onDesktop: onDesktop,
                       ),
-                    ),
-                  ],
+                    );
+                  },
                 ),
             ],
     );
@@ -1024,10 +1024,9 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
   Future<void> _showAlbumMenu(
     BuildContext button,
     List<Track> tracks,
-    String? artistName,
-  ) async {
-    final position = contextMenuPositionBelow(button);
-    final origin = contextMenuOriginOf(button);
+    String? artistName, {
+    ContextMenuAction? onDesktop,
+  }) async {
     final media = ref.read(playerUiEnabledProvider) && tracks.isNotEmpty
         ? await resolveCollectionTrackFiles(
             ref.read(playbackProvider.notifier),
@@ -1044,10 +1043,8 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
           .read(musicPlayerControllerProvider)
           .enqueueMedia(media, playNext: playNext),
     );
-    await showContextMenu(
+    await showHeaderMenu(
       button,
-      position: position ?? origin ?? Offset.zero,
-      origin: origin,
       quickActions: [
         ContextMenuAction(
           icon: Icons.download,
@@ -1092,6 +1089,7 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
             ),
           ],
         [
+          ?onDesktop,
           ContextMenuAction(
             icon: Icons.open_in_new_rounded,
             label: l10n.openInOtherServices,

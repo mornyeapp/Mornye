@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/models/track.dart';
 import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_icon.dart';
@@ -13,6 +14,44 @@ String songShareText(String title, String artist) {
   final by = artist.trim();
   return by.isEmpty ? name : '$name - $by';
 }
+
+/// The most songs a shared playlist lists, so the message stays sendable.
+const playlistShareSongLimit = 200;
+
+/// The text a playlist is shared as: its name, then its songs in order.
+/// [more] words the line for the songs past [playlistShareSongLimit].
+String playlistShareText(
+  String name,
+  List<Track> tracks, {
+  required String Function(int count) more,
+}) {
+  final listed = tracks.take(playlistShareSongLimit).toList();
+  return [
+    name.trim(),
+    '',
+    for (final (index, track) in listed.indexed)
+      '${index + 1}. ${songShareText(track.name, track.artistName)}',
+    if (tracks.length > listed.length) more(tracks.length - listed.length),
+  ].join('\n');
+}
+
+/// Shares a playlist as text out of [button]: a playlist has no link of
+/// its own, and its songs are what the other person can look up.
+Future<void> sharePlaylist(
+  BuildContext button, {
+  required String name,
+  required List<Track> tracks,
+}) => SharePlus.instance.share(
+  ShareParams(
+    text: playlistShareText(
+      name,
+      tracks,
+      more: button.l10n.reorganizeLibraryMoreChanges,
+    ),
+    subject: name.trim(),
+    sharePositionOrigin: shareOriginOf(button),
+  ),
+);
 
 /// Share for a song: its name as text, or its link on one of the person's
 /// services, which are searched for it when Share link is picked. An album

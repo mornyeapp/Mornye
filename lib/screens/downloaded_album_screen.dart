@@ -54,6 +54,7 @@ import 'package:mornye/widgets/network_upload_actions.dart';
 import 'package:mornye/widgets/disc_separator_chip.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
 import 'package:mornye/widgets/header_toolbar_actions.dart';
+import 'package:mornye/widgets/song_share_sheet.dart';
 import 'package:mornye/widgets/mornye_artist_header.dart';
 import 'package:mornye/widgets/motion_header_banner.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
@@ -417,6 +418,9 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
             )).select((lookup) => lookup.value),
           )
         : null;
+    List<UnifiedLibraryItem> albumItems() => [
+      for (final track in tracks) UnifiedLibraryItem.fromDownloadHistory(track),
+    ];
 
     final cacheWidth = detailHeaderCoverCacheWidth(context);
     final bgCacheWidth = !context.isMornye
@@ -490,25 +494,59 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
           ? _buildDownloadedHeaderMeta(context, tracks, commonQuality)
           : null,
       appBarActions: [
-        HeaderToolbarActions(
-          sort: tracks.isNotEmpty
-              ? AlbumTrackSortButton(
-                  albumKey: _sortKey,
-                  songs: [for (final track in tracks) track.trackName],
-                )
-              : null,
-          actions: (context, ref) {
-            final items = [
-              for (final track in tracks)
-                UnifiedLibraryItem.fromDownloadHistory(track),
-            ];
-            return [
-              ?networkOfflineItemsAction(context, ref, items),
-              ?networkUploadAction(context, ref, items),
-              ...linkTransferActions(context, ref, items),
-            ];
-          },
-        ),
+        if (isDesktopPlatform)
+          HeaderToolbarActions(
+            sort: tracks.isNotEmpty
+                ? AlbumTrackSortButton(
+                    albumKey: _sortKey,
+                    songs: [for (final track in tracks) track.trackName],
+                  )
+                : null,
+            actions: (context, ref) {
+              final items = albumItems();
+              return [
+                ?networkOfflineItemsAction(context, ref, items),
+                ?networkUploadAction(context, ref, items),
+                ...linkTransferActions(context, ref, items),
+              ];
+            },
+          )
+        else if (tracks.isNotEmpty)
+          // Share stays a button; Sort and the album's other actions share
+          // More.
+          Consumer(
+            builder: (toolbar, ref, _) {
+              final transfers = linkTransferActions(toolbar, ref, albumItems());
+              return HeaderShareMore(
+                onShare: () => showSongShare(
+                  context,
+                  title: widget.albumName,
+                  artist: widget.artistName,
+                  album: true,
+                ),
+                onMore: (button) => showHeaderMenu(
+                  button,
+                  groups: [
+                    [
+                      albumTrackSortAction(
+                        button,
+                        ref,
+                        albumKey: _sortKey,
+                        songs: [for (final track in tracks) track.trackName],
+                      ),
+                    ],
+                    // Play is the header's own button.
+                    ...libraryTrackMenuGroups(
+                      context,
+                      ref,
+                      items: albumItems(),
+                    ),
+                    transfers,
+                  ],
+                ),
+              );
+            },
+          ),
       ],
       actions: tracks.isNotEmpty
           ? AlbumPlayActions(
@@ -532,10 +570,7 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
           : () => libraryTrackMenuGroups(
               context,
               ref,
-              items: [
-                for (final track in tracks)
-                  UnifiedLibraryItem.fromDownloadHistory(track),
-              ],
+              items: albumItems(),
               onPlay: () => _playAll(tracks),
             ),
     );

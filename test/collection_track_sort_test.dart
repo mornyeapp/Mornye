@@ -15,7 +15,6 @@ import 'package:mornye/services/link/desktop/link_desktop_host.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
-import 'package:mornye/widgets/album_detail_header.dart';
 import 'package:mornye/widgets/collection_reorder_sliver.dart';
 import 'package:mornye/widgets/desktop/track_list_table.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -151,8 +150,20 @@ List<String> _shown(WidgetTester tester, {bool desktop = false}) {
   );
 }
 
+Future<void> _openMore(WidgetTester tester) async {
+  await tester.tap(findByTooltip('Show menu').hitTestable().first);
+  await tester.pumpAndSettle();
+}
+
 Future<void> _pick(WidgetTester tester, String label) async {
-  await tester.tap(findByTooltip('Sort Songs').hitTestable().first);
+  if (isDesktopPlatform) {
+    await tester.tap(findByTooltip('Sort Songs').hitTestable().first);
+  } else {
+    // A phone keeps Sort as the first row of More.
+    expect(findByTooltip('Sort Songs'), findsNothing);
+    await _openMore(tester);
+    await tester.tap(find.text('Sort Songs'));
+  }
   await tester.pumpAndSettle();
   await tester.tap(find.text(label));
   await tester.pumpAndSettle();
@@ -238,8 +249,7 @@ void main() {
     await _open(tester);
     await _pick(tester, 'Title (A-Z)');
 
-    await tester.tap(find.byType(HeaderMoreButton));
-    await tester.pumpAndSettle();
+    await _openMore(tester);
     await tester.tap(find.text('Edit order'));
     await tester.pumpAndSettle();
 

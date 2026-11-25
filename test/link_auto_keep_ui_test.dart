@@ -20,6 +20,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/fixed_settings.dart';
 import 'support/link_fakes.dart';
+import 'support/tooltip_finder.dart';
 
 final _entries = [
   for (final id in ['a', 'b'])
@@ -117,7 +118,7 @@ void main() {
   }
 
   Future<void> openMenu(WidgetTester tester) async {
-    await tester.tap(find.byType(HeaderMoreButton));
+    await tester.tap(findByTooltip('Show menu').hitTestable().first);
     await tester.pumpAndSettle();
   }
 
