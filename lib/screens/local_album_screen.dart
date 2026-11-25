@@ -105,8 +105,11 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
   final Set<String> _deletedIds = {};
 
   void _showCueVirtualTrackSnackBar() {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text(cueVirtualTrackRequiresSplitMessage)),
+    showAppSnackBar(
+      context,
+      content: Text(
+        context.l10n.trackCueSplitFirst(context.l10n.cueSplitButton),
+      ),
     );
   }
 

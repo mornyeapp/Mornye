@@ -17,7 +17,6 @@ import 'package:mornye/services/playable_media.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
-import 'package:mornye/utils/file_access.dart';
 import 'package:mornye/widgets/desktop/hover_play_button.dart';
 import 'package:mornye/widgets/desktop/track_table.dart';
 import 'package:mornye/widgets/library_directory_view.dart';
@@ -179,7 +178,13 @@ void main() {
     await tester.tap(find.text('Play').first);
     await tester.pumpAndSettle();
     expect(playback.queues, isEmpty);
-    expect(find.text(cueVirtualTrackRequiresSplitMessage), findsOneWidget);
+    // The words song details use for the same case, so they are translated.
+    expect(
+      find.text(
+        'This track is part of a CUE sheet. Use Split into Tracks first.',
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('a long press selects songs for the Library actions', (

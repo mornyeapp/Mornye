@@ -234,7 +234,9 @@ class _LibraryDirectoryViewState extends ConsumerState<LibraryDirectoryView>
     if (start != null && isCueVirtualPath(start.filePath)) {
       showAppSnackBar(
         context,
-        content: const Text(cueVirtualTrackRequiresSplitMessage),
+        content: Text(
+          context.l10n.trackCueSplitFirst(context.l10n.cueSplitButton),
+        ),
       );
       return;
     }
@@ -250,7 +252,9 @@ class _LibraryDirectoryViewState extends ConsumerState<LibraryDirectoryView>
       if (items.any((item) => isCueVirtualPath(item.filePath))) {
         showAppSnackBar(
           context,
-          content: const Text(cueVirtualTrackRequiresSplitMessage),
+          content: Text(
+            context.l10n.trackCueSplitFirst(context.l10n.cueSplitButton),
+          ),
         );
       }
       return;
