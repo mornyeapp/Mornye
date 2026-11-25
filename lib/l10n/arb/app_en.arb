@@ -11141,6 +11141,326 @@
   "@homeMixRadioSubtitle": {
     "description": "Second line under the title of a daily radio station of the user's Library, naming what it is"
   },
+  "radioTitle": "Live radio",
+  "@radioTitle": {
+    "description": "Title of the page with internet radio stations that play live"
+  },
+  "radioSearchHint": "Search stations",
+  "@radioSearchHint": {
+    "description": "Placeholder of the field that searches the station directory by name"
+  },
+  "radioYourStations": "Your stations",
+  "@radioYourStations": {
+    "description": "Heading of the stations the listener saved"
+  },
+  "radioYourStationsEmptyTitle": "No saved stations yet",
+  "@radioYourStationsEmptyTitle": {
+    "description": "Title shown while the listener has saved no station"
+  },
+  "radioYourStationsEmptyMessage": "Tap the heart on a station to keep it here, or add one by its link.",
+  "@radioYourStationsEmptyMessage": {
+    "description": "Message shown while the listener has saved no station, naming how to save one"
+  },
+  "radioRecentlyPlayed": "Recently played",
+  "@radioRecentlyPlayed": {
+    "description": "Heading of the stations the listener played lately"
+  },
+  "radioClearRecents": "Clear recently played",
+  "@radioClearRecents": {
+    "description": "Menu action that empties the list of stations played lately"
+  },
+  "radioRemoveFromRecents": "Remove from recently played",
+  "@radioRemoveFromRecents": {
+    "description": "Menu action that takes one station out of the list of stations played lately"
+  },
+  "radioPopularNearYou": "Popular near you",
+  "@radioPopularNearYou": {
+    "description": "Heading of the most played stations in the listener's own country"
+  },
+  "radioPopularIn": "Popular in {country}",
+  "@radioPopularIn": {
+    "description": "Heading of the most played stations in a country the listener picked",
+    "placeholders": {
+      "country": {
+        "type": "String"
+      }
+    }
+  },
+  "radioPopularWorldwide": "Popular worldwide",
+  "@radioPopularWorldwide": {
+    "description": "Heading of the most played stations of every country"
+  },
+  "radioWorldwide": "Worldwide",
+  "@radioWorldwide": {
+    "description": "Choice that shows stations of every country instead of one"
+  },
+  "radioChangeCountry": "Change country",
+  "@radioChangeCountry": {
+    "description": "Tooltip of the button that picks the country whose popular stations are shown"
+  },
+  "radioChooseCountry": "Choose a country",
+  "@radioChooseCountry": {
+    "description": "Title of the sheet that picks the country whose popular stations are shown"
+  },
+  "radioSearchCountries": "Search countries",
+  "@radioSearchCountries": {
+    "description": "Placeholder of the field that filters the list of countries"
+  },
+  "radioSearchGenres": "Search genres",
+  "@radioSearchGenres": {
+    "description": "Placeholder of the field that filters the list of genres"
+  },
+  "radioBrowse": "Browse",
+  "@radioBrowse": {
+    "description": "Heading of the ways to look through the station directory"
+  },
+  "radioBrowseGenres": "By genre",
+  "@radioBrowseGenres": {
+    "description": "Row that opens the list of station genres"
+  },
+  "radioBrowseCountries": "By country",
+  "@radioBrowseCountries": {
+    "description": "Row that opens the list of countries with stations"
+  },
+  "radioGenres": "Genres",
+  "@radioGenres": {
+    "description": "Title of the page that lists station genres"
+  },
+  "radioCountries": "Countries",
+  "@radioCountries": {
+    "description": "Title of the page that lists countries with stations"
+  },
+  "radioStationCount": "{count, plural, =1{1 station} other{{count} stations}}",
+  "@radioStationCount": {
+    "description": "How many stations a genre or a country has",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "radioBitrate": "{kbps} kbps",
+  "@radioBitrate": {
+    "description": "The bitrate of a station's stream in kilobits per second",
+    "placeholders": {
+      "kbps": {
+        "type": "int"
+      }
+    }
+  },
+  "radioAddFavorite": "Add to your stations",
+  "@radioAddFavorite": {
+    "description": "Action that saves a station in the listener's stations"
+  },
+  "radioRemoveFavorite": "Remove from your stations",
+  "@radioRemoveFavorite": {
+    "description": "Action that takes a station out of the listener's stations"
+  },
+  "radioRemoved": "Removed {name}",
+  "@radioRemoved": {
+    "description": "Message after a station was taken out of the listener's stations",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "radioUndo": "Undo",
+  "@radioUndo": {
+    "description": "Action of a message that brings back a station just removed"
+  },
+  "radioShareStation": "Share station",
+  "@radioShareStation": {
+    "description": "Menu action that shares a station's name and stream link"
+  },
+  "radioOpenWebsite": "Open website",
+  "@radioOpenWebsite": {
+    "description": "Menu action that opens a station's own web page"
+  },
+  "radioWebsiteFailed": "Could not open the website",
+  "@radioWebsiteFailed": {
+    "description": "Message when a station's web page could not be opened"
+  },
+  "radioCopyStreamLink": "Copy stream link",
+  "@radioCopyStreamLink": {
+    "description": "Menu action that copies the link of a station's stream"
+  },
+  "radioStreamLinkCopied": "Stream link copied",
+  "@radioStreamLinkCopied": {
+    "description": "Message after the link of a station's stream was copied"
+  },
+  "radioPlayFailed": "Could not play this station",
+  "@radioPlayFailed": {
+    "description": "Message when a station could not be started"
+  },
+  "radioEditOrder": "Edit order",
+  "@radioEditOrder": {
+    "description": "Menu action that lets the listener drag their stations into another order"
+  },
+  "radioEditOrderHint": "Drag stations to change their order.",
+  "@radioEditOrderHint": {
+    "description": "Line shown above the listener's stations while their order is being edited"
+  },
+  "radioAddStation": "Add a station",
+  "@radioAddStation": {
+    "description": "Button and sheet title for saving a station by its link"
+  },
+  "radioStationLink": "Station link",
+  "@radioStationLink": {
+    "description": "Label of the field for a station's stream or playlist link"
+  },
+  "radioStationName": "Name (optional)",
+  "@radioStationName": {
+    "description": "Label of the field for the name a station is saved under"
+  },
+  "radioCheckLink": "Check link",
+  "@radioCheckLink": {
+    "description": "Button that checks what a station link leads to before saving it"
+  },
+  "radioCheckingLink": "Checking the link",
+  "@radioCheckingLink": {
+    "description": "Shown while a station link is being checked"
+  },
+  "radioSaveStation": "Add station",
+  "@radioSaveStation": {
+    "description": "Button that saves the checked station link"
+  },
+  "radioAddAnyway": "Add anyway",
+  "@radioAddAnyway": {
+    "description": "Button that saves a station link even though checking it failed"
+  },
+  "radioFoundStream": "Found a live stream",
+  "@radioFoundStream": {
+    "description": "Result of checking a station link that leads to a stream without a name"
+  },
+  "radioFoundStreamNamed": "Found {name}",
+  "@radioFoundStreamNamed": {
+    "description": "Result of checking a station link that leads to a stream, with the name the stream gives",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "radioFoundPlaylist": "This link is a playlist. Choose the stream to add.",
+  "@radioFoundPlaylist": {
+    "description": "Result of checking a station link that leads to a playlist of streams"
+  },
+  "radioProbeInvalidUrl": "Enter a link that starts with http:// or https://.",
+  "@radioProbeInvalidUrl": {
+    "description": "Error when the station link is not a web link"
+  },
+  "radioProbeNetwork": "Could not reach this link. Check your connection and try again.",
+  "@radioProbeNetwork": {
+    "description": "Error when the server of a station link could not be reached"
+  },
+  "radioProbeUnavailable": "The server did not send a stream for this link.",
+  "@radioProbeUnavailable": {
+    "description": "Error when the server of a station link answered with an error"
+  },
+  "radioProbeUnavailableCode": "The server did not send a stream for this link (error {code}).",
+  "@radioProbeUnavailableCode": {
+    "description": "Error when the server of a station link answered with an error, with the error number",
+    "placeholders": {
+      "code": {
+        "type": "int"
+      }
+    }
+  },
+  "radioProbeNotAudio": "This link does not lead to audio. Paste the stream link, not the station's web page.",
+  "@radioProbeNotAudio": {
+    "description": "Error when a station link leads to a web page or another file that is not audio"
+  },
+  "radioProbeEmptyPlaylist": "This playlist has no streams in it.",
+  "@radioProbeEmptyPlaylist": {
+    "description": "Error when a station link is a playlist without any stream"
+  },
+  "radioProbeTooDeep": "This link leads through too many playlists to follow.",
+  "@radioProbeTooDeep": {
+    "description": "Error when a station link is a playlist that points to playlists too many times"
+  },
+  "radioStationAdded": "Added {name} to your stations",
+  "@radioStationAdded": {
+    "description": "Message after a station was saved by its link",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "radioImport": "Import stations",
+  "@radioImport": {
+    "description": "Menu action that adds stations from a station list file"
+  },
+  "radioExport": "Export stations",
+  "@radioExport": {
+    "description": "Menu action that writes the listener's stations to a station list file"
+  },
+  "radioImported": "{count, plural, =0{No new stations in this file} =1{Added 1 station} other{Added {count} stations}}",
+  "@radioImported": {
+    "description": "Message after a station list file was imported, with how many stations were added",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "radioImportNoStations": "This file has no station links in it.",
+  "@radioImportNoStations": {
+    "description": "Message when an imported file holds no station link"
+  },
+  "radioImportFailed": "Could not read this file.",
+  "@radioImportFailed": {
+    "description": "Message when a station list file could not be read"
+  },
+  "radioExportEmpty": "Save a station first, then export.",
+  "@radioExportEmpty": {
+    "description": "Message when the listener exports stations while none is saved"
+  },
+  "radioExportFailed": "Could not export your stations.",
+  "@radioExportFailed": {
+    "description": "Message when the station list file could not be written"
+  },
+  "radioLoadFailed": "Could not load stations",
+  "@radioLoadFailed": {
+    "description": "Title shown when stations could not be loaded from the directory"
+  },
+  "radioListLoadFailed": "Could not load this list",
+  "@radioListLoadFailed": {
+    "description": "Title shown when the list of genres or countries could not be loaded"
+  },
+  "radioErrorOffline": "You are offline. Connect to the internet and try again.",
+  "@radioErrorOffline": {
+    "description": "Why stations could not be loaded: the device has no connection"
+  },
+  "radioErrorTimeout": "The station directory took too long to answer.",
+  "@radioErrorTimeout": {
+    "description": "Why stations could not be loaded: the directory did not answer in time"
+  },
+  "radioErrorServer": "The station directory is not available right now.",
+  "@radioErrorServer": {
+    "description": "Why stations could not be loaded: the directory answered with an error"
+  },
+  "radioErrorBadAnswer": "The station directory sent an answer the app could not read.",
+  "@radioErrorBadAnswer": {
+    "description": "Why stations could not be loaded: the directory's answer was not readable"
+  },
+  "radioTryAgain": "Try again",
+  "@radioTryAgain": {
+    "description": "Button that loads the stations again after a failure"
+  },
+  "radioNoResults": "No stations found",
+  "@radioNoResults": {
+    "description": "Title shown when a station search finds nothing"
+  },
+  "radioNoResultsMessage": "Try another name, or browse by genre or country.",
+  "@radioNoResultsMessage": {
+    "description": "Message shown when a station search finds nothing, naming what to try"
+  },
+  "radioNoStationsHere": "No stations here",
+  "@radioNoStationsHere": {
+    "description": "Title shown when a genre or a country lists no station"
+  },
   "homeMixArtistsOne": "{first}",
   "@homeMixArtistsOne": {
     "description": "Subtitle of a daily mix with one main artist, naming that artist",

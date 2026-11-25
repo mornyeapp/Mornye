@@ -9386,6 +9386,294 @@
   "@homeMixRadioSubtitle": {
     "description": "Second line under the title of a daily radio station of the user's Library, naming what it is"
   },
+  "radioTitle": "Radio Live",
+  "@radioTitle": {
+    "description": "Title of the page with internet radio stations that play live"
+  },
+  "radioSearchHint": "Cari stasiun",
+  "@radioSearchHint": {
+    "description": "Placeholder of the field that searches the station directory by name"
+  },
+  "radioYourStations": "Stasiunmu",
+  "@radioYourStations": {
+    "description": "Heading of the stations the listener saved"
+  },
+  "radioYourStationsEmptyTitle": "Belum ada stasiun tersimpan",
+  "@radioYourStationsEmptyTitle": {
+    "description": "Title shown while the listener has saved no station"
+  },
+  "radioYourStationsEmptyMessage": "Ketuk ikon hati pada stasiun untuk menyimpannya di sini, atau tambahkan lewat tautannya.",
+  "@radioYourStationsEmptyMessage": {
+    "description": "Message shown while the listener has saved no station, naming how to save one"
+  },
+  "radioRecentlyPlayed": "Baru diputar",
+  "@radioRecentlyPlayed": {
+    "description": "Heading of the stations the listener played lately"
+  },
+  "radioClearRecents": "Hapus daftar baru diputar",
+  "@radioClearRecents": {
+    "description": "Menu action that empties the list of stations played lately"
+  },
+  "radioRemoveFromRecents": "Hapus dari baru diputar",
+  "@radioRemoveFromRecents": {
+    "description": "Menu action that takes one station out of the list of stations played lately"
+  },
+  "radioPopularNearYou": "Populer di sekitarmu",
+  "@radioPopularNearYou": {
+    "description": "Heading of the most played stations in the listener's own country"
+  },
+  "radioPopularIn": "Populer di {country}",
+  "@radioPopularIn": {
+    "description": "Heading of the most played stations in a country the listener picked",
+    "placeholders": {"country": {"type": "String"}}
+  },
+  "radioPopularWorldwide": "Populer di seluruh dunia",
+  "@radioPopularWorldwide": {
+    "description": "Heading of the most played stations of every country"
+  },
+  "radioWorldwide": "Seluruh dunia",
+  "@radioWorldwide": {
+    "description": "Choice that shows stations of every country instead of one"
+  },
+  "radioChangeCountry": "Ganti negara",
+  "@radioChangeCountry": {
+    "description": "Tooltip of the button that picks the country whose popular stations are shown"
+  },
+  "radioChooseCountry": "Pilih negara",
+  "@radioChooseCountry": {
+    "description": "Title of the sheet that picks the country whose popular stations are shown"
+  },
+  "radioSearchCountries": "Cari negara",
+  "@radioSearchCountries": {
+    "description": "Placeholder of the field that filters the list of countries"
+  },
+  "radioSearchGenres": "Cari genre",
+  "@radioSearchGenres": {
+    "description": "Placeholder of the field that filters the list of genres"
+  },
+  "radioBrowse": "Jelajahi",
+  "@radioBrowse": {
+    "description": "Heading of the ways to look through the station directory"
+  },
+  "radioBrowseGenres": "Menurut genre",
+  "@radioBrowseGenres": {
+    "description": "Row that opens the list of station genres"
+  },
+  "radioBrowseCountries": "Menurut negara",
+  "@radioBrowseCountries": {
+    "description": "Row that opens the list of countries with stations"
+  },
+  "radioGenres": "Genre",
+  "@radioGenres": {
+    "description": "Title of the page that lists station genres"
+  },
+  "radioCountries": "Negara",
+  "@radioCountries": {
+    "description": "Title of the page that lists countries with stations"
+  },
+  "radioStationCount": "{count} stasiun",
+  "@radioStationCount": {
+    "description": "How many stations a genre or a country has",
+    "placeholders": {"count": {"type": "int"}}
+  },
+  "radioBitrate": "{kbps} kbps",
+  "@radioBitrate": {
+    "description": "The bitrate of a station's stream in kilobits per second",
+    "placeholders": {"kbps": {"type": "int"}}
+  },
+  "radioAddFavorite": "Simpan ke stasiunmu",
+  "@radioAddFavorite": {
+    "description": "Action that saves a station in the listener's stations"
+  },
+  "radioRemoveFavorite": "Hapus dari stasiunmu",
+  "@radioRemoveFavorite": {
+    "description": "Action that takes a station out of the listener's stations"
+  },
+  "radioRemoved": "{name} dihapus",
+  "@radioRemoved": {
+    "description": "Message after a station was taken out of the listener's stations",
+    "placeholders": {"name": {"type": "String"}}
+  },
+  "radioUndo": "Urungkan",
+  "@radioUndo": {
+    "description": "Action of a message that brings back a station just removed"
+  },
+  "radioShareStation": "Bagikan stasiun",
+  "@radioShareStation": {
+    "description": "Menu action that shares a station's name and stream link"
+  },
+  "radioOpenWebsite": "Buka situs web",
+  "@radioOpenWebsite": {
+    "description": "Menu action that opens a station's own web page"
+  },
+  "radioWebsiteFailed": "Situs web tidak bisa dibuka",
+  "@radioWebsiteFailed": {
+    "description": "Message when a station's web page could not be opened"
+  },
+  "radioCopyStreamLink": "Salin tautan siaran",
+  "@radioCopyStreamLink": {
+    "description": "Menu action that copies the link of a station's stream"
+  },
+  "radioStreamLinkCopied": "Tautan siaran disalin",
+  "@radioStreamLinkCopied": {
+    "description": "Message after the link of a station's stream was copied"
+  },
+  "radioPlayFailed": "Stasiun ini tidak bisa diputar",
+  "@radioPlayFailed": {
+    "description": "Message when a station could not be started"
+  },
+  "radioEditOrder": "Ubah urutan",
+  "@radioEditOrder": {
+    "description": "Menu action that lets the listener drag their stations into another order"
+  },
+  "radioEditOrderHint": "Seret stasiun untuk mengubah urutannya.",
+  "@radioEditOrderHint": {
+    "description": "Line shown above the listener's stations while their order is being edited"
+  },
+  "radioAddStation": "Tambah stasiun",
+  "@radioAddStation": {
+    "description": "Button and sheet title for saving a station by its link"
+  },
+  "radioStationLink": "Tautan stasiun",
+  "@radioStationLink": {
+    "description": "Label of the field for a station's stream or playlist link"
+  },
+  "radioStationName": "Nama (opsional)",
+  "@radioStationName": {
+    "description": "Label of the field for the name a station is saved under"
+  },
+  "radioCheckLink": "Periksa tautan",
+  "@radioCheckLink": {
+    "description": "Button that checks what a station link leads to before saving it"
+  },
+  "radioCheckingLink": "Memeriksa tautan",
+  "@radioCheckingLink": {
+    "description": "Shown while a station link is being checked"
+  },
+  "radioSaveStation": "Tambahkan stasiun",
+  "@radioSaveStation": {
+    "description": "Button that saves the checked station link"
+  },
+  "radioAddAnyway": "Tetap tambahkan",
+  "@radioAddAnyway": {
+    "description": "Button that saves a station link even though checking it failed"
+  },
+  "radioFoundStream": "Siaran langsung ditemukan",
+  "@radioFoundStream": {
+    "description": "Result of checking a station link that leads to a stream without a name"
+  },
+  "radioFoundStreamNamed": "Ditemukan: {name}",
+  "@radioFoundStreamNamed": {
+    "description": "Result of checking a station link that leads to a stream, with the name the stream gives",
+    "placeholders": {"name": {"type": "String"}}
+  },
+  "radioFoundPlaylist": "Tautan ini berupa playlist. Pilih siaran yang ingin ditambahkan.",
+  "@radioFoundPlaylist": {
+    "description": "Result of checking a station link that leads to a playlist of streams"
+  },
+  "radioProbeInvalidUrl": "Masukkan tautan yang diawali http:// atau https://.",
+  "@radioProbeInvalidUrl": {
+    "description": "Error when the station link is not a web link"
+  },
+  "radioProbeNetwork": "Tautan ini tidak bisa dijangkau. Periksa koneksimu lalu coba lagi.",
+  "@radioProbeNetwork": {
+    "description": "Error when the server of a station link could not be reached"
+  },
+  "radioProbeUnavailable": "Server tidak mengirim siaran untuk tautan ini.",
+  "@radioProbeUnavailable": {
+    "description": "Error when the server of a station link answered with an error"
+  },
+  "radioProbeUnavailableCode": "Server tidak mengirim siaran untuk tautan ini (galat {code}).",
+  "@radioProbeUnavailableCode": {
+    "description": "Error when the server of a station link answered with an error, with the error number",
+    "placeholders": {"code": {"type": "int"}}
+  },
+  "radioProbeNotAudio": "Tautan ini tidak mengarah ke audio. Tempel tautan siarannya, bukan halaman web stasiun.",
+  "@radioProbeNotAudio": {
+    "description": "Error when a station link leads to a web page or another file that is not audio"
+  },
+  "radioProbeEmptyPlaylist": "Playlist ini tidak berisi siaran.",
+  "@radioProbeEmptyPlaylist": {
+    "description": "Error when a station link is a playlist without any stream"
+  },
+  "radioProbeTooDeep": "Tautan ini melewati terlalu banyak playlist.",
+  "@radioProbeTooDeep": {
+    "description": "Error when a station link is a playlist that points to playlists too many times"
+  },
+  "radioStationAdded": "{name} ditambahkan ke stasiunmu",
+  "@radioStationAdded": {
+    "description": "Message after a station was saved by its link",
+    "placeholders": {"name": {"type": "String"}}
+  },
+  "radioImport": "Impor stasiun",
+  "@radioImport": {
+    "description": "Menu action that adds stations from a station list file"
+  },
+  "radioExport": "Ekspor stasiun",
+  "@radioExport": {
+    "description": "Menu action that writes the listener's stations to a station list file"
+  },
+  "radioImported": "{count, plural, =0{Tidak ada stasiun baru di file ini} other{{count} stasiun ditambahkan}}",
+  "@radioImported": {
+    "description": "Message after a station list file was imported, with how many stations were added",
+    "placeholders": {"count": {"type": "int"}}
+  },
+  "radioImportNoStations": "File ini tidak berisi tautan stasiun.",
+  "@radioImportNoStations": {
+    "description": "Message when an imported file holds no station link"
+  },
+  "radioImportFailed": "File ini tidak bisa dibaca.",
+  "@radioImportFailed": {
+    "description": "Message when a station list file could not be read"
+  },
+  "radioExportEmpty": "Simpan stasiun dulu, lalu ekspor.",
+  "@radioExportEmpty": {
+    "description": "Message when the listener exports stations while none is saved"
+  },
+  "radioExportFailed": "Stasiunmu tidak bisa diekspor.",
+  "@radioExportFailed": {
+    "description": "Message when the station list file could not be written"
+  },
+  "radioLoadFailed": "Stasiun tidak bisa dimuat",
+  "@radioLoadFailed": {
+    "description": "Title shown when stations could not be loaded from the directory"
+  },
+  "radioListLoadFailed": "Daftar ini tidak bisa dimuat",
+  "@radioListLoadFailed": {
+    "description": "Title shown when the list of genres or countries could not be loaded"
+  },
+  "radioErrorOffline": "Kamu sedang offline. Sambungkan ke internet lalu coba lagi.",
+  "@radioErrorOffline": {
+    "description": "Why stations could not be loaded: the device has no connection"
+  },
+  "radioErrorTimeout": "Direktori stasiun terlalu lama menjawab.",
+  "@radioErrorTimeout": {
+    "description": "Why stations could not be loaded: the directory did not answer in time"
+  },
+  "radioErrorServer": "Direktori stasiun sedang tidak tersedia.",
+  "@radioErrorServer": {
+    "description": "Why stations could not be loaded: the directory answered with an error"
+  },
+  "radioErrorBadAnswer": "Direktori stasiun mengirim jawaban yang tidak bisa dibaca aplikasi.",
+  "@radioErrorBadAnswer": {
+    "description": "Why stations could not be loaded: the directory's answer was not readable"
+  },
+  "radioTryAgain": "Coba lagi",
+  "@radioTryAgain": {
+    "description": "Button that loads the stations again after a failure"
+  },
+  "radioNoResults": "Stasiun tidak ditemukan",
+  "@radioNoResults": {
+    "description": "Title shown when a station search finds nothing"
+  },
+  "radioNoResultsMessage": "Coba nama lain, atau jelajahi menurut genre atau negara.",
+  "@radioNoResultsMessage": {
+    "description": "Message shown when a station search finds nothing, naming what to try"
+  },
+  "radioNoStationsHere": "Belum ada stasiun di sini",
+  "@radioNoStationsHere": {
+    "description": "Title shown when a genre or a country lists no station"
+  },
   "homeRecommendedFromLibrary": "Berdasarkan Koleksimu",
   "@homeRecommendedFromLibrary": {
     "description": "Recommended page: header of the day's recommended songs, which start from songs the user plays, adds and loves; genre shelves follow"

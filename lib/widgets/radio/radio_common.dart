@@ -1,0 +1,331 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/providers/radio_provider.dart';
+import 'package:mornye/theme/app_tokens.dart';
+import 'package:mornye/theme/mornye_icons.dart';
+import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/adaptive_layout.dart';
+import 'package:mornye/widgets/animation_utils.dart';
+import 'package:mornye/widgets/error_card.dart';
+import 'package:mornye/widgets/expressive_button.dart';
+import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/track_card.dart';
+
+/// The start inset of a Live radio heading, in line with the row titles.
+double radioHeadingInset(BuildContext context) =>
+    connectedRunTitleInset + wideListInset(context);
+
+/// A section title of the Live radio pages. A link to the whole list is the
+/// Show all button in Material and a chevron after the title in Mornye, as
+/// on the album pages' shelves. [trailing] sits at the end of the row.
+class RadioSectionHeading extends StatelessWidget {
+  const RadioSectionHeading({
+    super.key,
+    required this.title,
+    this.onShowAll,
+    this.trailing,
+  });
+
+  final String title;
+  final VoidCallback? onShowAll;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final mornye = context.isMornye;
+    final inset = radioHeadingInset(context);
+    final heading = Text(
+      title,
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+      style: theme.textTheme.titleLarge?.copyWith(
+        color: colors.onSurface,
+        fontWeight: FontWeight.bold,
+      ),
+    );
+    final onShowAll = this.onShowAll;
+    Widget lead = Semantics(header: true, child: heading);
+    Widget? end = trailing;
+    if (onShowAll != null && mornye) {
+      lead = Semantics(
+        button: true,
+        header: true,
+        label: title,
+        onTap: onShowAll,
+        excludeSemantics: true,
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onShowAll,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 44),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 4,
+                children: [
+                  Flexible(child: heading),
+                  Icon(
+                    mornyeArrowForward,
+                    size: 17,
+                    color: colors.onSurfaceVariant,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    } else if (onShowAll != null) {
+      end = ExpressiveButton(
+        text: true,
+        onPressed: onShowAll,
+        style: TextButton.styleFrom(
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+        ),
+        child: Text(
+          context.l10n.searchShowAll,
+          semanticsLabel: context.l10n.searchShowAllCategory(title),
+        ),
+      );
+    }
+    return Padding(
+      padding: EdgeInsetsDirectional.fromSTEB(
+        inset,
+        context.tokens.gapXl,
+        end == null ? inset : inset - 12,
+        context.tokens.gapSm,
+      ),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 44),
+        child: Row(
+          children: [
+            Expanded(
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: lead,
+              ),
+            ),
+            ?end,
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Why the directory could not answer, in the listener's words.
+String radioDirectoryErrorText(BuildContext context, Object? error) {
+  final l10n = context.l10n;
+  final failure = error is RadioDirectoryException ? error.failure : null;
+  return switch (failure) {
+    RadioDirectoryFailure.offline => l10n.radioErrorOffline,
+    RadioDirectoryFailure.timeout => l10n.radioErrorTimeout,
+    RadioDirectoryFailure.badAnswer => l10n.radioErrorBadAnswer,
+    RadioDirectoryFailure.server || null => l10n.radioErrorServer,
+  };
+}
+
+/// A failed directory answer with Try again: the [EmptyState] of a page,
+/// or with [compact] a short block inside a section.
+class RadioDirectoryErrorView extends StatelessWidget {
+  const RadioDirectoryErrorView({
+    super.key,
+    required this.error,
+    required this.onRetry,
+    this.title,
+    this.compact = false,
+  });
+
+  final Object? error;
+  final VoidCallback onRetry;
+
+  /// Defaults to "Could not load stations".
+  final String? title;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final offline =
+        error is RadioDirectoryException &&
+        (error as RadioDirectoryException).failure ==
+            RadioDirectoryFailure.offline;
+    final retry = ExpressiveButton(
+      text: compact,
+      tonal: !compact,
+      icon: const Icon(Icons.refresh),
+      onPressed: onRetry,
+      child: Text(l10n.radioTryAgain),
+    );
+    final title = this.title ?? l10n.radioLoadFailed;
+    final message = radioDirectoryErrorText(context, error);
+    if (!compact) {
+      return EmptyState(
+        icon: offline ? Icons.wifi_off_rounded : Icons.cloud_off_outlined,
+        title: title,
+        message: message,
+        action: retry,
+      );
+    }
+    final theme = Theme.of(context);
+    final inset = radioHeadingInset(context);
+    return Padding(
+      padding: EdgeInsetsDirectional.fromSTEB(inset, 0, inset, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: theme.textTheme.titleSmall?.copyWith(
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          SizedBox(height: context.tokens.gapXs),
+          Text(
+            message,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+          Transform.translate(offset: const Offset(-12, 0), child: retry),
+        ],
+      ),
+    );
+  }
+}
+
+/// Station rows that are loading, in the geometry of [RadioStationTile]:
+/// artwork, two lines and the favorite button.
+class RadioStationSkeleton extends StatelessWidget {
+  const RadioStationSkeleton({
+    super.key,
+    required this.index,
+    required this.count,
+  });
+
+  final int index;
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    final mornye = context.isMornye;
+    final fill = mornye
+        ? Theme.of(context).scaffoldBackgroundColor
+        : settingsGroupColor(context);
+    final row = ShimmerLoading(
+      surface: fill,
+      child: Row(
+        children: [
+          SkeletonBox(
+            width: tokens.coverList,
+            height: tokens.coverList,
+            borderRadius: tokens.radiusThumb,
+          ),
+          SizedBox(width: tokens.gapMd),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                FractionallySizedBox(
+                  alignment: AlignmentDirectional.centerStart,
+                  widthFactor: 0.4 + (index % 3) * 0.12,
+                  child: const SkeletonBox(
+                    width: double.infinity,
+                    height: 16,
+                    borderRadius: 4,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                FractionallySizedBox(
+                  alignment: AlignmentDirectional.centerStart,
+                  widthFactor: 0.55 + (index % 2) * 0.15,
+                  child: const SkeletonBox(
+                    width: double.infinity,
+                    height: 13,
+                    borderRadius: 4,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          SizedBox(width: tokens.gapSm),
+          const SizedBox(
+            width: 48,
+            child: Center(
+              child: SkeletonBox(width: 24, height: 24, borderRadius: 12),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (mornye) {
+      return Padding(
+        padding: EdgeInsets.symmetric(horizontal: tokens.gapSm, vertical: 2),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: EdgeInsetsDirectional.fromSTEB(
+                tokens.gapMd,
+                tokens.gapMd,
+                6,
+                tokens.gapMd,
+              ),
+              child: row,
+            ),
+            Padding(
+              padding: EdgeInsetsDirectional.only(
+                start: tokens.coverList + 40,
+                end: 20,
+              ),
+              child: Divider(
+                color: Theme.of(
+                  context,
+                ).colorScheme.onSurface.withValues(alpha: 0.16),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+    final first = index == 0;
+    final last = index == count - 1;
+    return Container(
+      // The margin, fill and corners of a [TrackCardSegment] row.
+      margin: EdgeInsets.fromLTRB(
+        tokens.gapLg,
+        first ? tokens.gapXs : 1,
+        tokens.gapLg,
+        last ? tokens.gapXs : 1,
+      ),
+      padding: EdgeInsets.all(tokens.gapMd),
+      decoration: BoxDecoration(
+        color: fill,
+        borderRadius: connectedRowRadius(context, first: first, last: last),
+      ),
+      child: row,
+    );
+  }
+}
+
+/// [count] loading station rows as a sliver.
+Widget radioStationSkeletonSliver(BuildContext context, {int count = 6}) =>
+    SliverPadding(
+      padding: EdgeInsets.symmetric(horizontal: wideListInset(context)),
+      sliver: SliverList.builder(
+        itemCount: count,
+        itemBuilder: (context, index) =>
+            RadioStationSkeleton(index: index, count: count),
+      ),
+    );
+
+/// A directory tag as a label: "jazz" reads "Jazz".
+String radioTagLabel(String tag) {
+  final trimmed = tag.trim();
+  if (trimmed.isEmpty) return trimmed;
+  return trimmed[0].toUpperCase() + trimmed.substring(1);
+}
