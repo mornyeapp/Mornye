@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:audio_service/audio_service.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -274,9 +276,9 @@ void main() {
     });
 
     group('$style inspector', () {
-      List<Override> playerOverrides() => [
+      List<Override> playerOverrides({Stream<MediaItem?>? items}) => [
         currentMediaItemProvider.overrideWithBuild(
-          (ref, notifier) => Stream.value(_track),
+          (ref, notifier) => items ?? Stream.value(_track),
         ),
         playbackStateProvider.overrideWith(
           (ref) => Stream.value(PlaybackState()),
@@ -290,6 +292,7 @@ void main() {
         WidgetTester tester,
         double width, {
         Widget nowPlaying = const Center(child: Text('now playing')),
+        Stream<MediaItem?>? items,
       }) async {
         await setWindow(tester, width);
         final navigatorKey = GlobalKey<NavigatorState>();
@@ -297,7 +300,7 @@ void main() {
           app(
             mornye: mornye,
             navigatorKey: navigatorKey,
-            overrides: playerOverrides(),
+            overrides: playerOverrides(items: items),
             home: Scaffold(
               body: DesktopShellLayout(
                 destinations: const [
@@ -440,6 +443,45 @@ void main() {
         expect(find.text('now playing'), findsNothing);
         expect(find.text('content'), findsOneWidget);
       });
+
+      if (mornye) {
+        testWidgets('the Now Playing menu closes when the song changes', (
+          tester,
+        ) async {
+          final items = StreamController<MediaItem?>();
+          addTearDown(items.close);
+          await pumpShell(
+            tester,
+            1400,
+            nowPlaying: const DesktopNowPlaying(),
+            items: items.stream,
+          );
+          items.add(_track);
+          desktopNowPlayingOpen.value = true;
+          await tester.pumpAndSettle();
+          final l10n = AppLocalizations.of(
+            tester.element(find.byType(DesktopNowPlaying)),
+          );
+          await tester.tap(
+            findByTooltip(
+              MaterialLocalizations.of(
+                tester.element(find.byType(DesktopNowPlaying)),
+              ).moreButtonTooltip,
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(find.text(l10n.mornyeGetInfo), findsOneWidget);
+
+          // Its actions would apply to the song that ended.
+          items.add(
+            const MediaItem(id: 'next', title: 'Next song', artist: 'Other'),
+          );
+          await tester.pumpAndSettle();
+          expect(find.text('Next song'), findsWidgets);
+          expect(find.text(l10n.mornyeGetInfo), findsNothing);
+          expect(tester.takeException(), isNull);
+        });
+      }
 
       testWidgets('Now Playing lines the timeline up with the cover', (
         tester,

@@ -654,6 +654,7 @@ class _PlayerMoreButton extends ConsumerWidget {
     final track = ref.read(playerCollectionTrackProvider(mediaItem)).value;
     final loved =
         track != null && ref.read(libraryCollectionsProvider).isLoved(track);
+    BuildContext? menu;
     MornyeMenuAction row(
       BuildContext menuContext,
       String value,
@@ -662,15 +663,29 @@ class _PlayerMoreButton extends ConsumerWidget {
       String? subtitle,
       bool disclosure = false,
       bool selected = false,
-    }) => MornyeMenuAction(
-      icon: icon,
-      label: label,
-      subtitle: subtitle,
-      disclosure: disclosure,
-      selected: selected,
-      onPressed: () => Navigator.of(menuContext).pop(value),
-    );
+    }) {
+      menu = menuContext;
+      return MornyeMenuAction(
+        icon: icon,
+        label: label,
+        subtitle: subtitle,
+        disclosure: disclosure,
+        selected: selected,
+        onPressed: () => Navigator.of(menuContext).pop(value),
+      );
+    }
+
     final anchor = mornyeMenuAnchor(context);
+    // Its actions name this song, so the menu closes when the song changes.
+    final songChange = ref.listenManual(currentMediaItemProvider, (_, next) {
+      final menuContext = menu;
+      if (next.value?.id == mediaItem.id || menuContext == null) return;
+      menu = null;
+      if (menuContext.mounted &&
+          ModalRoute.of(menuContext)?.isCurrent == true) {
+        Navigator.of(menuContext).pop();
+      }
+    });
     final action = await showMornyeContextMenu<String>(
       context: context,
       anchor: anchor,
@@ -725,6 +740,7 @@ class _PlayerMoreButton extends ConsumerWidget {
         ],
       ),
     );
+    songChange.close();
     if (action == null || !context.mounted) return;
     switch (action) {
       case 'playlist' || 'favorite':
