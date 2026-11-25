@@ -6371,6 +6371,22 @@ void main() {
     expect(find.text('15 minutes'), findsOneWidget);
     expect(find.text('Ends after this song'), findsOneWidget);
     expect(find.text('Turn off sleep timer'), findsOneWidget);
+    // Choices and the off action close the sheet: no page arrows.
+    final sheet = find.byType(BottomSheet);
+    expect(
+      find.descendant(of: sheet, matching: findAppIcon(Icons.chevron_right)),
+      findsNothing,
+    );
+    expect(
+      find.descendant(
+        of: find.ancestor(
+          of: find.text('End of song'),
+          matching: find.byType(SettingsItem),
+        ),
+        matching: findAppIcon(Icons.check),
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('Now Playing menu opens Speed and pitch with its value', (

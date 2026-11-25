@@ -1735,15 +1735,14 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
               SettingsItem(
                 icon: Icons.timer_outlined,
                 title: sheetContext.l10n.nowPlayingSleepTimerMinutes(minutes),
+                trailing: const SettingsChoiceMark(selected: false),
                 onTap: () => Navigator.of(sheetContext).pop('$minutes'),
               ),
             SettingsItem(
               icon: Icons.music_note_outlined,
               title: sheetContext.l10n.nowPlayingSleepTimerEndOfSong,
               selected: endOfSong,
-              trailing: endOfSong
-                  ? AppIcon(Icons.check, color: colorScheme.primary)
-                  : null,
+              trailing: SettingsChoiceMark(selected: endOfSong),
               showDivider: isActive,
               onTap: () => Navigator.of(sheetContext).pop('endOfSong'),
             ),
@@ -1751,6 +1750,8 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
               SettingsItem(
                 icon: Icons.timer_off_outlined,
                 title: sheetContext.l10n.nowPlayingSleepTimerOff,
+                // An action that closes the sheet, not a page.
+                trailing: const SizedBox.shrink(),
                 showDivider: false,
                 onTap: () => Navigator.of(sheetContext).pop('off'),
               ),
