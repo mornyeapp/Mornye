@@ -11,6 +11,7 @@ import 'package:mornye/models/theme_settings.dart';
 import 'package:mornye/providers/runtime_profile_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/mornye_context_menu.dart';
 
@@ -290,6 +291,70 @@ void main() {
         ),
       );
       expect((flight as dynamic).anchor, expected);
+    });
+  }
+
+  for (final scale in [0.8, 1.2]) {
+    testWidgets('menu sits right above its button at interface size $scale', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final button = GlobalKey();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [backdropBlurEnabledProvider.overrideWithValue(false)],
+          child: MaterialApp(
+            theme: MornyeTheme.build(Brightness.dark),
+            builder: (context, child) =>
+                AdaptiveUiScaler(userScale: scale, child: child!),
+            home: Scaffold(
+              body: Align(
+                alignment: const Alignment(0.8, 0.5),
+                child: Builder(
+                  builder: (context) => IconButton(
+                    key: button,
+                    icon: const Icon(CupertinoIcons.ellipsis),
+                    onPressed: () => showMornyeContextMenu<void>(
+                      context: context,
+                      preferAbove: true,
+                      // Narrow enough to align with the button at either size.
+                      maxWidth: 220,
+                      builder: (menuContext) => MornyeContextMenu(
+                        groups: [
+                          [
+                            MornyeMenuAction(
+                              icon: CupertinoIcons.info,
+                              label: 'Details',
+                              onPressed: () => Navigator.pop(menuContext),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.byKey(button));
+      await tester.pumpAndSettle();
+      final anchor = tester.getRect(find.byKey(button));
+      final menu = tester.getRect(find.byType(MornyeContextMenu));
+      expect(anchor.top - menu.bottom, moreOrLessEquals(8 * scale, epsilon: 1));
+      expect(menu.right, moreOrLessEquals(anchor.right, epsilon: 1));
+      final Object flight = tester.widget(
+        find.byWidgetPredicate(
+          (widget) => '${widget.runtimeType}' == '_MenuFlight',
+        ),
+      );
+      final origin = (flight as dynamic).anchor as Offset;
+      expect(origin.dx, moreOrLessEquals(anchor.center.dx, epsilon: 1));
+      expect(origin.dy, moreOrLessEquals(anchor.center.dy, epsilon: 1));
+      expect(tester.takeException(), isNull);
     });
   }
 

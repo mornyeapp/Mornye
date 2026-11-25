@@ -10,7 +10,8 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/player_underlay.dart';
 
-/// Bounds of the tapped control or row, in the root overlay's coordinates.
+/// Bounds of the tapped control or row: its top left on screen, its size in
+/// layout pixels.
 Rect? mornyeMenuAnchor(BuildContext context) {
   final box = context.findRenderObject();
   if (box is! RenderBox || !box.hasSize) return null;
@@ -28,7 +29,17 @@ Future<T?> showMornyeContextMenu<T>({
 }) {
   final navigator = Navigator.of(context, rootNavigator: true);
   final themes = InheritedTheme.capture(from: context, to: navigator.context);
-  final target = anchor ?? mornyeMenuAnchor(context);
+  final screenAnchor = anchor ?? mornyeMenuAnchor(context);
+  // Interface size scales the overlay, so screen points must be mapped in.
+  final overlay = navigator.overlay?.context.findRenderObject();
+  final target = screenAnchor == null || overlay is! RenderBox
+      ? screenAnchor
+      : overlay.globalToLocal(screenAnchor.topLeft) & screenAnchor.size;
+  final flightOrigin =
+      origin ??
+      (target == null || overlay is! RenderBox
+          ? target?.center
+          : overlay.localToGlobal(target.center));
   final reduce = MediaQuery.disableAnimationsOf(context);
   return navigator.push<T>(
     _MenuRoute<T>(
@@ -62,7 +73,7 @@ Future<T?> showMornyeContextMenu<T>({
             ),
             child: _MenuFlight(
               animation: animation,
-              anchor: origin ?? target?.center,
+              anchor: flightOrigin,
               child: themes.wrap(Builder(builder: builder)),
             ),
           ),

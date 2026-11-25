@@ -316,17 +316,17 @@ Future<T?> showAppMenuPopup<T extends Object>({
   if (!materialExpressiveEnabled(context)) {
     final colorScheme = Theme.of(context).colorScheme;
     final box = context.findRenderObject();
-    final anchor =
-        fallbackAnchor ??
-        (box is RenderBox && box.attached && box.hasSize
-            ? box.localToGlobal(Offset.zero) & box.size
-            : Rect.zero);
+    // Measured in the menu's overlay, which Interface size scales.
+    final overlay =
+        Navigator.of(context).overlay!.context.findRenderObject()! as RenderBox;
+    final anchor = fallbackAnchor != null
+        ? overlay.globalToLocal(fallbackAnchor.topLeft) & fallbackAnchor.size
+        : box is RenderBox && box.attached && box.hasSize
+        ? box.localToGlobal(Offset.zero, ancestor: overlay) & box.size
+        : Rect.zero;
     return showMenu<T>(
       context: context,
-      position: RelativeRect.fromRect(
-        anchor,
-        Offset.zero & MediaQuery.sizeOf(context),
-      ),
+      position: RelativeRect.fromRect(anchor, Offset.zero & overlay.size),
       popUpAnimationStyle: AppMotion.surfaceEntrance(context),
       items: [
         for (final item in items)
@@ -377,7 +377,9 @@ Future<T?> showAppMenuPopup<T extends Object>({
           anchorBox.getTransformTo(overlayBox),
           Offset.zero & anchorBox.size,
         )
-      : (fallbackAnchor ?? Rect.zero);
+      : fallbackAnchor != null && overlayBox is RenderBox
+      ? overlayBox.globalToLocal(fallbackAnchor.topLeft) & fallbackAnchor.size
+      : Rect.zero;
   T? selectedValue;
   for (final item in items) {
     if (item.selected == true) selectedValue = item.value;

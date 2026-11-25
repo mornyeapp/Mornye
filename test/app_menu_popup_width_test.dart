@@ -1,6 +1,7 @@
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/widgets/app_menu_button.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
 
@@ -84,6 +85,53 @@ void main() {
     expect(find.text(_long), findsOneWidget);
     expect(_cut(tester, _long), isFalse);
   });
+
+  for (final measured in [false, true]) {
+    testWidgets('menu without motion opens on its button at interface size 0.8 '
+        '(screen anchor: $measured)', (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(disableAnimations: true),
+            child: AdaptiveUiScaler(userScale: 0.8, child: child!),
+          ),
+          home: Scaffold(
+            body: Align(
+              alignment: const Alignment(0.6, 0.2),
+              child: Builder(
+                builder: (context) => IconButton(
+                  icon: const Icon(Icons.more_vert),
+                  onPressed: () {
+                    final box = context.findRenderObject()! as RenderBox;
+                    showAppMenuPopup<String>(
+                      context: context,
+                      fallbackAnchor: measured
+                          ? box.localToGlobal(Offset.zero) & box.size
+                          : null,
+                      items: const [AppMenuItem(value: 'e', label: 'Edit')],
+                    );
+                  },
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.byIcon(Icons.more_vert));
+      await tester.pumpAndSettle();
+      final button = tester.getRect(find.byType(IconButton));
+      final menu = tester.getRect(
+        find
+            .ancestor(of: find.text('Edit'), matching: find.byType(Material))
+            .first,
+      );
+      expect(menu.top, moreOrLessEquals(button.top, epsilon: 1));
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets('short labels keep the menu at its usual width', (tester) async {
     await _openMenu(tester, ['Edit', 'Share']);
