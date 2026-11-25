@@ -434,6 +434,30 @@ void main() {
     });
   }
 
+  test('cleanup results use the singular for one', () async {
+    final l10n = await AppLocalizations.delegate.load(const Locale('en'));
+    expect(
+      l10n.libraryRemovedMissingFiles(1),
+      'Removed 1 missing file from library',
+    );
+    expect(
+      l10n.libraryRemovedMissingFiles(4),
+      'Removed 4 missing files from library',
+    );
+    expect(
+      l10n.cleanupOrphanedDownloadsResult(1),
+      'Removed 1 orphaned entry from history',
+    );
+    expect(
+      l10n.cacheCleanupResult(1, 1),
+      'Cleanup completed: 1 orphaned download, 1 missing library entry',
+    );
+    expect(
+      l10n.cacheCleanupResult(2, 0),
+      'Cleanup completed: 2 orphaned downloads, 0 missing library entries',
+    );
+  });
+
   test('the Find Moved Downloads result reads naturally', () async {
     final l10n = await AppLocalizations.delegate.load(const Locale('en'));
     expect(
