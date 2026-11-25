@@ -132,7 +132,11 @@
   },
   "networkUseForDownloads": "Download to this folder",
   "@networkUseForDownloads": {
-    "description": "Action to select the current network folder as the download destination; also the settings subtitle when no network destination is selected"
+    "description": "Action to select the current network folder as the download destination"
+  },
+  "networkDownloadDestinationUnset": "Not set. Downloads are saved on this device.",
+  "@networkDownloadDestinationUnset": {
+    "description": "Files settings: subtitle of Network download destination while no network folder is chosen"
   },
   "networkErrorAuthenticationNoDomain": "The server rejected the sign-in. Check the sign-in details, then try again.",
   "@networkErrorAuthenticationNoDomain": {

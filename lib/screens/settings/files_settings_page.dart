@@ -148,13 +148,12 @@ class _FilesSettingsPageState extends ConsumerState<FilesSettingsPage> {
                             : 'Download/Mornye')
                       : settings.downloadDirectory,
                   onTap: () => _pickDirectory(context, ref),
-                  showDivider: false,
                 ),
                 SettingsItem(
                   icon: Icons.dns_outlined,
                   title: context.l10n.networkDownloadDestination,
                   subtitle: settings.networkDownloadFolder.isEmpty
-                      ? context.l10n.networkUseForDownloads
+                      ? context.l10n.networkDownloadDestinationUnset
                       : settings.networkDownloadLabel,
                   onTap: () => pushPage<void>(
                     context,

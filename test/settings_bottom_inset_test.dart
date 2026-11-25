@@ -57,6 +57,24 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      // No network folder chosen: the row says where downloads go, and the
+      // row above is divided from it like every other pair.
+      expect(
+        find.text('Not set. Downloads are saved on this device.'),
+        findsOneWidget,
+      );
+      expect(
+        tester
+            .widget<SettingsItem>(
+              find.byWidgetPredicate(
+                (widget) =>
+                    widget is SettingsItem &&
+                    widget.title == 'Download Directory',
+              ),
+            )
+            .showDivider,
+        isTrue,
+      );
       final scroll = tester.state<ScrollableState>(
         find.byType(Scrollable).first,
       );

@@ -64,7 +64,11 @@
   },
   "networkUseForDownloads": "Download ke folder ini",
   "@networkUseForDownloads": {
-    "description": "Action to select the current network folder as the download destination; also the settings subtitle when no network destination is selected"
+    "description": "Action to select the current network folder as the download destination"
+  },
+  "networkDownloadDestinationUnset": "Belum diatur. Download disimpan di perangkat ini.",
+  "@networkDownloadDestinationUnset": {
+    "description": "Files settings: subtitle of Network download destination while no network folder is chosen"
   },
   "networkErrorAuthenticationNoDomain": "Server menolak info login. Periksa info login, lalu coba lagi.",
   "@networkErrorAuthenticationNoDomain": {
