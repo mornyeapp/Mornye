@@ -79,6 +79,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **No Hanging Dot in Header Details**: When the details under an album, playlist or mix title broke onto a second line, a separator dot was left at the end of the first line. Dots now show only between details on the same line.
 - **Player Controls After Audio Output and a Rotation**: Turning the phone while the *Audio output* sheet was open left the player's controls showing over the lyrics for good. They hide again once the sheet closes.
 - **Library Page After a Search**: Clearing a Library search could bring back the page the Library first opened on (for example Playlists) while the tab bar still marked the tab you were on (for example Songs). The Library now returns to the marked tab.
+- **Artist Popular Songs Page**: In the Mornye style, starting to select albums on an artist page sent *Popular* back to its first songs while its dots still marked the page you had swiped to. It now stays on that page.
 - **Share Link Without a Lookup Service**: With no extension that can look songs up, *Share link* is now greyed out and says so, instead of opening a sheet that only held that sentence.
 - **Balance Names Its Side**: The equalizer's *Balance* now reads "20% left", "35% right" or "Center" instead of a bare "−20%" or "+35%".
 - **Player Menu Actions Without Arrows**: In the Material player's menu, *Hide volume*, *Save for offline* and the two transfer actions no longer show a page arrow, since they act at once and open nothing.

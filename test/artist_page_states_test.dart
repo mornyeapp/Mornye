@@ -204,6 +204,47 @@ void main() {
     await _disposeArtist(tester);
   });
 
+  testWidgets('the Mornye popular pager keeps its page when album '
+      'selection starts', (tester) async {
+    await _pumpArtist(
+      tester,
+      mornye: true,
+      artistId: 'popular-pager',
+      albums: const [_album],
+      topTracks: [
+        for (var i = 1; i <= 12; i++)
+          Track(
+            id: 'example-song-$i',
+            name: 'Example Song $i',
+            artistName: 'Example Artist',
+            albumName: 'Example Single',
+            duration: 180,
+          ),
+      ],
+    );
+    final pager = find.ancestor(
+      of: find.text('Example Song 1'),
+      matching: find.byType(PageView),
+    );
+    await tester.ensureVisible(pager);
+    await tester.pumpAndSettle();
+    await tester.drag(pager, const Offset(-300, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('Example Song 6'), findsOneWidget);
+
+    // Selecting hides the featured album card above the pager.
+    final albumTile = find.text('Example Album').last;
+    await tester.ensureVisible(albumTile);
+    await tester.pumpAndSettle();
+    await tester.longPress(albumTile);
+    await tester.pumpAndSettle();
+
+    // The pager stays on the page its dots mark.
+    expect(find.text('Example Song 6'), findsOneWidget);
+    expect(find.text('Example Song 1'), findsNothing);
+    await _disposeArtist(tester);
+  });
+
   for (final player in ['internal', 'external']) {
     testWidgets('Mornye artist Shuffle follows the built-in player '
         '(player=$player)', (tester) async {

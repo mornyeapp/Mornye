@@ -894,7 +894,10 @@ class _ArtistScreenState extends ConsumerState<ArtistScreen>
                                 ),
                               ),
                             if (_topTracks != null && _topTracks!.isNotEmpty)
+                              // Keyed: the featured card above comes and goes
+                              // with selection, and a rebuilt pager resets.
                               SliverToBoxAdapter(
+                                key: const ValueKey('artist-popular'),
                                 child: _buildPopularSection(
                                   context,
                                   colorScheme,
