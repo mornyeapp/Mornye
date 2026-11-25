@@ -145,7 +145,8 @@ class _LyricsAiTranslationPageState
                     ].join('\n\n'),
                     trailing: _testing
                         ? const AppLoadingIndicator(size: 24)
-                        : const SizedBox.shrink(),
+                        // The spinner's place, so the text keeps its lines.
+                        : const SizedBox(width: 24),
                     onTap: ready && !_testing
                         ? () => _testConnection(apiKey)
                         : null,

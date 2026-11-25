@@ -228,6 +228,33 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('a running cleanup keeps its row as tall ($mornye)', (
+      tester,
+    ) async {
+      final done = Completer<int>();
+      await _mount(
+        tester,
+        mornye: mornye,
+        library: _Library(LocalLibraryState(), () => done.future),
+        history: _History(8, () async => 0),
+      );
+      // The idle row keeps the spinner's place, so the spinner cannot push
+      // a word of the subtitle to a new line.
+      final idle = tester.widget<SettingsItem>(_cleanupRow).trailing;
+      final title = tester.getRect(find.text('Cleanup Missing Files'));
+      await tester.tap(find.text('Cleanup Missing Files'));
+      await tester.pump();
+      final spinner = find.descendant(
+        of: _cleanupRow,
+        matching: find.byType(AppLoadingIndicator),
+      );
+      expect(idle, isA<SizedBox>());
+      expect((idle! as SizedBox).width, tester.getSize(spinner).width);
+      expect(tester.getRect(find.text('Cleanup Missing Files')), title);
+      done.complete(0);
+      await tester.pumpAndSettle();
+    });
+
     testWidgets('cleanup reports errors and can retry ($mornye)', (
       tester,
     ) async {

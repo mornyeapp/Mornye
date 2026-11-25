@@ -1016,7 +1016,9 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
                                   size: 20,
                                   strokeWidth: 2,
                                 )
-                              : const SizedBox.shrink(),
+                              // The spinner's place, so the text keeps
+                              // its lines when the spinner comes.
+                              : const SizedBox(width: 20),
                           onTap: canFindMoved ? _findMovedDownloads : null,
                         ),
                       ),
@@ -1034,7 +1036,7 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
                                   size: 20,
                                   strokeWidth: 2,
                                 )
-                              : const SizedBox.shrink(),
+                              : const SizedBox(width: 20),
                           onTap: canCleanup ? _cleanupMissingFiles : null,
                         ),
                       ),
