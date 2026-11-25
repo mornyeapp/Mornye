@@ -133,6 +133,8 @@ class _MainShellState extends ConsumerState<MainShell>
   // Preserves the tab view element (and its kept-alive tabs) when the body
   // structure swaps between rail and bottom-bar layouts on rotation.
   final GlobalKey _pageViewKey = GlobalKey();
+  // Lets a message measure how far a selection bar rises above this bar.
+  final GlobalKey _bottomBarKey = GlobalKey();
   late PageController _pageController;
   late final AnimationController _tabJumpTransitionController;
   // Material fade through between destinations: [_fadeThroughToCurrentTab]
@@ -1291,6 +1293,7 @@ class _MainShellState extends ConsumerState<MainShell>
     }
 
     final shell = SelectionOverlayHost(
+      bottomBarKey: _bottomBarKey,
       child: BackButtonListener(
         onBackButtonPressed: () async {
           await _handleBackPress();
@@ -1492,6 +1495,7 @@ class _MainShellState extends ConsumerState<MainShell>
             )
           : pageView,
       bottomNavigationBar: Builder(
+        key: _bottomBarKey,
         builder: (context) {
           if (context.isMornye) {
             final mornyeBlurEnabled = ref.watch(mornyeBlurEnabledProvider);

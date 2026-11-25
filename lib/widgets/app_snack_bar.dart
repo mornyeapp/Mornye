@@ -5,6 +5,7 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
+import 'package:mornye/widgets/selection_bottom_bar.dart';
 
 /// Applies the same transient-message policy to existing snackbar call sites.
 /// A new message replaces the old one instead of building a stale FIFO queue:
@@ -187,12 +188,17 @@ ScaffoldFeatureController<SnackBar, SnackBarClosedReason> showAppSnackBar(
   SnackBarAction? action,
 }) {
   final messenger = ScaffoldMessenger.of(context);
+  // A selection bar covers the place messages float in.
+  final lift = behavior == SnackBarBehavior.fixed
+      ? 0.0
+      : SelectionOverlayHost.messageLiftOf(context);
   if (!context.isMornye) {
     return messenger.showSnackBar(
       SnackBar(
         content: content,
         duration: duration,
         behavior: behavior,
+        margin: lift > 0 ? EdgeInsets.fromLTRB(15, 5, 15, 10 + lift) : null,
         action: action,
         persist: false,
         showCloseIcon: true,
@@ -204,6 +210,7 @@ ScaffoldFeatureController<SnackBar, SnackBarClosedReason> showAppSnackBar(
   final snackBar = _MornyeSnackBar(
     duration: duration,
     reduceMotion: reduceMotion,
+    margin: EdgeInsets.fromLTRB(20, 8, 20, 12 + lift),
     content: Theme(
       data: theme,
       child: MornyeGlassPanel.overlay(
@@ -263,6 +270,7 @@ class _MornyeSnackBar extends SnackBar {
     required super.content,
     required super.duration,
     required this.reduceMotion,
+    required EdgeInsets super.margin,
   }) : super(
          behavior: SnackBarBehavior.floating,
          backgroundColor: Colors.transparent,
@@ -271,7 +279,6 @@ class _MornyeSnackBar extends SnackBar {
          persist: false,
          showCloseIcon: false,
          padding: EdgeInsets.zero,
-         margin: const EdgeInsets.fromLTRB(20, 8, 20, 12),
          shape: const RoundedRectangleBorder(
            borderRadius: BorderRadius.all(Radius.circular(24)),
          ),

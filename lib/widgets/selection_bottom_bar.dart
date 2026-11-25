@@ -21,12 +21,25 @@ import 'package:mornye/l10n/l10n.dart';
 /// above the bar. A raw entry in the root [Overlay] stays above routes pushed
 /// later, which made download pickers appear behind the selection toolbar.
 class SelectionOverlayHost extends StatefulWidget {
-  const SelectionOverlayHost({super.key, required this.child});
+  const SelectionOverlayHost({
+    super.key,
+    required this.child,
+    this.bottomBarKey,
+  });
 
   final Widget child;
 
+  /// The shell's bottom bar, which messages float above and a selection bar
+  /// covers.
+  final GlobalKey? bottomBarKey;
+
   static _SelectionOverlayHostState? _maybeOf(BuildContext context) =>
       context.findAncestorStateOfType<_SelectionOverlayHostState>();
+
+  /// How much higher a message must float to stay clear of a visible
+  /// selection bar. Zero without one, and where no bottom bar is known.
+  static double messageLiftOf(BuildContext context) =>
+      _maybeOf(context)?._messageLift() ?? 0;
 
   @override
   State<SelectionOverlayHost> createState() => _SelectionOverlayHostState();
@@ -35,6 +48,17 @@ class SelectionOverlayHost extends StatefulWidget {
 class _SelectionOverlayHostState extends State<SelectionOverlayHost> {
   SelectionOverlayController? _owner;
   WidgetBuilder? _builder;
+  final _barKey = GlobalKey();
+
+  double _messageLift() {
+    // The owner is cleared at once; the bar's box lives one frame longer.
+    if (_owner == null || _builder == null) return 0;
+    final bar = _barKey.currentContext?.findRenderObject();
+    final below = widget.bottomBarKey?.currentContext?.findRenderObject();
+    if (bar is! RenderBox || !bar.hasSize) return 0;
+    if (below is! RenderBox || !below.hasSize) return 0;
+    return math.max(0, bar.size.height - below.size.height);
+  }
 
   bool owns(SelectionOverlayController owner) =>
       _owner == owner && _builder != null;
@@ -89,11 +113,14 @@ class _SelectionOverlayHostState extends State<SelectionOverlayHost> {
             right: 0,
             bottom: 0,
             child: KeyedSubtree(
-              key: ObjectKey(owner),
-              child: AnimatedSelectionBottomBar(
-                child: Material(
-                  color: Colors.transparent,
-                  child: Builder(builder: builder),
+              key: _barKey,
+              child: KeyedSubtree(
+                key: ObjectKey(owner),
+                child: AnimatedSelectionBottomBar(
+                  child: Material(
+                    color: Colors.transparent,
+                    child: Builder(builder: builder),
+                  ),
                 ),
               ),
             ),
