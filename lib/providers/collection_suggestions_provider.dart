@@ -35,7 +35,8 @@ class CollectionSuggestionsRequest {
 /// not ask the extension again.
 const collectionSuggestionsKeepAlive = Duration(minutes: 10);
 
-/// Songs to suggest under a collection.
+/// Songs to suggest under a collection. A failure is not asked again by
+/// itself: each try is several requests, and reopening the page asks anew.
 final collectionSuggestionsProvider = FutureProvider.autoDispose
     .family<CollectionSuggestions, CollectionSuggestionsRequest>((
       ref,
@@ -68,4 +69,4 @@ final collectionSuggestionsProvider = FutureProvider.autoDispose
       final timer = Timer(collectionSuggestionsKeepAlive, link.close);
       ref.onDispose(timer.cancel);
       return suggestions;
-    });
+    }, retry: (_, _) => null);

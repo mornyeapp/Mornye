@@ -21,10 +21,15 @@ class CollectionSuggestionSource {
   const CollectionSuggestionSource({
     required this.extensionId,
     required this.related,
+    this.searchExtensionId,
   });
 
   final String extensionId;
   final bool related;
+
+  /// The metadata provider searched by artist when a [related] source fails
+  /// or has no songs like these. Null without one.
+  final String? searchExtensionId;
 }
 
 /// How many songs a collection shows as suggestions.
@@ -59,14 +64,18 @@ CollectionSuggestionSource? collectionSuggestionSource(
       final bySeeds = from(b).compareTo(from(a));
       return bySeeds != 0 ? bySeeds : rank(a).compareTo(rank(b));
     });
+  final search = enabled.where((e) => e.hasMetadataProvider).toList()
+    ..sort((a, b) => rank(a).compareTo(rank(b)));
   if (related.isNotEmpty) {
     return CollectionSuggestionSource(
       extensionId: related.first.id,
       related: true,
+      // The same extension when it can search: its songs match its seeds.
+      searchExtensionId: related.first.hasMetadataProvider
+          ? related.first.id
+          : search.firstOrNull?.id,
     );
   }
-  final search = enabled.where((e) => e.hasMetadataProvider).toList()
-    ..sort((a, b) => rank(a).compareTo(rank(b)));
   if (search.isEmpty) return null;
   return CollectionSuggestionSource(
     extensionId: search.first.id,
@@ -226,7 +235,8 @@ List<String> collectionSuggestionArtists(List<Track> seeds) {
 
 /// Loads suggestions for [tracks] (most important first) from [source].
 /// [related] asks an extension for songs like the seeds; [search] finds
-/// songs by an artist. At most [limit] come back.
+/// songs by an artist, also when [related] fails or finds none. At most
+/// [limit] come back.
 Future<CollectionSuggestions> loadCollectionSuggestions({
   required List<Track> tracks,
   required CollectionSuggestionSource source,
@@ -248,23 +258,33 @@ Future<CollectionSuggestions> loadCollectionSuggestions({
   if (seeds.isEmpty) return CollectionSuggestions.empty;
   // Ask for more than shown: some are already in the collection.
   final asked = limit * 3;
+  final searchId = source.related
+      ? source.searchExtensionId
+      : source.extensionId;
   if (source.related) {
-    final results = await related(source.extensionId, [
-      for (final seed in seeds) collectionSuggestionSeedJson(seed),
-    ], asked);
-    return CollectionSuggestions(
-      tracks: filterCollectionSuggestions(
+    var found = const <Track>[];
+    try {
+      final results = await related(source.extensionId, [
+        for (final seed in seeds) collectionSuggestionSeedJson(seed),
+      ], asked);
+      found = filterCollectionSuggestions(
         results.map((map) => Track.fromBackendMap(map)),
         tracks,
         limit: limit,
-      ),
-      related: true,
-    );
+      );
+    } on Object {
+      // A service with no songs like these may fail instead of answering
+      // none; the artists' own songs are suggested then.
+      if (searchId == null) rethrow;
+    }
+    if (found.isNotEmpty || searchId == null) {
+      return CollectionSuggestions(tracks: found, related: true);
+    }
   }
   final artists = collectionSuggestionArtists(seeds).take(3).toList();
   final lists = await Future.wait([
     for (final artist in artists)
-      search(source.extensionId, artist).then(
+      search(searchId!, artist).then(
         (results) => [
           for (final map in results)
             if (Track.fromBackendMap(map) case final track
