@@ -137,7 +137,7 @@ Future<void> runLinkLibraryAction(
           )
           .toList();
       if (formats.isEmpty) {
-        notify(context.l10n.trackConvertFailed);
+        notify(context.l10n.selectionConvertNoConvertible);
         return;
       }
       final chosen = await showAppModalBottomSheet<Map<String, dynamic>>(

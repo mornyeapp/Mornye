@@ -204,6 +204,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Typed Address Kept**: A stray tap beside the *Add by address* window no longer closes it and throws away the address you typed. *Cancel* still closes it.
 - **Link Messages in the Mornye Style**: Messages after a Mornye Link action, such as *Play on*, *Play together*, *Update metadata* or a change to a computer's files, now use the Mornye style's own look, and a message with *View* no longer stays on screen until you tap it.
 - **Play Together Says What It Needs**: In the *Devices* sheet, *Play together* now says to play a song on either device first when neither has one, instead of a row that does nothing when tapped.
+- **Linked Songs That Cannot Convert**: Choosing *Convert Format* for songs on a linked computer that no format can take now says no convertible tracks are selected, as it does for this phone's songs, instead of saying the conversion failed.
 - **Typed Name Kept**: On a computer's *Devices* page, a stray tap beside the window for the device name or a new app's name no longer closes it and throws away what you typed. *Cancel* still closes it.
 
 ## [5.4.5] - 2026-11-24

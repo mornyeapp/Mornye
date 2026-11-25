@@ -358,6 +358,65 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('songs no format can take say so instead of a failure', (
+    tester,
+  ) async {
+    final client = FakeLinkClient();
+    final container = ProviderContainer(
+      overrides: [linkPhoneClientProvider.overrideWithValue(client)],
+    );
+    addTearDown(() async {
+      container.dispose();
+      await client.close();
+    });
+    final odd = UnifiedLibraryItem.fromLocalLibrary(
+      LocalLibraryItem(
+        id: 'phone_odd',
+        trackName: 'Odd',
+        artistName: 'Artist',
+        albumName: 'Album',
+        filePath: linkDesktopSongSource(
+          linkTestServer,
+          'l:odd_song',
+          format: 'xyz',
+        ),
+        format: 'xyz',
+        scannedAt: DateTime(2026),
+      ),
+    );
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => unawaited(
+                  runLinkLibraryAction(context, container, [
+                    odd,
+                  ], LinkLibraryAction.convert),
+                ),
+                child: const Text('Remote convert'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Remote convert'));
+    await tester.pump();
+
+    final l10n = lookupAppLocalizations(const Locale('en'));
+    expect(find.text(l10n.selectionConvertNoConvertible), findsOneWidget);
+    expect(find.text(l10n.trackConvertFailed), findsNothing);
+    expect(find.byType(BatchConvertSheet), findsNothing);
+    expect(client.posts, isEmpty);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('mixed-device batch never sends an operation', (tester) async {
     final client = FakeLinkClient();
     final container = ProviderContainer(
