@@ -734,10 +734,6 @@ class _TimedLyricSweepPainter extends CustomPainter {
             )
           : 0.0;
       final boxes = segmentBoxes[index];
-      final directions = index < segmentDirections.length
-          ? segmentDirections[index]
-          : const <TextDirection>[];
-      final width = boxes.fold<double>(0, (sum, box) => sum + box.width);
       final rawLift = highlightLift > 0 && timed
           ? highlightLift *
                 syncedLyricSegmentLift(
@@ -758,6 +754,25 @@ class _TimedLyricSweepPainter extends CustomPainter {
             )
           : 0.0;
       final glowPath = glow > 0.01 ? Path() : null;
+      // Only the advancing edge and its glow need the widths and reading
+      // order of the runs. Most words are fully pending or fully sung.
+      if (value == 0 || (value == 1 && glowPath == null)) {
+        if (highlightLift == 0 && value == 0) continue;
+        for (final box in boxes) {
+          if (box.width <= 0) continue;
+          if (highlightLift > 0) {
+            pendingPaths.putIfAbsent(lift, Path.new).addRect(box);
+          }
+          if (value == 1) {
+            completedPaths.putIfAbsent(lift, Path.new).addRect(box);
+          }
+        }
+        continue;
+      }
+      final directions = index < segmentDirections.length
+          ? segmentDirections[index]
+          : const <TextDirection>[];
+      final width = boxes.fold<double>(0, (sum, box) => sum + box.width);
       var consumed = 0.0;
       for (var boxIndex = 0; boxIndex < boxes.length; boxIndex++) {
         final box = boxes[boxIndex];

@@ -89,6 +89,8 @@ class _TrackListTableState extends ConsumerState<TrackListTable> {
   // Rows depend only on the tracks, ids, history flags and artwork, so a
   // selection change keeps the same list and the table keeps its order.
   late List<TrackTableRow> _rows = _buildRows();
+  late Map<String, int> _indexById;
+  late bool _hasQuality;
 
   @override
   void didUpdateWidget(TrackListTable oldWidget) {
@@ -117,7 +119,7 @@ class _TrackListTableState extends ConsumerState<TrackListTable> {
     ) = widget;
     Widget badges(int i) =>
         TrackListTileBadges(track: tracks[i], isInHistory: isInHistory[i]);
-    return [
+    final rows = [
       for (var i = 0; i < tracks.length; i++)
         TrackTableRow(
           id: ids[i],
@@ -163,12 +165,13 @@ class _TrackListTableState extends ConsumerState<TrackListTable> {
           playback: catalogTrackPlaybackUiProvider(catalogTrackKey(tracks[i])),
         ),
     ];
+    _indexById = {for (var i = 0; i < rows.length; i++) rows[i].id: i};
+    _hasQuality = rows.any((row) => row.quality?.isNotEmpty ?? false);
+    return rows;
   }
 
   @override
   Widget build(BuildContext context) {
-    final ids = widget.ids;
-    final indexById = {for (var i = 0; i < ids.length; i++) ids[i]: i};
     final rows = _rows;
     return SliverPadding(
       padding: EdgeInsets.symmetric(horizontal: wideListInset(context)),
@@ -181,8 +184,7 @@ class _TrackListTableState extends ConsumerState<TrackListTable> {
           TrackTableColumn.artist,
           if (widget.showAlbum) TrackTableColumn.album,
           // Catalog pages often list no quality before a download.
-          if (rows.any((row) => row.quality?.isNotEmpty ?? false))
-            TrackTableColumn.quality,
+          if (_hasQuality) TrackTableColumn.quality,
           TrackTableColumn.duration,
         ],
         selectedIds: widget.selectedIds,
@@ -190,11 +192,11 @@ class _TrackListTableState extends ConsumerState<TrackListTable> {
         albumArtist: widget.albumArtist,
         onSelect: widget.onSelect,
         onActivate: (id) {
-          final index = indexById[id];
+          final index = _indexById[id];
           if (index != null) widget.onActivate(index);
         },
         onContextMenu: (id, position) {
-          final index = indexById[id];
+          final index = _indexById[id];
           if (index == null) return;
           final override = widget.onContextMenu;
           if (override != null) return override(index, position);

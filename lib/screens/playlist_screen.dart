@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:mornye/controllers/catalog_track_selection.dart';
 import 'package:mornye/controllers/track_history_snapshot.dart';
 import 'package:mornye/providers/collection_track_files_provider.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
@@ -74,8 +75,8 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
         CollapsingHeaderScrollMixin<PlaylistScreen> {
   final _historySnapshot = TrackHistorySnapshot();
 
-  /// Double click and Enter actions of the desktop table rows, by row id.
-  final Map<String, VoidCallback> _desktopActivations = {};
+  late final _selection = CatalogTrackSelection(_trackSelectionId);
+  ValueChanged<int>? _activateDesktopRow;
   List<Track>? _fetchedTracks;
   bool _isLoading = false;
   String? _error;
@@ -278,17 +279,21 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
         ? MediaQuery.paddingOf(context).bottom
         : 0.0;
 
-    final ids = [
-      for (var index = 0; index < _tracks.length; index++)
-        _trackSelectionId(_tracks[index], index),
-    ];
+    _selection.update(_tracks);
+    final ids = _selection.ids;
     slideSelectIds = ids;
-    pruneSelection(ids.toSet());
+    pruneSelection(_selection.validIds);
+    _activateDesktopRow = null;
 
     return DesktopListScope(
       onSelectAll: ids.isEmpty ? null : () => selectAll(ids),
       onClearSelection: isSelectionMode ? exitSelectionMode : null,
-      onActivate: () => _desktopActivations[selectionAnchorId]?.call(),
+      onActivate: () {
+        final anchor = selectionAnchorId;
+        if (anchor == null) return;
+        final index = ids.indexOf(anchor);
+        if (index >= 0) _activateDesktopRow?.call(index);
+      },
       child: CollectionScaffold(
         scrollController: scrollController,
         isSelectionMode: isSelectionMode,
@@ -574,15 +579,12 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
     }
 
     _historySnapshot.update(_tracks);
+    final ids = _selection.ids;
     final historyKeys = _historySnapshot.lookupKeys;
     final existingHistoryKeys = ref.watch(
       downloadHistoryVisibleBatchExistsProvider(_historySnapshot.request),
     );
     if (isDesktopPlatform) {
-      final ids = [
-        for (var i = 0; i < _tracks.length; i++)
-          _trackSelectionId(_tracks[i], i),
-      ];
       final inHistory = [
         for (final key in historyKeys) existingHistoryKeys.contains(key),
       ];
@@ -601,11 +603,7 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
           forceQualityPicker: forceQualityPicker,
         ),
       );
-      _desktopActivations
-        ..clear()
-        ..addAll({
-          for (var i = 0; i < ids.length; i++) ids[i]: () => activate(i),
-        });
+      _activateDesktopRow = activate;
       return TrackListTable(
         tracks: tracks,
         ids: ids,
@@ -624,7 +622,7 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
       sliver: SliverList(
         delegate: SliverChildBuilderDelegate((context, index) {
           final track = _tracks[index];
-          final selectionId = _trackSelectionId(track, index);
+          final selectionId = ids[index];
           final isInHistory = existingHistoryKeys.contains(historyKeys[index]);
           // Material joins the rows into one connected list.
           return TrackCardSegment.at(

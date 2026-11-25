@@ -427,14 +427,22 @@ class _AudiobookScreenState extends ConsumerState<AudiobookScreen>
 /// The row of [rows] at [position] in file [partIndex]: the last chapter
 /// started by then, or the file's first row.
 int? _rowAt(List<AudiobookOutlineRow> rows, int partIndex, Duration position) {
-  int? found;
-  for (var i = 0; i < rows.length; i++) {
-    final row = rows[i];
-    if (row.partIndex != partIndex) continue;
-    if (found == null || row.start <= position) found = i;
-    if (row.start > position) break;
+  // The outline follows file order, then chapter start time within a file.
+  // Find the first row after the playhead on each position update.
+  var low = 0;
+  var high = rows.length;
+  while (low < high) {
+    final middle = low + (high - low) ~/ 2;
+    final row = rows[middle];
+    if (row.partIndex < partIndex ||
+        (row.partIndex == partIndex && row.start <= position)) {
+      low = middle + 1;
+    } else {
+      high = middle;
+    }
   }
-  return found;
+  if (low > 0 && rows[low - 1].partIndex == partIndex) return low - 1;
+  return low < rows.length && rows[low].partIndex == partIndex ? low : null;
 }
 
 /// The chapters across the whole book, the one playing marked, else the one

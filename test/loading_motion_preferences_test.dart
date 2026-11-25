@@ -45,12 +45,12 @@ void main() {
         await tester.pump(const Duration(seconds: 2));
         expect(tester.binding.hasScheduledFrame, isFalse);
         expect(find.byType(M3ELoadingIndicator), findsOneWidget);
-        if (reduced) expect(find.byType(ShaderMask), findsNothing);
+        if (reduced) expect(find.bySubtype<ShaderMask>(), findsNothing);
         update(() => stopped = false);
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 100));
         expect(tester.binding.hasScheduledFrame, isTrue);
-        expect(find.byType(ShaderMask), findsOneWidget);
+        expect(find.bySubtype<ShaderMask>(), findsOneWidget);
         await tester.pumpWidget(const SizedBox.shrink());
         expect(tester.takeException(), isNull);
       },

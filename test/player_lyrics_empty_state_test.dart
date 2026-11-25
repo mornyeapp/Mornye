@@ -16,6 +16,8 @@ import 'package:mornye/widgets/player_lyrics.dart';
 import 'package:mornye/widgets/player_lyrics_section.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'support/empty_lyrics_sidecar.dart';
+
 class _NoLyrics extends PlayerMetadataController {
   int searches = 0;
 
@@ -79,6 +81,8 @@ void main() {
           final saving = Completer<void>();
           final writes = <(String, String)>[];
           final metadata = PlayerMetadataController(
+            sidecar: const EmptyLyricsSidecar(),
+            lrcFile: const EmptyLyricsSidecar(),
             readMetadata: (_) async => const {},
             parseLyrics: (raw) async => LyricsParser.parse(raw),
             fetchOnlineLyrics: (_) async => 'Found lyrics',

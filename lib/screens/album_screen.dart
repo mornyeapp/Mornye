@@ -26,6 +26,7 @@ import 'package:mornye/utils/cover_art_utils.dart';
 import 'package:mornye/controllers/clickable_metadata.dart';
 import 'package:mornye/controllers/collapsing_header_scroll_mixin.dart';
 import 'package:mornye/controllers/selection_mode_mixin.dart';
+import 'package:mornye/controllers/catalog_track_selection.dart';
 import 'package:mornye/controllers/track_history_snapshot.dart';
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
@@ -122,8 +123,8 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
   List<Track>? _commonQualitySource;
   Track? _commonQualityCache;
 
-  /// Double click and Enter actions of the desktop table rows, by row id.
-  final Map<String, VoidCallback> _desktopActivations = {};
+  late final _selection = CatalogTrackSelection(_trackSelectionId);
+  ValueChanged<int>? _activateDesktopRow;
 
   String get _cacheKey =>
       '${_effectiveMetadataProviderIdFromAlbumId()}:${widget.albumId}';
@@ -466,7 +467,7 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
 
   Widget _buildPage(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final tracks = _tracks ?? [];
+    final tracks = _tracks ?? const <Track>[];
     final commonQualityTrack = context.isMornye
         ? null
         : _commonQualityTrack(tracks);
@@ -475,12 +476,11 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
         ? MediaQuery.paddingOf(context).bottom
         : 0.0;
 
-    final ids = [
-      for (var index = 0; index < tracks.length; index++)
-        _trackSelectionId(tracks[index], index),
-    ];
+    _selection.update(tracks);
+    final ids = _selection.ids;
     slideSelectIds = ids;
-    pruneSelection(ids.toSet());
+    pruneSelection(_selection.validIds);
+    _activateDesktopRow = null;
 
     final scaffold = CollectionScaffold(
       scrollController: scrollController,
@@ -564,7 +564,12 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
     return DesktopListScope(
       onSelectAll: ids.isEmpty ? null : () => selectAll(ids),
       onClearSelection: isSelectionMode ? exitSelectionMode : null,
-      onActivate: () => _desktopActivations[selectionAnchorId]?.call(),
+      onActivate: () {
+        final anchor = selectionAnchorId;
+        if (anchor == null) return;
+        final index = ids.indexOf(anchor);
+        if (index >= 0) _activateDesktopRow?.call(index);
+      },
       child: scaffold,
     );
   }
@@ -770,6 +775,7 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
     Track? commonQualityTrack,
   ) {
     _historySnapshot.update(tracks);
+    final ids = _selection.ids;
     final historyKeys = _historySnapshot.lookupKeys;
     final existingHistoryKeys = ref.watch(
       downloadHistoryVisibleBatchExistsProvider(_historySnapshot.request),
@@ -783,9 +789,6 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
       (track) => discNumber(track) > 1 || (track.totalDiscs ?? 1) > 1,
     );
     if (isDesktopPlatform) {
-      final ids = [
-        for (var i = 0; i < tracks.length; i++) _trackSelectionId(tracks[i], i),
-      ];
       final inHistory = [
         for (final key in historyKeys) existingHistoryKeys.contains(key),
       ];
@@ -802,11 +805,7 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
           forceQualityPicker: forceQualityPicker,
         ),
       );
-      _desktopActivations
-        ..clear()
-        ..addAll({
-          for (var i = 0; i < ids.length; i++) ids[i]: () => activate(i),
-        });
+      _activateDesktopRow = activate;
       return TrackListTable(
         tracks: tracks,
         ids: ids,
@@ -833,7 +832,7 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
       sliver: SliverList(
         delegate: SliverChildBuilderDelegate((context, index) {
           final track = tracks[index];
-          final selectionId = _trackSelectionId(track, index);
+          final selectionId = ids[index];
           final isInHistory = existingHistoryKeys.contains(historyKeys[index]);
           final disc = discNumber(track);
           final startsDisc =

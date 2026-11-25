@@ -314,9 +314,6 @@ extension _HomeTabSearchWideUI on _HomeTabState {
     }
     final cached = _sortedCollectionsCache[items];
     if (cached != null) return cached;
-    if (_sortedCollectionsCache.length >= 8) {
-      _sortedCollectionsCache.clear();
-    }
     final sorted = sortHomeSearchItems<Track>(
       items: items,
       option: option,

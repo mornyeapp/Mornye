@@ -14,6 +14,7 @@ import 'package:mornye/utils/playback_seek_preview.dart';
 import 'package:mornye/widgets/player_playback_controls.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'support/empty_lyrics_sidecar.dart';
 import 'support/fixed_settings.dart';
 
 void main() {
@@ -25,6 +26,8 @@ void main() {
   }) async {
     SharedPreferences.setMockInitialValues({});
     final metadata = PlayerMetadataController(
+      sidecar: const EmptyLyricsSidecar(),
+      lrcFile: const EmptyLyricsSidecar(),
       readMetadata: (_) async => file,
       parseLyrics: (raw) async => LyricsParser.parse(raw ?? ''),
     );

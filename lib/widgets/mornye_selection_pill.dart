@@ -4,12 +4,12 @@ import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/physics.dart';
-import 'package:flutter/rendering.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart'
     show GlassBackdropGroup;
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/mornye_liquid_backdrop.dart';
+import 'package:mornye/widgets/repainting_shader_mask.dart';
 
 Future<ui.FragmentProgram>? _selectionMaskProgram;
 ui.FragmentProgram? _loadedSelectionMaskProgram;
@@ -562,7 +562,8 @@ class _MornyeSelectionForegroundState extends State<MornyeSelectionForeground> {
     late Rect local;
     late double width;
     late double rowHeight;
-    return _SelectionShaderMask(
+    return RepaintingShaderMask(
+      blendMode: BlendMode.srcATop,
       repaint: scope.repaint,
       maskIntersects: (box, bounds) {
         // A transparent srcATop source leaves the foreground unchanged.
@@ -630,78 +631,6 @@ class _MornyeSelectionForegroundState extends State<MornyeSelectionForeground> {
       },
       child: widget.child,
     );
-  }
-}
-
-class _SelectionShaderMask extends ShaderMask {
-  const _SelectionShaderMask({
-    required this.repaint,
-    required this.maskIntersects,
-    required super.shaderCallback,
-    required super.child,
-  }) : super(blendMode: BlendMode.srcATop);
-
-  final Listenable repaint;
-  final bool Function(RenderBox box, Rect bounds) maskIntersects;
-
-  @override
-  RenderShaderMask createRenderObject(BuildContext context) =>
-      _SelectionRenderShaderMask(
-        repaint: repaint,
-        maskIntersects: maskIntersects,
-        shaderCallback: shaderCallback,
-      );
-
-  @override
-  void updateRenderObject(BuildContext context, RenderShaderMask renderObject) {
-    super.updateRenderObject(context, renderObject);
-    (renderObject as _SelectionRenderShaderMask)
-      ..repaint = repaint
-      ..maskIntersects = maskIntersects;
-  }
-}
-
-class _SelectionRenderShaderMask extends RenderShaderMask {
-  _SelectionRenderShaderMask({
-    required Listenable repaint,
-    required this.maskIntersects,
-    required super.shaderCallback,
-  }) : _repaint = repaint,
-       super(blendMode: BlendMode.srcATop);
-
-  Listenable _repaint;
-  set repaint(Listenable value) {
-    if (identical(_repaint, value)) return;
-    if (attached) _repaint.removeListener(markNeedsPaint);
-    _repaint = value;
-    if (attached) _repaint.addListener(markNeedsPaint);
-  }
-
-  bool Function(RenderBox box, Rect bounds) maskIntersects;
-
-  @override
-  void attach(PipelineOwner owner) {
-    super.attach(owner);
-    _repaint.addListener(markNeedsPaint);
-  }
-
-  @override
-  void detach() {
-    _repaint.removeListener(markNeedsPaint);
-    super.detach();
-  }
-
-  @override
-  void paint(PaintingContext context, Offset offset) {
-    final foreground = child;
-    if (foreground != null && !maskIntersects(this, foreground.paintBounds)) {
-      // Drop any layer retained from a previous intersecting frame.
-      layer = null;
-      context.paintChild(foreground, offset);
-    } else {
-      // The predicate prepared this paint's geometry for shaderCallback.
-      super.paint(context, offset);
-    }
   }
 }
 
