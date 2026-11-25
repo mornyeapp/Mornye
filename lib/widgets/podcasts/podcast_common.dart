@@ -12,6 +12,7 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
+import 'package:mornye/widgets/radio/radio_common.dart';
 
 /// Whether [text] reads as a feed link rather than a search term.
 bool looksLikeFeedLink(String text) {
@@ -159,64 +160,10 @@ class PodcastSectionTitle extends StatelessWidget {
   final double inset;
   final VoidCallback? onShowAll;
 
+  // One heading for the three pages of the Radio tab.
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final heading = Text(
-      title,
-      style: theme.textTheme.titleMedium?.copyWith(
-        color: theme.colorScheme.onSurface,
-        fontWeight: FontWeight.w600,
-      ),
-    );
-    return Padding(
-      padding: EdgeInsetsDirectional.fromSTEB(
-        inset,
-        context.tokens.gapLg,
-        inset,
-        context.tokens.gapSm,
-      ),
-      child: Semantics(
-        header: true,
-        child: onShowAll == null
-            ? heading
-            : context.isMornye
-            // Mornye makes the title the link, marked with a chevron.
-            ? Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: InkWell(
-                  onTap: onShowAll,
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                      minHeight: context.tokens.minTouchTarget,
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Flexible(child: heading),
-                        const SizedBox(width: 4),
-                        AppIcon.adaptive(
-                          Icons.chevron_right,
-                          size: 15,
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              )
-            : Row(
-                children: [
-                  Expanded(child: heading),
-                  TextButton(
-                    onPressed: onShowAll,
-                    child: Text(context.l10n.searchShowAll),
-                  ),
-                ],
-              ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) =>
+      RadioSectionHeading(title: title, inset: inset, onShowAll: onShowAll);
 }
 
 /// The inset of the Podcasts page's titles and rows from the screen edge.

@@ -59,6 +59,8 @@ class ChoiceChipRow extends StatelessWidget {
               ),
             )
           : SingleChildScrollView(
+              // Its own slot, or it would restore the page's scroll offset.
+              key: const PageStorageKey('choice-chip-row'),
               scrollDirection: Axis.horizontal,
               padding: EdgeInsets.symmetric(horizontal: inset),
               child: Row(spacing: 8, children: chips),
@@ -74,14 +76,17 @@ class BrowseTileGrid extends StatelessWidget {
     required this.labels,
     required this.onOpen,
     required this.inset,
+    this.minTileWidth = 150,
   });
 
   final List<String> labels;
   final ValueChanged<int> onOpen;
   final double inset;
 
+  /// The narrowest a tile gets: short labels fit three across a phone.
+  final double minTileWidth;
+
   static const _gap = 8.0;
-  static const _minTileWidth = 150.0;
 
   @override
   Widget build(BuildContext context) {
@@ -97,7 +102,7 @@ class BrowseTileGrid extends StatelessWidget {
       sliver: SliverLayoutBuilder(
         builder: (context, constraints) {
           final columns =
-              ((constraints.crossAxisExtent + _gap) / (_minTileWidth + _gap))
+              ((constraints.crossAxisExtent + _gap) / (minTileWidth + _gap))
                   .floor()
                   .clamp(2, 8);
           return SliverGrid.builder(
@@ -115,7 +120,7 @@ class BrowseTileGrid extends StatelessWidget {
               child: InkWell(
                 onTap: () => onOpen(index),
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
                   child: Align(
                     alignment: AlignmentDirectional.centerStart,
                     child: Text(

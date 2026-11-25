@@ -192,9 +192,12 @@ class PlayableMedia {
       title: title.isEmpty
           ? unknownTitle ?? musicPlayerRuntime.unknownTitle
           : title,
-      artist: artist.isEmpty
-          ? unknownArtist ?? musicPlayerRuntime.unknownArtist
-          : artist,
+      // A station has no artist: its second line is what is on air.
+      artist: artist.isNotEmpty
+          ? artist
+          : kind.isLive
+          ? ''
+          : unknownArtist ?? musicPlayerRuntime.unknownArtist,
       album: album.isEmpty ? null : album,
       duration: duration,
       artUri: stored != null

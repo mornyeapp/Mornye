@@ -804,7 +804,7 @@
   "@settingsSpokenSection": {
     "description": "Settings page and Playback settings section for podcast episodes and audiobooks"
   },
-  "settingsSpokenSubtitle": "New episodes, downloads and audiobook folders",
+  "settingsSpokenSubtitle": "Radio tab, new episodes, downloads and audiobook folders",
   "@settingsSpokenSubtitle": {
     "description": "Subtitle of the Podcasts and audiobooks row in the Settings list"
   },

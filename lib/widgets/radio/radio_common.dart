@@ -15,7 +15,7 @@ import 'package:mornye/widgets/track_card.dart';
 double radioHeadingInset(BuildContext context) =>
     connectedRunTitleInset + wideListInset(context);
 
-/// A section title of the Live radio pages. A link to the whole list is the
+/// A section title of the Radio tab's pages. A link to the whole list is the
 /// Show all button in Material and a chevron after the title in Mornye, as
 /// on the album pages' shelves. [trailing] sits at the end of the row.
 class RadioSectionHeading extends StatelessWidget {
@@ -24,18 +24,22 @@ class RadioSectionHeading extends StatelessWidget {
     required this.title,
     this.onShowAll,
     this.trailing,
+    this.inset,
   });
 
   final String title;
   final VoidCallback? onShowAll;
   final Widget? trailing;
 
+  /// Null lines the title up with the row titles; Podcasts gives its own.
+  final double? inset;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final mornye = context.isMornye;
-    final inset = radioHeadingInset(context);
+    final inset = this.inset ?? radioHeadingInset(context);
     final heading = Text(
       title,
       maxLines: 2,

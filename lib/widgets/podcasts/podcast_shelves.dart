@@ -88,11 +88,14 @@ Widget podcastFollowedShowTile(
 class PodcastTileShelf extends StatelessWidget {
   const PodcastTileShelf({
     super.key,
+    required this.storageId,
     required this.inset,
     required this.itemCount,
     required this.itemBuilder,
   });
 
+  /// Names the shelf's saved scroll offset, apart from the page's own.
+  final String storageId;
   final double inset;
   final int itemCount;
 
@@ -124,6 +127,7 @@ class PodcastTileShelf extends StatelessWidget {
       height: height,
       child: DesktopScrollArrows(
         builder: (context, controller) => ListView.separated(
+          key: PageStorageKey('podcast-shelf:$storageId'),
           controller: controller,
           scrollDirection: Axis.horizontal,
           padding: EdgeInsets.symmetric(horizontal: inset),
@@ -209,11 +213,13 @@ class PodcastChartShelf extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final chart = ref.watch(podcastChartProvider(genreId));
     final results = chart.value;
+    final storageId = 'chart:${genreId ?? ''}';
     final Widget body;
     if (results != null) {
       if (results.isEmpty) return const SizedBox.shrink();
       final shown = results.take(_limit).toList(growable: false);
       body = PodcastTileShelf(
+        storageId: storageId,
         inset: inset,
         itemCount: shown.length,
         itemBuilder: (context, index, width) {
@@ -235,7 +241,12 @@ class PodcastChartShelf extends ConsumerWidget {
         onRetry: () => ref.invalidate(podcastChartProvider(genreId)),
       );
     } else {
-      body = PodcastTileShelf(inset: inset, itemCount: 0, itemBuilder: null);
+      body = PodcastTileShelf(
+        storageId: storageId,
+        inset: inset,
+        itemCount: 0,
+        itemBuilder: null,
+      );
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

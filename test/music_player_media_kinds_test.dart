@@ -268,6 +268,21 @@ void main() {
       expect(gateway.closed, contains(_station.id));
     });
 
+    kindTest('has no artist to call unknown', () async {
+      const plain = PlayableMedia(
+        id: 'radio:custom:fedcba9876543210',
+        kind: MediaKind.radio,
+        collectionId: 'radio:custom:fedcba9876543210',
+        source: 'https://plain.example.com/live',
+        title: 'Plain FM',
+        artist: '',
+      );
+      await handler.setQueueAndPlay([plain]);
+      await until(() => source() == _Gateway.urlOf(plain.id));
+      // Empty, so screens fall back to the station's own description.
+      expect(handler.mediaItem.value!.artist, '');
+    });
+
     kindTest('offers no seeking and ignores it', () async {
       await handler.setQueueAndPlay([_station]);
       await until(() => source() == _Gateway.urlOf(_station.id));

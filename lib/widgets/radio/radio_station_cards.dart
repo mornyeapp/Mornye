@@ -204,11 +204,14 @@ BorderRadius _cardRadius(BuildContext context) =>
 class RadioStationShelf extends StatelessWidget {
   const RadioStationShelf({
     super.key,
+    required this.storageId,
     required this.stations,
     required this.inset,
     this.inRecents = false,
   });
 
+  /// Names the shelf's saved scroll offset, apart from the page's own.
+  final String storageId;
   final List<RadioStation>? stations;
   final double inset;
 
@@ -239,6 +242,7 @@ class RadioStationShelf extends StatelessWidget {
       height: height,
       child: DesktopScrollArrows(
         builder: (context, controller) => ListView.separated(
+          key: PageStorageKey('radio-shelf:$storageId'),
           controller: controller,
           scrollDirection: Axis.horizontal,
           padding: EdgeInsets.symmetric(horizontal: inset),

@@ -242,7 +242,7 @@ class _RadioViewState extends ConsumerState<RadioView> {
           padding: EdgeInsetsDirectional.fromSTEB(
             tokens.gapLg,
             widget.showHeader ? 0 : tokens.gapMd,
-            widget.showHeader ? tokens.gapLg : tokens.gapSm,
+            tokens.gapLg,
             0,
           ),
           child: widget.showHeader
@@ -433,6 +433,7 @@ class _RadioViewState extends ConsumerState<RadioView> {
       ),
       SliverToBoxAdapter(
         child: RadioStationShelf(
+          storageId: 'recents',
           stations: shown,
           inset: shelfInset,
           inRecents: true,
@@ -538,7 +539,7 @@ class _RadioViewState extends ConsumerState<RadioView> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 140),
+                      constraints: const BoxConstraints(maxWidth: 112),
                       child: Text(
                         countryLabel,
                         maxLines: 1,
@@ -592,6 +593,7 @@ class _RadioViewState extends ConsumerState<RadioView> {
       ),
       SliverToBoxAdapter(
         child: RadioStationShelf(
+          storageId: 'worldwide',
           stations: stations == null ? null : List.unmodifiable(stations),
           inset: radioHeadingInset(context),
         ),
@@ -627,6 +629,7 @@ class _RadioViewState extends ConsumerState<RadioView> {
       SliverToBoxAdapter(child: RadioSectionHeading(title: l10n.radioBrowse)),
       BrowseTileGrid(
         inset: tokens.gapLg + wideListInset(context),
+        minTileWidth: 104,
         labels: [for (final genre in _genreTags) radioTagLabel(genre)],
         onOpen: (index) => pushPage<void>(
           context,

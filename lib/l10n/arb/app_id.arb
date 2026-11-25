@@ -11373,7 +11373,7 @@
   "@settingsSpokenSection": {
     "description": "Settings page and Playback settings section for podcast episodes and audiobooks"
   },
-  "settingsSpokenSubtitle": "Episode baru, unduhan, dan folder buku audio",
+  "settingsSpokenSubtitle": "Tab Radio, episode baru, unduhan, dan folder buku audio",
   "@settingsSpokenSubtitle": {
     "description": "Subtitle of the Podcasts and audiobooks row in the Settings list"
   },

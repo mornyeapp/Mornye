@@ -203,7 +203,7 @@ class _PodcastsViewState extends ConsumerState<PodcastsView> {
             padding: EdgeInsetsDirectional.fromSTEB(
               tokens.gapLg,
               widget.showHeader ? 0 : tokens.gapMd,
-              widget.showHeader ? tokens.gapLg : tokens.gapSm,
+              tokens.gapLg,
               0,
             ),
             child: Row(
@@ -350,6 +350,7 @@ class _PodcastsViewState extends ConsumerState<PodcastsView> {
       if (!podcasts.isLoaded)
         SliverToBoxAdapter(
           child: PodcastTileShelf(
+            storageId: 'shows',
             inset: inset,
             itemCount: 0,
             itemBuilder: null,
@@ -371,6 +372,7 @@ class _PodcastsViewState extends ConsumerState<PodcastsView> {
       else
         SliverToBoxAdapter(
           child: PodcastTileShelf(
+            storageId: 'shows',
             inset: inset,
             itemCount: podcasts.shows.length,
             itemBuilder: (context, index, width) => podcastFollowedShowTile(
