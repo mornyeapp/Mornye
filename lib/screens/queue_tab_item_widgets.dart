@@ -418,18 +418,24 @@ extension _QueueTabItemWidgets on _QueueTabState {
     final track = item.track;
     final root = Navigator.of(context, rootNavigator: true).context;
     final isQueued = item.status == DownloadStatus.queued;
+    final waiting = ref.read(downloadQueueProvider).queuedItems;
+    // A lone waiting download has nowhere to move, and the next one in line
+    // is already next.
+    final canMove = isQueued && waiting.skip(1).isNotEmpty;
+    final isNext = waiting.firstOrNull?.id == item.id;
     if (position != null && isDesktopPlatform) {
       return showContextMenu(
         context,
         position: position,
         groups: [
-          if (isQueued)
+          if (canMove)
             [
-              ContextMenuAction(
-                icon: Icons.skip_next,
-                label: context.l10n.queueDownloadNext,
-                onSelected: () => notifier.downloadNext(item.id),
-              ),
+              if (!isNext)
+                ContextMenuAction(
+                  icon: Icons.skip_next,
+                  label: context.l10n.queueDownloadNext,
+                  onSelected: () => notifier.downloadNext(item.id),
+                ),
               ContextMenuAction(
                 icon: Icons.arrow_upward,
                 label: context.l10n.queueMoveUp,
@@ -472,16 +478,17 @@ extension _QueueTabItemWidgets on _QueueTabState {
         padding: EdgeInsets.only(bottom: ctx.tokens.gapLg),
         child: SettingsGroup(
           children: [
-            if (isQueued) ...[
-              SettingsItem(
-                icon: Icons.skip_next,
-                showIconInMornye: true,
-                title: context.l10n.queueDownloadNext,
-                onTap: () {
-                  Navigator.of(ctx).pop();
-                  notifier.downloadNext(item.id);
-                },
-              ),
+            if (canMove) ...[
+              if (!isNext)
+                SettingsItem(
+                  icon: Icons.skip_next,
+                  showIconInMornye: true,
+                  title: context.l10n.queueDownloadNext,
+                  onTap: () {
+                    Navigator.of(ctx).pop();
+                    notifier.downloadNext(item.id);
+                  },
+                ),
               SettingsItem(
                 icon: Icons.arrow_upward,
                 showIconInMornye: true,
@@ -555,33 +562,46 @@ extension _QueueTabItemWidgets on _QueueTabState {
   ) {
     switch (item.status) {
       case DownloadStatus.queued:
-        return Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            AppIconButton(
-              onPressed: () => ref
-                  .read(downloadQueueProvider.notifier)
-                  .downloadNext(item.id),
-              icon: Icon(
-                Icons.skip_next,
-                color: colorScheme.onPrimaryContainer,
+        return Consumer(
+          builder: (context, ref, _) {
+            // The download next in line has no Download next to offer.
+            final isNext = ref.watch(
+              downloadQueueProvider.select(
+                (state) => state.queuedItems.firstOrNull?.id == item.id,
               ),
-              tooltip: context.l10n.queueDownloadNext,
-              style: IconButton.styleFrom(
-                backgroundColor: colorScheme.primaryContainer,
-              ),
-            ),
-            const SizedBox(width: 4),
-            AppIconButton(
-              onPressed: () =>
-                  ref.read(downloadQueueProvider.notifier).cancelItem(item.id),
-              icon: Icon(Icons.close, color: colorScheme.onErrorContainer),
-              tooltip: context.l10n.dialogCancel,
-              style: IconButton.styleFrom(
-                backgroundColor: colorScheme.errorContainer,
-              ),
-            ),
-          ],
+            );
+            return Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (!isNext) ...[
+                  AppIconButton(
+                    onPressed: () => ref
+                        .read(downloadQueueProvider.notifier)
+                        .downloadNext(item.id),
+                    icon: Icon(
+                      Icons.skip_next,
+                      color: colorScheme.onPrimaryContainer,
+                    ),
+                    tooltip: context.l10n.queueDownloadNext,
+                    style: IconButton.styleFrom(
+                      backgroundColor: colorScheme.primaryContainer,
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                ],
+                AppIconButton(
+                  onPressed: () => ref
+                      .read(downloadQueueProvider.notifier)
+                      .cancelItem(item.id),
+                  icon: Icon(Icons.close, color: colorScheme.onErrorContainer),
+                  tooltip: context.l10n.dialogCancel,
+                  style: IconButton.styleFrom(
+                    backgroundColor: colorScheme.errorContainer,
+                  ),
+                ),
+              ],
+            );
+          },
         );
       case DownloadStatus.downloading:
         return AppIconButton(
