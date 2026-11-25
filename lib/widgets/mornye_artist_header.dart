@@ -10,6 +10,7 @@ import 'package:mornye/theme/cover_palette.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/services/shell_navigation_service.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/utils/image_cache_utils.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/sliver_layout_info_builder.dart';
@@ -44,6 +45,39 @@ class _MornyeArtistSurfaceState extends State<MornyeArtistSurface> {
   late ThemeData _outerTheme;
   (Color, Color, Color, bool)? _innerKey;
   late ThemeData _innerTheme;
+  bool _coverAwaited = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_coverAwaited) return;
+    _coverAwaited = true;
+    _awaitCover();
+  }
+
+  /// An album page takes its surface from its cover. Opened on a cover it
+  /// has not read yet, it would come in gray and change a moment later, so
+  /// its entrance waits for the colour and the header's picture.
+  void _awaitCover() {
+    final source = widget.imageSource;
+    if (!widget.neutralActions || isDesktopPlatform) return;
+    // Only a cover in a file is sure to be read in time.
+    if (isHttpCoverUrl(source) || coverFilePath(source) == null) return;
+    final Object? route = ModalRoute.of(context);
+    if (route is! SteadyStartRoute) return;
+    final picture = coverImageProvider(
+      source,
+      cacheWidth: detailHeaderCoverCacheWidth(context),
+    );
+    route.holdStart(
+      Future.wait<void>([
+        if (CoverPalette.peekSourceColor(source!) == null)
+          CoverPalette.resolveSourceColor(source),
+        if (picture != null)
+          precacheImage(picture, context, onError: (_, _) {}),
+      ]),
+    );
+  }
 
   @override
   void dispose() {

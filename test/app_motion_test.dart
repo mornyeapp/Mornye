@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/physics.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -5,6 +7,7 @@ import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/theme/page_transitions.dart';
 
 void main() {
   test('spring curves start at rest and settle within their duration', () {
@@ -229,6 +232,81 @@ void main() {
       await onTime(tester, 1);
       expect(controller.value, near(0.416));
       controller.dispose();
+    });
+
+    AnimationController heldRun(WidgetTester tester, bool Function() held) =>
+        AnimationController(
+          vsync: SteadyStartTicks(tester, held: held),
+          duration: const Duration(seconds: 1),
+        );
+
+    testWidgets('a held run stays at its start, then plays whole', (
+      tester,
+    ) async {
+      var held = true;
+      final controller = heldRun(tester, () => held)..forward();
+      await tester.pump();
+      await onTime(tester, 5);
+      expect(controller.value, 0);
+      held = false;
+      await onTime(tester, 1);
+      expect(controller.value, near(0.016));
+      await onTime(tester, 10);
+      expect(controller.value, near(0.176));
+      controller.dispose();
+    });
+
+    testWidgets('a hold ends at its limit', (tester) async {
+      final controller = heldRun(tester, () => true)..forward();
+      await tester.pump();
+      await onTime(tester, 12);
+      expect(controller.value, 0);
+      // The thirteenth frame is past the limit.
+      await onTime(tester, 1);
+      expect(controller.value, near(0.016));
+      controller.dispose();
+    });
+
+    testWidgets('a run that has moved is not held', (tester) async {
+      var held = false;
+      final controller = heldRun(tester, () => held)..forward();
+      await tester.pump();
+      await onTime(tester, 5);
+      held = true;
+      await onTime(tester, 1);
+      expect(controller.value, near(0.096));
+      controller.dispose();
+    });
+
+    testWidgets('a route holds its entrance for a page that asks', (
+      tester,
+    ) async {
+      final navigator = GlobalKey<NavigatorState>();
+      await tester.pumpWidget(
+        MaterialApp(
+          navigatorKey: navigator,
+          home: const Scaffold(body: Text('Home')),
+        ),
+      );
+      final ready = Completer<void>();
+      final route = SteadyPageRoute<void>(
+        builder: (_) => const Scaffold(body: Text('Album')),
+      );
+      navigator.currentState!.push(route);
+      await tester.pump();
+      route.holdStart(ready.future);
+      await onTime(tester, 5);
+      expect(route.animation!.value, 0);
+      ready.complete();
+      await onTime(tester, 2);
+      expect(route.animation!.value, greaterThan(0));
+      // Asked again on its way in, it keeps going.
+      final moving = route.animation!.value;
+      route.holdStart(Completer<void>().future);
+      await onTime(tester, 2);
+      expect(route.animation!.value, greaterThan(moving));
+      await tester.pumpAndSettle();
+      expect(find.text('Album'), findsOneWidget);
     });
   });
 

@@ -77,6 +77,10 @@ class CoverPalette {
   static final List<String> _cacheOrder = <String>[];
   static const int _maxEntries = 32;
 
+  /// A colour is a few bytes, so far more of them are kept than schemes: a
+  /// page opened again on a cover seen this session has its colour at once.
+  static const int _maxColours = 512;
+
   /// [sourceColor] by versioned source, from either resolver. A null value
   /// marks a decoded cover without opaque pixels or a failed pixel readback.
   static final Map<String, Color?> _coverColors = {};
@@ -224,7 +228,7 @@ class CoverPalette {
   static String? _trackVersion(String source, String version) {
     final previous = _coverVersions.remove(source);
     _coverVersions[source] = version;
-    if (_coverVersions.length > _maxEntries) {
+    if (_coverVersions.length > _maxColours) {
       _coverVersions.remove(_coverVersions.keys.first);
     }
     return previous;
@@ -232,7 +236,7 @@ class CoverPalette {
 
   static Color? _storeSourceColor(String version, Color? color) {
     _coverColors[version] = color;
-    if (_coverColors.length > _maxEntries) {
+    if (_coverColors.length > _maxColours) {
       _coverColors.remove(_coverColors.keys.first);
     }
     return color;

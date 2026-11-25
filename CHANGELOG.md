@@ -42,6 +42,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 
 ### Fixed
 
+- **Gray Flash When Opening an Album**: In the Mornye style an album or playlist page came in gray, without its cover, and changed to the cover's colours a moment later. It now comes in with its cover and colours.
 - **Lyrics Saved Into the Wrong Song**: Swiping to the next song in the song details while *Embed Lyrics* or *Fetch from Online* was still working could put the first song's lyrics on the next song, or save over its file. *Play next* and *Add to queue* after a swipe also queued the song you first opened.
 - **Buttons That Seemed to Do Nothing**: Results that showed behind a sheet, a dialog or the selection bar now show in place: Cast connection errors, the verification help, *Add to Loved* and *Add to Wishlist*. *Paste* with nothing copied, *Play* on songs that are not on the device or on a folder of unsplit CUE tracks, *Go to artist* without an artist and links that cannot open now say why.
 - **Wrong Page After a Style Change or a Search**: Switching between the Material and Mornye styles, or clearing a Library search, could show another page than the tab that was marked, leave you on Home instead of Settings, or keep a page's name in the bar over its big title.
