@@ -540,12 +540,10 @@ class _DonateMethodItem extends StatelessWidget {
     if (method.isWallet) {
       await Clipboard.setData(ClipboardData(text: method.walletAddress!));
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('${method.title} address copied to clipboard'),
-            behavior: SnackBarBehavior.floating,
-            duration: const Duration(seconds: 2),
-          ),
+        showAppSnackBar(
+          context,
+          content: Text(context.l10n.donateAddressCopied(method.title)),
+          duration: const Duration(seconds: 2),
         );
       }
       return;

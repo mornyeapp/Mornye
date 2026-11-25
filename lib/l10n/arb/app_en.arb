@@ -3275,6 +3275,16 @@
   "@searchPasteEmpty": {
     "description": "Snackbar when the Search field's Paste button finds no text on the clipboard"
   },
+  "donateAddressCopied": "{name} address copied",
+  "@donateAddressCopied": {
+    "description": "Snackbar after tapping a donation method that is a wallet address",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "description": "Name of the donation method"
+      }
+    }
+  },
   "extensionsMetadataPriority": "Metadata Priority",
   "@extensionsMetadataPriority": {
     "description": "Setting - metadata provider order"
