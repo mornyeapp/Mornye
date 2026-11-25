@@ -7,6 +7,7 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_choice_chip.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/sliver_layout_info_builder.dart';
 
 /// Where a page's tiles and chips start, in line with its rows.
 double browseTileInset(BuildContext context) =>
@@ -104,12 +105,12 @@ class BrowseTileGrid extends StatelessWidget {
     final height = MediaQuery.textScalerOf(context).scale(20) + 32;
     return SliverPadding(
       padding: EdgeInsets.symmetric(horizontal: inset),
-      sliver: SliverLayoutBuilder(
-        builder: (context, constraints) {
-          final columns =
-              ((constraints.crossAxisExtent + _gap) / (minTileWidth + _gap))
-                  .floor()
-                  .clamp(2, 8);
+      sliver: SliverLayoutInfoBuilder<double>(
+        select: (constraints) => constraints.crossAxisExtent,
+        builder: (context, width) {
+          final columns = ((width + _gap) / (minTileWidth + _gap))
+              .floor()
+              .clamp(2, 8);
           return SliverGrid.builder(
             gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: columns,

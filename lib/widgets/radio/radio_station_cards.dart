@@ -15,6 +15,7 @@ import 'package:mornye/widgets/radio/radio_common.dart';
 import 'package:mornye/widgets/radio/radio_services.dart';
 import 'package:mornye/widgets/radio/radio_station_tile.dart';
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/sliver_layout_info_builder.dart';
 
 const _presetGap = 8.0;
 const _presetArt = 44.0;
@@ -53,9 +54,10 @@ class RadioPresetGrid extends StatelessWidget {
     final stations = this.stations;
     return SliverPadding(
       padding: EdgeInsets.symmetric(horizontal: inset),
-      sliver: SliverLayoutBuilder(
-        builder: (context, constraints) => SliverGrid.builder(
-          gridDelegate: _presetDelegate(context, constraints.crossAxisExtent),
+      sliver: SliverLayoutInfoBuilder<double>(
+        select: (constraints) => constraints.crossAxisExtent,
+        builder: (context, width) => SliverGrid.builder(
+          gridDelegate: _presetDelegate(context, width),
           itemCount: stations?.length ?? 4,
           itemBuilder: (context, index) => stations == null
               ? const _PresetSkeleton()
@@ -227,14 +229,15 @@ class RadioStationShelf extends StatelessWidget {
     if (stations == null) {
       return SizedBox(
         height: height,
-        child: ListView.separated(
-          physics: const NeverScrollableScrollPhysics(),
-          scrollDirection: Axis.horizontal,
-          padding: EdgeInsets.symmetric(horizontal: inset),
-          itemCount: 6,
-          separatorBuilder: (_, _) => SizedBox(width: gap),
-          itemBuilder: (context, _) =>
-              ShimmerLoading(child: _CardSkeleton(size: size)),
+        child: ShimmerLoading(
+          child: ListView.separated(
+            physics: const NeverScrollableScrollPhysics(),
+            scrollDirection: Axis.horizontal,
+            padding: EdgeInsets.symmetric(horizontal: inset),
+            itemCount: 6,
+            separatorBuilder: (_, _) => SizedBox(width: gap),
+            itemBuilder: (context, _) => _CardSkeleton(size: size),
+          ),
         ),
       );
     }

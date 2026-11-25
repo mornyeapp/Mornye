@@ -129,9 +129,10 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
 
   @override
   Widget build(BuildContext context) {
-    final podcasts = ref.watch(podcastsProvider);
-    if (!podcasts.isLoaded) return _placeholderPage(context);
-    final summary = _followed(podcasts);
+    final (isLoaded, summary) = ref.watch(
+      podcastsProvider.select((state) => (state.isLoaded, _followed(state))),
+    );
+    if (!isLoaded) return _placeholderPage(context);
     if (summary != null) {
       final show = summary.show;
       final all = ref.watch(podcastEpisodesProvider(show.id));

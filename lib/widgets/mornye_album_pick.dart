@@ -84,11 +84,67 @@ class MornyeAlbumPick extends StatefulWidget {
 
 /// One drawn soft copy and what it was drawn from.
 typedef _Soft = ({ui.Image image, Object inputs});
+typedef _SoftKey = (String source, int width, int height);
+typedef _Decode = WeakReference<ImageStreamCompleter>;
 
 class _MornyeAlbumPickState extends State<MornyeAlbumPick>
     with WidgetsBindingObserver {
   /// What a card without a cover, or still waiting for it, is filled with.
   static const _bare = Color(0xff2c2c2e);
+  static const _maxSoftCache = 24;
+  static const _maxDimCache = 128;
+
+  // Each entry names the decode it was drawn from. A cover replaced under
+  // the same address decodes anew, and then misses.
+  static final Map<_SoftKey, ({ui.Image image, _Decode from})> _softCache = {};
+  static final Map<_SoftKey, ({double dim, _Decode from})> _dimCache = {};
+
+  static ui.Image? _takeSoft(_SoftKey key, ImageStreamCompleter from) {
+    final existing = _softCache.remove(key);
+    if (existing == null) return null;
+    if (!identical(existing.from.target, from)) {
+      existing.image.dispose();
+      return null;
+    }
+    _softCache[key] = existing;
+    return existing.image.clone();
+  }
+
+  static void _putSoft(
+    _SoftKey key,
+    ui.Image image,
+    ImageStreamCompleter from,
+  ) {
+    final replaced = _softCache.remove(key);
+    replaced?.image.dispose();
+    _softCache[key] = (image: image, from: WeakReference(from));
+    while (_softCache.length > _maxSoftCache) {
+      final oldest = _softCache.keys.first;
+      _softCache.remove(oldest)?.image.dispose();
+    }
+  }
+
+  static void _clearSoftCache() {
+    for (final entry in _softCache.values) {
+      entry.image.dispose();
+    }
+    _softCache.clear();
+  }
+
+  static double? _takeDim(_SoftKey key, ImageStreamCompleter from) {
+    final existing = _dimCache.remove(key);
+    if (existing == null || !identical(existing.from.target, from)) return null;
+    _dimCache[key] = existing;
+    return existing.dim;
+  }
+
+  static void _putDim(_SoftKey key, double dim, ImageStreamCompleter from) {
+    _dimCache.remove(key);
+    _dimCache[key] = (dim: dim, from: WeakReference(from));
+    while (_dimCache.length > _maxDimCache) {
+      _dimCache.remove(_dimCache.keys.first);
+    }
+  }
 
   late final _listener = ImageStreamListener(
     _setArt,
@@ -130,6 +186,7 @@ class _MornyeAlbumPickState extends State<MornyeAlbumPick>
     // A hidden surface may lose its GPU context. Draw the soft copy again;
     // the dim read from the same cover holds.
     if (state != AppLifecycleState.resumed || !mounted) return;
+    _clearSoftCache();
     setState(_dropSoft);
   }
 
@@ -204,10 +261,18 @@ class _MornyeAlbumPickState extends State<MornyeAlbumPick>
 
   /// Reads how light the caption's end of [soft] is, drawn from [art]. A
   /// read that fails leaves the labels the dim a white cover needs.
-  void _measure(_Soft soft, ImageInfo art) {
+  void _measure(
+    _Soft soft,
+    ImageInfo art, {
+    _SoftKey? cacheKey,
+    ImageStreamCompleter? decode,
+  }) {
     const whole = 0.5;
     final source = widget.artUri;
-    void settle(double dim) {
+    void settle(double dim, {required bool cacheable}) {
+      if (cacheable && cacheKey != null && decode != null) {
+        _putDim(cacheKey, dim, decode);
+      }
       if (!mounted || !identical(_art, art)) return;
       setState(() {
         _dim = dim;
@@ -228,8 +293,9 @@ class _MornyeAlbumPickState extends State<MornyeAlbumPick>
                       width: image.width,
                       height: image.height,
                     ),
+              cacheable: pixels != null,
             ),
-            onError: (Object _) => settle(whole),
+            onError: (Object _) => settle(whole, cacheable: false),
           )
           .whenComplete(image.dispose),
     );
@@ -338,20 +404,45 @@ class _MornyeAlbumPickState extends State<MornyeAlbumPick>
       if (_soft == null || _softArt != art || _softDpr != dpr) {
         _resizeSettle?.cancel();
         _dropSoft();
-        final soft = _soft = (
-          image: _render(
+        final scale = dpr / 4;
+        final pixelWidth = math.max(1, (width * scale).ceil());
+        final pixelHeight = math.max(1, ((height - softTop) * scale).ceil());
+        final source = widget.artUri;
+        final decode = _stream?.completer;
+        final cacheKey = decode != null && source != null && source.isNotEmpty
+            ? (source, pixelWidth, pixelHeight)
+            : null;
+        final cached = cacheKey == null ? null : _takeSoft(cacheKey, decode!);
+        final ui.Image image;
+        if (cached != null) {
+          image = cached;
+        } else {
+          image = _render(
             art,
             width: width,
             height: height,
             softTop: softTop,
             dpr: dpr,
-          ),
-          inputs: inputs,
-        );
+          );
+          if (cacheKey != null) {
+            _putSoft(cacheKey, image.clone(), decode!);
+          }
+        }
+        final soft = _soft = (image: image, inputs: inputs);
         _softArt = art;
         _softWidth = width;
         _softDpr = dpr;
-        if (_dim == null) _measure(soft, info);
+        if (_dim == null) {
+          final cachedDim = cacheKey == null
+              ? null
+              : _takeDim(cacheKey, decode!);
+          if (cachedDim != null) {
+            _dim = cachedDim;
+            _dimArtUri = source;
+          } else {
+            _measure(soft, info, cacheKey: cacheKey, decode: decode);
+          }
+        }
       } else if (_softWidth != width) {
         // Stretch the existing soft blur while desktop window width moves;
         // re-render at exact width once resize settles.

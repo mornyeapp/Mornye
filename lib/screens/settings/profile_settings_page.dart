@@ -171,16 +171,21 @@ class ProfileSettingsPage extends ConsumerWidget {
       const _TimeOfDaySection(),
       if (all.topArtists.isNotEmpty) ...[
         SettingsSectionHeader(title: l10n.listeningStatsTopArtists),
-        _Shelf(
-          round: true,
-          tiles: [
-            for (final artist in all.topArtists.take(_Shelf.most))
-              (
-                artwork: summary.artistArtwork[artist.key],
-                title: artist.key,
-                detail: _duration(context, artist.value),
-              ),
-          ],
+        Builder(
+          builder: (context) {
+            final artistArtwork = summary.artistArtwork;
+            return _Shelf(
+              round: true,
+              tiles: [
+                for (final artist in all.topArtists.take(_Shelf.most))
+                  (
+                    artwork: artistArtwork[artist.key],
+                    title: artist.key,
+                    detail: _duration(context, artist.value),
+                  ),
+              ],
+            );
+          },
         ),
         if (all.topArtists.length >= 3)
           _Inset(

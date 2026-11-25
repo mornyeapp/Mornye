@@ -272,7 +272,9 @@ class _RadioViewState extends ConsumerState<RadioView> {
   /// loading rows or the empty state.
   List<Widget> _favoriteSlivers(BuildContext context) {
     final l10n = context.l10n;
-    final radio = ref.watch(radioProvider);
+    final (isLoaded, favorites) = ref.watch(
+      radioProvider.select((state) => (state.isLoaded, state.favorites)),
+    );
     final order = _order;
     final heading = SliverToBoxAdapter(
       child: RadioSectionHeading(
@@ -287,10 +289,10 @@ class _RadioViewState extends ConsumerState<RadioView> {
       ),
     );
     final tileInset = browseTileInset(context) + wideListInset(context);
-    if (!radio.isLoaded) {
+    if (!isLoaded) {
       return [heading, RadioPresetGrid(stations: null, inset: tileInset)];
     }
-    if (radio.favorites.isEmpty) {
+    if (favorites.isEmpty) {
       // One quiet line: the page goes on to the stations to pick from.
       return [
         heading,
@@ -331,10 +333,7 @@ class _RadioViewState extends ConsumerState<RadioView> {
         _reorderSliver(context, order),
       ];
     }
-    return [
-      heading,
-      RadioPresetGrid(stations: radio.favorites, inset: tileInset),
-    ];
+    return [heading, RadioPresetGrid(stations: favorites, inset: tileInset)];
   }
 
   Widget _stationSliver(List<RadioStation> stations) => SliverPadding(
@@ -449,14 +448,18 @@ class _RadioViewState extends ConsumerState<RadioView> {
     final tokens = context.tokens;
     final code = ref.watch(radioPopularCountryCodeProvider);
     final listener = ref.watch(radioListenerCountryProvider);
-    String? name;
-    if (code.isNotEmpty) {
-      for (final country
-          in ref.watch(radioCountriesProvider).value ??
-              const <RadioCountry>[]) {
-        if (country.code.toUpperCase() == code) name = country.name;
-      }
-    }
+    final name = code.isEmpty
+        ? null
+        : ref.watch(
+            radioCountriesProvider.select((async) {
+              final list = async.value;
+              if (list == null) return null;
+              for (final country in list) {
+                if (country.code.toUpperCase() == code) return country.name;
+              }
+              return null;
+            }),
+          );
     final countryLabel = code.isEmpty ? l10n.radioWorldwide : name ?? code;
     final title = code.isEmpty
         ? l10n.radioPopularWorldwide

@@ -297,23 +297,16 @@ class LocalOrNetworkCoverImage extends StatelessWidget {
       frameBuilder: fadeInDuration == null
           ? null
           : (context, child, frame, wasSynchronouslyLoaded) {
-              final ready = wasSynchronouslyLoaded || frame != null;
+              if (wasSynchronouslyLoaded) return child;
+              final ready = frame != null;
               if (fadeInDuration == Duration.zero) {
                 return ready ? child : placeholder(context);
               }
-              // The image defines the cover's size even when a track row
-              // gives its leading widget unbounded constraints.
-              return Stack(
-                fit: StackFit.passthrough,
-                children: [
-                  Positioned.fill(child: placeholder(context)),
-                  AnimatedOpacity(
-                    opacity: ready ? 1.0 : 0.0,
-                    duration: fadeInDuration!,
-                    curve: Curves.easeOutCubic,
-                    child: child,
-                  ),
-                ],
+              return _LocalImageFade(
+                loaded: ready,
+                duration: fadeInDuration!,
+                placeholder: placeholder(context),
+                child: child,
               );
             },
       errorBuilder: (_, _, _) => _unavailable(context),
@@ -324,6 +317,74 @@ class LocalOrNetworkCoverImage extends StatelessWidget {
   static int? _localDecodeExtent(BuildContext context, double? size) {
     if (size == null || !size.isFinite || size <= 0) return null;
     return (size * MediaQuery.devicePixelRatioOf(context)).ceil();
+  }
+}
+
+/// Fades a decoded local cover in over [placeholder], then drops both the
+/// placeholder and [AnimatedOpacity] once settled so finished rows paint the
+/// cover alone.
+class _LocalImageFade extends StatefulWidget {
+  const _LocalImageFade({
+    required this.loaded,
+    required this.duration,
+    required this.placeholder,
+    required this.child,
+  });
+
+  final bool loaded;
+  final Duration duration;
+  final Widget placeholder;
+  final Widget child;
+
+  @override
+  State<_LocalImageFade> createState() => _LocalImageFadeState();
+}
+
+class _LocalImageFadeState extends State<_LocalImageFade> {
+  final GlobalKey _childKey = GlobalKey();
+  late bool _settled = widget.loaded;
+
+  @override
+  void didUpdateWidget(_LocalImageFade oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!widget.loaded) {
+      _settled = false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final keyedChild = KeyedSubtree(key: _childKey, child: widget.child);
+    if (widget.loaded &&
+        (_settled ||
+            MediaQuery.disableAnimationsOf(context) ||
+            Scrollable.recommendDeferredLoadingForContext(context) ||
+            Scrollable.recommendDeferredLoadingForContext(
+              context,
+              axis: Axis.vertical,
+            ))) {
+      _settled = true;
+      return keyedChild;
+    }
+    // The image defines the cover's size even when a track row gives its
+    // leading widget unbounded constraints.
+    return Stack(
+      fit: StackFit.passthrough,
+      children: [
+        Positioned.fill(child: widget.placeholder),
+        AnimatedOpacity(
+          opacity: widget.loaded ? 1.0 : 0.0,
+          duration: widget.duration,
+          curve: Curves.easeOutCubic,
+          onEnd: () {
+            if (mounted && widget.loaded && !_settled) {
+              setState(() => _settled = true);
+            }
+          },
+          child: keyedChild,
+        ),
+      ],
+    );
   }
 }
 

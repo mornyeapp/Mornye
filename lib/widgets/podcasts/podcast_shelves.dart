@@ -10,6 +10,7 @@ import 'package:mornye/widgets/animation_utils.dart';
 import 'package:mornye/widgets/desktop/desktop_scroll_arrows.dart';
 import 'package:mornye/widgets/podcasts/podcast_common.dart';
 import 'package:mornye/widgets/podcasts/podcast_show_tiles.dart';
+import 'package:mornye/widgets/sliver_layout_info_builder.dart';
 
 /// The directory's top-level show categories, the most browsed first.
 enum PodcastCategory {
@@ -112,14 +113,15 @@ class PodcastTileShelf extends StatelessWidget {
     if (builder == null) {
       return SizedBox(
         height: height,
-        child: ListView.separated(
-          physics: const NeverScrollableScrollPhysics(),
-          scrollDirection: Axis.horizontal,
-          padding: EdgeInsets.symmetric(horizontal: inset),
-          itemCount: 6,
-          separatorBuilder: (_, _) => SizedBox(width: gap),
-          itemBuilder: (context, _) =>
-              ShimmerLoading(child: PodcastShowTileSkeleton(width: size)),
+        child: ShimmerLoading(
+          child: ListView.separated(
+            physics: const NeverScrollableScrollPhysics(),
+            scrollDirection: Axis.horizontal,
+            padding: EdgeInsets.symmetric(horizontal: inset),
+            itemCount: 6,
+            separatorBuilder: (_, _) => SizedBox(width: gap),
+            itemBuilder: (context, _) => PodcastShowTileSkeleton(width: size),
+          ),
         ),
       );
     }
@@ -160,11 +162,42 @@ class PodcastShowGrid extends StatelessWidget {
     final maxExtent = isDesktopPlatform ? 200.0 : (mornye ? 170.0 : 150.0);
     final textHeight = MediaQuery.textScalerOf(context).scale(52);
     final builder = itemBuilder;
+    if (builder == null) {
+      return SliverPadding(
+        padding: EdgeInsets.symmetric(horizontal: inset),
+        sliver: SliverToBoxAdapter(
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final width = constraints.maxWidth;
+              final columns = ((width + spacing) / (maxExtent + spacing))
+                  .ceil()
+                  .clamp(2, 12);
+              final cell = (width - (columns - 1) * spacing) / columns;
+              return ShimmerLoading(
+                child: GridView.builder(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  padding: EdgeInsets.zero,
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: columns,
+                    mainAxisSpacing: spacing,
+                    crossAxisSpacing: spacing,
+                    mainAxisExtent: cell + textHeight,
+                  ),
+                  itemCount: itemCount,
+                  itemBuilder: (context, _) => const PodcastShowTileSkeleton(),
+                ),
+              );
+            },
+          ),
+        ),
+      );
+    }
     return SliverPadding(
       padding: EdgeInsets.symmetric(horizontal: inset),
-      sliver: SliverLayoutBuilder(
-        builder: (context, constraints) {
-          final width = constraints.crossAxisExtent;
+      sliver: SliverLayoutInfoBuilder<double>(
+        select: (constraints) => constraints.crossAxisExtent,
+        builder: (context, width) {
           final columns = ((width + spacing) / (maxExtent + spacing))
               .ceil()
               .clamp(2, 12);
@@ -177,10 +210,7 @@ class PodcastShowGrid extends StatelessWidget {
               mainAxisExtent: cell + textHeight,
             ),
             itemCount: itemCount,
-            itemBuilder:
-                builder ??
-                (context, _) =>
-                    const ShimmerLoading(child: PodcastShowTileSkeleton()),
+            itemBuilder: builder,
           );
         },
       ),

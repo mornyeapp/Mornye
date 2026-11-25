@@ -320,9 +320,11 @@ class _PodcastsViewState extends ConsumerState<PodcastsView> {
 
   List<Widget> _homeSlivers(BuildContext context, double inset) {
     final l10n = context.l10n;
-    final podcasts = ref.watch(podcastsProvider);
+    final (isLoaded, shows) = ref.watch(
+      podcastsProvider.select((state) => (state.isLoaded, state.shows)),
+    );
     final started = ref.watch(podcastInProgressProvider).value ?? const [];
-    final hasShows = podcasts.shows.isNotEmpty;
+    final hasShows = shows.isNotEmpty;
     final latest = hasShows
         ? ref.watch(podcastLatestProvider).value ?? const []
         : const <PodcastEpisodeView>[];
@@ -342,12 +344,12 @@ class _PodcastsViewState extends ConsumerState<PodcastsView> {
         child: PodcastSectionTitle(
           title: l10n.podcastYourShows,
           inset: inset,
-          onShowAll: podcasts.shows.length > _showsShelfMin
+          onShowAll: shows.length > _showsShelfMin
               ? () => pushPage<void>(context, (_) => const PodcastShowsScreen())
               : null,
         ),
       ),
-      if (!podcasts.isLoaded)
+      if (!isLoaded)
         SliverToBoxAdapter(
           child: PodcastTileShelf(
             storageId: 'shows',
@@ -374,12 +376,9 @@ class _PodcastsViewState extends ConsumerState<PodcastsView> {
           child: PodcastTileShelf(
             storageId: 'shows',
             inset: inset,
-            itemCount: podcasts.shows.length,
-            itemBuilder: (context, index, width) => podcastFollowedShowTile(
-              context,
-              podcasts.shows[index],
-              width: width,
-            ),
+            itemCount: shows.length,
+            itemBuilder: (context, index, width) =>
+                podcastFollowedShowTile(context, shows[index], width: width),
           ),
         ),
       if (newest.isNotEmpty) ...[

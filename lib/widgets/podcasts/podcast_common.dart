@@ -34,14 +34,25 @@ String podcastLengthLabel(BuildContext context, Duration length) {
   return l10n.podcastHoursMinutes(minutes ~/ 60, minutes % 60);
 }
 
+final Map<String, DateFormat> _podcastMonthDayFormats = <String, DateFormat>{};
+final Map<String, DateFormat> _podcastYearMonthDayFormats =
+    <String, DateFormat>{};
+
 /// A publication date: day and month this year, with the year otherwise.
 String podcastDateLabel(BuildContext context, DateTime date, {DateTime? now}) {
   final locale = Localizations.localeOf(context).toLanguageTag();
   final local = date.toLocal();
   final thisYear = (now ?? DateTime.now()).year == local.year;
-  return (thisYear ? DateFormat.MMMd(locale) : DateFormat.yMMMd(locale)).format(
-    local,
-  );
+  final format = thisYear
+      ? _podcastMonthDayFormats.putIfAbsent(
+          locale,
+          () => DateFormat.MMMd(locale),
+        )
+      : _podcastYearMonthDayFormats.putIfAbsent(
+          locale,
+          () => DateFormat.yMMMd(locale),
+        );
+  return format.format(local);
 }
 
 /// Plain words for why a feed could not be read.
