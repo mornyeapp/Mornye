@@ -1620,6 +1620,35 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  for (final fullScreen in [true, false]) {
+    testWidgets('the next song\'s cover fades in as its glow and gradient do '
+        '(full screen: $fullScreen)', (tester) async {
+      await pumpNowPlaying(
+        tester,
+        theme: MornyeTheme.build(Brightness.dark),
+        size: const Size(393, 852),
+      );
+      mediaItems.add(item('first'));
+      await settlePlayer(tester);
+      if (fullScreen) {
+        ProviderScope.containerOf(
+          tester.element(find.byType(NowPlayingScreen)),
+        ).read(settingsProvider.notifier).setPlayerCoverStyle('fullscreen');
+        await settlePlayer(tester);
+      }
+      final covers = find.byType(MornyePlayerArtwork);
+      expect(covers, findsWidgets);
+      final motion = mornyePlayerPanelMotion(tester.element(covers.first));
+      expect(motion.duration, greaterThan(Duration.zero));
+      // Cut in, the cover would sit on the previous one's glow.
+      for (final cover in tester.widgetList<MornyePlayerArtwork>(covers)) {
+        expect(cover.crossfade?.duration, motion.duration);
+        expect(cover.crossfade?.curve, motion.curve);
+      }
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
+
   testWidgets('Mornye lyrics keep wrapped, first and last lines at upper focus', (
     tester,
   ) async {

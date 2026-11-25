@@ -542,10 +542,13 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
       _artworkDim.value = _coverDim[dimCover] ?? _artworkDim.value;
     }
     _artworkDimCover = dimCover;
-    Widget artwork() => MornyePlayerArtwork(
+    // On the page the next song's cover fades in on the motion its glow,
+    // gradient and shade change on; cut in, it sits on the old ones.
+    Widget artwork({bool onPage = true}) => MornyePlayerArtwork(
       mediaItem: mediaItem,
       videoUrl: motionArtwork?.source,
       resolvingVideo: motion.resolving,
+      crossfade: onPage ? mornyePlayerPanelMotion(context) : null,
       onAspectRatioChanged: (ratio) {
         // A saved ratio already shapes the layout; the measured one is unused.
         if (!mounted ||
@@ -602,7 +605,7 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
                     colorScheme: colorScheme,
                     cacheWidth: PlayerArtwork.transitionCacheWidth(context),
                   )
-                : artwork(),
+                : artwork(onPage: false),
           ),
         );
       };

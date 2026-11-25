@@ -45,6 +45,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 ### Fixed
 
 - **Gray Flash When Opening an Album**: In the Mornye style an album or playlist page came in gray, without its cover, and changed to the cover's colours a moment later. It now comes in with its cover and colours.
+- **Old Blur Under a New Cover**: In the Mornye player the next song's cover appeared at once while the blur and colours under it still faded from the previous song, most visible between covers of very different colours. The cover now fades in together with them.
 - **Flash When Closing the Mornye Player**: The cover's shadow stayed behind as a dark square while the cover moved to the mini player, and a full screen cover shrank faster than its page, which showed a dark strip beside it. The shadow now leaves with the cover, and a full screen cover stays in place until the page fades.
 - **Lyrics Saved Into the Wrong Song**: Swiping to the next song in the song details while *Embed Lyrics* or *Fetch from Online* was still working could put the first song's lyrics on the next song, or save over its file. *Play next* and *Add to queue* after a swipe also queued the song you first opened.
 - **Buttons That Seemed to Do Nothing**: Results that showed behind a sheet, a dialog or the selection bar now show in place: Cast connection errors, the verification help, *Add to Loved* and *Add to Wishlist*. *Paste* with nothing copied, *Play* on songs that are not on the device or on a folder of unsplit CUE tracks, *Go to artist* without an artist and links that cannot open now say why.
