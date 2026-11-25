@@ -179,6 +179,9 @@ extension _HomeTabRecentUI on _HomeTabState {
     return subtitle != null ? '$label • $subtitle' : label;
   }
 
+  static String _recentKey(RecentAccessItem item) =>
+      '${item.type.name}:${item.id}';
+
   void _removeRecentAccessItem(RecentAccessItem item) {
     final notifier = ref.read(recentAccessProvider.notifier);
     if (item.providerId == 'download') {
@@ -203,7 +206,7 @@ extension _HomeTabRecentUI on _HomeTabState {
           : '${item.subtitle} - ${item.name}',
       child: _DownloadedOrRemoteCover(
         downloadedFilePath: item.providerId == 'download'
-            ? downloadFilePathByRecentKey['${item.type.name}:${item.id}']
+            ? downloadFilePathByRecentKey[_recentKey(item)]
             : null,
         imageUrl: item.imageUrl,
         width: size,
@@ -309,7 +312,10 @@ extension _HomeTabRecentUI on _HomeTabState {
         clipBehavior: Clip.antiAlias,
         child: Builder(
           builder: (cardContext) => InkWell(
-            onTap: () => _navigateToRecentItem(item),
+            onTap: () => _navigateToRecentItem(
+              item,
+              filePath: downloadFilePathByRecentKey[_recentKey(item)],
+            ),
             onSecondaryTap: () => showMenu(cardContext),
             onLongPress: () => showMenu(cardContext),
             child: Padding(
@@ -384,7 +390,10 @@ extension _HomeTabRecentUI on _HomeTabState {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: InkWell(
-        onTap: () => _navigateToRecentItem(item),
+        onTap: () => _navigateToRecentItem(
+          item,
+          filePath: downloadFilePathByRecentKey[_recentKey(item)],
+        ),
         borderRadius: BorderRadius.circular(8),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
@@ -453,7 +462,11 @@ extension _HomeTabRecentUI on _HomeTabState {
         );
   }
 
-  Future<void> _navigateToRecentItem(RecentAccessItem item) async {
+  /// Opens [item]; [filePath] is the file of a downloaded recent.
+  Future<void> _navigateToRecentItem(
+    RecentAccessItem item, {
+    String? filePath,
+  }) async {
     _searchFocusNode.unfocus();
 
     switch (item.type) {
@@ -511,9 +524,13 @@ extension _HomeTabRecentUI on _HomeTabState {
         }
         return;
       case RecentAccessType.track:
-        final historyItem = await ref
-            .read(downloadHistoryProvider.notifier)
-            .getBySpotifyIdAsync(item.id);
+        // The file first: songs sent over Link have no source id.
+        final history = ref.read(downloadHistoryProvider.notifier);
+        final historyItem =
+            (filePath == null
+                ? null
+                : await history.getByFilePathAsync(filePath)) ??
+            await history.getBySpotifyIdAsync(item.id);
         if (!mounted) return;
         if (historyItem != null) {
           _navigateToMetadataScreen(historyItem);

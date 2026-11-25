@@ -1040,6 +1040,38 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('a downloaded recent without a source id is found by its file', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(430, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final history = _FileHistory();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          settingsProvider.overrideWith(_Settings.new),
+          extensionProvider.overrideWith(_Extensions.new),
+          exploreProvider.overrideWith(() => _Explore(sections: const [])),
+          downloadHistoryProvider.overrideWith(() => history),
+          recentAccessProvider.overrideWith(() => _Recent(itemCount: 0)),
+          trackProvider.overrideWith(_Search.new),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.dark(),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const HomeTab(mode: HomeTabMode.search),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sent song'));
+    await tester.pump();
+    expect(history.pathLookups, ['/music/sent.flac']);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('Mornye desktop Search centers the field over a row of recent '
       'cards and can search the library instead', (tester) async {
     debugDesktopPlatformOverride = true;
@@ -1470,6 +1502,36 @@ class _Explore extends ExploreNotifier {
 class _History extends DownloadHistoryNotifier {
   @override
   DownloadHistoryState build() => DownloadHistoryState();
+}
+
+/// One song with no source id, as songs sent over Link arrive.
+class _FileHistory extends DownloadHistoryNotifier {
+  final pathLookups = <String>[];
+
+  @override
+  DownloadHistoryState build() => DownloadHistoryState(
+    items: [
+      DownloadHistoryItem(
+        id: 'history-1',
+        trackName: 'Sent song',
+        artistName: 'Sent artist',
+        albumName: 'Sent album',
+        filePath: '/music/sent.flac',
+        service: 'example-provider',
+        downloadedAt: DateTime(2026, 1, 2),
+      ),
+    ],
+  );
+
+  @override
+  Future<DownloadHistoryItem?> getByFilePathAsync(String filePath) async {
+    pathLookups.add(filePath);
+    return null;
+  }
+
+  @override
+  Future<DownloadHistoryItem?> getBySpotifyIdAsync(String spotifyId) async =>
+      null;
 }
 
 class _Recent extends RecentAccessNotifier {

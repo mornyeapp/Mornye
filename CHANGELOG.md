@@ -50,6 +50,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 
 ### Fixed
 
+- **Songs Sent Over Link in Recents**: A song received over Link and shown among the recents on *Search* showed only its name when tapped. It now opens its details, as other downloaded songs do.
 - **Failed Feed on the Desktop Search Page**: In the Mornye style on desktop, a Search feed that failed to load left out *Browse* without a word. The page now says the feed couldn't load and offers *Retry*.
 - **Library Search With No Matches**: A Library search that found nothing showed only "Try another keyword". It now says "No results" first, as the online search does.
 - **Filename Format Checks Its Tags**: *Filename Format* and *Single Filename Format* no longer save an empty name or a misspelled tag that would end up in every file name; the field says what to fix and *Save* waits until it is right.
