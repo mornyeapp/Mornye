@@ -56,6 +56,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 
 ### Fixed
 
+- **Play on a Folder of CUE Tracks**: In the Library's folder view, *Play* or *Shuffle* on a folder holding only tracks of a CUE sheet did nothing. It now says to use *Split into Tracks* first, as tapping one of those tracks does.
 - **Download Next on the Next Download**: The download already next in line showed a *Download next* button, and a lone waiting download offered *Move up* and *Move down*, all of which did nothing. They now show only where they can move the download.
 - **Page Title After a Style Change**: Switching between the Mornye and Material styles while an album, playlist or mix page was scrolled down put the page back at the top but kept its name in the bar above, over the big title. The bar now follows where the page is.
 - **Deleted Songs Leave the Album Page**: Songs deleted from a Library album page stayed in its list and its song count until the page was opened again, though their files were gone. They now leave the list at once.

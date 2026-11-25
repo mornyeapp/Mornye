@@ -245,7 +245,16 @@ class _LibraryDirectoryViewState extends ConsumerState<LibraryDirectoryView>
               !isCueVirtualPath(item.filePath),
         )
         .toList(growable: false);
-    if (playable.isEmpty) return;
+    if (playable.isEmpty) {
+      // A folder of CUE tracks alone would start nothing without a word.
+      if (items.any((item) => isCueVirtualPath(item.filePath))) {
+        showAppSnackBar(
+          context,
+          content: const Text(cueVirtualTrackRequiresSplitMessage),
+        );
+      }
+      return;
+    }
     final index = start != null
         ? max(0, playable.indexWhere((item) => item.id == start.id))
         : shuffle

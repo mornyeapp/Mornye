@@ -17,6 +17,7 @@ import 'package:mornye/services/playable_media.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/utils/file_access.dart';
 import 'package:mornye/widgets/desktop/hover_play_button.dart';
 import 'package:mornye/widgets/desktop/track_table.dart';
 import 'package:mornye/widgets/library_directory_view.dart';
@@ -165,6 +166,20 @@ void main() {
       _paths['b1'],
     ]);
     expect(playback.starts.single, 0);
+  });
+
+  testWidgets('Play on a folder of CUE tracks alone says to split them', (
+    tester,
+  ) async {
+    final playback = await _pump(
+      tester,
+      index: _index({'cue': _paths['cue']!}),
+    );
+
+    await tester.tap(find.text('Play').first);
+    await tester.pumpAndSettle();
+    expect(playback.queues, isEmpty);
+    expect(find.text(cueVirtualTrackRequiresSplitMessage), findsOneWidget);
   });
 
   testWidgets('a long press selects songs for the Library actions', (
