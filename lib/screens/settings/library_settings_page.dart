@@ -8,6 +8,7 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:mornye/controllers/library_re_enrich_all.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/models/library_layout.dart';
 import 'package:mornye/models/library_scan_failure.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/theme/app_motion.dart';
@@ -33,6 +34,7 @@ import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/ios_library_folder_sheet.dart';
+import 'package:mornye/widgets/library_other_audio.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/queue_swipe.dart';
 
@@ -629,6 +631,32 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
               ],
             ),
           ),
+
+          // The same choice as Mornye's Edit, so it serves both styles.
+          if (settings.usesBuiltInPlayer)
+            ...settingsSectionSlivers(
+              title: context.l10n.settingsShowInLibrary,
+              children: [
+                for (final section in LibrarySection.otherAudio)
+                  SettingsSwitchItem(
+                    icon: libraryOtherAudioIcon(
+                      section,
+                      mornye: context.isMornye,
+                    ),
+                    title: libraryOtherAudioLabel(context.l10n, section),
+                    value: settings.libraryLayout.shows(section),
+                    showDivider: section != LibrarySection.otherAudio.last,
+                    onChanged: (value) => ref
+                        .read(settingsProvider.notifier)
+                        .setLibraryLayout(
+                          ref
+                              .read(settingsProvider)
+                              .libraryLayout
+                              .withVisible(section, value),
+                        ),
+                  ),
+              ],
+            ),
 
           SliverToBoxAdapter(
             child: SettingsSectionHeader(

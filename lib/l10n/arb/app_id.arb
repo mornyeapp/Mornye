@@ -11043,6 +11043,190 @@
     "description": "Keyboard Shortcuts row for the shortcut that collapses or expands the desktop sidebar"
   },
   "libraryFolders": "Folder",
+  "libraryPodcasts": "Podcast",
+  "@libraryPodcasts": {
+    "description": "Library page and Library row with the podcast shows the listener follows"
+  },
+  "libraryAudiobooks": "Buku audio",
+  "@libraryAudiobooks": {
+    "description": "Library page and Library row with the listener's audiobooks"
+  },
+  "libraryLiveRadio": "Radio live",
+  "@libraryLiveRadio": {
+    "description": "Library page and Library row with live internet radio stations"
+  },
+  "settingsShowInLibrary": "Tampilkan di Koleksi",
+  "@settingsShowInLibrary": {
+    "description": "Library settings group with switches that choose whether the Podcasts, Audiobooks and Live radio pages show in the Library"
+  },
+  "homeSectionSpokenContinue": "Lanjutkan yang belum selesai",
+  "@homeSectionSpokenContinue": {
+    "description": "Home shelf of podcast episodes and audiobooks that were started and not finished"
+  },
+  "homeSectionAboutSpokenContinue": "Episode dan buku audio yang sudah kamu mulai tapi belum selesai",
+  "@homeSectionAboutSpokenContinue": {
+    "description": "Edit Home line that explains the shelf of started episodes and audiobooks"
+  },
+  "homeSectionNewEpisodes": "Episode baru",
+  "@homeSectionNewEpisodes": {
+    "description": "Home shelf with the newest episodes of the podcast shows the listener follows"
+  },
+  "homeSectionAboutNewEpisodes": "Episode terbaru dari acara yang kamu ikuti",
+  "@homeSectionAboutNewEpisodes": {
+    "description": "Edit Home line that explains the New episodes shelf"
+  },
+  "homeSectionStations": "Stasiunmu",
+  "@homeSectionStations": {
+    "description": "Home shelf with the listener's favorite live radio stations"
+  },
+  "homeSectionAboutStations": "Stasiun radio live favoritmu",
+  "@homeSectionAboutStations": {
+    "description": "Edit Home line that explains the Your stations shelf"
+  },
+  "spokenTimeLeft": "Sisa {time}",
+  "@spokenTimeLeft": {
+    "description": "How much of a podcast episode or audiobook is still to hear, for example 12 min left",
+    "placeholders": {
+      "time": {
+        "type": "String",
+        "example": "12 min"
+      }
+    }
+  },
+  "spokenSeconds": "{count, plural, =1{1 detik} other{{count} detik}}",
+  "@spokenSeconds": {
+    "description": "A skip length for podcast episodes and audiobooks, in seconds",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsSpokenSection": "Podcast dan buku audio",
+  "@settingsSpokenSection": {
+    "description": "Settings page and Playback settings section for podcast episodes and audiobooks"
+  },
+  "settingsSpokenSubtitle": "Episode baru, unduhan, dan folder buku audio",
+  "@settingsSpokenSubtitle": {
+    "description": "Subtitle of the Podcasts and audiobooks row in the Settings list"
+  },
+  "settingsSkipBack": "Mundur",
+  "@settingsSkipBack": {
+    "description": "Playback setting: how many seconds the back button jumps in episodes and audiobooks"
+  },
+  "settingsSkipBackSubtitle": "Seberapa jauh tombol mundur melompat",
+  "@settingsSkipBackSubtitle": {
+    "description": "Explanation under the Skip back setting"
+  },
+  "settingsSkipForward": "Maju",
+  "@settingsSkipForward": {
+    "description": "Playback setting: how many seconds the forward button jumps in episodes and audiobooks"
+  },
+  "settingsSkipForwardSubtitle": "Seberapa jauh tombol maju melompat",
+  "@settingsSkipForwardSubtitle": {
+    "description": "Explanation under the Skip forward setting"
+  },
+  "settingsResumeRewind": "Mundur sedikit saat melanjutkan",
+  "@settingsResumeRewind": {
+    "description": "Playback switch: an episode or audiobook resumed after a break starts slightly before where it stopped"
+  },
+  "settingsResumeRewindSubtitle": "Setelah jeda, mulai beberapa detik sebelum titik berhenti",
+  "@settingsResumeRewindSubtitle": {
+    "description": "Explanation under the Rewind a little when resuming switch"
+  },
+  "settingsPodcastAutoRefresh": "Periksa episode baru",
+  "@settingsPodcastAutoRefresh": {
+    "description": "Podcast switch: look for new episodes of followed shows in the background"
+  },
+  "settingsPodcastAutoRefreshSubtitle": "Cari episode baru saat aplikasi dibuka dan setiap beberapa jam",
+  "@settingsPodcastAutoRefreshSubtitle": {
+    "description": "Explanation under the Check for new episodes switch"
+  },
+  "settingsPodcastNotice": "Beri tahu episode baru",
+  "@settingsPodcastNotice": {
+    "description": "Podcast switch: show a notification when a followed show has a new episode"
+  },
+  "settingsPodcastNoticeSubtitle": "Tampilkan notifikasi saat acara yang kamu ikuti punya episode baru",
+  "@settingsPodcastNoticeSubtitle": {
+    "description": "Explanation under the Notify about new episodes switch"
+  },
+  "settingsPodcastAutoDownload": "Unduh episode baru",
+  "@settingsPodcastAutoDownload": {
+    "description": "Podcast switch: download the newest episodes of followed shows by themselves"
+  },
+  "settingsPodcastAutoDownloadSubtitle": "Simpan episode terbaru tiap acara untuk didengar offline",
+  "@settingsPodcastAutoDownloadSubtitle": {
+    "description": "Explanation under the Download new episodes switch"
+  },
+  "settingsPodcastRemovePlayed": "Hapus unduhan setelah didengar",
+  "@settingsPodcastRemovePlayed": {
+    "description": "Podcast switch: delete an episode's download once it was heard to the end"
+  },
+  "settingsPodcastRemovePlayedSubtitle": "Hapus unduhan episode setelah selesai kamu dengar",
+  "@settingsPodcastRemovePlayedSubtitle": {
+    "description": "Explanation under the Remove downloads after listening switch"
+  },
+  "settingsPodcastDownloads": "Unduhan episode",
+  "@settingsPodcastDownloads": {
+    "description": "Settings row showing the space downloaded podcast episodes take; it opens the Podcasts page"
+  },
+  "settingsPodcastDownloadsSize": "{size} terpakai",
+  "@settingsPodcastDownloadsSize": {
+    "description": "Space downloaded podcast episodes take, for example 120 MB used",
+    "placeholders": {
+      "size": {
+        "type": "String",
+        "example": "120 MB"
+      }
+    }
+  },
+  "settingsPodcastDownloadsNone": "Belum ada episode yang diunduh",
+  "@settingsPodcastDownloadsNone": {
+    "description": "Episode downloads row when no podcast episode is downloaded"
+  },
+  "settingsAudiobookFolders": "Folder buku audio",
+  "@settingsAudiobookFolders": {
+    "description": "Settings row that opens the Audiobooks page, where the folders holding audiobooks are chosen"
+  },
+  "settingsAudiobookFoldersSubtitle": "Pilih folder tempat buku audiomu",
+  "@settingsAudiobookFoldersSubtitle": {
+    "description": "Explanation under the Audiobook folders row"
+  },
+  "backupSelectListening": "Podcast, buku audio, dan radio live",
+  "@backupSelectListening": {
+    "description": "Backup switch that includes followed podcast shows, audiobook folders and favorite radio stations"
+  },
+  "backupSelectListeningDescription": "Acara yang diikuti, folder buku audio, dan stasiun favorit",
+  "@backupSelectListeningDescription": {
+    "description": "Explanation under the Podcasts, audiobooks and live radio backup switch"
+  },
+  "backupContentsShows": "{count, plural, =1{1 acara diikuti} other{{count} acara diikuti}}",
+  "@backupContentsShows": {
+    "description": "Restore confirmation line: how many followed podcast shows the backup holds",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "backupContentsAudiobookFolders": "{count, plural, =1{1 folder buku audio} other{{count} folder buku audio}}",
+  "@backupContentsAudiobookFolders": {
+    "description": "Restore confirmation line: how many audiobook folders the backup holds",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "backupContentsStations": "{count, plural, =1{1 stasiun favorit} other{{count} stasiun favorit}}",
+  "@backupContentsStations": {
+    "description": "Restore confirmation line: how many favorite live radio stations the backup holds",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "libraryFolderCount": "{count, plural, =1{1 folder} other{{count} folder}}",
   "libraryFoldersEmptyTitle": "Belum ada folder",
   "libraryFoldersEmptyMessage": "Unduh lagu atau tambahkan folder musik di setelan Koleksi Lokal untuk menjelajahinya per folder.",

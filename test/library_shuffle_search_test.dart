@@ -243,9 +243,14 @@ void main() {
   }
 
   Future<void> openTab(WidgetTester tester, String label) async {
-    await tester.tap(
-      find.descendant(of: find.byType(TabBar), matching: find.text(label)),
+    // The tab row scrolls to keep the marked tab in view.
+    final tab = find.descendant(
+      of: find.byType(TabBar),
+      matching: find.text(label),
     );
+    await tester.ensureVisible(tab);
+    await tester.pump();
+    await tester.tap(tab);
     await settle(tester, 40);
   }
 

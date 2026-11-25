@@ -55,6 +55,8 @@ import 'package:mornye/widgets/mini_player.dart';
 import 'package:mornye/widgets/player_underlay.dart';
 import 'package:mornye/widgets/tv_shell.dart';
 import 'package:mornye/widgets/lazy_tab_view.dart';
+import 'package:mornye/widgets/library_other_audio.dart';
+import 'package:mornye/models/library_layout.dart';
 import 'package:mornye/widgets/link/link_actions.dart';
 import 'package:mornye/widgets/expressive_navigation_bar.dart';
 import 'package:mornye/widgets/mornye_bottom_bar.dart';
@@ -947,8 +949,30 @@ class _MainShellState extends ConsumerState<MainShell>
         label: l10n.libraryDownloads,
         badgeCount: queueCount,
       ),
+      // Podcasts, Audiobooks and Live radio, as the Library shows them.
+      for (final name
+          in ref
+              .watch(
+                settingsProvider.select(
+                  (s) => [
+                    if (s.usesBuiltInPlayer)
+                      for (final section in LibrarySection.otherAudio)
+                        if (s.libraryLayout.shows(section)) section.name,
+                  ].join(','),
+                ),
+              )
+              .split(','))
+        if (_otherAudioSection(name) case final section?)
+          DesktopSidebarLink(
+            id: section.name,
+            icon: libraryOtherAudioIcon(section, mornye: true),
+            label: libraryOtherAudioLabel(l10n, section),
+          ),
     ];
   }
+
+  static LibrarySection? _otherAudioSection(String id) =>
+      LibrarySection.otherAudio.where((s) => s.name == id).firstOrNull;
 
   /// The page a desktop sidebar or rail link opens in the Library tab, or
   /// null for the Library root.
@@ -988,7 +1012,10 @@ class _MainShellState extends ConsumerState<MainShell>
       DesktopSidebarLink.allPlaylistsId => const Scaffold(
         body: QueueTab(librarySection: 'playlists'),
       ),
-      _ => null,
+      _ => switch (_otherAudioSection(id)) {
+        final section? => libraryOtherAudioScreen(section),
+        null => null,
+      },
     };
   }
 

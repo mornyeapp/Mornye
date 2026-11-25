@@ -741,6 +741,190 @@
   "@libraryFolders": {
     "description": "Library view that browses downloaded and scanned songs by the folders their files are in"
   },
+  "libraryPodcasts": "Podcasts",
+  "@libraryPodcasts": {
+    "description": "Library page and Library row with the podcast shows the listener follows"
+  },
+  "libraryAudiobooks": "Audiobooks",
+  "@libraryAudiobooks": {
+    "description": "Library page and Library row with the listener's audiobooks"
+  },
+  "libraryLiveRadio": "Live radio",
+  "@libraryLiveRadio": {
+    "description": "Library page and Library row with live internet radio stations"
+  },
+  "settingsShowInLibrary": "Show in Library",
+  "@settingsShowInLibrary": {
+    "description": "Library settings group with switches that choose whether the Podcasts, Audiobooks and Live radio pages show in the Library"
+  },
+  "homeSectionSpokenContinue": "Pick up where you left off",
+  "@homeSectionSpokenContinue": {
+    "description": "Home shelf of podcast episodes and audiobooks that were started and not finished"
+  },
+  "homeSectionAboutSpokenContinue": "Episodes and audiobooks you started and have not finished",
+  "@homeSectionAboutSpokenContinue": {
+    "description": "Edit Home line that explains the shelf of started episodes and audiobooks"
+  },
+  "homeSectionNewEpisodes": "New episodes",
+  "@homeSectionNewEpisodes": {
+    "description": "Home shelf with the newest episodes of the podcast shows the listener follows"
+  },
+  "homeSectionAboutNewEpisodes": "The newest episodes of the shows you follow",
+  "@homeSectionAboutNewEpisodes": {
+    "description": "Edit Home line that explains the New episodes shelf"
+  },
+  "homeSectionStations": "Your stations",
+  "@homeSectionStations": {
+    "description": "Home shelf with the listener's favorite live radio stations"
+  },
+  "homeSectionAboutStations": "Your favorite live radio stations",
+  "@homeSectionAboutStations": {
+    "description": "Edit Home line that explains the Your stations shelf"
+  },
+  "spokenTimeLeft": "{time} left",
+  "@spokenTimeLeft": {
+    "description": "How much of a podcast episode or audiobook is still to hear, for example 12 min left",
+    "placeholders": {
+      "time": {
+        "type": "String",
+        "example": "12 min"
+      }
+    }
+  },
+  "spokenSeconds": "{count, plural, =1{1 second} other{{count} seconds}}",
+  "@spokenSeconds": {
+    "description": "A skip length for podcast episodes and audiobooks, in seconds",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsSpokenSection": "Podcasts and audiobooks",
+  "@settingsSpokenSection": {
+    "description": "Settings page and Playback settings section for podcast episodes and audiobooks"
+  },
+  "settingsSpokenSubtitle": "New episodes, downloads and audiobook folders",
+  "@settingsSpokenSubtitle": {
+    "description": "Subtitle of the Podcasts and audiobooks row in the Settings list"
+  },
+  "settingsSkipBack": "Skip back",
+  "@settingsSkipBack": {
+    "description": "Playback setting: how many seconds the back button jumps in episodes and audiobooks"
+  },
+  "settingsSkipBackSubtitle": "How far back the rewind button jumps",
+  "@settingsSkipBackSubtitle": {
+    "description": "Explanation under the Skip back setting"
+  },
+  "settingsSkipForward": "Skip forward",
+  "@settingsSkipForward": {
+    "description": "Playback setting: how many seconds the forward button jumps in episodes and audiobooks"
+  },
+  "settingsSkipForwardSubtitle": "How far ahead the forward button jumps",
+  "@settingsSkipForwardSubtitle": {
+    "description": "Explanation under the Skip forward setting"
+  },
+  "settingsResumeRewind": "Rewind a little when resuming",
+  "@settingsResumeRewind": {
+    "description": "Playback switch: an episode or audiobook resumed after a break starts slightly before where it stopped"
+  },
+  "settingsResumeRewindSubtitle": "After a break, start a few seconds before where you stopped",
+  "@settingsResumeRewindSubtitle": {
+    "description": "Explanation under the Rewind a little when resuming switch"
+  },
+  "settingsPodcastAutoRefresh": "Check for new episodes",
+  "@settingsPodcastAutoRefresh": {
+    "description": "Podcast switch: look for new episodes of followed shows in the background"
+  },
+  "settingsPodcastAutoRefreshSubtitle": "Look for new episodes when the app opens and every few hours",
+  "@settingsPodcastAutoRefreshSubtitle": {
+    "description": "Explanation under the Check for new episodes switch"
+  },
+  "settingsPodcastNotice": "Notify about new episodes",
+  "@settingsPodcastNotice": {
+    "description": "Podcast switch: show a notification when a followed show has a new episode"
+  },
+  "settingsPodcastNoticeSubtitle": "Show a notification when a show you follow has a new episode",
+  "@settingsPodcastNoticeSubtitle": {
+    "description": "Explanation under the Notify about new episodes switch"
+  },
+  "settingsPodcastAutoDownload": "Download new episodes",
+  "@settingsPodcastAutoDownload": {
+    "description": "Podcast switch: download the newest episodes of followed shows by themselves"
+  },
+  "settingsPodcastAutoDownloadSubtitle": "Save the newest episodes of each show to listen offline",
+  "@settingsPodcastAutoDownloadSubtitle": {
+    "description": "Explanation under the Download new episodes switch"
+  },
+  "settingsPodcastRemovePlayed": "Remove downloads after listening",
+  "@settingsPodcastRemovePlayed": {
+    "description": "Podcast switch: delete an episode's download once it was heard to the end"
+  },
+  "settingsPodcastRemovePlayedSubtitle": "Delete an episode's download once you have heard it",
+  "@settingsPodcastRemovePlayedSubtitle": {
+    "description": "Explanation under the Remove downloads after listening switch"
+  },
+  "settingsPodcastDownloads": "Episode downloads",
+  "@settingsPodcastDownloads": {
+    "description": "Settings row showing the space downloaded podcast episodes take; it opens the Podcasts page"
+  },
+  "settingsPodcastDownloadsSize": "{size} used",
+  "@settingsPodcastDownloadsSize": {
+    "description": "Space downloaded podcast episodes take, for example 120 MB used",
+    "placeholders": {
+      "size": {
+        "type": "String",
+        "example": "120 MB"
+      }
+    }
+  },
+  "settingsPodcastDownloadsNone": "No episodes downloaded",
+  "@settingsPodcastDownloadsNone": {
+    "description": "Episode downloads row when no podcast episode is downloaded"
+  },
+  "settingsAudiobookFolders": "Audiobook folders",
+  "@settingsAudiobookFolders": {
+    "description": "Settings row that opens the Audiobooks page, where the folders holding audiobooks are chosen"
+  },
+  "settingsAudiobookFoldersSubtitle": "Choose the folders your audiobooks are in",
+  "@settingsAudiobookFoldersSubtitle": {
+    "description": "Explanation under the Audiobook folders row"
+  },
+  "backupSelectListening": "Podcasts, audiobooks and live radio",
+  "@backupSelectListening": {
+    "description": "Backup switch that includes followed podcast shows, audiobook folders and favorite radio stations"
+  },
+  "backupSelectListeningDescription": "Followed shows, audiobook folders and favorite stations",
+  "@backupSelectListeningDescription": {
+    "description": "Explanation under the Podcasts, audiobooks and live radio backup switch"
+  },
+  "backupContentsShows": "{count, plural, =1{1 followed show} other{{count} followed shows}}",
+  "@backupContentsShows": {
+    "description": "Restore confirmation line: how many followed podcast shows the backup holds",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "backupContentsAudiobookFolders": "{count, plural, =1{1 audiobook folder} other{{count} audiobook folders}}",
+  "@backupContentsAudiobookFolders": {
+    "description": "Restore confirmation line: how many audiobook folders the backup holds",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "backupContentsStations": "{count, plural, =1{1 favorite station} other{{count} favorite stations}}",
+  "@backupContentsStations": {
+    "description": "Restore confirmation line: how many favorite live radio stations the backup holds",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "libraryFolderCount": "{count, plural, =1{1 folder} other{{count} folders}}",
   "@libraryFolderCount": {
     "description": "Number of folders inside a Library folder",

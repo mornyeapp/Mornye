@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:math' show Random;
+import 'dart:math' show Random, max;
 import 'package:mornye/widgets/open_audio_button.dart';
 import 'package:flutter/foundation.dart'
     show ValueListenable, listEquals, setEquals;
@@ -33,6 +33,7 @@ import 'package:mornye/widgets/album_detail_header.dart'
 import 'package:mornye/widgets/app_search_field.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/library_directory_view.dart';
+import 'package:mornye/widgets/library_other_audio.dart';
 import 'package:mornye/widgets/library_search_results.dart';
 import 'package:mornye/widgets/library_track_selection_bar.dart';
 import 'package:mornye/widgets/library_view_toggle.dart';
@@ -66,6 +67,7 @@ import 'package:mornye/utils/ordered_range_selection.dart';
 import 'package:mornye/utils/saf_download_tree.dart';
 import 'package:mornye/models/download_item.dart';
 import 'package:mornye/models/home_pin.dart';
+import 'package:mornye/models/library_layout.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/models/unified_library_item.dart';
 import 'package:mornye/widgets/network_offline_actions.dart';
@@ -212,8 +214,10 @@ class _QueueTabState extends ConsumerState<QueueTab> {
   PageController? _filterPageController;
 
   /// Pages of the Library pager: Songs, Albums, Artists, Genres, Playlists
-  /// and Folders. Singles share the Albums page behind [_albumsShowSingles].
-  final List<String> _filterModes = [
+  /// and Folders, then the [LibrarySection.otherAudio] pages the Library
+  /// layout shows, by section name. Singles share the Albums page behind
+  /// [_albumsShowSingles].
+  static const _musicModes = [
     'all',
     'albums',
     'artists',
@@ -221,7 +225,47 @@ class _QueueTabState extends ConsumerState<QueueTab> {
     'playlists',
     'folders',
   ];
+  List<String> _filterModes = _musicModes;
   bool _albumsShowSingles = false;
+
+  /// The [LibrarySection.otherAudio] page [mode] names, else null.
+  static LibrarySection? _otherAudioPage(String mode) {
+    for (final section in LibrarySection.otherAudio) {
+      if (section.name == mode) return section;
+    }
+    return null;
+  }
+
+  /// The other audio pages that show: only with the built-in player, and
+  /// only those the Library layout leaves shown.
+  static List<String> _otherAudioModes(AppSettings settings) => [
+    if (settings.usesBuiltInPlayer)
+      for (final section in LibrarySection.otherAudio)
+        if (settings.libraryLayout.shows(section)) section.name,
+  ];
+
+  /// Follows a change of the pages that show. The pager stays on the page
+  /// it showed, or goes to Songs once that page left.
+  void _syncPagerModes(List<String> otherAudio, String filterMode) {
+    final modes = [..._musicModes, ...otherAudio];
+    if (listEquals(modes, _filterModes)) return;
+    _filterModes = modes;
+    if (widget.librarySection != null || !_isPageControllerInitialized) return;
+    final index = _pageIndexFor(filterMode);
+    final page = index < 0 ? 0 : index;
+    _restingPage = page;
+    // The pager keeps its offset across a new page count; move it after
+    // the layout that applied the count.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final controller = _filterPageController;
+      if (controller != null && controller.hasClients) {
+        controller.jumpToPage(page);
+      }
+      if (index >= 0) return;
+      ref.read(settingsProvider.notifier).setHistoryFilterMode(_modeForPage(0));
+    });
+  }
 
   int _pageIndexFor(String mode) =>
       _filterModes.indexOf(mode == 'singles' ? 'albums' : mode);
@@ -387,6 +431,7 @@ class _QueueTabState extends ConsumerState<QueueTab> {
     if (_isPageControllerInitialized) return;
     _isPageControllerInitialized = true;
     final settings = ref.read(settingsProvider);
+    _filterModes = [..._musicModes, ..._otherAudioModes(settings)];
     final initialFilter =
         widget.librarySection ??
         (settings.defaultLibraryView == 'last'
@@ -756,6 +801,14 @@ class _QueueTabState extends ConsumerState<QueueTab> {
     }
     _initializePageController();
     _applyDefaultLibraryViewOnTabVisible();
+    // Joined, so the selection compares by value.
+    final otherAudio = ref.watch(
+      settingsProvider.select((s) => _otherAudioModes(s).join(',')),
+    );
+    _syncPagerModes(
+      otherAudio.isEmpty ? const [] : otherAudio.split(','),
+      ref.read(settingsProvider).historyFilterMode,
+    );
     ref.watch(settingsProvider.select((s) => s.historySortMode));
     final localLibraryEnabled = ref.watch(
       settingsProvider.select((s) => s.localLibraryEnabled),
@@ -971,9 +1024,12 @@ class _QueueTabState extends ConsumerState<QueueTab> {
     }
 
     final activePageRequest = pageRequest(historyFilterMode);
+    // Podcasts, Audiobooks and Live radio list no Library songs.
+    final otherAudioPage = _otherAudioPage(historyFilterMode) != null;
     // The Artists, Genres and Folders pages browse their own queries.
     final activePageValue =
         searchingLibrary ||
+            otherAudioPage ||
             historyFilterMode == 'artists' ||
             historyFilterMode == 'genres' ||
             historyFilterMode == 'folders'
@@ -1045,12 +1101,14 @@ class _QueueTabState extends ConsumerState<QueueTab> {
         ? currentPageData.groupedAlbums.length +
               currentPageData.groupedLocalAlbums.length
         : currentPageData.items.length;
-    final currentTotalCount = switch (historyFilterMode) {
-      'albums' => queueCounts.albumCount,
-      'singles' => queueCounts.singleTrackCount,
-      'playlists' || 'artists' || 'genres' || 'folders' => 0,
-      _ => queueCounts.allTrackCount,
-    };
+    final currentTotalCount = otherAudioPage
+        ? 0
+        : switch (historyFilterMode) {
+            'albums' => queueCounts.albumCount,
+            'singles' => queueCounts.singleTrackCount,
+            'playlists' || 'artists' || 'genres' || 'folders' => 0,
+            _ => queueCounts.allTrackCount,
+          };
     final hasMoreLibrary = currentLoadedCount < currentTotalCount;
     final isLibraryPageLoading =
         countsValue.isLoading || activePageValue.isLoading;
@@ -1083,9 +1141,9 @@ class _QueueTabState extends ConsumerState<QueueTab> {
       );
     }
 
-    final selectionItems = getFilterData(
-      historyFilterMode,
-    ).filteredUnifiedItems;
+    final selectionItems = otherAudioPage
+        ? const <UnifiedLibraryItem>[]
+        : getFilterData(historyFilterMode).filteredUnifiedItems;
     if (_isSelectionMode || _isPlaylistSelectionMode) {
       final bottomPadding = MediaQuery.paddingOf(context).bottom;
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1183,27 +1241,49 @@ class _QueueTabState extends ConsumerState<QueueTab> {
                         16 + listInset,
                         4,
                       ),
-                      child: _LibraryPageTabs(
-                        selectedIndex: _pageIndexFor(historyFilterMode),
-                        onSelected: _animateToFilterPage,
-                        tabs: [
-                          (context.l10n.searchSongs, queueCounts.allTrackCount),
-                          (
-                            context.l10n.historyFilterAlbums,
-                            queueCounts.albumCount,
+                      // A new set of pages needs tabs of its length.
+                      child: KeyedSubtree(
+                        key: ValueKey(_filterModes.length),
+                        child: _LibraryPageTabs(
+                          // A page that just left points at Songs until the
+                          // mode follows.
+                          selectedIndex: max(
+                            0,
+                            _pageIndexFor(historyFilterMode),
                           ),
-                          // Artist totals need a full scan; the tab shows
-                          // none rather than a guess.
-                          (context.l10n.searchArtists, null),
-                          (context.l10n.libraryGenres, null),
-                          (
-                            context.l10n.searchPlaylists,
-                            _getVisibleCollectionEntries(
-                              collectionState,
-                            ).length,
-                          ),
-                          (context.l10n.libraryFolders, null),
-                        ],
+                          onSelected: _animateToFilterPage,
+                          tabs: [
+                            (
+                              context.l10n.searchSongs,
+                              queueCounts.allTrackCount,
+                            ),
+                            (
+                              context.l10n.historyFilterAlbums,
+                              queueCounts.albumCount,
+                            ),
+                            // Artist totals need a full scan; the tab shows
+                            // none rather than a guess.
+                            (context.l10n.searchArtists, null),
+                            (context.l10n.libraryGenres, null),
+                            (
+                              context.l10n.searchPlaylists,
+                              _getVisibleCollectionEntries(
+                                collectionState,
+                              ).length,
+                            ),
+                            (context.l10n.libraryFolders, null),
+                            for (final mode in _filterModes.skip(
+                              _musicModes.length,
+                            ))
+                              (
+                                libraryOtherAudioLabel(
+                                  context.l10n,
+                                  _otherAudioPage(mode)!,
+                                ),
+                                null,
+                              ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -1274,6 +1354,12 @@ class _QueueTabState extends ConsumerState<QueueTab> {
                             return const LibraryDirectoryView(
                               showHeader: false,
                             );
+                          }
+                          final otherAudio = _otherAudioPage(
+                            _filterModes[index],
+                          );
+                          if (otherAudio != null) {
+                            return libraryOtherAudioView(otherAudio);
                           }
                           final filterMode = _modeForPage(index);
                           final filterData = getFilterData(filterMode);
