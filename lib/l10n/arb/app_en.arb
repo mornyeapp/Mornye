@@ -5665,6 +5665,18 @@
       }
     }
   },
+  "selectionBatchConvertStopped": "{converted, plural, =0{Conversion stopped} other{Stopped after converting {converted} of {total}}}",
+  "@selectionBatchConvertStopped": {
+    "description": "Snackbar after the person stops a batch conversion partway, with how many songs were converted",
+    "placeholders": {
+      "converted": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
   "downloadedAlbumDownloadedCount": "{count} downloaded",
   "@downloadedAlbumDownloadedCount": {
     "description": "Downloaded tracks count badge",

@@ -349,6 +349,7 @@ Future<void> _performBatchConversion(
           total: total,
           targetFormat: targetFormat,
           failures: failures,
+          stopped: cancelled && successCount + failures.length < total,
         ),
       ),
     );
@@ -356,7 +357,7 @@ Future<void> _performBatchConversion(
 }
 
 /// The snackbar after a batch conversion. With nothing converted it leads
-/// with the failure instead of "Converted 0 of 3".
+/// with the failure instead of "Converted 0 of 3"; a [stopped] run says so.
 @visibleForTesting
 String batchConvertResultMessage(
   AppLocalizations l10n, {
@@ -364,10 +365,15 @@ String batchConvertResultMessage(
   required int total,
   required String targetFormat,
   required List<String> failures,
+  bool stopped = false,
 }) {
   final failed = failures.isEmpty
       ? null
       : '${l10n.trackConvertFailed}: ${failures.length} (${failures.first})';
+  if (stopped) {
+    final message = l10n.selectionBatchConvertStopped(successCount, total);
+    return failed == null ? message : '$message • $failed';
+  }
   if (failed != null && successCount == 0) return failed;
   final converted = l10n.selectionBatchConvertSuccess(
     successCount,

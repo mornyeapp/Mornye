@@ -83,6 +83,29 @@ void main() {
     );
   });
 
+  test('a stopped batch says it stopped', () {
+    for (final (locale, none, some) in [
+      ('en', 'Conversion stopped', 'Stopped after converting 2 of 5'),
+      (
+        'id',
+        'Perubahan format dihentikan',
+        'Dihentikan setelah mengubah format 2 dari 5',
+      ),
+    ]) {
+      final l10n = lookupAppLocalizations(Locale(locale));
+      String message(int converted) => batchConvertResultMessage(
+        l10n,
+        successCount: converted,
+        total: 5,
+        targetFormat: 'MP3',
+        failures: const [],
+        stopped: true,
+      );
+      expect(message(0), none);
+      expect(message(2), some);
+    }
+  });
+
   testWidgets('a selection with nothing to convert says so', (tester) async {
     await tester.pumpWidget(
       ProviderScope(

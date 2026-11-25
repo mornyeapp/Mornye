@@ -5092,6 +5092,18 @@
       }
     }
   },
+  "selectionBatchConvertStopped": "{converted, plural, =0{Perubahan format dihentikan} other{Dihentikan setelah mengubah format {converted} dari {total}}}",
+  "@selectionBatchConvertStopped": {
+    "description": "Snackbar after the person stops a batch conversion partway, with how many songs were converted",
+    "placeholders": {
+      "converted": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
   "downloadedAlbumDownloadedCount": "{count} didownload",
   "@downloadedAlbumDownloadedCount": {
     "description": "Downloaded tracks count badge",
