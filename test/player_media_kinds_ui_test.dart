@@ -397,7 +397,9 @@ void main() {
       await tester.pumpAndSettle();
       final l10n = _l10n(tester);
       expect(find.text(l10n.playerSpeedForShow), findsOneWidget);
-      // Voices keep their own pitch.
+      // Voices keep their own pitch, so the sheet is only Speed.
+      expect(find.text(l10n.playbackTempoSpeed), findsOneWidget);
+      expect(find.text(l10n.playbackTempoTitle), findsNothing);
       expect(find.text(l10n.playbackTempoKeepPitch), findsNothing);
       expect(find.text(l10n.playbackTempoPitch), findsNothing);
       await tester.tap(find.text('1.5x').hitTestable().first);
@@ -650,7 +652,8 @@ void main() {
     final l10n = _l10n(tester);
     expect(find.text(l10n.playerAddBookmark), findsOneWidget);
     expect(find.text(l10n.playerGoToBook), findsOneWidget);
-    expect(find.text(l10n.playbackTempoTitle), findsOneWidget);
+    expect(find.text(l10n.playbackTempoSpeed), findsOneWidget);
+    expect(find.text(l10n.playbackTempoTitle), findsNothing);
     expect(find.text(l10n.playerMarkPlayed), findsNothing);
     expect(find.text(l10n.collectionAddToPlaylist), findsNothing);
   });

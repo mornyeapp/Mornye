@@ -93,7 +93,7 @@ class MornyePlayerActionsSheet extends ConsumerWidget {
         _action(
           context,
           'tempo',
-          l10n.playbackTempoTitle,
+          l10n.playbackTempoSpeed,
           CupertinoIcons.gauge,
           subtitle: tempoSubtitle,
         ),

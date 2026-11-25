@@ -120,19 +120,33 @@ String? spokenTempoSummary(
   PlaybackTempoSupport.none => (1, true, 0),
 };
 
+/// True while an episode or book plays here: it keeps its own speed and
+/// its voices their own pitch.
+bool _spokenTempo(WidgetRef ref) =>
+    ref.watch(playerMediaKindProvider).isSpoken &&
+    ref.watch(activeRemotePlaybackProvider) == null;
+
 /// Opens the Speed and pitch controls: a sheet on phones, a compact dialog
-/// on desktop.
+/// on desktop. An episode or book has only a speed, so the title says Speed.
 Future<void> showPlaybackTempoSheet(BuildContext context) =>
-    showAppBottomSheet<void>(
+    showAppModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
       useRootNavigator: true,
       backgroundColor: Theme.of(context).colorScheme.surfaceContainerHigh,
-      title: context.l10n.playbackTempoTitle,
-      maxHeightFactor: 0.85,
       dialogSize: AppDialogSize.compact,
-      builder: (_) => const SingleChildScrollView(
-        padding: EdgeInsets.only(bottom: 16),
-        child: PlaybackTempoControls(),
+      builder: (_) => Consumer(
+        builder: (context, ref, child) => AppBottomSheet(
+          title: _spokenTempo(ref)
+              ? context.l10n.playbackTempoSpeed
+              : context.l10n.playbackTempoTitle,
+          maxHeightFactor: 0.85,
+          child: child!,
+        ),
+        child: const SingleChildScrollView(
+          padding: EdgeInsets.only(bottom: 16),
+          child: PlaybackTempoControls(),
+        ),
       ),
     );
 
@@ -170,9 +184,7 @@ class _PlaybackTempoControlsState extends ConsumerState<PlaybackTempoControls> {
     final notifier = ref.read(settingsProvider.notifier);
     // An episode or book keeps its own speed, which the player stores for
     // its show or book; the app's speed stays for everything else.
-    final kind = ref.watch(playerMediaKindProvider);
-    final spoken =
-        kind.isSpoken && ref.watch(activeRemotePlaybackProvider) == null;
+    final spoken = _spokenTempo(ref);
     final collectionSpeed = spoken
         ? ref.watch(playerCollectionSpeedProvider)
         : null;
@@ -263,7 +275,7 @@ class _PlaybackTempoControlsState extends ConsumerState<PlaybackTempoControls> {
                   SliderValueHeader(
                     title: !spoken
                         ? l10n.playbackTempoSpeed
-                        : kind == MediaKind.book
+                        : ref.watch(playerMediaKindProvider) == MediaKind.book
                         ? l10n.playerSpeedForBook
                         : l10n.playerSpeedForShow,
                     value: speedLabel,

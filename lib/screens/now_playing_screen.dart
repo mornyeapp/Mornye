@@ -1879,7 +1879,7 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
       if (kind.isSpoken)
         SettingsItem(
           icon: Icons.speed,
-          title: l10n.playbackTempoTitle,
+          title: l10n.playbackTempoSpeed,
           subtitle: tempoSubtitle,
           onTap: () => pick('tempo'),
         ),

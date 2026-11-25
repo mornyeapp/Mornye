@@ -772,7 +772,7 @@ class _PlayerMoreButton extends ConsumerWidget {
           row(
             menuContext,
             'tempo',
-            l10n.playbackTempoTitle,
+            l10n.playbackTempoSpeed,
             subtitle: spokenTempoSummary(
               l10n,
               support: playbackTempoSupport.value,
