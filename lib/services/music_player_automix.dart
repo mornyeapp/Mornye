@@ -122,7 +122,8 @@ class _MusicAutoMix {
       !handler._sleepAtEndOfSong &&
       // The analysis and the mix deck read whole files, not a CUE track.
       !handler._playsCueTrack &&
-      handler._media.length > 1;
+      handler._media.length > 1 &&
+      handler._currentKind.isSong;
 
   /// A crossfade is audible: the incoming song already counts as current.
   bool get crossfading => _fadeTimer != null;
@@ -217,6 +218,9 @@ class _MusicAutoMix {
       final next = handler._media[nextIndex];
       if (current.isNetwork || next.isNetwork) return;
       if (isCueVirtualPath(next.source)) return;
+      // Only songs mix: a station has no end, and an episode or audiobook
+      // file is heard to its last word.
+      if (!current.kind.isSong || !next.kind.isSong) return;
       final currentPath = await handler._formats.resolve(current);
       if (currentPath == null || !_current(generation)) return;
       pins.add(currentPath);

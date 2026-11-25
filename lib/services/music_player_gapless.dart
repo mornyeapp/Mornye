@@ -130,6 +130,15 @@ class _MusicGapless {
           : MusicPlayerHandler._cueAudio(next, nextCue);
       // DSD needs the USB output, which the ordinary transition opens.
       if (MusicPlayerHandler._requiresDsd(audio)) return;
+      // A station or streamed episode opens through the stream gateway, and
+      // an episode or audiobook file begun before resumes where it stopped:
+      // both need the ordinary transition.
+      if (_opensThroughGateway(next)) return;
+      if (next.kind.isSpoken &&
+          await handler._storedResume(next) > Duration.zero) {
+        return;
+      }
+      if (!_current(generation)) return;
       // A network song still downloading may finish in time to open from
       // disk, which a native queue needs to start it without a gap.
       if (next.source.startsWith('network://')) {
@@ -348,6 +357,10 @@ class _MusicGapless {
     }
     final outgoing = handler._player;
     final path = _nextPath;
+    // A natively queued start skips the completion that saves the end.
+    if (queued != null) {
+      handler._saveProgress(handler._current, Duration.zero, finished: true);
+    }
     _prepared = null;
     _queuedDeck = null;
     _next = null;
@@ -366,13 +379,18 @@ class _MusicGapless {
     handler._activeResolvedPath = _nextIsCopy ? path : null;
     handler._failures.started(next, path);
     handler._pendingRestorePosition = null;
-    handler._runtime.personalization.begin(_learningTrack(next));
+    if (next.kind.isSong) {
+      handler._runtime.personalization.begin(_learningTrack(next));
+    } else {
+      handler._runtime.personalization.finish();
+    }
     handler._playbackInstance++;
     handler.mediaItem.add(
       handler
           ._toMediaItem(next, resolvedSource: _nextIsCopy ? path : null)
           .copyWith(duration: _nextDuration),
     );
+    handler._becameCurrent(next);
     handler._covers
       ..fetchFor(next)
       ..fetchAhead();

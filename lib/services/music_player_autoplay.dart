@@ -488,6 +488,7 @@ class _MusicAutoplay {
         !handler._disposed &&
         index >= 0 &&
         index < media.length &&
+        media[index].kind.isSong &&
         media.length - index - 1 < 3 &&
         _pending == null &&
         _attempt != (media[index].source, handler._sessionQueueRevision);
@@ -504,6 +505,9 @@ class _MusicAutoplay {
     final pending = _pending;
     if (pending != null) return pending;
     final seed = handler._media[handler._index];
+    // Songs never follow, nor take their cue from, a station, an episode
+    // or an audiobook file.
+    if (!seed.kind.isSong) return;
     final attempt = (seed.source, handler._sessionQueueRevision);
     if (_attempt == attempt) return;
     _attempt = attempt;
@@ -525,8 +529,9 @@ class _MusicAutoplay {
     final media = handler._media;
     final session = [
       for (final i in [...handler._playHistory, handler._index])
-        if (i >= 0 && i < media.length) media[i],
-      if (handler._index >= 0) ...media.skip(handler._index + 1),
+        if (i >= 0 && i < media.length && media[i].kind.isSong) media[i],
+      if (handler._index >= 0)
+        ...media.skip(handler._index + 1).where((item) => item.kind.isSong),
     ];
     final runtime = handler._runtime;
     final (sound, taste) = await (
@@ -558,11 +563,13 @@ class _MusicAutoplay {
       // Re-check the live queue after I/O: quick skips and manual additions
       // must not duplicate entries or replace the user's selected track.
       final current = handler._media[handler._index];
+      if (!current.kind.isSong) return;
       final upcoming = handler._media.skip(handler._index + 1).toList();
       if (upcoming.length >= 3) return;
       final recent = handler._playHistory
           .where((i) => i >= 0 && i < handler._media.length)
           .map((i) => handler._media[i])
+          .where((item) => item.kind.isSong)
           .toList();
       final runtime = handler._runtime;
       final learning = runtime.personalization.enabled;

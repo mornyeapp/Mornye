@@ -3,7 +3,8 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:audio_service/audio_service.dart';
-import 'package:flutter/foundation.dart' show compute, visibleForTesting;
+import 'package:flutter/foundation.dart'
+    show ValueListenable, ValueNotifier, compute, visibleForTesting;
 import 'package:flutter/widgets.dart'
     show AppLifecycleState, WidgetsBinding, WidgetsBindingObserver;
 import 'package:mornye/services/playback_notification.dart';
@@ -16,8 +17,11 @@ import 'package:audio_session/audio_session.dart'
 import 'package:mornye/services/listening_statistics.dart' show ListeningTrack;
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/services/app_state_database.dart';
+import 'package:mornye/services/media_chapters.dart';
+import 'package:mornye/services/media_kind.dart';
 import 'package:mornye/services/media_library_browser.dart';
 import 'package:mornye/services/sqlite_helpers.dart' show normalizeLookupText;
+import 'package:mornye/services/stream_gateway.dart';
 import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/services/playback_normalization.dart';
 import 'package:mornye/services/playback_automation.dart';
@@ -26,6 +30,8 @@ import 'package:mornye/services/content_uri_playback_cache.dart';
 import 'package:mornye/services/file_access_check.dart';
 import 'package:mornye/services/avplayer_formats.dart';
 import 'package:mornye/services/cast_output.dart';
+import 'package:mornye/services/cast_playback_deck.dart'
+    show CastUnsupportedMedia;
 import 'package:mornye/services/cover_store.dart';
 import 'package:mornye/services/music_player_runtime.dart';
 import 'package:mornye/services/music_playback_deck.dart';
@@ -138,6 +144,31 @@ Duration normalizedPlaybackResumePosition(
   return position;
 }
 
+/// What the sleep timer waits for.
+enum SleepTimerMode {
+  off,
+
+  /// A fixed time ([MusicPlayerHandler.sleepTimerEndsAt]).
+  timed,
+
+  /// The end of the song, episode or audiobook file playing.
+  endOfItem,
+
+  /// The end of the chapter that played when it was set, or of the item
+  /// when it has no chapters.
+  endOfChapter,
+}
+
+/// Whether [source] is an http or https address.
+bool _isHttpSource(String source) =>
+    const {'http', 'https'}.contains(Uri.tryParse(source)?.scheme);
+
+/// Whether [media] opens through the stream gateway: a station, or an
+/// episode streamed from its address rather than a download.
+bool _opensThroughGateway(PlayableMedia media) =>
+    media.kind.isLive ||
+    (media.kind == MediaKind.episode && _isHttpSource(media.source));
+
 class MusicPlayerHandler extends BaseAudioHandler
     with QueueHandler, SeekHandler, WidgetsBindingObserver {
   final MusicPlayerRuntime _runtime;
@@ -204,6 +235,36 @@ class MusicPlayerHandler extends BaseAudioHandler
   Timer? _listeningTimer;
   DateTime? _sleepTimerEndsAt;
   bool _sleepAtEndOfSong = false;
+  final _sleepMode = ValueNotifier<SleepTimerMode>(SleepTimerMode.off);
+
+  /// The item and position the end-of-chapter sleep timer pauses at.
+  ({String id, Duration at})? _sleepChapterEnd;
+
+  /// Stations and streamed episodes the gateway opened, by media id.
+  final _openStreams = <String>{};
+  StreamGateway? _watchedGateway;
+
+  /// Reconnects of a dropped station in a row, the wait before the next,
+  /// and when the current connection started, on [_positionClock].
+  int _liveRetries = 0;
+  Timer? _liveRetryTimer;
+  bool _reconnectingLive = false;
+  Duration? _liveStartedAt;
+  Duration? _livePausedAt;
+  static const _liveRetryDelays = [1, 2, 4, 8, 15, 15];
+
+  /// A connection that held this long counts as a successful start.
+  static const _liveSteady = Duration(seconds: 10);
+
+  /// A pause longer than this reloads a station on play, so it plays what
+  /// is on air now rather than its stale buffer.
+  static const _liveStalePause = Duration(seconds: 5);
+  final _currentChapters = ValueNotifier<List<MediaChapter>>(const []);
+  int _chapterGeneration = 0;
+  final _collectionSpeed = ValueNotifier<double?>(null);
+  String? _speedCollection;
+  int _speedGeneration = 0;
+  Future<void> _progressWrite = Future<void>.value();
 
   bool _shuffle = false;
   List<MediaItem>? _originalQueueOrder;
@@ -251,6 +312,26 @@ class MusicPlayerHandler extends BaseAudioHandler
 
   /// Whether playback pauses when the current song ends.
   bool get sleepAtEndOfSong => _sleepAtEndOfSong;
+
+  /// What the sleep timer waits for now.
+  ValueListenable<SleepTimerMode> get sleepTimerMode => _sleepMode;
+
+  /// Whether the current item has an end to sleep at: false for a station.
+  bool get canSleepAtItemEnd => !_currentKind.isLive;
+
+  /// The chapters of the current item, in order; empty for most items.
+  ValueListenable<List<MediaChapter>> get currentChapters => _currentChapters;
+
+  /// The speed the current show or book keeps for itself; null while it
+  /// follows the app's speed, or the item is no episode or book file.
+  /// [playbackSpeed] holds the speed in effect.
+  ValueListenable<double?> get collectionSpeed => _collectionSpeed;
+
+  /// The current queue item, or null.
+  PlayableMedia? get _current =>
+      _index >= 0 && _index < _media.length ? _media[_index] : null;
+
+  MediaKind get _currentKind => _current?.kind ?? MediaKind.song;
   bool get isDisposed => _disposed;
   int get playbackRequestGeneration => _playRequestGeneration;
 
@@ -422,21 +503,29 @@ class MusicPlayerHandler extends BaseAudioHandler
     })!;
   }
 
-  MediaItem _toMediaItem(PlayableMedia media, {String? resolvedSource}) =>
-      media.toMediaItem(
-        resolvedSource: resolvedSource,
-        unknownTitle: _runtime.unknownTitle,
-        unknownArtist: _runtime.unknownArtist,
-        covers: _dependencies.coverStore,
-        playbackInstance: _playbackInstance,
-      );
+  MediaItem _toMediaItem(PlayableMedia media, {String? resolvedSource}) {
+    final item = media.toMediaItem(
+      resolvedSource: resolvedSource,
+      unknownTitle: _runtime.unknownTitle,
+      unknownArtist: _runtime.unknownArtist,
+      covers: _dependencies.coverStore,
+      playbackInstance: _playbackInstance,
+    );
+    // A station has no length, whatever its entry says.
+    return media.kind.isLive && item.duration != null
+        ? item.copyWith(duration: null)
+        : item;
+  }
 
   void _init() {
     if (_initialized) return;
     _initialized = true;
     _configurePersonalization();
     void recordListening() {
-      final item = mediaItem.value;
+      // Stations, episodes and audiobook files are no listening statistics
+      // and teach learning nothing.
+      final playing = mediaItem.value;
+      final item = mediaKindOf(playing).isSong ? playing : null;
       final state = playbackState.value;
       _runtime.personalization.updatePlayback(
         source: item?.extras?['source'] as String?,
@@ -516,6 +605,7 @@ class MusicPlayerHandler extends BaseAudioHandler
     playbackTempoSupportRevision.addListener(_tempoChanged);
     usbAudioStatus.addListener(refreshPlaybackOutput);
     playbackExclusiveStatus.addListener(refreshPlaybackOutput);
+    _watchGateway(_dependencies.streamGateway);
 
     _listenToPlayer(_player);
     _cast.initialize();
@@ -569,6 +659,7 @@ class MusicPlayerHandler extends BaseAudioHandler
     // Desktop has no vibration motor. A CUE track has no file of its own.
     final local =
         !isDesktopPlatform &&
+        mediaKindOf(mediaItem.value).isSong &&
         path.isNotEmpty &&
         !isCueVirtualPath(path) &&
         (document || !path.contains('://')) &&
@@ -586,7 +677,10 @@ class MusicPlayerHandler extends BaseAudioHandler
     final enabled =
         _settings.autoplayPersonalization && _settings.playerMode == 'internal';
     _runtime.personalization.setEnabled(enabled);
-    if (enabled && _index >= 0 && _index < _media.length) {
+    if (enabled &&
+        _index >= 0 &&
+        _index < _media.length &&
+        _media[_index].kind.isSong) {
       _runtime.personalization.begin(_learningTrack(_media[_index]));
       final state = playbackState.value;
       _runtime.personalization.updatePlayback(
@@ -731,6 +825,14 @@ class MusicPlayerHandler extends BaseAudioHandler
             }
             return;
           }
+          // A station that ends dropped its connection; it reconnects.
+          if (state == PlaybackDeckState.completed && _currentKind.isLive) {
+            _broadcastState(
+              playerState: PlaybackDeckState.playing,
+              loading: true,
+            );
+            return;
+          }
           _broadcastState(playerState: state);
         },
         onError: (Object error, StackTrace stackTrace) {
@@ -747,6 +849,8 @@ class MusicPlayerHandler extends BaseAudioHandler
       player.onDurationChanged.listen((duration) {
         if (!identical(player, _player) || !_sourceReady) return;
         final current = mediaItem.value;
+        // An engine may report a length for a station's stream; it has none.
+        if (mediaKindOf(current).isLive) return;
         // The same duration again would rebuild every player surface.
         if (current != null &&
             duration > Duration.zero &&
@@ -769,6 +873,7 @@ class MusicPlayerHandler extends BaseAudioHandler
       return;
     }
     if (_reloadAfterServerDied(error)) return;
+    if (_reconnectLive(error)) return;
     _sourceReady = false;
     _playbackError = error;
     _userPaused = true;
@@ -814,6 +919,44 @@ class MusicPlayerHandler extends BaseAudioHandler
         return _playIndex(index, recordHistory: false, startPosition: position);
       }),
     );
+    return true;
+  }
+
+  /// A station that failed or ended lost its connection: it connects again
+  /// after a growing wait ([_liveRetryDelays]) instead of giving way to the
+  /// next item. False once the tries ran out, for the failure to be
+  /// reported. A connection that held [_liveSteady] starts the count over.
+  bool _reconnectLive([Object? error]) {
+    final media = _current;
+    if (_disposed || media == null || !media.kind.isLive || _userPaused) {
+      return false;
+    }
+    if (error is CastUnsupportedMedia) return false;
+    // One drop can report both a completion and an error.
+    if (_liveRetryTimer != null) return true;
+    final started = _liveStartedAt;
+    _liveStartedAt = null;
+    if (started != null && _positionClock.elapsed - started >= _liveSteady) {
+      _liveRetries = 0;
+    }
+    if (_liveRetries >= _liveRetryDelays.length) return false;
+    final delay = Duration(seconds: _liveRetryDelays[_liveRetries++]);
+    _log.w('Station connection lost; connecting again in ${delay.inSeconds} s');
+    _sourceReady = false;
+    _broadcastState(playerState: PlaybackDeckState.playing, loading: true);
+    final generation = _playRequestGeneration;
+    final index = _index;
+    _liveRetryTimer = Timer(delay, () {
+      _liveRetryTimer = null;
+      if (_disposed ||
+          generation != _playRequestGeneration ||
+          index != _index ||
+          _userPaused) {
+        return;
+      }
+      _reconnectingLive = true;
+      unawaited(_playIndex(index, recordHistory: false));
+    });
     return true;
   }
 
@@ -1094,11 +1237,14 @@ class MusicPlayerHandler extends BaseAudioHandler
     if (duration <= Duration.zero) return;
     _sleepTimer?.cancel();
     _sleepAtEndOfSong = false;
+    _sleepChapterEnd = null;
+    _sleepMode.value = SleepTimerMode.timed;
     _sleepTimerEndsAt = DateTime.now().add(duration);
     _sleepTimer = Timer(duration, () {
       _sleepTimer = null;
       _sleepTimerEndsAt = null;
       if (_disposed) return;
+      _sleepMode.value = SleepTimerMode.off;
       _log.i('Sleep timer elapsed; pausing playback');
       unawaited(pause());
     });
@@ -1114,9 +1260,55 @@ class MusicPlayerHandler extends BaseAudioHandler
     _sleepTimer?.cancel();
     _sleepTimer = null;
     _sleepTimerEndsAt = null;
+    _sleepChapterEnd = null;
     _sleepAtEndOfSong = true;
+    _sleepMode.value = SleepTimerMode.endOfItem;
     unawaited(_gapless.cancel());
     if (!_autoMix.crossfading) unawaited(_autoMix.cancel());
+  }
+
+  /// Pauses where the chapter playing now ends. An item without chapters,
+  /// or in its last chapter, pauses at its end as [setSleepTimerEndOfSong].
+  /// Moving to another item meanwhile cancels it.
+  void setSleepTimerEndOfChapter() {
+    final media = _current;
+    final chapters = _currentChapters.value;
+    final position = playbackState.value.position;
+    final end = media == null || !media.kind.isSpoken
+        ? null
+        : MediaChapters.endOf(
+            chapters,
+            MediaChapters.indexAt(chapters, position),
+          );
+    final duration = mediaItem.value?.duration;
+    setSleepTimerEndOfSong();
+    _sleepMode.value = SleepTimerMode.endOfChapter;
+    // A chapter that ends with the file waits for the file's own end.
+    if (media == null ||
+        end == null ||
+        end <= position ||
+        (duration != null && end >= duration - const Duration(seconds: 1))) {
+      return;
+    }
+    _sleepAtEndOfSong = false;
+    _sleepChapterEnd = (id: media.id, at: end);
+  }
+
+  /// Pauses once [position] of the current item crosses the end-of-chapter
+  /// sleep point; another item cancels it.
+  void _checkChapterSleep(Duration position) {
+    final end = _sleepChapterEnd;
+    if (end == null) return;
+    if (_current?.id != end.id) {
+      _sleepChapterEnd = null;
+      _sleepMode.value = SleepTimerMode.off;
+      return;
+    }
+    if (position < end.at) return;
+    _sleepChapterEnd = null;
+    _sleepMode.value = SleepTimerMode.off;
+    _log.i('Chapter ended with the sleep timer; pausing');
+    unawaited(pause());
   }
 
   void cancelSleepTimer() {
@@ -1124,6 +1316,8 @@ class MusicPlayerHandler extends BaseAudioHandler
     _sleepTimer = null;
     _sleepTimerEndsAt = null;
     _sleepAtEndOfSong = false;
+    _sleepChapterEnd = null;
+    _sleepMode.value = SleepTimerMode.off;
   }
 
   Future<bool> _activateAudioSession(int generation) async {
@@ -1225,14 +1419,10 @@ class MusicPlayerHandler extends BaseAudioHandler
           item: mediaItem.value,
           shuffle: _shuffle,
         ),
-        systemActions: const {
-          MediaAction.seek,
-          MediaAction.seekForward,
-          MediaAction.seekBackward,
-          MediaAction.skipToPrevious,
-          MediaAction.skipToNext,
-        },
-        androidCompactActionIndices: const [1, 2, 3],
+        systemActions: _systemActions(mediaKindOf(mediaItem.value)),
+        androidCompactActionIndices: _runtime.notification.compactIndices(
+          mediaItem.value,
+        ),
         processingState: failed
             ? AudioProcessingState.error
             : (loading == true)
@@ -1264,10 +1454,37 @@ class MusicPlayerHandler extends BaseAudioHandler
           item: mediaItem.value,
           shuffle: _shuffle,
         ),
-        androidCompactActionIndices: const [1, 2, 3],
+        androidCompactActionIndices: _runtime.notification.compactIndices(
+          mediaItem.value,
+        ),
       ),
     );
   }
+
+  /// What the system media session may ask of [kind]: a station cannot
+  /// seek; an episode or audiobook file also skips by seconds.
+  static Set<MediaAction> _systemActions(MediaKind kind) => switch (kind) {
+    MediaKind.song => const {
+      MediaAction.seek,
+      MediaAction.seekForward,
+      MediaAction.seekBackward,
+      MediaAction.skipToPrevious,
+      MediaAction.skipToNext,
+    },
+    MediaKind.radio => const {
+      MediaAction.skipToPrevious,
+      MediaAction.skipToNext,
+    },
+    MediaKind.episode || MediaKind.book => const {
+      MediaAction.seek,
+      MediaAction.seekForward,
+      MediaAction.seekBackward,
+      MediaAction.skipToPrevious,
+      MediaAction.skipToNext,
+      MediaAction.fastForward,
+      MediaAction.rewind,
+    },
+  };
 
   bool _savingNotificationFavorite = false;
   bool _changingNotificationShuffle = false;
@@ -1364,7 +1581,10 @@ class MusicPlayerHandler extends BaseAudioHandler
         DateTime.now().difference(persistedAt) <
             _positionPersistInterval - _positionQueryAllowance) {
       final estimate = _lastBroadcastPosition + (now - readAt) * _sessionSpeed;
-      if (!_autoMix.wantsPosition(estimate) &&
+      final chapterSleep = _sleepChapterEnd?.at;
+      if ((chapterSleep == null ||
+              chapterSleep - estimate > _positionBroadcastInterval) &&
+          !_autoMix.wantsPosition(estimate) &&
           !_gapless.wantsPosition(estimate) &&
           !_autoplay.wouldFill) {
         return false;
@@ -1384,6 +1604,7 @@ class MusicPlayerHandler extends BaseAudioHandler
     _prefetch.onPosition(position);
     _gapless.onPosition(position);
     unawaited(_autoplay.fill());
+    _checkChapterSleep(position);
     if (_restoringSession ||
         _player.state != PlaybackDeckState.playing ||
         _media.isEmpty ||
@@ -1400,6 +1621,68 @@ class MusicPlayerHandler extends BaseAudioHandler
     }
     _lastPeriodicPersistAt = now;
     unawaited(_persistSession(position: position));
+    _saveProgress(_media[_index], position);
+  }
+
+  /// Records how far the episode or audiobook file [media] got, at
+  /// [position] of [duration] (the published length when null). Songs and
+  /// stations keep no progress. A zero position says nothing new unless
+  /// the listener [chose] it, as by seeking to the start.
+  void _saveProgress(
+    PlayableMedia? media,
+    Duration position, {
+    Duration? duration,
+    bool finished = false,
+    bool chose = false,
+  }) {
+    if (media == null || !media.kind.isSpoken) return;
+    if (!finished && !chose && position <= Duration.zero) return;
+    final item = mediaItem.value;
+    final length =
+        duration ??
+        (item?.id == media.id ? item?.duration : null) ??
+        media.duration;
+    final store = _dependencies.progressStore;
+    final collection = media.collectionId ?? '';
+    _progressWrite = _progressWrite.then((_) async {
+      try {
+        if (finished && (length == null || length <= Duration.zero)) {
+          await store.setFinished(
+            mediaId: media.id,
+            kind: media.kind,
+            collectionId: collection,
+            finished: true,
+          );
+          return;
+        }
+        await store.save(
+          mediaId: media.id,
+          kind: media.kind,
+          collectionId: collection,
+          position: finished ? length! : position,
+          duration: length,
+        );
+      } catch (error) {
+        _log.w('Could not save the listening position: $error');
+      }
+    });
+  }
+
+  /// Where the episode or audiobook file [media] picks up: its stored
+  /// position, a little earlier after a break when the setting asks.
+  Future<Duration> _storedResume(PlayableMedia media) async {
+    try {
+      await _progressWrite;
+      final progress = await _dependencies.progressStore.read(media.id);
+      return progress?.resumeAt(
+            DateTime.now(),
+            rewind: _settings.resumeRewind,
+          ) ??
+          Duration.zero;
+    } catch (error) {
+      _log.w('Could not read the listening position: $error');
+      return Duration.zero;
+    }
   }
 
   late final PlaybackNormalizationCache _normalizationCache;
@@ -1707,7 +1990,10 @@ class MusicPlayerHandler extends BaseAudioHandler
     return _sessionWriter.persist(
       queue: _sessionQueue,
       index: _index,
-      position: position ?? Duration.zero,
+      // A station resumes live, never at a position.
+      position: _media[_index].kind.isLive
+          ? Duration.zero
+          : position ?? Duration.zero,
       shuffle: _shuffle,
       repeatMode: _repeatMode.name,
     );
@@ -1732,6 +2018,7 @@ class MusicPlayerHandler extends BaseAudioHandler
     if (_media.isEmpty || _index < 0 || _index >= _media.length) return;
     final position = await _currentPositionForPersist();
     _lastPeriodicPersistAt = DateTime.now();
+    _saveProgress(_current, position);
     await _persistSession(position: position);
   }
 
@@ -1754,6 +2041,15 @@ class MusicPlayerHandler extends BaseAudioHandler
       (item) => item.coverReference != null || CoverStore.fetches(item.source),
     )) {
       await _dependencies.coverStore.warmUp();
+      if (_disposed) return;
+    }
+    // A station comes back live; an episode or audiobook file where its own
+    // progress stands, which the first play reads again.
+    final restored = items[index.clamp(0, items.length - 1)];
+    if (restored.kind.isLive) {
+      position = Duration.zero;
+    } else if (restored.kind.isSpoken) {
+      position = await _storedResume(restored);
       if (_disposed) return;
     }
     // Never clobber a session the user already started this launch.
@@ -1785,6 +2081,7 @@ class MusicPlayerHandler extends BaseAudioHandler
       queue.add(List<MediaItem>.unmodifiable(_queueItems));
       mediaItem.add(_toMediaItem(_media[_index]));
       _covers.fetchFor(_media[_index]);
+      _becameCurrent(_media[_index]);
       if (position > Duration.zero) {
         playbackState.add(
           playbackState.value.copyWith(updatePosition: position),
@@ -1808,6 +2105,128 @@ class MusicPlayerHandler extends BaseAudioHandler
     final media = _media[_index];
     if (media.isNetwork) return;
     await _recoverEmbeddedArtwork(media, _playRequestGeneration);
+  }
+
+  /// Follows [media] becoming the current item: its chapters, the speed it
+  /// plays at, and no stream of another item left open.
+  void _becameCurrent(PlayableMedia media) {
+    _releaseStreams(keep: media.id);
+    final chapters = ++_chapterGeneration;
+    if (_currentChapters.value.isNotEmpty) _currentChapters.value = const [];
+    if (!media.kind.isSong) {
+      unawaited(
+        _dependencies.chapters.of(media).then((found) {
+          if (_disposed ||
+              chapters != _chapterGeneration ||
+              _current?.id != media.id) {
+            return;
+          }
+          _currentChapters.value = found;
+        }),
+      );
+    }
+    _applyItemSpeed(media);
+  }
+
+  /// A song follows the app's speed, a station plays at 1, and an episode
+  /// or book file at its show's or book's own speed when it keeps one.
+  void _applyItemSpeed(PlayableMedia media) {
+    final collection = media.kind.isSpoken ? media.collectionId : null;
+    if (collection != null && collection == _speedCollection) return;
+    _speedCollection = collection;
+    final generation = ++_speedGeneration;
+    _collectionSpeed.value = null;
+    _runtime.itemSpeed = media.kind.isLive ? 1 : null;
+    if (collection == null) return;
+    unawaited(() async {
+      double? speed;
+      try {
+        speed = await _dependencies.progressStore.speedFor(collection);
+      } catch (error) {
+        _log.w('Could not read the speed of this show or book: $error');
+      }
+      if (_disposed || generation != _speedGeneration) return;
+      _collectionSpeed.value = speed;
+      _runtime.itemSpeed = speed;
+    }());
+  }
+
+  /// Plays the current show or book at [speed] from now on, and keeps it
+  /// for its other items; null returns it to the app's speed. Nothing
+  /// happens for a song or a station.
+  Future<void> setCollectionSpeed(double? speed) async {
+    final media = _current;
+    final collection = media?.collectionId;
+    if (media == null || !media.kind.isSpoken || collection == null) return;
+    _speedGeneration++;
+    _speedCollection = collection;
+    _collectionSpeed.value = speed;
+    _runtime.itemSpeed = speed;
+    await _dependencies.progressStore.setSpeed(collection, speed);
+  }
+
+  /// Ends the gateway streams of every item but [keep].
+  void _releaseStreams({String? keep}) {
+    final gateway = _dependencies.streamGateway;
+    for (final id in _openStreams.toList()) {
+      if (id == keep) continue;
+      _openStreams.remove(id);
+      unawaited(
+        gateway.close(id).catchError((Object error) {
+          _log.w('Could not close a stream: $error');
+        }),
+      );
+    }
+  }
+
+  /// The address the engine opens for [media], from the stream gateway; a
+  /// stream it opened before for the same item is opened afresh.
+  Future<String?> _openStream(PlayableMedia media) async {
+    final gateway = _dependencies.streamGateway;
+    _watchGateway(gateway);
+    try {
+      if (_openStreams.remove(media.id)) await gateway.close(media.id);
+      final url = await gateway.open(media);
+      _openStreams.add(media.id);
+      return url;
+    } catch (error) {
+      _log.w('The stream could not be opened: $error');
+      return null;
+    }
+  }
+
+  void _watchGateway(StreamGateway gateway) {
+    if (identical(gateway, _watchedGateway)) return;
+    _watchedGateway?.live.removeListener(_liveInfoChanged);
+    _watchedGateway = gateway;
+    gateway.live.addListener(_liveInfoChanged);
+  }
+
+  /// Shows what a station has on air as the item's artist line, which lock
+  /// screens show under the station's name, and as `extras['liveTitle']`.
+  /// The queue keeps the station's own entry, so the title is never saved.
+  void _liveInfoChanged() {
+    final media = _current;
+    final item = mediaItem.value;
+    final info = _watchedGateway?.live.value;
+    if (_disposed ||
+        media == null ||
+        !media.kind.isLive ||
+        item == null ||
+        item.id != media.id) {
+      return;
+    }
+    final title = info?.mediaId == media.id ? info?.title?.trim() : null;
+    final onAir = title == null || title.isEmpty ? null : title;
+    if (item.extras?['liveTitle'] == onAir) return;
+    final extras = {...?item.extras}..remove('liveTitle');
+    if (onAir != null) extras['liveTitle'] = onAir;
+    mediaItem.add(
+      item.copyWith(
+        artist: onAir ?? _toMediaItem(media).artist,
+        extras: extras,
+      ),
+    );
   }
 
   bool _isCurrentPlayRequest(int generation, PlayableMedia media) {
@@ -2031,6 +2450,20 @@ class MusicPlayerHandler extends BaseAudioHandler
     } else {
       _serverDiedReloads = 0;
     }
+    if (_reconnectingLive) {
+      _reconnectingLive = false;
+    } else {
+      _liveRetries = 0;
+    }
+    _liveRetryTimer?.cancel();
+    _liveRetryTimer = null;
+    _livePausedAt = null;
+    // The episode or audiobook file left keeps where it got to; one that
+    // just completed saved its end already.
+    final leaving = _current;
+    if (!_completing && leaving != null && mediaItem.value?.id == leaving.id) {
+      _saveProgress(leaving, playbackState.value.position);
+    }
     _runtime.personalization.finish(
       skipped:
           userSkip &&
@@ -2223,6 +2656,15 @@ class MusicPlayerHandler extends BaseAudioHandler
       }
     }
     if (!_isCurrentPlayRequest(generation, media)) return;
+    // A station starts live; an episode or audiobook file asked to start
+    // from nowhere in particular picks up where it stopped.
+    var requestedStart = startPosition;
+    if (media.kind.isLive) {
+      requestedStart = Duration.zero;
+    } else if (media.kind.isSpoken && requestedStart <= Duration.zero) {
+      requestedStart = await _storedResume(media);
+      if (!_isCurrentPlayRequest(generation, media)) return;
+    }
     _pausedByInterruption = false;
     _interruptionActive = false;
     _userPaused = startPaused;
@@ -2230,12 +2672,18 @@ class MusicPlayerHandler extends BaseAudioHandler
     if (recordHistory) _recordPlayHistory(_index);
 
     final effectiveStartPosition = normalizedPlaybackResumePosition(
-      startPosition,
+      requestedStart,
       duration: media.duration,
     );
-    _runtime.personalization.begin(_learningTrack(media));
+    if (media.kind.isSong) {
+      _runtime.personalization.begin(_learningTrack(media));
+    } else {
+      // Nothing learns from a station, an episode or an audiobook file.
+      _runtime.personalization.finish();
+    }
     _playbackInstance++;
     mediaItem.add(_toMediaItem(media));
+    _becameCurrent(media);
     _lastBroadcastPosition = Duration.zero;
     _lastPositionBroadcastAt = null;
     _broadcastPosition(effectiveStartPosition, force: true);
@@ -2317,18 +2765,21 @@ class MusicPlayerHandler extends BaseAudioHandler
       }
       audio = media;
     }
-    if (!media.isNetwork) {
+    final streamed = _opensThroughGateway(media);
+    if (!media.isNetwork && !streamed) {
       unawaited(_recoverEmbeddedArtwork(media, generation));
     }
     _covers
       ..fetchFor(media)
       ..fetchAhead();
 
-    if (playbackLease == null) {
+    if (playbackLease == null && !streamed) {
       await _fetchWholeForUsb(media, generation);
       if (!_isCurrentPlayRequest(generation, media)) return;
     }
-    var resolved = playbackLease?.path ?? await _formats.resolve(audio);
+    var resolved =
+        playbackLease?.path ??
+        (streamed ? await _openStream(media) : await _formats.resolve(audio));
     var usingLocalSafCopy = audio.isContentUri && playbackLease == null;
     if (!_isCurrentPlayRequest(generation, media)) {
       if (playbackLease != null) {
@@ -2452,7 +2903,8 @@ class MusicPlayerHandler extends BaseAudioHandler
       if (!_isCurrentPlayRequest(generation, media)) return;
       _sourceReady = true;
       _heldPaused = startPaused;
-      if (media.source.startsWith('network://')) {
+      if (media.kind.isLive) _liveStartedAt = _positionClock.elapsed;
+      if (media.source.startsWith('network://') && !streamed) {
         unawaited(_loadNetworkMetadata(media, generation));
       }
       _pendingRestorePosition = null;
@@ -2476,6 +2928,8 @@ class MusicPlayerHandler extends BaseAudioHandler
       );
       _lastPeriodicPersistAt = DateTime.now();
       unawaited(_persistSession(position: effectiveStartPosition));
+      // What a station already announced shows at once.
+      _liveInfoChanged();
       // Some files do not emit onDurationChanged reliably (stuck at 0:00);
       // poll the engine for the real duration as a fallback.
       unawaited(_ensureDurationKnown(media, generation));
@@ -2620,6 +3074,7 @@ class MusicPlayerHandler extends BaseAudioHandler
   /// the duration-changed event did not fire, so the seek bar and total time
   /// do not get stuck at 0:00.
   Future<void> _ensureDurationKnown(PlayableMedia media, int generation) async {
+    if (media.kind.isLive) return;
     for (var attempt = 0; attempt < 15; attempt++) {
       if (!_isCurrentPlayRequest(generation, media)) return;
       final current = mediaItem.value;
@@ -2683,7 +3138,8 @@ class MusicPlayerHandler extends BaseAudioHandler
   }
 
   void _recordPlayHistory(int index) {
-    _autoplay.remember(_media[index]);
+    // Autoplay's history of offered songs holds songs only.
+    if (_media[index].kind.isSong) _autoplay.remember(_media[index]);
     _playHistory.add(index);
     if (_playHistory.length > 200) _playHistory.removeAt(0);
   }
@@ -2693,6 +3149,7 @@ class MusicPlayerHandler extends BaseAudioHandler
     final sleep = _sleepAtEndOfSong;
     if (sleep) {
       _sleepAtEndOfSong = false;
+      _sleepMode.value = SleepTimerMode.off;
       _log.i('Song ended with the end-of-song sleep timer; pausing');
     }
     if (_repeatMode == AudioServiceRepeatMode.one &&
@@ -2734,10 +3191,25 @@ class MusicPlayerHandler extends BaseAudioHandler
       return;
     }
 
+    // A station never ends: its connection dropped.
+    if (_currentKind.isLive) {
+      if (!_reconnectLive()) {
+        _reportPlaybackError(
+          _player,
+          StateError('The station stopped sending'),
+          StackTrace.current,
+        );
+      }
+      return;
+    }
+
     _completing = true;
     try {
       _runtime.personalization.finish();
+      // An episode or audiobook file heard to its end counts as finished.
+      _saveProgress(_current, Duration.zero, finished: true);
       if (await _gapless.handoff()) return;
+      await _progressWrite;
       await _onComplete();
     } finally {
       _completing = false;
@@ -2778,6 +3250,15 @@ class MusicPlayerHandler extends BaseAudioHandler
         await _playBrowserQueue(await _runtime.browser.queueForSearch(''));
         return;
       }
+    }
+    final pausedAt = _livePausedAt;
+    _livePausedAt = null;
+    if (_currentKind.isLive &&
+        _sourceReady &&
+        pausedAt != null &&
+        _positionClock.elapsed - pausedAt > _liveStalePause) {
+      await _playIndex(_index, recordHistory: false);
+      return;
     }
     if (_player.needsSourceReload) {
       final generation = _playRequestGeneration;
@@ -2904,6 +3385,7 @@ class MusicPlayerHandler extends BaseAudioHandler
     final generation = ++_playRequestGeneration;
     _switchingGeneration = 0;
     _userPaused = true;
+    if (_currentKind.isLive) _livePausedAt = _positionClock.elapsed;
     await _player.cancelPreparation();
     await _cancelTransitions();
     await _serializeSourceChange(() async {
@@ -2911,12 +3393,62 @@ class MusicPlayerHandler extends BaseAudioHandler
       await _player.pause();
       if (generation != _playRequestGeneration || _disposed) return;
       _broadcastState(playerState: PlaybackDeckState.paused);
-      await _persistSession(position: await _currentPositionForPersist());
+      final position = await _currentPositionForPersist();
+      _saveProgress(_current, position);
+      await _persistSession(position: position);
     });
+  }
+
+  /// Jumps forward by the skip setting in an episode or audiobook file. A
+  /// song keeps the system's interval; a station cannot skip.
+  @override
+  Future<void> fastForward() {
+    final kind = _currentKind;
+    if (kind.isLive) return Future.value();
+    if (kind.isSong) return super.fastForward();
+    return _skipBy(Duration(seconds: _settings.skipForwardSeconds));
+  }
+
+  /// Jumps back by the skip setting in an episode or audiobook file.
+  @override
+  Future<void> rewind() {
+    final kind = _currentKind;
+    if (kind.isLive) return Future.value();
+    if (kind.isSong) return super.rewind();
+    return _skipBy(-Duration(seconds: _settings.skipBackSeconds));
+  }
+
+  @override
+  Future<void> seekForward(bool begin) async {
+    if (!_currentKind.isLive) await super.seekForward(begin);
+  }
+
+  @override
+  Future<void> seekBackward(bool begin) async {
+    if (!_currentKind.isLive) await super.seekBackward(begin);
+  }
+
+  Future<void> _skipBy(Duration offset) {
+    var target = playbackState.value.position + offset;
+    if (target < Duration.zero) target = Duration.zero;
+    final duration = mediaItem.value?.duration;
+    if (duration != null && duration > Duration.zero && target > duration) {
+      target = duration;
+    }
+    return seek(target);
+  }
+
+  /// Moves to chapter [index] of the current item.
+  Future<void> skipToChapter(int index) async {
+    final chapters = _currentChapters.value;
+    if (index < 0 || index >= chapters.length || _currentKind.isLive) return;
+    await seek(chapters[index].start);
   }
 
   @override
   Future<void> seek(Duration position) async {
+    // A station plays live; there is nowhere to seek to.
+    if (_currentKind.isLive) return;
     final generation = _playRequestGeneration;
     await _autoMix.cancel();
     await _serializeSourceChange(() async {
@@ -2926,12 +3458,14 @@ class MusicPlayerHandler extends BaseAudioHandler
         // position, including zero, for the first play instead of the old save.
         _pendingRestorePosition = position;
         _broadcastPosition(position, force: true);
+        _saveProgress(_current, position, chose: true);
         await _persistSession(position: position);
         return;
       }
       await _player.seek(position);
       if (generation != _playRequestGeneration || _disposed) return;
       _broadcastPosition(position, force: true);
+      _saveProgress(_current, position, chose: true);
     });
   }
 
@@ -3003,9 +3537,14 @@ class MusicPlayerHandler extends BaseAudioHandler
     if (keepResume && _index >= 0 && _index < _media.length) {
       final position = await _currentPositionForPersist();
       if (generation != _playRequestGeneration || _disposed) return;
+      _saveProgress(_current, position);
       await _persistSession(position: position);
       if (generation != _playRequestGeneration || _disposed) return;
       resumeMedia = _media[_index].toJson();
+    } else if (_currentKind.isSpoken) {
+      final position = await _currentPositionForPersist();
+      if (generation != _playRequestGeneration || _disposed) return;
+      _saveProgress(_current, position);
     }
     if (_dependencies.isAndroid &&
         _settings.usbBitPerfect &&
@@ -3025,6 +3564,13 @@ class MusicPlayerHandler extends BaseAudioHandler
     _userPaused = false;
     _playHistory.clear();
     _pendingRestorePosition = null;
+    _releaseStreams();
+    _chapterGeneration++;
+    _currentChapters.value = const [];
+    _speedGeneration++;
+    _speedCollection = null;
+    _collectionSpeed.value = null;
+    _runtime.itemSpeed = null;
     await _sessionWriter.clear(resumeMedia: resumeMedia);
     if (generation != _playRequestGeneration || _disposed) return;
     // A stopped session has no current item; this also hides the mini player.
@@ -3033,8 +3579,26 @@ class MusicPlayerHandler extends BaseAudioHandler
     await super.stop();
   }
 
+  /// The chapter playing in a spoken current item with chapters, else
+  /// null: Next and Previous then move by chapter inside the file.
+  ({List<MediaChapter> chapters, int index})? get _chapterNavigation {
+    final chapters = _currentChapters.value;
+    if (!_currentKind.isSpoken || chapters.isEmpty) return null;
+    return (
+      chapters: chapters,
+      index: MediaChapters.indexAt(chapters, playbackState.value.position),
+    );
+  }
+
   @override
   Future<void> skipToNext() async {
+    if (_chapterNavigation case (
+      :final chapters,
+      :final index,
+    ) when index + 1 < chapters.length) {
+      await seek(chapters[index + 1].start);
+      return;
+    }
     if (_index >= 0 && _index == _media.length - 1) {
       final generation = _playRequestGeneration;
       await _autoplay.fill();
@@ -3048,7 +3612,24 @@ class MusicPlayerHandler extends BaseAudioHandler
   @override
   Future<void> skipToPrevious() async {
     await _cancelTransitions();
-    if (playbackState.value.position > const Duration(seconds: 3)) {
+    final position = playbackState.value.position;
+    if (_chapterNavigation case (:final chapters, :final index)) {
+      // Back to the start of this chapter, or within its first seconds to
+      // the one before; the first chapter's start leaves the file.
+      if (index >= 0 &&
+          position - chapters[index].start > const Duration(seconds: 3)) {
+        await seek(chapters[index].start);
+        return;
+      }
+      if (index > 0) {
+        await seek(chapters[index - 1].start);
+        return;
+      }
+      if (index == 0) return _previousItem();
+    }
+    // A station has no start to go back to: Previous is the item before.
+    if (_currentKind.isLive) return _previousItem();
+    if (position > const Duration(seconds: 3)) {
       await _player.seek(Duration.zero);
       _broadcastPosition(Duration.zero, force: true);
       _runtime.personalization.replayed();
@@ -3070,6 +3651,18 @@ class MusicPlayerHandler extends BaseAudioHandler
       await _playIndex(_index - 1, userSkip: true);
       _runtime.personalization.replayed();
     }
+  }
+
+  /// The item before the current one, in play order under shuffle, without
+  /// first going back to the start of this one.
+  Future<void> _previousItem() async {
+    if (_shuffle) {
+      if (_playHistory.length < 2) return;
+      _playHistory.removeLast();
+      await _playIndex(_playHistory.last, recordHistory: false, userSkip: true);
+      return;
+    }
+    if (_index > 0) await _playIndex(_index - 1, userSkip: true);
   }
 
   @override
@@ -3422,6 +4015,12 @@ class MusicPlayerHandler extends BaseAudioHandler
     playbackTempoSupportRevision.removeListener(_tempoChanged);
     usbAudioStatus.removeListener(refreshPlaybackOutput);
     playbackExclusiveStatus.removeListener(refreshPlaybackOutput);
+    _watchedGateway?.live.removeListener(_liveInfoChanged);
+    _watchedGateway = null;
+    _liveRetryTimer?.cancel();
+    _liveRetryTimer = null;
+    _releaseStreams();
+    _runtime.itemSpeed = null;
     await _autoplay.history.flush();
     await _cast.dispose();
     _runtime.personalization.finish();
@@ -3445,6 +4044,7 @@ class MusicPlayerHandler extends BaseAudioHandler
     await _playbackAutomation.dispose();
     await _player.cancelPreparation();
     await _sourceChangeTail;
+    await _progressWrite;
     await _autoMix.dispose();
     await _gapless.dispose();
     _haptics.dispose();

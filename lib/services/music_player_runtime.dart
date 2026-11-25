@@ -30,6 +30,7 @@ import 'package:mornye/services/listenbrainz/listenbrainz_service.dart';
 import 'package:mornye/services/lock_screen_lyrics.dart';
 import 'package:mornye/services/media3_playback_deck.dart';
 import 'package:mornye/services/media_chapters.dart';
+import 'package:mornye/services/media_kind.dart';
 import 'package:mornye/services/media_kit_playback_deck.dart';
 import 'package:mornye/services/media_library_browser.dart';
 import 'package:mornye/services/media_progress.dart';
@@ -327,6 +328,13 @@ class PlaybackDependencies {
     await AudioService.synchronizePlaybackState();
   }
 
+  /// The skip intervals of spoken items, from the settings the runtime had
+  /// when it started the system session.
+  static ({Duration forward, Duration back}) _skipIntervals = (
+    forward: const Duration(seconds: 30),
+    back: const Duration(seconds: 15),
+  );
+
   static Future<MusicPlayerHandler> _initializeAudioHandler(
     MusicPlayerHandler Function() builder,
   ) async {
@@ -337,11 +345,16 @@ class PlaybackDependencies {
     installLockScreenLyrics();
     installMediaSessionFilter();
     late final MusicPlayerHandler handler;
+    final skips = _skipIntervals;
     final session = await AudioService.init(
       // The switch lets a remote device take over the system session.
       builder: () => SwitchAudioHandler(handler = builder()),
       cacheManager: mediaSessionArtCache(),
-      config: const AudioServiceConfig(
+      config: AudioServiceConfig(
+        // iOS labels its skip buttons with these once, at start; a later
+        // change of the settings jumps by the new amount under the old label.
+        fastForwardInterval: skips.forward,
+        rewindInterval: skips.back,
         androidNotificationChannelId: 'com.zarz.mornye.playback',
         androidNotificationChannelName: 'Playback',
         // The notification mark omits the adaptive launcher's safe-zone padding.
@@ -498,6 +511,21 @@ class MusicPlayerRuntime {
     playbackExclusiveOutput.value = exclusive;
   }
 
+  double? _itemSpeed;
+
+  /// The speed the current item plays at in place of the `playbackSpeed`
+  /// setting: a show's or book's own, 1 for a station; null follows the
+  /// setting. Only the handler sets it, as each item becomes current. This
+  /// runtime is the one writer of [playbackSpeed] apart from live previews
+  /// of the tempo sheet and Play together.
+  double? get itemSpeed => _itemSpeed;
+  set itemSpeed(double? speed) {
+    // Songs after songs leave the speed alone, as Play together sets it.
+    if (speed == _itemSpeed) return;
+    _itemSpeed = speed;
+    playbackSpeed.value = speed ?? _settings.playbackSpeed;
+  }
+
   /// The settings [configure] was given last, before [_override].
   AppSettings? _requested;
   AppSettings Function(AppSettings settings)? _override;
@@ -527,7 +555,7 @@ class MusicPlayerRuntime {
         !settings.autoMix &&
         dependencies.isAndroid;
     playbackSpatialAudio.value = settings.spatialAudio;
-    playbackSpeed.value = settings.playbackSpeed;
+    playbackSpeed.value = _itemSpeed ?? settings.playbackSpeed;
     playbackPitch.value = PlaybackPitch(
       semitones: settings.playbackPitch,
       followsRate: !settings.playbackKeepPitch,
@@ -559,7 +587,11 @@ class MusicPlayerRuntime {
   /// Starts analyzing Library songs in the background, and the song playing
   /// soon after it starts.
   void startSongAnalysis() {
-    if (!_disposed) songAnalysis.start(mediaItemEvents());
+    if (_disposed) return;
+    // Stations, episodes and audiobook files are never analyzed.
+    songAnalysis.start(
+      mediaItemEvents().map((item) => mediaKindOf(item).isSong ? item : null),
+    );
   }
 
   /// Reads which network covers are stored, so songs show theirs from the
@@ -710,6 +742,10 @@ class MusicPlayerRuntime {
       await Future<void>.value();
       // Desktop decks start at the in-app volume the listener left.
       if (isDesktopPlatform) await PlaybackOutputVolumeStore.ensureRestored();
+      PlaybackDependencies._skipIntervals = (
+        forward: Duration(seconds: _settings.skipForwardSeconds),
+        back: Duration(seconds: _settings.skipBackSeconds),
+      );
       final handler = await dependencies.initializeHandler(() {
         if (_disposed) throw StateError('This playback runtime was disposed');
         return created = MusicPlayerHandler(runtime: this);

@@ -1,4 +1,5 @@
 import 'package:audio_service/audio_service.dart';
+import 'package:mornye/services/media_kind.dart';
 
 /// Presentation only; every transport action still uses the audio handler.
 class PlaybackNotification {
@@ -39,6 +40,14 @@ class PlaybackNotification {
         shuffleOffLabel: shuffleOffLabel,
       );
 
+  /// The controls the compact notification shows, as indices into
+  /// [controls] for the same [item].
+  List<int> compactIndices(MediaItem? item) =>
+      mediaKindOf(item).isSong ? const [1, 2, 3] : const [0, 1, 2];
+
+  /// A song's controls: favorite, previous, play or pause, next, shuffle.
+  /// An episode or audiobook file skips by seconds around play or pause,
+  /// then next; a station has previous, play or pause and next.
   List<MediaControl> controls({
     required bool playing,
     required MediaItem? item,
@@ -46,6 +55,15 @@ class PlaybackNotification {
   }) {
     final current = item?.id == mediaId && item?.extras?['source'] == source;
     final playPause = playing ? MediaControl.pause : MediaControl.play;
+    final kind = mediaKindOf(item);
+    if (!kind.isSong) {
+      return [
+        if (kind.isSpoken) MediaControl.rewind else _previous,
+        _playPause(playing),
+        if (kind.isSpoken) MediaControl.fastForward,
+        _next,
+      ];
+    }
     return [
       MediaControl.custom(
         name: favoriteAction,
@@ -79,5 +97,25 @@ class PlaybackNotification {
         label: shuffle ? shuffleOnLabel : shuffleOffLabel,
       ),
     ];
+  }
+
+  MediaControl get _previous => mornye
+      ? MediaControl.skipToPrevious.copyWith(
+          androidIcon: 'drawable/ic_widget_previous',
+        )
+      : MediaControl.skipToPrevious;
+
+  MediaControl get _next => mornye
+      ? MediaControl.skipToNext.copyWith(androidIcon: 'drawable/ic_widget_next')
+      : MediaControl.skipToNext;
+
+  MediaControl _playPause(bool playing) {
+    final control = playing ? MediaControl.pause : MediaControl.play;
+    if (!mornye) return control;
+    return control.copyWith(
+      androidIcon: playing
+          ? 'drawable/ic_widget_pause'
+          : 'drawable/ic_widget_play',
+    );
   }
 }
