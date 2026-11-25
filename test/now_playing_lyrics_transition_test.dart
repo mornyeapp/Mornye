@@ -619,6 +619,38 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    for (final size in const [Size(852, 393), Size(640, 320)]) {
+      testWidgets('a phone on its side shows the whole transport without '
+          'scrolling (${size.width.toInt()} wide, $style)', (tester) async {
+        await pumpNowPlaying(tester, theme: theme, size: size);
+        mediaItems.add(item('first'));
+        await settlePlayer(tester);
+        final controls = find.byType(PlayerPlaybackControls);
+        expect(controls, findsOneWidget);
+        expect(
+          find.ancestor(of: controls, matching: find.byType(Scrollable)),
+          findsNothing,
+        );
+        // Material leaves the volume to the hardware buttons here; Mornye
+        // keeps its row only where the transport stays near full size.
+        final volume = find.byType(PlayerVolumeControl);
+        expect(
+          volume,
+          mornye && size.height > 320 ? findsOneWidget : findsNothing,
+        );
+        // Scaled to the pane: over the row of actions, not cut by it.
+        final lowest = tester.getRect(
+          volume.evaluate().isEmpty ? controls : volume,
+        );
+        expect(tester.getRect(controls).top, greaterThanOrEqualTo(0));
+        expect(
+          lowest.bottom,
+          lessThanOrEqualTo(tester.getRect(find.byType(AudioOutputButton)).top),
+        );
+        expect(tester.takeException(), isNull);
+      });
+    }
+
     testWidgets('portrait stays put while a computer takes over '
         '(${mornye ? 'Mornye' : 'Material'})', (tester) async {
       Future<({Rect title, Rect toolbar})> measure(

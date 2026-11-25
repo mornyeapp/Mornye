@@ -7,7 +7,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/widgets/audio_output_button.dart';
+import 'package:mornye/widgets/player_fitted_pane.dart';
 import 'package:mornye/widgets/player_lyrics.dart';
+import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/android_tv.dart';
 
 /// Landscape opens on the player. Lyrics can hide their bottom actions until
@@ -55,6 +57,10 @@ class MornyeLandscapePlayer extends StatefulWidget {
 }
 
 class _MornyeLandscapePlayerState extends State<MornyeLandscapePlayer> {
+  /// The height a short window needs over its actions to keep the volume row
+  /// under the transport: with less, the hardware buttons set the volume.
+  static const double _volumeRoom = 160;
+
   Timer? _hideTimer;
   bool _actionsVisible = true;
   bool _audioOutputOpen = false;
@@ -197,7 +203,25 @@ class _MornyeLandscapePlayerState extends State<MornyeLandscapePlayer> {
                                   ),
                               ],
                             ),
-                            child: widget.page == 0
+                            // A phone on its side: the controls shrink to fit
+                            // over the actions. The volume row stays only
+                            // where it leaves the transport near full size.
+                            child:
+                                widget.page == 0 &&
+                                    isShortWindow(MediaQuery.sizeOf(context))
+                                ? Padding(
+                                    key: const ValueKey('landscape-controls'),
+                                    padding: const EdgeInsets.only(bottom: 48),
+                                    child: PlayerFittedPane(
+                                      children: [
+                                        widget.controls,
+                                        if (constraints.maxHeight - 48 >=
+                                            _volumeRoom)
+                                          ?widget.volume,
+                                      ],
+                                    ),
+                                  )
+                                : widget.page == 0
                                 ? SingleChildScrollView(
                                     key: const ValueKey('landscape-controls'),
                                     child: ConstrainedBox(

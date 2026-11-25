@@ -13,6 +13,7 @@ import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/playback_seek_preview.dart';
 import 'package:mornye/widgets/player_artwork.dart';
 import 'package:mornye/widgets/player_compact_bar.dart';
+import 'package:mornye/widgets/player_fitted_pane.dart';
 import 'package:mornye/widgets/player_gesture_regions.dart';
 import 'package:mornye/widgets/player_kinds/player_kind_state.dart';
 import 'package:mornye/widgets/player_kinds/player_kind_widgets.dart';
@@ -184,6 +185,9 @@ class MaterialPlayerLayout extends StatelessWidget {
         // Tablet/landscape: artwork pane left, metadata and controls right,
         // instead of one narrow column in a sea of empty space.
         final landscape = playerLandscape(MediaQuery.sizeOf(context));
+        // A phone on its side: the pane's controls shrink to fit and leave
+        // the volume to the hardware buttons, as a short portrait phone does.
+        final short = isShortWindow(MediaQuery.sizeOf(context));
         final artworkBesideLyrics = landscapeLyricsArtwork && landscape;
         final twoPane =
             landscape ||
@@ -214,6 +218,16 @@ class MaterialPlayerLayout extends StatelessWidget {
                                 ? KeyedSubtree(
                                     key: const ValueKey('landscape-lyrics'),
                                     child: lyricsBuilder(context),
+                                  )
+                                : short
+                                ? PlayerFittedPane(
+                                    key: const ValueKey('landscape-controls'),
+                                    children: _metadataAndControls(
+                                      context,
+                                      compact: true,
+                                      showMetadata: false,
+                                      showVolume: false,
+                                    ),
                                   )
                                 : LayoutBuilder(
                                     key: const ValueKey('landscape-controls'),
@@ -247,20 +261,31 @@ class MaterialPlayerLayout extends StatelessWidget {
           return Row(
             children: [
               Expanded(child: visual()),
-              Expanded(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                      minHeight: constraints.maxHeight - 32,
+              if (short)
+                Expanded(
+                  child: PlayerFittedPane(
+                    children: _metadataAndControls(
+                      context,
+                      compact: true,
+                      showVolume: false,
                     ),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: _metadataAndControls(context, compact: true),
+                  ),
+                )
+              else
+                Expanded(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        minHeight: constraints.maxHeight - 32,
+                      ),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: _metadataAndControls(context, compact: true),
+                      ),
                     ),
                   ),
                 ),
-              ),
             ],
           );
         }
