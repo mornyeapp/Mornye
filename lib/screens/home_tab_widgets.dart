@@ -379,10 +379,9 @@ class _TrackItemWithStatus extends ConsumerWidget {
 
     if (!allowExistingDownload && isInLocalLibrary) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(context.l10n.snackbarAlreadyInLibrary(track.name)),
-          ),
+        showAppSnackBar(
+          context,
+          content: Text(context.l10n.snackbarAlreadyInLibrary(track.name)),
         );
       }
       return;
@@ -397,12 +396,9 @@ class _TrackItemWithStatus extends ConsumerWidget {
         final exists = await fileExists(historyItem.filePath);
         if (exists) {
           if (context.mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text(
-                  context.l10n.snackbarAlreadyDownloaded(track.name),
-                ),
-              ),
+            showAppSnackBar(
+              context,
+              content: Text(context.l10n.snackbarAlreadyDownloaded(track.name)),
             );
           }
           return;

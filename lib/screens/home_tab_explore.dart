@@ -303,8 +303,9 @@ extension _HomeTabExploreUI on _HomeTabState {
   }
 
   void _showMissingExploreProviderMessage() {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(context.l10n.extensionsNoHomeFeedExtensions)),
+    showAppSnackBar(
+      context,
+      content: Text(context.l10n.extensionsNoHomeFeedExtensions),
     );
   }
 
@@ -566,8 +567,9 @@ extension _HomeTabExploreUI on _HomeTabState {
         extensionState,
       );
       if (service.isEmpty) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(context.l10n.extensionsNoDownloadProvider)),
+        showAppSnackBar(
+          context,
+          content: Text(context.l10n.extensionsNoDownloadProvider),
         );
         return;
       }
@@ -782,8 +784,9 @@ extension _HomeTabExploreUI on _HomeTabState {
         ),
       );
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(context.l10n.homeAlbumInfoUnavailable)),
+      showAppSnackBar(
+        context,
+        content: Text(context.l10n.homeAlbumInfoUnavailable),
       );
     }
   }

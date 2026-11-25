@@ -13,8 +13,10 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/collection_suggestions_section.dart';
 import 'package:mornye/widgets/desktop/track_list_table.dart';
+import 'package:mornye/widgets/mornye_chrome.dart';
 
 import 'support/fixed_settings.dart';
+import 'support/tooltip_finder.dart';
 
 const _fresh = Track(
   id: 'fresh',
@@ -231,4 +233,54 @@ void main() {
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });
+
+  testWidgets('adding a suggestion answers in the Mornye message style', (
+    tester,
+  ) async {
+    final collections = _KeptCollections();
+    final container = ProviderContainer(
+      overrides: [
+        settingsProvider.overrideWith(FixedSettingsNotifier.new),
+        libraryCollectionsProvider.overrideWith(() => collections),
+        currentMediaItemProvider.overrideWithBuild(
+          (ref, notifier) => Stream.value(null),
+        ),
+        collectionSuggestionsProvider.overrideWith(
+          (ref, request) async =>
+              const CollectionSuggestions(tracks: [_fresh], related: true),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      _app(
+        container,
+        const CustomScrollView(
+          slivers: [
+            CollectionSuggestionsSliver(
+              collectionKey: 'playlist:example-playlist',
+              tracks: [],
+              playlistId: 'example-playlist',
+            ),
+          ],
+        ),
+        mornye: true,
+      ),
+    );
+    collections.publish([]);
+    await tester.pumpAndSettle();
+    await tester.tap(findByTooltip('Add to this playlist'));
+    await tester.pumpAndSettle();
+    expect(find.text('Already in "Example playlist"'), findsOneWidget);
+    expect(find.byType(MornyeGlassPanel), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+}
+
+/// A playlist that already holds every song offered to it.
+class _KeptCollections extends _Collections {
+  @override
+  Future<bool> addTrackToPlaylist(String playlistId, Track track) async =>
+      false;
 }

@@ -535,15 +535,14 @@ extension _HomeTabRecentUI on _HomeTabState {
         if (historyItem != null) {
           _navigateToMetadataScreen(historyItem);
         } else {
-          ScaffoldMessenger.of(
-            context,
-          ).showSnackBar(SnackBar(content: Text(item.name)));
+          showAppSnackBar(context, content: Text(item.name));
         }
         return;
       case RecentAccessType.playlist:
         if (item.id.trim().isEmpty) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(context.l10n.recentPlaylistInfo(item.name))),
+          showAppSnackBar(
+            context,
+            content: Text(context.l10n.recentPlaylistInfo(item.name)),
           );
           return;
         }
