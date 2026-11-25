@@ -560,6 +560,19 @@ class _TextSheetBodyState extends State<_TextSheetBody> {
   late final _controller = TextEditingController(text: widget.initial);
   String? _error;
 
+  /// The text the error is about; an edit or a paste answers it.
+  String? _rejected;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller.addListener(() {
+      if (_error != null && _controller.text != _rejected) {
+        setState(() => _error = null);
+      }
+    });
+  }
+
   @override
   void dispose() {
     _controller.dispose();
@@ -570,6 +583,7 @@ class _TextSheetBodyState extends State<_TextSheetBody> {
     final value = _controller.text.trim();
     final error = widget.validate?.call(value);
     if (error != null) {
+      _rejected = _controller.text;
       setState(() => _error = error);
       return;
     }

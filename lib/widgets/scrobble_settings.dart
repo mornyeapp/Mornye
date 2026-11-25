@@ -257,6 +257,19 @@ class _ListenBrainzConnectSheetState extends State<_ListenBrainzConnectSheet> {
   /// Shown in the sheet, since a page message would sit behind it.
   String? _notice;
 
+  /// The address the error is about; an edit answers it.
+  String? _rejectedServer;
+
+  @override
+  void initState() {
+    super.initState();
+    _server.addListener(() {
+      if (_serverError != null && _server.text != _rejectedServer) {
+        setState(() => _serverError = null);
+      }
+    });
+  }
+
   @override
   void dispose() {
     _token.dispose();
@@ -275,6 +288,7 @@ class _ListenBrainzConnectSheetState extends State<_ListenBrainzConnectSheet> {
         ? context.l10n.listenBrainzServerInsecure
         : null;
     if (error != null) {
+      _rejectedServer = _server.text;
       setState(() => _serverError = error);
       return;
     }

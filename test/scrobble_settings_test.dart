@@ -194,6 +194,44 @@ void main() {
       }
     });
 
+    testWidgets('a rejected server address loses its error when edited '
+        '($mornye)', (tester) async {
+      final service = ListenBrainzService(
+        api: FakeListenBrainzServer().api(),
+        store: MemoryScrobbleStore<ListenBrainzAccount>(),
+      );
+      try {
+        await _pump(
+          tester,
+          ListenBrainzSettings(service: service),
+          mornye: mornye,
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Connect ListenBrainz'));
+        await tester.pumpAndSettle();
+        const invalid =
+            'Enter an address that starts with http:// or https://.';
+        await tester.enterText(find.byType(EditableText).first, 'test-token');
+        await tester.enterText(find.byType(EditableText).last, 'ftp://example');
+        await tester.pump();
+        await tester.tap(
+          find.widgetWithText(AppDialogAction, 'Connect ListenBrainz'),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text(invalid), findsOneWidget);
+
+        await tester.enterText(
+          find.byType(EditableText).last,
+          'https://example',
+        );
+        await tester.pump();
+        expect(find.text(invalid), findsNothing);
+        expect(service.connected, isFalse);
+      } finally {
+        await _close(tester, service);
+      }
+    });
+
     testWidgets('Libre.fm uses the browser approval with its own name '
         '($mornye)', (tester) async {
       final opened = <Uri>[];
