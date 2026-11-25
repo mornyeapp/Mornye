@@ -11333,6 +11333,211 @@
   "linkMetadataUpdateOnHost": "Di {name}: {value}",
   "linkMetadataUpdateEmpty": "Kosong",
   "linkMetadataFieldYear": "Tahun",
+  "audiobookTitle": "Buku audio",
+  "@audiobookTitle": {"description": "Title of the audiobooks page and its Library section"},
+  "audiobookEmptyTitle": "Tambahkan buku audiomu",
+  "@audiobookEmptyTitle": {"description": "Title of the audiobooks page before any audiobook folder was added"},
+  "audiobookEmptyMessage": "Pilih folder yang tiap subfoldernya, atau tiap file tunggalnya, adalah satu buku. Buku audio disimpan terpisah dari Koleksi musikmu.",
+  "@audiobookEmptyMessage": {"description": "Explains what an audiobook folder is, on the audiobooks page before any folder was added"},
+  "audiobookAddFolder": "Tambah folder",
+  "@audiobookAddFolder": {"description": "Button and sheet title: add a folder that holds audiobooks"},
+  "audiobookAddFolderOnDevice": "Di perangkat ini",
+  "@audiobookAddFolderOnDevice": {"description": "Choice when adding an audiobook folder: a folder in the device's own storage"},
+  "audiobookAddFolderOnDeviceSubtitle": "Folder di penyimpanan perangkat ini",
+  "@audiobookAddFolderOnDeviceSubtitle": {"description": "Explains the On this device choice when adding an audiobook folder"},
+  "audiobookAddFolderOnNetwork": "Di penyimpanan jaringan",
+  "@audiobookAddFolderOnNetwork": {"description": "Choice when adding an audiobook folder: a folder on a saved network storage server"},
+  "audiobookAddFolderOnNetworkSubtitle": "Folder di server yang disimpan di Penyimpanan jaringan",
+  "@audiobookAddFolderOnNetworkSubtitle": {"description": "Explains the On network storage choice when adding an audiobook folder"},
+  "audiobookAddFolderFailed": "Folder ini tidak bisa ditambahkan",
+  "@audiobookAddFolderFailed": {"description": "Message when adding an audiobook folder failed"},
+  "audiobookNoBooksTitle": "Belum ada buku",
+  "@audiobookNoBooksTitle": {"description": "Title when the audiobook folders hold no books"},
+  "audiobookNoBooksMessage": "Tiap subfolder atau file audio tunggal di folder buku audiomu menjadi satu buku. Periksa foldernya, lalu pindai ulang.",
+  "@audiobookNoBooksMessage": {"description": "Explains why no audiobooks were found and what to do"},
+  "audiobookContinueShelf": "Lanjutkan",
+  "@audiobookContinueShelf": {"description": "Section title: audiobooks started and not finished"},
+  "audiobookAllBooks": "Semua buku",
+  "@audiobookAllBooks": {"description": "Section title: every audiobook"},
+  "audiobookTimeLeft": "Sisa {time}",
+  "@audiobookTimeLeft": {
+    "description": "Listening time left in an audiobook or one of its files; time is an already formatted length such as 3 h 12 min",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "audiobookFinished": "Selesai",
+  "@audiobookFinished": {"description": "Marks an audiobook that was heard to the end"},
+  "audiobookListened": "{percent}% didengar",
+  "@audiobookListened": {
+    "description": "Screen reader label of an audiobook's progress line",
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "audiobookSearchHint": "Cari buku audio",
+  "@audiobookSearchHint": {"description": "Placeholder of the search field that filters audiobooks by title and author"},
+  "audiobookSearchEmpty": "Tidak ada buku yang cocok",
+  "@audiobookSearchEmpty": {"description": "Shown when no audiobook matches the search text"},
+  "audiobookSort": "Urutkan",
+  "@audiobookSort": {"description": "Menu row that opens the audiobook sort choices"},
+  "audiobookSortRecent": "Baru ditambahkan",
+  "@audiobookSortRecent": {"description": "Sort choice: audiobooks added last first"},
+  "audiobookSortTitle": "Judul",
+  "@audiobookSortTitle": {"description": "Sort choice: audiobooks by title"},
+  "audiobookSortAuthor": "Penulis",
+  "@audiobookSortAuthor": {"description": "Sort choice: audiobooks by author"},
+  "audiobookScanLooking": "Mencari buku",
+  "@audiobookScanLooking": {"description": "Shown while the audiobook folders are being searched for books"},
+  "audiobookScanReading": "Membaca {read} dari {total}",
+  "@audiobookScanReading": {
+    "description": "Shown while the audiobook files are being read for their length and tags",
+    "placeholders": {
+      "read": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "audiobookFolderProblem": "{count, plural, =1{1 folder tidak bisa dibaca} other{{count} folder tidak bisa dibaca}}",
+  "@audiobookFolderProblem": {
+    "description": "Line on the audiobooks page when some audiobook folders could not be read; opens the folders page",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "audiobookRescan": "Pindai ulang",
+  "@audiobookRescan": {"description": "Action: look through the audiobook folders again"},
+  "audiobookFolders": "Folder buku audio",
+  "@audiobookFolders": {"description": "Title of the page that lists the audiobook folders, and the menu row that opens it"},
+  "audiobookBookCount": "{count, plural, =0{Belum ada buku} =1{1 buku} other{{count} buku}}",
+  "@audiobookBookCount": {
+    "description": "Number of audiobooks in an audiobook folder",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "audiobookFolderRemoveTitle": "Hapus folder ini?",
+  "@audiobookFolderRemoveTitle": {"description": "Title of the confirmation before an audiobook folder is removed"},
+  "audiobookFolderRemoveMessage": "Bukunya keluar dari Buku audio, bersama penanda dan progresnya. File-filenya sendiri tidak dihapus.",
+  "@audiobookFolderRemoveMessage": {"description": "Confirmation before an audiobook folder is removed; says the files stay"},
+  "audiobookFolderUnavailable": "Tidak bisa dibaca sekarang. Pastikan penyimpanannya terhubung dan masih dibagikan ke aplikasi.",
+  "@audiobookFolderUnavailable": {"description": "Shown under an audiobook folder that could not be read: unplugged, offline or access lost"},
+  "audiobookFolderFailed": "Pemindaian terakhir folder ini berhenti karena galat.",
+  "@audiobookFolderFailed": {"description": "Shown under an audiobook folder whose last scan failed for another reason"},
+  "audiobookFolderChooseAgain": "Pilih lagi",
+  "@audiobookFolderChooseAgain": {"description": "Action under an unreadable audiobook folder: pick the folder again to give the app access"},
+  "audiobookFolderAddAnother": "Tambah folder lain",
+  "@audiobookFolderAddAnother": {"description": "Row on the audiobook folders page that adds one more folder"},
+  "audiobookNetworkNoConnectionsTitle": "Belum ada penyimpanan jaringan",
+  "@audiobookNetworkNoConnectionsTitle": {"description": "Title when no network storage server is saved, while choosing an audiobook folder"},
+  "audiobookNetworkNoConnectionsMessage": "Tambahkan server di Penyimpanan jaringan, lalu kembali ke sini untuk memilih foldernya.",
+  "@audiobookNetworkNoConnectionsMessage": {"description": "Explains how to choose an audiobook folder on a server when none is saved"},
+  "audiobookNetworkOpen": "Buka Penyimpanan jaringan",
+  "@audiobookNetworkOpen": {"description": "Button that opens the network storage page to add a server"},
+  "audiobookNetworkUseFolder": "Pakai folder ini",
+  "@audiobookNetworkUseFolder": {"description": "Button that picks the open network folder as an audiobook folder"},
+  "audiobookNetworkNoFolders": "Tidak ada folder di dalamnya",
+  "@audiobookNetworkNoFolders": {"description": "Shown when a network folder holds no folders, while choosing an audiobook folder"},
+  "audiobookNetworkLoadFailed": "Folder ini tidak bisa dibuka",
+  "@audiobookNetworkLoadFailed": {"description": "Shown when a network folder could not be listed, while choosing an audiobook folder"},
+  "audiobookStart": "Mulai",
+  "@audiobookStart": {"description": "Button that starts an audiobook not heard yet"},
+  "audiobookResume": "Lanjutkan",
+  "@audiobookResume": {"description": "Button that goes on with an audiobook from where listening stopped"},
+  "audiobookListenAgain": "Dengarkan lagi",
+  "@audiobookListenAgain": {"description": "Button that plays a finished audiobook again"},
+  "audiobookReadBy": "Dibacakan oleh {name}",
+  "@audiobookReadBy": {
+    "description": "The narrator of an audiobook",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "audiobookChapters": "Bab",
+  "@audiobookChapters": {"description": "Section title: the chapters of an audiobook"},
+  "audiobookChapterNumber": "Bab {number}",
+  "@audiobookChapterNumber": {
+    "description": "Name of an audiobook chapter that has no title of its own",
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "audiobookPlayed": "Sudah didengar",
+  "@audiobookPlayed": {"description": "Marks an audiobook chapter that was heard to the end"},
+  "audiobookStoppedHere": "Terakhir berhenti di sini",
+  "@audiobookStoppedHere": {"description": "Marks the audiobook chapter where listening goes on"},
+  "audiobookFileMissing": "File tidak ada",
+  "@audiobookFileMissing": {"description": "Shown on an audiobook chapter whose file can no longer be found"},
+  "audiobookFilesMissing": "Beberapa file buku ini tidak ditemukan. Pindai ulang agar bukunya diperbarui.",
+  "@audiobookFilesMissing": {"description": "Notice on an audiobook page when some of its files are gone"},
+  "audiobookBookmarks": "Penanda",
+  "@audiobookBookmarks": {"description": "Section title: the places in an audiobook the listener marked"},
+  "audiobookBookmarksEmpty": "Belum ada penanda. Saat buku ini diputar, tambahkan penanda untuk kembali ke suatu bagian.",
+  "@audiobookBookmarksEmpty": {"description": "Shown when an audiobook has no bookmarks"},
+  "audiobookAddBookmark": "Tambah penanda",
+  "@audiobookAddBookmark": {"description": "Action: mark the place playing now in the audiobook"},
+  "audiobookBookmarkAdded": "Penanda ditambahkan",
+  "@audiobookBookmarkAdded": {"description": "Confirms that a bookmark was added to an audiobook"},
+  "audiobookEditNote": "Ubah catatan",
+  "@audiobookEditNote": {"description": "Action and dialog title: change the note of an audiobook bookmark"},
+  "audiobookNote": "Catatan",
+  "@audiobookNote": {"description": "Label of the note field of an audiobook bookmark"},
+  "audiobookNoteHint": "Apa yang terjadi di sini",
+  "@audiobookNoteHint": {"description": "Hint in the note field of an audiobook bookmark"},
+  "audiobookDeleteBookmark": "Hapus penanda",
+  "@audiobookDeleteBookmark": {"description": "Action: delete an audiobook bookmark"},
+  "audiobookBookmarkDeleted": "Penanda dihapus",
+  "@audiobookBookmarkDeleted": {"description": "Confirms that an audiobook bookmark was deleted"},
+  "audiobookMarkFinished": "Tandai selesai",
+  "@audiobookMarkFinished": {"description": "Action: mark a whole audiobook as heard"},
+  "audiobookMarkNotFinished": "Tandai belum selesai",
+  "@audiobookMarkNotFinished": {"description": "Action: mark a whole audiobook as not heard"},
+  "audiobookStartOver": "Mulai dari awal",
+  "@audiobookStartOver": {"description": "Action and confirm button: forget where listening stopped and play an audiobook from the beginning"},
+  "audiobookStartOverTitle": "Mulai buku ini dari awal?",
+  "@audiobookStartOverTitle": {"description": "Title of the confirmation before an audiobook starts over"},
+  "audiobookStartOverMessage": "Posisi terakhir dan tanda sudah didengar akan dihapus. Penanda tetap ada.",
+  "@audiobookStartOverMessage": {"description": "Confirmation before an audiobook starts over"},
+  "audiobookBookGone": "Buku ini sudah tidak ada di folder buku audiomu",
+  "@audiobookBookGone": {"description": "Shown when an audiobook page opens for a book that was removed"},
+  "audiobookOpenBook": "Buka buku",
+  "@audiobookOpenBook": {"description": "Menu action: open an audiobook's page"},
+  "audiobookHoursMinutes": "{hours} j {minutes} mnt",
+  "@audiobookHoursMinutes": {
+    "description": "A length of hours and minutes, such as 3 h 12 min",
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      },
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "audiobookMinutes": "{minutes} mnt",
+  "@audiobookMinutes": {
+    "description": "A length in minutes, such as 42 min",
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
   "albumSortSongs": "Urutkan Lagu",
   "albumSortAlbumOrder": "Urutan Album",
   "albumSortMostPlayed": "Paling Sering Diputar",
