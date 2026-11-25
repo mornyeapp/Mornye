@@ -56,6 +56,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 
 ### Fixed
 
+- **Cast Connect Errors in the Sheet**: When a TV or speaker could not be connected from *Cast to TV*, the message showed behind the open sheet, so the row only stopped spinning. The sheet now says it could not connect.
 - **Play on a Folder of CUE Tracks**: In the Library's folder view, *Play* or *Shuffle* on a folder holding only tracks of a CUE sheet did nothing. It now says to use *Split into Tracks* first, as tapping one of those tracks does.
 - **Download Next on the Next Download**: The download already next in line showed a *Download next* button, and a lone waiting download offered *Move up* and *Move down*, all of which did nothing. They now show only where they can move the download.
 - **Loved and Wishlist Confirmation From the Song Menu**: In the Material style, choosing *Add to Loved* or *Add to Wishlist* from a song's menu could close the menu with no message when saving took a moment. The confirmation now always shows.

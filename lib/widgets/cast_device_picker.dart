@@ -7,7 +7,6 @@ import 'package:mornye/services/music_player_service.dart';
 import 'package:mornye/utils/logger.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
-import 'package:mornye/widgets/app_snack_bar.dart';
 
 /// The protocol names of [kinds] (every named kind when null) as one phrase,
 /// such as "Google Cast, DLNA and FCast".
@@ -66,6 +65,10 @@ class _CastDeviceListState extends State<CastDeviceList> {
   Timer? _emptyTimer;
   bool _nothingFound = false;
 
+  /// Why the last connect failed. It shows in the sheet, as a page message
+  /// would be painted behind it.
+  String? _notice;
+
   List<CastDevice> get _devices => [
     for (final device in widget.output.devices)
       if (widget.kinds == null || widget.kinds!.contains(device.kind)) device,
@@ -118,7 +121,10 @@ class _CastDeviceListState extends State<CastDeviceList> {
       Navigator.pop(context);
       return;
     }
-    setState(() => _connecting = device.id);
+    setState(() {
+      _connecting = device.id;
+      _notice = null;
+    });
     try {
       // The player moves its queue to the receiver once the session reports in.
       if (identical(output, CastOutput.instance)) await initMusicPlayer();
@@ -127,11 +133,10 @@ class _CastDeviceListState extends State<CastDeviceList> {
     } on Object catch (error) {
       AppLogger('Cast').w('Could not connect to ${device.name}: $error');
       if (!mounted) return;
-      setState(() => _connecting = null);
-      showAppSnackBar(
-        context,
-        content: Text(context.l10n.audioOutputCastConnectFailed(device.name)),
-      );
+      setState(() {
+        _connecting = null;
+        _notice = context.l10n.audioOutputCastConnectFailed(device.name);
+      });
     }
   }
 
@@ -227,6 +232,20 @@ class _CastDeviceListState extends State<CastDeviceList> {
                       onTap: _stop,
                     ),
                 ],
+              ),
+            if (_notice case final notice?)
+              Padding(
+                key: const ValueKey('cast-notice'),
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: Text(
+                    notice,
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+                ),
               ),
             const SizedBox(height: 8),
           ],

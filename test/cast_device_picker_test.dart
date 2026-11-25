@@ -243,22 +243,33 @@ void main() {
     expect(find.text(nothing), findsOneWidget);
   });
 
-  testWidgets('a failed connect stays open and says so', (tester) async {
-    output.dispose();
-    final failing = output = CastOutput(
-      transport: _FailingConnect(sender),
-      nativePicker: false,
-    );
-    await open(tester, mornye: false);
-    sender.devices(_receivers);
-    await tester.pump();
-    await tester.tap(find.text('Den'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 100));
-    expect(find.text('Could not connect to Den'), findsOneWidget);
-    expect(find.text('Den'), findsOneWidget);
-    expect(failing.connected, isFalse);
-  });
+  for (final mornye in [false, true]) {
+    testWidgets('a failed connect stays open and says so in the sheet '
+        '(${mornye ? 'Mornye' : 'Material'})', (tester) async {
+      output.dispose();
+      final failing = output = CastOutput(
+        transport: _FailingConnect(sender),
+        nativePicker: false,
+      );
+      await open(tester, mornye: mornye);
+      sender.devices(_receivers);
+      await tester.pump();
+      await tester.tap(find.text('Den'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      // A page message would sit behind the open sheet.
+      expect(
+        find.descendant(
+          of: find.byType(CastDeviceList),
+          matching: find.text('Could not connect to Den'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.byType(SnackBar), findsNothing);
+      expect(find.text('Den'), findsOneWidget);
+      expect(failing.connected, isFalse);
+    });
+  }
 }
 
 class _FailingConnect implements CastTransport {
