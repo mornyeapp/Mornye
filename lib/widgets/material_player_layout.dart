@@ -155,7 +155,7 @@ class MaterialPlayerLayout extends StatelessWidget {
             math.max(
               0.0,
               math.min(
-                360.0,
+                playerCoverMaxSize(MediaQuery.sizeOf(context)),
                 math.min(area.maxWidth - 64, area.maxHeight - 24),
               ),
             ),

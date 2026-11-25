@@ -684,7 +684,11 @@ class _AlbumHeaderBodyState extends State<_AlbumHeaderBody> {
         if (widget.meta != null) ...[const SizedBox(height: 12), widget.meta!],
         if (widget.actions != null) ...[
           const SizedBox(height: 16),
-          widget.actions!,
+          // A tablet's width would stretch Play across the whole page.
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 460),
+            child: widget.actions!,
+          ),
         ],
       ],
     );

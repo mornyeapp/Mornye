@@ -403,8 +403,9 @@ extension _QueueTabSections on _QueueTabState {
   /// Albums | Singles switch at the top of the Albums page.
   Widget _buildAlbumsModeToggle(BuildContext context) {
     final l10n = context.l10n;
+    final inset = 16 + wideListInset(context);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+      padding: EdgeInsets.fromLTRB(inset, 8, inset, 0),
       child: Align(
         alignment: AlignmentDirectional.centerStart,
         child: LibraryViewToggle(

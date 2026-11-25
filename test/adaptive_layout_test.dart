@@ -1,5 +1,7 @@
-import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/widgets/desktop/desktop_window.dart';
 
@@ -38,6 +40,52 @@ void main() {
     test('caps content at the reading width', () {
       expect(adaptiveContentMaxWidth(600), 600);
       expect(adaptiveContentMaxWidth(1366), defaultWideContentMaxWidth);
+    });
+
+    testWidgets('pages fill a tablet and center only on a very wide one', (
+      tester,
+    ) async {
+      addTearDown(tester.view.reset);
+      tester.view.devicePixelRatio = 1;
+      Future<double> insetAt(double width, {required bool mornye}) async {
+        tester.view.physicalSize = Size(width, 1016);
+        late double inset;
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: mornye
+                ? MornyeTheme.build(Brightness.light)
+                : AppTheme.light(),
+            home: Builder(
+              builder: (context) {
+                inset = wideListInset(context);
+                return const SizedBox();
+              },
+            ),
+          ),
+        );
+        // MaterialApp animates a theme change; settle so the new theme applies.
+        await tester.pumpAndSettle();
+        return inset;
+      }
+
+      for (final mornye in [false, true]) {
+        expect(await insetAt(1016, mornye: mornye), 0, reason: '$mornye');
+        expect(await insetAt(1280, mornye: mornye), 0, reason: '$mornye');
+      }
+      expect(await insetAt(1524, mornye: true), 0);
+      expect(
+        await insetAt(1524, mornye: false),
+        (1524 - desktopMaterialContentMaxWidth) / 2,
+      );
+    });
+  });
+
+  group('player cover', () {
+    test('a tablet takes a larger cover than a phone', () {
+      expect(playerCoverMaxSize(const Size(393, 852)), 360);
+      expect(playerCoverMaxSize(const Size(852, 393)), 360);
+      expect(playerCoverMaxSize(const Size(1016, 1524)), 520);
+      expect(playerCoverMaxSize(const Size(1524, 1016)), 520);
     });
   });
 

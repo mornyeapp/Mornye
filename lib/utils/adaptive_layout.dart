@@ -42,6 +42,10 @@ bool playerLandscape(Size size) =>
 /// title over the controls: a flip phone's cover screen, a split screen half.
 bool playerShort(Size size) => !playerLandscape(size) && isShortWindow(size);
 
+/// The largest side of the full player's cover card. A tablet has room for a
+/// larger cover than a phone, where 360 already fills the width.
+double playerCoverMaxSize(Size size) => size.shortestSide >= 600 ? 520 : 360;
+
 /// Explicit horizontal safe spacing for controls drawn in full-bleed detail
 /// headers. iOS reports no left/right safe-area inset in portrait, so toolbar
 /// buttons otherwise land only a few pixels from the device edge. Filled
@@ -176,10 +180,10 @@ double wideInsetForWidth(
   double contentMaxWidth = defaultWideContentMaxWidth,
 }) => maxWidth > contentMaxWidth ? (maxWidth - contentMaxWidth) / 2 : 0;
 
-/// Horizontal inset that centers full-width list content on tablets/landscape;
-/// zero on phones, so rows stop stretching across the whole screen. Mornye
-/// desktop pages run across the whole content pane and center
-/// only past [desktopContentMaxWidth]. Material desktop pages center past
+/// Horizontal inset that centers full-width list content on a very wide
+/// window; zero on phones and on most tablets, whose pages fill the screen.
+/// Mornye pages run across the whole content pane and center only past
+/// [desktopContentMaxWidth]. Material pages center past
 /// [desktopMaterialContentMaxWidth], so long lists keep a reading width
 /// instead of stretching across a wide window.
 double wideListInset(BuildContext context, {double? contentMaxWidth}) =>
@@ -188,11 +192,9 @@ double wideListInset(BuildContext context, {double? contentMaxWidth}) =>
       MediaQuery.widthOf(context),
       contentMaxWidth:
           contentMaxWidth ??
-          (isDesktopPlatform
-              ? (context.isMornye
-                    ? desktopContentMaxWidth
-                    : desktopMaterialContentMaxWidth)
-              : defaultWideContentMaxWidth),
+          (context.isMornye
+              ? desktopContentMaxWidth
+              : desktopMaterialContentMaxWidth),
     );
 
 /// The Home tab's extra side inset. Material desktop runs Home across the
