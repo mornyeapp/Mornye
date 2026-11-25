@@ -56,6 +56,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Adding a Repository Says What Is Wrong**: Pressing *Add Repository* with an empty field now asks for the address, and text that is not a web address gets a plain explanation instead of a technical message.
 - **Repository Address Label**: In the Mornye style, the label of the repository address field no longer sits on the field's edge while typing.
 - **Appearance Rows Line Up**: *Custom font*, *App Language* and the two *App Style* choices in *Settings > Appearance* now line up with the rows around them, and the *Beta* tag there looks like the one on other rows.
+- **Whole Error Under a Text Field**: In the Mornye style, a long error under a text field (for example in the filename and folder format editors) was cut off after one line. It now wraps.
 - **Network Download Destination Wording**: In *Files & Folders*, the row no longer says "Download to this folder" while no network folder is chosen. It says it is not set and that downloads are saved on this device. In the Mornye style the row above it also gets its dividing line.
 - **Greyed Rows That Cannot Be Used**: *Test Connection* without an API key, *Clear Saved Translations* with nothing saved and *Create backup* with nothing selected now look greyed out, like other rows that cannot be used.
 - **Playback Settings Icons**: *Speed and pitch*, the USB sample rate row and the exclusive output row had filled icons among outlined ones. They now match.

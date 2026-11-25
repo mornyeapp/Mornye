@@ -99,7 +99,7 @@ class AppTextField extends StatelessWidget {
   );
 
   Widget _plainField() {
-    final decoration =
+    final base =
         this.decoration ??
         InputDecoration(
           labelText: label,
@@ -107,6 +107,10 @@ class AppTextField extends StatelessWidget {
           prefixIcon: leading,
           errorText: errorText,
         );
+    // A long error wraps instead of ending in an ellipsis.
+    final decoration = base.errorMaxLines == null
+        ? base.copyWith(errorMaxLines: 3)
+        : base;
     if (validator != null) {
       return TextFormField(
         controller: controller,

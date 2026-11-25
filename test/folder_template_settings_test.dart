@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -374,6 +375,11 @@ void main() {
         await tester.pumpAndSettle();
         expect(tester.widget<AppDialogAction>(save).onPressed, isNull);
         expect(error, findsOneWidget);
+        // The whole reason shows, not one line ending in an ellipsis.
+        expect(
+          tester.renderObject<RenderParagraph>(error).didExceedMaxLines,
+          isFalse,
+        );
       }
 
       await tester.enterText(input, '{track:02} - {title} ({date:%Y})');
