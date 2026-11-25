@@ -254,6 +254,9 @@ class _ListenBrainzConnectSheetState extends State<_ListenBrainzConnectSheet> {
   late final _server = TextEditingController(text: widget.server);
   String? _serverError;
 
+  /// Shown in the sheet, since a page message would sit behind it.
+  String? _notice;
+
   @override
   void dispose() {
     _token.dispose();
@@ -276,6 +279,19 @@ class _ListenBrainzConnectSheetState extends State<_ListenBrainzConnectSheet> {
       return;
     }
     Navigator.pop(context, (token, server));
+  }
+
+  Future<void> _openSettings() async {
+    setState(() => _notice = null);
+    var opened = false;
+    try {
+      opened = await widget.openBrowser(
+        Uri.https('listenbrainz.org', '/settings/'),
+      );
+    } catch (_) {}
+    if (!opened && mounted) {
+      setState(() => _notice = context.l10n.announcementUnableToOpenLink);
+    }
   }
 
   Future<void> _paste() async {
@@ -377,17 +393,25 @@ class _ListenBrainzConnectSheetState extends State<_ListenBrainzConnectSheet> {
             ),
           ),
           const SizedBox(height: 16),
+          if (_notice case final notice?) ...[
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                notice,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.error,
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+          ],
           Wrap(
             alignment: WrapAlignment.end,
             spacing: 8,
             runSpacing: 8,
             children: [
               AppDialogAction(
-                onPressed: () => unawaited(
-                  widget.openBrowser(
-                    Uri.https('listenbrainz.org', '/settings/'),
-                  ),
-                ),
+                onPressed: () => unawaited(_openSettings()),
                 child: Text(l10n.listenBrainzOpenSettings),
               ),
               AppDialogAction(

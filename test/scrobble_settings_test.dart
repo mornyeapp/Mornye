@@ -128,6 +128,41 @@ void main() {
       }
     });
 
+    testWidgets('a settings link that cannot open says so in the sheet '
+        '($mornye)', (tester) async {
+      final service = ListenBrainzService(
+        api: FakeListenBrainzServer().api(),
+        store: MemoryScrobbleStore<ListenBrainzAccount>(),
+      );
+      try {
+        await _pump(
+          tester,
+          ListenBrainzSettings(
+            service: service,
+            openBrowser: (_) async => false,
+          ),
+          mornye: mornye,
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Connect ListenBrainz'));
+        await tester.pumpAndSettle();
+        expect(
+          find.text('Unable to open link. Please try again.'),
+          findsNothing,
+        );
+        await tester.tap(find.text('Open ListenBrainz settings'));
+        await tester.pumpAndSettle();
+        expect(
+          find.text('Unable to open link. Please try again.'),
+          findsOneWidget,
+        );
+        expect(find.byType(EditableText), findsNWidgets(2));
+        expect(tester.takeException(), isNull);
+      } finally {
+        await _close(tester, service);
+      }
+    });
+
     testWidgets('a refused token is reported ($mornye)', (tester) async {
       final server = FakeListenBrainzServer()..tokenValid = false;
       final service = ListenBrainzService(
