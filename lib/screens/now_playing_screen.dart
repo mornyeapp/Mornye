@@ -47,6 +47,10 @@ import 'package:mornye/widgets/lyrics_options_activity.dart';
 import 'package:mornye/widgets/lyrics_screen_awake.dart';
 import 'package:mornye/widgets/player_artwork.dart';
 import 'package:mornye/widgets/player_gesture_regions.dart';
+import 'package:mornye/widgets/player_kinds/player_kind_actions.dart';
+import 'package:mornye/widgets/player_kinds/player_kind_state.dart';
+import 'package:mornye/widgets/player_kinds/player_kind_widgets.dart';
+import 'package:mornye/widgets/player_kinds/player_sleep_timer.dart';
 import 'package:mornye/widgets/player_playback_controls.dart';
 import 'package:mornye/widgets/player_queue_sheet.dart';
 import 'package:mornye/widgets/player_details_sheet.dart';
@@ -215,20 +219,28 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
       currentMediaItemProvider,
       (previous, next) {
         if (previous?.value?.id != next.value?.id) _seekPreview.reset();
+        // A station or talk has no lyrics page.
+        if (!mediaKindOf(next.value).isSong && _currentPage == 1) {
+          setState(() => _currentPage = 0);
+        }
         unawaited(
-          _trackMetadata.load(
+          _loadMetadata(
             next.value,
             inspectUnresolvedContentUri: _readsSongFile,
           ),
         );
       },
     );
+    if (!mediaKindOf(ref.read(currentMediaItemProvider).value).isSong &&
+        _currentPage == 1) {
+      _currentPage = 0;
+    }
     _lyricLineSub = ref.listenManual<bool>(
       settingsProvider.select((settings) => settings.playerShowLyricSnippet),
       (_, enabled) {
         if (!enabled) return;
         unawaited(
-          _trackMetadata.load(
+          _loadMetadata(
             ref.read(currentMediaItemProvider).value,
             inspectUnresolvedContentUri: true,
           ),
@@ -281,13 +293,23 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
       if (!mounted) return;
       _warmColours(ref.read(nextQueueArtUriProvider));
       unawaited(
-        _trackMetadata.load(
+        _loadMetadata(
           ref.read(currentMediaItemProvider).value,
           inspectUnresolvedContentUri: _readsSongFile,
         ),
       );
     });
   }
+
+  /// Reads a song's file tags, lyrics and format. A station or talk has none
+  /// to show, and its stream is not probed.
+  Future<void> _loadMetadata(
+    MediaItem? item, {
+    required bool inspectUnresolvedContentUri,
+  }) => _trackMetadata.load(
+    mediaKindOf(item).isSong ? item : null,
+    inspectUnresolvedContentUri: inspectUnresolvedContentUri,
+  );
 
   @override
   void didChangeDependencies() {
@@ -431,6 +453,7 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
     required bool wholeCover,
   }) {
     final mornye = context.isMornye;
+    final kind = mediaKindOf(mediaItem);
     final colorScheme = mornye
         ? MornyeTheme.fromContext(
             context,
@@ -762,7 +785,7 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
                         metadata: _trackMetadata,
                         seekPreview: _seekPreview,
                         colorScheme: colorScheme,
-                        showLyrics: _currentPage == 1,
+                        showLyrics: kind.isSong && _currentPage == 1,
                         immersive: _lyricsImmersive,
                         compactPlayer: ref.watch(
                           settingsProvider.select((s) => s.compactPlayer),
@@ -794,22 +817,27 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
                           child: Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              IconButton(
-                                tooltip: _currentPage == 1
-                                    ? context.l10n.nowPlayingTabPlayer
-                                    : context.l10n.nowPlayingTabLyrics,
-                                isSelected: _showsPage(1),
-                                color: Colors.white,
-                                style: IconButton.styleFrom(
-                                  backgroundColor: _showsPage(1)
-                                      ? Colors.white.withValues(alpha: 0.16)
-                                      : Colors.transparent,
+                              // A station or talk has no lyrics; its sleep
+                              // timer takes the slot.
+                              if (!kind.isSong)
+                                PlayerSleepButton(colorScheme: colorScheme)
+                              else
+                                IconButton(
+                                  tooltip: _currentPage == 1
+                                      ? context.l10n.nowPlayingTabPlayer
+                                      : context.l10n.nowPlayingTabLyrics,
+                                  isSelected: _showsPage(1),
+                                  color: Colors.white,
+                                  style: IconButton.styleFrom(
+                                    backgroundColor: _showsPage(1)
+                                        ? Colors.white.withValues(alpha: 0.16)
+                                        : Colors.transparent,
+                                  ),
+                                  icon: const AppIcon(
+                                    CupertinoIcons.quote_bubble,
+                                  ),
+                                  onPressed: _toggleMornyeLyrics,
                                 ),
-                                icon: const AppIcon(
-                                  CupertinoIcons.quote_bubble,
-                                ),
-                                onPressed: _toggleMornyeLyrics,
-                              ),
                               AudioOutputButton(
                                 color: Colors.white,
                                 onPickerChanged: (open) {
@@ -844,27 +872,46 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
                           child: Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              // Filled pills like the shuffle and repeat
-                              // segments between them.
-                              ExpressiveIconButton(
-                                key: const ValueKey('material-lyrics-toggle'),
-                                tooltip: _currentPage == 1
-                                    ? context.l10n.nowPlayingTabPlayer
-                                    : context.l10n.nowPlayingTabLyrics,
-                                selected: _showsPage(1),
-                                width: PlayerPlaybackModeToolbar.segmentWidth,
-                                foregroundColor: _showsPage(1)
-                                    ? colorScheme.onPrimaryContainer
-                                    : colorScheme.onSurfaceVariant,
-                                backgroundColor: _showsPage(1)
-                                    ? colorScheme.primaryContainer
-                                    : colorScheme.surfaceContainerHigh,
-                                icon: const AppIcon(Icons.lyrics_outlined),
-                                onPressed: _toggleMaterialLyrics,
-                              ),
-                              PlayerPlaybackModeToolbar(
-                                colorScheme: colorScheme,
-                              ),
+                              // A station keeps a place among its stations
+                              // and a sleep timer here; talk its sleep timer.
+                              if (kind.isLive) ...[
+                                PlayerStationFavoriteButton(
+                                  mediaItem: mediaItem,
+                                  width: PlayerPlaybackModeToolbar.segmentWidth,
+                                  color: colorScheme.onSurfaceVariant,
+                                ),
+                                PlayerSleepButton(
+                                  colorScheme: colorScheme,
+                                  width: PlayerPlaybackModeToolbar.segmentWidth,
+                                ),
+                              ] else if (kind.isSpoken)
+                                PlayerSleepButton(
+                                  colorScheme: colorScheme,
+                                  width: PlayerPlaybackModeToolbar.segmentWidth,
+                                )
+                              else ...[
+                                // Filled pills like the shuffle and repeat
+                                // segments between them.
+                                ExpressiveIconButton(
+                                  key: const ValueKey('material-lyrics-toggle'),
+                                  tooltip: _currentPage == 1
+                                      ? context.l10n.nowPlayingTabPlayer
+                                      : context.l10n.nowPlayingTabLyrics,
+                                  selected: _showsPage(1),
+                                  width: PlayerPlaybackModeToolbar.segmentWidth,
+                                  foregroundColor: _showsPage(1)
+                                      ? colorScheme.onPrimaryContainer
+                                      : colorScheme.onSurfaceVariant,
+                                  backgroundColor: _showsPage(1)
+                                      ? colorScheme.primaryContainer
+                                      : colorScheme.surfaceContainerHigh,
+                                  icon: const AppIcon(Icons.lyrics_outlined),
+                                  onPressed: _toggleMaterialLyrics,
+                                ),
+                                PlayerPlaybackModeToolbar(
+                                  colorScheme: colorScheme,
+                                ),
+                              ],
                               AudioOutputButton(
                                 color: colorScheme.onSurfaceVariant,
                                 backgroundColor:
@@ -1460,6 +1507,17 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
     BuildContext titleContext,
     MediaItem mediaItem,
   ) async {
+    // An episode's title opens its show, a book file's its book.
+    switch (mediaKindOf(mediaItem)) {
+      case MediaKind.episode:
+        return openPlayerShow(titleContext, ref, mediaItem);
+      case MediaKind.book:
+        return openPlayerBook(titleContext, ref, mediaItem);
+      case MediaKind.radio:
+        return;
+      case MediaKind.song:
+        break;
+    }
     final action = await showMornyeContextMenu<String>(
       context: titleContext,
       preferAbove: true,
@@ -1520,16 +1578,21 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
       support: playbackTempoSupport.value,
     );
     final linkClient = ref.read(linkPhoneClientProvider);
-    final transfer = await linkTransferSongsOfPlaying(
-      ref,
-      mediaId: mediaItem.id,
-      source: source,
-    );
+    final kind = mediaKindOf(mediaItem);
+    // Only songs move between paired devices.
+    final transfer = kind.isSong
+        ? await linkTransferSongsOfPlaying(
+            ref,
+            mediaId: mediaItem.id,
+            source: source,
+          )
+        : null;
     if (!mounted || !context.mounted) return;
-    final sendToDesktop = transfer.phone.isEmpty || linkClient == null
+    final sendToDesktop =
+        transfer == null || transfer.phone.isEmpty || linkClient == null
         ? null
         : linkDesktopName(linkClient);
-    final saveToPhone = transfer.desktop.isNotEmpty;
+    final saveToPhone = transfer?.desktop.isNotEmpty ?? false;
     final action = context.isMornye
         ? await showMornyeContextMenu<String>(
             context: context,
@@ -1551,103 +1614,139 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
             useRootNavigator: true,
             backgroundColor: colorScheme.surfaceContainerHigh,
             title: mediaItem.title,
-            subtitle: mediaItem.artist,
+            subtitle: playerSubtitle(context, ref, mediaItem, listen: false),
             maxHeightFactor: 0.85,
             // The list scrolls under its fixed title on a short screen.
             builder: (sheetContext) => SingleChildScrollView(
               padding: const EdgeInsets.only(bottom: 16),
               child: SettingsGroup(
-                children: [
-                  if ((mediaItem.album ?? '').trim().isNotEmpty)
-                    SettingsItem(
-                      icon: Icons.album_outlined,
-                      title: sheetContext.l10n.homeGoToAlbum,
-                      onTap: () => Navigator.of(sheetContext).pop('album'),
-                    ),
-                  SettingsItem(
-                    icon: Icons.info_outline,
-                    title: sheetContext.l10n.nowPlayingDetails,
-                    onTap: () => Navigator.of(sheetContext).pop('details'),
-                  ),
-                  SettingsItem(
-                    icon: Icons.share_outlined,
-                    title: sheetContext.l10n.trackMetadataShare,
-                    onTap: () => Navigator.of(sheetContext).pop('share'),
-                  ),
-                  SettingsItem(
-                    icon: Icons.format_quote_outlined,
-                    title: sheetContext.l10n.lyricsShareTitle,
-                    onTap: () => Navigator.of(sheetContext).pop('shareLyrics'),
-                  ),
-                  if (sendToDesktop != null && linkClient != null)
-                    SettingsItem(
-                      icon: linkSendToHostIcon(linkClient),
-                      title: sheetContext.l10n.linkSendToDesktop(sendToDesktop),
-                      // Acts at once and opens nothing: no page arrow.
-                      trailing: const SizedBox.shrink(),
-                      onTap: () => Navigator.of(sheetContext).pop('linkSend'),
-                    ),
-                  if (saveToPhone)
-                    SettingsItem(
-                      icon: Icons.phone_android,
-                      title: sheetContext.l10n.linkSaveToPhone,
-                      trailing: const SizedBox.shrink(),
-                      onTap: () => Navigator.of(sheetContext).pop('linkSave'),
-                    ),
-                  if (!saveToPhone && canSaveNetworkOfflineSource(source))
-                    SettingsItem(
-                      icon: Icons.download_for_offline_outlined,
-                      title: sheetContext.l10n.offlineSave,
-                      trailing: const SizedBox.shrink(),
-                      onTap: () =>
-                          Navigator.of(sheetContext).pop('networkOffline'),
-                    ),
-                  SettingsItem(
-                    icon: Icons.bedtime_outlined,
-                    title: sheetContext.l10n.nowPlayingSleepTimer,
-                    subtitle: sleepTimerSubtitle,
-                    onTap: () => Navigator.of(sheetContext).pop('sleepTimer'),
-                  ),
-                  SettingsItem(
-                    icon: Icons.equalizer,
-                    title: sheetContext.l10n.equalizerTitle,
-                    onTap: () => Navigator.of(sheetContext).pop('equalizer'),
-                  ),
-                  SettingsItem(
-                    icon: Icons.speed,
-                    title: sheetContext.l10n.playbackTempoTitle,
-                    subtitle: tempoSubtitle,
-                    onTap: () => Navigator.of(sheetContext).pop('tempo'),
-                  ),
-                  SettingsItem(
-                    icon: volumeShown
-                        ? Icons.volume_off_outlined
-                        : Icons.volume_up_outlined,
-                    title: volumeShown
-                        ? sheetContext.l10n.nowPlayingHideVolume
-                        : sheetContext.l10n.nowPlayingShowVolume,
-                    trailing: const SizedBox.shrink(),
-                    onTap: () => Navigator.of(sheetContext).pop('volume'),
-                  ),
-                  SettingsItem(
-                    icon: Icons.open_in_new,
-                    title: sheetContext.l10n.nowPlayingOpenInExternalPlayer,
-                    trailing: AppIcon(
-                      Icons.open_in_new,
-                      size: 18,
-                      color: Theme.of(
+                children: !kind.isSong
+                    ? _kindMoreActions(
                         sheetContext,
-                      ).colorScheme.onSurfaceVariant,
-                    ),
-                    showDivider: false,
-                    onTap: () => Navigator.of(sheetContext).pop('external'),
-                  ),
-                ],
+                        mediaItem,
+                        kind,
+                        sleepTimerSubtitle: sleepTimerSubtitle,
+                        tempoSubtitle: tempoSubtitle,
+                        volumeShown: volumeShown,
+                      )
+                    : [
+                        if ((mediaItem.album ?? '').trim().isNotEmpty)
+                          SettingsItem(
+                            icon: Icons.album_outlined,
+                            title: sheetContext.l10n.homeGoToAlbum,
+                            onTap: () =>
+                                Navigator.of(sheetContext).pop('album'),
+                          ),
+                        SettingsItem(
+                          icon: Icons.info_outline,
+                          title: sheetContext.l10n.nowPlayingDetails,
+                          onTap: () =>
+                              Navigator.of(sheetContext).pop('details'),
+                        ),
+                        SettingsItem(
+                          icon: Icons.share_outlined,
+                          title: sheetContext.l10n.trackMetadataShare,
+                          onTap: () => Navigator.of(sheetContext).pop('share'),
+                        ),
+                        SettingsItem(
+                          icon: Icons.format_quote_outlined,
+                          title: sheetContext.l10n.lyricsShareTitle,
+                          onTap: () =>
+                              Navigator.of(sheetContext).pop('shareLyrics'),
+                        ),
+                        if (sendToDesktop != null && linkClient != null)
+                          SettingsItem(
+                            icon: linkSendToHostIcon(linkClient),
+                            title: sheetContext.l10n.linkSendToDesktop(
+                              sendToDesktop,
+                            ),
+                            // Acts at once and opens nothing: no page arrow.
+                            trailing: const SizedBox.shrink(),
+                            onTap: () =>
+                                Navigator.of(sheetContext).pop('linkSend'),
+                          ),
+                        if (saveToPhone)
+                          SettingsItem(
+                            icon: Icons.phone_android,
+                            title: sheetContext.l10n.linkSaveToPhone,
+                            trailing: const SizedBox.shrink(),
+                            onTap: () =>
+                                Navigator.of(sheetContext).pop('linkSave'),
+                          ),
+                        if (!saveToPhone && canSaveNetworkOfflineSource(source))
+                          SettingsItem(
+                            icon: Icons.download_for_offline_outlined,
+                            title: sheetContext.l10n.offlineSave,
+                            trailing: const SizedBox.shrink(),
+                            onTap: () => Navigator.of(
+                              sheetContext,
+                            ).pop('networkOffline'),
+                          ),
+                        SettingsItem(
+                          icon: Icons.bedtime_outlined,
+                          title: sheetContext.l10n.nowPlayingSleepTimer,
+                          subtitle: sleepTimerSubtitle,
+                          onTap: () =>
+                              Navigator.of(sheetContext).pop('sleepTimer'),
+                        ),
+                        SettingsItem(
+                          icon: Icons.equalizer,
+                          title: sheetContext.l10n.equalizerTitle,
+                          onTap: () =>
+                              Navigator.of(sheetContext).pop('equalizer'),
+                        ),
+                        SettingsItem(
+                          icon: Icons.speed,
+                          title: sheetContext.l10n.playbackTempoTitle,
+                          subtitle: tempoSubtitle,
+                          onTap: () => Navigator.of(sheetContext).pop('tempo'),
+                        ),
+                        SettingsItem(
+                          icon: volumeShown
+                              ? Icons.volume_off_outlined
+                              : Icons.volume_up_outlined,
+                          title: volumeShown
+                              ? sheetContext.l10n.nowPlayingHideVolume
+                              : sheetContext.l10n.nowPlayingShowVolume,
+                          trailing: const SizedBox.shrink(),
+                          onTap: () => Navigator.of(sheetContext).pop('volume'),
+                        ),
+                        SettingsItem(
+                          icon: Icons.open_in_new,
+                          title:
+                              sheetContext.l10n.nowPlayingOpenInExternalPlayer,
+                          trailing: AppIcon(
+                            Icons.open_in_new,
+                            size: 18,
+                            color: Theme.of(
+                              sheetContext,
+                            ).colorScheme.onSurfaceVariant,
+                          ),
+                          showDivider: false,
+                          onTap: () =>
+                              Navigator.of(sheetContext).pop('external'),
+                        ),
+                      ],
               ),
             ),
           );
     if (!mounted || !context.mounted) return;
     switch (action) {
+      case 'stationFavorite':
+        await togglePlayerStationFavorite(context, ref, mediaItem);
+        break;
+      case 'bookmark':
+        await addPlayerBookmark(context, ref, mediaItem);
+        break;
+      case 'markPlayed':
+        await markPlayerEpisodePlayed(context, ref, mediaItem);
+        break;
+      case 'show':
+        await openPlayerShow(context, ref, mediaItem);
+        break;
+      case 'book':
+        openPlayerBook(context, ref, mediaItem);
+        break;
       case 'favorite':
         await _updatePlayerCollection(mediaItem, favorite: true);
         break;
@@ -1671,10 +1770,14 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
         await _shareLyrics();
         break;
       case 'linkSend':
-        await linkSendSongsToDesktop(context, ref, transfer.phone);
+        if (transfer != null) {
+          await linkSendSongsToDesktop(context, ref, transfer.phone);
+        }
         break;
       case 'linkSave':
-        linkSaveSongsToPhone(context, ref, transfer.desktop);
+        if (transfer != null) {
+          linkSaveSongsToPhone(context, ref, transfer.desktop);
+        }
         break;
       case 'networkOffline':
         await savePlayingNetworkOffline(context, ref, mediaItem);
@@ -1707,102 +1810,113 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
     }
   }
 
+  /// The Material player menu of a station, episode or audiobook file: its
+  /// own actions, then the playback ones that apply to it.
+  List<Widget> _kindMoreActions(
+    BuildContext sheetContext,
+    MediaItem mediaItem,
+    MediaKind kind, {
+    required String? sleepTimerSubtitle,
+    required String? tempoSubtitle,
+    required bool volumeShown,
+  }) {
+    final l10n = sheetContext.l10n;
+    void pick(String value) => Navigator.of(sheetContext).pop(value);
+    final saved =
+        kind.isLive &&
+        ref.read(
+          playerStationFavoriteProvider(
+            mediaCollectionOf(mediaItem) ?? mediaItem.id,
+          ),
+        );
+    return [
+      if (kind.isLive)
+        SettingsItem(
+          icon: saved ? Icons.favorite : Icons.favorite_border,
+          title: saved ? l10n.playerStationRemove : l10n.playerStationAdd,
+          trailing: const SizedBox.shrink(),
+          onTap: () => pick('stationFavorite'),
+        ),
+      if (kind == MediaKind.book) ...[
+        SettingsItem(
+          icon: Icons.bookmark_outline,
+          title: l10n.playerAddBookmark,
+          trailing: const SizedBox.shrink(),
+          onTap: () => pick('bookmark'),
+        ),
+        SettingsItem(
+          icon: Icons.menu_book,
+          title: l10n.playerGoToBook,
+          onTap: () => pick('book'),
+        ),
+      ],
+      if (kind == MediaKind.episode) ...[
+        SettingsItem(
+          icon: Icons.check_circle_outline,
+          title: l10n.playerMarkPlayed,
+          trailing: const SizedBox.shrink(),
+          onTap: () => pick('markPlayed'),
+        ),
+        SettingsItem(
+          icon: Icons.podcasts,
+          title: l10n.playerGoToShow,
+          onTap: () => pick('show'),
+        ),
+      ],
+      SettingsItem(
+        icon: Icons.bedtime_outlined,
+        title: l10n.nowPlayingSleepTimer,
+        subtitle: sleepTimerSubtitle,
+        onTap: () => pick('sleepTimer'),
+      ),
+      SettingsItem(
+        icon: Icons.equalizer,
+        title: l10n.equalizerTitle,
+        onTap: () => pick('equalizer'),
+      ),
+      if (kind.isSpoken)
+        SettingsItem(
+          icon: Icons.speed,
+          title: l10n.playbackTempoTitle,
+          subtitle: tempoSubtitle,
+          onTap: () => pick('tempo'),
+        ),
+      SettingsItem(
+        icon: volumeShown
+            ? Icons.volume_off_outlined
+            : Icons.volume_up_outlined,
+        title: volumeShown
+            ? l10n.nowPlayingHideVolume
+            : l10n.nowPlayingShowVolume,
+        trailing: const SizedBox.shrink(),
+        showDivider: false,
+        onTap: () => pick('volume'),
+      ),
+    ];
+  }
+
   /// When a running sleep timer stops playback, or null without one.
   String? _sleepTimerSubtitle(
     BuildContext context,
     MusicPlayerController controller,
-  ) {
-    final endsAt = controller.sleepTimerEndsAt;
-    if (controller.sleepAtEndOfSong) {
-      return context.l10n.nowPlayingSleepTimerEndOfSongActive;
-    }
-    if (endsAt == null) return null;
-    return context.l10n.nowPlayingSleepTimerActive(
-      MaterialLocalizations.of(
-        context,
-      ).formatTimeOfDay(TimeOfDay.fromDateTime(endsAt)),
-    );
-  }
+  ) => playerSleepTimerSubtitle(
+    context,
+    controller,
+    kind: ref.read(playerMediaKindProvider),
+  );
 
+  /// The sleep timer choices that fit what plays.
   Future<void> _showSleepTimerSheet(
     BuildContext context,
     MusicPlayerController controller,
     ColorScheme colorScheme,
-  ) async {
-    const durations = [15, 30, 45, 60];
-    final endOfSong = controller.sleepAtEndOfSong;
-    final isActive = controller.sleepTimerEndsAt != null || endOfSong;
-    final selection = await showAppBottomSheet<String>(
-      context: context,
-      useRootNavigator: true,
-      backgroundColor: colorScheme.surfaceContainerHigh,
-      title: context.l10n.nowPlayingSleepTimer,
-      subtitle: _sleepTimerSubtitle(context, controller),
-      maxHeightFactor: 0.85,
-      builder: (sheetContext) => SingleChildScrollView(
-        padding: const EdgeInsets.only(bottom: 16),
-        child: SettingsGroup(
-          children: [
-            for (final minutes in durations)
-              SettingsItem(
-                icon: Icons.timer_outlined,
-                title: sheetContext.l10n.nowPlayingSleepTimerMinutes(minutes),
-                trailing: const SettingsChoiceMark(selected: false),
-                onTap: () => Navigator.of(sheetContext).pop('$minutes'),
-              ),
-            SettingsItem(
-              icon: Icons.music_note_outlined,
-              title: sheetContext.l10n.nowPlayingSleepTimerEndOfSong,
-              selected: endOfSong,
-              trailing: SettingsChoiceMark(selected: endOfSong),
-              showDivider: isActive,
-              onTap: () => Navigator.of(sheetContext).pop('endOfSong'),
-            ),
-            if (isActive)
-              SettingsItem(
-                icon: Icons.timer_off_outlined,
-                title: sheetContext.l10n.nowPlayingSleepTimerOff,
-                // An action that closes the sheet, not a page.
-                trailing: const SizedBox.shrink(),
-                showDivider: false,
-                onTap: () => Navigator.of(sheetContext).pop('off'),
-              ),
-          ],
-        ),
-      ),
-    );
-    if (!mounted || !context.mounted || selection == null) return;
-
-    if (selection == 'off') {
-      controller.cancelSleepTimer();
-      showAppSnackBar(
-        context,
-        content: Text(context.l10n.nowPlayingSleepTimerCancelled),
-      );
-      return;
-    }
-
-    if (selection == 'endOfSong') {
-      controller.setSleepTimerEndOfSong();
-      showAppSnackBar(
-        context,
-        content: Text(context.l10n.nowPlayingSleepTimerEndOfSongSet),
-      );
-      return;
-    }
-
-    final minutes = int.tryParse(selection);
-    if (minutes == null) return;
-    controller.setSleepTimer(Duration(minutes: minutes));
-    showAppSnackBar(
-      context,
-      content: Text(
-        context.l10n.nowPlayingSleepTimerSet(
-          context.l10n.nowPlayingSleepTimerMinutes(minutes),
-        ),
-      ),
-    );
-  }
+  ) => showPlayerSleepTimerSheet(
+    context,
+    controller,
+    colorScheme,
+    kind: ref.read(playerMediaKindProvider),
+    chapters: ref.read(playerChaptersProvider).isNotEmpty,
+  );
 
   Future<void> _goToCurrentAlbum({
     required MediaItem mediaItem,

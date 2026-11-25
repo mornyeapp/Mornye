@@ -12,12 +12,13 @@ import 'package:mornye/utils/playback_seek_preview.dart';
 import 'package:mornye/widgets/mornye_context_menu.dart';
 import 'package:mornye/widgets/mornye_landscape_player.dart';
 import 'package:mornye/widgets/mornye_player_background.dart';
-import 'package:mornye/widgets/mornye_player_favorite_button.dart';
 import 'package:mornye/widgets/mornye_player_queue.dart';
 import 'package:mornye/widgets/player_volume_control.dart';
 import 'package:mornye/widgets/overflow_marquee.dart';
 import 'package:mornye/widgets/player_artwork.dart';
 import 'package:mornye/widgets/player_gesture_regions.dart';
+import 'package:mornye/widgets/player_kinds/player_kind_state.dart';
+import 'package:mornye/widgets/player_kinds/player_kind_widgets.dart';
 import 'package:mornye/widgets/player_lyric_preview.dart';
 import 'package:mornye/widgets/player_lyrics.dart';
 import 'package:mornye/widgets/player_lyrics_controls.dart';
@@ -382,6 +383,7 @@ class MornyePlayerLayout extends ConsumerWidget {
           metadata: metadata,
           compact: landscape || short,
           transportTopPadding: 16 + transportShift,
+          kind: mediaKindOf(mediaItem),
         );
 
         if (landscape) {
@@ -423,6 +425,9 @@ class MornyePlayerLayout extends ConsumerWidget {
                 queue: landscapeQueue,
                 controls: landscapeControls,
                 volume: landscapeVolume,
+                leadingAction: mediaKindOf(mediaItem).isSong
+                    ? null
+                    : PlayerSleepButton(colorScheme: colorScheme),
               ),
             ),
           );
@@ -526,6 +531,7 @@ class MornyePlayerLayout extends ConsumerWidget {
     double? compactProgress,
   }) {
     final progress = compactProgress ?? (compact ? 1.0 : 0.0);
+    final kind = mediaKindOf(mediaItem);
     final actionSize = compactProgress == null
         ? (page == 0 ? 24.0 : _mornyeCompactIconSize)
         : 24 + (_mornyeCompactIconSize - 24) * progress;
@@ -544,9 +550,12 @@ class MornyePlayerLayout extends ConsumerWidget {
                   builder: (mediaItem) => Builder(
                     builder: (titleContext) => InkWell(
                       borderRadius: BorderRadius.circular(8),
+                      // A station's second line is what is on air, with
+                      // nowhere to go.
                       onTap:
-                          (mediaItem.artist ?? '').trim().isEmpty &&
-                              (mediaItem.album ?? '').trim().isEmpty
+                          mediaKindOf(mediaItem).isLive ||
+                              (mediaItem.artist ?? '').trim().isEmpty &&
+                                  (mediaItem.album ?? '').trim().isEmpty
                           ? null
                           : () => onTrackNavigation(titleContext, mediaItem),
                       child: Column(
@@ -569,14 +578,16 @@ class MornyePlayerLayout extends ConsumerWidget {
                           const SizedBox(height: 4),
                           _PlayingMarquee(
                             resetKey: (mediaItem.id, mediaItem.artist),
-                            child: Text(
-                              mediaItem.artist ?? '',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 20 - 4 * progress,
-                                color: colorScheme.onSurface.withValues(
-                                  alpha: 0.72,
+                            child: Consumer(
+                              builder: (context, ref, _) => Text(
+                                playerSubtitle(context, ref, mediaItem),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 20 - 4 * progress,
+                                  color: colorScheme.onSurface.withValues(
+                                    alpha: 0.72,
+                                  ),
                                 ),
                               ),
                             ),
@@ -594,7 +605,7 @@ class MornyePlayerLayout extends ConsumerWidget {
                   ),
                 ),
               ),
-              MornyePlayerFavoriteButton(
+              PlayerFavoriteSlot(
                 key: ValueKey(mediaItem.id),
                 mediaItem: mediaItem,
                 compact: page != 0,
@@ -621,6 +632,12 @@ class MornyePlayerLayout extends ConsumerWidget {
               ),
             ],
           ),
+          // The landscape header has room for a spoken item's chapter.
+          if (kind.isSpoken && compact && compactProgress == null)
+            PlayerSpokenDetails(
+              kind: kind,
+              color: colorScheme.onSurface.withValues(alpha: 0.72),
+            ),
           if (!compact && progress < 1.0)
             SizeTransition(
               sizeFactor: AlwaysStoppedAnimation(1.0 - progress),
@@ -629,12 +646,17 @@ class MornyePlayerLayout extends ConsumerWidget {
                 opacity: AlwaysStoppedAnimation(
                   (1.0 - progress * 2.5).clamp(0.0, 1.0),
                 ),
-                child: PlayerLyricPreview(
-                  metadata: metadata,
-                  seekPreview: seekPreview,
-                  colorScheme: colorScheme,
-                  onTap: () => onPageChanged(1),
-                ),
+                child: kind.isSong
+                    ? PlayerLyricPreview(
+                        metadata: metadata,
+                        seekPreview: seekPreview,
+                        colorScheme: colorScheme,
+                        onTap: () => onPageChanged(1),
+                      )
+                    : PlayerSpokenDetails(
+                        kind: kind,
+                        color: colorScheme.onSurface.withValues(alpha: 0.72),
+                      ),
               ),
             ),
         ],

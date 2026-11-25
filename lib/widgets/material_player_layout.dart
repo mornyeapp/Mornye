@@ -14,6 +14,8 @@ import 'package:mornye/utils/playback_seek_preview.dart';
 import 'package:mornye/widgets/player_artwork.dart';
 import 'package:mornye/widgets/player_compact_bar.dart';
 import 'package:mornye/widgets/player_gesture_regions.dart';
+import 'package:mornye/widgets/player_kinds/player_kind_state.dart';
+import 'package:mornye/widgets/player_kinds/player_kind_widgets.dart';
 import 'package:mornye/widgets/player_lyric_preview.dart';
 import 'package:mornye/widgets/player_lyrics_controls.dart';
 import 'package:mornye/widgets/player_metadata_title.dart';
@@ -384,6 +386,7 @@ class MaterialPlayerLayout extends StatelessWidget {
         Curves.easeInOutCubic,
       ),
     );
+    final kind = mediaKindOf(mediaItem);
     return [
       if (showMetadata) ...[
         Padding(
@@ -430,27 +433,41 @@ class MaterialPlayerLayout extends StatelessWidget {
                                 item: mediaItem,
                                 color: colorScheme.onSurfaceVariant,
                               ),
-                            Consumer(
-                              builder: (context, ref, _) {
-                                final track = ref
-                                    .watch(
-                                      playerCollectionTrackProvider(mediaItem),
-                                    )
-                                    .value;
-                                // No extensionId: a downloaded track's
-                                // source is its download service, not a
-                                // metadata catalog.
-                                return ClickableArtistName(
-                                  artistName: mediaItem.artist ?? '',
-                                  artistId: track?.artistId,
-                                  style: Theme.of(context).textTheme.titleMedium
-                                      ?.copyWith(
-                                        color: colorScheme.onSurfaceVariant,
-                                      ),
-                                  textAlign: TextAlign.start,
-                                );
-                              },
-                            ),
+                            if (!kind.isSong)
+                              PlayerKindSubtitle(
+                                item: mediaItem,
+                                style: Theme.of(context).textTheme.titleMedium
+                                    ?.copyWith(
+                                      color: colorScheme.onSurfaceVariant,
+                                    ),
+                                maxLines: kind.isLive ? 2 : 1,
+                              )
+                            else
+                              Consumer(
+                                builder: (context, ref, _) {
+                                  final track = ref
+                                      .watch(
+                                        playerCollectionTrackProvider(
+                                          mediaItem,
+                                        ),
+                                      )
+                                      .value;
+                                  // No extensionId: a downloaded track's
+                                  // source is its download service, not a
+                                  // metadata catalog.
+                                  return ClickableArtistName(
+                                    artistName: mediaItem.artist ?? '',
+                                    artistId: track?.artistId,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleMedium
+                                        ?.copyWith(
+                                          color: colorScheme.onSurfaceVariant,
+                                        ),
+                                    textAlign: TextAlign.start,
+                                  );
+                                },
+                              ),
                           ],
                         ),
                       ),
@@ -458,9 +475,14 @@ class MaterialPlayerLayout extends StatelessWidget {
                   ),
                 ),
               ),
+              if (kind.isSpoken)
+                PlayerSpokenDetails(
+                  kind: kind,
+                  color: colorScheme.onSurfaceVariant,
+                ),
               // Outside the crossfade: the line keeps its row from one
               // song to the next, so a skip moves nothing around it.
-              if (!showLyrics && !compact)
+              if (kind.isSong && !showLyrics && !compact)
                 PlayerLyricPreview(
                   metadata: metadata,
                   seekPreview: seekPreview,
@@ -483,6 +505,7 @@ class MaterialPlayerLayout extends StatelessWidget {
           compact: compact,
           // The footer's toolbar holds shuffle and repeat.
           showPlaybackModes: false,
+          kind: kind,
         ),
         if (showVolume)
           // The player menu can hide it; the hardware buttons still apply. The

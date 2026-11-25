@@ -113,6 +113,31 @@ final playerBookPartProvider = Provider<({int part, int count})?>((ref) {
   return (part: index + 1, count: queue.length);
 });
 
+/// The second line of [item]'s row in Up Next: a song's artist; a
+/// station's description (what is on air changes too often for a list);
+/// an episode's show or a book part's author, with its length.
+String playerQueueSubtitle(
+  AppLocalizations l10n,
+  WidgetRef ref,
+  MediaItem item,
+) {
+  final kind = mediaKindOf(item);
+  if (kind.isSong) return item.artist ?? '';
+  if (kind.isLive) {
+    final station = ref.read(
+      playerStationProvider(mediaCollectionOf(item) ?? item.id),
+    );
+    final description = station == null ? '' : stationDescription(station);
+    return description.isNotEmpty ? description : l10n.playerLiveRadio;
+  }
+  final length = item.duration;
+  return [
+    item.artist ?? '',
+    if (length != null && length > Duration.zero)
+      formatPlayerClock(length.inSeconds),
+  ].where((part) => part.trim().isNotEmpty).join(' · ');
+}
+
 /// "m:ss", or "h:mm:ss" from an hour, as long episodes and books run.
 String formatPlayerClock(num seconds) {
   final total = seconds.round().clamp(0, 1 << 31);
@@ -144,13 +169,21 @@ String? stationOnAir(MediaItem item) {
 }
 
 /// The line under [item]'s title: a song's or episode's artist, a book's
-/// author, or for a station what is on air, else its description.
-String playerSubtitle(BuildContext context, WidgetRef ref, MediaItem item) {
+/// author, or for a station what is on air, else its description. Outside a
+/// build, [listen] false reads the station once.
+String playerSubtitle(
+  BuildContext context,
+  WidgetRef ref,
+  MediaItem item, {
+  bool listen = true,
+}) {
   if (!mediaKindOf(item).isLive) return item.artist ?? '';
   final onAir = stationOnAir(item);
   if (onAir != null) return onAir;
   final id = mediaCollectionOf(item) ?? item.id;
-  final station = ref.watch(playerStationProvider(id));
+  final station = listen
+      ? ref.watch(playerStationProvider(id))
+      : ref.read(playerStationProvider(id));
   final description = station == null ? '' : stationDescription(station);
   return description.isNotEmpty ? description : context.l10n.playerLiveRadio;
 }

@@ -87,7 +87,7 @@ Future<void> showPlayerSleepTimerSheet(
               SettingsItem(
                 icon: kind.isSong
                     ? Icons.music_note_outlined
-                    : Icons.last_page_outlined,
+                    : Icons.bedtime_outlined,
                 title: _endOfItem(l10n, kind),
                 selected: endOfItem,
                 trailing: SettingsChoiceMark(selected: endOfItem),
@@ -96,7 +96,7 @@ Future<void> showPlayerSleepTimerSheet(
               ),
             if (offersChapterEnd)
               SettingsItem(
-                icon: Icons.toc,
+                icon: Icons.format_list_numbered,
                 title: l10n.playerSleepEndOfChapter,
                 selected: endOfChapter,
                 trailing: SettingsChoiceMark(selected: endOfChapter),

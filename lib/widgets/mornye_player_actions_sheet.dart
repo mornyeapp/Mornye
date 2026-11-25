@@ -8,6 +8,7 @@ import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/theme/cover_palette.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/mornye_context_menu.dart';
+import 'package:mornye/widgets/player_kinds/player_kind_state.dart';
 import 'package:mornye/services/network_offline_saver.dart';
 
 /// Navigation for the title/artist, separate from playback and file actions.
@@ -77,8 +78,101 @@ class MornyePlayerActionsSheet extends ConsumerWidget {
   /// Whether the song is the paired desktop's, which can be saved here.
   final bool saveToPhone;
 
+  /// The menu of a station, episode or audiobook file: its own actions and
+  /// the playback ones that apply, none of a song's.
+  Widget _kindMenu(BuildContext context, WidgetRef ref, MediaKind kind) {
+    final l10n = context.l10n;
+    final playback = [
+      _action(
+        context,
+        'equalizer',
+        l10n.equalizerTitle,
+        CupertinoIcons.slider_horizontal_3,
+      ),
+      if (kind.isSpoken)
+        _action(
+          context,
+          'tempo',
+          l10n.playbackTempoTitle,
+          CupertinoIcons.gauge,
+          subtitle: tempoSubtitle,
+        ),
+      _action(
+        context,
+        'volume',
+        volumeShown ? l10n.nowPlayingHideVolume : l10n.nowPlayingShowVolume,
+        volumeShown ? CupertinoIcons.speaker_slash : CupertinoIcons.speaker_2,
+      ),
+      _action(
+        context,
+        'sleepTimer',
+        l10n.nowPlayingSleepTimer,
+        CupertinoIcons.moon_zzz,
+        subtitle: sleepTimerSubtitle,
+      ),
+    ];
+    final List<List<MornyeMenuAction>> groups;
+    if (kind.isLive) {
+      final saved = ref.watch(
+        playerStationFavoriteProvider(
+          mediaCollectionOf(mediaItem) ?? mediaItem.id,
+        ),
+      );
+      groups = [
+        [
+          _action(
+            context,
+            'stationFavorite',
+            saved ? l10n.playerStationRemove : l10n.playerStationAdd,
+            saved ? CupertinoIcons.star_fill : CupertinoIcons.star,
+            selected: saved,
+          ),
+        ],
+        playback,
+      ];
+    } else {
+      final book = kind == MediaKind.book;
+      final owner = (mediaItem.artist ?? '').trim();
+      groups = [
+        [
+          book
+              ? _action(
+                  context,
+                  'bookmark',
+                  l10n.playerAddBookmark,
+                  CupertinoIcons.bookmark,
+                )
+              : _action(
+                  context,
+                  'markPlayed',
+                  l10n.playerMarkPlayed,
+                  CupertinoIcons.checkmark_circle,
+                ),
+          _action(
+            context,
+            book ? 'book' : 'show',
+            book ? l10n.playerGoToBook : l10n.playerGoToShow,
+            book ? CupertinoIcons.book : CupertinoIcons.mic,
+            subtitle: book || owner.isEmpty ? null : owner,
+          ),
+        ],
+        playback,
+      ];
+    }
+    return _MornyePlayerMenuSurface(
+      mediaItem: mediaItem,
+      child: MornyeContextMenu(
+        inheritSurface: true,
+        dense: true,
+        groups: groups,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final kind = mediaKindOf(mediaItem);
+    if (!kind.isSong) return _kindMenu(context, ref, kind);
     final track = ref.watch(playerCollectionTrackProvider(mediaItem)).value;
     final loved = ref.watch(
       libraryCollectionsProvider.select(

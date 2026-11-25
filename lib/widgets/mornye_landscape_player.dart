@@ -28,7 +28,11 @@ class MornyeLandscapePlayer extends StatefulWidget {
     this.controlsHeldOpen = false,
     this.autoHideLyricsControls = true,
     this.autoHideLyricsControlsWithAccessibility = false,
+    this.leadingAction,
   });
+
+  /// In place of the lyrics button, for an item without lyrics.
+  final Widget? leadingAction;
 
   final Widget artwork;
   final Widget header;
@@ -273,31 +277,36 @@ class _MornyeLandscapePlayerState extends State<MornyeLandscapePlayer> {
                                         mainAxisAlignment:
                                             MainAxisAlignment.spaceBetween,
                                         children: [
-                                          IconButton(
-                                            tooltip: widget.page == 1
-                                                ? context
-                                                      .l10n
-                                                      .nowPlayingTabPlayer
-                                                : context
-                                                      .l10n
-                                                      .nowPlayingTabLyrics,
-                                            isSelected: widget.page == 1,
-                                            color: Colors.white,
-                                            style: IconButton.styleFrom(
-                                              backgroundColor: widget.page == 1
-                                                  ? Colors.white.withValues(
-                                                      alpha: 0.16,
-                                                    )
-                                                  : Colors.transparent,
+                                          if (widget.leadingAction
+                                              case final action?)
+                                            action
+                                          else
+                                            IconButton(
+                                              tooltip: widget.page == 1
+                                                  ? context
+                                                        .l10n
+                                                        .nowPlayingTabPlayer
+                                                  : context
+                                                        .l10n
+                                                        .nowPlayingTabLyrics,
+                                              isSelected: widget.page == 1,
+                                              color: Colors.white,
+                                              style: IconButton.styleFrom(
+                                                backgroundColor:
+                                                    widget.page == 1
+                                                    ? Colors.white.withValues(
+                                                        alpha: 0.16,
+                                                      )
+                                                    : Colors.transparent,
+                                              ),
+                                              icon: const Icon(
+                                                CupertinoIcons.quote_bubble,
+                                              ),
+                                              onPressed: () =>
+                                                  widget.onPageChanged(
+                                                    widget.page == 1 ? 0 : 1,
+                                                  ),
                                             ),
-                                            icon: const Icon(
-                                              CupertinoIcons.quote_bubble,
-                                            ),
-                                            onPressed: () =>
-                                                widget.onPageChanged(
-                                                  widget.page == 1 ? 0 : 1,
-                                                ),
-                                          ),
                                           AudioOutputButton(
                                             color: Colors.white,
                                             onPickerChanged: (open) {

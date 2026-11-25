@@ -1,3 +1,4 @@
+import 'package:audio_service/audio_service.dart' show MediaItem;
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -7,9 +8,14 @@ import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
+import 'package:mornye/widgets/expressive_icon_button.dart';
+import 'package:mornye/widgets/mornye_playback_button.dart';
+import 'package:mornye/widgets/mornye_player_favorite_button.dart';
 import 'package:mornye/widgets/playback_tempo_sheet.dart';
 import 'package:mornye/widgets/player_kinds/player_chapters_sheet.dart';
+import 'package:mornye/widgets/player_kinds/player_kind_actions.dart';
 import 'package:mornye/widgets/player_kinds/player_kind_state.dart';
+import 'package:mornye/widgets/player_kinds/player_sleep_timer.dart';
 
 /// The seconds the skip buttons of a spoken item jump, from the settings.
 ({int back, int forward}) watchSkipSeconds(WidgetRef ref) => ref.watch(
@@ -254,10 +260,18 @@ class PlayerSpeedChip extends ConsumerWidget {
 /// The playing chapter's title under the title of an episode or audiobook
 /// file with chapters; a tap opens the chapter list. Nothing without.
 class PlayerChapterLine extends ConsumerWidget {
-  const PlayerChapterLine({super.key, required this.color, this.style});
+  const PlayerChapterLine({
+    super.key,
+    required this.color,
+    this.style,
+    this.onTap,
+  });
 
   final Color color;
   final TextStyle? style;
+
+  /// In place of the chapter sheet, as the desktop side panel.
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -277,12 +291,16 @@ class PlayerChapterLine extends ConsumerWidget {
       excludeSemantics: true,
       child: InkWell(
         borderRadius: BorderRadius.circular(8),
-        onTap: () => showPlayerChaptersSheet(context),
+        onTap: onTap ?? () => showPlayerChaptersSheet(context),
         child: ConstrainedBox(
           constraints: BoxConstraints(minHeight: mornye ? 44 : 48),
           child: Row(
             children: [
-              AppIcon.adaptive(Icons.toc, size: 18, color: color),
+              AppIcon.adaptive(
+                Icons.format_list_numbered,
+                size: 18,
+                color: color,
+              ),
               const SizedBox(width: 8),
               Flexible(
                 child: Text(
@@ -298,6 +316,261 @@ class PlayerChapterLine extends ConsumerWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// The line under the title of a station, episode or audiobook file: what
+/// is on air (else the station's description), the show, or the author. A
+/// tap on the show or author opens the show or the book.
+class PlayerKindSubtitle extends ConsumerWidget {
+  const PlayerKindSubtitle({
+    super.key,
+    required this.item,
+    this.style,
+    this.textAlign = TextAlign.start,
+    this.maxLines = 1,
+  });
+
+  final MediaItem item;
+  final TextStyle? style;
+  final TextAlign textAlign;
+  final int maxLines;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final kind = mediaKindOf(item);
+    final text = Text(
+      playerSubtitle(context, ref, item),
+      key: const ValueKey('player-kind-subtitle'),
+      maxLines: maxLines,
+      overflow: TextOverflow.ellipsis,
+      textAlign: textAlign,
+      style: style,
+    );
+    if (!kind.isSpoken || (item.artist ?? '').trim().isEmpty) return text;
+    final l10n = context.l10n;
+    return Semantics(
+      button: true,
+      hint: kind == MediaKind.book ? l10n.playerGoToBook : l10n.playerGoToShow,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => kind == MediaKind.book
+            ? openPlayerBook(context, ref, item)
+            : openPlayerShow(context, ref, item),
+        child: text,
+      ),
+    );
+  }
+}
+
+/// Below a spoken item's subtitle: which part of the book plays and the
+/// playing chapter. Nothing for songs and stations.
+class PlayerSpokenDetails extends StatelessWidget {
+  const PlayerSpokenDetails({
+    super.key,
+    required this.kind,
+    required this.color,
+    this.style,
+    this.onChaptersTap,
+  });
+
+  final MediaKind kind;
+  final Color color;
+  final TextStyle? style;
+
+  /// See [PlayerChapterLine.onTap].
+  final VoidCallback? onChaptersTap;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!kind.isSpoken) return const SizedBox.shrink();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (kind == MediaKind.book)
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: PlayerBookPartLabel(color: color, style: style),
+          ),
+        PlayerChapterLine(color: color, style: style, onTap: onChaptersTap),
+      ],
+    );
+  }
+}
+
+/// Saves the playing station to the listener's stations, or removes it.
+class PlayerStationFavoriteButton extends ConsumerStatefulWidget {
+  const PlayerStationFavoriteButton({
+    super.key,
+    required this.mediaItem,
+    this.color,
+    this.iconSize,
+    this.padding = const EdgeInsets.all(8),
+    this.width,
+  });
+
+  final MediaItem mediaItem;
+  final Color? color;
+  final double? iconSize;
+  final EdgeInsetsGeometry padding;
+
+  /// The Material button's width, as a footer segment.
+  final double? width;
+
+  @override
+  ConsumerState<PlayerStationFavoriteButton> createState() =>
+      _PlayerStationFavoriteButtonState();
+}
+
+class _PlayerStationFavoriteButtonState
+    extends ConsumerState<PlayerStationFavoriteButton> {
+  bool _saving = false;
+
+  Future<void> _toggle() async {
+    if (_saving) return;
+    setState(() => _saving = true);
+    try {
+      await togglePlayerStationFavorite(context, ref, widget.mediaItem);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final id = mediaCollectionOf(widget.mediaItem) ?? widget.mediaItem.id;
+    final saved = ref.watch(playerStationFavoriteProvider(id));
+    final l10n = context.l10n;
+    final tooltip = saved ? l10n.playerStationRemove : l10n.playerStationAdd;
+    final color = widget.color ?? Theme.of(context).colorScheme.onSurface;
+    return Semantics(
+      key: const ValueKey('player-station-favorite'),
+      toggled: saved,
+      child: context.isMornye
+          ? MornyePlaybackButton(
+              icon: saved ? CupertinoIcons.star_fill : CupertinoIcons.star,
+              tooltip: tooltip,
+              color: color,
+              iconSize: widget.iconSize ?? 24,
+              padding: widget.padding,
+              onPressed: _saving ? null : _toggle,
+            )
+          : ExpressiveIconButton(
+              width: widget.width,
+              selected: saved,
+              // As a footer segment, a filled pill like its neighbours.
+              foregroundColor: widget.width != null && saved
+                  ? Theme.of(context).colorScheme.onPrimaryContainer
+                  : color,
+              backgroundColor: widget.width == null
+                  ? null
+                  : saved
+                  ? Theme.of(context).colorScheme.primaryContainer
+                  : Theme.of(context).colorScheme.surfaceContainerHigh,
+              tooltip: tooltip,
+              icon: Icon(saved ? Icons.favorite : Icons.favorite_border),
+              onPressed: _saving ? null : _toggle,
+            ),
+    );
+  }
+}
+
+/// The star beside the title in Mornye: Love for a song, the station's
+/// place in the listener's stations for a station, nothing for talk.
+class PlayerFavoriteSlot extends StatelessWidget {
+  const PlayerFavoriteSlot({
+    super.key,
+    required this.mediaItem,
+    this.compact = false,
+    this.color,
+    this.iconSize,
+    this.padding = const EdgeInsets.all(8),
+  });
+
+  final MediaItem mediaItem;
+  final bool compact;
+  final Color? color;
+  final double? iconSize;
+  final EdgeInsetsGeometry padding;
+
+  @override
+  Widget build(BuildContext context) => switch (mediaKindOf(mediaItem)) {
+    MediaKind.song => MornyePlayerFavoriteButton(
+      mediaItem: mediaItem,
+      compact: compact,
+      color: color,
+      iconSize: iconSize,
+      padding: padding,
+    ),
+    MediaKind.radio => PlayerStationFavoriteButton(
+      mediaItem: mediaItem,
+      color: color,
+      iconSize: iconSize ?? (compact ? 28 : 24),
+      padding: padding,
+    ),
+    _ => const SizedBox.shrink(),
+  };
+}
+
+/// The sleep timer in the player's footer for a station, episode or book,
+/// where a song has its lyrics: marked while a timer runs.
+class PlayerSleepButton extends ConsumerWidget {
+  const PlayerSleepButton({
+    super.key,
+    required this.colorScheme,
+    this.width,
+    this.mornyeColor = Colors.white,
+  });
+
+  final ColorScheme colorScheme;
+
+  /// The Material pill's width, as a footer segment.
+  final double? width;
+
+  /// The Mornye glyph's colour over the player's backdrop.
+  final Color mornyeColor;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final active = ref.watch(playerSleepModeProvider) != SleepTimerMode.off;
+    final tooltip = context.l10n.nowPlayingSleepTimer;
+    Future<void> open() => showPlayerSleepTimerSheet(
+      context,
+      ref.read(musicPlayerControllerProvider),
+      colorScheme,
+      kind: ref.read(playerMediaKindProvider),
+      chapters: ref.read(playerChaptersProvider).isNotEmpty,
+    );
+    if (context.isMornye) {
+      return IconButton(
+        key: const ValueKey('player-sleep-button'),
+        tooltip: tooltip,
+        isSelected: active,
+        color: mornyeColor,
+        style: IconButton.styleFrom(
+          backgroundColor: active
+              ? mornyeColor.withValues(alpha: 0.16)
+              : Colors.transparent,
+        ),
+        icon: const AppIcon(CupertinoIcons.moon_zzz),
+        onPressed: open,
+      );
+    }
+    return ExpressiveIconButton(
+      key: const ValueKey('player-sleep-button'),
+      tooltip: tooltip,
+      selected: active,
+      width: width,
+      foregroundColor: active
+          ? colorScheme.onPrimaryContainer
+          : colorScheme.onSurfaceVariant,
+      backgroundColor: active
+          ? colorScheme.primaryContainer
+          : colorScheme.surfaceContainerHigh,
+      icon: const AppIcon(Icons.bedtime_outlined),
+      onPressed: open,
     );
   }
 }

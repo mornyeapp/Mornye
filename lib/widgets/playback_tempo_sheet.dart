@@ -140,10 +140,18 @@ class _PlaybackTempoControlsState extends ConsumerState<PlaybackTempoControls> {
   double? _pitchDraft;
 
   @override
-  Widget build(BuildContext context) => ValueListenableBuilder(
-    valueListenable: playbackTempoSupport,
-    builder: (context, support, _) => _build(context, support),
-  );
+  Widget build(BuildContext context) {
+    // A spoken item's draft holds until the player reports the stored speed.
+    ref.listen(playerCollectionSpeedProvider, (_, next) {
+      if (next != null && next == _speedDraft) {
+        setState(() => _speedDraft = null);
+      }
+    });
+    return ValueListenableBuilder(
+      valueListenable: playbackTempoSupport,
+      builder: (context, support, _) => _build(context, support),
+    );
+  }
 
   Widget _build(BuildContext context, PlaybackTempoSupport support) {
     final (appSpeed, keepPitch, savedPitch) = ref.watch(_tempoSettings);
@@ -169,13 +177,6 @@ class _PlaybackTempoControlsState extends ConsumerState<PlaybackTempoControls> {
       controller.setCollectionSpeed(value);
     }
 
-    if (spoken) {
-      ref.listen(playerCollectionSpeedProvider, (_, next) {
-        if (next != null && next == _speedDraft) {
-          setState(() => _speedDraft = null);
-        }
-      });
-    }
     final l10n = context.l10n;
     final tokens = context.tokens;
     final theme = Theme.of(context);
