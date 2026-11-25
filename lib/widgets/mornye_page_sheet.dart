@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:cupertino_ui/cupertino_ui.dart'
     show CupertinoDynamicColor, kCupertinoModalBarrierColor;
 import 'package:flutter/physics.dart';
+import 'package:flutter/services.dart' show PredictiveBackEvent;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/providers/runtime_profile_provider.dart';
@@ -16,6 +17,7 @@ import 'package:mornye/widgets/album_detail_header.dart'
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/mornye_glass_press.dart';
+import 'package:mornye/widgets/player_underlay.dart';
 
 /// The page sheet's fill: the elevated grouped background, a step above the
 /// black page in dark mode so the sheet reads as a layer.
@@ -70,7 +72,8 @@ Future<T?> showMornyePageSheet<T>({
   );
 }
 
-class _PageSheetRoute<T> extends PopupRoute<T> with SteadyStartRoute<T> {
+class _PageSheetRoute<T> extends PopupRoute<T>
+    with SteadyStartRoute<T>, OverlayUnderlayRoute<T> {
   _PageSheetRoute({
     required this.builder,
     required this.barrierColor,
@@ -79,9 +82,18 @@ class _PageSheetRoute<T> extends PopupRoute<T> with SteadyStartRoute<T> {
     required this.capturedThemes,
   });
 
+  /// How far a full predictive back swipe lowers the sheet before release.
+  static const double _backGesturePreview = 0.25;
+
   final WidgetBuilder builder;
   final bool reducedMotion;
   final CapturedThemes capturedThemes;
+
+  /// Reported by [_PageSheetState] so predictive back previews sheet dismissal
+  /// only when the inner navigator is on its first page.
+  bool Function()? _canPopInner;
+  _PageSheetBackGesture? _backGesture;
+  bool _backGestureActive = false;
 
   @override
   final Color barrierColor;
@@ -108,6 +120,14 @@ class _PageSheetRoute<T> extends PopupRoute<T> with SteadyStartRoute<T> {
     reverseCurve: MornyeMotion.fastLeaving,
   );
 
+  @override
+  void install() {
+    super.install();
+    WidgetsBinding.instance.addObserver(
+      _backGesture = _PageSheetBackGesture(this),
+    );
+  }
+
   double get _height => subtreeContext?.size?.height ?? 0;
 
   /// Moves the sheet down by [delta] pixels and returns what is left over
@@ -117,10 +137,12 @@ class _PageSheetRoute<T> extends PopupRoute<T> with SteadyStartRoute<T> {
     final height = _height;
     if (height <= 0 || !isCurrent) return delta;
     _followsFinger = true;
+    setOverlayMotion(true);
     final next = controller.value - delta / height;
     if (next >= 1) {
       controller.value = 1;
       _followsFinger = false;
+      setOverlayMotion(false);
       return (1 - next) * height;
     }
     controller.value = math.max(next, 0);
@@ -155,6 +177,7 @@ class _PageSheetRoute<T> extends PopupRoute<T> with SteadyStartRoute<T> {
     if (reducedMotion || controller.value >= 1) {
       controller.value = 1;
       _followsFinger = false;
+      setOverlayMotion(false);
       return;
     }
     controller
@@ -171,6 +194,79 @@ class _PageSheetRoute<T> extends PopupRoute<T> with SteadyStartRoute<T> {
           if (!isActive) return;
           controller.value = 1;
           _followsFinger = false;
+          setOverlayMotion(false);
+        });
+  }
+
+  bool _startBackGesture(PredictiveBackEvent event) {
+    if (event.isButtonEvent ||
+        !isCurrent ||
+        reducedMotion ||
+        (_canPopInner?.call() ?? false) ||
+        popDisposition != RoutePopDisposition.pop ||
+        !(controller?.isCompleted ?? false)) {
+      return false;
+    }
+    _backGestureActive = true;
+    _followsFinger = true;
+    setOverlayMotion(true);
+    navigator?.didStartUserGesture();
+    _updateBackGesture(event);
+    return true;
+  }
+
+  void _updateBackGesture(PredictiveBackEvent event) {
+    if (!_backGestureActive || !isCurrent) return;
+    controller?.value = (1 - _backGesturePreview * event.progress).clamp(
+      0.0,
+      1.0,
+    );
+  }
+
+  void _commitBackGesture() {
+    if (!_backGestureActive) return;
+    _backGestureActive = false;
+    final nav = navigator;
+    if (isCurrent) {
+      nav?.pop();
+      if (!reducedMotion && controller != null) {
+        controller!.animateBackWith(
+          SpringSimulation(MornyeMotion.fastSpring, controller!.value, 0, 0),
+        );
+      }
+    } else if (isActive) {
+      controller?.value = 1;
+      _followsFinger = false;
+      setOverlayMotion(false);
+    }
+    nav?.didStopUserGesture();
+  }
+
+  void _cancelBackGesture() {
+    if (!_backGestureActive) return;
+    _backGestureActive = false;
+    navigator?.didStopUserGesture();
+    if (!isActive || controller == null) return;
+    if (reducedMotion) {
+      controller!.value = 1;
+      _followsFinger = false;
+      setOverlayMotion(false);
+      return;
+    }
+    controller!
+        .animateWith(
+          SpringSimulation(
+            MornyeMotion.standardSpring,
+            controller!.value,
+            1,
+            0,
+          ),
+        )
+        .then((_) {
+          if (!isActive) return;
+          controller!.value = 1;
+          _followsFinger = false;
+          setOverlayMotion(false);
         });
   }
 
@@ -198,9 +294,35 @@ class _PageSheetRoute<T> extends PopupRoute<T> with SteadyStartRoute<T> {
 
   @override
   void dispose() {
+    if (_backGesture case final observer?) {
+      WidgetsBinding.instance.removeObserver(observer);
+    }
+    _canPopInner = null;
     _eased.dispose();
     super.dispose();
   }
+}
+
+/// Feeds Android predictive back to the root page of a [showMornyePageSheet]
+/// so a back swipe lowers the sheet smoothly under the finger.
+class _PageSheetBackGesture with WidgetsBindingObserver {
+  _PageSheetBackGesture(this.route);
+
+  final _PageSheetRoute<Object?> route;
+
+  @override
+  bool handleStartBackGesture(PredictiveBackEvent backEvent) =>
+      route._startBackGesture(backEvent);
+
+  @override
+  void handleUpdateBackGestureProgress(PredictiveBackEvent backEvent) =>
+      route._updateBackGesture(backEvent);
+
+  @override
+  void handleCommitBackGesture() => route._commitBackGesture();
+
+  @override
+  void handleCancelBackGesture() => route._cancelBackGesture();
 }
 
 class _PageSheet extends StatefulWidget {
@@ -222,12 +344,20 @@ class _PageSheetState extends State<_PageSheet> {
   final _navigatorKey = GlobalKey<NavigatorState>();
   late final _scroll = _SheetScrollController(widget.route);
 
+  @override
+  void initState() {
+    super.initState();
+    widget.route._canPopInner = () =>
+        _navigatorKey.currentState?.canPop() ?? false;
+  }
+
   void _close() {
     if (widget.route.isCurrent) Navigator.of(context).pop();
   }
 
   @override
   void dispose() {
+    widget.route._canPopInner = null;
     _scroll.dispose();
     super.dispose();
   }

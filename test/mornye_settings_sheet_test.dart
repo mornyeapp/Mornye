@@ -1,3 +1,5 @@
+import 'package:flutter/services.dart'
+    show MethodCall, StandardMethodCodec, SystemChannels;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -217,5 +219,48 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     expect(findByTooltip('Back'), findsOneWidget);
+  });
+
+  testWidgets('predictive back lowers the root sheet under the finger, '
+      'returns on cancel, and dismisses on commit', (tester) async {
+    Future<void> sendBack(String method, [double? progress]) async {
+      final args = progress == null
+          ? null
+          : <String, Object?>{
+              'touchOffset': <double>[0, 400],
+              'progress': progress,
+              'swipeEdge': 0,
+            };
+      await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+        SystemChannels.backGesture.name,
+        const StandardMethodCodec().encodeMethodCall(MethodCall(method, args)),
+        (_) {},
+      );
+    }
+
+    await _openSheet(tester);
+    final sheet = find.byType(ClipRSuperellipse).first;
+    final restingTop = tester.getTopLeft(sheet).dy;
+
+    await sendBack('startBackGesture', 0);
+    await sendBack('updateBackGestureProgress', 0.6);
+    await tester.pump();
+    expect(tester.getTopLeft(sheet).dy, greaterThan(restingTop + 40));
+
+    await sendBack('cancelBackGesture');
+    await tester.pumpAndSettle();
+    expect(_sheetHeader, findsOneWidget);
+    expect(
+      tester.getTopLeft(sheet).dy,
+      moreOrLessEquals(restingTop, epsilon: 1),
+    );
+
+    await sendBack('startBackGesture', 0);
+    await sendBack('updateBackGestureProgress', 0.5);
+    await tester.pump();
+    await sendBack('commitBackGesture');
+    await tester.pumpAndSettle();
+    expect(_sheetHeader, findsNothing);
+    expect(tester.takeException(), isNull);
   });
 }

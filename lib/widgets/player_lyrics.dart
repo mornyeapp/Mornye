@@ -1474,7 +1474,7 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
                               ),
                             );
                           },
-                    child: AnimatedScale(
+                    child: _LyricFocusScale(
                       // Focus changes paint scale, never font metrics or
                       // wrapping shared by the plain and word-timed line.
                       scale: isActive ? 1.0 : 0.96,
@@ -1836,5 +1836,55 @@ class LyricsCredits extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 16),
     child: Text(_text(context), style: _style(context)),
+  );
+}
+
+/// Wraps [AnimatedScale] so a lyric line scales as a cached picture during its
+/// brief focus transition instead of re-rasterizing the glyph atlas at every
+/// intermediate scale, then drops [filterQuality] at rest for zero extra
+/// compositing passes and crisp native glyphs.
+class _LyricFocusScale extends StatefulWidget {
+  const _LyricFocusScale({
+    required this.scale,
+    required this.alignment,
+    required this.duration,
+    required this.curve,
+    required this.child,
+  });
+
+  final double scale;
+  final Alignment alignment;
+  final Duration duration;
+  final Curve curve;
+  final Widget child;
+
+  @override
+  State<_LyricFocusScale> createState() => _LyricFocusScaleState();
+}
+
+class _LyricFocusScaleState extends State<_LyricFocusScale> {
+  bool _scaling = false;
+
+  @override
+  void didUpdateWidget(covariant _LyricFocusScale oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.scale != oldWidget.scale && widget.duration > Duration.zero) {
+      _scaling = true;
+    } else if (widget.duration == Duration.zero) {
+      _scaling = false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedScale(
+    scale: widget.scale,
+    alignment: widget.alignment,
+    duration: widget.duration,
+    curve: widget.curve,
+    filterQuality: _scaling ? FilterQuality.low : null,
+    onEnd: () {
+      if (_scaling && mounted) setState(() => _scaling = false);
+    },
+    child: widget.child,
   );
 }

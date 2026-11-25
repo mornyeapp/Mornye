@@ -40,6 +40,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Counts, Dates and Sizes**: Messages no longer say "1 tracks" or "0 added", large covers read in MB, and dates, song counts and many messages that were always English now follow the app language.
 - **Tidier Settings**: Rows line up, icons share one style, rows that act at once no longer show a page arrow, and choice rows mark the one in use.
 - **Smoother Sheets in Mornye**: Sheets, such as an album's full description, stuttered while they opened and scrolled. Their glass now blurs the page behind it instead of bending it, which takes a fraction of the work on every frame.
+- **The Player Follows Your Finger**: Dragging the mini player up on a phone now pulls the player up under your finger, where it used to open only once you let go. In Mornye, the Settings sheet moves with the system back swipe in the same way.
 - **Next Song's Cover Ready in the Player**: While the player is open, the next song's cover and, in Mornye, its animated cover are now prepared during the current song. A song change no longer shows the still cover for a moment before the animated one starts.
 - **Mornye Look**: The selected tab sits in a dark well so it stands out over any page, Top Picks cards are a little smaller on a phone, and album rows by the album's own artist take one line.
 - **Search**: A feed or search that fails says so with *Retry*, a search with no matches says "No results", and filters search again after a two-letter search.

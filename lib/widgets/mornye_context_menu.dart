@@ -8,6 +8,7 @@ import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/mornye_icons.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
+import 'package:mornye/widgets/player_underlay.dart';
 
 /// Bounds of the tapped control or row, in the root overlay's coordinates.
 Rect? mornyeMenuAnchor(BuildContext context) {
@@ -75,8 +76,9 @@ Future<T?> showMornyeContextMenu<T>({
 /// elongates vertically before spreading to the menu's width.
 const double _widthDelay = 0.08;
 
-/// A dialog route that closes faster than it opens.
-class _MenuRoute<T> extends RawDialogRoute<T> {
+/// A dialog route that closes faster than it opens and freezes the underlying
+/// Mornye shell into a single texture while pouring open or closed.
+class _MenuRoute<T> extends RawDialogRoute<T> with OverlayUnderlayRoute<T> {
   _MenuRoute({
     required super.pageBuilder,
     required super.barrierColor,

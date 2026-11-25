@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/widgets/player_underlay.dart';
 import 'package:video_player/video_player.dart';
 import 'package:mornye/utils/logger.dart';
 import 'package:mornye/services/music_player_service.dart';
@@ -33,6 +34,13 @@ class MotionHeaderBanner extends ConsumerStatefulWidget {
     this.fadeDuration,
   });
 
+  /// Number of banners actively playing video on screen. Underlays skip
+  /// snapshotting while a video banner is playing so motion artwork stays live.
+  static final ValueNotifier<int> activeVideoCount = ValueNotifier<int>(0);
+
+  /// True while any [MotionHeaderBanner] is actively playing video.
+  static bool get hasActiveVideo => activeVideoCount.value > 0;
+
   @override
   ConsumerState<MotionHeaderBanner> createState() => _MotionHeaderBannerState();
 }
@@ -52,7 +60,19 @@ class _MotionHeaderBannerState extends ConsumerState<MotionHeaderBanner>
   bool _headerVisible = true;
   bool _reduceMotion = false;
   bool _initializedOnce = false;
+  bool _countedActive = false;
+  bool _inUnderlay = false;
   ValueListenable<TickerModeData>? _tickerMode;
+
+  void _setActiveVideo(bool playing) {
+    // A video above the underlay, such as the full player's own cover, is
+    // not in its picture and must not keep it live.
+    final active = playing && _inUnderlay;
+    if (_countedActive == active) return;
+    _countedActive = active;
+    final next = MotionHeaderBanner.activeVideoCount.value + (active ? 1 : -1);
+    MotionHeaderBanner.activeVideoCount.value = next < 0 ? 0 : next;
+  }
 
   @override
   void initState() {
@@ -72,6 +92,7 @@ class _MotionHeaderBannerState extends ConsumerState<MotionHeaderBanner>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _inUnderlay = PlayerUnderlay.holds(context);
     final header = context
         .dependOnInheritedWidgetOfExactType<FlexibleSpaceBarSettings>();
     // A collapsed FlexibleSpaceBar hides its background with opacity only;
@@ -118,10 +139,14 @@ class _MotionHeaderBannerState extends ConsumerState<MotionHeaderBanner>
 
   void _syncPlayback() {
     final controller = _controller;
-    if (controller == null || !_ready) return;
+    if (controller == null || !_ready) {
+      _setActiveVideo(false);
+      return;
+    }
     final shouldPlay = _ownsController
         ? _visible
         : _borrowers[controller]?.any((banner) => banner._visible) ?? false;
+    _setActiveVideo(shouldPlay);
     if (controller.value.isPlaying == shouldPlay) return;
     if (shouldPlay) {
       controller.play();
@@ -202,6 +227,7 @@ class _MotionHeaderBannerState extends ConsumerState<MotionHeaderBanner>
   }
 
   void _disposeController() {
+    _setActiveVideo(false);
     final controller = _controller;
     _controller = null;
     if (controller == null) return;

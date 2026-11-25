@@ -813,12 +813,6 @@ class _TrackTableRowViewState extends State<_TrackTableRowView> {
         ),
       ),
     );
-    Widget surface(Color? color, Widget? child) => Material(
-      color: color,
-      borderRadius: BorderRadius.circular(8),
-      clipBehavior: Clip.antiAlias,
-      child: child,
-    );
     final Widget body;
     if (material) {
       // The row keeps its shape; the fill fades between roles. The resting
@@ -828,21 +822,23 @@ class _TrackTableRowViewState extends State<_TrackTableRowView> {
         context,
         const AppMotionSpec(Duration.zero, Curves.linear),
       );
-      body = TweenAnimationBuilder<Color?>(
-        tween: ColorTween(
-          end: selected
-              ? selectedFill
-              : current
-              ? colorScheme.primaryContainer
-              : colorScheme.surface.withValues(alpha: 0),
-        ),
+      body = _LazyFillMaterial(
+        color: selected
+            ? selectedFill
+            : current
+            ? colorScheme.primaryContainer
+            : colorScheme.surface.withValues(alpha: 0),
         duration: motion.duration,
         curve: motion.curve,
-        builder: (context, color, child) => surface(color, child),
         child: ink,
       );
     } else {
-      body = surface(selected ? selectedFill : Colors.transparent, ink);
+      body = Material(
+        color: selected ? selectedFill : Colors.transparent,
+        borderRadius: BorderRadius.circular(8),
+        clipBehavior: Clip.antiAlias,
+        child: ink,
+      );
     }
     return Semantics(
       selected: selected,
@@ -856,6 +852,81 @@ class _TrackTableRowViewState extends State<_TrackTableRowView> {
       ),
     );
   }
+}
+
+/// Animates a rounded [Material] row fill only when [color] actually changes,
+/// so idle rows scrolling through a large track table allocate no
+/// [AnimationController] or [Ticker].
+class _LazyFillMaterial extends StatefulWidget {
+  const _LazyFillMaterial({
+    required this.color,
+    required this.duration,
+    required this.curve,
+    required this.child,
+  });
+
+  final Color color;
+  final Duration duration;
+  final Curve curve;
+  final Widget child;
+
+  @override
+  State<_LazyFillMaterial> createState() => _LazyFillMaterialState();
+}
+
+class _LazyFillMaterialState extends State<_LazyFillMaterial>
+    with SingleTickerProviderStateMixin {
+  AnimationController? _controller;
+  Color? _from;
+  Color? _to;
+
+  @override
+  void didUpdateWidget(covariant _LazyFillMaterial oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.color == oldWidget.color) return;
+    if (widget.duration == Duration.zero) {
+      _controller?.stop();
+      _from = null;
+      _to = null;
+      return;
+    }
+    _from = _currentColor(oldWidget.color);
+    _to = widget.color;
+    final controller = _controller ??= AnimationController(
+      vsync: this,
+      duration: widget.duration,
+    );
+    controller
+      ..duration = widget.duration
+      ..forward(from: 0);
+  }
+
+  Color _currentColor(Color fallback) {
+    final controller = _controller;
+    if (controller == null || _from == null || _to == null) return fallback;
+    return Color.lerp(_from, _to, widget.curve.transform(controller.value)) ??
+        fallback;
+  }
+
+  @override
+  void dispose() {
+    _controller?.dispose();
+    super.dispose();
+  }
+
+  // One tree before and after the first change: a new root would remount
+  // the row's ink and drop its hover.
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: _controller ?? kAlwaysCompleteAnimation,
+    child: widget.child,
+    builder: (context, child) => Material(
+      color: _currentColor(widget.color),
+      borderRadius: BorderRadius.circular(8),
+      clipBehavior: Clip.antiAlias,
+      child: child,
+    ),
+  );
 }
 
 /// One song of a [SliverTrackTable.albumLayout] list.

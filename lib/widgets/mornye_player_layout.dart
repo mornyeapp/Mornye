@@ -532,9 +532,19 @@ class MornyePlayerLayout extends ConsumerWidget {
   }) {
     final progress = compactProgress ?? (compact ? 1.0 : 0.0);
     final kind = mediaKindOf(mediaItem);
+    final transitioning = progress > 0.001 && progress < 0.999;
+    final settledCompact = progress >= 0.999;
     final actionSize = compactProgress == null
         ? (page == 0 ? 24.0 : _mornyeCompactIconSize)
         : 24 + (_mornyeCompactIconSize - 24) * progress;
+    // Keep crisp native glyphs at both resting sizes and picture-scale during
+    // the 500ms morph so opening lyrics does not rebuild the glyph atlas on
+    // every frame.
+    final titleFontSize = settledCompact ? 18.0 : 22.0;
+    final artistFontSize = settledCompact ? 16.0 : 20.0;
+    final headerTextScale = transitioning ? (22 - 4 * progress) / 22 : 1.0;
+    final restingIconSize = settledCompact ? _mornyeCompactIconSize : 24.0;
+    final iconScale = transitioning ? actionSize / 24.0 : 1.0;
     return Builder(
       builder: (context) => Column(
         // Centred on the compact cover, which is taller than the titles.
@@ -548,84 +558,100 @@ class MornyePlayerLayout extends ConsumerWidget {
                 child: PlayerTrackSwipeTitles(
                   current: mediaItem,
                   builder: (mediaItem) => Builder(
-                    builder: (titleContext) => InkWell(
-                      borderRadius: BorderRadius.circular(8),
-                      // A station's second line is what is on air, with
-                      // nowhere to go.
-                      onTap:
-                          mediaKindOf(mediaItem).isLive ||
-                              (mediaItem.artist ?? '').trim().isEmpty &&
-                                  (mediaItem.album ?? '').trim().isEmpty
-                          ? null
-                          : () => onTrackNavigation(titleContext, mediaItem),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          _PlayingMarquee(
-                            resetKey: (mediaItem.id, mediaItem.title),
-                            child: PlayerMetadataTitle(
-                              mediaItem: mediaItem,
-                              metadata: metadata,
-                              maxLines: 1,
-                              style: TextStyle(
-                                fontSize: 22 - 4 * progress,
-                                fontWeight: FontWeight.w600,
-                                color: colorScheme.onSurface,
+                    builder: (titleContext) {
+                      final headerText = Transform.scale(
+                        scale: headerTextScale,
+                        alignment: AlignmentDirectional.centerStart,
+                        filterQuality: transitioning ? FilterQuality.low : null,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            _PlayingMarquee(
+                              resetKey: (mediaItem.id, mediaItem.title),
+                              child: PlayerMetadataTitle(
+                                mediaItem: mediaItem,
+                                metadata: metadata,
+                                maxLines: 1,
+                                style: TextStyle(
+                                  fontSize: titleFontSize,
+                                  fontWeight: FontWeight.w600,
+                                  color: colorScheme.onSurface,
+                                ),
                               ),
                             ),
-                          ),
-                          const SizedBox(height: 4),
-                          _PlayingMarquee(
-                            resetKey: (mediaItem.id, mediaItem.artist),
-                            child: Consumer(
-                              builder: (context, ref, _) => Text(
-                                playerSubtitle(context, ref, mediaItem),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 20 - 4 * progress,
-                                  color: colorScheme.onSurface.withValues(
-                                    alpha: 0.72,
+                            const SizedBox(height: 4),
+                            _PlayingMarquee(
+                              resetKey: (mediaItem.id, mediaItem.artist),
+                              child: Consumer(
+                                builder: (context, ref, _) => Text(
+                                  playerSubtitle(context, ref, mediaItem),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: artistFontSize,
+                                    color: colorScheme.onSurface.withValues(
+                                      alpha: 0.72,
+                                    ),
                                   ),
                                 ),
                               ),
                             ),
-                          ),
-                          if (showSourceLabel)
-                            PlaybackSourceLabel(
-                              item: mediaItem,
-                              color: colorScheme.onSurface.withValues(
-                                alpha: 0.72,
+                            if (showSourceLabel)
+                              PlaybackSourceLabel(
+                                item: mediaItem,
+                                color: colorScheme.onSurface.withValues(
+                                  alpha: 0.72,
+                                ),
                               ),
-                            ),
-                        ],
-                      ),
-                    ),
+                          ],
+                        ),
+                      );
+                      return InkWell(
+                        borderRadius: BorderRadius.circular(8),
+                        // A station's second line is what is on air, with
+                        // nowhere to go.
+                        onTap:
+                            mediaKindOf(mediaItem).isLive ||
+                                (mediaItem.artist ?? '').trim().isEmpty &&
+                                    (mediaItem.album ?? '').trim().isEmpty
+                            ? null
+                            : () => onTrackNavigation(titleContext, mediaItem),
+                        child: headerText,
+                      );
+                    },
                   ),
                 ),
               ),
-              PlayerFavoriteSlot(
-                key: ValueKey(mediaItem.id),
-                mediaItem: mediaItem,
-                compact: page != 0,
-                iconSize: actionSize,
-                color: colorScheme.onSurface,
+              Transform.scale(
+                scale: iconScale,
+                filterQuality: transitioning ? FilterQuality.low : null,
+                child: PlayerFavoriteSlot(
+                  key: ValueKey(mediaItem.id),
+                  mediaItem: mediaItem,
+                  compact: page != 0,
+                  iconSize: restingIconSize,
+                  color: colorScheme.onSurface,
+                ),
               ),
               Builder(
                 builder: (buttonContext) => SizedBox.square(
                   dimension: _mornyeHeaderButtonSize,
-                  child: IconButton(
-                    tooltip: MaterialLocalizations.of(
-                      context,
-                    ).moreButtonTooltip,
-                    color: colorScheme.onSurface,
-                    iconSize: actionSize,
-                    icon: const Icon(CupertinoIcons.ellipsis),
-                    onPressed: () => onMoreActions(
-                      buttonContext,
-                      mediaItem,
-                      mornyeMenuAnchor(buttonContext),
+                  child: Transform.scale(
+                    scale: iconScale,
+                    filterQuality: transitioning ? FilterQuality.low : null,
+                    child: IconButton(
+                      tooltip: MaterialLocalizations.of(
+                        context,
+                      ).moreButtonTooltip,
+                      color: colorScheme.onSurface,
+                      iconSize: restingIconSize,
+                      icon: const Icon(CupertinoIcons.ellipsis),
+                      onPressed: () => onMoreActions(
+                        buttonContext,
+                        mediaItem,
+                        mornyeMenuAnchor(buttonContext),
+                      ),
                     ),
                   ),
                 ),

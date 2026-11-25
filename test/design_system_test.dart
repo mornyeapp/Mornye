@@ -657,6 +657,73 @@ void main() {
       expect(taps, 2);
     });
 
+    testWidgets(
+      'collapsing header picture-scales during intermediate scroll frames',
+      (tester) async {
+        final controller = ScrollController();
+        addTearDown(controller.dispose);
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.light(),
+            home: Scaffold(
+              body: CustomScrollView(
+                controller: controller,
+                slivers: const [
+                  AppSliverHeader.tabRoot(title: 'Library'),
+                  SliverToBoxAdapter(child: SizedBox(height: 1200)),
+                ],
+              ),
+            ),
+          ),
+        );
+
+        // At rest (fully expanded), text renders natively without Transform.
+        expect(
+          find.ancestor(
+            of: find.text('Library'),
+            matching: find.byWidgetPredicate(
+              (w) => w is Transform && w.filterQuality == FilterQuality.low,
+            ),
+          ),
+          findsNothing,
+        );
+
+        // Mid-collapse, title scales as a picture from the expanded font size.
+        controller.jumpTo(32);
+        await tester.pump();
+        expect(
+          find.ancestor(
+            of: find.text('Library'),
+            matching: find.byWidgetPredicate(
+              (w) => w is Transform && w.filterQuality == FilterQuality.low,
+            ),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          tester.widget<Text>(find.text('Library')).style?.fontSize,
+          AppTokens.standard.headerExpandedTitleSize,
+        );
+
+        // Fully collapsed returns to crisp native collapsed font size.
+        controller.jumpTo(AppTokens.standard.headerExpandedHeight);
+        await tester.pump();
+        expect(
+          find.ancestor(
+            of: find.text('Library'),
+            matching: find.byWidgetPredicate(
+              (w) => w is Transform && w.filterQuality == FilterQuality.low,
+            ),
+          ),
+          findsNothing,
+        );
+        expect(
+          tester.widget<Text>(find.text('Library')).style?.fontSize,
+          AppTokens.standard.headerCollapsedTitleSize,
+        );
+      },
+    );
+
     test('is the only collapsing header implementation left', () {
       final offenders = _libSources()
           .where(
@@ -960,11 +1027,13 @@ void main() {
     test(
       'selection bars and menu popups use their dedicated overlay hosts',
       () {
-        // Menus own their popup lifecycle; they are not selection bars.
+        // Menus and the mini player drag preview own their overlay lifecycle;
+        // they are not selection bars.
         const overlayHosts = {
           'selection_bottom_bar.dart',
           'app_menu_button.dart',
           'context_menu.dart',
+          'mini_player.dart',
         };
         final offenders = _libSources()
             .where(

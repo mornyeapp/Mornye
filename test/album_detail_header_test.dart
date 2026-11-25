@@ -50,8 +50,9 @@ void _phone(WidgetTester tester) {
   addTearDown(tester.view.reset);
 }
 
-bool _blursLive(WidgetTester tester) =>
-    tester.layers.whereType<ImageFilterLayer>().isNotEmpty;
+bool _blursLive(WidgetTester tester) => tester.layers
+    .whereType<ImageFilterLayer>()
+    .any((layer) => layer.imageFilter.toString().contains('blur'));
 
 ui.Image? _image(WidgetTester tester) =>
     tester.renderObject<RenderSettledBlur>(find.byType(SettledBlur)).debugImage;

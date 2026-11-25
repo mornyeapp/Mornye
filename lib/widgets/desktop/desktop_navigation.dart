@@ -452,54 +452,63 @@ class _NowPlayingTransitionState extends State<_NowPlayingTransition>
       _distance * (1 - _move.curve.transform(t));
 
   @override
-  Widget build(BuildContext context) => AnimatedBuilder(
-    animation: _controller,
-    builder: (context, _) {
-      final t = _controller.value;
-      final exiting = !widget.open;
-      final opacity = exiting
-          ? _exitFrom <= 0
-                ? 0.0
-                : _exitOpacity * (1 - _exitCurve.transform(1 - t / _exitFrom))
-          : _entranceOpacity(t);
-      final offset = exiting ? _exitOffset : _entranceOffset(t);
-      final covered = widget.open && _controller.isCompleted;
-      return Stack(
-        fit: StackFit.expand,
-        children: [
-          Visibility(
-            visible: !covered,
-            maintainState: true,
-            // Focus leaves the shell as soon as Now Playing opens, and leaves
-            // Now Playing as soon as it closes, as without the transition, so
-            // a field left focused underneath cannot take Space meanwhile.
-            child: IgnorePointer(
-              ignoring: widget.open,
-              child: ExcludeFocus(excluding: widget.open, child: widget.shell),
+  Widget build(BuildContext context) {
+    final shellChild = RepaintBoundary(
+      child: IgnorePointer(
+        ignoring: widget.open,
+        child: ExcludeFocus(excluding: widget.open, child: widget.shell),
+      ),
+    );
+    final nowPlayingChild = RepaintBoundary(
+      child: KeyedSubtree(
+        key: const ValueKey('desktop-now-playing'),
+        child: widget.nowPlaying,
+      ),
+    );
+    return AnimatedBuilder(
+      animation: _controller,
+      child: nowPlayingChild,
+      builder: (context, cachedNowPlaying) {
+        final t = _controller.value;
+        final exiting = !widget.open;
+        final opacity = exiting
+            ? _exitFrom <= 0
+                  ? 0.0
+                  : _exitOpacity * (1 - _exitCurve.transform(1 - t / _exitFrom))
+            : _entranceOpacity(t);
+        final offset = exiting ? _exitOffset : _entranceOffset(t);
+        final covered = widget.open && _controller.isCompleted;
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            Visibility(
+              visible: !covered,
+              maintainState: true,
+              // Focus leaves the shell as soon as Now Playing opens, and leaves
+              // Now Playing as soon as it closes, as without the transition, so
+              // a field left focused underneath cannot take Space meanwhile.
+              child: shellChild,
             ),
-          ),
-          if (widget.open || !_controller.isDismissed)
-            IgnorePointer(
-              ignoring: exiting,
-              child: ExcludeFocus(
-                excluding: exiting,
-                child: Transform.translate(
-                  offset: Offset(0, offset),
-                  child: Opacity(
-                    key: const ValueKey('desktop-now-playing-fade'),
-                    opacity: opacity.clamp(0.0, 1.0),
-                    child: KeyedSubtree(
-                      key: const ValueKey('desktop-now-playing'),
-                      child: widget.nowPlaying,
+            if (widget.open || !_controller.isDismissed)
+              IgnorePointer(
+                ignoring: exiting,
+                child: ExcludeFocus(
+                  excluding: exiting,
+                  child: Transform.translate(
+                    offset: Offset(0, offset),
+                    child: Opacity(
+                      key: const ValueKey('desktop-now-playing-fade'),
+                      opacity: opacity.clamp(0.0, 1.0),
+                      child: cachedNowPlaying,
                     ),
                   ),
                 ),
               ),
-            ),
-        ],
-      );
-    },
-  );
+          ],
+        );
+      },
+    );
+  }
 }
 
 typedef _ShellBreakpoints = ({bool wide, bool besideFits});

@@ -519,6 +519,12 @@ class AlbumDetailHeader extends StatelessWidget {
                             child: Transform.scale(
                               scale: 0.9 + 0.1 * contentProgress,
                               alignment: Alignment.bottomCenter,
+                              // Picture-scale during header collapse so text
+                              // glyphs are not re-rasterized on every frame.
+                              filterQuality:
+                                  contentProgress > 0 && contentProgress < 1
+                                  ? FilterQuality.low
+                                  : null,
                               child: content,
                             ),
                           ),
@@ -805,6 +811,7 @@ class _AlbumStretchArtworkState extends State<_AlbumStretchArtwork> {
           child: Transform.scale(
             scale: scale,
             alignment: Alignment.topCenter,
+            filterQuality: FilterQuality.low,
             child: artwork,
           ),
         );

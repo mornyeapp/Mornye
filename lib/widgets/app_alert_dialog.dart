@@ -9,6 +9,7 @@ import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
+import 'package:mornye/widgets/player_underlay.dart';
 
 /// Dialog presentation follows the selected design, including on Android.
 Future<T?> showAppDialog<T>({
@@ -202,6 +203,7 @@ class _MaterialDialogRoute<T> extends RawDialogRoute<T> {
               end: 1,
             ).chain(CurveTween(curve: _scale.curve)),
           ),
+          filterQuality: animation.isCompleted ? null : FilterQuality.low,
           child: child,
         ),
       ),
@@ -212,7 +214,8 @@ class _MaterialDialogRoute<T> extends RawDialogRoute<T> {
   }
 }
 
-class _MornyeDialogRoute<T> extends RawDialogRoute<T> {
+class _MornyeDialogRoute<T> extends RawDialogRoute<T>
+    with OverlayUnderlayRoute<T> {
   _MornyeDialogRoute({
     required BuildContext context,
     required WidgetBuilder builder,

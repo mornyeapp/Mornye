@@ -387,19 +387,25 @@ class AppTheme {
     ),
   );
 
-  static TabBarThemeData _tabBarTheme(ColorScheme scheme, String? family) =>
-      TabBarThemeData(
-        indicatorSize: TabBarIndicatorSize.label,
-        indicator: UnderlineTabIndicator(
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(3)),
-          borderSide: BorderSide(color: scheme.primary, width: 3),
-        ),
-        labelStyle: TextStyle(
-          fontWeight: FontWeight.w600,
-          fontFamily: family,
-          fontVariations: _brandVariations(family),
-        ),
-      );
+  static TabBarThemeData _tabBarTheme(ColorScheme scheme, String? family) {
+    // Keep selected and unselected font metrics and variable-font axes
+    // identical so tab transitions interpolate only color instead of
+    // re-rasterizing glyph atlases on every frame.
+    final labelStyle = TextStyle(
+      fontWeight: FontWeight.w600,
+      fontFamily: family,
+      fontVariations: _brandVariations(family),
+    );
+    return TabBarThemeData(
+      indicatorSize: TabBarIndicatorSize.label,
+      indicator: UnderlineTabIndicator(
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(3)),
+        borderSide: BorderSide(color: scheme.primary, width: 3),
+      ),
+      labelStyle: labelStyle,
+      unselectedLabelStyle: labelStyle,
+    );
+  }
 
   static ChipThemeData _chipTheme(ColorScheme scheme) => ChipThemeData(
     shape: RoundedRectangleBorder(

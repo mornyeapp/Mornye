@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/rendering.dart' show OverflowBoxFit;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
@@ -230,12 +231,75 @@ class AppSliverHeader extends StatelessWidget {
               (tokens.headerExpandedTitleSize -
                       tokens.headerCollapsedTitleSize) *
                   expandRatio;
-          final titleStyle = TextStyle(
-            fontSize: fontSize,
+          final expandedTitleStyle = TextStyle(
+            fontSize: tokens.headerExpandedTitleSize,
             fontWeight: FontWeight.bold,
-            letterSpacing: context.isMornye ? -0.7 * expandRatio : null,
+            letterSpacing: context.isMornye ? -0.7 : null,
             color: colorScheme.onSurface,
           );
+          final collapsedTitleStyle = TextStyle(
+            fontSize: tokens.headerCollapsedTitleSize,
+            fontWeight: FontWeight.bold,
+            color: colorScheme.onSurface,
+          );
+          // Render crisp native glyphs at both resting states and picture-scale
+          // the expanded title during intermediate collapse frames so scrolling
+          // does not rebuild the GPU glyph atlas at a new font size each frame.
+          final Widget titleWidget;
+          if (expandRatio <= 0.001) {
+            titleWidget = Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: collapsedTitleStyle,
+            );
+          } else if (expandRatio >= 0.999) {
+            titleWidget = Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: expandedTitleStyle,
+            );
+          } else {
+            final scale = fontSize / tokens.headerExpandedTitleSize;
+            // Tracking eases out with the collapse, as drawn after the
+            // scale, so the collapsed style takes over without a jump.
+            final scaledTitleStyle = context.isMornye && scale > 0
+                ? expandedTitleStyle.copyWith(
+                    letterSpacing: -0.7 * expandRatio / scale,
+                  )
+                : expandedTitleStyle;
+            titleWidget = LayoutBuilder(
+              builder: (context, titleConstraints) {
+                final text = Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: scaledTitleStyle,
+                );
+                if (!titleConstraints.maxWidth.isFinite || scale <= 0) {
+                  return Transform.scale(
+                    scale: scale,
+                    alignment: AlignmentDirectional.bottomStart,
+                    filterQuality: FilterQuality.low,
+                    child: text,
+                  );
+                }
+                return Transform.scale(
+                  scale: scale,
+                  alignment: AlignmentDirectional.bottomStart,
+                  filterQuality: FilterQuality.low,
+                  child: OverflowBox(
+                    alignment: AlignmentDirectional.bottomStart,
+                    minWidth: 0,
+                    maxWidth: titleConstraints.maxWidth / scale,
+                    fit: OverflowBoxFit.deferToChild,
+                    child: text,
+                  ),
+                );
+              },
+            );
+          }
 
           final flexibleBar = FlexibleSpaceBar(
             centerTitle: false,
@@ -250,23 +314,7 @@ class AppSliverHeader extends StatelessWidget {
                         tokens.gapSm,
               bottom: tokens.gapLg,
             ),
-            title: Semantics(
-              header: true,
-              child: Text(
-                title,
-                // The title grows as the header expands; without a cap a long
-                // localized title overflowed instead of ellipsizing.
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: titleStyle,
-              ),
-            ),
-          );
-          final expandedTitleStyle = TextStyle(
-            fontSize: tokens.headerExpandedTitleSize,
-            fontWeight: FontWeight.bold,
-            letterSpacing: context.isMornye ? -0.7 : null,
-            color: colorScheme.onSurface,
+            title: Semantics(header: true, child: titleWidget),
           );
           final bar = titleTrailing == null
               ? flexibleBar

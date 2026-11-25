@@ -19,6 +19,7 @@ import 'package:mornye/services/motion_artwork_store.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/mornye_player_artwork.dart';
 import 'package:mornye/widgets/motion_header_banner.dart';
+import 'package:mornye/widgets/player_underlay.dart';
 import 'package:video_player_platform_interface/video_player_platform_interface.dart';
 
 class _VideoPlatform extends VideoPlayerPlatform {
@@ -98,6 +99,41 @@ class _MotionSettings extends SettingsNotifier {
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
+  for (final inUnderlay in [false, true]) {
+    testWidgets('a playing video keeps the underlay live only from inside it '
+        '(inside: $inUnderlay)', (tester) async {
+      final previous = VideoPlayerPlatform.instance;
+      final platform = _VideoPlatform();
+      VideoPlayerPlatform.instance = platform;
+      addTearDown(() => VideoPlayerPlatform.instance = previous);
+      MotionHeaderBanner.activeVideoCount.value = 0;
+      final container = ProviderContainer(
+        overrides: [settingsProvider.overrideWith(_MotionSettings.new)],
+      );
+      addTearDown(container.dispose);
+      const banner = MotionHeaderBanner(
+        videoUrl: 'file:///cover.mp4',
+        fallback: Text('Still artwork'),
+      );
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            home: inUnderlay ? const PlayerUnderlay(child: banner) : banner,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(platform.playing, isTrue);
+      expect(MotionHeaderBanner.hasActiveVideo, inUnderlay);
+
+      await tester.pumpWidget(const SizedBox());
+      expect(MotionHeaderBanner.hasActiveVideo, isFalse);
+      await tester.runAsync(() async => Future<void>.delayed(Duration.zero));
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   for (final prepared in [false, true]) {
     testWidgets(
       'failed video is disposed while its owner stays mounted ($prepared)',

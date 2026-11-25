@@ -1,12 +1,14 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/routes/now_playing_route.dart';
+import 'package:mornye/widgets/motion_header_banner.dart';
 import 'package:mornye/widgets/player_underlay.dart';
 
 void main() {
   tearDown(() {
     NowPlayingRoute.moving.value = false;
     NowPlayingRoute.coverLanding.value = false;
+    MotionHeaderBanner.activeVideoCount.value = 0;
   });
 
   SnapshotController picture(WidgetTester tester) =>
@@ -114,5 +116,48 @@ void main() {
     );
     expect(picture(tester).allowSnapshotting, isTrue);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('overlapping overlay motions keep the underlay snapshotted until '
+      'every overlay settles', (tester) async {
+    await tester.pumpWidget(
+      const PlayerUnderlay(child: ColoredBox(color: Colors.blue)),
+    );
+    expect(picture(tester).allowSnapshotting, isFalse);
+
+    final releaseFirst = PlayerUnderlay.beginOverlayMotion();
+    final releaseSecond = PlayerUnderlay.beginOverlayMotion();
+    await tester.pump();
+    expect(picture(tester).allowSnapshotting, isTrue);
+
+    // Idempotent duplicate release must not underflow the ref count.
+    releaseFirst();
+    releaseFirst();
+    await tester.pump();
+    expect(picture(tester).allowSnapshotting, isTrue);
+
+    releaseSecond();
+    await tester.pump();
+    expect(picture(tester).allowSnapshotting, isFalse);
+  });
+
+  testWidgets('an active motion video banner keeps the underlay live', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const PlayerUnderlay(child: ColoredBox(color: Colors.blue)),
+    );
+    final release = PlayerUnderlay.beginOverlayMotion();
+    addTearDown(release);
+    await tester.pump();
+    expect(picture(tester).allowSnapshotting, isTrue);
+
+    MotionHeaderBanner.activeVideoCount.value = 1;
+    await tester.pump();
+    expect(picture(tester).allowSnapshotting, isFalse);
+
+    MotionHeaderBanner.activeVideoCount.value = 0;
+    await tester.pump();
+    expect(picture(tester).allowSnapshotting, isTrue);
   });
 }

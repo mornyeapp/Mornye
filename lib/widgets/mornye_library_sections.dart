@@ -125,7 +125,12 @@ class MornyeLibraryHeaderControls extends StatelessWidget {
                     excluding: !editing,
                     child: Opacity(
                       opacity: shown,
-                      child: Transform.scale(scale: 0.6 + 0.4 * t, child: done),
+                      child: Transform.scale(
+                        scale: 0.6 + 0.4 * t,
+                        // Still a picture while the spring passes its end.
+                        filterQuality: t != 1 ? FilterQuality.low : null,
+                        child: done,
+                      ),
                     ),
                   ),
                 ),
@@ -353,6 +358,7 @@ class _SelectionCircle extends StatelessWidget {
                   opacity: fill,
                   child: Transform.scale(
                     scale: 0.5 + 0.5 * value,
+                    filterQuality: fill < 1 ? FilterQuality.low : null,
                     child: AppIcon.adaptive(
                       Icons.check,
                       size: 15,

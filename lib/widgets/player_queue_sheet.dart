@@ -264,6 +264,7 @@ class _PlayerQueueSheetState extends ConsumerState<PlayerQueueSheet> {
                           final t = _liftSpring.transform(animation.value);
                           return Transform.scale(
                             scale: 1 + 0.03 * t,
+                            filterQuality: t != 0 ? FilterQuality.low : null,
                             child: Material(
                               elevation: 6 * t.clamp(0.0, 1.0),
                               color: rowColor,
