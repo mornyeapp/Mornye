@@ -222,6 +222,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Re-enrich Review Counts**: The re-enrich review now reads "1 proposed change across 1 track" instead of "1 proposed changes across 1 tracks".
 - **Re-enrich Result That Cannot Load**: When a result you pick in the re-enrich review cannot be looked up, the review now says so under *Choose a result* instead of staying as it was without a word.
 - **Cover Pick Errors in Re-enrich**: When the image picked for *Set common values* cannot be used, the reason now shows on the cover row of the open sheet instead of on the page behind it.
+- **No Bit Depth for Lossy Files**: *Audio analysis* no longer shows "Bit Depth: N/A" for MP3, AAC, Opus and other lossy files, which store no bit depth.
 
 ## [5.4.5] - 2026-11-24
 
