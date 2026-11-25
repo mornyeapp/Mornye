@@ -7,6 +7,7 @@ import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/routes/now_playing_route.dart';
+import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/playback_seek_preview.dart';
 import 'package:mornye/widgets/mornye_context_menu.dart';
 import 'package:mornye/widgets/mornye_landscape_player.dart';
@@ -93,9 +94,12 @@ class MornyePlayerLayout extends ConsumerWidget {
     final showLyrics = page == 1;
     final showQueue = page == 2;
     final compactStage = showLyrics || showQueue;
+    final landscape = playerLandscape(MediaQuery.sizeOf(context));
+    // A short window keeps the small cover on every page.
+    final short = playerShort(MediaQuery.sizeOf(context));
     // White labels over the full cover, which dims behind them when it is
     // too light; the secondary text lets the cover show through.
-    final foreground = compactStage
+    final foreground = compactStage || short
         ? colorScheme
         : colorScheme.copyWith(
             onSurfaceVariant: colorScheme.onSurface.withValues(alpha: 0.72),
@@ -107,8 +111,6 @@ class MornyePlayerLayout extends ConsumerWidget {
     final showVolume = ref.watch(
       settingsProvider.select((s) => s.playerShowVolume),
     );
-    final landscape =
-        MediaQuery.sizeOf(context).width > MediaQuery.sizeOf(context).height;
     Widget hideControls(Widget child) => PlayerLyricsControlsVisibility(
       hidden: showLyrics && lyricsControlsHidden && !landscape,
       child: child,
@@ -119,9 +121,8 @@ class MornyePlayerLayout extends ConsumerWidget {
     final body = LayoutBuilder(
       builder: (context, constraints) {
         final screenSize = MediaQuery.sizeOf(context);
-        final landscape = screenSize.width > screenSize.height;
         final scale = MediaQuery.textScalerOf(context).scale(17) / 17;
-        const compactCoverSize = 72.0;
+        final compactCoverSize = short ? 56.0 : 72.0;
         final compactHeaderHeight = (44 * scale + 4).clamp(
           compactCoverSize,
           double.infinity,
@@ -173,9 +174,9 @@ class MornyePlayerLayout extends ConsumerWidget {
           double progress = 0,
         }) => LayoutBuilder(
           builder: (context, stage) {
-            final compact = compactStage && !artworkOnly;
+            final compact = (compactStage || short) && !artworkOnly;
             final expandedArtwork =
-                artworkOnly || (!compactStage && insetArtwork);
+                artworkOnly || (!compactStage && !short && insetArtwork);
             final artSize = (stage.maxWidth - (artworkOnly ? 56 : 48)).clamp(
               0.0,
               (stage.maxHeight - (artworkOnly ? 24 : 8)).clamp(0.0, 360.0),
@@ -245,7 +246,7 @@ class MornyePlayerLayout extends ConsumerWidget {
                             ),
                         // Keep the outgoing panel until it fades out;
                         // closing the queue must never substitute lyrics.
-                        child: compact
+                        child: compact && compactStage
                             ? KeyedSubtree(
                                 key: ValueKey(page),
                                 child: showQueue
@@ -360,11 +361,13 @@ class MornyePlayerLayout extends ConsumerWidget {
             : ((volumeGap - 16) / 2).clamp(0.0, 8.0);
         // Controls keep their intrinsic height. Small portrait screens and
         // large accessibility text can scroll instead of clipping the volume.
-        final minHeight = 480.0 + (scale - 1).clamp(0, 3) * 120;
-        final headroom = (constraints.maxHeight - minHeight).clamp(
-          0.0,
-          controlsHeadroom,
-        );
+        // A short window needs its small header and the compact controls.
+        final minHeight = short
+            ? 8 + compactHeaderHeight + 176 + (scale - 1).clamp(0, 3) * 40
+            : 480.0 + (scale - 1).clamp(0, 3) * 120;
+        final headroom = short
+            ? 0.0
+            : (constraints.maxHeight - minHeight).clamp(0.0, controlsHeadroom);
         Widget controls() => PlayerPlaybackControls(
           key: artworkKeys.controls,
           mediaId: mediaItem.id,
@@ -372,7 +375,7 @@ class MornyePlayerLayout extends ConsumerWidget {
           seekPreview: seekPreview,
           colorScheme: foreground,
           metadata: metadata,
-          compact: landscape,
+          compact: landscape || short,
           transportTopPadding: 16 + transportShift,
         );
 
@@ -422,7 +425,7 @@ class MornyePlayerLayout extends ConsumerWidget {
 
         final options = showLyrics ? lyricsOptions : null;
         Widget content() => TweenAnimationBuilder<double>(
-          tween: Tween(begin: 0, end: compactStage ? 1 : 0),
+          tween: Tween(begin: 0, end: compactStage || short ? 1 : 0),
           duration: motion.duration,
           curve: motion.curve,
           builder: (context, progress, controls) => CustomMultiChildLayout(
@@ -460,25 +463,32 @@ class MornyePlayerLayout extends ConsumerWidget {
                 ),
             ],
           ),
-          child: hideControls(
-            Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                controls(),
-                if (showVolume) ...[
-                  SizedBox(height: volumeGap - transportShift + headroom),
-                  PlayerVolumeControl(
-                    key: artworkKeys.volume,
-                    foreground: foreground.onSurface,
-                  ),
+          // In a short window the lyrics and the queue take the controls'
+          // room; the transport is one tap back on the player page.
+          child: PlayerLyricsControlsCollapse(
+            hidden: short && compactStage,
+            child: hideControls(
+              Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  controls(),
+                  // A short window has no row for the volume; the keys set it.
+                  if (showVolume && !short) ...[
+                    SizedBox(height: volumeGap - transportShift + headroom),
+                    PlayerVolumeControl(
+                      key: artworkKeys.volume,
+                      foreground: foreground.onSurface,
+                    ),
+                  ],
+                  SizedBox(height: showVolume && !short ? 8 : 8 + headroom),
                 ],
-                SizedBox(height: showVolume ? 8 : 8 + headroom),
-              ],
+              ),
             ),
           ),
         );
 
-        if (constraints.maxHeight < minHeight) {
+        // The lyrics and the queue scroll by themselves.
+        if (constraints.maxHeight < minHeight && !(short && compactStage)) {
           return SingleChildScrollView(
             child: SizedBox(height: minHeight, child: content()),
           );

@@ -21,6 +21,7 @@ import 'package:mornye/screens/lyrics_share_screen.dart';
 import 'package:mornye/theme/cover_palette.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/player_artwork_theme.dart';
+import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/file_access.dart';
 import 'package:mornye/utils/logger.dart';
 import 'package:mornye/utils/lyrics_parser.dart';
@@ -165,6 +166,8 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
   late final LyricsTranslationController _lyricsTranslation;
   late int _currentPage = widget.initialPage;
   bool _landscape = false;
+  // A window too short for the full cover: the small cover on every page.
+  bool _short = false;
   bool _queueSheetShowing = false;
   String? _measuredMotionSource;
   double? _motionAspectRatio;
@@ -290,7 +293,8 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     final size = MediaQuery.sizeOf(context);
-    _landscape = context.isMornye && size.width > size.height;
+    _landscape = context.isMornye && playerLandscape(size);
+    _short = context.isMornye && playerShort(size);
     if (!_lyricsAutoHideLayout ||
         (!_lyricsAutoHideEnabled && !_lyricsControlsHiddenManually)) {
       _showLyricsControls();
@@ -448,11 +452,12 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
     }
 
     final source = mediaItem.extras?['source']?.toString() ?? '';
-    final materialBackdrop = !mornye && fullScreenCover;
+    // A short window has no room for a cover that fills the screen: it keeps
+    // the card style's surface and its small cover.
+    final materialBackdrop =
+        !mornye && fullScreenCover && !playerShort(MediaQuery.sizeOf(context));
     // Two-pane landscape keeps its side-by-side cover over the blurred surface.
-    final materialFullScreen =
-        materialBackdrop &&
-        MediaQuery.orientationOf(context) == Orientation.portrait;
+    final materialFullScreen = materialBackdrop && !_twoPane;
     final motionSong = (
       album: mediaItem.album ?? '',
       artist: mediaItem.artist ?? '',
@@ -478,7 +483,8 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
         motionArtwork == null || (motionRatio != null && motionRatio >= 0.95);
     // Motion artwork is always full-bleed in Mornye; still covers follow the
     // cover style setting through the same layout, as a square video would.
-    final fullBleed = mornye && (motionArtwork != null || fullScreenCover);
+    final fullBleed =
+        mornye && !_short && (motionArtwork != null || fullScreenCover);
     final screen = MediaQuery.sizeOf(context);
     // A still cover is cropped at the sides to reach down to the title, as
     // in the Material full-screen style; landscape keeps the square card,
@@ -495,7 +501,7 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
     // into the home indicator's inset rather than stacking a second empty
     // band on top of it.
     final reservesPlayingOnRow =
-        MediaQuery.orientationOf(context) == Orientation.portrait &&
+        !_twoPane &&
         screen.height >= (mornye ? _mornyePlayingOnMinScreenHeight : 640);
     final bottomInset = MediaQuery.paddingOf(context).bottom;
     final homeIndicatorBelowRow =
@@ -551,7 +557,7 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
       route.readArtwork = () {
         final key = _landscape
             ? _expandedArtworkKey
-            : _currentPage != 0
+            : _currentPage != 0 || _short
             ? _compactArtworkKey
             : fullBleed
             ? _motionArtworkKey
@@ -589,18 +595,19 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
         : routeAnimation.drive(contentFade);
 
     // The embedded desktop player keeps a toolbar for its minimize button,
-    // which a route reaches by swiping down instead.
+    // which a route reaches by swiping down instead. Landscape and short
+    // windows have no height for the handle.
     final double? mornyeToolbarHeight = !mornye
         ? null
         : widget.embedded
         ? 48
-        : MediaQuery.orientationOf(context) == Orientation.landscape
+        : _twoPane || _short
         ? 0
         : 36;
     final materialLandscapeArtwork =
         !mornye &&
         !widget.embedded &&
-        MediaQuery.orientationOf(context) == Orientation.landscape &&
+        _twoPane &&
         ref.watch(settingsProvider.select((s) => s.landscapeLyricsArtwork));
     // The Material page background is painted below the scaffold, where it
     // moves to the next track's colour on its own.
@@ -629,8 +636,7 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
           toolbarHeight: mornyeToolbarHeight ?? kToolbarHeight,
           automaticallyImplyLeading: false,
           title: mornye
-              ? MediaQuery.orientationOf(context) == Orientation.landscape ||
-                        widget.embedded
+              ? _twoPane || _short || widget.embedded
                     ? null
                     : IconButton(
                         tooltip: context.l10n.nowPlayingMinimize,
@@ -871,8 +877,7 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
                       // Landscape has no row to spare; the toolbar's devices
                       // button shows the device there. Short phones' lyrics
                       // keep the room an empty row would take.
-                      if (MediaQuery.orientationOf(context) ==
-                          Orientation.portrait) ...[
+                      if (!_twoPane) ...[
                         if (!reservesPlayingOnRow) ...[
                           LinkPlayingOnLabel(
                             color: mornye ? Colors.white : null,
@@ -1179,11 +1184,13 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
   /// column or its landscape artwork beside lyrics, which shows no transport
   /// either, like Mornye's. Two plain panes keep the transport beside the
   /// lyrics, and the desktop opens lyrics in the inspector.
+  /// The cover beside the controls, in either style.
+  bool get _twoPane => playerLandscape(MediaQuery.sizeOf(context));
+
   bool get _lyricsAutoHideLayout => context.isMornye
       ? !_landscape
       : !widget.embedded &&
-            (MediaQuery.orientationOf(context) == Orientation.portrait ||
-                ref.read(settingsProvider).landscapeLyricsArtwork);
+            (!_twoPane || ref.read(settingsProvider).landscapeLyricsArtwork);
 
   bool get _lyricsAutoHideEnabled => ref
       .read(settingsProvider)

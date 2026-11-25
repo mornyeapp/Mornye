@@ -9,6 +9,7 @@ import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/routes/now_playing_route.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/playback_seek_preview.dart';
 import 'package:mornye/widgets/player_artwork.dart';
 import 'package:mornye/widgets/player_compact_bar.dart';
@@ -105,7 +106,13 @@ class MaterialPlayerLayout extends StatelessWidget {
                           duration: motion.duration,
                           curve: motion.curve,
                           child: TweenAnimationBuilder<double>(
-                            tween: Tween(end: resting ? 40 : 20),
+                            // The small cover of a short window keeps a
+                            // corner in proportion.
+                            tween: Tween(
+                              end: artSize < 96
+                                  ? (resting ? 16 : 12)
+                                  : (resting ? 40 : 20),
+                            ),
                             duration: motion.duration,
                             curve: motion.curve,
                             builder: (context, radius, artwork) => ClipRRect(
@@ -174,8 +181,7 @@ class MaterialPlayerLayout extends StatelessWidget {
 
         // Tablet/landscape: artwork pane left, metadata and controls right,
         // instead of one narrow column in a sea of empty space.
-        final landscape =
-            MediaQuery.orientationOf(context) == Orientation.landscape;
+        final landscape = playerLandscape(MediaQuery.sizeOf(context));
         final artworkBesideLyrics = landscapeLyricsArtwork && landscape;
         final twoPane =
             landscape ||
@@ -254,6 +260,45 @@ class MaterialPlayerLayout extends StatelessWidget {
                 ),
               ),
             ],
+          );
+        }
+
+        // A short window, as a flip phone's cover screen, has no room for a
+        // cover over the controls: the compact player with a small cover
+        // fills it, and the lyrics take all of it.
+        if (playerShort(MediaQuery.sizeOf(context))) {
+          return AnimatedSwitcher(
+            duration: crossfade.duration,
+            switchInCurve: crossfade.curve,
+            switchOutCurve: crossfade.leaving,
+            child: showLyrics
+                ? KeyedSubtree(
+                    key: const ValueKey('material-player-lyrics'),
+                    child: lyricsBuilder(context),
+                  )
+                // Larger text than the window holds scrolls.
+                : SingleChildScrollView(
+                    key: const ValueKey('material-player-short'),
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        minHeight: constraints.maxHeight,
+                      ),
+                      child: Center(
+                        child: PlayerQueueSwipeRegion(
+                          onOpenQueue: onOpenQueue,
+                          child: PlayerCompactBar(
+                            mediaItem: mediaItem,
+                            seekPreview: seekPreview,
+                            colorScheme: colorScheme,
+                            leading: SizedBox.square(
+                              dimension: 48,
+                              child: artworkAt(48),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
           );
         }
 

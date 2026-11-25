@@ -26,7 +26,8 @@ class PlayerCompactBar extends ConsumerWidget {
     required this.mediaItem,
     required this.seekPreview,
     required this.colorScheme,
-    required this.onOpenQueue,
+    this.onOpenQueue,
+    this.leading,
   });
 
   final MediaItem mediaItem;
@@ -34,8 +35,11 @@ class PlayerCompactBar extends ConsumerWidget {
   final ColorScheme colorScheme;
 
   /// The app bar's queue button fades with the full player, so the compact
-  /// one carries its own.
-  final VoidCallback onOpenQueue;
+  /// one carries its own. Null where the app bar stays, in a short window.
+  final VoidCallback? onOpenQueue;
+
+  /// The small cover before the title, where this is the whole player.
+  final Widget? leading;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -112,6 +116,10 @@ class PlayerCompactBar extends ConsumerWidget {
                 textDirection: Directionality.of(context),
                 child: Row(
                   children: [
+                    if (leading case final leading?) ...[
+                      leading,
+                      const SizedBox(width: 16),
+                    ],
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -143,12 +151,13 @@ class PlayerCompactBar extends ConsumerWidget {
                     ),
                     // The full player's format row folds away with it.
                     PlaybackTempoBadge(colorScheme: colorScheme),
-                    AppIconButton(
-                      tooltip: context.l10n.nowPlayingUpNext,
-                      color: colorScheme.onSurfaceVariant,
-                      icon: const AppIcon(Icons.queue_music),
-                      onPressed: onOpenQueue,
-                    ),
+                    if (onOpenQueue != null)
+                      AppIconButton(
+                        tooltip: context.l10n.nowPlayingUpNext,
+                        color: colorScheme.onSurfaceVariant,
+                        icon: const AppIcon(Icons.queue_music),
+                        onPressed: onOpenQueue,
+                      ),
                   ],
                 ),
               ),

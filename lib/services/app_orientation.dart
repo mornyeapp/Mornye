@@ -38,6 +38,8 @@ bool get isTabletDevice {
 /// TV stays landscape; sheets and dialogs inherit the underlying orientation.
 Future<void> setAppOrientation({bool playerVisible = false}) {
   final tablet = !isAndroidTv && isTabletDevice;
+  _appliedPlayerVisible = playerVisible;
+  _appliedTablet = tablet;
   return SystemChrome.setPreferredOrientations([
     if (!isAndroidTv) DeviceOrientation.portraitUp,
     if (tablet) DeviceOrientation.portraitDown,
@@ -46,6 +48,23 @@ Future<void> setAppOrientation({bool playerVisible = false}) {
       DeviceOrientation.landscapeRight,
     ],
   ]);
+}
+
+bool _appliedPlayerVisible = false;
+bool? _appliedTablet;
+
+/// Applies the policy again once the display changes class: a foldable is a
+/// phone on its cover screen and a tablet when open.
+void refreshAppOrientationForDisplay() {
+  final applied = _appliedTablet;
+  if (applied == null || applied == (!isAndroidTv && isTabletDevice)) return;
+  unawaited(
+    setAppOrientation(playerVisible: _appliedPlayerVisible).catchError((
+      Object error,
+    ) {
+      _log.w('Could not update screen orientation: $error');
+    }),
+  );
 }
 
 class AppOrientationObserver extends NavigatorObserver {

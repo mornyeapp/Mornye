@@ -518,6 +518,30 @@ void main() {
       expect(style.fontSize, AppTokens.standard.headerExpandedTitleSize);
     });
 
+    // A flip phone's cover screen has no height for a large title.
+    for (final page in [false, true]) {
+      testWidgets('a short window keeps the title in the toolbar '
+          '(${page ? 'page' : 'tab root'})', (tester) async {
+        tester.view.physicalSize = const Size(360, 374);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        await tester.pumpWidget(
+          _hostSliver(
+            page
+                ? const AppSliverHeader.page(title: 'Library')
+                : const AppSliverHeader.tabRoot(title: 'Library'),
+          ),
+        );
+
+        expect(tester.getSize(find.byType(FlexibleSpaceBar)).height, 56);
+        final style = tester.widget<Text>(find.text('Library')).style!;
+        expect(style.fontSize, AppTokens.standard.headerCollapsedTitleSize);
+        expect(tester.getRect(find.text('Library')).bottom, lessThan(56));
+        expect(tester.takeException(), isNull);
+      });
+    }
+
     for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
       testWidgets(
         'collapsed page title clears leading control on ${platform.name}',

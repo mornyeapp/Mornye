@@ -22,6 +22,26 @@ bool useNavigationRailForWidth(double width) =>
 bool useMaterialNavigationRailForWidth(double width) =>
     width >= expandedLayoutBreakpoint;
 
+/// The narrowest window that holds the player's cover beside its controls.
+const double playerTwoPaneMinWidth = 560;
+
+/// Windows shorter than this cannot stack a full cover over the player's
+/// controls, and have no height for a page's large title. Every phone's
+/// main screen is taller; cover screens run from about 370 to 460.
+const double shortWindowHeight = 480;
+
+/// A flip phone's cover screen, or a phone's half of a split screen.
+bool isShortWindow(Size size) => size.height < shortWindowHeight;
+
+/// Whether the full player puts the cover beside the controls: a window
+/// wider than tall with room for two panes.
+bool playerLandscape(Size size) =>
+    size.width > size.height && size.width >= playerTwoPaneMinWidth;
+
+/// Whether the full player is one short column, a small cover beside the
+/// title over the controls: a flip phone's cover screen, a split screen half.
+bool playerShort(Size size) => !playerLandscape(size) && isShortWindow(size);
+
 /// Explicit horizontal safe spacing for controls drawn in full-bleed detail
 /// headers. iOS reports no left/right safe-area inset in portrait, so toolbar
 /// buttons otherwise land only a few pixels from the device edge. Filled

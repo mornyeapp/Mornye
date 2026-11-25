@@ -24,6 +24,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 
 ### Improved
 
+- **Flip and Fold Phones**: On a flip phone's cover screen the player now shows the song, the timeline and the play buttons at once, with a small cover beside the title, where they used to sit below the fold of the screen. Lyrics and the queue get the whole screen there, and page titles take one line. On a fold, rotation follows the screen in use: the cover screen stays upright like a phone, and the open screen turns like a tablet.
 - **Artist Pages Offline**: Tapping an artist without a connection, from the player or anywhere else, now opens the artist's page from your Library with their albums and songs on this device. An artist page you opened before still opens as you last saw it. *Artist information not available* is left for artists you have no songs by.
 - **Empty Pages Say Why**: Home with every section turned off, the Library during its first scan, filters or a search that match nothing, empty playlists, *Loved* and *Wishlist*, and an online album or playlist without songs now explain themselves and offer the next step (*Edit Home*, *Clear filters*, *Create playlist*, *Retry*) instead of a blank page.
 - **Greyed Out Rows Say Why**: Switches and buttons that another setting turns off, in Playback, Lyrics, AI translation, scrobbling, Backup, Download, Devices and Local Library, now say what they need under their name.

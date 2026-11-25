@@ -98,6 +98,28 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  test('a foldable follows its display: phone folded, tablet open', () async {
+    await setAppOrientation();
+    refreshAppOrientationForDisplay();
+    expect(requests, [portrait], reason: 'nothing changed');
+    debugTabletOverride = true;
+    refreshAppOrientationForDisplay();
+    expect(requests, [portrait, tablet], reason: 'opened');
+    refreshAppOrientationForDisplay();
+    expect(requests, hasLength(2));
+    debugTabletOverride = false;
+    refreshAppOrientationForDisplay();
+    expect(requests, [portrait, tablet, portrait], reason: 'folded');
+  });
+
+  test('folding inside the full player keeps the player rotating', () async {
+    debugTabletOverride = true;
+    await setAppOrientation(playerVisible: true);
+    debugTabletOverride = false;
+    refreshAppOrientationForDisplay();
+    expect(requests, [tablet, player]);
+  });
+
   test('a TV is never treated as a tablet', () async {
     debugAndroidTvOverride = true;
     debugTabletOverride = true;

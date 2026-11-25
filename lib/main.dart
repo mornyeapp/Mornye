@@ -689,7 +689,10 @@ class _EagerInitializationState extends ConsumerState<EagerInitialization>
   }
 
   @override
-  void didChangeMetrics() => _logRefreshRate();
+  void didChangeMetrics() {
+    _logRefreshRate();
+    refreshAppOrientationForDisplay();
+  }
 
   double? _loggedRefreshRate;
 

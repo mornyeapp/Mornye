@@ -146,8 +146,11 @@ class AppSliverHeader extends StatelessWidget {
         ? tokens.headerExpandedHeight - 24
         : tokens.headerExpandedHeight;
     // A back button needs the full phone header: the shorter desktop and
-    // landscape headers left the large title touching it.
-    final expandedHeight = showLeading
+    // landscape headers left the large title touching it. A short window,
+    // as a flip phone's cover screen, keeps the title in the toolbar.
+    final expandedHeight = isShortWindow(screenSize)
+        ? kToolbarHeight
+        : showLeading
         ? math.max(shortened, AppTokens.standard.headerExpandedHeight)
         : shortened;
     final maxHeight = expandedHeight + topPadding;

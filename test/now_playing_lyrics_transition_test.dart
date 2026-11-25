@@ -4162,6 +4162,144 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  // The bars a cover screen keeps, at the size of a status bar with a cutout.
+  void coverScreenBars(WidgetTester tester) {
+    tester.view.viewPadding = const FakeViewPadding(top: 52, bottom: 24);
+    tester.view.padding = const FakeViewPadding(top: 52, bottom: 24);
+    addTearDown(tester.view.resetViewPadding);
+    addTearDown(tester.view.resetPadding);
+  }
+
+  // A flip phone's cover screen, upright and sideways, and a larger one.
+  for (final size in const [Size(360, 374), Size(374, 360), Size(406, 410)]) {
+    testWidgets('Mornye shows the song and its transport on a small squarish '
+        'window without scrolling ($size)', (tester) async {
+      coverScreenBars(tester);
+      await pumpNowPlaying(
+        tester,
+        theme: MornyeTheme.build(
+          Brightness.dark,
+        ).copyWith(platform: TargetPlatform.android),
+        size: size,
+      );
+      mediaItems.add(item('first'));
+      await settlePlayer(tester);
+      // The full screen cover style has no room here either.
+      ProviderScope.containerOf(
+        tester.element(find.byType(NowPlayingScreen)),
+      ).read(settingsProvider.notifier).setPlayerCoverStyle('fullscreen');
+      await settlePlayer(tester);
+      expect(tester.takeException(), isNull);
+
+      final screen = Offset.zero & size;
+      final lyricsButton = tester.getRect(
+        findAppIcon(CupertinoIcons.quote_bubble),
+      );
+      final transport = [
+        for (final icon in [
+          CupertinoIcons.backward_fill,
+          CupertinoIcons.play_fill,
+          CupertinoIcons.forward_fill,
+        ])
+          tester.getRect(find.widgetWithIcon(MornyePlaybackButton, icon)),
+      ];
+      for (final button in transport) {
+        expect(screen.contains(button.topLeft), isTrue, reason: '$button');
+        expect(button.right, lessThanOrEqualTo(size.width));
+        // Above the bottom actions, never under them.
+        expect(button.bottom, lessThanOrEqualTo(lyricsButton.top));
+      }
+      expect(transport[0].right, lessThanOrEqualTo(transport[1].left));
+      expect(transport[1].right, lessThanOrEqualTo(transport[2].left));
+      final seek = tester.getRect(find.byType(PlaybackSeekSlider));
+      expect(seek.top, greaterThanOrEqualTo(0));
+      expect(seek.bottom, lessThanOrEqualTo(transport[1].top));
+      // The title is whole, beside the small cover and above the timeline.
+      final title = tester.getRect(find.text('First').hitTestable().first);
+      expect(title.top, greaterThanOrEqualTo(0));
+      expect(title.bottom, lessThanOrEqualTo(seek.top));
+      expect(title.width, greaterThan(80));
+      expect(lyricsButton.bottom, lessThanOrEqualTo(size.height));
+
+      // The queue takes the transport's room instead of hiding behind it.
+      await tester.tap(findAppIcon(CupertinoIcons.list_bullet));
+      await settlePlayer(tester);
+      expect(tester.takeException(), isNull);
+      expect(
+        find
+            .widgetWithIcon(MornyePlaybackButton, CupertinoIcons.play_fill)
+            .hitTestable(),
+        findsNothing,
+      );
+      final queue = tester.getRect(find.byType(MornyePlayerQueue));
+      final queueButton = tester.getRect(
+        findAppIcon(CupertinoIcons.list_bullet),
+      );
+      expect(queueButton.top - queue.top, greaterThan(100));
+
+      // Back on the player page the transport returns.
+      await tester.tap(findAppIcon(CupertinoIcons.list_bullet));
+      await settlePlayer(tester);
+      expect(
+        find
+            .widgetWithIcon(MornyePlaybackButton, CupertinoIcons.play_fill)
+            .hitTestable(),
+        findsOneWidget,
+      );
+    });
+  }
+
+  for (final size in const [Size(360, 374), Size(374, 360), Size(406, 410)]) {
+    testWidgets('Material shows the song and its transport on a small '
+        'squarish window without scrolling ($size)', (tester) async {
+      coverScreenBars(tester);
+      await pumpNowPlaying(tester, theme: AppTheme.dark(), size: size);
+      mediaItems.add(item('first'));
+      await settlePlayer(tester);
+      // The full screen cover style has no room here either.
+      ProviderScope.containerOf(
+        tester.element(find.byType(NowPlayingScreen)),
+      ).read(settingsProvider.notifier).setPlayerCoverStyle('fullscreen');
+      await settlePlayer(tester);
+      expect(tester.takeException(), isNull);
+      expect(find.byType(Hero), findsOneWidget);
+
+      final transport = find.descendant(
+        of: find.byType(ExpressivePlaybackTransport),
+        matching: find.byType(M3EIconButton),
+      );
+      expect(transport, findsNWidgets(3));
+      final seek = tester.getRect(find.byType(PlaybackSeekSlider));
+      expect(seek.top, greaterThanOrEqualTo(0));
+      for (final element in transport.evaluate()) {
+        final button = tester.getRect(find.byWidget(element.widget));
+        expect(button.left, greaterThanOrEqualTo(0));
+        expect(button.right, lessThanOrEqualTo(size.width));
+        expect(button.top, greaterThanOrEqualTo(seek.bottom - 1));
+        expect(button.bottom, lessThanOrEqualTo(size.height));
+        expect(button.width, greaterThanOrEqualTo(48));
+      }
+      final title = tester.getRect(find.text('First').hitTestable().first);
+      expect(title.top, greaterThanOrEqualTo(0));
+      expect(title.bottom, lessThanOrEqualTo(seek.top));
+      expect(title.width, greaterThan(80));
+      final lyricsToggle = tester.getRect(
+        find.byKey(const ValueKey('material-lyrics-toggle')),
+      );
+      expect(lyricsToggle.bottom, lessThanOrEqualTo(size.height));
+
+      // The lyrics take the whole player, and leaving them brings it back.
+      await tester.tap(find.byKey(const ValueKey('material-lyrics-toggle')));
+      await settlePlayer(tester);
+      expect(tester.takeException(), isNull);
+      expect(transport.hitTestable(), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('material-lyrics-toggle')));
+      await settlePlayer(tester);
+      expect(transport.hitTestable(), findsNWidgets(3));
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('Mornye volume stays above the bottom actions on a phone', (
     tester,
   ) async {
