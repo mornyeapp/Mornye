@@ -178,6 +178,48 @@ void main() {
     expect(calls, isEmpty);
   });
 
+  for (final mornye in [false, true]) {
+    testWidgets('lyrics with nothing loaded say nothing plays '
+        '(Mornye: $mornye)', (tester) async {
+      tester.view.physicalSize = const Size(360, 248);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      desktopMiniPlayerOpen.value = true;
+      desktopMiniPlayerLyrics.value = true;
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            currentMediaItemProvider.overrideWithBuild(
+              (ref, notifier) => Stream.value(null),
+            ),
+            playbackStateProvider.overrideWith(
+              (ref) => Stream.value(PlaybackState()),
+            ),
+          ],
+          child: MaterialApp(
+            theme: mornye
+                ? MornyeTheme.build(Brightness.dark)
+                : AppTheme.light(),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: DesktopMiniPlayer(
+              metadataControllerFactory: () => PlayerMetadataController(
+                readMetadata: (_) async => const {},
+                parseLyrics: (raw) async => LyricsParser.parse(raw ?? ''),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.text('Nothing is playing'), findsOneWidget);
+      expect(find.text('No lyrics in this file'), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
+
   testWidgets('word-timed TTML lines advance while playing', (tester) async {
     tester.view.physicalSize = const Size(360, 248);
     tester.view.devicePixelRatio = 1;

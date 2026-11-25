@@ -264,7 +264,20 @@ class _DesktopMiniPlayerState extends ConsumerState<DesktopMiniPlayer> {
             child: _SeekRow(mediaItem: mediaItem, dense: true),
           ),
         ),
-        if (lyrics) Expanded(child: _MiniPlayerLyrics(metadata: _metadata)),
+        if (lyrics)
+          Expanded(
+            // Says nothing plays, as the inspector does, not "No lyrics".
+            child: mediaItem == null
+                ? Center(
+                    child: Text(
+                      l10n.nowPlayingNothingPlaying,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  )
+                : _MiniPlayerLyrics(metadata: _metadata),
+          ),
       ],
     );
   }
