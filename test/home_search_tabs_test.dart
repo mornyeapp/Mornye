@@ -1040,6 +1040,63 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  for (final mornye in [false, true]) {
+    testWidgets('Quick Picks line up with the other feed sections on a '
+        'tablet (Mornye=$mornye)', (tester) async {
+      tester.view.physicalSize = const Size(1200, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      ExploreItem item(String type, int index) => ExploreItem(
+        id: '$type-$index',
+        uri: 'example:$type:$index',
+        type: type,
+        name: 'Feed $type $index',
+        artists: 'Feed artist',
+      );
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            settingsProvider.overrideWith(_Settings.new),
+            extensionProvider.overrideWith(_Extensions.new),
+            exploreProvider.overrideWith(
+              () => _Explore(
+                sections: [
+                  ExploreSection(
+                    uri: 'example:albums',
+                    title: 'New albums',
+                    items: [for (var i = 0; i < 3; i++) item('album', i)],
+                  ),
+                  ExploreSection(
+                    uri: 'example:songs',
+                    title: 'Quick songs',
+                    isQuickPicks: true,
+                    items: [for (var i = 0; i < 3; i++) item('track', i)],
+                  ),
+                ],
+              ),
+            ),
+            downloadHistoryProvider.overrideWith(_History.new),
+            recentAccessProvider.overrideWith(_Recent.new),
+            trackProvider.overrideWith(_Search.new),
+          ],
+          child: MaterialApp(
+            theme: mornye
+                ? MornyeTheme.build(Brightness.dark)
+                : AppTheme.dark(),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const HomeTab(mode: HomeTabMode.search),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final shelf = tester.getTopLeft(find.text('New albums'));
+      expect(shelf.dx, greaterThan(16));
+      expect(tester.getTopLeft(find.text('Quick songs')).dx, shelf.dx);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('a downloaded recent without a source id is found by its file', (
     tester,
   ) async {

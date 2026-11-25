@@ -148,13 +148,17 @@ extension _HomeTabExploreUI on _HomeTabState {
     const itemsPerPage = 5;
     final totalPages = (section.items.length / itemsPerPage).ceil();
 
-    return _QuickPicksPageView(
-      section: section,
-      colorScheme: colorScheme,
-      itemsPerPage: itemsPerPage,
-      totalPages: totalPages,
-      onItemTap: _navigateToExploreItem,
-      onItemMenu: _showTrackBottomSheet,
+    // Same column as the other sections' titles on tablets and desktop.
+    return Padding(
+      padding: EdgeInsets.symmetric(horizontal: homeContentInset(context)),
+      child: _QuickPicksPageView(
+        section: section,
+        colorScheme: colorScheme,
+        itemsPerPage: itemsPerPage,
+        totalPages: totalPages,
+        onItemTap: _navigateToExploreItem,
+        onItemMenu: _showTrackBottomSheet,
+      ),
     );
   }
 
