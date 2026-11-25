@@ -164,6 +164,9 @@ class _ReEnrichReviewContentState extends State<_ReEnrichReviewContent> {
   /// The song whose picked result is being looked up.
   String? _choosing;
 
+  /// Songs whose last picked result could not be looked up.
+  final Set<String> _failedPicks = {};
+
   /// The changes switched on for each song, when changes are chosen one by
   /// one.
   final Map<String, Set<String>> _selected = {};
@@ -245,10 +248,16 @@ class _ReEnrichReviewContentState extends State<_ReEnrichReviewContent> {
       providerName: widget.providerName,
     );
     if (candidate == null || !mounted) return;
-    setState(() => _choosing = preview.item.id);
+    final id = preview.item.id;
+    setState(() {
+      _choosing = id;
+      _failedPicks.remove(id);
+    });
     BatchReEnrichPreview? picked;
     try {
       picked = await onChoose(preview, candidate);
+    } catch (_) {
+      // Reported on the match row below.
     } finally {
       if (mounted) {
         setState(() {
@@ -256,6 +265,8 @@ class _ReEnrichReviewContentState extends State<_ReEnrichReviewContent> {
           if (picked != null) {
             _previews[index] = picked;
             if (widget.chooseFields) _prepare(picked);
+          } else {
+            _failedPicks.add(id);
           }
         });
       }
@@ -270,6 +281,7 @@ class _ReEnrichReviewContentState extends State<_ReEnrichReviewContent> {
         preview.chosen ??
         (preview.needsChoice ? null : preview.candidates.first);
     final busy = _choosing == preview.item.id;
+    final failed = !busy && _failedPicks.contains(preview.item.id);
     return ListTile(
       leading: Icon(
         preview.needsChoice ? Icons.manage_search : Icons.swap_horiz,
@@ -280,7 +292,9 @@ class _ReEnrichReviewContentState extends State<_ReEnrichReviewContent> {
             : context.l10n.reEnrichChangeMatch,
       ),
       subtitle: Text(
-        current == null
+        failed
+            ? context.l10n.reEnrichPickFailed
+            : current == null
             ? context.l10n.reEnrichChooseMatchSubtitle
             : [
                 (current['name'] ?? '').toString().trim(),
@@ -288,6 +302,9 @@ class _ReEnrichReviewContentState extends State<_ReEnrichReviewContent> {
               ].where((part) => part.isNotEmpty).join(' · '),
         maxLines: 2,
         overflow: TextOverflow.ellipsis,
+        style: failed
+            ? TextStyle(color: Theme.of(context).colorScheme.error)
+            : null,
       ),
       trailing: busy
           ? const AppLoadingIndicator(size: 24)

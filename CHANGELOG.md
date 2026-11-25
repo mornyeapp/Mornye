@@ -219,6 +219,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Desktop Messages in the Mornye Style**: In the Mornye style on a computer, the messages after dropping files on the window, and the error when a song from *Now Playing* cannot be added to a playlist or *Favorites*, now look like the app's other messages instead of a plain bar.
 - **Mini Player Lyrics With Nothing Playing**: Showing lyrics in the desktop mini player while nothing is loaded now says nothing is playing, instead of "No lyrics in this file".
 - **Re-enrich Review Counts**: The re-enrich review now reads "1 proposed change across 1 track" instead of "1 proposed changes across 1 tracks".
+- **Re-enrich Result That Cannot Load**: When a result you pick in the re-enrich review cannot be looked up, the review now says so under *Choose a result* instead of staying as it was without a word.
 
 ## [5.4.5] - 2026-11-24
 

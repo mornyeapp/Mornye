@@ -245,6 +245,55 @@ void main() {
     expect(applied?.single.changes.single.newValue, 'Genre x');
   });
 
+  testWidgets('a picked result that cannot be looked up says so', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(800, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final unmatched = BatchReEnrichPreview(
+      item: _song('1'),
+      updateFields: const ['genre'],
+      enrichedMetadata: const {},
+      changes: const [],
+      match: ReEnrichMatch.none,
+      candidates: [_candidate('x', 'weak'), _candidate('y', 'other')],
+    );
+    var fail = true;
+    await tester.pumpWidget(
+      _host(
+        (context) => showReEnrichReviewSheet(
+          context,
+          previews: [unmatched],
+          providerName: (id) => 'Provider A',
+          onChoose: (preview, candidate) async => fail
+              ? null
+              : preview.withChoice(candidate, {'genre': candidate['genre']}),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    const message =
+        'This result could not be loaded. Try again or pick another one.';
+    expect(find.text(message), findsNothing);
+
+    await tester.tap(find.text('Choose a result'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Song x'));
+    await tester.pumpAndSettle();
+    expect(find.text(message), findsOneWidget);
+    expect(find.text('Choose a result'), findsOneWidget);
+
+    fail = false;
+    await tester.tap(find.text('Choose a result'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Song x'));
+    await tester.pumpAndSettle();
+    expect(find.text(message), findsNothing);
+    expect(find.text('Change result'), findsOneWidget);
+  });
+
   test('candidate requests ask for results only in previews', () {
     final item = _song('1');
     final preview = buildBatchReEnrichRequest(

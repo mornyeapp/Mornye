@@ -9979,6 +9979,7 @@
   "audioCompareSpectrogramCaption": "Sisa setelah file saling dikurangkan. Gelap berarti saling meniadakan.",
   "audioCompareExplainTitle": "Apa itu null test?",
   "audioCompareExplainBody": "Null test menyejajarkan dua versi lagu, menyamakan levelnya, lalu mengurangkan satu dari yang lain. Sisanya adalah perbedaan di antara keduanya. Audio yang identik meniadakan menjadi hening. Encoding lossy menyisakan residu pelan, sebagian besar di frekuensi tinggi. Master atau mix yang berbeda menyisakan hampir seluruh musiknya. Residu kecil tidak berarti terdengar, dan file bisa terdengar sama meski hasil ukurnya berbeda.",
+  "reEnrichPickFailed": "Hasil ini tidak dapat dimuat. Coba lagi atau pilih yang lain.",
   "audioInfoSystemDefaultRate": "Sample rate default sistem",
   "audioInfoAndroidPcmRates": "Sample rate PCM Android",
   "audioInfoAndroidPcmFormats": "Format PCM Android",

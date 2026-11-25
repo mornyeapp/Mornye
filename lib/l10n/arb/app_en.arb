@@ -11918,6 +11918,10 @@
   "audioCompareSpectrogramCaption": "What is left after subtracting the files. Dark means they cancel.",
   "audioCompareExplainTitle": "What is a null test?",
   "audioCompareExplainBody": "A null test lines up two versions of a song, matches their level, then subtracts one from the other. Whatever is left is the difference between them. Identical audio cancels to silence. Lossy encoding leaves a quiet residue, mostly in the highs. A different master or mix leaves almost the music itself. A small residue does not mean you can hear it, and a file can sound the same while measuring differently.",
+  "reEnrichPickFailed": "This result could not be loaded. Try again or pick another one.",
+  "@reEnrichPickFailed": {
+    "description": "Shown under the Choose a result row of the re-enrich review when the picked result could not be looked up"
+  },
   "audioInfoSystemDefaultRate": "System default sample rate",
   "audioInfoAndroidPcmRates": "Android PCM sample rates",
   "audioInfoAndroidPcmFormats": "Android PCM formats",
