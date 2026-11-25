@@ -366,6 +366,35 @@ void main() {
     expect(deck.activeDeck, same(audioplayers));
   });
 
+  group('live stations while the setting is off', () {
+    const token = '0123456789abcdef0123456789abcdef';
+
+    test('a station plays through media3', () async {
+      const url = 'http://127.0.0.1:8080/$token/live.aac';
+      await deck.setNetworkSource(url);
+      expect(media3.single.calls.last, 'url $url');
+      expect(deck.activeDeck, same(media3.single));
+
+      // The next song goes back to audioplayers.
+      await deck.setFileSource('/song.flac');
+      expect(audioplayers.calls.last, 'file /song.flac');
+      expect(deck.activeDeck, same(audioplayers));
+    });
+
+    for (final url in [
+      'http://127.0.0.1:8080/$token/0.m3u8',
+      'http://127.0.0.1:8080/$token/file.mp3',
+      'http://127.0.0.1:8080/other/live.aac',
+      'http://192.168.1.20:8080/$token/live.aac',
+    ]) {
+      test('other streams stay on audioplayers ($url)', () async {
+        await deck.setNetworkSource(url);
+        expect(audioplayers.calls.last, 'url $url');
+        expect(media3, isEmpty);
+      });
+    }
+  });
+
   group('cleartext streams', () {
     setUp(() => playbackMedia3Engine.value = true);
 

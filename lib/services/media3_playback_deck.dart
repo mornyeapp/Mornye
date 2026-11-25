@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:mornye/services/music_playback_deck.dart';
 import 'package:mornye/services/playback_deck.dart';
 import 'package:mornye/services/playback_equalizer.dart';
+import 'package:mornye/services/streaming/stream_relay.dart';
 import 'package:mornye/services/switching_playback_deck.dart';
 import 'package:mornye/utils/logger.dart';
 
@@ -730,7 +731,9 @@ class Media3PlaybackDeck implements PlaybackDeck, QueuedPlaybackDeck {
 }
 
 /// Android's music deck: audioplayers, or media3 while
-/// [playbackMedia3Engine] is on. Sources for the native USB and AAudio
+/// [playbackMedia3Engine] is on. Live stations take media3 either way: the
+/// platform player never finishes preparing a live AAC stream, whose bitrate
+/// it cannot tell. Sources for the native USB and AAudio
 /// outputs ([DeckSource.needsNativeOutput]) stay on audioplayers, which hosts
 /// them, as do streams media3 may not fetch ([media3CanFetch]), and so does
 /// everything when this build has no media3 player.
@@ -757,7 +760,8 @@ class Media3EngineDeck extends SwitchingPlaybackDeck {
 
   @override
   bool wantsAlternate(DeckSource? source) =>
-      playbackMedia3Engine.value &&
+      (playbackMedia3Engine.value ||
+          (source != null && StreamRelay.isLiveAddress(source.location))) &&
       Media3PlaybackDeck.isAvailable &&
       !(source?.needsNativeOutput ?? false) &&
       (source == null || media3CanFetch(source.location));

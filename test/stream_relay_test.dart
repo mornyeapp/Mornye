@@ -285,6 +285,7 @@ void main() {
       await gone;
     });
     final url = await relay.openLive('radio:twice', stream(server.port));
+    expect(StreamRelay.isLiveAddress(url.toString()), isTrue);
     final probe = await take(await fetch(url), 64);
     final play = await take(await fetch(url), 64);
     expect(probe, List.filled(64, 0));
@@ -331,6 +332,7 @@ void main() {
         local(server.port, '/show/episode.mp3'),
       );
       expect(url.path, endsWith('/file.mp3'));
+      expect(StreamRelay.isLiveAddress(url.toString()), isFalse);
       final response = await fetch(url, headers: {'range': 'bytes=10-19'});
       expect(response.statusCode, 206);
       expect(response.headers.value('content-range'), 'bytes 10-19/100');

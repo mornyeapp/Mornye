@@ -145,6 +145,18 @@ class StreamRelay {
     return _address(server.port, session, name);
   }
 
+  /// True for an address [openLive] returned: a station, not a file or HLS.
+  static bool isLiveAddress(String url) {
+    final uri = Uri.tryParse(url);
+    if (uri == null || uri.host != InternetAddress.loopbackIPv4.address) {
+      return false;
+    }
+    final segments = uri.pathSegments;
+    return segments.length == 2 &&
+        RegExp(r'^[0-9a-f]{32}$').hasMatch(segments.first) &&
+        segments.last.startsWith('live.');
+  }
+
   static Uri _address(int port, _Session session, String name) => Uri(
     scheme: 'http',
     host: InternetAddress.loopbackIPv4.address,
