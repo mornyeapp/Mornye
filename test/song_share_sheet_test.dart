@@ -12,6 +12,11 @@ import 'package:mornye/widgets/song_share_sheet.dart';
 
 import 'support/search_results_fixture.dart';
 
+class _NoExtensions extends ExtensionNotifier {
+  @override
+  ExtensionState build() => const ExtensionState(isInitialized: true);
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const backend = MethodChannel('com.zarz.mornye/backend');
@@ -54,14 +59,20 @@ void main() {
     messenger.setMockMethodCallHandler(backend, null);
   });
 
-  Future<void> open(WidgetTester tester, {required bool mornye}) async {
+  Future<void> open(
+    WidgetTester tester, {
+    required bool mornye,
+    bool installed = true,
+  }) async {
     tester.view.physicalSize = const Size(420, 900);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
-          extensionProvider.overrideWith(SearchFixtureExtensions.new),
+          extensionProvider.overrideWith(
+            installed ? SearchFixtureExtensions.new : _NoExtensions.new,
+          ),
         ],
         child: MaterialApp(
           theme: mornye ? MornyeTheme.build(Brightness.dark) : AppTheme.dark(),
@@ -131,6 +142,24 @@ void main() {
       await tester.pumpAndSettle();
       expect(shared, ['https://example.com/track/2']);
       expect(find.text('Example Provider'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('$style: Share link says why it cannot be used', (
+      tester,
+    ) async {
+      await open(tester, mornye: mornye, installed: false);
+      expect(
+        find.text('No installed extension can look up song links'),
+        findsOneWidget,
+      );
+      expect(find.text('Find this song on your services'), findsNothing);
+
+      // The greyed row opens nothing; the sheet stays as it is.
+      await tester.tap(find.text('Share link'), warnIfMissed: false);
+      await tester.pumpAndSettle();
+      expect(requests, isEmpty);
+      expect(find.text('Share name'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   }

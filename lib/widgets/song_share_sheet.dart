@@ -1,5 +1,7 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/cross_extension_share_sheet.dart';
@@ -48,27 +50,44 @@ Future<void> showSongShare(
               },
             ),
           ),
-          AppSheetOption(
-            key: const ValueKey('song-share-link'),
-            leading: const AppIcon(Icons.link_rounded),
-            title: Text(sheetContext.l10n.shareSongLink),
-            subtitle: Text(
-              album
-                  ? sheetContext.l10n.shareAlbumLinkSubtitle
-                  : sheetContext.l10n.shareSongLinkSubtitle,
-            ),
-            onTap: () {
-              Navigator.pop(sheetContext);
-              // The opener's own theme, as the player has, while it lasts.
-              final host = context.mounted ? context : root;
-              if (!host.mounted) return;
-              CrossExtensionShareSheet.show(
-                host,
-                name: title.trim(),
-                artists: artist.trim(),
-                type: album ? 'album' : 'track',
-                sourceExtensionId: '',
-                share: true,
+          Consumer(
+            builder: (rowContext, ref, _) {
+              // Greyed with its reason while no service can look a song up.
+              final canLookUp = ref.watch(
+                extensionProvider.select(
+                  (state) =>
+                      !state.isInitialized ||
+                      state.extensions.any(
+                        (ext) => ext.enabled && ext.hasMetadataProvider,
+                      ),
+                ),
+              );
+              return AppSheetOption(
+                key: const ValueKey('song-share-link'),
+                leading: const AppIcon(Icons.link_rounded),
+                title: Text(rowContext.l10n.shareSongLink),
+                subtitle: Text(
+                  !canLookUp
+                      ? rowContext.l10n.shareSongLinkNoServices
+                      : album
+                      ? rowContext.l10n.shareAlbumLinkSubtitle
+                      : rowContext.l10n.shareSongLinkSubtitle,
+                ),
+                enabled: canLookUp,
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  // The opener's own theme, as the player has, while it lasts.
+                  final host = context.mounted ? context : root;
+                  if (!host.mounted) return;
+                  CrossExtensionShareSheet.show(
+                    host,
+                    name: title.trim(),
+                    artists: artist.trim(),
+                    type: album ? 'album' : 'track',
+                    sourceExtensionId: '',
+                    share: true,
+                  );
+                },
               );
             },
           ),

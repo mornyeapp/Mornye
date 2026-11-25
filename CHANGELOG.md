@@ -74,6 +74,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Adding a Repository Says What Is Wrong**: Pressing *Add Repository* with an empty field now asks for the address, and text that is not a web address gets a plain explanation instead of a technical message.
 - **Repository Address Label**: In the Mornye style, the label of the repository address field no longer sits on the field's edge while typing.
 - **Appearance Rows Line Up**: *Custom font*, *App Language* and the two *App Style* choices in *Settings > Appearance* now line up with the rows around them, and the *Beta* tag there looks like the one on other rows.
+- **Share Link Without a Lookup Service**: With no extension that can look songs up, *Share link* is now greyed out and says so, instead of opening a sheet that only held that sentence.
 - **Balance Names Its Side**: The equalizer's *Balance* now reads "20% left", "35% right" or "Center" instead of a bare "−20%" or "+35%".
 - **Player Menu Actions Without Arrows**: In the Material player's menu, *Hide volume*, *Save for offline* and the two transfer actions no longer show a page arrow, since they act at once and open nothing.
 - **Greyed Credentials Switch in Backup**: *Include extension credentials* now says it is used only while *Extensions and their settings* is on, instead of being greyed out without a reason.
