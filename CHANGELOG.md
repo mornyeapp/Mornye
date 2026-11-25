@@ -57,6 +57,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 ### Fixed
 
 - **Lyrics Controls Hide Again After Lyrics Timing**: When the next song started while *Lyrics timing* was open, the player's controls stopped hiding by themselves over the lyrics until the player was closed. They hide again once the sheet closes.
+- **Library Page After a Style Change**: Switching to the Mornye style and back to Material could show the Library's first page (for example Songs) while the tab bar still marked the tab you were on (for example Albums). The marked tab's page now shows.
 - **Show More in Library Search**: The button that loads more results under one kind of Library search result was named after that kind (for example "Songs"), also for screen readers. It is now called *Show more*.
 - **Search Messages in the Mornye Style**: In the Mornye style, the messages of *Search* (song already downloaded or in your Library, nothing to download with, album not available), of the recents, of Library search and of suggested songs now look like the app's other messages instead of a plain bar.
 - **Song Lists in the Search Feed on Tablets**: On tablets and desktop, a list of songs in the *Search* feed started at the screen's edge while the other sections sat in the centered column. It now lines up with them.

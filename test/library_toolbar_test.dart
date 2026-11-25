@@ -205,7 +205,11 @@ void main() {
     Size size = const Size(1280, 900),
     AppSettings? settings,
     LocalLibraryState? local,
+    ValueNotifier<bool>? style,
   }) async {
+    // Whether the Mornye style is on; a test may change it while it runs.
+    final mornyeStyle = style ?? ValueNotifier(mornye);
+    if (style == null) addTearDown(mornyeStyle.dispose);
     final preferences = await SharedPreferences.getInstance();
     debugDesktopPlatformOverride = desktop;
     tester.view.physicalSize = size;
@@ -251,22 +255,25 @@ void main() {
           downloadQueueLookupProvider.overrideWithValue(queue),
           ...overrides,
         ],
-        child: MaterialApp(
-          theme: mornye
-              ? MornyeTheme.build(Brightness.light)
-              : AppTheme.light(),
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          builder: (context, child) => MediaQuery(
-            data: MediaQuery.of(
-              context,
-            ).copyWith(disableAnimations: reduceMotion),
-            child: child!,
-          ),
-          // Mornye opens Songs as a section page from its Library root.
-          home: Scaffold(
-            body: QueueTab(
-              librarySection: librarySection ?? (mornye ? 'all' : null),
+        child: ValueListenableBuilder<bool>(
+          valueListenable: mornyeStyle,
+          builder: (context, styleMornye, _) => MaterialApp(
+            theme: styleMornye
+                ? MornyeTheme.build(Brightness.light)
+                : AppTheme.light(),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(
+                context,
+              ).copyWith(disableAnimations: reduceMotion),
+              child: child!,
+            ),
+            // Mornye opens Songs as a section page from its Library root.
+            home: Scaffold(
+              body: QueueTab(
+                librarySection: librarySection ?? (mornye ? 'all' : null),
+              ),
             ),
           ),
         ),
@@ -762,6 +769,47 @@ void main() {
     // The pager is back on Songs, the tab that is still marked.
     expect(page(), 0);
     expect(find.text(l10n.collectionNoPlaylistsYet), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a style change and back keeps the page of the marked tab', (
+    tester,
+  ) async {
+    final style = ValueNotifier(false);
+    addTearDown(style.dispose);
+    await pumpLibrary(tester, style: style);
+    final l10n = l10nOf(tester);
+    Future<void> settle() async {
+      for (var i = 0; i < 20; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+    }
+
+    final pager = find.descendant(
+      of: find.byType(QueueTab),
+      matching: find.byType(PageView),
+    );
+    double? page() => tester.widget<PageView>(pager).controller!.page;
+    expect(page(), 0);
+    await tester.tap(
+      find.descendant(
+        of: find.byType(TabBar),
+        matching: find.text(l10n.historyFilterAlbums),
+      ),
+    );
+    await settle();
+    expect(page(), 1);
+
+    // Mornye shows its own Library root; Material builds its pager anew.
+    style.value = true;
+    await settle();
+    style.value = false;
+    await settle();
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(QueueTab)),
+    );
+    expect(container.read(settingsProvider).historyFilterMode, 'albums');
+    expect(page(), 1);
     expect(tester.takeException(), isNull);
   });
 

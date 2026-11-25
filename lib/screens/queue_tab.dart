@@ -743,6 +743,8 @@ class _QueueTabState extends ConsumerState<QueueTab> {
   @override
   Widget build(BuildContext context) {
     if (context.isMornye && widget.librarySection == null) {
+      // Like search results, Mornye's root replaces the Material pager.
+      if (_isPageControllerInitialized) _pagerReplacedBySearch = true;
       return MornyeLibraryScreen(
         onOpenSection: (section) => pushPage<void>(
           context,
