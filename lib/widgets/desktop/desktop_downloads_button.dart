@@ -38,18 +38,19 @@ import 'package:mornye/widgets/player_artwork.dart';
   return (count: count, progress: count == 0 ? 0 : total / count);
 }
 
-/// Active count and quantized percentage (0..100) from [DownloadQueueLookup],
-/// scanning only active items so large completed queues stay O(active) and
-/// fractional progress ticks do not trigger redundant rebuilds.
+/// Waiting items count toward the total but contribute no progress. Fractional
+/// progress ticks do not trigger redundant rebuilds.
 ({int count, int progressPercent}) _desktopDownloadsRing(
   DownloadQueueLookup lookup,
 ) {
-  final activeIds = lookup.activeItemIds;
-  if (activeIds.isEmpty) return (count: 0, progressPercent: 0);
+  final count = lookup.queuedCount;
+  if (count == 0) return (count: 0, progressPercent: 0);
+  // Duplicate request IDs use the same ID resolution as the popover rows.
+  final items = lookup.indexByItemId.length == lookup.itemIds.length
+      ? lookup.inFlightItems
+      : lookup.activeItemIds.map((id) => lookup.byItemId[id]!);
   var total = 0.0;
-  for (final id in activeIds) {
-    final item = lookup.byItemId[id];
-    if (item == null) continue;
+  for (final item in items) {
     total += item.status == DownloadStatus.finalizing
         ? 1
         : item.status == DownloadStatus.downloading
@@ -57,8 +58,8 @@ import 'package:mornye/widgets/player_artwork.dart';
         : 0;
   }
   return (
-    count: activeIds.length,
-    progressPercent: ((total / activeIds.length) * 100).round().clamp(0, 100),
+    count: count,
+    progressPercent: ((total / count) * 100).round().clamp(0, 100),
   );
 }
 
