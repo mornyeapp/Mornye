@@ -10,7 +10,7 @@ import 'package:mornye/widgets/track_card.dart';
 
 /// The directory stations matching [query] as a sliver, a page of
 /// [RadioStationQuery.limit] at a time: the next page loads as the list
-/// nears its end, until a page comes back empty.
+/// nears its end, until a page comes back with under half the limit.
 class RadioPagedStations extends ConsumerStatefulWidget {
   const RadioPagedStations({
     super.key,
@@ -72,6 +72,12 @@ class _RadioPagedStationsState extends ConsumerState<RadioPagedStations> {
       }
       for (final station in value) {
         if (ids.add(station.id)) stations.add(station);
+      }
+      // The directory drops repeated streams from a page, so a page a
+      // little short is not the end; one under half the limit is.
+      if (value.length < _limit / 2) {
+        end = true;
+        break;
       }
     }
     if (pending != null && pending.hasError && !pending.isLoading) {

@@ -1,0 +1,607 @@
+import 'package:audio_service/audio_service.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/providers/music_player_provider.dart';
+import 'package:mornye/providers/radio_provider.dart';
+import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/screens/radio/radio_screen.dart';
+import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/widgets/now_playing_indicator.dart';
+import 'package:mornye/widgets/radio/radio_services.dart';
+import 'package:mornye/widgets/radio/radio_view.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'support/fixed_settings.dart';
+import 'support/tooltip_finder.dart';
+
+RadioStation _station(String key, {String country = 'Germany'}) => RadioStation(
+  id: RadioStation.directoryIdFor('uuid-$key'),
+  directoryId: 'uuid-$key',
+  name: 'Station $key',
+  streamUrl: 'https://$key.example.com/live',
+  country: country,
+  tags: const ['jazz', 'blues', 'news'],
+  codec: 'MP3',
+  bitrate: 128,
+);
+
+final _a = _station('A');
+final _b = _station('B');
+final _c = _station('C');
+
+/// Saved stations in memory; records what the screen asked for.
+class _Radio extends RadioNotifier {
+  _Radio({this.favorites = const [], this.recents = const []});
+
+  final List<RadioStation> favorites;
+  final List<RadioStation> recents;
+  final played = <(RadioStation, List<RadioStation>?)>[];
+  final added = <(String, String?)>[];
+  final moves = <(int, int)>[];
+  final imports = <List<RadioStation>>[];
+
+  @override
+  RadioState build() =>
+      RadioState(favorites: favorites, recents: recents, isLoaded: true);
+
+  @override
+  Future<bool> toggleFavorite(RadioStation station) async {
+    if (state.isFavorite(station.id)) {
+      state = state.copyWith(
+        favorites: [
+          for (final saved in state.favorites)
+            if (saved.id != station.id) saved,
+        ],
+      );
+      return false;
+    }
+    state = state.copyWith(favorites: [...state.favorites, station]);
+    return true;
+  }
+
+  @override
+  Future<void> play(RadioStation station, {List<RadioStation>? among}) async {
+    played.add((station, among));
+  }
+
+  @override
+  Future<RadioStation> addCustom(String url, {String? name}) async {
+    final station = RadioStation.custom(url, name: name);
+    added.add((url, name));
+    state = state.copyWith(favorites: [...state.favorites, station]);
+    return station;
+  }
+
+  @override
+  Future<int> importStations(List<RadioStation> stations) async {
+    imports.add(stations);
+    state = state.copyWith(favorites: [...state.favorites, ...stations]);
+    return stations.length;
+  }
+
+  @override
+  Future<void> reorderFavorites(int oldIndex, int newIndex) async {
+    moves.add((oldIndex, newIndex));
+  }
+
+  @override
+  Future<int> refreshFavorites() async => 0;
+}
+
+/// A directory that answers from [stations] or fails with [failure].
+class _Directory extends RadioDirectory {
+  _Directory({this.stations = const [], this.failure});
+
+  final List<RadioStation> stations;
+  RadioDirectoryFailure? failure;
+  final queries = <RadioStationQuery>[];
+
+  Future<List<RadioStation>> _answer(int limit) async {
+    final failure = this.failure;
+    if (failure != null) throw RadioDirectoryException(failure);
+    return stations.take(limit).toList();
+  }
+
+  @override
+  Future<List<RadioStation>> search(RadioStationQuery query) async {
+    queries.add(query);
+    final failure = this.failure;
+    if (failure != null) throw RadioDirectoryException(failure);
+    if (query.offset > 0) return const [];
+    final name = query.name.toLowerCase();
+    return [
+      for (final station in stations)
+        if (station.name.toLowerCase().contains(name)) station,
+    ];
+  }
+
+  @override
+  Future<List<RadioStation>> topInCountry(
+    String countryCode, {
+    RadioStationOrder order = RadioStationOrder.clicks,
+    int limit = 50,
+    int offset = 0,
+  }) => _answer(limit);
+
+  @override
+  Future<List<RadioStation>> topByClicks({int limit = 50}) => _answer(limit);
+
+  @override
+  Future<List<RadioCountry>> countries() async => const [
+    RadioCountry(name: 'Germany', code: 'DE', stationCount: 3),
+    RadioCountry(name: 'Japan', code: 'JP', stationCount: 2),
+  ];
+
+  @override
+  Future<List<RadioTag>> tags({int limit = 100}) async => const [
+    RadioTag(name: 'jazz', stationCount: 5),
+  ];
+}
+
+class _Files extends RadioStationFiles {
+  _Files(this.text);
+
+  final String text;
+  String? exported;
+
+  @override
+  Future<RadioPickedFile?> pick() async => (name: 'list.m3u', text: text);
+
+  @override
+  Future<bool> export(String text, {Rect? origin}) async {
+    exported = text;
+    return true;
+  }
+}
+
+Future<void> _pump(
+  WidgetTester tester, {
+  required bool mornye,
+  required _Radio radio,
+  _Directory? directory,
+  StreamProbe? probe,
+  List<Uri>? probed,
+  _Files? files,
+  MediaItem? current,
+  bool showHeader = true,
+}) async {
+  SharedPreferences.setMockInitialValues({});
+  tester.view.physicalSize = const Size(390, 1400);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [
+        settingsProvider.overrideWith(FixedSettingsNotifier.new),
+        radioProvider.overrideWith(() => radio),
+        radioDirectoryProvider.overrideWithValue(
+          directory ?? _Directory(stations: [_a, _b, _c]),
+        ),
+        radioListenerCountryProvider.overrideWithValue('DE'),
+        radioStreamProbeProvider.overrideWithValue((url) async {
+          probed?.add(url);
+          return probe ??
+              FailedStreamProbe(
+                StreamOpenException(StreamOpenFailure.network, url: url),
+              );
+        }),
+        radioStationFilesProvider.overrideWithValue(files ?? _Files('')),
+        currentMediaItemProvider.overrideWithBuild(
+          (ref, notifier) => Stream.value(current),
+        ),
+        playbackPlayingProvider.overrideWith((ref) => true),
+        playbackLoadingProvider.overrideWith((ref) => false),
+      ],
+      child: MaterialApp(
+        theme: mornye ? MornyeTheme.build(Brightness.dark) : AppTheme.light(),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        // Still skeletons and indicators, so the tree settles.
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(disableAnimations: true),
+          child: child!,
+        ),
+        home: showHeader
+            ? const RadioScreen()
+            : const Scaffold(body: RadioView(showHeader: false)),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+/// The rows of Your stations from the top, by name.
+List<String> _order(WidgetTester tester, List<String> names) {
+  final shown = [
+    for (final name in names)
+      if (find.text(name).evaluate().isNotEmpty) name,
+  ];
+  shown.sort(
+    (a, b) => tester
+        .getTopLeft(find.text(a).first)
+        .dy
+        .compareTo(tester.getTopLeft(find.text(b).first).dy),
+  );
+  return shown;
+}
+
+Future<void> _openMore(WidgetTester tester) async {
+  await tester.tap(findByTooltip('Show menu').first);
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  for (final mornye in [false, true]) {
+    group(mornye ? 'Mornye' : 'Material', () {
+      testWidgets('explains an empty Your stations', (tester) async {
+        await _pump(tester, mornye: mornye, radio: _Radio());
+        expect(find.text('Live radio'), findsWidgets);
+        expect(find.text('Your stations'), findsOneWidget);
+        expect(find.text('No saved stations yet'), findsOneWidget);
+        expect(find.text('Recently played'), findsNothing);
+        expect(find.text('Popular near you'), findsOneWidget);
+        expect(find.text('Station A'), findsOneWidget);
+        expect(find.text('By genre'), findsOneWidget);
+        expect(find.text('By country'), findsOneWidget);
+      });
+
+      testWidgets('lists the saved stations in their order', (tester) async {
+        await _pump(
+          tester,
+          mornye: mornye,
+          radio: _Radio(favorites: [_c, _a, _b]),
+          directory: _Directory(),
+        );
+        expect(find.text('No saved stations yet'), findsNothing);
+        expect(_order(tester, ['Station A', 'Station B', 'Station C']), [
+          'Station C',
+          'Station A',
+          'Station B',
+        ]);
+        // Country, two genres, then codec and bitrate.
+        expect(
+          find.text('Germany · Jazz, Blues · MP3 128 kbps'),
+          findsNWidgets(3),
+        );
+      });
+
+      testWidgets('a tap plays the station with its list as the queue', (
+        tester,
+      ) async {
+        final radio = _Radio(favorites: [_a, _b, _c]);
+        await _pump(
+          tester,
+          mornye: mornye,
+          radio: radio,
+          directory: _Directory(),
+        );
+        await tester.tap(find.text('Station B'));
+        await tester.pumpAndSettle();
+        expect(radio.played, hasLength(1));
+        final (station, among) = radio.played.single;
+        expect(station, _b);
+        expect(among, [_a, _b, _c]);
+      });
+
+      testWidgets('recently played lists the recents and plays among them', (
+        tester,
+      ) async {
+        final radio = _Radio(recents: [_b, _a]);
+        await _pump(
+          tester,
+          mornye: mornye,
+          radio: radio,
+          directory: _Directory(),
+        );
+        expect(find.text('Recently played'), findsOneWidget);
+        await tester.tap(find.text('Station A'));
+        await tester.pumpAndSettle();
+        expect(radio.played.single.$2, [_b, _a]);
+      });
+
+      testWidgets('the heart saves and unsaves with undo', (tester) async {
+        final radio = _Radio();
+        await _pump(
+          tester,
+          mornye: mornye,
+          radio: radio,
+          directory: _Directory(stations: [_a]),
+        );
+        await tester.tap(findByTooltip('Add to your stations'));
+        await tester.pumpAndSettle();
+        expect(radio.state.favorites, [_a]);
+        expect(find.text('No saved stations yet'), findsNothing);
+        // Saved and popular: two rows, two hearts that remove.
+        expect(findByTooltip('Remove from your stations'), findsNWidgets(2));
+
+        await tester.tap(findByTooltip('Remove from your stations').first);
+        await tester.pumpAndSettle();
+        expect(radio.state.favorites, isEmpty);
+        expect(find.text('Removed Station A'), findsOneWidget);
+        await tester.tap(find.text('Undo'));
+        await tester.pumpAndSettle();
+        expect(radio.state.favorites, [_a]);
+      });
+
+      testWidgets('search shows results in place, then none', (tester) async {
+        final directory = _Directory(stations: [_a, _station('Jazz One')]);
+        await _pump(
+          tester,
+          mornye: mornye,
+          radio: _Radio(),
+          directory: directory,
+        );
+        await tester.enterText(find.byType(EditableText).first, 'jazz');
+        await tester.pump(const Duration(milliseconds: 500));
+        await tester.pumpAndSettle();
+        expect(find.text('Station Jazz One'), findsOneWidget);
+        expect(find.text('Your stations'), findsNothing);
+        expect(directory.queries.last.name, 'jazz');
+
+        await tester.enterText(find.byType(EditableText).first, 'nothing');
+        await tester.pump(const Duration(milliseconds: 500));
+        await tester.pumpAndSettle();
+        expect(find.text('No stations found'), findsOneWidget);
+      });
+
+      testWidgets('a directory failure offers Try again', (tester) async {
+        final directory = _Directory(
+          stations: [_a],
+          failure: RadioDirectoryFailure.offline,
+        );
+        await _pump(
+          tester,
+          mornye: mornye,
+          radio: _Radio(),
+          directory: directory,
+        );
+        expect(find.text('Could not load stations'), findsOneWidget);
+        expect(
+          find.text('You are offline. Connect to the internet and try again.'),
+          findsOneWidget,
+        );
+        expect(find.text('Station A'), findsNothing);
+
+        directory.failure = null;
+        await tester.tap(find.text('Try again'));
+        await tester.pumpAndSettle();
+        expect(find.text('Could not load stations'), findsNothing);
+        expect(find.text('Station A'), findsOneWidget);
+      });
+
+      testWidgets('a failed search words the failure', (tester) async {
+        await _pump(
+          tester,
+          mornye: mornye,
+          radio: _Radio(),
+          directory: _Directory(failure: RadioDirectoryFailure.timeout),
+        );
+        await tester.enterText(find.byType(EditableText).first, 'jazz');
+        await tester.pump(const Duration(milliseconds: 500));
+        await tester.pumpAndSettle();
+        expect(
+          find.text('The station directory took too long to answer.'),
+          findsOneWidget,
+        );
+        expect(find.text('Try again'), findsOneWidget);
+      });
+
+      testWidgets('adds a station by its link', (tester) async {
+        final radio = _Radio();
+        final probed = <Uri>[];
+        final link = 'https://stream.example.com/live';
+        await _pump(
+          tester,
+          mornye: mornye,
+          radio: radio,
+          directory: _Directory(),
+          probed: probed,
+          probe: AudioStreamProbe(
+            url: Uri.parse(link),
+            finalUrl: Uri.parse(link),
+            contentType: 'audio/mpeg',
+            icy: const IcyHeaders(name: 'Example FM', bitrate: 128),
+          ),
+        );
+        await tester.tap(findByTooltip('Add a station'));
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byType(EditableText).at(1), link);
+        await tester.pump();
+        await tester.tap(find.text('Check link'));
+        await tester.pumpAndSettle();
+        expect(probed, [Uri.parse(link)]);
+        expect(find.text('Found Example FM'), findsOneWidget);
+
+        await tester.tap(find.text('Add station'));
+        await tester.pumpAndSettle();
+        expect(radio.added, [(link, 'Example FM')]);
+        expect(find.text('Added Example FM to your stations'), findsOneWidget);
+      });
+
+      testWidgets('words a link that is not audio', (tester) async {
+        final link = 'https://example.com/station';
+        await _pump(
+          tester,
+          mornye: mornye,
+          radio: _Radio(),
+          directory: _Directory(),
+          probe: FailedStreamProbe(
+            StreamOpenException(
+              StreamOpenFailure.notAudio,
+              url: Uri.parse(link),
+            ),
+          ),
+        );
+        await tester.tap(findByTooltip('Add a station'));
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byType(EditableText).at(1), link);
+        await tester.pump();
+        await tester.tap(find.text('Check link'));
+        await tester.pumpAndSettle();
+        expect(
+          find.text(
+            "This link does not lead to audio. Paste the stream link, not "
+            "the station's web page.",
+          ),
+          findsOneWidget,
+        );
+        expect(find.text('Add anyway'), findsNothing);
+        expect(find.text('Add station'), findsNothing);
+      });
+
+      testWidgets('words a server error and offers Add anyway', (tester) async {
+        final radio = _Radio();
+        final link = 'https://down.example.com/live';
+        await _pump(
+          tester,
+          mornye: mornye,
+          radio: radio,
+          directory: _Directory(),
+          probe: FailedStreamProbe(
+            StreamOpenException(
+              StreamOpenFailure.unavailable,
+              url: Uri.parse(link),
+              statusCode: 404,
+            ),
+          ),
+        );
+        await tester.tap(findByTooltip('Add a station'));
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byType(EditableText).at(1), link);
+        await tester.pump();
+        await tester.tap(find.text('Check link'));
+        await tester.pumpAndSettle();
+        expect(
+          find.text(
+            'The server did not send a stream for this link (error 404).',
+          ),
+          findsOneWidget,
+        );
+        await tester.tap(find.text('Add anyway'));
+        await tester.pumpAndSettle();
+        expect(radio.added, [(link, null)]);
+      });
+
+      testWidgets('a link that is not a web link is refused unprobed', (
+        tester,
+      ) async {
+        final probed = <Uri>[];
+        await _pump(
+          tester,
+          mornye: mornye,
+          radio: _Radio(),
+          directory: _Directory(),
+          probed: probed,
+        );
+        await tester.tap(findByTooltip('Add a station'));
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.byType(EditableText).at(1),
+          'ftp://example.com/live',
+        );
+        await tester.pump();
+        await tester.tap(find.text('Check link'));
+        await tester.pumpAndSettle();
+        expect(
+          find.text('Enter a link that starts with http:// or https://.'),
+          findsOneWidget,
+        );
+        expect(probed, isEmpty);
+      });
+
+      testWidgets('import reports how many stations were added', (
+        tester,
+      ) async {
+        final radio = _Radio();
+        await _pump(
+          tester,
+          mornye: mornye,
+          radio: radio,
+          directory: _Directory(),
+          files: _Files(
+            '#EXTM3U\n'
+            '#EXTINF:-1,First\nhttps://one.example.com/live\n'
+            '#EXTINF:-1,Second\nhttps://two.example.com/live\n',
+          ),
+        );
+        await _openMore(tester);
+        await tester.tap(find.text('Import stations'));
+        await tester.pumpAndSettle();
+        expect(radio.imports.single.map((station) => station.name), [
+          'First',
+          'Second',
+        ]);
+        expect(find.text('Added 2 stations'), findsOneWidget);
+      });
+
+      testWidgets('export hands over the M3U text', (tester) async {
+        final files = _Files('');
+        await _pump(
+          tester,
+          mornye: mornye,
+          radio: _Radio(favorites: [_a]),
+          directory: _Directory(),
+          files: files,
+        );
+        await _openMore(tester);
+        await tester.tap(find.text('Export stations'));
+        await tester.pumpAndSettle();
+        expect(files.exported, contains('https://A.example.com/live'));
+      });
+
+      testWidgets('marks the playing station', (tester) async {
+        await _pump(
+          tester,
+          mornye: mornye,
+          radio: _Radio(favorites: [_a, _b]),
+          directory: _Directory(),
+          current: MediaItem(
+            id: _a.id,
+            title: _a.name,
+            extras: {'kind': 'radio', 'collectionId': _a.id},
+          ),
+        );
+        final context = tester.element(find.text('Station A'));
+        final colors = Theme.of(context).colorScheme;
+        if (mornye) {
+          // Mornye marks the current row by the accent title alone.
+          final style = tester.widget<Text>(find.text('Station A')).style;
+          final other = tester.widget<Text>(find.text('Station B')).style;
+          expect(style?.color, colors.primary);
+          expect(other?.color, isNot(colors.primary));
+        } else {
+          expect(find.byType(NowPlayingIndicator), findsOneWidget);
+          expect(
+            find.descendant(
+              of: find.ancestor(
+                of: find.text('Station A'),
+                matching: find.byType(Row),
+              ),
+              matching: find.byType(NowPlayingIndicator),
+            ),
+            findsOneWidget,
+          );
+        }
+      });
+
+      testWidgets('in the Library pager the heading holds Add and More', (
+        tester,
+      ) async {
+        await _pump(
+          tester,
+          mornye: mornye,
+          radio: _Radio(),
+          directory: _Directory(),
+          showHeader: false,
+        );
+        expect(find.text('Live radio'), findsNothing);
+        expect(findByTooltip('Add a station'), findsOneWidget);
+        await _openMore(tester);
+        expect(find.text('Import stations'), findsOneWidget);
+      });
+    });
+  }
+}
