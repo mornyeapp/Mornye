@@ -4,6 +4,7 @@ import 'package:audio_service/audio_service.dart';
 import 'package:flutter/foundation.dart';
 import 'package:mornye/services/lyrics_sidecar.dart';
 import 'package:mornye/services/lyrics_translation.dart';
+import 'package:mornye/services/media_kind.dart';
 import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/services/playback_metadata.dart';
 import 'package:mornye/services/player_lyrics_persistence.dart';
@@ -190,7 +191,9 @@ class PlayerMetadataController extends ChangeNotifier {
       _lyrics.isEmpty &&
       (_onlineInstrumental || isInstrumentalLyricsMarker(_lyricsRaw));
 
+  /// Only songs: a station's name or an episode title finds no lyrics.
   bool get canSearchOnline =>
+      mediaKindOf(_item).isSong &&
       (_item?.title.trim().isNotEmpty ?? false) &&
       (_item?.artist?.trim().isNotEmpty ?? false);
 
