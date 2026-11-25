@@ -77,7 +77,7 @@ class DownloadServicePicker extends ConsumerStatefulWidget {
         if (isDesktopPlatform) return content;
         return Padding(
           padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-          child: MornyeGlassPanel.overlay(child: content),
+          child: MornyeGlassPanel.overlay(refracts: false, child: content),
         );
       },
     );

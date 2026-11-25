@@ -484,8 +484,12 @@ Future<T?> showAppModalBottomSheet<T>({
         ? CupertinoDynamicColor.resolve(kCupertinoModalBarrierColor, context)
         : null,
     elevation: mornye ? 0 : null,
+    // A sheet can cover the screen, so its glass is the blur, not the lens.
     builder: (context) => mornye && mornyeGlass
-        ? MornyeGlassPanel.overlay(child: Builder(builder: builder))
+        ? MornyeGlassPanel.overlay(
+            refracts: false,
+            child: Builder(builder: builder),
+          )
         : builder(context),
   );
 }

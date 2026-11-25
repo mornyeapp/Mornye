@@ -121,6 +121,7 @@ extension _ArtistScreenDiscography on _ArtistScreenState {
               ),
               child: MornyeGlassPanel(
                 tintOpacity: 0.78,
+                refracts: false,
                 child: Builder(builder: buildSheet),
               ),
             )

@@ -55,7 +55,7 @@ Future<void> showAddTracksToPlaylistSheet(
         preserveOccurrences: preserveOccurrences,
       );
       return sheetContext.isMornye
-          ? MornyeGlassPanel(tintOpacity: 0.78, child: content)
+          ? MornyeGlassPanel(tintOpacity: 0.78, refracts: false, child: content)
           : content;
     },
   );

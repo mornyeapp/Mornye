@@ -11,6 +11,7 @@ import 'package:mornye/providers/runtime_profile_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
+import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_switch.dart';
 import 'package:mornye/widgets/extension_repo_card.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
@@ -952,5 +953,45 @@ void main() {
     expect(window.size.width, closeTo(400, 0.001));
     expect(window.devicePixelRatio, closeTo(2, 0.001));
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a sheet blurs its backdrop and mounts no lens', (tester) async {
+    MornyeGlass.debugShaderFilterSupport = true;
+    addTearDown(() => MornyeGlass.debugShaderFilterSupport = null);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          mornyeGlassLevelProvider.overrideWithValue(MornyeGlassLevel.liquid),
+        ],
+        child: MaterialApp(
+          theme: MornyeTheme.build(Brightness.dark),
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => showAppModalBottomSheet<void>(
+                  context: context,
+                  builder: (_) => const SizedBox(height: 300),
+                ),
+                child: const Text('Open'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+
+    final sheet = find.byType(MornyeGlassPanel);
+    expect(sheet, findsOneWidget);
+    // The lens costs by the pixel, and a sheet can cover the screen.
+    expect(
+      find.descendant(of: sheet, matching: find.byType(AdaptiveGlass)),
+      findsNothing,
+    );
+    expect(
+      find.descendant(of: sheet, matching: find.byType(BackdropFilter)),
+      findsOneWidget,
+    );
   });
 }

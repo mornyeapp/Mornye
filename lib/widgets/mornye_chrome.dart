@@ -98,6 +98,7 @@ class MornyeGlassPanel extends ConsumerWidget {
     this.tintColor,
     this.blurEnabled = true,
     this.samplesBackdrop = true,
+    this.refracts = true,
     this.highlightBorder = false,
     this.smoothCorners = false,
     this.highlightIntensity = 1,
@@ -114,6 +115,7 @@ class MornyeGlassPanel extends ConsumerWidget {
     this.tintColor,
     this.blurEnabled = true,
     this.samplesBackdrop = true,
+    this.refracts = true,
     this.highlightBorder = false,
     this.smoothCorners = false,
     this.highlightIntensity = 1,
@@ -131,6 +133,9 @@ class MornyeGlassPanel extends ConsumerWidget {
 
   /// See [MornyeGlass.samplesBackdrop].
   final bool samplesBackdrop;
+
+  /// See [MornyeGlass.refracts].
+  final bool refracts;
   final bool highlightBorder;
   final bool smoothCorners;
   final double highlightIntensity;
@@ -139,6 +144,7 @@ class MornyeGlassPanel extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return MornyeGlass.navigation(
+      refracts: refracts,
       radius: radius,
       firstInGroup: firstInGroup,
       lastInGroup: lastInGroup,
@@ -171,6 +177,7 @@ class MornyeGlass extends ConsumerWidget {
     this.tintOpacity,
     this.tintColor,
     this.samplesBackdrop = true,
+    this.refracts = true,
     this.highlightBorder = false,
     this.refractionDepth = 0.30,
     this.smoothCorners = false,
@@ -229,6 +236,10 @@ class MornyeGlass extends ConsumerWidget {
 
   /// Plain-page surfaces keep their tint without filtering a uniform backdrop.
   final bool samplesBackdrop;
+
+  /// False for a surface as large as a sheet, which blurs its backdrop
+  /// instead: the lens costs by the pixel on every frame.
+  final bool refracts;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -304,6 +315,7 @@ class MornyeGlass extends ConsumerWidget {
         !insideGlass &&
         clarity > blurThreshold;
     final useLens =
+        refracts &&
         sampleBackdrop &&
         firstInGroup &&
         lastInGroup &&

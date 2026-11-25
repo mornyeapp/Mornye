@@ -32,6 +32,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Stopping Part Way Says So**: A cancelled conversion or file reorganize, and a restore that fails after it started, now say how far they got instead of reading like a finished job.
 - **Counts, Dates and Sizes**: Messages no longer say "1 tracks" or "0 added", large covers read in MB, and dates, song counts and many messages that were always English now follow the app language.
 - **Tidier Settings**: Rows line up, icons share one style, rows that act at once no longer show a page arrow, and choice rows mark the one in use.
+- **Smoother Sheets in Mornye**: Sheets, such as an album's full description, stuttered while they opened and scrolled. Their glass now blurs the page behind it instead of bending it, which takes a fraction of the work on every frame.
 - **Mornye Look**: The selected tab sits in a dark well so it stands out over any page, Top Picks cards are a little smaller on a phone, and album rows by the album's own artist take one line.
 - **Search**: A feed or search that fails says so with *Retry*, a search with no matches says "No results", and filters search again after a two-letter search.
 - **Desktop**: Buttons name their keyboard shortcuts when you point at them, the *Downloads* panel says how many downloads failed, and *Window mode* marks the mode in use.

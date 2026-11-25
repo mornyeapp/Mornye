@@ -350,7 +350,7 @@ class _BatchConvertSheetState extends State<BatchConvertSheet> {
   Widget _sheetSurface({required Widget child}) {
     final content = SafeArea(child: child);
     return context.isMornye
-        ? MornyeGlassPanel.overlay(child: content)
+        ? MornyeGlassPanel.overlay(refracts: false, child: content)
         : content;
   }
 
