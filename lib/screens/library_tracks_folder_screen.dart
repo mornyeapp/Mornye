@@ -100,9 +100,6 @@ class _LibraryTracksFolderScreenState
   UserPlaylistCollection? playlist;
   final _folderData = LibraryTracksFolderData();
 
-  /// The looked-up cover of each desktop row by entry key. The last answer
-  /// stays while a changed list is looked up again.
-  Map<String, String?> _desktopCovers = const {};
   List<CollectionTrackEntry>? _orderDraft;
   List<String> _orderBefore = const [];
   bool _savingOrder = false;
@@ -294,16 +291,6 @@ class _LibraryTracksFolderScreenState
     };
   }
 
-  String? _firstRawCoverUrl(List<CollectionTrackEntry> entries) {
-    for (final entry in entries) {
-      final cover = _resolveRawCoverUrl(entry.track);
-      if (cover != null && cover.isNotEmpty) {
-        return cover;
-      }
-    }
-    return null;
-  }
-
   Future<void> _removeSelected(List<CollectionTrackEntry> entries) async {
     final keysToRemove = selectedIds.toSet();
     if (keysToRemove.isEmpty) return;
@@ -335,14 +322,6 @@ class _LibraryTracksFolderScreenState
       context,
       content: Text(context.l10n.collectionRemovedTracks(count)),
     );
-  }
-
-  LocalLibraryCoverBatchRequest _coverBatchRequest(
-    List<CollectionTrackEntry> entries,
-  ) {
-    return LocalLibraryCoverBatchRequest([
-      for (final entry in entries) LocalLibraryCoverRequest.of(entry.track),
-    ]);
   }
 
   void _downloadSelected(List<CollectionTrackEntry> entries) {
@@ -485,24 +464,17 @@ class _LibraryTracksFolderScreenState
         : 0.0;
 
     final inHistory = _folderData.inHistory(existingHistoryKeys);
-    final ids = [for (final entry in entries) entry.key];
+    final ids = _folderData.ids;
     slideSelectIds = ids;
     // The desktop table builds every row at once, so one lookup answers the
     // covers the rows cannot load from their own stored path.
+    List<String?>? resolvedCovers;
     if (isDesktopPlatform &&
         !_editingOrder &&
-        entries.any(
-          (entry) =>
-              !collectionCoverIsPortable(_resolveRawCoverUrl(entry.track)),
-        )) {
-      final covers = ref
-          .watch(localLibraryCoversProvider(_coverBatchRequest(entries)))
+        _folderData.needsDesktopCoverLookup) {
+      resolvedCovers = ref
+          .watch(localLibraryCoversProvider(_folderData.coverRequest))
           .maybeWhen(data: (covers) => covers, orElse: () => null);
-      if (covers != null && covers.length == entries.length) {
-        _desktopCovers = {
-          for (var i = 0; i < entries.length; i++) entries[i].key: covers[i],
-        };
-      }
     }
     final scaffold = CollectionScaffold(
       scrollController: scrollController,
@@ -593,12 +565,7 @@ class _LibraryTracksFolderScreenState
             ),
             showArtwork: true,
             showAlbum: true,
-            covers: [
-              for (final entry in entries)
-                _desktopCovers.containsKey(entry.key)
-                    ? _desktopCovers[entry.key]
-                    : entry.track.coverUrl,
-            ],
+            covers: _folderData.desktopCovers(resolvedCovers),
           )
         else
           SliverPadding(
@@ -1084,16 +1051,14 @@ class _LibraryTracksFolderScreenState
     final customCoverPath = playlist?.coverImagePath;
     final isLovedMode = widget.mode == LibraryTracksFolderMode.loved;
     final isPlaylistMode = widget.mode == LibraryTracksFolderMode.playlist;
-    final rawCoverUrl = isLovedMode ? null : _firstRawCoverUrl(entries);
+    final rawCoverUrl = isLovedMode ? null : _folderData.firstCover;
     // A stored file path can name a file this device does not have, so the
     // Library answers every cover that is not a web address.
     final coverUrl =
         isLovedMode || entries.isEmpty || collectionCoverIsPortable(rawCoverUrl)
         ? rawCoverUrl
         : ref
-              .watch(
-                localLibraryFirstCoverProvider(_coverBatchRequest(entries)),
-              )
+              .watch(localLibraryFirstCoverProvider(_folderData.coverRequest))
               .maybeWhen(data: (cover) => cover, orElse: () => rawCoverUrl);
     final hasCustomCover =
         customCoverPath != null && customCoverPath.isNotEmpty;
@@ -1239,16 +1204,14 @@ class _LibraryTracksFolderScreenState
               flexible: const {1},
               spacing: 8,
               children: [
-                _buildDownloadAllCenterButton(entries),
-                _buildPlayAllCenterButton(entries),
+                _buildDownloadAllCenterButton(_folderData.tracks),
+                _buildPlayAllCenterButton(_folderData.tracks),
                 HeaderCircleButton(
                   key: const ValueKey('collection-shuffle'),
                   icon: Icons.shuffle,
                   tooltip: context.l10n.actionShuffle,
                   tonal: true,
-                  onPressed: () => _shuffleAll(
-                    entries.map((e) => e.track).toList(growable: false),
-                  ),
+                  onPressed: () => _shuffleAll(_folderData.tracks),
                 ),
               ],
             )
@@ -1277,8 +1240,7 @@ class _LibraryTracksFolderScreenState
     );
   }
 
-  Widget _buildPlayAllCenterButton(List<CollectionTrackEntry> entries) {
-    final tracks = entries.map((e) => e.track).toList(growable: false);
+  Widget _buildPlayAllCenterButton(List<Track> tracks) {
     return HeaderFilledButton(
       icon: Icons.play_arrow_rounded,
       label: context.l10n.tooltipPlay,
@@ -1286,8 +1248,7 @@ class _LibraryTracksFolderScreenState
     );
   }
 
-  Widget _buildDownloadAllCenterButton(List<CollectionTrackEntry> entries) {
-    final tracks = entries.map((e) => e.track).toList(growable: false);
+  Widget _buildDownloadAllCenterButton(List<Track> tracks) {
     return HeaderCircleButton(
       key: const ValueKey('collection-download-all'),
       icon: Icons.download_rounded,
