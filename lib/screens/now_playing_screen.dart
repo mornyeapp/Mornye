@@ -58,6 +58,7 @@ import 'package:mornye/widgets/material_player_backdrop.dart';
 import 'package:mornye/widgets/material_player_layout.dart';
 import 'package:mornye/widgets/mornye_player_layout.dart';
 import 'package:mornye/widgets/player_lyrics_controls.dart';
+import 'package:mornye/widgets/player_next_artwork_prewarmer.dart';
 import 'package:mornye/widgets/player_lyrics_section.dart';
 import 'package:mornye/widgets/playlist_picker_sheet.dart';
 import 'package:mornye/widgets/settings_group.dart';
@@ -726,6 +727,14 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
           bottom: homeIndicatorBelowRow == null,
           child: Column(
             children: [
+              // The desktop inspector's cover is small and stays still.
+              if (!widget.embedded)
+                PlayerNextArtworkPrewarmer(
+                  coverWidth: mornye || materialFullScreen
+                      ? PlayerArtwork.transitionCacheWidth(context)
+                      : null,
+                  motion: mornye,
+                ),
               if (materialLandscapeArtwork) ...[
                 SizedBox(height: MediaQuery.viewPaddingOf(context).top),
                 PlayerLyricsControlsCollapse(

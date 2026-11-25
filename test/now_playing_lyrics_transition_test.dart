@@ -67,6 +67,7 @@ import 'package:mornye/widgets/player_gesture_regions.dart';
 import 'package:mornye/widgets/player_lyric_preview.dart';
 import 'package:mornye/widgets/player_lyrics.dart';
 import 'package:mornye/widgets/player_lyrics_controls.dart';
+import 'package:mornye/widgets/player_next_artwork_prewarmer.dart';
 import 'package:mornye/widgets/player_lyrics_section.dart';
 import 'package:mornye/widgets/player_metadata_title.dart';
 import 'package:mornye/widgets/player_playback_controls.dart';
@@ -86,6 +87,7 @@ void main() {
   );
   late StreamController<MediaItem?> mediaItems;
   late List<double> volumeWrites;
+  late List<String> videoRequests;
   late Map<String, dynamic> metadataOverrides;
   late List<String> metadataReads;
   late List<({String? raw, Completer<ParsedLyrics> completion})> lyricsRequests;
@@ -94,6 +96,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     mediaItems = StreamController<MediaItem?>.broadcast();
     volumeWrites = [];
+    videoRequests = [];
     metadataOverrides = {};
     metadataReads = [];
     lyricsRequests = [];
@@ -212,9 +215,10 @@ void main() {
           playerMotionArtworkProvider.overrideWith(
             (ref, album) async => motionArtworkOf?.call(album) ?? motionArtwork,
           ),
-          playerArtworkVideoProvider.overrideWith(
-            (ref, source) => Completer<VideoPlayerController>().future,
-          ),
+          playerArtworkVideoProvider.overrideWith((ref, source) {
+            videoRequests.add(source);
+            return Completer<VideoPlayerController>().future;
+          }),
           playerCollectionTrackProvider.overrideWith(
             (ref, item) async => Track(
               id: item.id,
@@ -825,6 +829,31 @@ void main() {
     expect(asked('third.png'), isTrue);
     expect(tester.takeException(), isNull);
   });
+
+  for (final mornye in [true, false]) {
+    testWidgets('the open player prepares the next song\'s animated cover '
+        'only where it shows one (${mornye ? 'Mornye' : 'Material'})', (
+      tester,
+    ) async {
+      MediaItem album(String id) => item(id).copyWith(album: id);
+      final queue = [album('first'), album('second'), album('third')];
+      await pumpNowPlaying(
+        tester,
+        theme: mornye ? MornyeTheme.build(Brightness.dark) : AppTheme.light(),
+        size: const Size(390, 844),
+        queue: queue,
+        motionArtworkOf: (album) => MotionArtwork('file:///${album.album}.mp4'),
+      );
+      mediaItems.add(queue[0]);
+      await settlePlayer(tester);
+      await tester.pump(PlayerNextArtworkPrewarmer.settle);
+      await settlePlayer(tester);
+
+      expect(videoRequests.contains('file:///second.mp4'), mornye);
+      expect(videoRequests, isNot(contains('file:///third.mp4')));
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets('a motion cover lookup in Material rebuilds only the backdrop', (
     tester,
