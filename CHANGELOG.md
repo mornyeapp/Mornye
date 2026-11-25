@@ -48,6 +48,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 ### Fixed
 
 - **Gray Flash When Opening an Album**: In the Mornye style an album or playlist page came in gray, without its cover, and changed to the cover's colours a moment later. It now comes in with its cover and colours.
+- **Find Moved Downloads After Storage Is Removed**: *Find Moved Downloads* skipped downloads saved on an SD card or other storage that is no longer connected, so copies placed in the new download folder stayed marked as unavailable. They are now relinked, and the ones still not found are counted.
 - **Old Blur Under a New Cover**: In the Mornye player the next song's cover appeared at once while the blur and colours under it still faded from the previous song, most visible between covers of very different colours. The cover now fades in together with them.
 - **Linux .deb Would Not Install**: The 5.4.5 .deb asked for one exact version of the system C library, so it installed only on Ubuntu 22.04. It installs on newer Ubuntu and Debian again.
 - **Download Discography Found No Songs**: With no download service chosen in Settings, *Download Discography* failed every song with "Song not found on any service", although the same songs and albums downloaded fine one by one. It now uses the installed service as they do.

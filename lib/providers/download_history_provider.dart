@@ -162,8 +162,12 @@ String? resolvePersistedHistoryQuality({
 }
 
 class DownloadHistoryNotifier extends Notifier<DownloadHistoryState> {
-  DownloadHistoryNotifier({HistoryDatabase? database})
-    : _db = database ?? HistoryDatabase.instance;
+  DownloadHistoryNotifier({HistoryDatabase? database, bool? safFolders})
+    : _db = database ?? HistoryDatabase.instance,
+      _safFolders = safFolders ?? Platform.isAndroid;
+
+  /// Whether downloads in picked (SAF) folders can be inspected here.
+  final bool _safFolders;
 
   static const int _initialHistoryLoadLimit = 100;
   static const int _inMemoryHistoryTrimTrigger = 300;
@@ -1055,7 +1059,7 @@ class DownloadHistoryNotifier extends Notifier<DownloadHistoryState> {
       }
     }
 
-    if (safEntries.isNotEmpty && Platform.isAndroid) {
+    if (safEntries.isNotEmpty && _safFolders) {
       final requests = <Map<String, dynamic>>[];
       for (final entry in safEntries) {
         final id = entry['id'] as String;
@@ -1087,7 +1091,10 @@ class DownloadHistoryNotifier extends Notifier<DownloadHistoryState> {
           final id = entry['id'] as String;
           final result = resultsById[id];
           final status = result?['status'] as String? ?? 'unknown';
-          if (status == 'missing') {
+          // A folder that cannot be read, as on a removed SD card, proves
+          // nothing missing, but its files may be in the new folder by now.
+          final unreachable = recoverMovedFiles && status == 'unknown';
+          if (status == 'missing' || unreachable) {
             try {
               final moved = await DownloadFileRecovery(history: _db).recover(
                 entry['file_path'] as String,

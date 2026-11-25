@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/models/settings.dart';
@@ -70,7 +71,7 @@ class _History extends Fake implements HistoryDatabase {
 }
 
 class _Notifier extends DownloadHistoryNotifier {
-  _Notifier(this.history) : super(database: history);
+  _Notifier(this.history) : super(database: history, safFolders: true);
 
   final _History history;
 
@@ -176,6 +177,95 @@ void main() {
 
     expect(result, (relinked: 1, missing: 0));
     expect(history.rows['converted']!.filePath, converted);
+  });
+
+  group('downloads in a picked folder', () {
+    const channel = MethodChannel('com.zarz.mornye/backend');
+    const oldTree = 'content://example.documents/tree/card%3AMusic';
+    const newTree = 'content://example.documents/tree/phone%3AMusic';
+    String oldUri(String name) => '$oldTree/document/card%3AMusic%2F$name';
+    String newUri(String name) => '$newTree/document/phone%3AMusic%2F$name';
+
+    DownloadHistoryItem picked(String id, String name) => DownloadHistoryItem(
+      id: id,
+      trackName: 'Song $id',
+      artistName: 'Artist',
+      albumName: 'Album',
+      filePath: oldUri(name),
+      service: 'example',
+      downloadedAt: DateTime.utc(2026, 1, 1),
+      storageMode: 'saf',
+      downloadTreeUri: oldTree,
+      safRelativeDir: '',
+      safFileName: name,
+    );
+
+    /// The old folder answers as [oldFolder] says; the new one holds [copied].
+    void storage({required String oldFolder, required Set<String> copied}) {
+      SharedPreferences.setMockInitialValues({
+        'app_settings': jsonEncode(
+          const AppSettings(
+            storageMode: 'saf',
+            downloadTreeUri: newTree,
+          ).toJson(),
+        ),
+      });
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        final arguments = call.arguments as Map<Object?, Object?>?;
+        if (call.method == 'safExists') {
+          return copied.map(newUri).contains(arguments!['uri']);
+        }
+        if (call.method != 'inspectSafFiles') return null;
+        final requests =
+            (jsonDecode(arguments!['requests_json'] as String) as List)
+                .cast<Map<String, dynamic>>();
+        String name(Map<String, dynamic> request) =>
+            (request['file_names'] as List).first as String;
+        return jsonEncode({
+          'results': [
+            for (final request in requests)
+              if (request['tree_uri'] != newTree)
+                {'key': request['key'], 'status': oldFolder}
+              else if (copied.contains(name(request)))
+                {
+                  'key': request['key'],
+                  'status': 'found',
+                  'uri': newUri(name(request)),
+                  'file_name': name(request),
+                  'relative_dir': request['relative_dir'],
+                }
+              else
+                {'key': request['key'], 'status': 'missing'},
+          ],
+        });
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    }
+
+    test('are relinked when their old storage is gone', () async {
+      storage(oldFolder: 'unknown', copied: {'Copied.opus'});
+      final history = _History([
+        picked('copied', 'Copied.opus'),
+        picked('left', 'Left Behind.opus'),
+      ]);
+
+      final result = await run(history);
+
+      expect(result, (relinked: 1, missing: 1));
+      expect(history.rows['copied']!.filePath, newUri('Copied.opus'));
+      expect(history.rows['left']!.filePath, oldUri('Left Behind.opus'));
+      expect(history.rows.keys, {'copied', 'left'});
+    });
+
+    test('are relinked when their old folder no longer has them', () async {
+      storage(oldFolder: 'missing', copied: {'Copied.opus'});
+      final history = _History([picked('copied', 'Copied.opus')]);
+
+      expect(await run(history), (relinked: 1, missing: 0));
+      expect(history.rows['copied']!.filePath, newUri('Copied.opus'));
+    });
   });
 
   test('reports nothing when every download is in place', () async {
