@@ -264,19 +264,25 @@ fn volume_float(c: Cube, v: &[f64]) -> f64 {
         - v[index(c.low[0], c.low[1], c.low[2])]
 }
 
-fn lab(color: u32) -> [f64; 3] {
-    let linear = |value: u32| {
-        let n = value as f64 / 255.0;
-        if n <= 0.040449936 {
+static SRGB_TO_LINEAR: std::sync::LazyLock<[f64; 256]> = std::sync::LazyLock::new(|| {
+    let mut table = [0.0_f64; 256];
+    for (i, slot) in table.iter_mut().enumerate() {
+        let n = i as f64 / 255.0;
+        *slot = if n <= 0.040449936 {
             n / 12.92 * 100.0
         } else {
             ((n + 0.055) / 1.055).powf(2.4) * 100.0
-        }
-    };
+        };
+    }
+    table
+});
+
+fn lab(color: u32) -> [f64; 3] {
+    let lut = &*SRGB_TO_LINEAR;
     let (r, g, b) = (
-        linear(color >> 16 & 255),
-        linear(color >> 8 & 255),
-        linear(color & 255),
+        lut[(color >> 16 & 255) as usize],
+        lut[(color >> 8 & 255) as usize],
+        lut[(color & 255) as usize],
     );
     let f = |t: f64| {
         if t > 216.0 / 24389.0 {

@@ -63,25 +63,57 @@ fn write_rows(
         statement.query([])
     }
     .map_err(|e| e.to_string())?;
+    struct RowMap<'a> {
+        columns: &'a [String],
+        row: &'a rusqlite::Row<'a>,
+    }
+
+    impl serde::Serialize for RowMap<'_> {
+        fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+            use serde::ser::SerializeMap;
+            let mut map = serializer.serialize_map(Some(self.columns.len()))?;
+            for (index, name) in self.columns.iter().enumerate() {
+                match self.row.get_ref(index).map_err(serde::ser::Error::custom)? {
+                    ValueRef::Null => map.serialize_entry(name, &Option::<()>::None)?,
+                    ValueRef::Integer(value) => map.serialize_entry(name, &value)?,
+                    ValueRef::Real(value) => map.serialize_entry(name, &value)?,
+                    ValueRef::Text(value) => {
+                        let s = std::str::from_utf8(value).map_err(serde::ser::Error::custom)?;
+                        map.serialize_entry(name, s)?;
+                    }
+                    ValueRef::Blob(value) => map.serialize_entry(name, value)?,
+                }
+            }
+            map.end()
+        }
+    }
+
+    struct Envelope<'a> {
+        kind: &'a str,
+        row: RowMap<'a>,
+    }
+
+    impl serde::Serialize for Envelope<'_> {
+        fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+            use serde::ser::SerializeMap;
+            let mut map = serializer.serialize_map(Some(2))?;
+            map.serialize_entry("kind", self.kind)?;
+            map.serialize_entry("row", &self.row)?;
+            map.end()
+        }
+    }
+
     let mut count = 0;
     while let Some(row) = rows.next().map_err(|e| e.to_string())? {
         check()?;
-        let mut values = Map::new();
-        for (index, name) in columns.iter().enumerate() {
-            let value = match row.get_ref(index).map_err(|e| e.to_string())? {
-                ValueRef::Null => Value::Null,
-                ValueRef::Integer(value) => Value::from(value),
-                ValueRef::Real(value) => Value::from(value),
-                ValueRef::Text(value) => {
-                    Value::from(std::str::from_utf8(value).map_err(|e| e.to_string())?)
-                }
-                ValueRef::Blob(value) => {
-                    Value::Array(value.iter().copied().map(Value::from).collect())
-                }
-            };
-            values.insert(name.clone(), value);
-        }
-        serde_json::to_writer(&mut *writer, &json!({"kind":kind,"row":values}))
+        let envelope = Envelope {
+            kind,
+            row: RowMap {
+                columns: &columns,
+                row,
+            },
+        };
+        serde_json::to_writer(&mut *writer, &envelope)
             .map_err(|e| format!("write collection snapshot: {e}"))?;
         writer.write_all(b"\n").map_err(|e| e.to_string())?;
         count += 1;

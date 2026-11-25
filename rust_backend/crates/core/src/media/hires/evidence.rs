@@ -146,10 +146,9 @@ pub fn analyze_stft(
         for (i, (r, w)) in re.iter_mut().zip(&window).enumerate() {
             *r = f64::from(y[start + i]) * w;
         }
-        im.fill(0.0);
-        fft.transform(&mut re, &mut im);
+        fft.transform_real(&mut re, &mut im);
         for (k, avg) in stats.avg_magnitude.iter_mut().enumerate() {
-            *avg += re[k].hypot(im[k]);
+            *avg += (re[k] * re[k] + im[k] * im[k]).sqrt();
         }
 
         if band_high <= band_low {

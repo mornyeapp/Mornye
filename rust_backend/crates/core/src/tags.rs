@@ -11,7 +11,7 @@ mod separators;
 mod write;
 use crate::text::utf8;
 pub(crate) use containers::{ogg_packets, ogg_stream_is_opus};
-pub use file::{file_metadata_extension, read_file_metadata};
+pub use file::{file_metadata_extension, read_file_metadata, read_file_metadata_with_cover};
 pub(crate) use id3::v2_tag_length;
 pub use library::{
     library_extension, library_id, library_metadata, read_library_metadata,
@@ -268,6 +268,16 @@ fn read_tags(
     check: &dyn Fn() -> Result<(), String>,
     cover: Option<&mut Option<CoverArt>>,
 ) -> Result<AudioMetadata, String> {
+    read_tags_with_quality(reader, format, check, cover, None)
+}
+
+fn read_tags_with_quality(
+    reader: &mut (impl Read + Seek),
+    format: &str,
+    check: &dyn Fn() -> Result<(), String>,
+    cover: Option<&mut Option<CoverArt>>,
+    quality: Option<&mut Option<crate::media::AudioQuality>>,
+) -> Result<AudioMetadata, String> {
     check()?;
     reader
         .seek(SeekFrom::Start(0))
@@ -278,10 +288,7 @@ fn read_tags(
     };
     let format = read_container_format(&mut reader, format)?;
     let result = match format {
-        "flac" => match cover {
-            Some(cover) => containers::flac_with_cover(&mut reader, cover),
-            None => containers::flac(&mut reader),
-        },
+        "flac" => containers::flac_with_options(&mut reader, cover, quality),
         "m4a" | "mp4" | "aac" => match cover {
             Some(cover) => mp4::read_with_cover(&mut reader, cover),
             None => mp4::read(&mut reader),
@@ -302,8 +309,8 @@ fn read_tags(
             None => containers::ogg(&mut reader),
         },
         "ape" | "wv" | "mpc" => containers::ape(&mut reader),
-        "wav" => containers::riff(&mut reader, false),
-        "aiff" | "aif" | "aifc" => containers::riff(&mut reader, true),
+        "wav" => containers::riff(&mut reader, false, cover),
+        "aiff" | "aif" | "aifc" => containers::riff(&mut reader, true, cover),
         _ => Err("unsupported audio tag format".into()),
     };
     check()?;

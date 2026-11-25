@@ -126,26 +126,30 @@ pub(crate) fn execute(request: &Value, bytes: Option<&[u8]>) -> Result<Value, St
             }
         }
     } else {
+        static ANCHOR_SELECTOR: std::sync::LazyLock<Selector> =
+            std::sync::LazyLock::new(|| Selector::parse("a[href]").expect("valid anchor selector"));
         let document = Html::parse_document(&body);
-        let selector = Selector::parse("a[href]").map_err(|e| e.to_string())?;
-        for anchor in document.select(&selector) {
+        for anchor in document.select(&ANCHOR_SELECTOR) {
             let href = anchor.value().attr("href").unwrap_or_default();
             let path = href.split(['?', '#']).next().unwrap_or_default();
             let directory = path.ends_with('/') || path.ends_with('\\');
             add(href, directory, None, None, None)?;
         }
     }
-    entries.sort_by(|a, b| {
-        b["directory"]
-            .as_bool()
-            .cmp(&a["directory"].as_bool())
-            .then_with(|| {
-                // Dart String.compareTo orders UTF-16 code units, rather than UTF-8.
-                dart_lower(a["name"].as_str().unwrap_or_default())
-                    .encode_utf16()
-                    .cmp(dart_lower(b["name"].as_str().unwrap_or_default()).encode_utf16())
-            })
-    });
+    // Precompute lowercase UTF-16 sort keys once per entry (O(N)) rather than
+    // re-allocating and encoding inside sort_by (O(N log N)).
+    let mut keyed: Vec<(bool, Vec<u16>, Value)> = entries
+        .into_iter()
+        .map(|entry| {
+            let is_dir = entry["directory"].as_bool().unwrap_or(false);
+            let key: Vec<u16> = dart_lower(entry["name"].as_str().unwrap_or_default())
+                .encode_utf16()
+                .collect();
+            (is_dir, key, entry)
+        })
+        .collect();
+    keyed.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
+    let entries: Vec<Value> = keyed.into_iter().map(|(_, _, entry)| entry).collect();
     Ok(json!({"entries": entries}))
 }
 

@@ -67,7 +67,7 @@ pub fn probe_mp4_quality(
     mp4::probe(file, check)
 }
 
-fn flac_quality(info: &[u8; 34]) -> AudioQuality {
+pub(crate) fn flac_quality(info: &[u8; 34]) -> AudioQuality {
     let packed = u64::from_be_bytes(info[10..18].try_into().expect("STREAMINFO fields"));
     let rate = (packed >> 44) as i64;
     let samples = (packed & ((1 << 36) - 1)) as i64;

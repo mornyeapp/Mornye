@@ -4,7 +4,7 @@ use super::{
 };
 use crate::tags::containers::OggPage;
 use base64::{Engine, engine::general_purpose::STANDARD};
-use std::io::{Read, Seek, SeekFrom, Write};
+use std::io::{BufReader, BufWriter, Read, Seek, SeekFrom, Write};
 use std::sync::LazyLock;
 
 type Check<'a> = &'a dyn Fn() -> Result<(), String>;
@@ -17,14 +17,20 @@ fn read_page(source: &mut impl Read) -> Result<Option<OggPage>, String> {
     Ok(page)
 }
 
-fn write_page(page: &OggPage, output: &mut impl Write, check: Check<'_>) -> Result<(), String> {
+fn write_page(
+    page: &OggPage,
+    output: &mut impl Write,
+    scratch: &mut Vec<u8>,
+    check: Check<'_>,
+) -> Result<(), String> {
     check()?;
-    let mut bytes = Vec::with_capacity(page.len());
-    bytes.extend(page.header);
-    bytes[22..26].fill(0);
-    bytes[26] = page.segments.len() as u8;
-    bytes.extend(&page.segments);
-    bytes.extend(&page.data);
+    scratch.clear();
+    scratch.reserve(page.len());
+    scratch.extend_from_slice(&page.header);
+    scratch[22..26].fill(0);
+    scratch[26] = page.segments.len() as u8;
+    scratch.extend_from_slice(&page.segments);
+    scratch.extend_from_slice(&page.data);
     static CRC: LazyLock<[u32; 256]> = LazyLock::new(|| {
         std::array::from_fn(|index| {
             let mut value = (index as u32) << 24;
@@ -39,11 +45,11 @@ fn write_page(page: &OggPage, output: &mut impl Write, check: Check<'_>) -> Resu
             value
         })
     });
-    let crc = bytes.iter().fold(0_u32, |crc, byte| {
+    let crc = scratch.iter().fold(0_u32, |crc, byte| {
         (crc << 8) ^ CRC[((crc >> 24) as u8 ^ byte) as usize]
     });
-    bytes[22..26].copy_from_slice(&crc.to_le_bytes());
-    output.write_all(&bytes).map_err(|error| error.to_string())
+    scratch[22..26].copy_from_slice(&crc.to_le_bytes());
+    output.write_all(scratch).map_err(|error| error.to_string())
 }
 
 pub(super) fn rewrite(
@@ -141,22 +147,32 @@ pub(super) fn rewrite(
     packets[1] = comment;
     // Retain the BOS page (including OpusHead output gain) and the Vorbis
     // setup packet; only the comment/setup pages are repaginated.
-    write_page(&first, output, check)?;
-    let next_sequence = write_headers(&packets[1..], serial, output, check)?;
+    let mut buffered = BufWriter::with_capacity(64 * 1024, output);
+    let mut scratch = Vec::with_capacity(65536);
+    write_page(&first, &mut buffered, &mut scratch, check)?;
+    let next_sequence = write_headers(&packets[1..], serial, &mut buffered, &mut scratch, check)?;
     if next_sequence as usize == header_pages {
+        buffered.flush().map_err(|error| error.to_string())?;
         seek(source, SeekFrom::Start(header_bytes as u64))?;
-        return copy(source, output, None, check);
+        return copy(
+            source,
+            buffered.into_inner().map_err(|e| e.to_string())?,
+            None,
+            check,
+        );
     }
     let mut sequence = next_sequence;
-    while let Some(mut page) = read_page(source)? {
+    let mut reader = BufReader::with_capacity(64 * 1024, source);
+    while let Some(mut page) = read_page(&mut reader)? {
         check()?;
         if &page.header[14..18] != serial {
             return Err("multiplexed ogg streams are not supported".into());
         }
         page.header[18..22].copy_from_slice(&sequence.to_le_bytes());
         sequence = sequence.wrapping_add(1);
-        write_page(&page, output, check)?;
+        write_page(&page, &mut buffered, &mut scratch, check)?;
     }
+    buffered.flush().map_err(|error| error.to_string())?;
     check()
 }
 
@@ -164,6 +180,7 @@ fn write_headers(
     packets: &[Vec<u8>],
     serial: &[u8],
     output: &mut impl Write,
+    scratch: &mut Vec<u8>,
     check: Check<'_>,
 ) -> Result<u32, String> {
     let mut page = OggPage {
@@ -183,7 +200,7 @@ fn write_headers(
             rest = &rest[count..];
             if page.segments.len() == 255 {
                 page.header[18..22].copy_from_slice(&sequence.to_le_bytes());
-                write_page(&page, output, check)?;
+                write_page(&page, output, scratch, check)?;
                 sequence = sequence.wrapping_add(1);
                 page.segments.clear();
                 page.data.clear();
@@ -196,7 +213,7 @@ fn write_headers(
     }
     if !page.segments.is_empty() {
         page.header[18..22].copy_from_slice(&sequence.to_le_bytes());
-        write_page(&page, output, check)?;
+        write_page(&page, output, scratch, check)?;
         sequence = sequence.wrapping_add(1);
     }
     Ok(sequence)

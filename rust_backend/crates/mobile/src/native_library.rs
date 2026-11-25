@@ -760,9 +760,17 @@ fn snapshot(request: &Value, check: Check<'_>) -> Result<Value, String> {
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(|e| error("begin timestamp backfill", e))?;
         source_current(&write, request)?;
-        for (file_path, timestamp) in &backfilled {
-            check()?;
-            write.execute("UPDATE library SET file_mod_time=?,sort_added=? WHERE source_id=? AND file_path=? AND COALESCE(file_mod_time,0)=0 AND audio_metadata_scan_version>=4",params![timestamp,timestamp,required(request,"source_id")?,file_path]).map_err(|e| error("backfill timestamp", e))?;
+        if !backfilled.is_empty() {
+            let source_id = required(request, "source_id")?;
+            let mut update = write
+                .prepare("UPDATE library SET file_mod_time=?,sort_added=? WHERE source_id=? AND file_path=? AND COALESCE(file_mod_time,0)=0 AND audio_metadata_scan_version>=4")
+                .map_err(|e| error("prepare timestamp backfill", e))?;
+            for (file_path, timestamp) in &backfilled {
+                check()?;
+                update
+                    .execute(params![timestamp, timestamp, source_id, file_path])
+                    .map_err(|e| error("backfill timestamp", e))?;
+            }
         }
         check()?;
         write

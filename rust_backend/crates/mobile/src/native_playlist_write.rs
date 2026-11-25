@@ -53,7 +53,9 @@ pub(crate) fn execute(
     // is exclusively owned by this job and is published without replacement.
     let mut db = Connection::open(staged.path()).map_err(|e| e.to_string())?;
     db.execute_batch(
-        "PRAGMA user_version=1;
+        "PRAGMA journal_mode=OFF;
+        PRAGMA synchronous=OFF;
+        PRAGMA user_version=1;
         CREATE TABLE playlist_additions(
             position INTEGER PRIMARY KEY,
             track_key TEXT NOT NULL UNIQUE,

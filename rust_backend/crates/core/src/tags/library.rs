@@ -1,6 +1,8 @@
 //! Library scan DTOs composed from the existing tag and quality readers.
 
-use super::{AudioMetadata, CoverArt, file::ObservedReader, read_container_format, read_tags};
+use super::{
+    AudioMetadata, CoverArt, file::ObservedReader, read_container_format, read_tags_with_quality,
+};
 use crate::lyrics::lrc::has_usable_content;
 use crate::media::{
     adts_quality, mp3_quality, ogg_quality, probe_mp4_quality, probe_quality, riff_quality,
@@ -144,7 +146,14 @@ fn read(
     let mut result = library_metadata(path, hint, scan_time, mod_time);
     let extension = library_extension(path, hint);
     let format = read_container_format(file, &extension)?;
-    let metadata = read_tags(file, format, &|| Ok(()), cover.as_deref_mut());
+    let mut parsed_quality = None;
+    let metadata = read_tags_with_quality(
+        file,
+        format,
+        &|| Ok(()),
+        cover.as_deref_mut(),
+        Some(&mut parsed_quality),
+    );
     let tagged = metadata.is_ok();
     if !tagged
         && !matches!(format, "m4a" | "mp4" | "aac" | "adts" | "mp3")
@@ -169,16 +178,20 @@ fn read(
     let size = file
         .seek(SeekFrom::End(0))
         .map_err(|error| error.to_string())?;
-    file.seek(SeekFrom::Start(0))
-        .map_err(|error| error.to_string())?;
-    let quality = match format {
-        "flac" => probe_quality(file, &|| Ok(())),
-        "m4a" | "mp4" | "aac" => probe_mp4_quality(file, &|| Ok(())),
-        "mp3" => mp3_quality(file, size as i64),
-        "adts" => adts_quality(file, size as i64),
-        "ogg" | "opus" => ogg_quality(file, size as i64, path),
-        "wav" | "aiff" | "aif" | "aifc" => riff_quality(file, size as i64, format != "wav"),
-        _ => return Ok(result),
+    let quality = if let Some(quality) = parsed_quality {
+        Ok(quality)
+    } else {
+        file.seek(SeekFrom::Start(0))
+            .map_err(|error| error.to_string())?;
+        match format {
+            "flac" => probe_quality(file, &|| Ok(())),
+            "m4a" | "mp4" | "aac" => probe_mp4_quality(file, &|| Ok(())),
+            "mp3" => mp3_quality(file, size as i64),
+            "adts" => adts_quality(file, size as i64),
+            "ogg" | "opus" => ogg_quality(file, size as i64, path),
+            "wav" | "aiff" | "aif" | "aifc" => riff_quality(file, size as i64, format != "wav"),
+            _ => return Ok(result),
+        }
     };
     if let Ok(quality) = quality {
         let readable_without_tags = quality.sample_rate > 0

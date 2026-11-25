@@ -779,33 +779,34 @@ impl StagedFile {
 
     /// Publishes a file of a cache that can be regenerated and leaves the
     /// folder flush to `batch`. On Apple, `sync_all` is F_FULLFSYNC, which
-    /// drains the drive cache for every file. fsync(2) still hands the whole
-    /// file to the drive before its name appears, and the batch's single
-    /// F_FULLFSYNC makes everything before it as durable as `publish`. Other
-    /// platforms publish as `publish` does.
+    /// drains the drive cache for every file; `fsync(2)` hands the file to
+    /// the drive before its name appears, and the batch's single folder
+    /// `sync_all()` flushes every directory once. A hard-linked file is
+    /// synced too: nothing says its source ever was.
     pub fn publish_batched(
-        self,
+        mut self,
         batch: &SyncBatch,
         check: &dyn Fn() -> Result<(), String>,
     ) -> Result<(), String> {
         #[cfg(target_vendor = "apple")]
         {
-            let mut stage = self;
-            rustix::fs::fsync(&stage.file).map_err(|error| error.to_string())?;
-            check()?;
-            stage
-                .parent
-                .rename(&stage.name, &stage.parent, &stage.target)
-                .map_err(|error| error.to_string())?;
-            stage.published = true;
-            batch.add(&stage.parent);
-            Ok(())
+            rustix::fs::fsync(&self.file).map_err(|error| error.to_string())?;
         }
-        #[cfg(not(target_vendor = "apple"))]
+        #[cfg(all(unix, not(target_vendor = "apple")))]
         {
-            let _ = batch;
-            self.publish(check)
+            self.file.sync_data().map_err(|error| error.to_string())?;
         }
+        #[cfg(not(unix))]
+        {
+            self.file.sync_all().map_err(|error| error.to_string())?;
+        }
+        check()?;
+        self.parent
+            .rename(&self.name, &self.parent, &self.target)
+            .map_err(|error| error.to_string())?;
+        self.published = true;
+        batch.add(&self.parent);
+        Ok(())
     }
 }
 
@@ -822,15 +823,37 @@ impl Drop for StagedFile {
 /// flushes each folder once.
 #[derive(Default)]
 pub(crate) struct SyncBatch {
-    #[cfg(target_vendor = "apple")]
+    #[cfg(unix)]
     folders: Mutex<Vec<(u64, u64, Dir)>>,
+    #[cfg(not(unix))]
+    folders: Mutex<Vec<Dir>>,
+    /// Scan-scoped cache of `.regenerate` marker mtimes by cache directory,
+    /// avoiding repeated resolve + stat syscalls on every track.
+    regenerate_markers: Mutex<std::collections::HashMap<String, Option<std::time::SystemTime>>>,
 }
 
 impl SyncBatch {
-    #[cfg(target_vendor = "apple")]
+    pub(crate) fn regenerate_marker(
+        &self,
+        cache_directory: &str,
+        probe: impl FnOnce() -> Option<std::time::SystemTime>,
+    ) -> Option<std::time::SystemTime> {
+        {
+            let guard = self.regenerate_markers.lock().expect("sync batch lock");
+            if let Some(&cached) = guard.get(cache_directory) {
+                return cached;
+            }
+        }
+        let value = probe();
+        let mut guard = self.regenerate_markers.lock().expect("sync batch lock");
+        *guard.entry(cache_directory.to_owned()).or_insert(value)
+    }
+    #[cfg(unix)]
     fn add(&self, folder: &Dir) {
         let Ok(stat) = rustix::fs::fstat(folder) else {
-            let _ = rustix::fs::fcntl_fullfsync(folder);
+            let _ = folder
+                .try_clone()
+                .and_then(|parent| parent.into_std_file().sync_all());
             return;
         };
         let (device, inode) = (stat.st_dev as u64, stat.st_ino);
@@ -845,14 +868,30 @@ impl SyncBatch {
             Ok(folder) => folders.push((device, inode, folder)),
             Err(_) => {
                 drop(folders);
-                let _ = rustix::fs::fcntl_fullfsync(folder);
+                let _ = folder
+                    .try_clone()
+                    .and_then(|parent| parent.into_std_file().sync_all());
             }
         }
     }
 
+    #[cfg(not(unix))]
+    fn add(&self, folder: &Dir) {
+        let mut folders = self.folders.lock().expect("sync batch lock");
+        if folders.is_empty()
+            && let Ok(cloned) = folder.try_clone()
+        {
+            folders.push(cloned);
+        }
+    }
+
     pub fn flush(&self) {
-        #[cfg(target_vendor = "apple")]
+        #[cfg(unix)]
         for (_, _, folder) in std::mem::take(&mut *self.folders.lock().expect("sync batch lock")) {
+            let _ = folder.into_std_file().sync_all();
+        }
+        #[cfg(not(unix))]
+        for folder in std::mem::take(&mut *self.folders.lock().expect("sync batch lock")) {
             let _ = folder.into_std_file().sync_all();
         }
     }

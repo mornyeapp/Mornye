@@ -538,12 +538,18 @@ impl Backend {
         let path = |name: &str| Path::new(cache_directory).join(name);
         let jpg = files.resolve_legacy(&path(&format!("{stem}.jpg")).to_string_lossy())?;
         let png = files.resolve_legacy(&path(&format!("{stem}.png")).to_string_lossy())?;
-        let regenerate = files
-            .resolve_legacy(&path(LIBRARY_COVER_REGENERATE_MARKER).to_string_lossy())
-            .ok()
-            .and_then(|marker| marker.metadata().ok())
-            .and_then(|metadata| metadata.modified().ok())
-            .map(|modified| modified.into_std());
+        let probe_regenerate = || {
+            files
+                .resolve_legacy(&path(LIBRARY_COVER_REGENERATE_MARKER).to_string_lossy())
+                .ok()
+                .and_then(|marker| marker.metadata().ok())
+                .and_then(|metadata| metadata.modified().ok())
+                .map(|modified| modified.into_std())
+        };
+        let regenerate = match batch {
+            Some(batch) => batch.regenerate_marker(cache_directory, probe_regenerate),
+            None => probe_regenerate(),
+        };
         jpg.native_display()?;
         png.native_display()?;
         // A regenerated thumbnail can change format; the newer file wins.

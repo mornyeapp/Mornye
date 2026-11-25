@@ -55,6 +55,10 @@ static WITHOUT_PICTURE: LazyLock<Mutex<HashSet<[u8; 16]>>> = LazyLock::new(Mutex
 /// covers stored since.
 static CACHED: LazyLock<Mutex<HashMap<PathBuf, usize>>> = LazyLock::new(Mutex::default);
 
+/// Folders currently executing an out-of-lock [`trim_cache`] sweep so
+/// concurrent cover saves do not block on directory I/O or duplicate trims.
+static TRIMMING: LazyLock<Mutex<HashSet<PathBuf>>> = LazyLock::new(Mutex::default);
+
 static RESIZES: LazyLock<Resizes> = LazyLock::new(|| Resizes::new(MAX_RESIZES));
 
 pub(super) async fn cover_art(
@@ -540,14 +544,41 @@ fn store(dir: &Path, target: &Path, bytes: &[u8]) -> Option<()> {
 /// after that it is listed again, and trimmed to `keep`, only once the count
 /// passes `keep` by [`TRIM_SLACK`].
 pub(super) fn count_stored(dir: &Path, keep: usize) {
-    let mut cached = CACHED.lock().unwrap_or_else(PoisonError::into_inner);
-    match cached.get_mut(dir) {
-        Some(count) if *count < keep + TRIM_SLACK => *count += 1,
-        _ => {
-            let left = trim_cache(dir, keep);
-            cached.insert(dir.to_owned(), left);
+    let should_trim = {
+        let mut cached = CACHED.lock().unwrap_or_else(PoisonError::into_inner);
+        match cached.get_mut(dir) {
+            Some(count) if *count < keep + TRIM_SLACK => {
+                *count += 1;
+                false
+            }
+            _ => true,
+        }
+    };
+    if !should_trim {
+        return;
+    }
+    let dir_key = dir.to_path_buf();
+    {
+        let mut trimming = TRIMMING.lock().unwrap_or_else(PoisonError::into_inner);
+        if !trimming.insert(dir_key.clone()) {
+            return;
         }
     }
+    struct TrimGuard(PathBuf);
+    impl Drop for TrimGuard {
+        fn drop(&mut self) {
+            TRIMMING
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .remove(&self.0);
+        }
+    }
+    let _guard = TrimGuard(dir_key.clone());
+    let left = trim_cache(dir, keep);
+    CACHED
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .insert(dir_key, left);
 }
 
 /// Removes the oldest cached covers beyond `keep`. Returns how many are

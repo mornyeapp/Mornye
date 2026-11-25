@@ -202,12 +202,40 @@ fn mel_filters() -> Vec<(usize, Vec<f64>)> {
         .collect()
 }
 
-/// Statistics accumulated over the audible frames of every window.
-struct Spectra {
+/// Precomputed FFT, Hann window, Mel filterbank and DCT tables shared across
+/// all audio feature analyses.
+struct SpectraTables {
     fft: Radix2Fft,
     hann: Vec<f64>,
     mel: Vec<(usize, Vec<f64>)>,
     dct: Vec<[f64; MEL_BANDS]>,
+}
+
+static SPECTRA_TABLES: std::sync::LazyLock<SpectraTables> = std::sync::LazyLock::new(|| {
+    let hann = (0..FRAME)
+        .map(|index| 0.5 - 0.5 * (2.0 * std::f64::consts::PI * index as f64 / FRAME as f64).cos())
+        .collect();
+    // Orthonormal DCT-II rows 1 to 13; row 0 is overall level.
+    let dct = (1..=MFCC_COEFFICIENTS)
+        .map(|row| {
+            let mut coefficients = [0.0; MEL_BANDS];
+            for (band, value) in coefficients.iter_mut().enumerate() {
+                *value = (2.0 / MEL_BANDS as f64).sqrt()
+                    * (std::f64::consts::PI * row as f64 * (band as f64 + 0.5) / MEL_BANDS as f64)
+                        .cos();
+            }
+            coefficients
+        })
+        .collect();
+    SpectraTables {
+        fft: Radix2Fft::new(FRAME),
+        hann,
+        mel: mel_filters(),
+        dct,
+    }
+});
+
+struct Spectra {
     seconds: f64,
     onsets: usize,
     loudness: Vec<f64>,
@@ -223,29 +251,7 @@ struct Spectra {
 
 impl Spectra {
     fn new() -> Self {
-        let hann = (0..FRAME)
-            .map(|index| {
-                0.5 - 0.5 * (2.0 * std::f64::consts::PI * index as f64 / FRAME as f64).cos()
-            })
-            .collect();
-        // Orthonormal DCT-II rows 1 to 13; row 0 is overall level.
-        let dct = (1..=MFCC_COEFFICIENTS)
-            .map(|row| {
-                let mut coefficients = [0.0; MEL_BANDS];
-                for (band, value) in coefficients.iter_mut().enumerate() {
-                    *value = (2.0 / MEL_BANDS as f64).sqrt()
-                        * (std::f64::consts::PI * row as f64 * (band as f64 + 0.5)
-                            / MEL_BANDS as f64)
-                            .cos();
-                }
-                coefficients
-            })
-            .collect();
         Self {
-            fft: Radix2Fft::new(FRAME),
-            hann,
-            mel: mel_filters(),
-            dct,
             seconds: 0.0,
             onsets: 0,
             loudness: Vec::new(),
@@ -269,8 +275,10 @@ impl Spectra {
         if samples.len() < FRAME {
             return Ok(());
         }
+        let tables = &*SPECTRA_TABLES;
         let (mut re, mut im) = (vec![0.0; FRAME], vec![0.0; FRAME]);
         let mut power = vec![0.0; BINS];
+        let mut magnitudes = vec![0.0; BINS];
         // Log-compressed magnitudes of this frame and the one before.
         let (mut current, mut previous) = (vec![0.0; BINS], vec![0.0; BINS]);
         let mut flux = Vec::new();
@@ -281,21 +289,23 @@ impl Spectra {
             let frame = &samples[start..start + FRAME];
             let rms = (frame.iter().map(|value| value * value).sum::<f64>() / FRAME as f64).sqrt();
             let db = 20.0 * rms.max(1e-9).log10();
-            for ((real, imaginary), (value, weight)) in re
-                .iter_mut()
-                .zip(im.iter_mut())
-                .zip(frame.iter().zip(&self.hann))
-            {
+            for (real, (value, weight)) in re.iter_mut().zip(frame.iter().zip(&tables.hann)) {
                 *real = value * weight;
-                *imaginary = 0.0;
             }
-            self.fft.transform(&mut re, &mut im);
-            for (((bin, magnitude), real), imaginary) in
-                power.iter_mut().zip(current.iter_mut()).zip(&re).zip(&im)
+            tables.fft.transform_real(&mut re, &mut im);
+            for ((((bin, mag), compressed), real), imaginary) in power
+                .iter_mut()
+                .zip(magnitudes.iter_mut())
+                .zip(current.iter_mut())
+                .zip(&re)
+                .zip(&im)
             {
-                *bin = real * real + imaginary * imaginary;
+                let p = real * real + imaginary * imaginary;
+                let m = p.sqrt();
+                *bin = p;
+                *mag = m;
                 // About the amplitude of a sine at this bin, compressed.
-                *magnitude = (1.0 + 100.0 * bin.sqrt() * 4.0 / FRAME as f64).ln();
+                *compressed = (1.0 + 100.0 * m * 4.0 / FRAME as f64).ln();
             }
             let rise = current
                 .iter()
@@ -311,28 +321,27 @@ impl Spectra {
             }
             self.loudness.push(db);
             self.flux += rise;
-            self.describe(&power);
+            self.describe(&power, &magnitudes, tables);
         }
         self.onsets += count_onsets(&flux);
         Ok(())
     }
 
-    fn describe(&mut self, power: &[f64]) {
+    fn describe(&mut self, power: &[f64], magnitudes: &[f64], tables: &SpectraTables) {
         let total: f64 = power[1..].iter().sum();
         if total <= 1e-12 {
             return;
         }
         // Brightness weighs magnitudes, as power would let the bass decide.
-        let magnitudes: f64 = power[1..].iter().map(|value| value.sqrt()).sum();
+        let total_magnitudes: f64 = magnitudes[1..].iter().sum();
         let mut weighted = 0.0;
         let mut cumulative = 0.0;
         let mut rolloff = None;
-        for (bin, value) in power.iter().enumerate().skip(1) {
+        for (bin, (&value, &magnitude)) in power.iter().zip(magnitudes).enumerate().skip(1) {
             let frequency = bin as f64 * BIN_HZ;
-            let magnitude = value.sqrt();
             weighted += frequency * magnitude;
             cumulative += magnitude;
-            if rolloff.is_none() && cumulative >= 0.85 * magnitudes {
+            if rolloff.is_none() && cumulative >= 0.85 * total_magnitudes {
                 rolloff = Some(frequency);
             }
             let band = if frequency < 250.0 {
@@ -344,7 +353,7 @@ impl Spectra {
             };
             self.bands[band] += value;
         }
-        self.centroid.push(weighted / magnitudes);
+        self.centroid.push(weighted / total_magnitudes);
         self.rolloff += rolloff.unwrap_or(0.0);
         let mean = total / (BINS - 1) as f64;
         let floor = mean * 1e-10;
@@ -356,7 +365,7 @@ impl Spectra {
         self.flatness += (log_mean.exp() / mean).min(1.0);
 
         let mut log_mel = [0.0; MEL_BANDS];
-        for (value, (first, weights)) in log_mel.iter_mut().zip(&self.mel) {
+        for (value, (first, weights)) in log_mel.iter_mut().zip(&tables.mel) {
             let energy: f64 = weights
                 .iter()
                 .zip(&power[*first..])
@@ -368,7 +377,7 @@ impl Spectra {
             .mfcc
             .iter_mut()
             .zip(self.mfcc_squares.iter_mut())
-            .zip(&self.dct)
+            .zip(&tables.dct)
         {
             let coefficient: f64 = row.iter().zip(&log_mel).map(|(a, b)| a * b).sum();
             *sum += coefficient;
@@ -397,7 +406,7 @@ impl Spectra {
             };
             let frequency = (bin as f64 + offset) * BIN_HZ;
             let note = 69.0 + 12.0 * (frequency / 440.0).log2();
-            chroma[(note.round() as i64).rem_euclid(12) as usize] += value.sqrt();
+            chroma[(note.round() as i64).rem_euclid(12) as usize] += magnitudes[bin];
         }
         let strongest = chroma.iter().copied().fold(0.0, f64::max);
         if strongest > 0.0 {

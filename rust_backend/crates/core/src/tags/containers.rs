@@ -5,10 +5,6 @@ use base64::Engine;
 use std::collections::BTreeMap;
 use std::io::{Cursor, Read, Seek, SeekFrom};
 
-pub(super) fn flac(reader: &mut (impl Read + Seek)) -> Result<AudioMetadata, String> {
-    flac_inner(reader, None).map_err(|error| format!("failed to parse FLAC file: {error}"))
-}
-
 pub(super) fn flac_cover(reader: &mut (impl Read + Seek)) -> Result<CoverArt, String> {
     let mut cover = None;
     flac_with_cover(reader, &mut cover)?;
@@ -19,9 +15,17 @@ pub(super) fn flac_with_cover(
     reader: &mut (impl Read + Seek),
     cover: &mut Option<CoverArt>,
 ) -> Result<AudioMetadata, String> {
-    let metadata = flac_inner(reader, Some(cover))
+    flac_with_options(reader, Some(cover), None)
+}
+
+pub(super) fn flac_with_options(
+    reader: &mut (impl Read + Seek),
+    mut cover: Option<&mut Option<CoverArt>>,
+    quality: Option<&mut Option<crate::media::AudioQuality>>,
+) -> Result<AudioMetadata, String> {
+    let metadata = flac_inner(reader, cover.as_deref_mut(), quality)
         .map_err(|error| format!("failed to parse FLAC file: {error}"))?;
-    if let Some(cover) = cover {
+    if let Some(Some(cover)) = cover {
         cover.mime = if cover.data.len() > 8 && &cover.data[1..4] == b"PNG" {
             "image/png"
         } else {
@@ -55,6 +59,7 @@ pub(super) fn flac_start(reader: &mut (impl Read + Seek)) -> Result<u64, String>
 fn flac_inner(
     reader: &mut (impl Read + Seek),
     mut cover: Option<&mut Option<CoverArt>>,
+    mut quality: Option<&mut Option<crate::media::AudioQuality>>,
 ) -> Result<AudioMetadata, String> {
     let start = flac_start(reader)?;
     let end = seek(reader, SeekFrom::End(0))?;
@@ -62,9 +67,11 @@ fn flac_inner(
     let mut metadata = AudioMetadata::default();
     let mut found = false;
     let mut front_cover = false;
+    let mut first_block = true;
     loop {
         let mut header = [0; 4];
         exact(reader, &mut header)?;
+        let block_type = header[0] & 0x7f;
         let length = u32::from_be_bytes([0, header[1], header[2], header[3]]);
         let position = reader
             .stream_position()
@@ -77,7 +84,13 @@ fn flac_inner(
             }
             .into());
         }
-        if header[0] & 0x7f == 4 && !found {
+        if first_block && block_type == 0 && length == 34 && quality.is_some() {
+            let mut info = [0u8; 34];
+            exact(reader, &mut info)?;
+            if let Some(slot) = quality.as_deref_mut() {
+                *slot = Some(crate::media::flac_quality(&info));
+            }
+        } else if block_type == 4 && !found {
             let data = bytes(reader, length as usize)?;
             // FLAC uses the first valid Vorbis block; later blocks do not merge.
             if valid_comments(&data) {
@@ -87,7 +100,7 @@ fn flac_inner(
                 );
                 found = true;
             }
-        } else if header[0] & 0x7f == 6 && !front_cover && cover.is_some() {
+        } else if block_type == 6 && !front_cover && cover.is_some() {
             let data = bytes(reader, length as usize)?;
             if let Some((kind, picture)) = picture_block(&data, false)
                 && let Some(cover) = cover.as_deref_mut()
@@ -99,6 +112,7 @@ fn flac_inner(
         } else {
             seek(reader, SeekFrom::Current(i64::from(length)))?;
         }
+        first_block = false;
         if header[0] & 0x80 != 0 {
             let mut sync = [0; 2];
             exact(reader, &mut sync)?;
@@ -506,8 +520,18 @@ fn ape_at(reader: &mut (impl Read + Seek), footer: u64) -> Result<AudioMetadata,
     Ok(metadata)
 }
 
-pub(super) fn riff(reader: &mut (impl Read + Seek), aiff: bool) -> Result<AudioMetadata, String> {
+pub(super) fn riff(
+    reader: &mut (impl Read + Seek),
+    aiff: bool,
+    cover: Option<&mut Option<CoverArt>>,
+) -> Result<AudioMetadata, String> {
     let (tag, info) = riff_chunks(reader, aiff)?;
+    if let Some(slot) = cover
+        && !tag.is_empty()
+        && let Some((data, mime)) = super::write::embedded_cover(&tag)
+    {
+        *slot = Some(CoverArt { data, mime });
+    }
     riff_metadata(&tag, &info, aiff)
 }
 

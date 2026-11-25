@@ -289,38 +289,107 @@ fn export(request: &Value, check: Check<'_>) -> Result<Value, String> {
         let mut statement = db
             .prepare("SELECT * FROM history ORDER BY sort_added DESC,id DESC")
             .map_err(|e| err("prepare History export", e))?;
-        let columns = statement
+        let col_index: std::collections::HashMap<String, usize> = statement
             .column_names()
-            .map(str::to_owned)
-            .collect::<Vec<_>>();
+            .enumerate()
+            .map(|(index, name)| (name.to_owned(), index))
+            .collect();
+        let value_columns: Vec<(&'static str, Option<usize>)> = COLUMNS
+            .iter()
+            .map(|&(key, column)| (key, col_index.get(column).copied()))
+            .collect();
+        let bool_columns: [(&'static str, Option<usize>); 4] = [
+            ("safRepaired", col_index.get("saf_repaired").copied()),
+            ("explicit", col_index.get("explicit").copied()),
+            ("hasLyrics", col_index.get("has_lyrics").copied()),
+            ("hasReplayGain", col_index.get("has_replaygain").copied()),
+        ];
+        let version_columns: [(&'static str, Option<usize>); 2] = [
+            (
+                "lyricsMetadataScanVersion",
+                col_index.get("lyrics_metadata_scan_version").copied(),
+            ),
+            (
+                "replayGainMetadataScanVersion",
+                col_index.get("replaygain_metadata_scan_version").copied(),
+            ),
+        ];
+        let ios_documents = (request["platform"] == "ios")
+            .then(|| request["documents_path"].as_str())
+            .flatten();
         let mut rows = statement
             .query([])
             .map_err(|e| err("query History export", e))?;
         let mut count = 0_u64;
         let mut bytes = 0_u64;
+        let mut encoded = Vec::with_capacity(1024);
         while let Some(row) = rows.next().map_err(|e| err("read History export", e))? {
             check()?;
-            let mut stored = Map::new();
-            for (index, column) in columns.iter().enumerate() {
-                use rusqlite::types::ValueRef;
-                let value = match row
-                    .get_ref(index)
-                    .map_err(|e| err("read History value", e))?
-                {
-                    ValueRef::Null => Value::Null,
-                    ValueRef::Integer(n) => n.into(),
-                    ValueRef::Real(n) => json!(n),
-                    ValueRef::Text(v) => String::from_utf8(v.to_vec())
-                        .map_err(|e| err("History UTF-8", e))?
-                        .into(),
-                    ValueRef::Blob(_) => {
-                        return Err("History backup cannot encode binary column".into());
-                    }
+            use rusqlite::types::ValueRef;
+            let mut json = Map::with_capacity(
+                value_columns.len() + bool_columns.len() + version_columns.len(),
+            );
+            for &(key, idx) in &value_columns {
+                let value = match idx {
+                    None => Value::Null,
+                    Some(index) => match row
+                        .get_ref(index)
+                        .map_err(|e| err("read History value", e))?
+                    {
+                        ValueRef::Null => Value::Null,
+                        ValueRef::Integer(n) => n.into(),
+                        ValueRef::Real(n) => json!(n),
+                        ValueRef::Text(v) => {
+                            let s = std::str::from_utf8(v).map_err(|e| err("History UTF-8", e))?;
+                            if key == "filePath"
+                                && let Some(documents) = ios_documents
+                            {
+                                rebase_ios(s, documents).into()
+                            } else {
+                                s.into()
+                            }
+                        }
+                        ValueRef::Blob(_) => {
+                            return Err("History backup cannot encode binary column".into());
+                        }
+                    },
                 };
-                stored.insert(column.clone(), value);
+                json.insert(key.into(), value);
             }
-            let json = decode(&stored, request);
-            let encoded = serde_json::to_vec(&json).map_err(|e| err("encode History export", e))?;
+            for &(key, idx) in &bool_columns {
+                let flag = match idx {
+                    Some(index) => matches!(
+                        row.get_ref(index)
+                            .map_err(|e| err("read History value", e))?,
+                        ValueRef::Integer(1)
+                    ),
+                    None => false,
+                };
+                json.insert(key.into(), flag.into());
+            }
+            for &(key, idx) in &version_columns {
+                let value = match idx {
+                    None => json!(0),
+                    Some(index) => match row
+                        .get_ref(index)
+                        .map_err(|e| err("read History value", e))?
+                    {
+                        ValueRef::Null => json!(0),
+                        ValueRef::Integer(n) => n.into(),
+                        ValueRef::Real(n) => json!(n),
+                        ValueRef::Text(v) => std::str::from_utf8(v)
+                            .map_err(|e| err("History UTF-8", e))?
+                            .into(),
+                        ValueRef::Blob(_) => {
+                            return Err("History backup cannot encode binary column".into());
+                        }
+                    },
+                };
+                json.insert(key.into(), value);
+            }
+            encoded.clear();
+            serde_json::to_writer(&mut encoded, &json)
+                .map_err(|e| err("encode History export", e))?;
             bytes += encoded.len() as u64 + 1;
             if bytes > MAX_HISTORY_BYTES {
                 return Err("History backup exceeds size limit".into());
@@ -344,6 +413,7 @@ fn export(request: &Value, check: Check<'_>) -> Result<Value, String> {
     result
 }
 
+#[cfg(test)]
 fn decode(stored: &Map<String, Value>, request: &Value) -> Map<String, Value> {
     let mut json = Map::new();
     for (key, column) in COLUMNS {
@@ -453,28 +523,36 @@ fn import(request: &Value, check: Check<'_>) -> Result<Value, String> {
         let transaction = db
             .transaction()
             .map_err(|e| err("stage restore transaction", e))?;
-        for row in batch.drain(..) {
-            check()?;
-            let values = encode(&row)?;
-            let fields = columns
-                .iter()
-                .map(|column| scalar(values.get(column).unwrap_or(&Value::Null)))
-                .collect::<Result<Vec<_>, _>>()?;
-            transaction
+        {
+            let mut insert_stmt = transaction
                 .prepare_cached(&insert)
-                .map_err(|e| err("prepare restore row", e))?
-                .execute(params_from_iter(fields))
-                .map_err(|e| err("stage restore row", e))?;
-            let id = text(&row, "id")?;
-            transaction
-                .execute("DELETE FROM native_backup_keys WHERE item_id=?", [id])
-                .map_err(|e| err("replace restore keys", e))?;
-            for key in build(text(&row, "filePath")?, android)? {
-                transaction
-                    .prepare_cached("INSERT OR IGNORE INTO native_backup_keys VALUES(?,?)")
-                    .map_err(|e| err("prepare restore keys", e))?
-                    .execute(params![id, key])
-                    .map_err(|e| err("stage restore keys", e))?;
+                .map_err(|e| err("prepare restore row", e))?;
+            let mut delete_keys_stmt = transaction
+                .prepare_cached("DELETE FROM native_backup_keys WHERE item_id=?")
+                .map_err(|e| err("prepare replace restore keys", e))?;
+            let mut insert_key_stmt = transaction
+                .prepare_cached("INSERT OR IGNORE INTO native_backup_keys VALUES(?,?)")
+                .map_err(|e| err("prepare restore keys", e))?;
+            let mut fields = Vec::with_capacity(columns.len());
+            for row in batch.drain(..) {
+                check()?;
+                let values = encode(&row)?;
+                fields.clear();
+                for column in &columns {
+                    fields.push(scalar(values.get(column).unwrap_or(&Value::Null))?);
+                }
+                insert_stmt
+                    .execute(params_from_iter(fields.iter()))
+                    .map_err(|e| err("stage restore row", e))?;
+                let id = text(&row, "id")?;
+                delete_keys_stmt
+                    .execute([id])
+                    .map_err(|e| err("replace restore keys", e))?;
+                for key in build(text(&row, "filePath")?, android)? {
+                    insert_key_stmt
+                        .execute(params![id, key])
+                        .map_err(|e| err("stage restore keys", e))?;
+                }
             }
         }
         transaction
@@ -482,9 +560,10 @@ fn import(request: &Value, check: Check<'_>) -> Result<Value, String> {
             .map_err(|e| err("commit restore staging", e))
     };
     let mut reader = BufReader::new(File::open(input).map_err(|e| err("open History backup", e))?);
+    let mut line = String::new();
     loop {
         check()?;
-        let mut line = String::new();
+        line.clear();
         let bytes = reader
             .by_ref()
             .take(MAX_ROW_BYTES + 1)

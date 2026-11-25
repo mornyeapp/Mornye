@@ -311,6 +311,7 @@ fn trim(request: &Value, check: Check<'_>) -> Result<Value, String> {
 fn references(
     request: &Value,
     db: Option<&Connection>,
+    root: &CacheRoot,
     check: Check<'_>,
 ) -> Result<HashSet<PathBuf>, String> {
     let mut paths = HashSet::new();
@@ -345,6 +346,28 @@ fn references(
     let mut canonical = Vec::new();
     for path in &paths {
         check()?;
+        // Nearly every cached cover sits directly under root.display or
+        // root.canonical; avoid thousands of fs::canonicalize() syscalls while
+        // holding the SQLite write lock. A link, or a volume that ignores
+        // letter case, still needs the real name on disk.
+        if !cfg!(any(target_os = "macos", target_os = "ios"))
+            && let Some(rel) = path
+                .strip_prefix(&root.display)
+                .ok()
+                .or_else(|| path.strip_prefix(&root.canonical).ok())
+        {
+            let mut components = rel.components();
+            if let (Some(std::path::Component::Normal(name)), None) =
+                (components.next(), components.next())
+                && fs::symlink_metadata(path).is_ok_and(|file| !file.file_type().is_symlink())
+            {
+                let direct = root.canonical.join(name);
+                if direct != *path {
+                    canonical.push(direct);
+                }
+                continue;
+            }
+        }
         if let Ok(path) = fs::canonicalize(path) {
             canonical.push(path);
         }
@@ -404,7 +427,7 @@ fn prune(request: &Value, check: Check<'_>) -> Result<Value, String> {
         .map(|db| db.transaction_with_behavior(TransactionBehavior::Immediate))
         .transpose()
         .map_err(|e| format!("Lock cover references: {e}"))?;
-    let retained = references(request, transaction.as_deref(), check)?;
+    let retained = references(request, transaction.as_deref(), &root, check)?;
     let entries = collect(&root, false, check)?;
     let mut outcome = Outcome::default();
     for entry in entries {
