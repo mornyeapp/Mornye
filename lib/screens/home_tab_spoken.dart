@@ -118,10 +118,10 @@ class _HomeSpokenContinueShelf extends ConsumerWidget {
                 art: episode != null
                     ? episode.episode.imageUrl ?? episode.show.imageUrl
                     : book!.coverPath,
-                icon: libraryOtherAudioIcon(
+                icon: radioTabPageIcon(
                   episode != null
-                      ? LibrarySection.podcasts
-                      : LibrarySection.audiobooks,
+                      ? RadioTabPage.podcasts
+                      : RadioTabPage.audiobooks,
                   mornye: mornye,
                 ),
                 size: coverSize,
@@ -184,10 +184,7 @@ class _HomeNewEpisodesShelf extends ConsumerWidget {
             semanticLabel: '${view.episode.title}, ${view.show.title}',
             cover: _HomeSpokenCover(
               art: view.episode.imageUrl ?? view.show.imageUrl,
-              icon: libraryOtherAudioIcon(
-                LibrarySection.podcasts,
-                mornye: mornye,
-              ),
+              icon: radioTabPageIcon(RadioTabPage.podcasts, mornye: mornye),
               size: coverSize,
             ),
             onTap: () => playEpisode(ref, view.episode, view.show),
@@ -230,7 +227,7 @@ class _HomeStationsShelf extends ConsumerWidget {
             semanticLabel: '${station.name}, $label',
             cover: _HomeSpokenCover(
               art: station.artUrl,
-              icon: libraryOtherAudioIcon(LibrarySection.radio, mornye: mornye),
+              icon: radioTabPageIcon(RadioTabPage.stations, mornye: mornye),
               size: coverSize,
             ),
             onTap: () =>

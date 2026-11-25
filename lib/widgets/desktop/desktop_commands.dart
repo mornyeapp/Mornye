@@ -152,6 +152,7 @@ const _destinationKeys = [
   LogicalKeyboardKey.digit3,
   LogicalKeyboardKey.digit4,
   LogicalKeyboardKey.digit5,
+  LogicalKeyboardKey.digit6,
 ];
 
 /// Includes the native menu shortcut and any additional keyboard bindings.
@@ -254,15 +255,16 @@ String desktopDestinationTooltip(
   );
 }
 
-/// Desktop destinations in rail or sidebar order. Cmd/Ctrl+1..5 select them
+/// Desktop destinations in rail or sidebar order. Cmd/Ctrl+1..6 select them
 /// by position, in both styles.
-List<ShellTab> desktopDestinationTabs({required bool showStore}) => [
-  ShellTab.home,
-  ShellTab.library,
-  if (showStore) ShellTab.repository,
-  ShellTab.search,
-  ShellTab.settings,
-];
+List<ShellTab> desktopDestinationTabs({
+  required bool showStore,
+  required bool showRadio,
+}) => shellTabOrder(
+  showRadio: showRadio,
+  showStore: showStore,
+  settingsTab: true,
+);
 
 const _sidebarCollapsedKey = 'desktop_sidebar_collapsed';
 

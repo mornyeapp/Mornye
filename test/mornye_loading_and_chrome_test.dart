@@ -6,6 +6,13 @@ import 'package:mornye/theme/page_transitions.dart';
 import 'package:mornye/widgets/animation_utils.dart';
 import 'package:mornye/widgets/mornye_artist_header.dart';
 
+/// Home, Library, the Store, then Search.
+final _tabs = shellTabOrder(
+  showRadio: false,
+  showStore: true,
+  settingsTab: false,
+);
+
 void main() {
   for (final brightness in Brightness.values) {
     testWidgets('Mornye loading layouts fit a narrow screen in $brightness', (
@@ -43,7 +50,7 @@ void main() {
     (tester) async {
       final key = ShellNavigationService.homeTabNavigatorKey;
       final observer = ShellChromeObserver(key);
-      ShellNavigationService.syncState(currentTabIndex: 0, showRepoTab: true);
+      ShellNavigationService.syncState(currentTabIndex: 0, tabs: _tabs);
       addTearDown(observer.detach);
       await tester.pumpWidget(
         MaterialApp(
@@ -99,11 +106,11 @@ void main() {
       expect(ShellNavigationService.chromeBrightness.value, Brightness.dark);
       expect(ShellNavigationService.chromeSurface.value, artistSurface);
 
-      ShellNavigationService.syncState(currentTabIndex: 3, showRepoTab: true);
+      ShellNavigationService.syncState(currentTabIndex: 3, tabs: _tabs);
       await tester.pumpAndSettle();
       expect(ShellNavigationService.chromeBrightness.value, isNull);
       expect(ShellNavigationService.chromeSurface.value, isNull);
-      ShellNavigationService.syncState(currentTabIndex: 0, showRepoTab: true);
+      ShellNavigationService.syncState(currentTabIndex: 0, tabs: _tabs);
       await tester.pumpAndSettle();
       expect(ShellNavigationService.chromeBrightness.value, Brightness.dark);
       key.currentState!.pop();

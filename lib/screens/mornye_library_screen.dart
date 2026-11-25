@@ -43,7 +43,6 @@ import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/home_pin_action.dart';
 import 'package:mornye/widgets/local_library_artwork_builder.dart';
-import 'package:mornye/widgets/library_other_audio.dart';
 import 'package:mornye/widgets/library_search_results.dart';
 import 'package:mornye/widgets/mornye_library_sections.dart';
 import 'package:mornye/widgets/scaled_drag_proxy.dart';
@@ -191,19 +190,11 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
     }
   }
 
-  /// The sections there are: without the built-in player, none of its own.
-  List<LibrarySection> _availableSections(LibraryLayout layout) =>
-      layout.sectionsWith(
-        builtInPlayer: ref.read(settingsProvider).usesBuiltInPlayer,
-      );
-
   void _toggleSection(LibrarySection section) {
     final layout = ref.read(settingsProvider).libraryLayout;
     final shown = layout.shows(section);
     // The overview keeps at least one row.
-    if (shown && _availableSections(layout).where(layout.shows).length <= 1) {
-      return;
-    }
+    if (shown && layout.sections.where(layout.shows).length <= 1) return;
     ref
         .read(settingsProvider.notifier)
         .setLibraryLayout(layout.withVisible(section, !shown));
@@ -211,18 +202,11 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
 
   void _moveSection(int from, int to) {
     final layout = ref.read(settingsProvider).libraryLayout;
-    final sections = _availableSections(layout);
+    final sections = layout.sections;
     sections.insert(to, sections.removeAt(from));
     ref
         .read(settingsProvider.notifier)
-        .setLibraryLayout(
-          layout.withOrder([
-            ...sections,
-            // Rows left out without the built-in player keep a place.
-            for (final section in layout.sections)
-              if (!sections.contains(section)) section,
-          ]),
-        );
+        .setLibraryLayout(layout.withOrder(sections));
   }
 
   (IconData, String) _sectionLook(LibrarySection section) => switch (section) {
@@ -248,12 +232,6 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
       Icons.download_for_offline_outlined,
       context.l10n.libraryDownloads,
     ),
-    LibrarySection.podcasts ||
-    LibrarySection.audiobooks ||
-    LibrarySection.radio => (
-      libraryOtherAudioIcon(section, mornye: true),
-      libraryOtherAudioLabel(context.l10n, section),
-    ),
   };
 
   void _openSection(LibrarySection section) => switch (section) {
@@ -266,11 +244,6 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
       pushPage<void>(context, (_) => const LibraryDirectoryScreen()),
     ),
     LibrarySection.downloads => widget.onOpenSection('downloads'),
-    LibrarySection.podcasts ||
-    LibrarySection.audiobooks ||
-    LibrarySection.radio => unawaited(
-      pushPage<void>(context, (_) => libraryOtherAudioScreen(section)),
-    ),
   };
 
   /// The overview's rows: the person's sections, every one while editing,
@@ -278,12 +251,7 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
   List<Widget> _buildSectionSlivers(double listInset) {
     final colors = Theme.of(context).colorScheme;
     final layout = ref.watch(settingsProvider.select((s) => s.libraryLayout));
-    final builtInPlayer = ref.watch(
-      settingsProvider.select((s) => s.usesBuiltInPlayer),
-    );
-    final sections = _editShown
-        ? layout.sectionsWith(builtInPlayer: builtInPlayer)
-        : layout.shownSectionsWith(builtInPlayer: builtInPlayer);
+    final sections = _editShown ? layout.sections : layout.shownSections;
     final padding = EdgeInsets.symmetric(
       horizontal: 24 - MornyeLibrarySectionRow.padding + listInset,
     );

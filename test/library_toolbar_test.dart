@@ -8,7 +8,6 @@ import 'package:material_3_expressive/material_3_expressive.dart'
     show M3EButton, M3EButtonGroup, M3EButtonGroupType;
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/download_item.dart';
-import 'package:mornye/models/library_layout.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/models/track.dart';
 import 'package:mornye/providers/download_queue_provider.dart';
@@ -33,9 +32,6 @@ import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_search_field.dart';
-import 'package:mornye/widgets/audiobooks/audiobooks_view.dart';
-import 'package:mornye/widgets/podcasts/podcasts_view.dart';
-import 'package:mornye/widgets/radio/radio_view.dart';
 import 'package:mornye/widgets/animated_library_sliver_grid.dart';
 import 'package:mornye/widgets/library_directory_view.dart';
 import 'package:mornye/widgets/song_row_tap.dart';
@@ -549,12 +545,11 @@ void main() {
             loadBootstrapSettings(preferences).historySortMode,
             'size-desc',
           );
-          final songsTab = find
-              .descendant(of: find.byType(TabBar), matching: find.byType(Tab))
-              .first;
-          await tester.ensureVisible(songsTab);
-          await tester.pump();
-          await tester.tap(songsTab);
+          await tester.tap(
+            find
+                .descendant(of: find.byType(TabBar), matching: find.byType(Tab))
+                .first,
+          );
           for (var i = 0; i < 40; i++) {
             await tester.pump(const Duration(milliseconds: 50));
           }
@@ -729,133 +724,6 @@ void main() {
     expect(container.read(settingsProvider).historyFilterMode, 'folders');
   });
 
-  group('Podcasts, Audiobooks and Live radio', () {
-    List<String> tabLabels(WidgetTester tester) => [
-      for (final tab in tester.widgetList<Tab>(
-        find.descendant(of: find.byType(TabBar), matching: find.byType(Tab)),
-      ))
-        for (final text in tester.widgetList<Text>(
-          find.descendant(of: find.byWidget(tab), matching: find.byType(Text)),
-        ))
-          if (int.tryParse(text.data ?? '') == null) text.data!,
-    ];
-
-    Future<void> settle(WidgetTester tester) async {
-      for (var i = 0; i < 20; i++) {
-        await tester.pump(const Duration(milliseconds: 50));
-      }
-    }
-
-    testWidgets('follow Folders and each shows its page', (tester) async {
-      await pumpLibrary(tester);
-      final l10n = l10nOf(tester);
-      expect(tabLabels(tester).skip(5), [
-        l10n.libraryFolders,
-        l10n.libraryPodcasts,
-        l10n.libraryAudiobooks,
-        l10n.libraryLiveRadio,
-      ]);
-      for (final (label, view, mode) in [
-        (l10n.libraryPodcasts, PodcastsView, 'podcasts'),
-        (l10n.libraryAudiobooks, AudiobooksView, 'audiobooks'),
-        (l10n.libraryLiveRadio, RadioView, 'radio'),
-      ]) {
-        final tab = find.descendant(
-          of: find.byType(TabBar),
-          matching: find.text(label),
-        );
-        await tester.ensureVisible(tab);
-        await tester.pump();
-        await tester.tap(tab);
-        await settle(tester);
-        expect(find.byType(view), findsOneWidget);
-        final container = ProviderScope.containerOf(
-          tester.element(find.byType(QueueTab)),
-        );
-        expect(container.read(settingsProvider).historyFilterMode, mode);
-        // The song sort belongs to the song pages.
-        expect(find.text(l10n.libraryFilterSortLatest), findsNothing);
-      }
-      expect(tester.takeException(), isNull);
-    });
-
-    testWidgets('hide with the Library layout', (tester) async {
-      await pumpLibrary(
-        tester,
-        settings: const AppSettings(
-          defaultLibraryView: 'all',
-          historyViewMode: 'list',
-          listeningStatisticsEnabled: false,
-          libraryLayout: LibraryLayout(hidden: {'podcasts', 'radio'}),
-        ),
-      );
-      final l10n = l10nOf(tester);
-      expect(tabLabels(tester).skip(5), [
-        l10n.libraryFolders,
-        l10n.libraryAudiobooks,
-      ]);
-
-      // Turning one back on adds its tab where it belongs.
-      final container = ProviderScope.containerOf(
-        tester.element(find.byType(QueueTab)),
-      );
-      final layout = container.read(settingsProvider).libraryLayout;
-      container
-          .read(settingsProvider.notifier)
-          .setLibraryLayout(layout.withVisible(LibrarySection.radio, true));
-      await settle(tester);
-      expect(tabLabels(tester).skip(5), [
-        l10n.libraryFolders,
-        l10n.libraryAudiobooks,
-        l10n.libraryLiveRadio,
-      ]);
-      expect(tester.takeException(), isNull);
-    });
-
-    testWidgets('a page that leaves takes the pager back to Songs', (
-      tester,
-    ) async {
-      await pumpLibrary(tester);
-      final l10n = l10nOf(tester);
-      final tab = find.descendant(
-        of: find.byType(TabBar),
-        matching: find.text(l10n.libraryLiveRadio),
-      );
-      await tester.ensureVisible(tab);
-      await tester.pump();
-      await tester.tap(tab);
-      await settle(tester);
-      final container = ProviderScope.containerOf(
-        tester.element(find.byType(QueueTab)),
-      );
-      final layout = container.read(settingsProvider).libraryLayout;
-      container
-          .read(settingsProvider.notifier)
-          .setLibraryLayout(layout.withVisible(LibrarySection.radio, false));
-      await settle(tester);
-      expect(find.byType(RadioView), findsNothing);
-      expect(container.read(settingsProvider).historyFilterMode, 'all');
-      expect(tabLabels(tester), isNot(contains(l10n.libraryLiveRadio)));
-      expect(tester.takeException(), isNull);
-    });
-
-    testWidgets('are not offered without the built-in player', (tester) async {
-      await pumpLibrary(
-        tester,
-        settings: const AppSettings(
-          defaultLibraryView: 'all',
-          historyViewMode: 'list',
-          listeningStatisticsEnabled: false,
-          playerMode: 'external',
-        ),
-      );
-      final l10n = l10nOf(tester);
-      expect(tabLabels(tester).last, l10n.libraryFolders);
-      expect(tabLabels(tester), hasLength(6));
-      expect(tester.takeException(), isNull);
-    });
-  });
-
   testWidgets('a cleared search returns to the tab it was started on', (
     tester,
   ) async {
@@ -883,14 +751,12 @@ void main() {
         tester.widget<PageView>(find.byType(PageView)).controller!.page;
     expect(page(), 4);
 
-    // The tab row scrolls to keep the marked tab in view.
-    final songsTab = find.descendant(
-      of: find.byType(TabBar),
-      matching: find.text(l10n.searchSongs),
+    await tester.tap(
+      find.descendant(
+        of: find.byType(TabBar),
+        matching: find.text(l10n.searchSongs),
+      ),
     );
-    await tester.ensureVisible(songsTab);
-    await tester.pump();
-    await tester.tap(songsTab);
     await settle();
     expect(page(), 0);
 
@@ -982,13 +848,12 @@ void main() {
     await settle();
     expect(find.text(l10n.selectionSelected(1)), findsOneWidget);
 
-    final songsTab = find.descendant(
-      of: find.byType(TabBar),
-      matching: find.text(l10n.searchSongs),
+    await tester.tap(
+      find.descendant(
+        of: find.byType(TabBar),
+        matching: find.text(l10n.searchSongs),
+      ),
     );
-    await tester.ensureVisible(songsTab);
-    await tester.pump();
-    await tester.tap(songsTab);
     await settle();
     expect(find.text(l10n.selectionSelected(1)), findsNothing);
     expect(tester.takeException(), isNull);
@@ -1051,7 +916,7 @@ void main() {
     });
   }
 
-  testWidgets('the Genres tab lists genres and opens one; nine tabs scroll at '
+  testWidgets('the Genres tab lists genres and opens one; six tabs scroll at '
       'phone width', (tester) async {
     const genre = LibraryBrowseEntry(
       source: '',
@@ -1086,10 +951,9 @@ void main() {
     final l10n = l10nOf(tester);
     final tabs = find.byType(TabBar);
     expect(tester.widget<TabBar>(tabs).isScrollable, isTrue);
-    // Songs to Folders, then Podcasts, Audiobooks and Live radio.
     expect(
       find.descendant(of: tabs, matching: find.byType(Tab)),
-      findsNWidgets(9),
+      findsNWidgets(6),
     );
     final genresTab = find.descendant(
       of: tabs,
@@ -1120,7 +984,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 50));
     }
 
-    // A tab far along the row is still reachable at phone width.
+    // The last tab is still reachable at phone width.
     final foldersTab = find.descendant(
       of: tabs,
       matching: find.text(l10n.libraryFolders),

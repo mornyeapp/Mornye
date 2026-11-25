@@ -213,32 +213,8 @@ class SettingsSearchCatalog {
        ),
        library = _forPlayer(
          builtInPlayer,
-         {
-           l10n.swipeToQueue,
-           l10n.libraryPodcasts,
-           l10n.libraryAudiobooks,
-           l10n.libraryLiveRadio,
-         },
+         {l10n.swipeToQueue},
          [
-           // Show in Library: a switch per kind of other audio.
-           SettingsSearchEntry(
-             icon: Icons.podcasts,
-             title: l10n.libraryPodcasts,
-             subtitle: l10n.settingsShowInLibrary,
-             keywords: const ['library tab', 'shows', 'episodes'],
-           ),
-           SettingsSearchEntry(
-             icon: Icons.auto_stories_outlined,
-             title: l10n.libraryAudiobooks,
-             subtitle: l10n.settingsShowInLibrary,
-             keywords: const ['library tab', 'books'],
-           ),
-           SettingsSearchEntry(
-             icon: Icons.radio_outlined,
-             title: l10n.libraryLiveRadio,
-             subtitle: l10n.settingsShowInLibrary,
-             keywords: const ['library tab', 'stations', 'stream'],
-           ),
            SettingsSearchEntry(
              icon: Icons.grid_view_rounded,
              title: l10n.libraryDefaultView,

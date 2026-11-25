@@ -668,6 +668,10 @@
   "@navLibrary": {
     "description": "Bottom navigation - Library tab"
   },
+  "navRadio": "Radio",
+  "@navRadio": {
+    "description": "Bottom navigation - the tab holding live radio, podcasts and audiobooks"
+  },
   "navSettings": "Settings",
   "@navSettings": {
     "description": "Bottom navigation - Settings tab"
@@ -752,10 +756,6 @@
   "libraryLiveRadio": "Live radio",
   "@libraryLiveRadio": {
     "description": "Library page and Library row with live internet radio stations"
-  },
-  "settingsShowInLibrary": "Show in Library",
-  "@settingsShowInLibrary": {
-    "description": "Library settings group with switches that choose whether the Podcasts, Audiobooks and Live radio pages show in the Library"
   },
   "homeSectionSpokenContinue": "Pick up where you left off",
   "@homeSectionSpokenContinue": {

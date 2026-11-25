@@ -9,7 +9,6 @@ import 'package:mornye/providers/download_history_provider.dart';
 import 'package:mornye/providers/library_browse_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/mornye_library_screen.dart';
-import 'package:mornye/screens/radio/radio_screen.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -37,19 +36,6 @@ const _labels = [
   'Genres',
   'Folders',
   'Downloads',
-  'Podcasts',
-  'Audiobooks',
-  'Live radio',
-];
-
-const _musicLabels = [
-  'Playlists',
-  'Artists',
-  'Albums',
-  'Songs',
-  'Genres',
-  'Folders',
-  'Downloads',
 ];
 
 Future<SharedPreferences> _pump(
@@ -58,11 +44,10 @@ Future<SharedPreferences> _pump(
   bool reduceMotion = false,
   double textScale = 1,
   List<String>? opened,
-  String playerMode = 'internal',
 }) async {
   SharedPreferences.setMockInitialValues({});
   final preferences = await SharedPreferences.getInstance();
-  tester.view.physicalSize = const Size(390, 1000);
+  tester.view.physicalSize = const Size(390, 844);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
@@ -70,11 +55,7 @@ Future<SharedPreferences> _pump(
       overrides: [
         settingsProvider.overrideWith(
           () => _Settings(
-            AppSettings(
-              localLibraryEnabled: false,
-              libraryLayout: layout,
-              playerMode: playerMode,
-            ),
+            AppSettings(localLibraryEnabled: false, libraryLayout: layout),
           ),
         ),
         downloadHistoryProvider.overrideWith(_History.new),
@@ -155,9 +136,6 @@ void main() {
         LibrarySection.genres,
         LibrarySection.folders,
         LibrarySection.downloads,
-        LibrarySection.podcasts,
-        LibrarySection.audiobooks,
-        LibrarySection.radio,
       ]);
       expect(layout.shows(LibrarySection.albums), isFalse);
       expect(layout.shownSections, isNot(contains(LibrarySection.albums)));
@@ -293,41 +271,7 @@ void main() {
       'Genres',
       'Folders',
       'Downloads',
-      'Podcasts',
-      'Audiobooks',
-      'Live radio',
     ]);
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('Podcasts, Audiobooks and Live radio hide and open like rows', (
-    tester,
-  ) async {
-    final preferences = await _pump(tester);
-    await _edit(tester);
-    await tester.tap(find.text('Audiobooks'));
-    await tester.pumpAndSettle();
-    expect(_saved(preferences).hidden, {'audiobooks'});
-    await _done(tester);
-    expect(find.text('Audiobooks'), findsNothing);
-
-    await tester.tap(find.text('Live radio'));
-    await tester.pumpAndSettle();
-    expect(find.byType(RadioScreen), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('without the built-in player they are not offered at all', (
-    tester,
-  ) async {
-    await _pump(tester, playerMode: 'external');
-    expect(_visibleOrder(tester), _musicLabels);
-    await _edit(tester);
-    expect(_visibleOrder(tester), _musicLabels);
-    expect(
-      find.byIcon(CupertinoIcons.line_horizontal_3),
-      findsNWidgets(_musicLabels.length),
-    );
     expect(tester.takeException(), isNull);
   });
 

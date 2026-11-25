@@ -24,7 +24,10 @@ class KeyboardShortcutsPage extends ConsumerWidget {
     final showStore = ref.watch(
       settingsProvider.select((s) => s.showExtensionStore),
     );
-    final tabs = desktopDestinationTabs(showStore: showStore);
+    final tabs = desktopDestinationTabs(
+      showStore: showStore,
+      showRadio: ref.watch(settingsProvider.select((s) => s.usesBuiltInPlayer)),
+    );
     // With an external player the player's keys do nothing; leave them out.
     final player = ref.watch(playerUiEnabledProvider);
 
@@ -35,12 +38,13 @@ class KeyboardShortcutsPage extends ConsumerWidget {
     List<SingleActivator> tabKeys(ShellTab tab) => [
       if (tab == ShellTab.search) ...keys(DesktopCommand.search),
       if (tab == ShellTab.settings) ...keys(DesktopCommand.settings),
-      if (tabs.indexOf(tab) < 5)
+      if (tabs.indexOf(tab) < 6)
         desktopDestinationShortcut(tabs.indexOf(tab) + 1, platform),
     ];
     String tabLabel(ShellTab tab) => switch (tab) {
       ShellTab.home => l10n.navHome,
       ShellTab.library => l10n.navLibrary,
+      ShellTab.radio => l10n.navRadio,
       ShellTab.repository => l10n.navStore,
       ShellTab.search => l10n.mornyeSearch,
       ShellTab.settings => l10n.navSettings,

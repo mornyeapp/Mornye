@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mornye/l10n/l10n.dart';
-import 'package:mornye/models/library_layout.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/providers/local_library_provider.dart';
@@ -11,7 +10,6 @@ import 'package:mornye/providers/podcast_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/audiobooks/audiobooks_screen.dart';
 import 'package:mornye/screens/podcasts/podcasts_screen.dart';
-import 'package:mornye/screens/settings/library_settings_page.dart';
 import 'package:mornye/screens/settings/playback_settings_page.dart';
 import 'package:mornye/screens/settings/podcasts_settings_page.dart';
 import 'package:mornye/theme/app_theme.dart';
@@ -202,32 +200,6 @@ void main() {
     });
   }
 
-  testWidgets('Show in Library hides and shows each kind', (tester) async {
-    final container = await _pump(tester, const LibrarySettingsPage());
-    expect(find.text('Show in Library'), findsOneWidget);
-    await _tap(tester, 'Live radio');
-    expect(
-      container
-          .read(settingsProvider)
-          .libraryLayout
-          .shows(LibrarySection.radio),
-      isFalse,
-    );
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('without the built-in player nothing of it is offered', (
-    tester,
-  ) async {
-    await _pump(
-      tester,
-      const LibrarySettingsPage(),
-      settings: const AppSettings(playerMode: 'external'),
-    );
-    expect(find.text('Show in Library'), findsNothing);
-    expect(find.text('Live radio'), findsNothing);
-  });
-
   testWidgets('every new row is in the settings search', (tester) async {
     final l10n = await _l10n(tester);
     final catalog = SettingsSearchCatalog(l10n);
@@ -253,14 +225,8 @@ void main() {
     ]) {
       expect(playback[title], title);
     }
-    final library = targets(catalog.library);
-    for (final title in ['Podcasts', 'Audiobooks', 'Live radio']) {
-      expect(library[title], title);
-    }
-
     final external = SettingsSearchCatalog(l10n, builtInPlayer: false);
     expect(targets(external.playback), isNot(contains('Skip back')));
-    expect(targets(external.library), isNot(contains('Live radio')));
     expect(
       find.byType(SettingsItem),
       findsNothing,

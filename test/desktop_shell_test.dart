@@ -112,7 +112,7 @@ const _libraryLinks = [
 ];
 
 List<DesktopDestination> _destinations() => [
-  for (final tab in desktopDestinationTabs(showStore: true))
+  for (final tab in desktopDestinationTabs(showStore: true, showRadio: false))
     DesktopDestination(
       tab: tab,
       icon: Icons.circle_outlined,

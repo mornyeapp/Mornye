@@ -329,32 +329,33 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('trying the Mornye style on a phone and coming back returns to '
-      'Settings', (tester) async {
+  testWidgets('trying the Mornye style on a phone and coming back keeps the '
+      'tab', (tester) async {
     final style = ValueNotifier(false);
     addTearDown(style.dispose);
     await pumpShell(tester, desktop: false, mornye: false, style: style);
-    ShellNavigationService.requestTab(ShellTab.settings);
-    await settle(tester);
-    expect(find.byType(SettingsTab).hitTestable(), findsOneWidget);
-
-    // Mornye phones have no Settings destination, so Home shows meanwhile.
-    style.value = true;
-    await settle(tester);
-    style.value = false;
-    await settle(tester);
-    await settle(tester);
-    expect(find.byType(SettingsTab).hitTestable(), findsOneWidget);
-
-    // A tab opened in between is where the person is; it stays.
-    style.value = true;
-    await settle(tester);
+    // Phones in both styles list the same destinations, Settings not among
+    // them.
+    expect(
+      find.descendant(
+        of: find.byType(ExpressiveNavigationBar),
+        matching: find.text('Settings'),
+      ),
+      findsNothing,
+    );
     ShellNavigationService.requestTab(ShellTab.library);
     await settle(tester);
+
+    style.value = true;
+    await settle(tester);
     style.value = false;
     await settle(tester);
     await settle(tester);
-    expect(find.byType(SettingsTab).hitTestable(), findsNothing);
+    expect(
+      ShellNavigationService.activeTabNavigator(),
+      same(ShellNavigationService.libraryTabNavigatorKey.currentState),
+    );
+    expect(find.byType(QueueTab).hitTestable(), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -438,11 +439,16 @@ void main() {
       final home = tester.state(find.byType(HomeTab, skipOffstage: false));
       final library = tester.state(find.byType(QueueTab, skipOffstage: false));
 
-      // Two requests in one frame, then one per frame mid-fade.
-      ShellNavigationService.requestTab(ShellTab.settings);
+      // Two requests in one frame, then one per frame mid-fade. The Store is
+      // a destination wherever Settings may open as a page.
+      ShellNavigationService.requestTab(ShellTab.repository);
       ShellNavigationService.requestTab(ShellTab.home);
       await tester.pump();
-      for (final tab in [ShellTab.library, ShellTab.settings, ShellTab.home]) {
+      for (final tab in [
+        ShellTab.library,
+        ShellTab.repository,
+        ShellTab.home,
+      ]) {
         ShellNavigationService.requestTab(tab);
         await tester.pump(const Duration(milliseconds: 16));
       }
@@ -468,7 +474,7 @@ void main() {
   for (final mornye in [true, false]) {
     final opens = mornye
         ? 'Mornye opens a page sheet once'
-        : 'Material switches to the tab';
+        : 'Material opens a page once';
     testWidgets('Settings on a phone: $opens', (tester) async {
       await pumpShell(tester, desktop: false, mornye: mornye);
       ShellNavigationService.requestTab(ShellTab.settings);
@@ -483,8 +489,12 @@ void main() {
         expect(find.byType(SettingsTab), findsOneWidget);
       } else {
         expect(find.byType(MornyePageSheetHeader), findsNothing);
+        expect(find.byType(SettingsTab).hitTestable(), findsOneWidget);
+        // The page covers the shell, which stays on Home underneath.
+        expect(find.byType(HomeTab).hitTestable(), findsNothing);
+        ShellNavigationService.requestTab(ShellTab.settings);
+        await settle(tester);
         expect(find.byType(SettingsTab), findsOneWidget);
-        expect(find.byType(HomeTab), findsNothing);
       }
       expect(tester.takeException(), isNull);
     });

@@ -4,6 +4,11 @@ import 'package:mornye/l10n/app_localizations.dart';
 import 'package:mornye/services/shell_navigation_service.dart';
 import 'package:mornye/widgets/view_queue_snackbar_action.dart';
 
+/// A phone's destinations without Radio: Search is third, or fourth after
+/// the Store.
+List<ShellTab> _order({bool showRepo = false}) =>
+    shellTabOrder(showRadio: false, showStore: showRepo, settingsTab: false);
+
 void main() {
   for (final showRepo in [false, true]) {
     testWidgets('first search request reaches the lazy page (repo=$showRepo)', (
@@ -53,7 +58,7 @@ void main() {
     'search selects its tab before requesting focus and stops when shell is absent',
     (tester) async {
       final owner = Object();
-      ShellNavigationService.syncState(currentTabIndex: 0, showRepoTab: false);
+      ShellNavigationService.syncState(currentTabIndex: 0, tabs: _order());
       var selectedSearch = false;
       var focusRequests = 0;
       void onSearch() {
@@ -70,10 +75,7 @@ void main() {
         owner: owner,
         handler: (tab) {
           selectedSearch = tab == ShellTab.search;
-          ShellNavigationService.syncState(
-            currentTabIndex: 2,
-            showRepoTab: false,
-          );
+          ShellNavigationService.syncState(currentTabIndex: 2, tabs: _order());
         },
       );
       ShellNavigationService.requestSearch();
@@ -90,7 +92,7 @@ void main() {
     tester,
   ) async {
     final owner = Object();
-    ShellNavigationService.syncState(currentTabIndex: 0, showRepoTab: false);
+    ShellNavigationService.syncState(currentTabIndex: 0, tabs: _order());
     final received = <String?>[];
     void onSearch() =>
         received.add(ShellNavigationService.takePendingSearchQuery());
@@ -102,10 +104,8 @@ void main() {
     });
     ShellNavigationService.registerTabSelectionHandler(
       owner: owner,
-      handler: (_) => ShellNavigationService.syncState(
-        currentTabIndex: 2,
-        showRepoTab: false,
-      ),
+      handler: (_) =>
+          ShellNavigationService.syncState(currentTabIndex: 2, tabs: _order()),
     );
     ShellNavigationService.requestSearch(query: '  Song Artist ');
     await tester.pump();
@@ -221,14 +221,14 @@ class _SearchShellState extends State<_SearchShell> {
     super.initState();
     ShellNavigationService.syncState(
       currentTabIndex: 1,
-      showRepoTab: widget.showRepo,
+      tabs: _order(showRepo: widget.showRepo),
     );
     ShellNavigationService.registerTabSelectionHandler(
       owner: this,
       handler: (_) {
         ShellNavigationService.syncState(
           currentTabIndex: _searchIndex,
-          showRepoTab: widget.showRepo,
+          tabs: _order(showRepo: widget.showRepo),
         );
         _pages.jumpToPage(_searchIndex);
       },

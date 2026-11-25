@@ -173,15 +173,12 @@ void main() {
     });
   }
 
-  testWidgets('podcast, audiobook and Library rows are found by search', (
-    tester,
-  ) async {
+  testWidgets('podcast and audiobook rows are found by search', (tester) async {
     await pumpSettings(tester);
     for (final (query, row, page) in [
       ('new episodes', 'Check for new episodes', 'Podcasts and audiobooks'),
       ('audiobook folders', 'Audiobook folders', 'Podcasts and audiobooks'),
       ('skip forward', 'Skip forward', 'Playback'),
-      ('live radio', 'Live radio', 'Local Library'),
     ]) {
       await tester.enterText(find.byType(TextField), query);
       await tester.pump();

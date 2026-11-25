@@ -75,10 +75,9 @@ import 'package:mornye/providers/playback_provider.dart';
 import 'package:mornye/providers/audiobook_provider.dart';
 import 'package:mornye/providers/podcast_provider.dart';
 import 'package:mornye/providers/radio_provider.dart';
-import 'package:mornye/models/library_layout.dart';
 import 'package:mornye/screens/podcasts/podcasts_screen.dart';
 import 'package:mornye/screens/radio/radio_screen.dart';
-import 'package:mornye/widgets/library_other_audio.dart';
+import 'package:mornye/screens/radio_tab.dart';
 import 'package:mornye/models/unified_library_item.dart';
 import 'package:mornye/models/home_layout.dart';
 import 'package:mornye/models/home_shortcut.dart';
@@ -1307,8 +1306,9 @@ class _HomeTabState extends ConsumerState<HomeTab>
       title: widget.mode == HomeTabMode.search
           ? context.l10n.mornyeSearch
           : greeting ?? context.l10n.homeTitle,
-      // The desktop sidebar's account row already opens the profile.
-      titleTrailing: context.isMornye && _showsHome && !isDesktopPlatform
+      // Settings opens from here on phones in both styles. The desktop
+      // sidebar's account row already opens the profile.
+      titleTrailing: _showsHome && !isDesktopPlatform
           ? const HomeProfileButton()
           : null,
     );

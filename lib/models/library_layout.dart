@@ -2,8 +2,6 @@ import 'package:flutter/foundation.dart';
 
 /// A row of the Mornye Library overview, in the order the overview ships.
 /// Settings store the names, so renaming a value drops it from saved layouts.
-/// The hidden set also decides whether Material shows the [otherAudio]
-/// pages.
 enum LibrarySection {
   playlists,
   artists,
@@ -12,15 +10,6 @@ enum LibrarySection {
   genres,
   folders,
   downloads,
-  podcasts,
-  audiobooks,
-  radio;
-
-  /// Podcasts, audiobooks and live radio: pages of the built-in player,
-  /// which neither style offers while another app plays.
-  static const otherAudio = [podcasts, audiobooks, radio];
-
-  bool get needsBuiltInPlayer => otherAudio.contains(this);
 }
 
 /// Which Library overview rows show and in what order. The default value is
@@ -61,24 +50,6 @@ class LibraryLayout {
         if (shows(section)) section,
     ];
     return shown.isEmpty ? sections : shown;
-  }
-
-  /// [sections] without the pages of the built-in player when another app
-  /// plays.
-  List<LibrarySection> sectionsWith({required bool builtInPlayer}) => [
-    for (final section in sections)
-      if (builtInPlayer || !section.needsBuiltInPlayer) section,
-  ];
-
-  /// [shownSections] without the pages of the built-in player when another
-  /// app plays. Never empty either.
-  List<LibrarySection> shownSectionsWith({required bool builtInPlayer}) {
-    final available = sectionsWith(builtInPlayer: builtInPlayer);
-    final shown = [
-      for (final section in available)
-        if (shows(section)) section,
-    ];
-    return shown.isEmpty ? available : shown;
   }
 
   bool shows(LibrarySection section) => !hidden.contains(section.name);

@@ -431,6 +431,10 @@
   "@navLibrary": {
     "description": "Bottom navigation - Library tab"
   },
+  "navRadio": "Radio",
+  "@navRadio": {
+    "description": "Bottom navigation - the tab holding live radio, podcasts and audiobooks"
+  },
   "navSettings": "Setelan",
   "@navSettings": {
     "description": "Bottom navigation - Settings tab"
@@ -11245,10 +11249,6 @@
   "libraryLiveRadio": "Radio live",
   "@libraryLiveRadio": {
     "description": "Library page and Library row with live internet radio stations"
-  },
-  "settingsShowInLibrary": "Tampilkan di Koleksi",
-  "@settingsShowInLibrary": {
-    "description": "Library settings group with switches that choose whether the Podcasts, Audiobooks and Live radio pages show in the Library"
   },
   "homeSectionSpokenContinue": "Lanjutkan yang belum selesai",
   "@homeSectionSpokenContinue": {
