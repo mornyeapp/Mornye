@@ -773,9 +773,8 @@ class _PlayerMoreButton extends ConsumerWidget {
             menuContext,
             'tempo',
             l10n.playbackTempoTitle,
-            subtitle: playbackTempoSettingsSummary(
+            subtitle: spokenTempoSummary(
               l10n,
-              ref.read(settingsProvider),
               support: playbackTempoSupport.value,
             ),
           ),

@@ -97,6 +97,18 @@ String? playbackTempoSettingsSummary(
   );
 }
 
+/// The speed an episode or book plays at now, for menu rows; voices keep
+/// their pitch.
+String? spokenTempoSummary(
+  AppLocalizations l10n, {
+  PlaybackTempoSupport support = PlaybackTempoSupport.full,
+}) => playbackTempoSummary(
+  l10n,
+  speed: support == PlaybackTempoSupport.none ? 1 : playbackSpeed.value,
+  keepPitch: true,
+  pitch: 0,
+);
+
 /// The speed, keep pitch and pitch an output with [support] plays [tempo]
 /// at: speed only keeps the pitch, and no support plays at normal speed.
 (double, bool, double) _appliedTempo(
@@ -306,96 +318,89 @@ class _PlaybackTempoControlsState extends ConsumerState<PlaybackTempoControls> {
             ),
           ],
         ),
-        SizedBox(height: tokens.gapSm),
-        SettingsGroup(
-          connected: true,
-          children: [
-            SettingsSwitchItem(
-              title: l10n.playbackTempoKeepPitch,
-              subtitle: l10n.playbackTempoKeepPitchDescription,
-              value: keepPitch,
-              enabled: pitchEnabled,
-              onChanged: notifier.setPlaybackKeepPitch,
+        // An episode or book plays voices at their own pitch.
+        if (!spoken) ...[
+          SizedBox(height: tokens.gapSm),
+          SettingsGroup(
+            connected: true,
+            children: [
+              SettingsSwitchItem(
+                title: l10n.playbackTempoKeepPitch,
+                subtitle: l10n.playbackTempoKeepPitchDescription,
+                value: keepPitch,
+                enabled: pitchEnabled,
+                onChanged: notifier.setPlaybackKeepPitch,
+              ),
+              Padding(
+                padding: rowPadding,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SliderValueHeader(
+                      title: l10n.playbackTempoPitch,
+                      value: pitchLabel,
+                      enabled: pitchEnabled,
+                    ),
+                    AppSlider(
+                      key: const ValueKey('playback-pitch-slider'),
+                      value: pitch,
+                      min: -maxPlaybackPitch,
+                      max: maxPlaybackPitch,
+                      divisions: _pitchDivisions,
+                      centered: true,
+                      label: pitchLabel,
+                      semanticLabel: l10n.playbackTempoPitch,
+                      semanticFormatterCallback: (value) =>
+                          playbackPitchLabel(l10n, _snapPitch(value)),
+                      onChanged: pitchEnabled
+                          ? (value) {
+                              final snapped = _snapPitch(value);
+                              playbackPitch.value = PlaybackPitch(
+                                semitones: snapped,
+                                followsRate: !keepPitch,
+                              );
+                              setState(() => _pitchDraft = snapped);
+                            }
+                          : null,
+                      onChangeEnd: pitchEnabled
+                          ? (value) {
+                              notifier.setPlaybackPitch(_snapPitch(value));
+                              setState(() => _pitchDraft = null);
+                            }
+                          : null,
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          Padding(
+            padding: EdgeInsetsDirectional.fromSTEB(
+              tokens.gapXl,
+              tokens.gapSm,
+              tokens.gapXl,
+              0,
             ),
-            Padding(
-              padding: rowPadding,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  SliderValueHeader(
-                    title: l10n.playbackTempoPitch,
-                    value: pitchLabel,
-                    enabled: pitchEnabled,
-                  ),
-                  AppSlider(
-                    key: const ValueKey('playback-pitch-slider'),
-                    value: pitch,
-                    min: -maxPlaybackPitch,
-                    max: maxPlaybackPitch,
-                    divisions: _pitchDivisions,
-                    centered: true,
-                    label: pitchLabel,
-                    semanticLabel: l10n.playbackTempoPitch,
-                    semanticFormatterCallback: (value) =>
-                        playbackPitchLabel(l10n, _snapPitch(value)),
-                    onChanged: pitchEnabled
-                        ? (value) {
-                            final snapped = _snapPitch(value);
-                            playbackPitch.value = PlaybackPitch(
-                              semitones: snapped,
-                              followsRate: !keepPitch,
-                            );
-                            setState(() => _pitchDraft = snapped);
-                          }
-                        : null,
-                    onChangeEnd: pitchEnabled
-                        ? (value) {
-                            notifier.setPlaybackPitch(_snapPitch(value));
-                            setState(() => _pitchDraft = null);
-                          }
-                        : null,
-                  ),
-                ],
+            child: Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: ExpressiveButton(
+                text: true,
+                icon: const AppIcon(Icons.restart_alt),
+                onPressed:
+                    !speedEnabled || _isDefaultTempo(speed, keepPitch, pitch)
+                    ? null
+                    : () {
+                        setState(() {
+                          _speedDraft = null;
+                          _pitchDraft = null;
+                        });
+                        notifier.resetPlaybackTempo();
+                      },
+                child: Text(l10n.playbackTempoReset),
               ),
             ),
-          ],
-        ),
-        Padding(
-          padding: EdgeInsetsDirectional.fromSTEB(
-            tokens.gapXl,
-            tokens.gapSm,
-            tokens.gapXl,
-            0,
           ),
-          child: Align(
-            alignment: AlignmentDirectional.centerEnd,
-            child: ExpressiveButton(
-              text: true,
-              icon: const AppIcon(Icons.restart_alt),
-              // A spoken item's speed returns through "Use the app's speed";
-              // Reset there leaves the app's speed as it is.
-              onPressed: spoken
-                  ? (!speedEnabled || _isDefaultTempo(1, keepPitch, pitch)
-                        ? null
-                        : () {
-                            setState(() => _pitchDraft = null);
-                            notifier
-                              ..setPlaybackKeepPitch(true)
-                              ..setPlaybackPitch(0);
-                          })
-                  : !speedEnabled || _isDefaultTempo(speed, keepPitch, pitch)
-                  ? null
-                  : () {
-                      setState(() {
-                        _speedDraft = null;
-                        _pitchDraft = null;
-                      });
-                      notifier.resetPlaybackTempo();
-                    },
-              child: Text(l10n.playbackTempoReset),
-            ),
-          ),
-        ),
+        ],
       ],
     );
   }

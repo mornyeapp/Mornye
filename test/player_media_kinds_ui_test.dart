@@ -397,6 +397,9 @@ void main() {
       await tester.pumpAndSettle();
       final l10n = _l10n(tester);
       expect(find.text(l10n.playerSpeedForShow), findsOneWidget);
+      // Voices keep their own pitch.
+      expect(find.text(l10n.playbackTempoKeepPitch), findsNothing);
+      expect(find.text(l10n.playbackTempoPitch), findsNothing);
       await tester.tap(find.text('1.5x').hitTestable().first);
       await tester.pumpAndSettle();
       expect(player.calls, ['collectionSpeed:1.5']);

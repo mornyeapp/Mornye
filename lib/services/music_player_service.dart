@@ -2131,6 +2131,7 @@ class MusicPlayerHandler extends BaseAudioHandler
   /// A song follows the app's speed, a station plays at 1, and an episode
   /// or book file at its show's or book's own speed when it keeps one.
   void _applyItemSpeed(PlayableMedia media) {
+    _runtime.naturalPitch = !media.kind.isSong;
     final collection = media.kind.isSpoken ? media.collectionId : null;
     if (collection != null && collection == _speedCollection) return;
     _speedCollection = collection;
@@ -3579,6 +3580,7 @@ class MusicPlayerHandler extends BaseAudioHandler
     _speedCollection = null;
     _collectionSpeed.value = null;
     _runtime.itemSpeed = null;
+    _runtime.naturalPitch = false;
     await _sessionWriter.clear(resumeMedia: resumeMedia);
     if (generation != _playRequestGeneration || _disposed) return;
     // A stopped session has no current item; this also hides the mini player.
@@ -4029,6 +4031,7 @@ class MusicPlayerHandler extends BaseAudioHandler
     _liveRetryTimer = null;
     _releaseStreams();
     _runtime.itemSpeed = null;
+    _runtime.naturalPitch = false;
     await _autoplay.history.flush();
     await _cast.dispose();
     _runtime.personalization.finish();

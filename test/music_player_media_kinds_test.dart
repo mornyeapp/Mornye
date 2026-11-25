@@ -227,6 +227,7 @@ void main() {
     await handler.dispose();
     await runtime.dispose();
     await database.close();
+    playbackPitch.value = PlaybackPitch.none;
   });
 
   Future<void> eventually(
@@ -620,6 +621,23 @@ void main() {
       await until(() => source() == _song.source);
       expect(playbackSpeed.value, 1.25);
       expect(handler.collectionSpeed.value, isNull);
+    });
+
+    kindTest('keeps the voice at its own pitch', () async {
+      runtime.configure(
+        runtime.settings.copyWith(playbackPitch: 3, playbackKeepPitch: false),
+      );
+      expect(playbackPitch.value.semitones, 3);
+      await handler.setQueueAndPlay([_bookPart(0), _song]);
+      await until(() => native.playing.contains('music-player'));
+      expect(playbackPitch.value, PlaybackPitch.none);
+
+      await handler.skipToQueueItem(1);
+      await until(() => source() == _song.source);
+      expect(
+        playbackPitch.value,
+        const PlaybackPitch(semitones: 3, followsRate: true),
+      );
     });
 
     kindTest('Next and Previous move by chapter inside the file', () async {

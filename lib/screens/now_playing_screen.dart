@@ -1572,13 +1572,15 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
     final sleepTimerSubtitle = _sleepTimerSubtitle(context, controller);
     final settings = ref.read(settingsProvider);
     final volumeShown = settings.playerShowVolume;
-    final tempoSubtitle = playbackTempoSettingsSummary(
-      context.l10n,
-      settings,
-      support: playbackTempoSupport.value,
-    );
-    final linkClient = ref.read(linkPhoneClientProvider);
     final kind = mediaKindOf(mediaItem);
+    final tempoSubtitle = kind.isSpoken
+        ? spokenTempoSummary(context.l10n, support: playbackTempoSupport.value)
+        : playbackTempoSettingsSummary(
+            context.l10n,
+            settings,
+            support: playbackTempoSupport.value,
+          );
+    final linkClient = ref.read(linkPhoneClientProvider);
     // Only songs move between paired devices.
     final transfer = kind.isSong
         ? await linkTransferSongsOfPlaying(

@@ -526,6 +526,24 @@ class MusicPlayerRuntime {
     playbackSpeed.value = speed ?? _settings.playbackSpeed;
   }
 
+  bool _naturalPitch = false;
+
+  /// True while a station, episode or book plays: voices keep their own
+  /// pitch whatever the song pitch settings say. Only the handler sets it.
+  bool get naturalPitch => _naturalPitch;
+  set naturalPitch(bool natural) {
+    if (natural == _naturalPitch) return;
+    _naturalPitch = natural;
+    playbackPitch.value = _pitchFor(_settings);
+  }
+
+  PlaybackPitch _pitchFor(AppSettings settings) => _naturalPitch
+      ? PlaybackPitch.none
+      : PlaybackPitch(
+          semitones: settings.playbackPitch,
+          followsRate: !settings.playbackKeepPitch,
+        );
+
   /// The settings [configure] was given last, before [_override].
   AppSettings? _requested;
   AppSettings Function(AppSettings settings)? _override;
@@ -556,10 +574,7 @@ class MusicPlayerRuntime {
         dependencies.isAndroid;
     playbackSpatialAudio.value = settings.spatialAudio;
     playbackSpeed.value = _itemSpeed ?? settings.playbackSpeed;
-    playbackPitch.value = PlaybackPitch(
-      semitones: settings.playbackPitch,
-      followsRate: !settings.playbackKeepPitch,
-    );
+    playbackPitch.value = _pitchFor(settings);
     configureLockScreenLyrics(
       enabled: settings.lockScreenLyrics,
       keepTitle: settings.lockScreenLyricsKeepTitle,
