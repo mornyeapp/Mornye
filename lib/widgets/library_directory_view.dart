@@ -224,14 +224,18 @@ class _LibraryDirectoryViewState extends ConsumerState<LibraryDirectoryView>
       ? playableFromLocal(item.localItem!)
       : playableFromHistory(item.historyItem!);
 
-  /// Plays [items] from [start], or from the top, or shuffled. CUE virtual
-  /// tracks need splitting first, so they are left out of the queue.
+  /// Plays [items] from [start], or from the top, or shuffled. Another app
+  /// would play a CUE track's whole audio file, so the external player
+  /// leaves CUE tracks out until they are split.
   Future<void> _play(
     List<UnifiedLibraryItem> items, {
     UnifiedLibraryItem? start,
     bool shuffle = false,
   }) async {
-    if (start != null && isCueVirtualPath(start.filePath)) {
+    final external = ref.read(settingsProvider).playerMode != 'internal';
+    bool refused(UnifiedLibraryItem item) =>
+        external && isCueVirtualPath(item.filePath);
+    if (start != null && refused(start)) {
       showAppSnackBar(
         context,
         content: Text(
@@ -241,15 +245,11 @@ class _LibraryDirectoryViewState extends ConsumerState<LibraryDirectoryView>
       return;
     }
     final playable = items
-        .where(
-          (item) =>
-              item.filePath.trim().isNotEmpty &&
-              !isCueVirtualPath(item.filePath),
-        )
+        .where((item) => item.filePath.trim().isNotEmpty && !refused(item))
         .toList(growable: false);
     if (playable.isEmpty) {
       // A folder of CUE tracks alone would start nothing without a word.
-      if (items.any((item) => isCueVirtualPath(item.filePath))) {
+      if (items.any(refused)) {
         showAppSnackBar(
           context,
           content: Text(
@@ -932,18 +932,12 @@ class _LibraryDirectoryViewState extends ConsumerState<LibraryDirectoryView>
               onPressed: play,
             ),
             onOpenDetails: openDetails,
-            path: item.filePath,
           ),
           isSelectionMode: isSelectionMode,
           isSelected: selectedIds.contains(item.id),
           onTap: isSelectionMode
               ? () => toggleSelection(item.id)
-              : songRowTap(
-                  ref,
-                  path: item.filePath,
-                  openDetails: openDetails,
-                  play: play,
-                ),
+              : songRowTap(ref, openDetails: openDetails, play: play),
           onLongPress: () => holdToSelect(item.id),
           onContextMenu: (position) =>
               showSelectionMenu(item.id, () => _showSongMenu(item, position)),

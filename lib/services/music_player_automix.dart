@@ -120,6 +120,8 @@ class _MusicAutoMix {
       handler._repeatMode != AudioServiceRepeatMode.one &&
       // The song plays to its end; a mix would cut it short.
       !handler._sleepAtEndOfSong &&
+      // The analysis and the mix deck read whole files, not a CUE track.
+      !handler._playsCueTrack &&
       handler._media.length > 1;
 
   /// A crossfade is audible: the incoming song already counts as current.
@@ -214,6 +216,7 @@ class _MusicAutoMix {
       final current = handler._media[index];
       final next = handler._media[nextIndex];
       if (current.isNetwork || next.isNetwork) return;
+      if (isCueVirtualPath(next.source)) return;
       final currentPath = await handler._formats.resolve(current);
       if (currentPath == null || !_current(generation)) return;
       pins.add(currentPath);
@@ -224,7 +227,7 @@ class _MusicAutoMix {
       // nor the analysis opens.
       if (_isUrl(currentPath) || _isUrl(nextPath)) return;
       pins.add(nextPath);
-      deck = handler._dependencies.createDeck(
+      deck = handler._createDeck(
         'music-mix-$generation-${DateTime.now().microsecondsSinceEpoch}',
       );
       handler._listenToPlayer(deck);

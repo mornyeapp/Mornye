@@ -638,33 +638,29 @@ void main() {
       },
     );
 
-    testWidgets(
-      'playlist leaves unavailable and CUE files out of actions ($mornye)',
-      (tester) async {
-        tester.view.physicalSize = const Size(390, 844);
-        tester.view.devicePixelRatio = 1;
-        addTearDown(tester.view.reset);
-        final playback = _Playback()..paths.clear();
-        playback.paths['First'] = '/album.cue#track01';
-        await tester.pumpWidget(
-          _selectionApp(mornye: mornye, player: _Player(), playback: playback),
-        );
-        await _selectAllTracks(tester);
-        expect(
-          find.widgetWithText(
-            SelectionActionButton,
-            'Remove from playlist (4)',
-          ),
-          findsOneWidget,
-        );
-        expect(find.textContaining('Delete '), findsNothing);
-        final next = tester.widget<SelectionActionButton>(
-          find.widgetWithText(SelectionActionButton, 'Play next'),
-        );
-        expect(next.onPressed, isNull);
-        expect(tester.takeException(), isNull);
-      },
-    );
+    testWidgets('playlist queues CUE tracks but never deletes them ($mornye)', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final playback = _Playback()..paths.clear();
+      playback.paths['First'] = '/album.cue#track01';
+      await tester.pumpWidget(
+        _selectionApp(mornye: mornye, player: _Player(), playback: playback),
+      );
+      await _selectAllTracks(tester);
+      expect(
+        find.widgetWithText(SelectionActionButton, 'Remove from playlist (4)'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Delete '), findsNothing);
+      final next = tester.widget<SelectionActionButton>(
+        find.widgetWithText(SelectionActionButton, 'Play next'),
+      );
+      expect(next.onPressed, isNotNull);
+      expect(tester.takeException(), isNull);
+    });
 
     testWidgets('external player hides collection queue controls ($mornye)', (
       tester,
@@ -1302,21 +1298,20 @@ void main() {
     },
   );
 
-  test(
-    'missing and virtual CUE tracks do not shift the selected track',
-    () async {
-      playback.paths['Unavailable'] = '/album.cue#track02';
-      await container
-          .read(playbackProvider.notifier)
-          .playTrackList(_tracks, startIndex: 2);
-      expect(player.queue.map((item) => item.title), [
-        'First',
-        'Selected',
-        'Last',
-      ]);
-      expect(player.index, 1);
-    },
-  );
+  test('a CUE track plays in its place in the track list', () async {
+    playback.paths['Unavailable'] = '/album.cue#track02';
+    await container
+        .read(playbackProvider.notifier)
+        .playTrackList(_tracks, startIndex: 2);
+    expect(player.queue.map((item) => item.title), [
+      'First',
+      'Unavailable',
+      'Selected',
+      'Last',
+    ]);
+    expect(player.queue[1].source, '/album.cue#track02');
+    expect(player.index, 2);
+  });
 
   test('repeated tracks retain the selected occurrence', () async {
     await container.read(playbackProvider.notifier).playTrackList([

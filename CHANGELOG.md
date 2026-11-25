@@ -15,6 +15,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 
 ### Added
 
+- **CUE Sheets Play Directly**: An album kept as one audio file with a `.cue` sheet now plays track by track straight from your Library, each track with its own title, length and progress, and without a gap between tracks when gapless playback is on. *Split into Tracks* is only needed to share, convert or edit a single track, to cast it, or to use another player app.
 - **Artist Radio Stations**: Home offers stations named after the artists you play most. About half the songs are theirs, and the rest come from artists in your Library that share their genres or that you play in the same sessions.
 - **More Under an Album**: An album page now ends with *More by* the artist. Albums in your Library also show *Featured on*, your playlists that hold the album's songs, and *You might also like*, other artists' albums in the same genre.
 - **Share and More on Albums and Playlists**: Album and playlist pages, online and in your Library, have Share next to a More button. Share sends an album's name or its link, and a playlist's name with its list of songs. More holds the page's other actions: Download, Favorite, Add to playlist, Play next, Add to queue, and in your Library also Sort songs.

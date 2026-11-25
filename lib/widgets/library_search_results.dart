@@ -22,7 +22,6 @@ import 'package:mornye/services/playable_media.dart' show PlayableMedia;
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
-import 'package:mornye/utils/file_access.dart';
 import 'package:mornye/widgets/app_choice_chip.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
@@ -452,8 +451,7 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
               .where(
                 (song) =>
                     identical(song, placed.item) ||
-                    (song.filePath.trim().isNotEmpty &&
-                        !isCueVirtualPath(song.filePath)),
+                    song.filePath.trim().isNotEmpty,
               )
               .toList(growable: false);
     final start = placed == null ? 0 : songs.indexOf(placed.item);
@@ -532,7 +530,6 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
                     onPressed: play(playback),
                   ),
                   onOpenDetails: () => _open(hit),
-                  path: hit.samplePath,
                 )
               : const Icon(Icons.chevron_right),
           // Long-press selects songs for the Library batch actions; while
@@ -543,7 +540,6 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
               ? song
                     ? songRowTap(
                         ref,
-                        path: hit.samplePath,
                         openDetails: () => _open(hit),
                         play: play(playback),
                       )

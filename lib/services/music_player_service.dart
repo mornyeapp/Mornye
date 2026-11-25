@@ -51,7 +51,9 @@ import 'package:mornye/utils/playback_artwork.dart';
 import 'package:mornye/services/downloaded_embedded_cover_resolver.dart';
 import 'package:mornye/utils/logger.dart';
 import 'package:mornye/services/playable_media.dart';
-import 'package:mornye/utils/file_access.dart' show fileExists;
+import 'package:mornye/utils/file_access.dart'
+    show fileExists, isCueVirtualPath;
+import 'package:mornye/services/playback_clip.dart';
 
 export 'autoplay_signal.dart';
 export 'music_player_runtime.dart';
@@ -148,6 +150,9 @@ class MusicPlayerHandler extends BaseAudioHandler
   late final _MusicPrefetch _prefetch = _MusicPrefetch(this);
   late final _MusicFormats _formats = _MusicFormats(this);
   late final _MusicFailures _failures = _MusicFailures(this);
+  late final CueClipResolver _cue = CueClipResolver(
+    _dependencies.parseCueSheet,
+  );
   late final _MusicCovers _covers = _MusicCovers(this);
   late final _MusicAutoplay _autoplay;
   late final MusicHaptics _haptics;
@@ -349,7 +354,7 @@ class MusicPlayerHandler extends BaseAudioHandler
       onError: (error) =>
           _log.w('Failed to update persisted playback session: $error'),
     );
-    _player = _dependencies.createDeck('music-player');
+    _player = _createDeck('music-player');
     _cast = _MusicCast(
       this,
       castOutput ??
@@ -393,6 +398,28 @@ class MusicPlayerHandler extends BaseAudioHandler
       unawaited(dispose());
       rethrow;
     }
+  }
+
+  /// A music deck that can play a CUE track's part of its audio file.
+  PlaybackDeck _createDeck(String playerId) =>
+      ClipPlaybackDeck(_dependencies.createDeck(playerId));
+
+  /// Whether the current song is a CUE sheet track.
+  bool get _playsCueTrack =>
+      _index >= 0 &&
+      _index < _media.length &&
+      isCueVirtualPath(_media[_index].source);
+
+  /// [media], a CUE track, as the audio file [cue] plays it from.
+  static PlayableMedia _cueAudio(PlayableMedia media, CuePlayback cue) {
+    final format = media.format;
+    return PlayableMedia.fromJson({
+      ...media.toJson(),
+      'source': cue.audioSource,
+      'format': format != null && format.startsWith('cue+')
+          ? format.substring(4)
+          : format,
+    })!;
   }
 
   MediaItem _toMediaItem(PlayableMedia media, {String? resolvedSource}) =>
@@ -539,10 +566,11 @@ class MusicPlayerHandler extends BaseAudioHandler
     // Use a stable document identity for both direct playback and AutoMix.
     // Haptics opens its own SAF input; the player's descriptor is short-lived.
     final path = document ? source : (resolved.isNotEmpty ? resolved : source);
-    // Desktop has no vibration motor.
+    // Desktop has no vibration motor. A CUE track has no file of its own.
     final local =
         !isDesktopPlatform &&
         path.isNotEmpty &&
+        !isCueVirtualPath(path) &&
         (document || !path.contains('://')) &&
         _settings.musicHaptics &&
         _settings.playerMode == 'internal';
@@ -1435,6 +1463,9 @@ class MusicPlayerHandler extends BaseAudioHandler
 
   Future<void> refreshOutputStatus() async {
     final player = switch (_player) {
+      ClipPlaybackDeck(inner: SwitchingPlaybackDeck(:final activeDeck)) =>
+        activeDeck,
+      ClipPlaybackDeck(:final inner) => inner,
       SwitchingPlaybackDeck(:final activeDeck) => activeDeck,
       final deck => deck,
     };
@@ -1455,7 +1486,12 @@ class MusicPlayerHandler extends BaseAudioHandler
           _disposed) {
         return;
       }
-      final media = _media[index];
+      var media = _media[index];
+      if (isCueVirtualPath(media.source)) {
+        final cue = await _cue.resolve(media.source);
+        if (cue == null) return;
+        media = _cueAudio(media, cue);
+      }
       var resolved = media.isContentUri
           ? _sourceCache.cachedPath(media.source)
           : media.source;
@@ -1493,7 +1529,9 @@ class MusicPlayerHandler extends BaseAudioHandler
   }
 
   Future<String?> _resolveSource(PlayableMedia media) async {
-    if (_dependencies.sourceDeletionEvents.isDeleting(media.source)) {
+    // A CUE track resolves through its audio file ([_cueAudio]).
+    if (isCueVirtualPath(media.source) ||
+        _dependencies.sourceDeletionEvents.isDeleting(media.source)) {
       return null;
     }
     if (media.source.startsWith('network://')) {
@@ -2051,14 +2089,18 @@ class MusicPlayerHandler extends BaseAudioHandler
       media.source.toLowerCase().endsWith('.dff');
 
   /// Starts [path] and returns what plays: [path], or a FLAC copy when
-  /// AVPlayer cannot open it.
+  /// AVPlayer cannot open it. A CUE track passes its [audio] file and [clip].
   Future<String> _startResolvedSource(
     String path,
     int generation,
     PlayableMedia media,
     Duration? position, {
     bool startPaused = false,
+    PlayableMedia? audio,
+    PlaybackClip? clip,
   }) async {
+    final file = audio ?? media;
+    if (_player case final ClipPlaybackDeck deck) deck.clip = clip;
     // AudioPlayer.play combines prepare/seek/resume without a cancellation
     // boundary. A late prepare from an old request could resume the wrong
     // source. Serialize preparation and recheck before making it audible.
@@ -2095,12 +2137,12 @@ class MusicPlayerHandler extends BaseAudioHandler
           allowDop: _settings.usbDsdOverPcm,
           usbMaxSampleRate: _settings.usbMaxSampleRate,
           usbDitherHighPass: _settings.usbDitherHighPass,
-          requiresDsd: _requiresDsd(media),
+          requiresDsd: _requiresDsd(file),
         );
       }
     } catch (_) {
       if (!_isCurrentPlayRequest(generation, media)) rethrow;
-      final copy = await _formats.afterFailure(media, path);
+      final copy = await _formats.afterFailure(file, path);
       if (copy == null || !_isCurrentPlayRequest(generation, media)) rethrow;
       return _startResolvedSource(
         copy,
@@ -2108,6 +2150,8 @@ class MusicPlayerHandler extends BaseAudioHandler
         media,
         position,
         startPaused: startPaused,
+        audio: audio,
+        clip: clip,
       );
     }
     if (!_isCurrentPlayRequest(generation, media)) return path;
@@ -2206,19 +2250,51 @@ class MusicPlayerHandler extends BaseAudioHandler
     );
     await _claimHardwareMediaButtons();
     if (!_isCurrentPlayRequest(generation, media)) return;
+    // A CUE track plays its part of the sheet's audio file.
+    CuePlayback? cue;
+    var audio = media;
+    if (isCueVirtualPath(media.source)) {
+      if (_cast.active) {
+        _refuseCastCueTrack(media, generation, startPaused: startPaused);
+        return;
+      }
+      cue = await _cue.resolve(media.source);
+      if (!_isCurrentPlayRequest(generation, media)) return;
+      if (cue == null) {
+        if (await _failures.skipMissing(
+          media,
+          media.source,
+          generation,
+          startPaused: startPaused,
+        )) {
+          return;
+        }
+        if (!_isCurrentPlayRequest(generation, media)) return;
+        _reportPlaybackError(
+          _player,
+          StateError('Audio file is unavailable'),
+          StackTrace.current,
+        );
+        return;
+      }
+      audio = _cueAudio(media, cue);
+    }
     // Android opens SAF files through a short-lived file-descriptor lease.
     // MediaPlayer duplicates that descriptor, so the original can be closed
     // immediately after play() without retaining a full-file cache copy.
     // A document that opens has not moved, so only one that does not is
     // looked for as a moved download.
-    var playbackLease = await _openPlaybackLease(media);
+    var playbackLease = await _openPlaybackLease(audio);
     if (!_isCurrentPlayRequest(generation, media)) {
       if (playbackLease != null) {
         await PlatformBridge.closeContentUriPlaybackLease(playbackLease.token);
       }
       return;
     }
-    if (_dependencies.isAndroid && !media.isNetwork && playbackLease == null) {
+    if (_dependencies.isAndroid &&
+        !media.isNetwork &&
+        cue == null &&
+        playbackLease == null) {
       final requested = media.source;
       try {
         final recovered = await _dependencies.recoverMovedDownload(
@@ -2239,6 +2315,7 @@ class MusicPlayerHandler extends BaseAudioHandler
       if (media.source != requested) {
         playbackLease = await _openPlaybackLease(media);
       }
+      audio = media;
     }
     if (!media.isNetwork) {
       unawaited(_recoverEmbeddedArtwork(media, generation));
@@ -2251,8 +2328,8 @@ class MusicPlayerHandler extends BaseAudioHandler
       await _fetchWholeForUsb(media, generation);
       if (!_isCurrentPlayRequest(generation, media)) return;
     }
-    var resolved = playbackLease?.path ?? await _formats.resolve(media);
-    var usingLocalSafCopy = media.isContentUri && playbackLease == null;
+    var resolved = playbackLease?.path ?? await _formats.resolve(audio);
+    var usingLocalSafCopy = audio.isContentUri && playbackLease == null;
     if (!_isCurrentPlayRequest(generation, media)) {
       if (playbackLease != null) {
         await PlatformBridge.closeContentUriPlaybackLease(playbackLease.token);
@@ -2294,7 +2371,7 @@ class MusicPlayerHandler extends BaseAudioHandler
       // attenuation can't leak into the next one.
       var normalizationVolume = await _normalizationVolumeFor(
         resolved,
-        cacheKey: media.isContentUri ? media.source : null,
+        cacheKey: audio.isContentUri ? audio.source : null,
         displayName: playbackLease?.displayName,
       );
       if (!_isCurrentPlayRequest(generation, media)) return;
@@ -2328,6 +2405,8 @@ class MusicPlayerHandler extends BaseAudioHandler
           media,
           startAt,
           startPaused: startPaused,
+          audio: cue == null ? null : audio,
+          clip: cue?.clip,
         );
         if (playbackLease != null) {
           await PlatformBridge.closeContentUriPlaybackLease(
@@ -2347,7 +2426,7 @@ class MusicPlayerHandler extends BaseAudioHandler
           'Direct SAF playback unavailable; using bounded local fallback: '
           '$directError',
         );
-        final fallback = await _resolveSource(media);
+        final fallback = await _resolveSource(audio);
         if (fallback == null || !_isCurrentPlayRequest(generation, media)) {
           rethrow;
         }
@@ -2355,13 +2434,20 @@ class MusicPlayerHandler extends BaseAudioHandler
         usingLocalSafCopy = true;
         normalizationVolume = await _normalizationVolumeFor(
           fallback,
-          cacheKey: media.source,
+          cacheKey: audio.source,
         );
         if (!_isCurrentPlayRequest(generation, media)) return;
         await _player.setVolume(normalizationVolume);
         if (!_isCurrentPlayRequest(generation, media)) return;
         _normalizationVolume = normalizationVolume;
-        await _startResolvedSource(fallback, generation, media, startAt);
+        await _startResolvedSource(
+          fallback,
+          generation,
+          media,
+          startAt,
+          audio: cue == null ? null : audio,
+          clip: cue?.clip,
+        );
       }
       if (!_isCurrentPlayRequest(generation, media)) return;
       _sourceReady = true;
@@ -2393,6 +2479,7 @@ class MusicPlayerHandler extends BaseAudioHandler
       // Some files do not emit onDurationChanged reliably (stuck at 0:00);
       // poll the engine for the real duration as a fallback.
       unawaited(_ensureDurationKnown(media, generation));
+      if (cue != null) unawaited(_publishClipLength(media, generation));
     } catch (e, stackTrace) {
       if (!_isCurrentPlayRequest(generation, media)) return;
       if (await _failures.skipMissing(
@@ -2554,6 +2641,45 @@ class MusicPlayerHandler extends BaseAudioHandler
       }
       await Future<void>.delayed(const Duration(milliseconds: 300));
     }
+  }
+
+  /// Shows a CUE track's length from its sheet, which the Library rounds
+  /// down and measures to the next track's pregap.
+  Future<void> _publishClipLength(PlayableMedia media, int generation) async {
+    try {
+      final length = await _player.getDuration();
+      if (!_isCurrentPlayRequest(generation, media)) return;
+      final item = mediaItem.value;
+      if (item != null &&
+          length != null &&
+          length > Duration.zero &&
+          item.duration != length) {
+        mediaItem.add(item.copyWith(duration: length));
+      }
+    } catch (_) {
+      // The Library's length stays; positions still end at the clip's end.
+    }
+  }
+
+  /// A receiver plays the whole file it is sent, so a CUE track cannot be
+  /// cast. Reports it as a format this output cannot play.
+  void _refuseCastCueTrack(
+    PlayableMedia media,
+    int generation, {
+    required bool startPaused,
+  }) {
+    final skip = _failures.canSkip(generation, startPaused: startPaused);
+    _runtime.notifyUnplayableSong('CUE', skipped: skip);
+    _log.w('A CUE track cannot be cast: ${media.title}');
+    if (skip) {
+      _failures.playNext();
+      return;
+    }
+    _reportPlaybackError(
+      _player,
+      StateError('A CUE track cannot be cast'),
+      StackTrace.current,
+    );
   }
 
   void _recordPlayHistory(int index) {
@@ -3188,7 +3314,7 @@ class MusicPlayerHandler extends BaseAudioHandler
         await _disposeDeck(_player);
       } finally {
         if (!_disposed) {
-          _player = _dependencies.createDeck('music-player-delete-$generation');
+          _player = _createDeck('music-player-delete-$generation');
           _listenToPlayer(_player);
           _activeResolvedPath = null;
           _broadcastState(playerState: PlaybackDeckState.paused);

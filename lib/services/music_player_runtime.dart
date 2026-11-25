@@ -84,6 +84,7 @@ class PlaybackDependencies {
     this.fileAccess = checkFileAccess,
     this.recoverMovedDownload = _recoverMovedDownload,
     this.openPlaybackLease = PlatformBridge.openContentUriPlaybackLease,
+    this.parseCueSheet = PlatformBridge.parseCueSheet,
     this.initializeHandler = _initializeAudioHandler,
     this.synchronizePlaybackState = _synchronizePlaybackState,
     this.createPersonalization = AutoplayPersonalization.new,
@@ -158,6 +159,9 @@ class PlaybackDependencies {
 
   /// Opens an Android document for the song starting to play.
   final Future<ContentUriPlaybackLease?> Function(String uri) openPlaybackLease;
+
+  /// Reads a CUE sheet and finds its audio file, for CUE tracks that play.
+  final Future<Map<String, dynamic>> Function(String cuePath) parseCueSheet;
   final Future<MusicPlayerHandler> Function(MusicPlayerHandler Function())
   initializeHandler;
   final Future<void> Function() synchronizePlaybackState;

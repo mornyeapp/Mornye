@@ -218,7 +218,9 @@ extension _TrackMetadataFileActions on _TrackMetadataScreenState {
   }
 
   Future<void> _openFile(BuildContext context, String filePath) async {
-    if (isCueVirtualPath(filePath)) {
+    // Only the built-in player plays a CUE track's part of the file.
+    if (isCueVirtualPath(filePath) &&
+        ref.read(settingsProvider).playerMode != 'internal') {
       _showCueVirtualTrackSnackBar(context);
       return;
     }

@@ -73,11 +73,7 @@ extension _QueueTabNavigation on _QueueTabState {
         listed = placed.songs;
       }
     }
-    final playableItems = listed
-        .where(
-          (u) => u.filePath.trim().isNotEmpty && !isCueVirtualPath(u.filePath),
-        )
-        .toList();
+    final playableItems = listed.where(_playsHere).toList();
     if (playableItems.isEmpty) return;
 
     var start = playableItems.indexWhere((u) => u.id == played.id);
@@ -114,11 +110,7 @@ extension _QueueTabNavigation on _QueueTabState {
           .catchError((Object _) => loaded);
       if (!mounted) return;
     }
-    final playable = songs
-        .where(
-          (u) => u.filePath.trim().isNotEmpty && !isCueVirtualPath(u.filePath),
-        )
-        .toList(growable: false);
+    final playable = songs.where(_playsHere).toList(growable: false);
     if (playable.isEmpty) return;
     final start = Random().nextInt(playable.length);
     try {
@@ -134,6 +126,13 @@ extension _QueueTabNavigation on _QueueTabState {
       if (mounted) showCannotOpenFileSnackBar(context, e);
     }
   }
+
+  /// A song with a file; a CUE track only in the built-in player, as another
+  /// app would play the sheet's whole audio file.
+  bool _playsHere(UnifiedLibraryItem item) =>
+      item.filePath.trim().isNotEmpty &&
+      (ref.read(settingsProvider).playerMode == 'internal' ||
+          !isCueVirtualPath(item.filePath));
 
   PlayableMedia _toPlayableMedia(UnifiedLibraryItem item) {
     final history = item.historyItem;

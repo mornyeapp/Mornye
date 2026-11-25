@@ -86,7 +86,7 @@ class _MusicCast {
             output!,
             () => handler.mediaItem.value,
           )
-        : handler._dependencies.createDeck('music-player');
+        : handler._createDeck('music-player');
     _appliedDevice = device;
     handler._listenToPlayer(handler._player);
     // A receiver plays at normal speed and pitch.

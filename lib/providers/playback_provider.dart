@@ -58,10 +58,6 @@ class PlaybackController extends Notifier<PlaybackState> {
     String? format,
     bool? explicit,
   }) async {
-    if (isCueVirtualPath(path)) {
-      throw Exception(cueVirtualTrackRequiresSplitMessage);
-    }
-
     if (await _useInternalPlayer()) {
       _log.d('Playing "$title" in the internal player: $path');
       await ref
@@ -86,6 +82,10 @@ class PlaybackController extends Notifier<PlaybackState> {
       return;
     }
 
+    // Another app would play the sheet's whole audio file.
+    if (isCueVirtualPath(path)) {
+      throw Exception(cueVirtualTrackRequiresSplitMessage);
+    }
     _log.d('Opening external player for "$title" by $artist: $path');
     final recovered = Platform.isAndroid
         ? await DownloadFileRecovery.instance.recover(
@@ -126,8 +126,14 @@ class PlaybackController extends Notifier<PlaybackState> {
     String Function(T item) path,
     PlayableMedia Function(T item) toMedia,
   ) async {
+    // Only the built-in player plays CUE tracks.
+    final internal = await _useInternalPlayer();
     final playable = items
-        .where((i) => path(i).trim().isNotEmpty && !isCueVirtualPath(path(i)))
+        .where(
+          (i) =>
+              path(i).trim().isNotEmpty &&
+              (internal || !isCueVirtualPath(path(i))),
+        )
         .toList();
     if (playable.isEmpty) return;
     var startIndex = playable.indexWhere(isStart);
@@ -203,15 +209,10 @@ class PlaybackController extends Notifier<PlaybackState> {
     if (await _useInternalPlayer()) {
       final queue = <PlayableMedia>[];
       int? initialIndex;
-      var skippedCueVirtualTrack = false;
       for (var index = 0; index < tracks.length; index++) {
         final track = tracks[index];
         final resolvedPath = resolvedPaths[index];
         if (resolvedPath == null) continue;
-        if (isCueVirtualPath(resolvedPath)) {
-          skippedCueVirtualTrack = true;
-          continue;
-        }
         // Keep the playlist's original order so Previous can reach earlier
         // tracks and reaching its end still respects the player's repeat mode.
         if (index >= safeStart) initialIndex ??= queue.length;
@@ -224,9 +225,6 @@ class PlaybackController extends Notifier<PlaybackState> {
             .read(musicPlayerControllerProvider)
             .playAll(queue, initialIndex: initialIndex ?? 0);
         return;
-      }
-      if (skippedCueVirtualTrack) {
-        throw Exception(cueVirtualTrackRequiresSplitMessage);
       }
       throw Exception(
         'No local audio file is available to play. Download the track first.',

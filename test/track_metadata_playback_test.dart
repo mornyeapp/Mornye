@@ -296,8 +296,9 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('Play on a CUE sheet track asks to split it first '
-        '(Mornye=$mornye)', (tester) async {
+    testWidgets('Play on a CUE sheet track plays it (Mornye=$mornye)', (
+      tester,
+    ) async {
       await tester.binding.setSurfaceSize(const Size(393, 852));
       addTearDown(() => tester.binding.setSurfaceSize(null));
       final player = _Player();
@@ -331,12 +332,15 @@ void main() {
 
       await tester.tap(find.text('Play'));
       await tester.pumpAndSettle();
-      expect(player.played, isEmpty);
+      expect(
+        player.played.single.source,
+        'content://library/document/album.cue#track01',
+      );
       expect(
         find.text(
           'This track is part of a CUE sheet. Use Split into Tracks first.',
         ),
-        findsOneWidget,
+        findsNothing,
       );
       expect(tester.takeException(), isNull);
     });

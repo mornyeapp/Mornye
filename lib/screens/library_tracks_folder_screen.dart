@@ -806,7 +806,7 @@ class _LibraryTracksFolderScreenState
     }
     final showPlayer = ref.read(playerUiEnabledProvider);
     final localCount = media
-        .where((item) => !item.isNetwork)
+        .where((item) => !item.isNetwork && !isCueVirtualPath(item.source))
         .map((item) => item.source)
         .toSet()
         .length;
@@ -905,7 +905,7 @@ class _LibraryTracksFolderScreenState
               const <LocalLibraryItem>[];
     final showPlayer = ref.watch(playerUiEnabledProvider);
     final localCount = files
-        .where((item) => !item.isNetwork)
+        .where((item) => !item.isNetwork && !isCueVirtualPath(item.source))
         .map((item) => item.source)
         .toSet()
         .length;

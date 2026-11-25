@@ -5340,7 +5340,7 @@
   },
   "trackCueSplitFirst": "This track is part of a CUE sheet. Use {action} first.",
   "@trackCueSplitFirst": {
-    "description": "Message when a song from a CUE sheet is played or shared before the sheet is split into files",
+    "description": "Message when a song from a CUE sheet is shared, converted, edited or opened in another app before the sheet is split into files",
     "placeholders": {
       "action": {
         "type": "String",

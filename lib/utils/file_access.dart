@@ -289,7 +289,7 @@ bool isSameContentUri(String? first, String? second) {
 }
 
 /// Pattern matching CUE virtual path suffixes like #track01, #track12, etc.
-final _cueTrackSuffix = RegExp(r'#track\d+$');
+final _cueTrackSuffix = RegExp(r'#track(\d+)$');
 
 const cueVirtualTrackRequiresSplitMessage =
     'This CUE track is virtual. Use Split into Tracks first.';
@@ -302,6 +302,12 @@ bool isCueVirtualPath(String? path) {
 /// Returns the path unchanged if it's not a CUE virtual path.
 String stripCueTrackSuffix(String path) {
   return path.replaceFirst(_cueTrackSuffix, '');
+}
+
+/// The track number of a CUE virtual path, or null for any other path.
+int? cueTrackNumber(String path) {
+  final digits = _cueTrackSuffix.firstMatch(path)?.group(1);
+  return digits == null ? null : int.tryParse(digits);
 }
 
 Future<bool> fileExists(String? path) async {

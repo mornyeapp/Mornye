@@ -33,12 +33,14 @@ class _MusicGapless {
 
   bool get _enabled {
     final settings = handler._settings;
+    // AutoMix leaves CUE tracks alone; the next one of the file plays on.
+    final cue = handler._playsCueTrack;
     return settings.gaplessPlayback &&
         !handler._cast.active &&
-        (!settings.autoMix || playbackExclusiveOutput.value) &&
+        (!settings.autoMix || playbackExclusiveOutput.value || cue) &&
         !settings.usbBitPerfect &&
         // Exclusive devices must be fed by their existing output instance.
-        (!playbackExclusiveOutput.value || _canQueue) &&
+        (!playbackExclusiveOutput.value || _canQueue || cue) &&
         !handler._player.isDirect &&
         !handler._disposed &&
         handler._sourceReady &&
@@ -115,8 +117,19 @@ class _MusicGapless {
     try {
       if (index < 0 || nextIndex < 0 || nextIndex == index) return;
       final next = handler._media[nextIndex];
+      final nextCue = await handler._cue.resolve(next.source);
+      if (!_current(generation)) return;
+      // A sheet that cannot be read is reported by the ordinary transition.
+      if (isCueVirtualPath(next.source) && nextCue == null) return;
+      if (nextCue != null &&
+          await _continueCueTrack(generation, index, nextIndex, nextCue)) {
+        return;
+      }
+      final audio = nextCue == null
+          ? next
+          : MusicPlayerHandler._cueAudio(next, nextCue);
       // DSD needs the USB output, which the ordinary transition opens.
-      if (MusicPlayerHandler._requiresDsd(next)) return;
+      if (MusicPlayerHandler._requiresDsd(audio)) return;
       // A network song still downloading may finish in time to open from
       // disk, which a native queue needs to start it without a gap.
       if (next.source.startsWith('network://')) {
@@ -126,28 +139,31 @@ class _MusicGapless {
         );
         if (!_current(generation)) return;
       }
-      if (handler._dependencies.isAndroid && next.isContentUri) {
+      if (handler._dependencies.isAndroid && audio.isContentUri) {
         try {
-          lease = await PlatformBridge.openContentUriPlaybackLease(next.source);
+          lease = await PlatformBridge.openContentUriPlaybackLease(
+            audio.source,
+          );
         } catch (error) {
           _log.w('Gapless SAF lease unavailable: $error');
         }
         if (!_current(generation)) return;
       }
-      final path = lease?.path ?? await handler._formats.resolve(next);
+      final path = lease?.path ?? await handler._formats.resolve(audio);
       if (path == null || !_current(generation)) return;
       final isCopy =
-          (next.isContentUri && lease == null) ||
+          (audio.isContentUri && lease == null) ||
           handler._sourceCache.ownsPath(path) ||
           handler._formats.owns(path);
       if (isCopy) _pins.add(path);
       final volume = await handler._normalizationVolumeFor(
         path,
-        cacheKey: next.isContentUri ? next.source : null,
+        cacheKey: audio.isContentUri ? audio.source : null,
         displayName: lease?.displayName,
       );
       if (!_current(generation)) return;
-      if (_canQueue) {
+      // A native queue starts the next file at its beginning.
+      if (_canQueue && nextCue == null) {
         final output = handler._player;
         _queuedDeck = output;
         _next = next;
@@ -186,9 +202,14 @@ class _MusicGapless {
         // The native queue declined. Ordinary completion loads the next song.
         return;
       }
-      deck = handler._dependencies.createDeck(
+      // Exclusive devices must be fed by their existing output instance.
+      if (playbackExclusiveOutput.value) return;
+      deck = handler._createDeck(
         'music-gapless-$generation-${DateTime.now().microsecondsSinceEpoch}',
       );
+      if (deck case final ClipPlaybackDeck clipped) {
+        clipped.clip = nextCue?.clip;
+      }
       handler._listenToPlayer(deck);
       await deck.configureOutput();
       await deck.setVolume(volume);
@@ -233,6 +254,64 @@ class _MusicGapless {
       }
       await handler._cleanupPendingResolvedPaths();
     }
+  }
+
+  /// Queues [nextCue] on the playing deck when it is the next part of the
+  /// file the current CUE track plays, so the file plays on without a seek.
+  /// True when that is done or the preparation is stale.
+  Future<bool> _continueCueTrack(
+    int generation,
+    int index,
+    int nextIndex,
+    CuePlayback nextCue,
+  ) async {
+    final output = handler._player;
+    if (output is! ClipPlaybackDeck) return false;
+    final current = await handler._cue.resolve(handler._media[index].source);
+    if (!_current(generation) || !identical(output, handler._player)) {
+      return true;
+    }
+    if (current == null ||
+        current.audioSource != nextCue.audioSource ||
+        output.activeClip != current.clip) {
+      return false;
+    }
+    final next = handler._media[nextIndex];
+    final file = nextCue.clip.end == null
+        ? await output.inner.getDuration()
+        : null;
+    if (!_current(generation) || !identical(output, handler._player)) {
+      return true;
+    }
+    _queuedDeck = output;
+    _next = next;
+    _nextIndex = nextIndex;
+    // The deck keeps the file it opened, a SAF copy included.
+    _nextPath = handler._activeResolvedPath;
+    _nextIsCopy = _nextPath != null;
+    _nextDuration = nextCue.clip.lengthIn(file) ?? next.duration;
+    _nextVolume = handler._normalizationVolume;
+    final queued = output.queueClip(
+      nextCue.clip,
+      onStarted: () {
+        if (generation == _generation && identical(_queuedDeck, output)) {
+          unawaited(
+            handoff(sourceStarted: true).catchError((Object error) {
+              _log.w('Gapless CUE handoff failed: $error');
+              return false;
+            }),
+          );
+        }
+      },
+    );
+    if (!queued) {
+      _queuedDeck = null;
+      _next = null;
+      _nextPath = null;
+      return false;
+    }
+    _log.d('Gapless: the next CUE track plays on from the same file');
+    return true;
   }
 
   /// Makes the prepared song current as the current one completes. False

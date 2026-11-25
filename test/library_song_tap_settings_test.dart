@@ -196,24 +196,23 @@ void main() {
     });
   }
 
-  testWidgets('a CUE virtual track opens its details on a tap and keeps its '
-      'play button', (tester) async {
+  testWidgets('a song row plays on a tap and its button opens the details', (
+    tester,
+  ) async {
     SharedPreferences.setMockInitialValues({});
     final log = <String>[];
-    Widget row(String name, String path) => Consumer(
+    Widget row(String name) => Consumer(
       builder: (context, ref, _) => Row(
         children: [
           TextButton(
             onPressed: songRowTap(
               ref,
-              path: path,
               openDetails: () => log.add('details $name'),
               play: () => log.add('play $name'),
             ),
             child: Text('row $name'),
           ),
           SongRowButton(
-            path: path,
             playButton: Text('play button $name'),
             onOpenDetails: () {},
           ),
@@ -232,12 +231,7 @@ void main() {
           localizationsDelegates: appLocalizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
           home: Scaffold(
-            body: Column(
-              children: [
-                row('song', '/music/song.flac'),
-                row('cue', '/music/album.cue#track02'),
-              ],
-            ),
+            body: Column(children: [row('song'), row('album track')]),
           ),
         ),
       ),
@@ -245,10 +239,10 @@ void main() {
     await tester.pump();
 
     await tester.tap(find.text('row song'));
-    await tester.tap(find.text('row cue'));
-    expect(log, ['play song', 'details cue']);
-    // The song's button opens the details; the CUE track's still plays.
+    await tester.tap(find.text('row album track'));
+    expect(log, ['play song', 'play album track']);
+    // Both buttons open the details while a tap plays.
     expect(find.text('play button song'), findsNothing);
-    expect(find.text('play button cue'), findsOneWidget);
+    expect(find.text('play button album track'), findsNothing);
   });
 }

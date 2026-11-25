@@ -235,8 +235,12 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
     }
   }
 
+  /// Another app would play a CUE track's whole audio file.
+  bool get _refusesCueTracks =>
+      ref.read(settingsProvider).playerMode != 'internal';
+
   Future<void> _openFile(LocalLibraryItem track) async {
-    if (isCueVirtualPath(track.filePath)) {
+    if (_refusesCueTracks && isCueVirtualPath(track.filePath)) {
       _showCueVirtualTrackSnackBar();
       return;
     }
@@ -781,8 +785,9 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
   }
 
   Future<void> _shuffleAll() async {
+    final refuses = _refusesCueTracks;
     final tracks = _sortedTracksCache
-        .where((t) => !isCueVirtualPath(t.filePath))
+        .where((t) => !refuses || !isCueVirtualPath(t.filePath))
         .toList();
     if (tracks.isEmpty) return;
     await ref.read(musicPlayerControllerProvider).setShuffle(true);
@@ -987,7 +992,6 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
           );
           final isPlaying = isCurrent && ref.watch(playbackPlayingProvider);
           return AlbumTrackTile(
-            filePath: track.filePath,
             isCurrent: isCurrent,
             isPlaying: isPlaying,
             trackNumber: track.trackNumber,
