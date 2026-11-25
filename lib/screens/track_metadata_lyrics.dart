@@ -304,6 +304,9 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
   /// "Load Lyrics" button uses that.
   Future<void> _fetchLyrics({bool checkEmbedded = false}) async {
     if (_lyricsLoading) return;
+    final sourcePath = cleanFilePath;
+    // A swipe to another song while the lyrics load drops them.
+    bool isCurrent() => mounted && sourcePath == cleanFilePath;
 
     _setState(() {
       _lyricsLoading = true;
@@ -316,7 +319,8 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
       final durationMs = (duration ?? 0) * 1000;
 
       if (checkEmbedded && _fileExists) {
-        final embeddedResult = await _readLocalLyrics(cleanFilePath);
+        final embeddedResult = await _readLocalLyrics(sourcePath);
+        if (!isCurrent()) return;
 
         final embeddedLyrics = embeddedResult['lyrics']?.toString() ?? '';
         final embeddedSource = embeddedResult['source']?.toString() ?? '';
@@ -356,7 +360,7 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
           isInstrumentalLyricsMarker(lrcText);
       final cleanLyrics = cleanLyricsForDisplay(lrcText);
 
-      if (mounted) {
+      if (isCurrent()) {
         if (instrumental) {
           _setState(() {
             _lyrics = null;
@@ -386,14 +390,14 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
         }
       }
     } on TimeoutException {
-      if (mounted) {
+      if (isCurrent()) {
         _setState(() {
           _lyricsError = context.l10n.trackLyricsTimeout;
           _lyricsLoading = false;
         });
       }
     } catch (e) {
-      if (mounted) {
+      if (isCurrent()) {
         _setState(() {
           _lyricsError = context.l10n.trackLyricsLoadFailed;
           _lyricsLoading = false;
