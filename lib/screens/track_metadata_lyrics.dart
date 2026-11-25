@@ -410,6 +410,10 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
     }
 
     _setState(() => _isEmbedding = true);
+    // A swipe may show another song before the file work ends.
+    final sourcePath = cleanFilePath;
+    final isSafFile = _isSafFile;
+    final fallbackMetadata = _buildFallbackMetadata();
 
     final l10nFailedToWriteStorage = context.l10n.snackbarFailedToWriteStorage;
     final l10nFailedToEmbedLyrics = context.l10n.snackbarFailedToEmbedLyrics;
@@ -420,10 +424,10 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
 
     try {
       final rawLyrics = _rawLyrics!;
-      var workingPath = cleanFilePath;
+      var workingPath = sourcePath;
 
-      if (_isSafFile) {
-        safTempPath = await PlatformBridge.copyContentUriToTemp(cleanFilePath);
+      if (isSafFile) {
+        safTempPath = await PlatformBridge.copyContentUriToTemp(sourcePath);
         if (safTempPath == null || safTempPath.isEmpty) {
           throw Exception('Failed to access SAF file');
         }
@@ -445,10 +449,10 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
           rawLyrics,
         );
         if (result['success'] == true) {
-          if (_isSafFile) {
+          if (isSafFile) {
             final ok = await PlatformBridge.writeTempToSaf(
               workingPath,
-              cleanFilePath,
+              sourcePath,
             );
             success = ok;
             if (!ok) {
@@ -464,7 +468,7 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
           );
         }
       } else if (isMp3 || isOpus || isM4A) {
-        final metadata = _buildFallbackMetadata();
+        final metadata = fallbackMetadata;
         try {
           final result = await PlatformBridge.readFileMetadata(workingPath);
           if (result['error'] == null) {
@@ -522,10 +526,10 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
 
         if (ffmpegResult == null) {
           error = l10nFailedToEmbedLyrics;
-        } else if (_isSafFile) {
+        } else if (isSafFile) {
           final ok = await PlatformBridge.writeTempToSaf(
             ffmpegResult,
-            cleanFilePath,
+            sourcePath,
           );
           success = ok;
           if (!ok) {
@@ -541,7 +545,7 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
       if (mounted) {
         if (success) {
           _setState(() {
-            _lyricsEmbedded = true;
+            if (sourcePath == cleanFilePath) _lyricsEmbedded = true;
             _isEmbedding = false;
           });
           showAppSnackBar(

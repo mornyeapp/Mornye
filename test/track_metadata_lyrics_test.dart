@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -269,4 +270,90 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('lyrics embedded before a swipe go back to their own song', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(1000, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final embedding = Completer<void>();
+    final written = <String>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      final arguments = call.arguments is Map ? call.arguments as Map : null;
+      switch (call.method) {
+        case 'safStat':
+          return jsonEncode({'exists': true, 'size': 100});
+        case 'readAudioMetadata':
+        case 'readFileMetadata':
+        case 'getSafFileModTimes':
+          return '{}';
+        case 'getLyricsLRCWithSource':
+          final online = arguments!['file_path'] == '';
+          return jsonEncode({
+            'lyrics': online ? '[00:01.00]A line of the first song' : '',
+            'source': online ? 'Example Lyrics' : '',
+          });
+        case 'safCopyToTemp':
+          return '${Directory.systemTemp.path}/embed-swipe-test.flac';
+        case 'embedLyricsToFile':
+          await embedding.future;
+          return jsonEncode({'success': true});
+        case 'writeTempToSaf':
+          written.add(arguments!['saf_uri'] as String);
+          return jsonEncode({'success': true});
+        default:
+          return null;
+      }
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final items = [
+      for (final name in ['First song', 'Second song'])
+        DownloadHistoryItem(
+          id: name,
+          trackName: name,
+          artistName: 'Artist',
+          albumName: 'Album',
+          filePath: 'content://library/document/$name.flac',
+          service: 'example-provider',
+          downloadedAt: DateTime(2026),
+          format: 'flac',
+        ),
+    ];
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: TrackMetadataScreen(
+            item: items.first,
+            historyNavigationItems: items,
+            navigationIndex: 0,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Fetch from Online'));
+    await tester.tap(find.text('Fetch from Online'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Embed Lyrics'));
+    await tester.tap(find.text('Embed Lyrics'));
+    await tester.pump();
+
+    // Swipe to the next song while the first song's file is being written.
+    await tester.fling(
+      find.byType(TrackMetadataScreen),
+      const Offset(-400, 0),
+      1500,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Second song'), findsWidgets);
+
+    embedding.complete();
+    await tester.pumpAndSettle();
+    expect(written, [items.first.filePath]);
+    expect(tester.takeException(), isNull);
+  });
 }
