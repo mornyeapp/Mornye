@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/controllers/player_metadata_controller.dart';
 import 'package:mornye/l10n/app_localizations.dart';
+import 'package:mornye/services/lyrics_sidecar.dart';
 import 'package:mornye/utils/playback_seek_preview.dart';
 import 'package:mornye/utils/lyrics_parser.dart';
 import 'package:mornye/theme/app_theme.dart';
@@ -15,6 +16,13 @@ import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/player_lyrics.dart';
 import 'package:mornye/widgets/player_lyrics_section.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+class _EmptySidecar extends LyricsSidecarStore {
+  const _EmptySidecar();
+
+  @override
+  Future<String?> read(String source) async => null;
+}
 
 class _NoLyrics extends PlayerMetadataController {
   int searches = 0;
@@ -79,6 +87,8 @@ void main() {
           final saving = Completer<void>();
           final writes = <(String, String)>[];
           final metadata = PlayerMetadataController(
+            sidecar: const _EmptySidecar(),
+            lrcFile: const _EmptySidecar(),
             readMetadata: (_) async => const {},
             parseLyrics: (raw) async => LyricsParser.parse(raw),
             fetchOnlineLyrics: (_) async => 'Found lyrics',

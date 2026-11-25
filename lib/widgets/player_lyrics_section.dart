@@ -210,26 +210,20 @@ class PlayerLyricsSection extends ConsumerWidget {
         ],
       );
     }
-    final plain = SingleChildScrollView(
+    final plain = CustomScrollView(
       // Leaves room for the options button over the end of the text.
-      padding: EdgeInsets.fromLTRB(24, 16, 24, options == null ? 32 : 80),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          GestureDetector(
-            onLongPress: onShareLyrics == null
-                ? null
-                : () {
-                    HapticFeedback.mediumImpact();
-                    onShareLyrics!(null);
-                  },
-            child: LyricsTextScale(
-              child: _plainLyrics(context, visibility, lyrics),
-            ),
+      slivers: [
+        SliverPadding(
+          padding: EdgeInsets.fromLTRB(24, 16, 24, options == null ? 32 : 80),
+          sliver: SliverMainAxisGroup(
+            slivers: [
+              LyricsTextScale(child: _plainLyrics(context, visibility, lyrics)),
+              if (_lyricsCredits() case final credits?)
+                SliverToBoxAdapter(child: credits),
+            ],
           ),
-          ?_lyricsCredits(),
-        ],
-      ),
+        ),
+      ],
     );
     if (options == null) return plain;
     return Stack(
@@ -264,6 +258,15 @@ class PlayerLyricsSection extends ConsumerWidget {
           shown(line.translation, visibility.$2) != null,
     );
     final ambientDirection = Directionality.of(context);
+    Widget shareable(Widget child) => GestureDetector(
+      onLongPress: onShareLyrics == null
+          ? null
+          : () {
+              HapticFeedback.mediumImpact();
+              onShareLyrics!(null);
+            },
+      child: child,
+    );
     final directions = _plainLyricDirections[lyrics] ??= (
       text: lyricLineDirections(lyrics.plainText.split('\n')),
       lines: lyricLineDirections(lyrics.lines.map((line) => line.text)),
@@ -273,34 +276,39 @@ class PlayerLyricsSection extends ConsumerWidget {
       // mixing both directions get a text a line, laid out the same.
       final first = directions.text.firstOrNull;
       if (directions.text.every((direction) => direction == first)) {
-        return Text(
-          lyrics.plainText,
-          textDirection: first ?? ambientDirection,
-          style: style,
-          textAlign: TextAlign.start,
-        );
-      }
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (final (index, line) in lyrics.plainText.split('\n').indexed)
+        return SliverToBoxAdapter(
+          child: shareable(
             Text(
-              line,
-              textDirection: directions.text[index] ?? ambientDirection,
+              lyrics.plainText,
+              textDirection: first ?? ambientDirection,
               style: style,
               textAlign: TextAlign.start,
             ),
-        ],
+          ),
+        );
+      }
+      final lines = lyrics.plainText.split('\n');
+      return SliverList.builder(
+        itemCount: lines.length,
+        itemBuilder: (_, index) => shareable(
+          Text(
+            lines[index],
+            textDirection: directions.text[index] ?? ambientDirection,
+            style: style,
+            textAlign: TextAlign.start,
+          ),
+        ),
       );
     }
     final supplementStyle = Theme.of(context).textTheme.bodyLarge?.copyWith(
       height: 1.4,
       color: colorScheme.onSurfaceVariant,
     );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (final (index, line) in lyrics.lines.indexed)
+    return SliverList.builder(
+      itemCount: lyrics.lines.length,
+      itemBuilder: (_, index) {
+        final line = lyrics.lines[index];
+        return shareable(
           Padding(
             padding: const EdgeInsets.only(bottom: 12),
             child: Column(
@@ -329,7 +337,8 @@ class PlayerLyricsSection extends ConsumerWidget {
               ],
             ),
           ),
-      ],
+        );
+      },
     );
   }
 
