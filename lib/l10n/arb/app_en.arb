@@ -10002,6 +10002,10 @@
   "@searchMovedHint": {
     "description": "Hint above the Search tab, shown once after an update to people who had the search field on Home"
   },
+  "librarySearchShowMore": "Show more",
+  "@librarySearchShowMore": {
+    "description": "Tooltip of the button under a filtered Library search list that loads the next page of results"
+  },
   "mornyeContinuePlaying": "Continue Playing",
   "metadataCopyAll": "Copy all metadata",
   "@metadataCopyAll": {

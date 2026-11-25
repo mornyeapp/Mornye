@@ -535,6 +535,8 @@ void main() {
         600,
         scrollable: find.byType(Scrollable).first,
       );
+      // The button names what it does, not the kind above it.
+      expect(findByTooltip('Show more'), findsOneWidget);
       await tester.tap(findAppIcon(Icons.expand_more));
       await tester.pumpAndSettle();
       expect(requests.last.offset, 40);

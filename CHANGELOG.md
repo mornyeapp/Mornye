@@ -50,6 +50,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 
 ### Fixed
 
+- **Show More in Library Search**: The button that loads more results under one kind of Library search result was named after that kind (for example "Songs"), also for screen readers. It is now called *Show more*.
 - **Search Messages in the Mornye Style**: In the Mornye style, the messages of *Search* (song already downloaded or in your Library, nothing to download with, album not available), of the recents, of Library search and of suggested songs now look like the app's other messages instead of a plain bar.
 - **Song Lists in the Search Feed on Tablets**: On tablets and desktop, a list of songs in the *Search* feed started at the screen's edge while the other sections sat in the centered column. It now lines up with them.
 - **Songs Sent Over Link in Recents**: A song received over Link and shown among the recents on *Search* showed only its name when tapped. It now opens its details, as other downloaded songs do.

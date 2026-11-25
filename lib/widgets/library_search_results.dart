@@ -1053,7 +1053,7 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
           SliverToBoxAdapter(
             child: Center(
               child: AppIconButton(
-                tooltip: _label(kind),
+                tooltip: context.l10n.librarySearchShowMore,
                 icon: const Icon(Icons.expand_more),
                 onPressed: () => setState(() => _pages++),
               ),
