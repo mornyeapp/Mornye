@@ -196,6 +196,10 @@ class _MainShellState extends ConsumerState<MainShell>
   /// The style the current tab index was chosen under.
   bool? _indexStyleMornye;
 
+  /// The tab a style change found no destination for, until another tab is
+  /// opened: trying the other style and coming back returns to it.
+  ShellTab? _tabLeftBehind;
+
   /// Mornye phones have no Settings destination, so switching styles keeps
   /// the same tab rather than an index the new style lacks.
   void _keepTabAcrossStyles() {
@@ -206,15 +210,23 @@ class _MainShellState extends ConsumerState<MainShell>
     final showStore = ref.read(
       settingsProvider.select((s) => s.showExtensionStore),
     );
+    int? indexOf(ShellTab tab) => shellIndexOfTab(
+      tab,
+      mornye: mornye,
+      showStore: showStore,
+      desktop: isDesktopPlatform || isAndroidTv,
+    );
     final tab = shellTabAt(_currentIndex, showStore: showStore);
-    final index =
-        shellIndexOfTab(
-          tab,
-          mornye: mornye,
-          showStore: showStore,
-          desktop: isDesktopPlatform || isAndroidTv,
-        ) ??
-        0;
+    var index = indexOf(tab);
+    final leftBehind = _tabLeftBehind;
+    _tabLeftBehind = null;
+    if (index == null) {
+      // This style has no such destination: keep it for the way back.
+      _tabLeftBehind = tab;
+      index = 0;
+    } else if (leftBehind != null && index == 0) {
+      index = indexOf(leftBehind) ?? 0;
+    }
     _currentIndex = index;
     if (mornye) return;
     // Material builds its pager anew, and a pager opens on the page its
@@ -589,6 +601,7 @@ class _MainShellState extends ConsumerState<MainShell>
       // Stop any preview snippet when leaving the current tab. (_onPageChanged
       // cannot do this because _currentIndex is already updated below.)
       ref.read(previewPlayerProvider.notifier).stop();
+      _tabLeftBehind = null;
       setState(() => _currentIndex = index);
       ShellNavigationService.syncState(
         currentTabIndex: _currentIndex,
@@ -684,6 +697,7 @@ class _MainShellState extends ConsumerState<MainShell>
     _mornyeChrome.expand();
     if (_currentIndex != index) {
       ref.read(previewPlayerProvider.notifier).stop();
+      _tabLeftBehind = null;
       setState(() => _currentIndex = index);
       final showStore = ref.read(
         settingsProvider.select((s) => s.showExtensionStore),
