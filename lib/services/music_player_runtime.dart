@@ -29,8 +29,10 @@ import 'package:mornye/services/lastfm/lastfm_service.dart';
 import 'package:mornye/services/listenbrainz/listenbrainz_service.dart';
 import 'package:mornye/services/lock_screen_lyrics.dart';
 import 'package:mornye/services/media3_playback_deck.dart';
+import 'package:mornye/services/media_chapters.dart';
 import 'package:mornye/services/media_kit_playback_deck.dart';
 import 'package:mornye/services/media_library_browser.dart';
+import 'package:mornye/services/media_progress.dart';
 import 'package:mornye/services/media_session_art_cache.dart';
 import 'package:mornye/services/media_session_desktop.dart';
 import 'package:mornye/services/media_session_filter.dart';
@@ -50,6 +52,7 @@ import 'package:mornye/services/scrobbling/scrobbler.dart';
 import 'package:mornye/services/song_analysis.dart';
 import 'package:mornye/services/source_deletion_events.dart';
 import 'package:mornye/services/source_metadata_events.dart';
+import 'package:mornye/services/stream_gateway.dart';
 import 'package:mornye/services/suggestion_outcomes.dart';
 import 'package:mornye/services/system_volume_service.dart';
 import 'package:mornye/utils/desktop_platform.dart';
@@ -95,6 +98,9 @@ class PlaybackDependencies {
     this.convertAudio = _convertAudio,
     this.callActive = AudioplayersPlaybackDeck.callActive,
     this.playbackCopies,
+    StreamGateway? streamGateway,
+    MediaProgressStore? progressStore,
+    MediaChapters? chapters,
     AppStateDatabase? sessionDatabase,
     LibraryDatabase? libraryDatabase,
     HistoryDatabase? historyDatabase,
@@ -110,7 +116,10 @@ class PlaybackDependencies {
     this.notificationChannel = const MethodChannel(
       'com.zarz.mornye/playback_notification',
     ),
-  }) : _sessionDatabase = sessionDatabase,
+  }) : _streamGateway = streamGateway,
+       _progressStore = progressStore,
+       _chapters = chapters,
+       _sessionDatabase = sessionDatabase,
        _libraryDatabase = libraryDatabase,
        _historyDatabase = historyDatabase,
        _collectionsDatabase = collectionsDatabase,
@@ -186,6 +195,20 @@ class PlaybackDependencies {
   /// Where those copies go, emptied before the first; a folder in the
   /// system temporary directory when null.
   final Directory? playbackCopies;
+  final StreamGateway? _streamGateway;
+  final MediaProgressStore? _progressStore;
+  final MediaChapters? _chapters;
+
+  /// The gateway the app installed for stations and streamed episodes.
+  static StreamGateway appStreamGateway = DirectStreamGateway();
+
+  /// Opens stations and streamed episodes for the engines.
+  StreamGateway get streamGateway => _streamGateway ?? appStreamGateway;
+
+  /// Where episodes and audiobook files keep their positions.
+  MediaProgressStore get progressStore =>
+      _progressStore ?? MediaProgressStore.instance;
+  MediaChapters get chapters => _chapters ?? MediaChapters.instance;
   final AppStateDatabase? _sessionDatabase;
   final LibraryDatabase? _libraryDatabase;
   final HistoryDatabase? _historyDatabase;

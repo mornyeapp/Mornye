@@ -756,6 +756,29 @@ class SettingsNotifier extends Notifier<AppSettings> {
   void setPlaybackPitch(double semitones) =>
       _commit(state.copyWith(playbackPitch: playbackPitchFromJson(semitones)));
 
+  void setSkipBackSeconds(int seconds) => _commit(
+    state.copyWith(skipBackSeconds: skipBackSecondsFromJson(seconds)),
+  );
+
+  void setSkipForwardSeconds(int seconds) => _commit(
+    state.copyWith(skipForwardSeconds: skipForwardSecondsFromJson(seconds)),
+  );
+
+  void setResumeRewind(bool enabled) =>
+      _commit(state.copyWith(resumeRewind: enabled));
+
+  void setPodcastAutoRefresh(bool enabled) =>
+      _commit(state.copyWith(podcastAutoRefresh: enabled));
+
+  void setPodcastNewEpisodeNotice(bool enabled) =>
+      _commit(state.copyWith(podcastNewEpisodeNotice: enabled));
+
+  void setPodcastAutoDownload(bool enabled) =>
+      _commit(state.copyWith(podcastAutoDownload: enabled));
+
+  void setPodcastRemovePlayedDownloads(bool enabled) =>
+      _commit(state.copyWith(podcastRemovePlayedDownloads: enabled));
+
   void resetPlaybackTempo() => _commit(
     state.copyWith(playbackSpeed: 1, playbackKeepPitch: true, playbackPitch: 0),
   );

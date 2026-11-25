@@ -89,6 +89,18 @@ double playbackSpeedFromJson(Object? value) => value is num && value.isFinite
 /// Largest pitch shift either way, in semitones.
 const double maxPlaybackPitch = 12;
 
+/// The jumps the back and forward buttons of an episode or audiobook offer.
+const List<int> skipIntervalChoices = [5, 10, 15, 30, 45, 60];
+
+int _skipSeconds(Object? value, int fallback) =>
+    value is num && skipIntervalChoices.contains(value.toInt())
+    ? value.toInt()
+    : fallback;
+
+int skipBackSecondsFromJson(Object? value) => _skipSeconds(value, 15);
+
+int skipForwardSecondsFromJson(Object? value) => _skipSeconds(value, 30);
+
 /// The pitch shift in whole semitones, the steps a key changes by.
 double playbackPitchFromJson(Object? value) => value is num && value.isFinite
     ? value.toDouble().roundToDouble().clamp(
@@ -240,6 +252,29 @@ class AppSettings {
   /// -[maxPlaybackPitch] to [maxPlaybackPitch]; 0 is the original key.
   @JsonKey(fromJson: playbackPitchFromJson)
   final double playbackPitch;
+
+  /// Seconds the back button of an episode or audiobook jumps.
+  @JsonKey(fromJson: skipBackSecondsFromJson)
+  final int skipBackSeconds;
+
+  /// Seconds the forward button of an episode or audiobook jumps.
+  @JsonKey(fromJson: skipForwardSecondsFromJson)
+  final int skipForwardSeconds;
+
+  /// Resume an episode or audiobook a few seconds earlier after a break.
+  final bool resumeRewind;
+
+  /// Look for new episodes of followed shows when the app opens.
+  final bool podcastAutoRefresh;
+
+  /// Post a notification when a followed show has a new episode.
+  final bool podcastNewEpisodeNotice;
+
+  /// Download new episodes of followed shows as they appear.
+  final bool podcastAutoDownload;
+
+  /// Delete an episode's download once the episode was heard.
+  final bool podcastRemovePlayedDownloads;
   AutoMixOptions get autoMixOptions => AutoMixOptions(
     durationSeconds: autoMixDuration,
     effect: autoMixEffect,
@@ -619,6 +654,13 @@ class AppSettings {
     this.playbackSpeed = 1,
     this.playbackKeepPitch = true,
     this.playbackPitch = 0,
+    this.skipBackSeconds = 15,
+    this.skipForwardSeconds = 30,
+    this.resumeRewind = true,
+    this.podcastAutoRefresh = true,
+    this.podcastNewEpisodeNotice = false,
+    this.podcastAutoDownload = false,
+    this.podcastRemovePlayedDownloads = true,
     this.discordRichPresenceEnabled = false,
     this.usbBitPerfect = false,
     this.usbDirect = false,
@@ -833,6 +875,13 @@ class AppSettings {
     double? playbackSpeed,
     bool? playbackKeepPitch,
     double? playbackPitch,
+    int? skipBackSeconds,
+    int? skipForwardSeconds,
+    bool? resumeRewind,
+    bool? podcastAutoRefresh,
+    bool? podcastNewEpisodeNotice,
+    bool? podcastAutoDownload,
+    bool? podcastRemovePlayedDownloads,
     bool? discordRichPresenceEnabled,
     bool? usbBitPerfect,
     bool? usbDirect,
@@ -1018,6 +1067,15 @@ class AppSettings {
       playbackSpeed: playbackSpeed ?? this.playbackSpeed,
       playbackKeepPitch: playbackKeepPitch ?? this.playbackKeepPitch,
       playbackPitch: playbackPitch ?? this.playbackPitch,
+      skipBackSeconds: skipBackSeconds ?? this.skipBackSeconds,
+      skipForwardSeconds: skipForwardSeconds ?? this.skipForwardSeconds,
+      resumeRewind: resumeRewind ?? this.resumeRewind,
+      podcastAutoRefresh: podcastAutoRefresh ?? this.podcastAutoRefresh,
+      podcastNewEpisodeNotice:
+          podcastNewEpisodeNotice ?? this.podcastNewEpisodeNotice,
+      podcastAutoDownload: podcastAutoDownload ?? this.podcastAutoDownload,
+      podcastRemovePlayedDownloads:
+          podcastRemovePlayedDownloads ?? this.podcastRemovePlayedDownloads,
       discordRichPresenceEnabled:
           discordRichPresenceEnabled ?? this.discordRichPresenceEnabled,
       usbBitPerfect: usbBitPerfect ?? this.usbBitPerfect,

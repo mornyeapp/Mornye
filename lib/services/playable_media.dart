@@ -3,6 +3,7 @@ import 'package:mornye/models/download_history.dart';
 import 'package:mornye/models/library_database_models.dart';
 import 'package:mornye/models/track.dart';
 import 'package:mornye/services/cover_store.dart';
+import 'package:mornye/services/media_kind.dart';
 import 'package:mornye/services/music_player_runtime.dart';
 import 'package:mornye/services/playback_metadata.dart';
 import 'package:mornye/utils/file_access.dart' show isContentUri;
@@ -29,6 +30,12 @@ class PlayableMedia {
   final bool autoplay;
   final Map<String, dynamic> displayMetadata;
 
+  /// A song unless it is a station, an episode or an audiobook file.
+  final MediaKind kind;
+
+  /// The station, show or book this item belongs to; null for a song.
+  final String? collectionId;
+
   const PlayableMedia({
     required this.id,
     required this.source,
@@ -47,6 +54,8 @@ class PlayableMedia {
     this.genre,
     this.autoplay = false,
     this.displayMetadata = const {},
+    this.kind = MediaKind.song,
+    this.collectionId,
   });
 
   /// This song as one the listener queued: an Autoplay addition loses its
@@ -70,6 +79,8 @@ class PlayableMedia {
           explicit: explicit,
           genre: genre,
           displayMetadata: displayMetadata,
+          kind: kind,
+          collectionId: collectionId,
         );
 
   /// The `network://` cover the cover store keeps for this song:
@@ -102,6 +113,8 @@ class PlayableMedia {
     if (genre != null) 'genre': genre,
     if (autoplay) 'autoplay': true,
     if (displayMetadata.isNotEmpty) 'displayMetadata': displayMetadata,
+    if (!kind.isSong) 'kind': kind.name,
+    if (collectionId != null) 'collectionId': collectionId,
   };
 
   static PlayableMedia? fromJson(
@@ -147,6 +160,8 @@ class PlayableMedia {
       genre: json['genre'] as String?,
       autoplay: json['autoplay'] == true,
       displayMetadata: playbackDisplayMetadata(json['displayMetadata']),
+      kind: MediaKind.parse(json['kind']),
+      collectionId: json['collectionId'] as String?,
     );
   }
 
@@ -187,8 +202,11 @@ class PlayableMedia {
           : (artwork != null && artwork.isNotEmpty)
           ? Uri.tryParse(artwork)
           : null,
+      isLive: kind.isLive ? true : null,
       extras: {
         'source': source,
+        if (!kind.isSong) 'kind': kind.name,
+        'collectionId': ?collectionId,
         if (originSource != null) 'originSource': originSource,
         if (displayMetadata.isNotEmpty) 'displayMetadata': displayMetadata,
         if (resolvedSource != null && resolvedSource.isNotEmpty)

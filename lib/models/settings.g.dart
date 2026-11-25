@@ -81,6 +81,18 @@ AppSettings _$AppSettingsFromJson(Map<String, dynamic> json) => AppSettings(
   playbackPitch: json['playbackPitch'] == null
       ? 0
       : playbackPitchFromJson(json['playbackPitch']),
+  skipBackSeconds: json['skipBackSeconds'] == null
+      ? 15
+      : skipBackSecondsFromJson(json['skipBackSeconds']),
+  skipForwardSeconds: json['skipForwardSeconds'] == null
+      ? 30
+      : skipForwardSecondsFromJson(json['skipForwardSeconds']),
+  resumeRewind: json['resumeRewind'] as bool? ?? true,
+  podcastAutoRefresh: json['podcastAutoRefresh'] as bool? ?? true,
+  podcastNewEpisodeNotice: json['podcastNewEpisodeNotice'] as bool? ?? false,
+  podcastAutoDownload: json['podcastAutoDownload'] as bool? ?? false,
+  podcastRemovePlayedDownloads:
+      json['podcastRemovePlayedDownloads'] as bool? ?? true,
   discordRichPresenceEnabled:
       json['discordRichPresenceEnabled'] as bool? ?? false,
   usbBitPerfect: json['usbBitPerfect'] as bool? ?? false,
@@ -320,6 +332,13 @@ Map<String, dynamic> _$AppSettingsToJson(
   'playbackSpeed': instance.playbackSpeed,
   'playbackKeepPitch': instance.playbackKeepPitch,
   'playbackPitch': instance.playbackPitch,
+  'skipBackSeconds': instance.skipBackSeconds,
+  'skipForwardSeconds': instance.skipForwardSeconds,
+  'resumeRewind': instance.resumeRewind,
+  'podcastAutoRefresh': instance.podcastAutoRefresh,
+  'podcastNewEpisodeNotice': instance.podcastNewEpisodeNotice,
+  'podcastAutoDownload': instance.podcastAutoDownload,
+  'podcastRemovePlayedDownloads': instance.podcastRemovePlayedDownloads,
   'discordRichPresenceEnabled': instance.discordRichPresenceEnabled,
   'usbBitPerfect': instance.usbBitPerfect,
   'usbDirect': instance.usbDirect,
