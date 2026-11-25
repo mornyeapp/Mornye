@@ -5116,6 +5116,10 @@
       }
     }
   },
+  "discographyFetchFailedAll": "Album ini tidak dapat dimuat. Coba lagi.",
+  "@discographyFetchFailedAll": {
+    "description": "Snackbar when downloading or adding an artist's albums finds no songs because every album failed to load"
+  },
   "downloadedAlbumDownloadedCount": "{count} didownload",
   "@downloadedAlbumDownloadedCount": {
     "description": "Downloaded tracks count badge",

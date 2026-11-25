@@ -228,24 +228,25 @@ extension _ArtistScreenDiscography on _ArtistScreenState {
       Navigator.of(context, rootNavigator: true).pop();
     }
 
-    if (failedCount > 0 && mounted) {
-      showAppSnackBar(
-        context,
-        content: Text(context.l10n.discographyFailedToFetch),
-      );
-    }
-
     if (allTracks.isEmpty) {
       if (mounted) {
         showAppSnackBar(
           context,
-          content: Text(context.l10n.discographyNoAlbums),
+          content: Text(
+            discographyFetchMessage(context.l10n, failedAlbums: failedCount),
+          ),
         );
       }
       return;
     }
 
     if (addToPlaylist) {
+      if (failedCount > 0 && mounted) {
+        showAppSnackBar(
+          context,
+          content: Text(context.l10n.discographyFailedToFetch),
+        );
+      }
       await showAddTracksToPlaylistSheet(context, ref, allTracks);
       return;
     }
@@ -283,7 +284,13 @@ extension _ArtistScreenDiscography on _ArtistScreenState {
       if (mounted) {
         showAppSnackBar(
           context,
-          content: Text(context.l10n.snackbarAllAlreadyQueued(skippedCount)),
+          content: Text(
+            discographyFetchMessage(
+              context.l10n,
+              failedAlbums: failedCount,
+              outcome: context.l10n.snackbarAllAlreadyQueued(skippedCount),
+            ),
+          ),
         );
       }
       return;
@@ -307,7 +314,13 @@ extension _ArtistScreenDiscography on _ArtistScreenState {
 
       showAppSnackBar(
         context,
-        content: Text(message),
+        content: Text(
+          discographyFetchMessage(
+            context.l10n,
+            failedAlbums: failedCount,
+            outcome: message,
+          ),
+        ),
         action: buildViewQueueSnackBarAction(context),
       );
     }
@@ -353,6 +366,24 @@ extension _ArtistScreenDiscography on _ArtistScreenState {
     }
     return [];
   }
+}
+
+/// The message after fetching an artist's albums: [outcome] carries the note
+/// that some albums failed, and without songs it says why there are none.
+@visibleForTesting
+String discographyFetchMessage(
+  AppLocalizations l10n, {
+  required int failedAlbums,
+  String? outcome,
+}) {
+  if (outcome == null) {
+    return failedAlbums > 0
+        ? l10n.discographyFetchFailedAll
+        : l10n.discographyNoAlbums;
+  }
+  return failedAlbums > 0
+      ? '$outcome\n${l10n.discographyFailedToFetch}'
+      : outcome;
 }
 
 /// The options as Mornye's plain list or as one Material connected group.

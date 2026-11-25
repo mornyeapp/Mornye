@@ -5689,6 +5689,10 @@
       }
     }
   },
+  "discographyFetchFailedAll": "Could not load these albums. Try again.",
+  "@discographyFetchFailedAll": {
+    "description": "Snackbar when downloading or adding an artist's albums finds no songs because every album failed to load"
+  },
   "downloadedAlbumDownloadedCount": "{count} downloaded",
   "@downloadedAlbumDownloadedCount": {
     "description": "Downloaded tracks count badge",
