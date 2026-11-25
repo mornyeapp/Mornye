@@ -434,6 +434,7 @@ void main() {
           'filePath': path,
           'trackName': id,
           'artistName': 'A',
+          if (id == 'local') 'coverPath': r'C:\covers\local.jpg',
         },
       };
       final asked = <String>[];
@@ -457,6 +458,8 @@ void main() {
 
       final songs = await loadAutoplayLibrary(track('seed'), runtime);
       expect(songs.map((song) => song.id), ['local', 'phone 1', 'phone 2']);
+      // A cover on a Windows drive is a file, as on the other systems.
+      expect(songs.first.artUri, Uri.file(r'C:\covers\local.jpg').toString());
       // One question per host.
       expect(asked, [
         'network://link-phone-1/a.flac',

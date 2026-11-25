@@ -102,11 +102,7 @@ Future<List<PlayableMedia>> loadAutoplayLibrary(
         artist: data['artistName'] as String? ?? '',
         album: data['albumName'] as String? ?? '',
         genre: data['genre'] as String?,
-        artUri: cover == null || cover.isEmpty
-            ? null
-            : cover.startsWith('/')
-            ? Uri.file(cover).toString()
-            : cover,
+        artUri: cover == null ? null : normalizeArtUri(cover),
         duration: seconds == null ? null : Duration(seconds: seconds),
         bitDepth: readPositiveInt(data['bitDepth']),
         sampleRate: readPositiveInt(data['sampleRate']),
