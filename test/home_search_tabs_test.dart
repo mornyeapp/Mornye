@@ -1153,6 +1153,60 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('Mornye desktop Search says when its feed failed', (
+    tester,
+  ) async {
+    debugDesktopPlatformOverride = true;
+    addTearDown(() => debugDesktopPlatformOverride = null);
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final extensions = _StartupExtensions();
+    final explore = _StartupExplore();
+    await _pumpStartupHome(
+      tester,
+      extensions,
+      explore,
+      mode: HomeTabMode.search,
+    );
+    extensions.update(
+      const ExtensionState(extensions: [_feedExtension], isInitialized: true),
+    );
+    explore.update(const ExploreState(error: 'Offline'));
+    await tester.pumpAndSettle();
+    expect(find.text('Recently Searched'), findsOneWidget);
+    expect(find.text("Couldn't load the feed"), findsOneWidget);
+    final fetches = explore._fetches;
+    await tester.tap(find.text('Retry'));
+    await tester.pump();
+    expect(explore._fetches, fetches + 1);
+
+    // A feed that arrives replaces the message with its tiles.
+    explore.update(
+      const ExploreState(
+        sections: [
+          ExploreSection(
+            uri: 'example:new',
+            title: 'New releases',
+            items: [
+              ExploreItem(
+                id: 'album-0',
+                uri: 'example:album:0',
+                type: 'album',
+                name: 'Browse album 0',
+                artists: '',
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text("Couldn't load the feed"), findsNothing);
+    expect(find.text('New releases'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   for (final withSearchExtension in [false, true]) {
     testWidgets('Mornye Home without a feed still shows local playback '
         '(search extension: $withSearchExtension)', (tester) async {

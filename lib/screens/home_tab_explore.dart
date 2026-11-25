@@ -581,8 +581,28 @@ extension _HomeTabExploreUI on _HomeTabState {
             .watch(exploreProvider.select((s) => s.sections))
             .where((section) => section.items.isNotEmpty)
             .toList();
+        final inset = 16 + homeContentInset(context);
         if (sections.isEmpty) {
-          return const SliverToBoxAdapter(child: SizedBox.shrink());
+          // A failed feed says so where its tiles would be; desktop has no
+          // pull to refresh.
+          final failed =
+              ref.watch(homeFeedExtensionProvider) != null &&
+              ref.watch(
+                exploreProvider.select((s) => s.error != null && !s.isLoading),
+              );
+          if (!failed) {
+            return const SliverToBoxAdapter(child: SizedBox.shrink());
+          }
+          return SliverPadding(
+            padding: EdgeInsets.fromLTRB(inset, 16, inset, 12),
+            sliver: SliverToBoxAdapter(
+              child: ErrorCard(
+                error: context.l10n.searchFeedLoadFailed,
+                colorScheme: Theme.of(context).colorScheme,
+                onRetry: () => ref.read(exploreProvider.notifier).refresh(),
+              ),
+            ),
+          );
         }
         // Sections often lead with the same playlist; each tile shows a cover
         // no earlier tile used. Square covers come first, since the tile
@@ -597,7 +617,6 @@ extension _HomeTabExploreUI on _HomeTabState {
                 .where((url) => url.isNotEmpty)
                 .firstWhere(used.add, orElse: () => ''),
         ];
-        final inset = 16 + homeContentInset(context);
         return SliverMainAxisGroup(
           slivers: [
             SliverPadding(
