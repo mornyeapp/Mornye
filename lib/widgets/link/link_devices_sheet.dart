@@ -207,6 +207,8 @@ class LinkDevicesSheet extends ConsumerWidget {
                 onTap: connected && (phoneHasTrack || desktopHasTrack)
                     ? () => unawaited(linkStartPlayTogether(context, ref))
                     : null,
+                // Offline, the device row above already says why.
+                reason: connected ? l10n.linkPlayTogetherNothingPlaying : null,
               ),
             ],
           ),

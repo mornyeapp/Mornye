@@ -22,12 +22,14 @@ import 'package:mornye/widgets/slider_value_header.dart';
 /// The Play together choice of the Devices sheet, a [SettingsItem] so it
 /// joins the device choices' group: [check]ed while it runs, a spinner while
 /// it starts, and its trailing control switches like a download row's.
+/// [reason] replaces the subtitle while it cannot start.
 SettingsItem linkPlayTogetherItem(
   BuildContext context, {
   required LinkTogetherState together,
   required String name,
   required Widget check,
   required VoidCallback? onTap,
+  String? reason,
 }) {
   final colorScheme = Theme.of(context).colorScheme;
   final (state, trailing) = switch (together.phase) {
@@ -55,7 +57,9 @@ SettingsItem linkPlayTogetherItem(
     icon: Icons.devices,
     title: context.l10n.linkPlayTogether,
     titleTrailing: const BetaBadge(),
-    subtitle: context.l10n.linkPlayTogetherSubtitle(name),
+    subtitle: state == 'unavailable' && reason != null
+        ? reason
+        : context.l10n.linkPlayTogetherSubtitle(name),
     trailing: DownloadStateSwitcher(state: state, child: trailing),
     selected: together.phase == LinkTogetherPhase.active,
     onTap: together.active ? null : onTap,

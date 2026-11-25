@@ -12944,6 +12944,10 @@
       }
     }
   },
+  "linkPlayTogetherNothingPlaying": "Play a song on either device first",
+  "@linkPlayTogetherNothingPlaying": {
+    "description": "Subtitle of the Play together row of the Devices sheet, which cannot start while neither this phone nor the connected device has a song"
+  },
   "linkErrorBadPin": "That PIN is not right. Check the PIN on the other device and try again.",
   "@linkErrorBadPin": {
     "description": "Pairing error when the PIN is wrong"

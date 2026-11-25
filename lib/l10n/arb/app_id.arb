@@ -10322,6 +10322,7 @@
   "linkTransfersStop": "Hentikan transfer",
   "linkTransfersActiveCount": "{count, plural, other{{count} transfer}}",
   "linkTransfersFinishedCount": "{count, plural, other{{count} transfer selesai}}",
+  "linkPlayTogetherNothingPlaying": "Putar lagu di salah satu perangkat dulu",
   "linkErrorBadPin": "PIN tersebut salah. Periksa PIN di perangkat lain dan coba lagi.",
   "linkErrorPairingClosed": "Pemasangan tidak dibuka di perangkat lain. Mulai pemasangan di sana, lalu coba lagi.",
   "linkErrorTooManyAttempts": "Terlalu banyak percobaan. Tunggu sebentar, lalu coba lagi.",
