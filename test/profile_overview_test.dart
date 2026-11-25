@@ -30,6 +30,7 @@ import 'package:mornye/services/listening_statistics.dart';
 import 'package:mornye/services/user_profile_store.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/mornye_chrome.dart' show MornyeGlassPanel;
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -749,6 +750,36 @@ void main() {
       ),
       findsOneWidget,
     );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('only Save shows where an image cannot be shared', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        localizationsDelegates: appLocalizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: ProfileShareScreen(
+          profile: const UserProfile(name: 'Example Name'),
+          overview: _overview(),
+          canShare: false,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Share'), findsNothing);
+    final save = tester.widget<ExpressiveButton>(
+      find.ancestor(
+        of: find.text('Save'),
+        matching: find.byType(ExpressiveButton),
+      ),
+    );
+    expect(save.onPressed, isNotNull);
     expect(tester.takeException(), isNull);
   });
 

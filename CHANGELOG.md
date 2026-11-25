@@ -44,6 +44,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Lyrics Messages in the Mornye Style**: In the Mornye style, the messages of *Share lyrics* (card saved, line limit, image failed) and of the lyrics sources page now look like the app's other messages instead of a plain bar.
 - **Share Lyrics on Linux**: On Linux, *Share* in *Share lyrics* always failed with "Couldn't create the lyrics image", since the system there cannot share an image. The page now offers *Save* only.
 - **Profile Card Messages in the Mornye Style**: In the Mornye style, the messages of *Share profile* (card saved, image failed) now look like the app's other messages instead of a plain bar.
+- **Share Profile on Linux**: On Linux, *Share* in *Share profile* always failed with "Couldn't create the profile image", since the system there cannot share an image. The page now offers *Save* only.
 
 ### Fixed
 
