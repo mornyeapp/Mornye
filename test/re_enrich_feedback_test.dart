@@ -65,6 +65,7 @@ void main() {
     );
     await tester.tap(find.text('Review'));
     await tester.pumpAndSettle();
+    expect(find.text('2 proposed changes across 1 track'), findsOneWidget);
     final card = tester.getRect(find.byType(ListTile));
     for (final value in ['2012-07-16', 'INY091200026']) {
       final row = tester.getRect(
