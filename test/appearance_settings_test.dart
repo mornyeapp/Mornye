@@ -423,6 +423,23 @@ void main() {
     });
   }
 
+  testWidgets('the Mornye preview shows the tabs the Mornye bar has', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({kThemeStyleKey: 'mornye'});
+    final prefs = await SharedPreferences.getInstance();
+    await openSettings(tester, prefs);
+    final bar = find.byType(MornyeTabBar);
+    expect(bar, findsOneWidget);
+    Finder inBar(String label) =>
+        find.descendant(of: bar, matching: find.text(label));
+    expect(inBar('Home'), findsWidgets);
+    expect(inBar('Library'), findsWidgets);
+    expect(inBar('Search'), findsWidgets);
+    expect(inBar('Settings'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('Mornye accent swatches share one row on a phone', (
     tester,
   ) async {
