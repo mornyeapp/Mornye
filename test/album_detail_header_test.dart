@@ -212,6 +212,50 @@ void main() {
     }
   });
 
+  testWidgets('a placeholder background stays out from behind the cover', (
+    tester,
+  ) async {
+    _phone(tester);
+    Widget page({required bool coverBlock}) => MaterialApp(
+      theme: AppTheme.light(),
+      home: Scaffold(
+        body: CustomScrollView(
+          slivers: [
+            AlbumDetailHeader(
+              title: 'Playlist',
+              expandedHeight: 534,
+              showTitleInAppBar: false,
+              blurAndScrimBackground: false,
+              background: const Icon(Icons.queue_music, size: 80),
+              coverBuilder: coverBlock
+                  ? (context, size) => const Icon(Icons.queue_music, size: 48)
+                  : null,
+            ),
+          ],
+        ),
+      ),
+    );
+    await tester.pumpWidget(page(coverBlock: true));
+    await tester.pump();
+    // Only the cover block's icon: none peeks out above it.
+    expect(
+      tester
+          .widgetList<Icon>(find.byIcon(Icons.queue_music))
+          .map((i) => i.size),
+      [48],
+    );
+
+    // Without a cover block the background is the artwork.
+    await tester.pumpWidget(page(coverBlock: false));
+    await tester.pump();
+    expect(
+      tester
+          .widgetList<Icon>(find.byIcon(Icons.queue_music))
+          .map((i) => i.size),
+      [80],
+    );
+  });
+
   testWidgets('a new window size or theme blurs the header cover again', (
     tester,
   ) async {

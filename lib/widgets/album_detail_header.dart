@@ -480,6 +480,10 @@ class AlbumDetailHeader extends StatelessWidget {
                   ColoredBox(color: headerScheme.surface)
                 else if (blurAndScrimBackground)
                   SettledBlur(sigma: 32, child: background)
+                else if (coverBuilder != null)
+                  // A placeholder's icon would show past the cover block,
+                  // which already carries it.
+                  ColoredBox(color: headerScheme.surfaceContainerHighest)
                 else
                   background,
                 if (!plainArtworkHeader && blurAndScrimBackground)
