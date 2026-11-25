@@ -560,6 +560,7 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
     Widget? coverWidget,
     required String title,
     required int count,
+    required String countLabel,
     required VoidCallback onTap,
     VoidCallback? onLongPress,
     ValueChanged<Offset>? onContextMenu,
@@ -592,6 +593,7 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
         cover: cover,
         title: title,
         count: count,
+        countLabel: countLabel,
         onTap: onTap,
         onLongPress: onLongPress,
       ),
@@ -604,6 +606,7 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
     required Widget cover,
     required String title,
     required int count,
+    required String countLabel,
     required VoidCallback onTap,
     VoidCallback? onLongPress,
   }) {
@@ -635,7 +638,8 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
               ),
             ),
             Text(
-              context.l10n.itemCount(count),
+              // Songs or artists, as the list rows of the same tiles say.
+              countLabel,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: Theme.of(context).textTheme.labelSmall?.copyWith(
@@ -772,6 +776,9 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
         iconBgColor: color,
         title: title,
         count: count,
+        countLabel: entry.type == _CollectionEntryType.favoriteArtists
+            ? context.l10n.collectionArtistCount(count)
+            : context.l10n.collectionPlaylistTracks(count),
         onTap: onTap,
       );
     }
@@ -790,6 +797,9 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
             coverWidget: _buildPlaylistCover(context, playlist, colorScheme),
             title: playlist.name,
             count: playlist.trackCount,
+            countLabel: context.l10n.collectionPlaylistTracks(
+              playlist.trackCount,
+            ),
             onTap: onTap,
             onLongPress: onLongPress,
             onContextMenu: (position) =>

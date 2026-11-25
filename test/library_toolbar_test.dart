@@ -352,7 +352,11 @@ void main() {
           if (trackCount != null) {
             expect(find.byType(AppSearchField), findsOneWidget);
             expect(find.text('Example saved playlist'), findsOneWidget);
-            expect(find.text(l10n.itemCount(trackCount)), findsOneWidget);
+            // Songs by name, as the list row of the same playlist says.
+            expect(
+              find.text(l10n.collectionPlaylistTracks(trackCount)),
+              findsOneWidget,
+            );
             await tester.tap(find.text('Example saved playlist'));
             for (var i = 0; i < 10; i++) {
               await tester.pump(const Duration(milliseconds: 50));
@@ -884,7 +888,10 @@ void main() {
         await tester.pump(const Duration(milliseconds: 50));
       }
       // The card, not a list row.
-      expect(find.text(l10nOf(tester).itemCount(0)), findsOneWidget);
+      expect(
+        find.text(l10nOf(tester).collectionPlaylistTracks(0)),
+        findsOneWidget,
+      );
       final name = find.text('Example saved playlist');
       final text = tester.widget<Text>(name.first);
       final scheme = Theme.of(tester.element(name.first)).colorScheme;
@@ -1306,7 +1313,7 @@ void main() {
 
     // One tile, Loved with its two songs; no "0 playlists" above it.
     expect(find.text(l10n.itemCount(1)), findsOneWidget);
-    expect(find.text(l10n.itemCount(2)), findsOneWidget);
+    expect(find.text(l10n.collectionPlaylistTracks(2)), findsOneWidget);
     expect(find.text(l10n.queuePlaylistCount(0)), findsNothing);
     expect(tester.takeException(), isNull);
   });
