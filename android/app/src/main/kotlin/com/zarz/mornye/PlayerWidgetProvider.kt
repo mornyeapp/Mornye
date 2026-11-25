@@ -144,6 +144,45 @@ class PlayerWidgetProvider : AppWidgetProvider() {
             cover?.recycle()
         }
 
+        /**
+         * Sets only the two text lines. A lyric line changes every few
+         * seconds, and drawing the cover again each time would be wasteful.
+         */
+        fun updateText(context: Context) {
+            val manager = AppWidgetManager.getInstance(context)
+            val widgets = manager.getAppWidgetIds(ComponentName(context, PlayerWidgetProvider::class.java))
+            if (widgets.isEmpty()) return
+            val state = state(context)
+            for (id in widgets) {
+                val options = manager.getAppWidgetOptions(id)
+                val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 280)
+                val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 150)
+                val views = RemoteViews(context.packageName, layout(width, height))
+                setText(context, views, state)
+                manager.partiallyUpdateAppWidget(id, views)
+            }
+        }
+
+        // The wide row needs room for the cover and all three controls;
+        // shorter sizes without that width use the full-bleed cover.
+        private fun isWide(width: Int, height: Int) = width >= 340 && height < 240
+
+        private fun isCompact(width: Int, height: Int) = !isWide(width, height) && (width < 200 || height < 240)
+
+        private fun layout(width: Int, height: Int) = when {
+            isWide(width, height) -> R.layout.widget_player_wide
+            isCompact(width, height) -> R.layout.widget_player_compact
+            else -> R.layout.widget_player
+        }
+
+        private fun setText(context: Context, views: RemoteViews, state: JSONObject) {
+            views.setTextViewText(R.id.player_widget_title, state.optString("title").ifEmpty { context.getString(R.string.player_widget_name) })
+            views.setTextViewText(
+                R.id.player_widget_artist,
+                if (state.optBoolean("canPlay")) state.optString("artist") else context.getString(R.string.player_widget_empty),
+            )
+        }
+
         fun state(context: Context): JSONObject =
             runCatching { JSONObject(preferences(context).getString("state", "{}")!!) }.getOrDefault(JSONObject())
 
@@ -162,20 +201,11 @@ class PlayerWidgetProvider : AppWidgetProvider() {
             val corner = if (Build.VERSION.SDK_INT >= 31) {
                 context.resources.getDimension(android.R.dimen.system_app_widget_background_radius)
             } else 28 * density
-            // The wide row needs room for the cover and all three controls;
-            // shorter sizes without that width use the full-bleed cover.
-            val wide = width >= 340 && height < 240
-            val compact = !wide && (width < 200 || height < 240)
-            val layout = when {
-                wide -> R.layout.widget_player_wide
-                compact -> R.layout.widget_player_compact
-                else -> R.layout.widget_player
-            }
-            val views = RemoteViews(context.packageName, layout)
+            val compact = isCompact(width, height)
+            val views = RemoteViews(context.packageName, layout(width, height))
             val colors = palette(context, theme, seed(state))
             views.setInt(R.id.player_widget_background, "setColorFilter", colors.container)
-            views.setTextViewText(R.id.player_widget_title, state.optString("title").ifEmpty { context.getString(R.string.player_widget_name) })
-            views.setTextViewText(R.id.player_widget_artist, if (active) state.optString("artist") else context.getString(R.string.player_widget_empty))
+            setText(context, views, state)
             views.setViewVisibility(R.id.player_widget_artist, if (showArtist) View.VISIBLE else View.GONE)
             // Over a full-bleed cover the text sits on a dark scrim.
             val overCover = compact && cover != null
@@ -397,7 +427,11 @@ object PlayerWidgetBridge : FlutterEngine.EngineLifecycleListener {
                                 data.forEach { (key, value) -> if (key is String && key != "artwork") state.put(key, value) }
                                 val serialized = state.toString()
                                 if (serialized != old.toString()) prefs.edit().putString("state", serialized).commit()
-                                PlayerWidgetProvider.update(app)
+                                if (bytes == null && onlyLyricLineChanged(old, state)) {
+                                    PlayerWidgetProvider.updateText(app)
+                                } else {
+                                    PlayerWidgetProvider.update(app)
+                                }
                                 main.post { result.success(null) }
                             } catch (error: Exception) {
                                 main.post { result.error("widget_update", error.message, null) }
@@ -408,6 +442,17 @@ object PlayerWidgetBridge : FlutterEngine.EngineLifecycleListener {
                 }
             }
         }
+    }
+
+    /** Whether [new] differs from [old] by its text alone, one lyric line after another. */
+    private fun onlyLyricLineChanged(old: JSONObject, new: JSONObject): Boolean {
+        if (!old.optBoolean("lyric") || !new.optBoolean("lyric") || old.length() != new.length()) return false
+        for (key in new.keys()) {
+            if (key == "title" || key == "artist") continue
+            // Numbers come back from the stored text in another width.
+            if (old.opt(key)?.toString() != new.opt(key)?.toString()) return false
+        }
+        return true
     }
 
     override fun onPreEngineRestart() {

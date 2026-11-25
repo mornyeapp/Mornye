@@ -578,6 +578,10 @@ class MusicPlayerRuntime {
     configureLockScreenLyrics(
       enabled: settings.lockScreenLyrics,
       keepTitle: settings.lockScreenLyricsKeepTitle,
+      // iOS already shows the line wherever Mornye is in the background.
+      inNotification:
+          settings.lockScreenLyricsInNotification && dependencies.isAndroid,
+      inWidget: settings.lockScreenLyricsInWidget,
     );
     _songAnalysis?.configure(settings);
     _suggestionOutcomes?.enabled = _learns(settings);

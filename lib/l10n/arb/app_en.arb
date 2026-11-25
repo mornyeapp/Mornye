@@ -2822,6 +2822,22 @@
   "@lyricsLockScreenKeepTitleSubtitle": {
     "description": "Subtitle of the Keep the song title switch"
   },
+  "lyricsLockScreenNotification": "Also in the notification",
+  "@lyricsLockScreenNotification": {
+    "description": "Switch under Lyrics on lock screen on Android: the line being sung also shows in the media notification while the phone is unlocked"
+  },
+  "lyricsLockScreenNotificationSubtitle": "Show the line while the phone is unlocked too",
+  "@lyricsLockScreenNotificationSubtitle": {
+    "description": "Subtitle of the Also in the notification switch"
+  },
+  "lyricsLockScreenWidget": "Also in the widget",
+  "@lyricsLockScreenWidget": {
+    "description": "Switch under Lyrics on lock screen: the line being sung also shows in the app's player widget on the home screen"
+  },
+  "lyricsLockScreenWidgetSubtitle": "Show the line in the player widget on the home screen",
+  "@lyricsLockScreenWidgetSubtitle": {
+    "description": "Subtitle of the Also in the widget switch"
+  },
   "lyricsPlayerPreview": "Lyric line in player",
   "@lyricsPlayerPreview": {
     "description": "Lyrics setting that shows the synced line being sung under the song title on the Now Playing screen"

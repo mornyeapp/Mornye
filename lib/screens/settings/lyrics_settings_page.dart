@@ -96,6 +96,43 @@ class LyricsSettingsPage extends ConsumerWidget {
                           .read(settingsProvider.notifier)
                           .setLockScreenLyricsKeepTitle(value),
                     ),
+                  // iOS shows the line wherever Mornye is in the background.
+                  if (Platform.isAndroid)
+                    SettingsSwitchItem(
+                      key: const ValueKey('lock-screen-lyrics-notification'),
+                      icon: Icons.notifications_outlined,
+                      title: context.l10n.lyricsLockScreenNotification,
+                      subtitle: [
+                        context.l10n.lyricsLockScreenNotificationSubtitle,
+                        if (!settings.lockScreenLyrics)
+                          context.l10n.lyricsSettingNeedsSwitch(
+                            context.l10n.lyricsLockScreen,
+                          ),
+                      ].join('\n\n'),
+                      value: settings.lockScreenLyricsInNotification,
+                      enabled: settings.lockScreenLyrics,
+                      onChanged: (value) => ref
+                          .read(settingsProvider.notifier)
+                          .setLockScreenLyricsInNotification(value),
+                    ),
+                  if (Platform.isAndroid || Platform.isIOS)
+                    SettingsSwitchItem(
+                      key: const ValueKey('lock-screen-lyrics-widget'),
+                      icon: Icons.widgets_outlined,
+                      title: context.l10n.lyricsLockScreenWidget,
+                      subtitle: [
+                        context.l10n.lyricsLockScreenWidgetSubtitle,
+                        if (!settings.lockScreenLyrics)
+                          context.l10n.lyricsSettingNeedsSwitch(
+                            context.l10n.lyricsLockScreen,
+                          ),
+                      ].join('\n\n'),
+                      value: settings.lockScreenLyricsInWidget,
+                      enabled: settings.lockScreenLyrics,
+                      onChanged: (value) => ref
+                          .read(settingsProvider.notifier)
+                          .setLockScreenLyricsInWidget(value),
+                    ),
                   SettingsSwitchItem(
                     key: const ValueKey('lyric-snippet-preview'),
                     icon: Icons.lyrics_outlined,

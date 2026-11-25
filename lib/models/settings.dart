@@ -474,6 +474,12 @@ class AppSettings {
 
   /// The lock screen line takes the artist's place and the title stays.
   final bool lockScreenLyricsKeepTitle;
+
+  /// The line also shows in the notification of an unlocked phone.
+  final bool lockScreenLyricsInNotification;
+
+  /// The line also shows in the player widget on the home screen.
+  final bool lockScreenLyricsInWidget;
   final bool motionArtworkEnabled;
 
   /// Copy a download's animated cover into its album folder as `cover.mp4`.
@@ -747,6 +753,8 @@ class AppSettings {
     this.keepScreenOnLyrics = true,
     this.lockScreenLyrics = false,
     this.lockScreenLyricsKeepTitle = false,
+    this.lockScreenLyricsInNotification = false,
+    this.lockScreenLyricsInWidget = false,
     this.motionArtworkEnabled = true,
     this.saveMotionArtworkFile = false,
     this.saveFolderCover = false,
@@ -970,6 +978,8 @@ class AppSettings {
     bool? keepScreenOnLyrics,
     bool? lockScreenLyrics,
     bool? lockScreenLyricsKeepTitle,
+    bool? lockScreenLyricsInNotification,
+    bool? lockScreenLyricsInWidget,
     bool? motionArtworkEnabled,
     bool? saveMotionArtworkFile,
     bool? saveFolderCover,
@@ -1189,6 +1199,10 @@ class AppSettings {
       lockScreenLyrics: lockScreenLyrics ?? this.lockScreenLyrics,
       lockScreenLyricsKeepTitle:
           lockScreenLyricsKeepTitle ?? this.lockScreenLyricsKeepTitle,
+      lockScreenLyricsInNotification:
+          lockScreenLyricsInNotification ?? this.lockScreenLyricsInNotification,
+      lockScreenLyricsInWidget:
+          lockScreenLyricsInWidget ?? this.lockScreenLyricsInWidget,
       motionArtworkEnabled: motionArtworkEnabled ?? this.motionArtworkEnabled,
       saveMotionArtworkFile:
           saveMotionArtworkFile ?? this.saveMotionArtworkFile,

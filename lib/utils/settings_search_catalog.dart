@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/app_localizations.dart';
 import 'package:mornye/services/spatial_audio.dart';
@@ -838,6 +839,8 @@ class SettingsSearchCatalog {
            l10n.lyricsKeepScreenOn,
            l10n.lyricsLockScreen,
            l10n.lyricsLockScreenKeepTitle,
+           l10n.lyricsLockScreenNotification,
+           l10n.lyricsLockScreenWidget,
            l10n.lyricsPlayerPreview,
            l10n.lyricsRomanize,
            l10n.lyricsRomanizedMainLine,
@@ -861,6 +864,20 @@ class SettingsSearchCatalog {
                title: l10n.lyricsLockScreenKeepTitle,
                subtitle: l10n.lyricsLockScreenKeepTitleSubtitle,
                keywords: const ['lockscreen', 'lyrics', 'artist', 'track name'],
+             ),
+           if (defaultTargetPlatform == TargetPlatform.android)
+             SettingsSearchEntry(
+               icon: Icons.notifications_outlined,
+               title: l10n.lyricsLockScreenNotification,
+               subtitle: l10n.lyricsLockScreenNotificationSubtitle,
+               keywords: const ['lockscreen', 'lyrics', 'media controls'],
+             ),
+           if (!isDesktopPlatform)
+             SettingsSearchEntry(
+               icon: Icons.widgets_outlined,
+               title: l10n.lyricsLockScreenWidget,
+               subtitle: l10n.lyricsLockScreenWidgetSubtitle,
+               keywords: const ['lockscreen', 'lyrics', 'home screen'],
              ),
            SettingsSearchEntry(
              icon: Icons.lyrics_outlined,

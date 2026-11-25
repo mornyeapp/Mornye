@@ -4,9 +4,11 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:audio_service/audio_service.dart';
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:mornye/services/cover_cache_manager.dart';
+import 'package:mornye/services/lock_screen_lyrics.dart';
 import 'package:mornye/utils/logger.dart';
 
 class PlayerWidgetArtwork {
@@ -24,13 +26,24 @@ class PlayerWidgetService {
       'com.zarz.mornye/player_widget',
     ),
     Future<PlayerWidgetArtwork?> Function(Uri?)? loadArtwork,
+    ValueListenable<PlacedLyricLine?>? lyricLine,
+    void Function(bool present)? onWidgetPresent,
   }) : _channel = channel,
-       _loadArtwork = loadArtwork ?? _readArtwork;
+       _loadArtwork = loadArtwork ?? _readArtwork,
+       _lyricLine = lyricLine ?? widgetLyricLine,
+       _onWidgetPresent = onWidgetPresent ?? setLyricWidgetPresent;
 
   static final instance = PlayerWidgetService();
   static final _log = AppLogger('PlayerWidget');
   final MethodChannel _channel;
   final Future<PlayerWidgetArtwork?> Function(Uri?) _loadArtwork;
+
+  /// The line being sung, while the listener wants it in the widget.
+  final ValueListenable<PlacedLyricLine?> _lyricLine;
+
+  /// Hears whether a widget is there to show that line.
+  final void Function(bool present) _onWidgetPresent;
+  bool _readsLyricLine = false;
   final _subscriptions = <StreamSubscription<dynamic>>[];
   AudioHandler? _handler;
   Uri? _artUri;
@@ -99,6 +112,7 @@ class PlayerWidgetService {
   Future<void> _setInstalledWidgetCount(int count) async {
     final wasAbsent = _installedWidgetCount == 0;
     _installedWidgetCount = count;
+    _onWidgetPresent(count != 0);
     if (count == 0) {
       _artworkGeneration++;
       _artwork = null;
@@ -118,6 +132,10 @@ class PlayerWidgetService {
     }
     _subscriptions.clear();
     _handler = handler;
+    if (!_readsLyricLine) {
+      _readsLyricLine = true;
+      _lyricLine.addListener(_lyricLineChanged);
+    }
     _subscriptions.add(
       handler.mediaItem.listen((item) {
         if (_artUri != item?.artUri) {
@@ -168,15 +186,25 @@ class PlayerWidgetService {
     }
   }
 
+  void _lyricLineChanged() => unawaited(publish());
+
   Future<void> publish({bool force = false}) {
     final handler = _handler;
     if (handler == null) return Future.value();
     final item = handler.mediaItem.value;
     final state = handler.playbackState.value;
+    final lyric = item == null ? null : _lyricLine.value;
     final payload = <String, Object?>{
       'id': item?.id ?? '',
-      'title': item?.title ?? '',
-      'artist': item?.artist ?? '',
+      'title': lyric != null && !lyric.keepTitle
+          ? lyric.text
+          : item?.title ?? '',
+      'artist': lyric != null && lyric.keepTitle
+          ? lyric.text
+          : item?.artist ?? '',
+      // A lyric line changes every few seconds: the widget then sets only
+      // its text instead of drawing itself again.
+      'lyric': lyric != null,
       'album': item?.album ?? '',
       'playing': item != null && state.playing,
       'canPlay': item != null,
@@ -239,6 +267,10 @@ class PlayerWidgetService {
       await subscription.cancel();
     }
     _subscriptions.clear();
+    if (_readsLyricLine) {
+      _readsLyricLine = false;
+      _lyricLine.removeListener(_lyricLineChanged);
+    }
     _handler = null;
     await _writes;
     _consumerQuery = null;

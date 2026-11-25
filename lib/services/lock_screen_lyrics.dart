@@ -336,12 +336,20 @@ Future<Duration> _storedLyricsOffset(MediaItemMessage item) async {
   );
 }
 
+/// A lyric line where it shows: in place of the song's title, or of its
+/// artist with [keepTitle].
+typedef PlacedLyricLine = ({String text, bool keepTitle});
+
+/// The line the home screen widget shows, or null for the song as it is.
+final widgetLyricLine = ValueNotifier<PlacedLyricLine?>(null);
+
 /// Shows the line being sung in place of the song's title on the lock
 /// screen, or of its artist with [keepTitle], while the listener has it on.
 ///
 /// It sits right before the system media session, under
 /// `MediaSessionFilter`, so only the system sees the line. The app's own
-/// listeners (Last.fm, Discord, widgets, Link) keep the real title. Other
+/// listeners (Last.fm, Discord, Link) keep the real title; the widget gets
+/// the line through [widgetLine] when the listener asks for it. Other
 /// readers of the system session, such as cars and watches, see what the
 /// lock screen shows. The lyrics are the song's own and its `.mlrc` file;
 /// nothing is searched online.
@@ -351,11 +359,13 @@ class LockScreenLyrics extends AudioServicePlatform {
     Stream<bool> Function()? lockScreen,
     PlayerMetadataController Function()? metadata,
     Future<Duration> Function(MediaItemMessage item)? lyricsOffset,
+    ValueNotifier<PlacedLyricLine?>? widgetLine,
     this.restatePosition = false,
     DateTime Function()? now,
   }) : _lockScreen = lockScreen ?? lockScreenShowing,
        _createMetadata = metadata ?? PlayerMetadataController.new,
        _lyricsOffset = lyricsOffset ?? _storedLyricsOffset,
+       widgetLine = widgetLine ?? widgetLyricLine,
        _now = now ?? DateTime.now;
 
   /// The system's end of the session.
@@ -375,10 +385,15 @@ class LockScreenLyrics extends AudioServicePlatform {
 
   /// The lyrics timing of an item: app-wide plus the song's own.
   final Future<Duration> Function(MediaItemMessage item) _lyricsOffset;
+
+  /// What the widget shows of the line; see [inWidget].
+  final ValueNotifier<PlacedLyricLine?> widgetLine;
   final DateTime Function() _now;
 
   bool _enabled = false;
   bool _keepTitle = false;
+  bool _inNotification = false;
+  bool _inWidget = false;
   bool _showing = false;
   StreamSubscription<bool>? _lockScreenStates;
   PlayerMetadataController? _metadata;
@@ -395,8 +410,11 @@ class LockScreenLyrics extends AudioServicePlatform {
   ParsedLyrics? _timelineLyrics;
   String? _timelineId;
 
-  /// The line the system shows, or null for the song's own title and artist.
+  /// The line being sung, or null for the song's own title and artist.
   String? _line;
+
+  /// What the system was last given of [_line].
+  PlacedLyricLine? _sent;
   Timer? _nextLine;
   Timer? _publishing;
   DateTime? _publishedAt;
@@ -411,11 +429,13 @@ class LockScreenLyrics extends AudioServicePlatform {
         _setShowing,
         onError: (Object error) => _log.w('No lock screen state: $error'),
       );
+      _placesChanged();
       return;
     }
     unawaited(_lockScreenStates?.cancel());
     _lockScreenStates = null;
-    _setShowing(false);
+    _showing = false;
+    _update();
     _metadata
       ?..removeListener(_lyricsChanged)
       ..dispose();
@@ -431,10 +451,45 @@ class LockScreenLyrics extends AudioServicePlatform {
     if (value == _keepTitle) return;
     _keepTitle = value;
     // A line on show moves to its new place.
-    if (_line != null && _publishing == null) _publish();
+    if (_publishing == null) _publish();
   }
 
-  bool get _active => _enabled && _showing;
+  /// Whether the system also gets the line while the phone is unlocked,
+  /// which is when the notification is read.
+  bool get inNotification => _inNotification;
+
+  set inNotification(bool value) {
+    if (value == _inNotification) return;
+    _inNotification = value;
+    _placesChanged();
+  }
+
+  /// Whether [widgetLine] carries the line, locked or not.
+  bool get inWidget => _inWidget;
+
+  set inWidget(bool value) {
+    if (value == _inWidget) return;
+    _inWidget = value;
+    _placesChanged();
+  }
+
+  /// Whether the line is followed at all: some place shows it.
+  bool get _active => _enabled && (_showing || _inNotification || _inWidget);
+
+  bool get _onSession => _enabled && (_showing || _inNotification);
+
+  bool get _onWidget => _enabled && _inWidget;
+
+  /// [_line] as a place that is [on] shows it.
+  PlacedLyricLine? _placed(bool on) {
+    final line = _line;
+    return on && line != null ? (text: line, keepTitle: _keepTitle) : null;
+  }
+
+  void _placesChanged() {
+    _load();
+    _update();
+  }
 
   void _setShowing(bool showing) {
     if (showing == _showing) return;
@@ -551,10 +606,12 @@ class LockScreenLyrics extends AudioServicePlatform {
     return state.updatePosition + elapsed * state.speed;
   }
 
+  bool get _published =>
+      _placed(_onSession) == _sent && _placed(_onWidget) == widgetLine.value;
+
   void _show(String? line) {
-    if (line == _line) return;
     _line = line;
-    if (_publishing != null) return;
+    if (_published || _publishing != null) return;
     final since = _publishedAt == null
         ? null
         : _now().difference(_publishedAt!);
@@ -570,8 +627,13 @@ class LockScreenLyrics extends AudioServicePlatform {
 
   void _publish() {
     final item = _item;
-    if (item == null) return;
+    if (item == null || _published) return;
     final now = _publishedAt = _now();
+    widgetLine.value = _placed(_onWidget);
+    // The widget alone leaves the session as it is.
+    final session = _placed(_onSession);
+    if (session == _sent) return;
+    _sent = session;
     final state = _state;
     final sends = [
       // Both go out now, in order, so no newer item can come between them.
@@ -589,12 +651,13 @@ class LockScreenLyrics extends AudioServicePlatform {
     );
   }
 
+  /// [request] with the line in [_sent] in its place.
   SetMediaItemRequest _shown(SetMediaItemRequest request) {
-    final line = _line;
-    if (line == null) return request;
+    final sent = _sent;
+    if (sent == null) return request;
     final item = request.mediaItem;
     // The system shows the display fields first where an item has them.
-    final keep = _keepTitle;
+    final (text: line, keepTitle: keep) = sent;
     return SetMediaItemRequest(
       mediaItem: MediaItemMessage(
         id: item.id,
@@ -654,9 +717,11 @@ class LockScreenLyrics extends AudioServicePlatform {
       _nextLine?.cancel();
       _nextLine = null;
       _line = null;
+      widgetLine.value = null;
       _clearTimeline();
     }
     _publishedAt = _now();
+    _sent = _placed(_onSession);
     final sent = platform.setMediaItem(_shown(request));
     _load();
     return sent;
@@ -675,6 +740,8 @@ class LockScreenLyrics extends AudioServicePlatform {
     _item = null;
     _state = null;
     _line = null;
+    _sent = null;
+    widgetLine.value = null;
     _nextLine?.cancel();
     _nextLine = null;
     _publishing?.cancel();
@@ -712,6 +779,11 @@ class LockScreenLyrics extends AudioServicePlatform {
 LockScreenLyrics? _installed;
 bool _enabled = false;
 bool _keepTitle = false;
+bool _inNotification = false;
+bool _inWidget = false;
+
+/// Whether a player widget is on a home screen; unknown counts as one.
+bool _widgetPresent = true;
 
 /// Installs [LockScreenLyrics] before `installMediaSessionFilter` and
 /// `AudioService.init`, which reads the platform instance once. Android and
@@ -725,20 +797,38 @@ void installLockScreenLyrics() {
     restatePosition: ios,
   );
   AudioServicePlatform.instance = installed;
-  installed
-    ..keepTitle = _keepTitle
-    ..enabled = _enabled;
+  _apply(installed);
 }
 
+void _apply(LockScreenLyrics installed) => installed
+  ..keepTitle = _keepTitle
+  ..inNotification = _inNotification
+  // Without a widget to show it, the line is not followed for one.
+  ..inWidget = _inWidget && _widgetPresent
+  ..enabled = _enabled;
+
 /// Turns lyrics on the lock screen on or off, and sets whether the line
-/// takes the artist's place ([keepTitle]), before or after installing.
+/// takes the artist's place ([keepTitle]) and whether the notification of
+/// an unlocked phone ([inNotification]) and the player widget ([inWidget])
+/// show it too, before or after installing.
 void configureLockScreenLyrics({
   required bool enabled,
   bool keepTitle = false,
+  bool inNotification = false,
+  bool inWidget = false,
 }) {
   _enabled = enabled;
   _keepTitle = keepTitle;
-  _installed
-    ?..keepTitle = keepTitle
-    ..enabled = enabled;
+  _inNotification = inNotification;
+  _inWidget = inWidget;
+  final installed = _installed;
+  if (installed != null) _apply(installed);
+}
+
+/// Tells whether any player widget is on a home screen.
+void setLyricWidgetPresent(bool present) {
+  if (present == _widgetPresent) return;
+  _widgetPresent = present;
+  final installed = _installed;
+  if (installed != null) _apply(installed);
 }

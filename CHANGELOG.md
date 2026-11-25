@@ -21,6 +21,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **More Under an Album**: An album page now ends with *More by* the artist. Albums in your Library also show *Featured on*, your playlists that hold the album's songs, and *You might also like*, other artists' albums in the same genre.
 - **Share and More on Albums and Playlists**: Album and playlist pages, online and in your Library, have Share next to a More button. Share sends an album's name or its link, and a playlist's name with its list of songs. More holds the page's other actions: Download, Favorite, Add to playlist, Play next, Add to queue, and in your Library also Sort songs.
 - **Edit Your Library in Mornye**: The Library page has an Edit button next to Search. Uncheck the sections you do not use and drag the rest into your own order. Downloads is now one of those sections.
+- **Lyrics in the Widget and the Notification**: *Lyrics on lock screen* has two more switches. *Also in the widget* shows the line being sung in the player widget on your home screen, and on Android *Also in the notification* keeps it in the notification while the phone is unlocked.
 - **Settings as a Sheet in Mornye**: On phones and tablets your profile picture opens Settings as a sheet over the page you were on.
 
 ### Improved

@@ -923,6 +923,12 @@ class SettingsNotifier extends Notifier<AppSettings> {
   void setLockScreenLyricsKeepTitle(bool keep) =>
       _commit(state.copyWith(lockScreenLyricsKeepTitle: keep));
 
+  void setLockScreenLyricsInNotification(bool enabled) =>
+      _commit(state.copyWith(lockScreenLyricsInNotification: enabled));
+
+  void setLockScreenLyricsInWidget(bool enabled) =>
+      _commit(state.copyWith(lockScreenLyricsInWidget: enabled));
+
   void setMotionArtworkEnabled(bool enabled) =>
       _commit(state.copyWith(motionArtworkEnabled: enabled));
 
