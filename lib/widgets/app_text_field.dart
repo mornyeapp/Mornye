@@ -75,6 +75,7 @@ class AppTextField extends StatelessWidget {
     TextEditingController? fieldController,
     String? formError,
     ValueChanged<String>? onChanged,
+    bool keepFocusOnTapOutside = false,
   }) => MaterialExpressiveScope(
     child: M3ETextField(
       // The dependency retains its initial controller for its lifetime.
@@ -95,6 +96,7 @@ class AppTextField extends StatelessWidget {
       autofocus: autofocus,
       onChanged: onChanged ?? this.onChanged,
       onSubmitted: onSubmitted,
+      onTapOutside: keepFocusOnTapOutside ? (_) {} : null,
     ),
   );
 
@@ -153,6 +155,9 @@ class _ExpressiveTextFormField extends FormField<String> {
         builder: (state) => field._expressiveField(
           fieldController: (state as _ExpressiveTextFormFieldState)._controller,
           formError: state.errorText,
+          // The button that submits the form is outside the field: a
+          // rejected value must leave the cursor and keyboard in place.
+          keepFocusOnTapOutside: true,
           onChanged: (value) {
             state.didChange(value);
             field.onChanged?.call(value);

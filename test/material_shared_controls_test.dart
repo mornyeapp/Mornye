@@ -211,6 +211,42 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('a rejected value keeps the cursor in its field', (tester) async {
+    final form = GlobalKey<FormState>();
+    await tester.pumpWidget(
+      _host(
+        Form(
+          key: form,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              AppTextField(
+                autofocus: true,
+                validator: (value) => value!.isEmpty ? 'Required' : null,
+              ),
+              FilledButton(
+                onPressed: () => form.currentState!.validate(),
+                child: const Text('Create'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    bool focused() => tester
+        .widget<EditableText>(find.byType(EditableText))
+        .focusNode
+        .hasFocus;
+    expect(focused(), isTrue);
+
+    // The submit button sits outside the field.
+    await tester.tap(find.text('Create'));
+    await tester.pumpAndSettle();
+    expect(find.text('Required'), findsOneWidget);
+    expect(focused(), isTrue);
+  });
+
   for (final externalController in [false, true]) {
     testWidgets(
       'form reset restores visible text (external=$externalController)',
