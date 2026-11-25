@@ -9,6 +9,7 @@ import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_content_card.dart';
 import 'package:mornye/widgets/app_icon.dart';
+import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 
 /// Home notice for a crash saved by the previous session. Styled like
@@ -173,8 +174,9 @@ class _AppCrashBannerState extends ConsumerState<AppCrashBanner> {
       await ref.read(appCrashProvider.notifier).dismiss(crash.id);
     } catch (_) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(context.l10n.appCrashDismissFailed)),
+        showAppSnackBar(
+          context,
+          content: Text(context.l10n.appCrashDismissFailed),
         );
       }
     }
@@ -185,15 +187,11 @@ class _AppCrashBannerState extends ConsumerState<AppCrashBanner> {
     try {
       await Clipboard.setData(ClipboardData(text: crash.report));
       if (context.mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(l10n.logCopied)));
+        showAppSnackBar(context, content: Text(l10n.logCopied));
       }
     } catch (_) {
       if (context.mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(l10n.appCrashCopyFailed)));
+        showAppSnackBar(context, content: Text(l10n.appCrashCopyFailed));
       }
     }
   }

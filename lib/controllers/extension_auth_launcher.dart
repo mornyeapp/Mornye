@@ -13,6 +13,7 @@ import 'package:mornye/utils/extension_session_callback.dart';
 import 'package:mornye/utils/logger.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
+import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -174,15 +175,14 @@ String extensionVerificationName(String extensionId, [BuildContext? context]) {
 void showExtensionVerificationUnavailable(String extensionId) {
   final context = AppNavigationService.rootNavigatorKey.currentContext;
   if (context == null || !context.mounted) return;
-  ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-    SnackBar(
-      content: Text(
-        context.l10n.extensionVerificationUnavailable(
-          extensionVerificationName(extensionId, context),
-        ),
+  showAppSnackBar(
+    context,
+    content: Text(
+      context.l10n.extensionVerificationUnavailable(
+        extensionVerificationName(extensionId, context),
       ),
-      duration: const Duration(seconds: 8),
     ),
+    duration: const Duration(seconds: 8),
   );
 }
 
@@ -431,11 +431,10 @@ Future<bool> showExtensionVerificationHelpDialog(
                         Clipboard.setData(
                           ClipboardData(text: authUri.toString()),
                         );
-                        ScaffoldMessenger.maybeOf(dialogContext)?.showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              dialogL10n.extensionVerificationLinkCopied,
-                            ),
+                        showAppSnackBar(
+                          dialogContext,
+                          content: Text(
+                            dialogL10n.extensionVerificationLinkCopied,
                           ),
                         );
                       },

@@ -21,6 +21,7 @@ import 'package:mornye/services/network_offline_saver.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_progress_indicator.dart';
+import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/link/link_library_actions.dart';
 import 'package:mornye/services/link/link_library_jobs.dart';
@@ -98,8 +99,9 @@ Future<void> deleteOfflineServerCopies(
   for (final item in items) {
     if (!await fileExists(item.filePath)) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(context.l10n.offlineCopyUnavailable)),
+        showAppSnackBar(
+          context,
+          content: Text(context.l10n.offlineCopyUnavailable),
         );
       }
       return;
@@ -133,8 +135,9 @@ Future<void> deleteOfflineServerCopies(
   for (final origin in origins) {
     if (!await storage.canDeleteFile(origin)) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(context.l10n.offlineServerReadOnly)),
+        showAppSnackBar(
+          context,
+          content: Text(context.l10n.offlineServerReadOnly),
         );
       }
       return;
@@ -164,15 +167,14 @@ Future<void> deleteOfflineServerCopies(
     await container.read(downloadHistoryProvider.notifier).reloadFromStorage();
   }
   if (context.mounted) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          deleted.length == origins.length
-              ? context.l10n.snackbarDeletedTracks(deleted.length)
-              : context.l10n.snackbarDeleteTracksFailed(
-                  origins.length - deleted.length,
-                ),
-        ),
+    showAppSnackBar(
+      context,
+      content: Text(
+        deleted.length == origins.length
+            ? context.l10n.snackbarDeletedTracks(deleted.length)
+            : context.l10n.snackbarDeleteTracksFailed(
+                origins.length - deleted.length,
+              ),
       ),
     );
   }
@@ -187,9 +189,7 @@ Future<void> saveNetworkOffline(
   final root = Navigator.of(context, rootNavigator: true).context;
   if (ref.read(networkOfflineProvider) == null) {
     if (!items.any((item) => networkOfflineOrigin(item) != null)) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(context.l10n.offlineNoSongs)));
+      showAppSnackBar(context, content: Text(context.l10n.offlineNoSongs));
       return;
     }
     final messenger = ScaffoldMessenger.of(context);

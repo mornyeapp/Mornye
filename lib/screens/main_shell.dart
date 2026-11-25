@@ -366,11 +366,10 @@ class _MainShellState extends ConsumerState<MainShell>
       if (!mounted || usbAudioStatus.value.reason != 'volume_unavailable') {
         return;
       }
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(context.l10n.usbVolumeUnavailable),
-          duration: const Duration(seconds: 8),
-        ),
+      showAppSnackBar(
+        context,
+        content: Text(context.l10n.usbVolumeUnavailable),
+        duration: const Duration(seconds: 8),
       );
     });
   }
@@ -429,19 +428,18 @@ class _MainShellState extends ConsumerState<MainShell>
     ref.read(settingsProvider.notifier).setHasSearchedBefore();
     if (mounted) {
       final linkClient = ref.read(linkPhoneClientProvider);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(context.l10n.loadingSharedLink),
-          // A paired desktop can take the link instead.
-          action: linkClient == null || !linkTakesSharedUrls(linkClient)
-              ? null
-              : SnackBarAction(
-                  label: context.l10n.linkSendToDesktop(
-                    linkDesktopName(linkClient),
-                  ),
-                  onPressed: () => showLinkSharedUrlSheet(context, ref, url),
+      showAppSnackBar(
+        context,
+        content: Text(context.l10n.loadingSharedLink),
+        // A paired desktop can take the link instead.
+        action: linkClient == null || !linkTakesSharedUrls(linkClient)
+            ? null
+            : SnackBarAction(
+                label: context.l10n.linkSendToDesktop(
+                  linkDesktopName(linkClient),
                 ),
-        ),
+                onPressed: () => showLinkSharedUrlSheet(context, ref, url),
+              ),
       );
     }
     await ref.read(trackProvider.notifier).fetchFromUrl(url);
@@ -458,17 +456,16 @@ class _MainShellState extends ConsumerState<MainShell>
           : isRateLimit
           ? l10n.errorRateLimitedMessage
           : l10n.errorUrlFetchFailed;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(displayMessage),
-          // Retrying an unrecognized URL is deterministic; skip the action.
-          action: errorMsg == 'url_not_recognized'
-              ? null
-              : SnackBarAction(
-                  label: l10n.dialogRetry,
-                  onPressed: () => _handleSharedUrl(url),
-                ),
-        ),
+      showAppSnackBar(
+        context,
+        content: Text(displayMessage),
+        // Retrying an unrecognized URL is deterministic; skip the action.
+        action: errorMsg == 'url_not_recognized'
+            ? null
+            : SnackBarAction(
+                label: l10n.dialogRetry,
+                onPressed: () => _handleSharedUrl(url),
+              ),
       );
     }
   }
@@ -813,12 +810,11 @@ class _MainShellState extends ConsumerState<MainShell>
       unawaited(PlatformBridge.exitApp());
     } else {
       _lastBackPress = now;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(context.l10n.pressBackAgainToExit),
-          duration: const Duration(seconds: 2),
-          behavior: SnackBarBehavior.floating,
-        ),
+      showAppSnackBar(
+        context,
+        content: Text(context.l10n.pressBackAgainToExit),
+        duration: const Duration(seconds: 2),
+        behavior: SnackBarBehavior.floating,
       );
     }
   }

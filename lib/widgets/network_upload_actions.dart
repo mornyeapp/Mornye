@@ -14,6 +14,7 @@ import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_progress_indicator.dart';
+import 'package:mornye/widgets/app_snack_bar.dart';
 
 /// Whether "Upload to network storage" applies to [items]: some are files on
 /// this device and a saved connection accepts uploads. [connections] is the
@@ -35,8 +36,9 @@ Future<void> uploadToNetworkStorage(
   final root = Navigator.of(context, rootNavigator: true).context;
   if (container.read(networkUploadProvider)?.running != true) {
     if (!items.any(canUploadLibraryItem)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(context.l10n.networkUploadNoSongs)),
+      showAppSnackBar(
+        context,
+        content: Text(context.l10n.networkUploadNoSongs),
       );
       return;
     }
@@ -71,15 +73,14 @@ Future<void> uploadToNetworkStorage(
     return;
   }
   // Closed while it runs: the upload goes on, and this leads back to it.
-  ScaffoldMessenger.of(root).showSnackBar(
-    SnackBar(
-      content: Text(root.l10n.networkUploadContinues),
-      action: SnackBarAction(
-        label: root.l10n.networkUploadView,
-        onPressed: () {
-          if (root.mounted) unawaited(showNetworkUploadProgress(root));
-        },
-      ),
+  showAppSnackBar(
+    root,
+    content: Text(root.l10n.networkUploadContinues),
+    action: SnackBarAction(
+      label: root.l10n.networkUploadView,
+      onPressed: () {
+        if (root.mounted) unawaited(showNetworkUploadProgress(root));
+      },
     ),
   );
 }
@@ -122,17 +123,13 @@ Future<String?> chooseNetworkUploadFolder(
     connections = await container.read(networkUploadConnectionsProvider.future);
   } catch (_) {
     if (context.mounted) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(context.l10n.networkUploadFailed)));
+      showAppSnackBar(context, content: Text(context.l10n.networkUploadFailed));
     }
     return null;
   }
   if (!context.mounted) return null;
   if (connections.isEmpty) {
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(context.l10n.networkUploadReadOnly)));
+    showAppSnackBar(context, content: Text(context.l10n.networkUploadReadOnly));
     return null;
   }
   final settings = container.read(settingsProvider);

@@ -304,8 +304,9 @@ class _SetupScreenState extends ConsumerState<SetupScreen>
         if (!mounted) return;
         setState(() => _storagePermissionGranted = allGranted);
         if (!allGranted && mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(context.l10n.setupPermissionDeniedMessage)),
+          showAppSnackBar(
+            context,
+            content: Text(context.l10n.setupPermissionDeniedMessage),
           );
         }
       } else {
@@ -573,10 +574,9 @@ class _SetupScreenState extends ConsumerState<SetupScreen>
 
                     if (picked == null) {
                       if (mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(context.l10n.setupNoFolderPicked),
-                          ),
+                        showAppSnackBar(
+                          context,
+                          content: Text(context.l10n.setupNoFolderPicked),
                         );
                       }
                       return;
@@ -688,10 +688,9 @@ class _SetupScreenState extends ConsumerState<SetupScreen>
       if (mounted) context.go('/tutorial');
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(context.l10n.snackbarError(context.friendlyError(e))),
-          ),
+        showAppSnackBar(
+          context,
+          content: Text(context.l10n.snackbarError(context.friendlyError(e))),
         );
       }
     } finally {

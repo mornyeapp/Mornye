@@ -104,11 +104,10 @@ class _NetworkStorageScreenState extends ConsumerState<NetworkStorageScreen> {
           );
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              '${context.l10n.networkDownloadAccessFailed} ${_networkErrorMessage(context, classifyNetworkStorageError(error), protocol: connection.protocol)}',
-            ),
+        showAppSnackBar(
+          context,
+          content: Text(
+            '${context.l10n.networkDownloadAccessFailed} ${_networkErrorMessage(context, classifyNetworkStorageError(error), protocol: connection.protocol)}',
           ),
         );
       }
@@ -127,11 +126,10 @@ class _NetworkStorageScreenState extends ConsumerState<NetworkStorageScreen> {
       if (mounted) Navigator.of(context).pop(source);
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              '${context.l10n.networkDownloadAccessFailed} ${_networkErrorMessage(context, classifyNetworkStorageError(error), protocol: connection.protocol)}',
-            ),
+        showAppSnackBar(
+          context,
+          content: Text(
+            '${context.l10n.networkDownloadAccessFailed} ${_networkErrorMessage(context, classifyNetworkStorageError(error), protocol: connection.protocol)}',
           ),
         );
       }

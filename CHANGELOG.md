@@ -49,6 +49,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Sign-In Link That Cannot Open**: When the settings link in a scrobbling service's token sign-in sheet cannot open the browser, the sheet now says so instead of nothing happening.
 - **Audio Analysis Messages in the Mornye Style**: In the Mornye style, the messages of *Audio analysis* (spectrogram saved or not, and a file that cannot be picked for *Compare with another file*) now look like the app's other messages instead of a plain bar.
 - **Song Details Messages in the Mornye Style**: In the Mornye style, the messages of a song's details page (copied, saved, converted, lyrics and cover saved, queued, loved and the tag editor's notes) now look like the app's other messages instead of a plain bar.
+- **First Setup and Network Messages in the Mornye Style**: In the Mornye style, the messages of first setup, *Network storage* (offline copies, uploads, folder access), the crash notice, the verification help, a shared link and *Press back again to exit* now look like the app's other messages instead of a plain bar.
 
 ### Fixed
 
