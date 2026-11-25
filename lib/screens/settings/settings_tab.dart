@@ -185,6 +185,11 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
   var _detailNavigatorKey = GlobalKey<NavigatorState>();
   static const int _profileSelection = -1;
 
+  /// The open category after it left the list (Link turned off while another
+  /// app plays): its page stays open and no category is marked.
+  static const int _unlistedSelection = -2;
+  _Destination? _unlisted;
+
   /// Whether the detail pane fades in: after a category change, not when
   /// Settings first opens.
   bool _fadeDetail = false;
@@ -509,14 +514,22 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
     ];
     // The list changes with the player choice; the open category stays open.
     final previous = _cachedGroups;
-    if (previous != null && _selected >= 0) {
-      final open = [
-        for (final group in previous) ...group.destinations,
-      ].elementAtOrNull(_selected)?.id;
+    if (previous != null && _selected != _profileSelection) {
+      final open = _selected == _unlistedSelection
+          ? _unlisted
+          : [
+              for (final group in previous) ...group.destinations,
+            ].elementAtOrNull(_selected);
       final index = [
         for (final group in groups) ...group.destinations,
-      ].indexWhere((destination) => destination.id == open);
-      if (index >= 0) _selected = index;
+      ].indexWhere((destination) => destination.id == open?.id);
+      if (index >= 0) {
+        _selected = index;
+        _unlisted = null;
+      } else if (open != null) {
+        _selected = _unlistedSelection;
+        _unlisted = open;
+      }
     }
     _cachedLocalizations = l10n;
     _cachedBuiltInPlayer = builtInPlayer;
@@ -695,6 +708,7 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
     setState(() {
       _selected = index;
       _selectedTarget = target;
+      _unlisted = null;
       _detailNavigatorKey = GlobalKey<NavigatorState>();
       _fadeDetail = true;
     });
@@ -711,8 +725,12 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
       final destinations = [
         for (final group in _groups(context)) ...group.destinations,
       ];
-      page = destinations[_selected.clamp(0, destinations.length - 1)]
-          .pageBuilder();
+      final unlisted = _unlisted;
+      page =
+          (_selected == _unlistedSelection && unlisted != null
+                  ? unlisted
+                  : destinations[_selected.clamp(0, destinations.length - 1)])
+              .pageBuilder();
     }
     final target = _selectedTarget;
     return MornyeSettingsTheme(
