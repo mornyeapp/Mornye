@@ -11,278 +11,54 @@ first: the dialog stops at 2000 characters in versions before 5.4.5 and at
 Versions 4.9.7 to 5.4.0 have their notes on the
 [releases page](https://github.com/mornyeapp/Mornye/releases).
 
-## [Unreleased]
+## [5.4.6] - Unreleased
 
 ### Added
 
-- **Artist Radio Stations**: Home now offers stations named after the artists you play most, each called after the artist *"& Similar Artists"*: about half the songs are theirs and the rest come from artists in your Library that share their genres or that you play in the same sessions. A station shows three round artist pictures and opens like any mix.
-- **More Under an Album**: An album page now ends with *More by* the artist. Albums in your Library also show *Featured on*, your playlists that hold the album's songs, and *You might also like*, other artists' albums in the same genre from your Library.
-- **Edit Your Library in Mornye**: The Library page has an Edit button next to Search. Uncheck the sections you do not use and drag the rest into your own order. Downloads is now one of those sections, and your profile picture sits beside the title.
-- **Settings as a Sheet in Mornye**: On phones and tablets your profile picture opens Settings as a sheet over the page you were on. Its pages open inside the sheet, and a pull down or the close button brings you back to where you were.
-- **Album Share and More Menu**: An album page now has Share next to a More button. Share sends the album's name or its link on one of your services, and More opens with Download, Favorite and Share on top, then Add to playlist, Play next, Add to queue and Open in Other Services.
+- **Artist Radio Stations**: Home offers stations named after the artists you play most. About half the songs are theirs, and the rest come from artists in your Library that share their genres or that you play in the same sessions.
+- **More Under an Album**: An album page now ends with *More by* the artist. Albums in your Library also show *Featured on*, your playlists that hold the album's songs, and *You might also like*, other artists' albums in the same genre.
+- **Album Share and More Menu**: An album page has Share next to a More button. Share sends the album's name or its link, and More holds Download, Favorite, Add to playlist, Play next, Add to queue and Open in Other Services.
+- **Edit Your Library in Mornye**: The Library page has an Edit button next to Search. Uncheck the sections you do not use and drag the rest into your own order. Downloads is now one of those sections.
+- **Settings as a Sheet in Mornye**: On phones and tablets your profile picture opens Settings as a sheet over the page you were on.
 
 ### Improved
 
-- **Mornye Tab Bar**: In the dark theme the selected tab now sits in a dark well, so its icon stands out over any page, and the glass you hold and drag across the tabs bends what is under it more, with a touch of color at its edge.
-- **Top Picks in Mornye**: The cards are a little smaller on a phone, so more of the next one shows, and the color on the mix cards moves more.
-- **Shorter Album Rows in Mornye**: A song by the album's own artist now takes one line in an album, so more of the album fits on the screen, and the lines between rows stay visible on a dark or tinted page.
-- **An Emptied Home Says So**: When every Home section that has something to show is turned off in *Edit Home*, Home now says it is empty and offers *Edit Home* right there, instead of a blank page.
-- **Pins While Their Section Is Off**: *Pin to Home* now says so when the Home section that shows pins is turned off, with a button that opens *Edit Home*.
-- **New Releases Without Favorite Artists**: *New releases* now says you have no favorite artists yet and how to add one, instead of suggesting a longer period.
-- **Hi-Res Shelf in Edit Home**: *Edit Home* no longer lists *Hi-Res in your Library* on iOS or while another app plays your music, where that shelf can never show.
-- **Reset Home in the Mornye Style**: The *Reset Home* question no longer promises shortcuts that the Mornye Home does not have.
-- **Shortcuts on the Desktop**: In the Material style on desktop, *Edit Home* no longer says *Shortcuts* holds your pins, since *Pinned* is its own section there.
-- **Empty Home With Another Player**: While another app plays your music, an empty Home no longer says that songs you play show up there.
-- **New Releases Error on Desktop**: When *New releases* cannot be checked on a computer, the message no longer asks you to pull to refresh; *Retry* is right below it.
-- **Continue Listening With Missing Songs**: When none of the songs of your last session can be found any more, tapping *Continue listening* now says so instead of the card vanishing without a word.
-- **Greyed Lyrics Switches Say Why**: In *Settings > Lyrics*, *Keep the song title* and *Translation in lyric line* now say which switch they need when they are greyed out.
-- **Add Romanization Says Why**: In *AI translation*, a greyed out *Add Romanization* now says it needs *Romanize lyrics* on in *Settings > Lyrics*.
-- **Load Models Says What It Needs**: The *Model* sheet in *AI translation* used to leave out *Load Models* without a word until a key or server address was set. It now shows the button greyed out with what to add first.
-- **Saving an Empty Model**: Saving an empty *Model* for your own server answered only "Not set". It now asks you to enter a model ID.
-- **Lyrics Messages in the Mornye Style**: In the Mornye style, the messages of *Share lyrics* (card saved, line limit, image failed) and of the lyrics sources page now look like the app's other messages instead of a plain bar.
-- **Share Lyrics on Linux**: On Linux, *Share* in *Share lyrics* always failed with "Couldn't create the lyrics image", since the system there cannot share an image. The page now offers *Save* only.
-- **Profile Card Messages in the Mornye Style**: In the Mornye style, the messages of *Share profile* (card saved, image failed) now look like the app's other messages instead of a plain bar.
-- **Share Profile on Linux**: On Linux, *Share* in *Share profile* always failed with "Couldn't create the profile image", since the system there cannot share an image. The page now offers *Save* only.
-- **Show Now Playing Says Why**: In the scrobbling settings, a greyed out *Show Now Playing* and scrobbles waiting to sync now say that *Scrobbling* needs to be on first.
-- **Sign-In Link That Cannot Open**: When the settings link in a scrobbling service's token sign-in sheet cannot open the browser, the sheet now says so instead of nothing happening.
-- **Audio Analysis Messages in the Mornye Style**: In the Mornye style, the messages of *Audio analysis* (spectrogram saved or not, and a file that cannot be picked for *Compare with another file*) now look like the app's other messages instead of a plain bar.
-- **Song Details Messages in the Mornye Style**: In the Mornye style, the messages of a song's details page (copied, saved, converted, lyrics and cover saved, queued, loved and the tag editor's notes) now look like the app's other messages instead of a plain bar.
-- **First Setup and Network Messages in the Mornye Style**: In the Mornye style, the messages of first setup, *Network storage* (offline copies, uploads, folder access), the crash notice, the verification help, a shared link and *Press back again to exit* now look like the app's other messages instead of a plain bar.
-- **Library Selection Messages in the Mornye Style**: In the Mornye style, the messages of selected songs and playlists (convert, ReplayGain, delete, *Queue FLAC*, *Add to playlist*), of the track options, of *Go to artist* and *Go to album*, of a playlist rename and of downloading an artist's discography now look like the app's other messages instead of a plain bar.
-- **Settings Messages in the Mornye Style**: In the Mornye style, the messages of the *Library*, *Files*, *Storage* and *App* settings (scan, cleanup, folder picker, reorganize, cache cleared, history cleared) and of *Custom font* now look like the app's other messages instead of a plain bar.
-- **Equalizer Messages in the Mornye Style**: In the Mornye style, the messages of the *Equalizer* (preset saved, preset list full, import results and a failed export) now look like the app's other messages instead of a plain bar.
-- **Player Messages in the Mornye Style**: In the Mornye style, the player's messages (sleep timer set or turned off, no lyrics to share, *Favorite* or *Shuffle library* failed, and an audio output that cannot open) now look like the app's other messages instead of a plain bar.
+- **Empty Pages Say Why**: Home with every section turned off, the Library during its first scan, filters or a search that match nothing, empty playlists, *Loved* and *Wishlist*, and an online album or playlist without songs now explain themselves and offer the next step (*Edit Home*, *Clear filters*, *Create playlist*, *Retry*) instead of a blank page.
+- **Greyed Out Rows Say Why**: Switches and buttons that another setting turns off, in Playback, Lyrics, AI translation, scrobbling, Backup, Download, Devices and Local Library, now say what they need under their name.
+- **One Look for Messages in Mornye**: Every confirmation and error in the Mornye style now uses the app's own glass message instead of a plain bar.
+- **Questions Before Losing Something**: Leaving *Edit metadata*, *Edit profile* or a typed network connection with unsaved changes now asks first. So do removing a network server, deleting an equalizer preset and saving a preset under a name that is taken.
+- **Progress Where Nothing Showed**: Importing a playlist file, reading a backup, *Find Artwork* and a playlist opened for the first time now show that they are working.
+- **Stopping Part Way Says So**: A cancelled conversion or file reorganize, and a restore that fails after it started, now say how far they got instead of reading like a finished job.
+- **Counts, Dates and Sizes**: Messages no longer say "1 tracks" or "0 added", large covers read in MB, and dates, song counts and many messages that were always English now follow the app language.
+- **Tidier Settings**: Rows line up, icons share one style, rows that act at once no longer show a page arrow, and choice rows mark the one in use.
+- **Mornye Look**: The selected tab sits in a dark well so it stands out over any page, Top Picks cards are a little smaller on a phone, and album rows by the album's own artist take one line.
+- **Search**: A feed or search that fails says so with *Retry*, a search with no matches says "No results", and filters search again after a two-letter search.
+- **Desktop**: Buttons name their keyboard shortcuts when you point at them, the *Downloads* panel says how many downloads failed, and *Window mode* marks the mode in use.
 
 ### Fixed
 
-- **Verification Help Says What Happened**: In the help shown while an extension waits for a verification, *Paste callback* and *Copy link* reported their result behind the help itself, so a wrong or missing callback looked like nothing happened. The help now says it in place.
-- **Cast Connect Errors in the Sheet**: When a TV or speaker could not be connected from *Cast to TV*, the message showed behind the open sheet, so the row only stopped spinning. The sheet now says it could not connect.
-- **Play on a Folder of CUE Tracks**: In the Library's folder view, *Play* or *Shuffle* on a folder holding only tracks of a CUE sheet did nothing. It now says to use *Split into Tracks* first, as tapping one of those tracks does.
-- **Download Next on the Next Download**: The download already next in line showed a *Download next* button, and a lone waiting download offered *Move up* and *Move down*, all of which did nothing. They now show only where they can move the download.
-- **Loved and Wishlist Confirmation From the Song Menu**: In the Material style, choosing *Add to Loved* or *Add to Wishlist* from a song's menu could close the menu with no message when saving took a moment. The confirmation now always shows.
-- **Find Artwork Shows That It Runs**: On a computer, *Find Artwork* in a Library album's menu showed nothing until the lookup ended, which can take a while. A *Finding artwork...* message now shows until the result replaces it.
-- **Page Title After a Style Change**: Switching between the Mornye and Material styles while an album, playlist or mix page was scrolled down put the page back at the top but kept its name in the bar above, over the big title. The bar now follows where the page is.
-- **Deleted Songs Leave the Album Page**: Songs deleted from a Library album page stayed in its list and its song count until the page was opened again, though their files were gone. They now leave the list at once.
-- **Now Playing Menu Follows the Song**: On a computer in the Mornye style, the *More* menu of the Now Playing page stayed open when the next song started, and its actions (such as *Favorite* or *Add to Playlist*) then applied to the song that had ended. The menu now closes when the song changes.
-- **Link Page Stays Open When Sharing Is Turned Off**: On a computer with another app playing the music, turning off sharing on the *Link* settings page jumped to an unrelated settings page, because Link leaves the list once it is off. The Link page now stays open, so it can be turned back on.
-- **Embedded Lyrics Go to the Right Song**: Swiping to the next song in the song details while *Embed Lyrics* was still writing could save the first song, with its lyrics, over the next song's file. The lyrics now go into the song they were embedded for.
-- **Online Lyrics Stay With Their Song**: Swiping to the next song in the song details while *Fetch from Online* was still looking showed the first song's lyrics on the next song, ready to embed into it. Lyrics that arrive after a swipe are now left out.
-- **Lyrics Controls Hide Again After Lyrics Timing**: When the next song started while *Lyrics timing* was open, the player's controls stopped hiding by themselves over the lyrics until the player was closed. They hide again once the sheet closes.
-- **Library Page After a Style Change**: Switching to the Mornye style and back to Material could show the Library's first page (for example Songs) while the tab bar still marked the tab you were on (for example Albums). The marked tab's page now shows.
-- **Playlist Selection on Another Page**: Playlists selected on the Library's *Playlists* page stayed selected after moving to another page, with their bar still at the bottom. Changing the page now ends the selection, as it already did for songs.
-- **Show More in Library Search**: The button that loads more results under one kind of Library search result was named after that kind (for example "Songs"), also for screen readers. It is now called *Show more*.
-- **Search Messages in the Mornye Style**: In the Mornye style, the messages of *Search* (song already downloaded or in your Library, nothing to download with, album not available), of the recents, of Library search and of suggested songs now look like the app's other messages instead of a plain bar.
-- **Song Lists in the Search Feed on Tablets**: On tablets and desktop, a list of songs in the *Search* feed started at the screen's edge while the other sections sat in the centered column. It now lines up with them.
-- **Songs Sent Over Link in Recents**: A song received over Link and shown among the recents on *Search* showed only its name when tapped. It now opens its details, as other downloaded songs do.
-- **Failed Feed on the Desktop Search Page**: In the Mornye style on desktop, a Search feed that failed to load left out *Browse* without a word. The page now says the feed couldn't load and offers *Retry*.
-- **Library Search With No Matches**: A Library search that found nothing showed only "Try another keyword". It now says "No results" first, as the online search does.
-- **Filename Format Checks Its Tags**: *Filename Format* and *Single Filename Format* no longer save an empty name or a misspelled tag that would end up in every file name; the field says what to fix and *Save* waits until it is right.
-- **Discography Albums That Fail to Load**: When *Download Discography* cannot load some of the albums, the note now stays in the message that says what was queued, instead of flashing and being replaced at once; when none could load, it says so instead of "No albums available".
-- **Stopping a Conversion Says So**: When you cancel *Convert* on selected songs partway, the message now says it stopped and how many songs were converted, instead of reading like a finished run.
-- **Stopping a File Reorganize Says So**: When you cancel *Apply Rules to Existing Files* partway, the message now says it stopped and how many files were moved, instead of reading like a finished run.
-- **No Same-Format Convert Without a Change**: *Convert Format* on a song no longer offers the song's own format when there is no lower bit depth or sample rate to pick, since that would only copy the file.
-- **Folder Examples in Your Language**: The sample paths under each choice of *Folder Organization* now use your app language instead of always showing English folder names.
-- **Download Location on iPhone and iPad**: The *Download Directory* choices now mark the folder you picked in Files, instead of always marking *App Documents Folder*.
-- **One Converted Track**: Converting a selection of one song now says "1 of 1 track" instead of "1 of 1 tracks".
-- **Cut Off Descriptions in Edit Home**: The descriptions of *Quick play* and *On repeat* in *Edit Home* are no longer cut off with "..." on phones.
-- **Adding a Repository Says What Is Wrong**: Pressing *Add Repository* with an empty field now asks for the address, and text that is not a web address gets a plain explanation instead of a technical message.
-- **Repository Address Label**: In the Mornye style, the label of the repository address field no longer sits on the field's edge while typing.
-- **Appearance Rows Line Up**: *Custom font*, *App Language* and the two *App Style* choices in *Settings > Appearance* now line up with the rows around them, and the *Beta* tag there looks like the one on other rows.
-- **Page After a Style Change on Desktop**: Switching from the Mornye style to Material while on Settings (or any tab but the first) showed another tab's page under a sidebar that still marked the tab you were on. The marked tab's page now shows.
-- **No Hanging Dot in Header Details**: When the details under an album, playlist or mix title broke onto a second line, a separator dot was left at the end of the first line. Dots now show only between details on the same line.
-- **Dim Playlist Names in the Mornye Library**: On the Mornye *Playlists* page a playlist's name was greyer than the item count under it. The name now uses the main text colour.
-- **Dim Song Names in Mornye Grids**: In the Mornye style a song's name in the Library grid and the download queue grid was the same grey as the artist under it. The name now uses the main text colour.
-- **Second Icon Behind a Missing Cover**: A playlist or album page without a cover drew a second, larger icon behind the cover square, and its top showed above the square. Only the square's own icon is drawn now.
-- **Messages Hidden Behind the Selection Bar**: With songs or playlists selected, a message such as *Selected playlists have no tracks* appeared behind the selection bar, so the button seemed to do nothing. Messages now float above the bar.
-- **Error Left Under a Corrected Field**: After a name or address was rejected, its error stayed under the field while a valid one was typed, until the button was pressed again. The error now goes away as soon as the text is valid.
-- **Wide Title in the Mornye Style Preview**: The preview on the Appearance page drew its *Library* title with wider letter spacing than a real page title. It now matches.
-- **English Count While Dragging Songs**: The chip under the finger while several songs are dragged onto a playlist said "3 tracks" in every language, and was grey in the Mornye style. It now uses the app language and the main text colour.
-- **Plain Messages on Artist Pages in Mornye**: Shuffle with no songs of the artist in the Library, following an artist and a download with no provider showed plain bars in the Mornye style. They now look like every other message.
-- **Tab Bar Edge Under the Mornye Selection Bar**: On phones in the Mornye style, the lower edge of the tab bar showed below the selection bar. The selection bar now ends level with it, and its last button keeps the same gap from the lower edge as from the sides.
-- **Playlist Cards Count Tracks**: A playlist card in the Library grid said *"3 items"* while the same playlist in a list said *"3 tracks"*. The cards for playlists, Loved and Wishlist now count tracks, and the favorite artists card counts artists. A screen reader hears the same count, and hears the card's name once instead of twice.
-- **Playlist Cards Stay Put When Selecting**: Holding a playlist card to select it hid *Create playlist*, and the row it left got shorter, so every card jumped up under the finger. The button's room now stays while it is hidden.
-- **Copied Donation Address**: Tapping a wallet address on the *Support Development* page confirmed the copy in English only and on a plain bar. The message now follows the app language and looks like every other message.
-- **Repository Address Error Leaves When You Type**: After *Add Repository* rejected an address, its red message stayed while you typed a new one. It now leaves as soon as you edit the address, on the Repo page and in the *Add repository* dialog. The same goes for the server address when connecting ListenBrainz and for the server address, key, prompt and model of AI lyrics translation.
-- **Last Plain Messages**: *Logs copied*, *Provider priority saved* and the copied service link on a song's details page now look like the app's other messages: glass in the Mornye style, a close button, and above a selection bar.
-- **Keyboard Stays After an Empty Playlist Name**: Tapping *Create* or *Rename* with no playlist name closed the keyboard along with showing the error. The cursor and keyboard now stay so you can type the name.
-- **Back to Settings After Trying the Other Style**: On a phone, switching to the Mornye style from *Settings > Appearance* and back to Material left you on Home. You now return to Settings, unless you opened another tab in between.
-- **Player Controls After Audio Output and a Rotation**: Turning the phone while the *Audio output* sheet was open left the player's controls showing over the lyrics for good. They hide again once the sheet closes.
-- **Library Page After a Search**: Clearing a Library search could bring back the page the Library first opened on (for example Playlists) while the tab bar still marked the tab you were on (for example Songs). The Library now returns to the marked tab.
-- **Artist Popular Songs Page**: In the Mornye style, starting to select albums on an artist page sent *Popular* back to its first songs while its dots still marked the page you had swiped to. It now stays on that page.
-- **Share Link Without a Lookup Service**: With no extension that can look songs up, *Share link* is now greyed out and says so, instead of opening a sheet that only held that sentence.
-- **Balance Names Its Side**: The equalizer's *Balance* now reads "20% left", "35% right" or "Center" instead of a bare "−20%" or "+35%".
-- **Player Menu Actions Without Arrows**: In the Material player's menu, *Hide volume*, *Save for offline* and the two transfer actions no longer show a page arrow, since they act at once and open nothing.
-- **Greyed Credentials Switch in Backup**: *Include extension credentials* now says it is used only while *Extensions and their settings* is on, instead of being greyed out without a reason.
-- **Metadata Separator Choices**: The rows in the separator sheet keep the same width whether or not they are picked, like the app's other choice rows.
-- **Mornye Style Preview**: The preview in *Appearance* now shows a *Search* tab, as the Mornye bar does, instead of a *Settings* tab it never had.
-- **Library Filters Sheet**: The filter groups now start at the same edge as the sheet's title, and *Reset* is greyed out while nothing is filtered.
-- **Whole Error Under a Text Field**: In the Mornye style, a long error under a text field (for example in the filename and folder format editors) was cut off after one line. It now wraps.
-- **Network Download Destination Wording**: In *Files & Folders*, the row no longer says "Download to this folder" while no network folder is chosen. It says it is not set and that downloads are saved on this device. In the Mornye style the row above it also gets its dividing line.
-- **Greyed Rows That Cannot Be Used**: *Test Connection* without an API key, *Clear Saved Translations* with nothing saved and *Create backup* with nothing selected now look greyed out, like other rows that cannot be used.
-- **Playback Settings Icons**: *Speed and pitch*, the USB sample rate row and the exclusive output row had filled icons among outlined ones. They now match.
-- **Lyric Line Under the Title**: The lyric line in the player started a little to the right of the song title and artist above it. It now starts at the same edge.
-- **Selection Sheet Group Name**: With songs selected, the *Edit Metadata* line above the file actions looked like one more button. It is now a small muted caption.
-- **History View Choice in Mornye**: *History View* in Appearance had a small grey label and its own kind of buttons. In the Mornye style it now reads like the rows around it and uses the same control as the theme choice.
-- **App Settings Blocks Line Up**: In the Mornye style, *Verification browser* and *Update Channel* started further right than the rows around them and used a different choice control. They now match the same blocks on the Playback page in both styles.
-- **Storage & Cache Wording**: *Cleanup unused data* said the same thing twice, the feed cache was still named after the old *Explore* tab, and the track lookup cache named two services. Each now has one plain line, and the feed is called the Search feed everywhere.
-- **App Settings Icons**: The icons on *Settings > App* were a mix of solid and outlined shapes. They are outlined now, like the icons on the other Settings pages.
-- **No Arrow on Choices**: In Settings, a choice you had not picked (*Card* or *Full screen*, *External player* or *Built-in player*, a download quality, a USB sample rate, a log level) showed the arrow of a row that opens a page. Choices now show only the check on the one that is picked.
-- **Sleep Timer Without Arrows**: The rows of the *Sleep timer* sheet (the durations, *End of song* and *Turn off sleep timer*) showed the arrow of a row that opens a page, though each one only sets the timer and closes the sheet. They now show no arrow, and *End of song* keeps its check while it is on.
-- **Settings Actions Without Arrows**: *Cleanup Orphaned Downloads*, *Scan Library*, *Force Full Scan*, *Find Moved Downloads*, *Cleanup Missing Files*, *Use local download folder* and the translation *Test Connection* showed the arrow of a row that opens a page, though each one starts at once. They now show no arrow.
-- **Paste With Nothing Copied**: *Paste* in the Search field did nothing when nothing was copied. It now says there is nothing to paste.
-- **Reading a Backup Shows Progress**: After you picked a backup in *Backup & Restore*, nothing showed while the file was read, and a second tap opened the file picker again. *Choose backup file* now shows its spinner and waits until the backup is read.
-- **Counts of One**: Several English messages wrote a count of one with a plural word, such as "2 KB in 1 files", "1 entries", "1 tracks from 1 releases" or "1 tracks indexed". They now use the singular.
-- **Cleanup Missing Files With Nothing Missing**: *Cleanup Missing Files* in the Library settings said "Removed 0 missing files from library" when every file was still there. It now says there is nothing to clean up, as *Clean up unused data* does.
-- **Logs Page in Your Language**: On the *Logs* page, the level filter showed "ALL" and shared logs were titled "Logs" in English whatever the app language. Both now follow the app language.
-- **Cleanup Counts of One**: The messages after *Cleanup Missing Files*, *Clean up unused data* and the history cleanup no longer say "1 missing files", "1 orphaned entries" or "1 orphaned downloads".
-- **Cover Sizes in MB**: The cover size in *Edit metadata* and in the metadata results was always written in KB, so a large cover read "3072.0 KB". It now reads "3.0 MB".
-- **Clear Download History With No History**: With nothing downloaded yet, *Clear Download History* asked "Are you sure?" and then said "History cleared". The row is now greyed out and says there is no download history.
-- **Indonesian "Information Not Available"**: The Indonesian message for a missing artist or album read "Album informasi tidak tersedia". It now reads "Informasi Album tidak tersedia".
-- **Artist Album Captions**: Album tiles on an artist page read "2024 12 tracks", or started with a space when the album had no date. The year and the song count are now separated like everywhere else.
-- **Library Row Dates in the App Language**: The date on a Library song row used English month names in every language. It now follows the app language.
-- **CUE Sheet Songs Say What to Do**: Playing or sharing a song of an unsplit CUE sheet from its details page said "This CUE track is virtual" in English in every language. It now says, in the app language, that the song is part of a CUE sheet and to use *Split into Tracks* first. An album page and the Library's folder view say the same when such a song is tapped.
-- **Primary Provider Without a Search Extension**: In *Settings > Download*, the *Primary Provider* block is as wide as the rows around it again, and its only choice reads *Auto* with the reason on its own line instead of a label cut off with "...".
-- **Accent Colors on One Row**: The Mornye accent colors in *Settings > Appearance* now fit on one row on phones, instead of leaving the last color alone on a second row.
-- **Greyed Out Find Moved Downloads**: *Find Moved Downloads* in *Settings > Local Library* now says there are no downloads to look for while it is greyed out.
-- **Search for a Recognized Song**: *Search* on a recognized song opened from *Finish your collection* now searches for that song, instead of opening an empty search field.
-- **Incomplete Albums Page**: The *Incomplete albums* page opened from Home now shows that it is loading, offers *Retry* when the list fails, and says when no album is missing songs, instead of staying blank.
-- **Albums Without Songs**: An online album that loads with no songs now says "No tracks found" with *Retry*, instead of opening on a header with nothing below it.
-- **Store Refresh Offline**: Pulling down to refresh the store while offline now says the repository could not be loaded, instead of ending without a word.
-- **Two-letter Searches**: After searching two letters with Enter, the *Albums*, *Artists* and other filters now search again instead of staying on the same results, and the results no longer give way to recent searches.
-- **Auto-fill Messages**: *Find metadata* on a song with no title, artist or album now asks for one first, and with no metadata extension installed it says one is needed, instead of claiming nothing matched online.
-- **Extension Install and Remove Feedback**: A failed install or update in the store now says why (for example no connection), removing an extension confirms it, and a removal that fails says so and keeps the page open instead of closing as if it worked.
-- **Download Counts**: *Download All* on songs you already have now says they are all downloaded or queued instead of "0 added", single songs read "1 track" rather than "1 tracks", and the quality picker and album length follow your language.
-- **Unsaved Tag Edits**: Leaving *Edit metadata* with unsaved changes (back, a tap outside or a swipe down on its header) now asks before discarding them, as the lyrics editor does.
-- **Download Queue Header**: The queue header says "Paused" while the queue is paused and "2 failed" or "Stopped" when nothing is downloading, instead of always saying "Downloading".
-- **Search Feed Retry**: When the Search feed cannot load and nothing is saved from before, Search now says so above your recent items with *Retry*, and pulling down tries again, instead of quietly dropping the feed until the app restarts.
-- **Empty Search Results**: A search with the *Albums*, *Artists* or *Playlists* filter that finds nothing now says "No results" instead of "No tracks found", and a search with no extension installed keeps explaining that one is needed, with a *Get extensions* button, instead of asking for another keyword.
-- **Search Error Wording**: A search for words that fails now says the search failed and to check the connection, instead of speaking of a link that was never entered.
-- **Library Folder Song Count**: A folder in *Settings > Local Library* shows how many songs it holds again ("318 tracks"); the number was missing and the row read "Online · tracks".
-- **Filters That Match Nothing**: When the Library filters hide every song or album, the page now says so and offers *Clear filters*, which keeps your sort, instead of claiming nothing was downloaded.
-- **Selection on Another Library Page**: Selected songs no longer stay selected when you switch to *Albums*, *Artists* or another Library page, where the selection buttons did nothing; the count also shows only the songs the buttons act on.
-- **Create Your First Playlist in Mornye**: The empty *Playlists* page in the Mornye style now offers *Create playlist*, as its text suggests, instead of a *Search* button.
-- **Library While the First Scan Runs**: An empty Library now shows the scan and its progress while your music folder is first scanned, and says so when the scan failed, with a button to the *Local Library* settings, instead of "No download history".
-- **Playlists Count**: The *Playlists* page no longer reads "0 playlists" above your *Loved* and *Wishlist* tiles; it counts every tile, as its tab does.
-- **Translated Song Counts on Collection Rows**: The song count on playlist, *Loved* and *Wishlist* rows in the Library now follows the app language instead of always reading "tracks" in English.
-- **Artists and Genres Retry**: When the Material *Artists* or *Genres* page cannot load, it now says so and offers *Retry*, instead of saying they appear once you download music.
-- **Empty Singles Page**: The *Singles* page with no singles no longer shows a "0 tracks" row with sort and filter buttons above its empty message.
-- **A Song Queued Twice in Up Next**: In the Material style, only the copy that is playing is marked as playing in *Up Next*; the other copy can be swiped away again.
-- **Up Next on the Last Song**: In the Mornye style, *Up Next* says "Nothing queued after this song" while the last song of the queue plays, instead of "Queue is empty".
-- **Instrumental Songs in the Player**: The lyrics view of the player says "Instrumental track", as the song's details do, when the file or the online search marks a song as instrumental, instead of "No lyrics" with a *Search online* button.
-- **Equalizer Import and Limit Messages**: Importing a filter list says "Filters imported" instead of "Preset saved", a full preset list says that it is full instead of calling the file invalid, and a full filter list says why *Add filter* is off.
-- **When the Sleep Timer Ends**: The sleep timer sheet in the Material style says when a running timer stops the music (the time, or "Ends after this song"), as the player's menu row does.
-- **Speed and Pitch While Casting**: The player's speed label and the *Speed and pitch* menu row show only what the current output plays: nothing while casting, and no pitch change where only the speed can change.
-- **No TVs or Speakers Found**: When the device list for casting finds nothing for 15 seconds, it says so and suggests checking that the TV or speaker is on and on the same Wi-Fi; it keeps looking.
-- **Lyrics Search Without a Connection**: When an online lyrics search cannot reach the lyrics services, the player says so and asks you to check the connection, instead of saying no lyrics were found.
-- **A Deleted Song in the Queue**: When a queued Library song cannot play because its file was deleted or moved, a message names the song and says it was taken out of the queue, instead of the song silently disappearing.
-- **Play and Shuffle on Songs Not Downloaded**: *Play* and *Shuffle* at the top of *Loved*, *Wishlist* and playlists now give a short message when none of the songs is on the device, and *Shuffle* no longer stays switched on after nothing played.
-- **Playlists While They Load**: A playlist opened for the first time shows placeholder rows while its songs load instead of saying it is empty, and a playlist whose songs cannot be read says so with *Retry*.
-- **Removing a Network Server Asks First**: *Remove connection* in *Network storage* now asks before it removes the server and its sign-in, as removing a Library folder does.
-- **Clear Messages After Removing or Downloading Songs**: Removing selected songs from *Loved*, *Wishlist* or a playlist now says how many were removed, and downloading songs from the *Wishlist* says how many were queued, instead of only "3 selected".
-- **Empty Loved, Wishlist and Playlist Hints**: An empty *Loved*, *Wishlist* or playlist now names the song menu item that fills it (such as *Add to Wishlist*, or *Favorite* in the Mornye style), instead of a "+" button that does not exist.
-- **Hiding Library Search Ends It**: In the Mornye Library and on a Library artist's page, tapping *Search* again to hide the field now also clears the search, so the full list comes back.
-- **Mornye Library Says Why a Page Is Empty**: The Mornye *Albums*, *Artists* and *Genres* pages say "Nothing matches" when a search or filter finds nothing, a Library artist with no albums left says so, and the Library says it is scanning during a first scan, instead of "Your music will appear here".
-- **Emptied Mixes and Song Pages**: A mix, genre or artist song page with no songs left now says so and hides *Play*, *Shuffle* and *Save as playlist*, *Play* tells you when none of its songs are on the device, and tapping a song whose file is gone no longer starts the list from its first song.
-- **No Rewind of Zeros**: *Rewind* and its Library banner now wait for at least a minute of listening and one counted play, instead of offering a story of "0 minutes" and "0 plays" after a few seconds.
-- **Translated Mix Length**: The length shown at the top of a mix, genre or artist song page ("42 min") now follows the app language.
-- **Skipped Notifications in Setup**: Tapping *Skip for now* on the notifications step now says notifications are off, instead of "Notification Permission Granted!".
-- **No Storage Update Prompt After Setup**: A new install that picked the default download folder no longer opens its first Home with "Storage Update Required" asking for the folder again.
-- **One Startup Dialog at a Time**: The "Storage Update Required" dialog is answered before an update notice can open, so the two no longer stack.
-- **Storage and Cache Stays in Place**: Clearing a cache or refreshing on *Storage and cache* keeps the page where it was, instead of blanking it and jumping back to the top.
-- **Clear All Cache Says What It Clears**: *Clear all cache* now says it keeps offline motion covers, which are saved with downloads, and the estimated total counts audio analysis and motion covers like the rows below it.
-- **Filtered Logs With No Match**: A level or search on *Logs* that matches nothing now says so, instead of "No logs yet".
-- **Greyed Playback Switches Say Why**: Switches on *Playback* that another setting turns off (bit-perfect output, AutoMix, exclusive output, the Mornye style) now say which one under their description.
-- **Provider Order Pages With Nothing to Order**: *Metadata Priority* and *Download Priority* now say when no extension provides one, instead of a blank list, and the metadata page's tip no longer recommends particular services.
-- **No Folder Picked in Setup**: Cancelling the folder picker in setup now just says no folder was picked, and the question about the default folder no longer calls a Downloads path "the default Music folder".
-- **Back Gesture in Setup and the Tutorial**: The system back button or swipe now goes to the previous step of setup or page of the tutorial, as the on-screen back arrow does, instead of closing the app.
-- **Settings Search Lands on the Right Row**: Searching for *Clear all cache* now opens *Storage and cache* at its button instead of the bottom of the page, a library folder search shows *Add library folder*, and a result for a lossy format setting that no page has is gone.
-- **Built-in Lyrics Sources**: *Lyrics Provider Priority* no longer calls five of its built-in sources "Extension provider"; each now says what it gives and whether it works directly or through a proxy.
-- **Fallback Extensions Without Auto Fallback**: *Fallback Extensions* in *Download* and *Extensions* settings now says it is used only while *Auto Fallback* is on, since with the switch off a failed download never tries another extension.
-- **Greyed Test Connection Says Why**: *Test Connection* in *AI translation* now says what it still needs while it is greyed out: an API key, the server URL or a model.
-- **A Restore That Stops Part Way**: When restoring a backup fails after some of it was already applied, the message now says the restore stopped part way and some data was replaced, instead of only "Failed to restore backup".
-- **Restoring an Empty Backup**: Choosing a backup that holds nothing (for example one made of extensions while none were installed) now says so, instead of asking to restore an empty list and then reporting success.
-- **Unsaved Profile Edits**: Leaving *Edit profile* with a changed name or photo, with the back button or the back gesture, now asks before discarding the change, instead of dropping it without a word.
-- **Listening Statistics With Nothing Played**: A period with no listening on *Listening statistics* no longer shows empty *Top artists* and *Top tracks* headings under its message.
-- **Listening Statistics With Recording Off**: With *Record listening* off, a period with no listening now says that recording is off and to turn it on, instead of asking you to play music that would not be counted.
-- **Lyrics Editor After the Song Changes**: When another song starts while you edit lyrics, the editor now says why *Set time*, play and the seek bar went grey, and that they come back when the song plays again.
-- **Translation Editor After the Song Changes**: When another song starts while you write a translation, *Save* now turns off with a note that says why, instead of staying lit and doing nothing when tapped, and comes back as soon as the song plays again.
-- **Sharing a Rewind Slide**: When a *Rewind* slide cannot be turned into an image, *Share this slide* now says it could not share, as the summary card does, instead of doing nothing.
-- **Empty Rewind With Recording Off**: With *Record listening* off, an empty *Rewind* now says that recording is off and where to turn it on, instead of asking you to play some music and come back later.
-- **Importing a Playlist You Already Have**: When every song of an imported playlist file is already downloaded, the import now says so instead of "0 added".
-- **Song Counts When Importing a Playlist**: A playlist file with one song no longer reads "Found 1 tracks", and the quality picker for an M3U file no longer says its songs come "from CSV".
-- **Importing a Playlist Shows Progress at Once**: After you pick a playlist file, a progress dialog now shows right away while the file is read and its first songs are looked up, instead of nothing happening for a few seconds.
-- **Downloading Playlists Without a Download Extension**: Downloading selected playlists with no extension that can download now only says so, instead of also claiming the songs were added to the queue and dropping the selection.
-- **Download Time Left**: The time left under a download no longer reads "~1m60s" or "~60s" just before a full minute.
-- **Online Playlist Song Count**: An online playlist no longer reads "0 tracks" in its header while its songs load or after they failed to load.
-- **Online Playlist Without Songs**: An online playlist that loads with no songs now shows *No tracks found* with *Retry*, as an online album does, instead of a line of grey text.
-- **Queueing From Song Details After a Swipe**: After swiping to the next or previous song in a song's details, *Play next* and *Add to queue* now queue the song on screen instead of the one you first opened.
-- **Discography Download Counts**: *Download Discography* on an artist whose songs you already have now says they are all downloaded or queued instead of "0 added", and a single song reads "1 track" rather than "1 tracks".
-- **Artists Without Releases**: An artist page that loads with no albums, singles or popular songs now says no releases were found, instead of showing nothing under the artist's name.
-- **Artist Shuffle With Another Player**: In the Mornye style, an artist page no longer offers *Shuffle* while another app plays your music, where it started the hidden built-in player.
-- **Extension Names in Favorite Artists**: *Favorite Artists* now shows the name of the extension each artist comes from, instead of its internal id.
-- **Translated Dates in Song Details**: The date in a song's *File Info* now follows the app language, instead of always using English month names.
-- **Library Songs Not Called Downloaded**: The details of a song from your own music folder label its date *Added*, instead of *Downloaded*, since the app did not download it.
-- **Share From Song Details**: When *Share* in a song's details cannot open the share sheet, it now says it could not share the song, in your language, instead of an English "Failed to share file" or no word at all.
-- **Play Next on Selected Songs**: *Play next* and *Add to queue* on selected Library songs, and in the song menu on a computer, now say "Playing next" or "Added to queue", as swiping a song does.
-- **Failed Downloads on a Computer**: The *Downloads* panel in the desktop toolbar now says how many downloads failed, instead of only "No active downloads"; *Show all* lists them.
-- **Go to Artist Without an Artist**: *Go to artist* or *Go to album* on a song whose tags name no artist or album now says the information is not available, instead of doing nothing.
-- **Convert With Nothing to Convert**: *Convert* on selected songs whose format cannot be converted (for example WavPack files) now says no selected track can be converted, instead of doing nothing.
-- **One Song in Batch Messages**: The ReplayGain questions no longer say "track(s)", and *Queue FLAC* says "Added 1 track to queue" instead of "Added 1 tracks".
-- **Conversions That All Failed**: When no selected song could be converted, the message now says which song or how many could not be converted, instead of "Converted 0 of 3 tracks".
-- **Plain Words for a Failed Conversion**: A conversion of selected songs that partly fails now names the song or the number of songs it could not convert, instead of showing a technical error.
-- **Translated Album Lookup**: *Go to album* now says "Looking up album" and that the album could not be found in your language, instead of in English.
-- **Sign-in Errors for Network Storage**: When a WebDAV, HTTP or Subsonic server rejects the sign-in, the message no longer asks you to check a domain those connections do not have.
-- **Typed Connection Kept on Back**: Going back from *Add connection* or *Edit connection* with something typed or changed now asks before throwing it away, instead of losing the address and password at once.
-- **Server Search With No Results**: A search on a Subsonic server that finds nothing now says "No results" instead of "No supported music files or folders found".
-- **Choosing an Upload Folder**: While choosing where to upload, a folder with no folders inside now says so and that you can upload there, instead of saying no music files were found next to songs that are there.
-- **Network Folders Already in the Library**: Opening a network folder or server you added to the Library before now shows it as added, instead of offering to add it again.
-- **Adding a Network Folder During a Scan**: *Add folder to Library* while the Library is being scanned now says to try again when the scan finishes, instead of only "Scanning...".
-- **Folder Songs That Cannot Load**: When the songs of a Library folder cannot be read, the folder page now says so above *Retry*, instead of showing a lone *Retry* button.
-- **Opening a Folder Without Music**: *Open audio* on a folder with no music the app can play now says so in your language and suggests choosing another, instead of "Cannot open file" followed by an English message. The same goes for a file or folder sent to the app with the system's *Open with*.
-- **Playlists That Cannot Load**: When *Add to playlist* cannot read your playlists, it now says so instead of "No playlists yet".
-- **Failed Playlist Additions**: When *Create playlist* or *Done* in *Add to playlist* cannot save, the sheet now says so above *Done*, instead of failing without a word or with a message hidden behind the sheet.
-- **New Playlists That Cannot Be Saved**: Creating an empty playlist, one from a folder or one from an imported file now says when the playlist could not be saved, instead of ending without a word.
-- **Open On Without a Connection**: When *Open on...* cannot look up a song's links, for example while offline, it now says so and offers *Retry*, instead of saying the song has no links.
-- **Copy Report in Audio Info**: *Copy report* in *Audio info* now confirms on the button itself for a moment, instead of with a message hidden behind the sheet.
-- **Hi-Res Check Errors in Plain Words**: When the Hi-Res check cannot read a file, it now gives the reason in plain words instead of an internal error code.
-- **Download From a Provider Without Qualities**: When the chosen download provider offers no quality choices, the download picker now shows a *Download* row instead of an empty *Select Quality* list with no way to start the download.
-- **Duplicates Say What Was Deleted**: *Keep best* and the delete buttons in *Duplicates* now say inside the sheet how many copies were deleted, and how many could not be, instead of with a message hidden behind the sheet.
-- **Saving an Equalizer Preset Under a Taken Name**: *Save preset* with the name of a preset you already saved now asks before replacing it, instead of overwriting it without a word.
-- **Deleting an Equalizer Preset**: The delete button beside a saved preset in *Manage presets* now asks before the preset is gone, instead of deleting it at the first tap.
-- **Shared Equalizer Presets Keep Their Name**: *Share preset* now names the file's preset after the one you have chosen, so it arrives under that name instead of "Custom EQ".
-- **Typing an Equalizer Filter Value**: When the typed frequency, gain or Q is not a number, *Save* now says which numbers it takes, instead of doing nothing.
-- **Find Metadata Before Choosing Fields**: In the tag editor's *Auto-fill from online*, *Find metadata* is no longer greyed out without a reason while no field is chosen; a tap now asks you to choose at least one.
-- **Get Started Waits for a Folder**: On the last setup step, *Get Started* stays off until a download folder is chosen, instead of doing nothing when tapped.
-- **Extensions That Need a Newer App**: An extension's page in the *Store* now says when it needs a newer version of the app, as its row in the list already did, before you press *Install* or *Update*.
-- **Extension Permissions in Your Language**: The *Permissions* of an installed extension, and the message shown when its sign-in page cannot open in the browser, now follow the app language instead of always being in English.
-- **Storage Page That Cannot Load**: When the cache sizes cannot be read, the storage and cache page now says so with a *Retry* button, instead of spinning forever.
-- **Nothing to Clean Up**: When *Clean up unused data* finds nothing, it now says there was nothing to clean up, instead of reporting "0 orphaned downloads, 0 missing library entries".
-- **Extension Settings That Fail to Save**: When a changed extension setting cannot be saved, the page now says so and shows the value that is still in use, instead of showing the new value as if it had been kept.
-- **Microphone Allowed in Settings**: After you turn the microphone on from *Open Settings* on *Identify Song* and come back, the page now starts listening instead of still saying microphone access is off.
-- **Concerts Without a Venue**: A concert page with no venue name now shows its city on its own, instead of an empty line above it, and shared text and calendar entries no longer start with a blank line or a comma.
-- **Rewind Card That Cannot Be Shared**: When *Share summary card* fails, the message now shows in the share sheet itself instead of behind it, where it could not be seen.
-- **Identify Song With Another Player**: When another app plays your music, an identified song you already have now offers *Play* instead of *Play in Mornye*, since it opens in that app.
-- **Links That Cannot Open**: A link on the *About* or *Donate* page that no app can open now says so, instead of doing nothing.
-- **Greyed Link Switch Explained**: On the *Devices* page, *Hide songs while disconnected* now says to turn on *Show songs from paired devices* while it is greyed out.
-- **Devices Page Messages in the Mornye Style**: Messages on the *Devices* page, such as *Paired with* or a wrong address, now use the Mornye style's own look instead of the Material one.
-- **Forgetting a Device Says So**: After you *Forget* a paired device on the *Devices* page, a message now confirms it, as *Remove* already does for shared phones.
-- **Typed Address Kept**: A stray tap beside the *Add by address* window no longer closes it and throws away the address you typed. *Cancel* still closes it.
-- **Link Messages in the Mornye Style**: Messages after a Mornye Link action, such as *Play on*, *Play together*, *Update metadata* or a change to a computer's files, now use the Mornye style's own look, and a message with *View* no longer stays on screen until you tap it.
-- **Play Together Says What It Needs**: In the *Devices* sheet, *Play together* now says to play a song on either device first when neither has one, instead of a row that does nothing when tapped.
-- **Linked Songs That Cannot Convert**: Choosing *Convert Format* for songs on a linked computer that no format can take now says no convertible tracks are selected, as it does for this phone's songs, instead of saying the conversion failed.
-- **Typed Name Kept**: On a computer's *Devices* page, a stray tap beside the window for the device name or a new app's name no longer closes it and throws away what you typed. *Cancel* still closes it.
-- **Window Mode Marks the Current One**: On a computer, the *Window mode* choices now show a check next to the mode in use, instead of an arrow on every row as if each opened a page.
-- **Now Playing Shortcuts on a Computer**: The *Lyrics*, *Up next* and *Close* buttons of the desktop *Now Playing* page now name their keyboard shortcuts when you point at them, as the same buttons in the player bar do.
-- **Sidebar Shortcuts in the Material Style**: On a computer, pointing at an icon of the narrow Material sidebar now shows its keyboard shortcut next to its name, as the Mornye sidebar already does.
-- **Desktop Messages in the Mornye Style**: In the Mornye style on a computer, the messages after dropping files on the window, and the error when a song from *Now Playing* cannot be added to a playlist or *Favorites*, now look like the app's other messages instead of a plain bar.
-- **Mini Player Lyrics With Nothing Playing**: Showing lyrics in the desktop mini player while nothing is loaded now says nothing is playing, instead of "No lyrics in this file".
-- **Re-enrich Review Counts**: The re-enrich review now reads "1 proposed change across 1 track" instead of "1 proposed changes across 1 tracks".
-- **Re-enrich Result That Cannot Load**: When a result you pick in the re-enrich review cannot be looked up, the review now says so under *Choose a result* instead of staying as it was without a word.
-- **Cover Pick Errors in Re-enrich**: When the image picked for *Set common values* cannot be used, the reason now shows on the cover row of the open sheet instead of on the page behind it.
-- **No Bit Depth for Lossy Files**: *Audio analysis* no longer shows "Bit Depth: N/A" for MP3, AAC, Opus and other lossy files, which store no bit depth.
-- **Update Failures in the Update Dialog**: When an app update cannot be downloaded, or *View Release* cannot open the browser, the update dialog now says so itself instead of going back to its start (or closing) with the message hidden behind it.
-- **Open On Link That Cannot Open**: When a link in *Open on...* does not open, the sheet now says so instead of nothing happening, or a "Cannot open file" message behind the sheet.
-- **Verification Messages in Your Language**: The messages after *Paste callback* in the verification help were always in English. They now follow your app language, and a clipboard without a callback says to copy it from the browser first.
+- **Lyrics Saved Into the Wrong Song**: Swiping to the next song in the song details while *Embed Lyrics* or *Fetch from Online* was still working could put the first song's lyrics on the next song, or save over its file. *Play next* and *Add to queue* after a swipe also queued the song you first opened.
+- **Buttons That Seemed to Do Nothing**: Results that showed behind a sheet, a dialog or the selection bar now show in place: Cast connection errors, the verification help, *Add to Loved* and *Add to Wishlist*. *Paste* with nothing copied, *Play* on songs that are not on the device or on a folder of unsplit CUE tracks, *Go to artist* without an artist and links that cannot open now say why.
+- **Wrong Page After a Style Change or a Search**: Switching between the Material and Mornye styles, or clearing a Library search, could show another page than the tab that was marked, leave you on Home instead of Settings, or keep a page's name in the bar over its big title.
+- **Selection Left Behind**: Selected songs and playlists stayed selected on another Library page where their buttons did nothing. Holding a playlist card no longer makes the cards jump, and in Mornye the tab bar no longer shows under the selection bar.
+- **Deleted Songs Still Listed**: Songs deleted from a Library album page stayed in its list until the page was reopened, and a queued song whose file is gone is now named and taken out of the queue.
+- **Player Controls Stuck Over the Lyrics**: After *Lyrics timing* or *Audio output* the controls could stop hiding by themselves until the player was closed.
+- **Errors That Stayed After You Fixed Them**: The red message under a playlist name, repository address or server address stayed while you typed a new one, and the keyboard closed when an empty playlist name was rejected.
+- **Dim Names in Mornye**: Playlist and song names in the Mornye Library were greyer than the line under them. A page without a cover no longer draws a second icon behind the cover square, and header details no longer leave a dot at the end of a line.
+- **Player and Queue**: *Up Next* marks only the copy that is playing, the lyrics view says "Instrumental track" where the song is one, the speed label shows only what the current output plays, and the cast list says when it finds no TV or speaker.
+- **First Setup**: *Skip for now* no longer says the notification permission was granted, a new install no longer opens on "Storage Update Required", the back gesture goes to the previous step, and *Get Started* waits for a download folder.
+- **Downloads**: The queue header says "Paused", "Stopped" or how many failed instead of always "Downloading", the time left no longer reads "~1m60s", and *Download next* shows only where it can move a download.
+- **Mornye Link and Devices**: The Link page stays open when sharing is turned off, a stray tap no longer throws away a typed address or device name, *Play together* says what it needs, and on a computer the Now Playing menu closes when the song changes.
+- **Network Storage**: A rejected sign-in no longer asks you to check a domain the connection does not have, folders already in the Library show as added, and a server search with no matches says "No results".
+- **Equalizer**: *Balance* reads "20% left" or "Center", importing filters says "Filters imported", a shared preset keeps its name, and a typed value that is not a number says which numbers the field takes.
+- **Extensions and Store**: A failed install or update says why, removing an extension confirms it, an extension that needs a newer app says so on its page, and *Add Repository* explains what is wrong with an address.
+- **Storage and Cache**: Clearing a cache keeps the page where it was, *Clear all cache* says what it keeps, cleanups that find nothing say so, and a page that cannot load offers *Retry*.
+- **Statistics and Rewind**: *Rewind* waits for at least a minute of listening, periods with nothing played no longer show empty headings, and with *Record listening* off the pages say that recording is off.
+- **Audio Details**: *Audio analysis* no longer shows a bit depth for lossy files, the Hi-Res check gives its errors in plain words, and a song from your own folder is labelled *Added* instead of *Downloaded*.
+- **Filename Format Checks Its Tags**: *Filename Format* no longer saves an empty name or a misspelled tag that would end up in every file name.
+- **Share on Linux**: *Share lyrics* and *Share profile* now offer *Save* only, since sharing an image always failed there.
+- **Screen Readers**: A Library collection card is read once, with the count it shows, and the button that loads more search results is called *Show more*.
+- **Download Location on iPhone and iPad**: The *Download Directory* choices now mark the folder you picked in Files.
 
 ## [5.4.5] - 2026-11-24
 
