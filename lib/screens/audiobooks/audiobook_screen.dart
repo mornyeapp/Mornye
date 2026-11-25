@@ -169,7 +169,7 @@ class _AudiobookScreenState extends ConsumerState<AudiobookScreen>
               hasScrollBody: false,
               child: loaded
                   ? EmptyState(
-                      icon: Icons.headphones_outlined,
+                      icon: audiobookIcon(mornye: context.isMornye),
                       title: context.l10n.audiobookBookGone,
                     )
                   : const TrackListSkeleton(itemCount: 6),
@@ -304,7 +304,7 @@ class _AudiobookScreenState extends ConsumerState<AudiobookScreen>
       color: colorScheme.secondaryContainer,
       child: Center(
         child: AppIcon.adaptive(
-          Icons.headphones_outlined,
+          audiobookIcon(mornye: context.isMornye),
           size: size,
           color: colorScheme.onSecondaryContainer,
         ),

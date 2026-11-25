@@ -5,6 +5,7 @@ import 'package:mornye/models/library_layout.dart';
 import 'package:mornye/screens/audiobooks/audiobooks_screen.dart';
 import 'package:mornye/screens/podcasts/podcasts_screen.dart';
 import 'package:mornye/screens/radio/radio_screen.dart';
+import 'package:mornye/widgets/audiobooks/audiobook_widgets.dart';
 import 'package:mornye/widgets/audiobooks/audiobooks_view.dart';
 import 'package:mornye/widgets/podcasts/podcasts_view.dart';
 import 'package:mornye/widgets/radio/radio_view.dart';
@@ -15,8 +16,7 @@ IconData libraryOtherAudioIcon(
   LibrarySection section, {
   required bool mornye,
 }) => switch (section) {
-  LibrarySection.audiobooks =>
-    mornye ? CupertinoIcons.book : Icons.auto_stories_outlined,
+  LibrarySection.audiobooks => audiobookIcon(mornye: mornye),
   LibrarySection.radio =>
     mornye
         ? CupertinoIcons.antenna_radiowaves_left_right

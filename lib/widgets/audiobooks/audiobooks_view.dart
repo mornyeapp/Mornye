@@ -175,7 +175,7 @@ class _AudiobooksViewState extends ConsumerState<AudiobooksView> {
         SliverFillRemaining(
           hasScrollBody: false,
           child: EmptyState(
-            icon: Icons.headphones_outlined,
+            icon: audiobookIcon(mornye: context.isMornye),
             title: context.l10n.audiobookEmptyTitle,
             message: context.l10n.audiobookEmptyMessage,
             action: ExpressiveButton(
@@ -195,7 +195,7 @@ class _AudiobooksViewState extends ConsumerState<AudiobooksView> {
           SliverFillRemaining(
             hasScrollBody: false,
             child: EmptyState(
-              icon: Icons.headphones_outlined,
+              icon: audiobookIcon(mornye: context.isMornye),
               title: context.l10n.audiobookNoBooksTitle,
               message: context.l10n.audiobookNoBooksMessage,
               action: ExpressiveButton(

@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/audiobook_provider.dart';
@@ -27,7 +28,11 @@ String audiobookClock(Duration position) {
   return '$hours:${minutes.toString().padLeft(2, '0')}:$rest';
 }
 
-/// A book's cover, or a headphones glyph for a book without one.
+/// The glyph of audiobooks, wherever a book has no cover or a page no book.
+IconData audiobookIcon({required bool mornye}) =>
+    mornye ? CupertinoIcons.book : Icons.auto_stories_outlined;
+
+/// A book's cover, or the book glyph for a book without one.
 class AudiobookCover extends StatelessWidget {
   const AudiobookCover({
     super.key,
@@ -49,7 +54,7 @@ class AudiobookCover extends StatelessWidget {
       color: colorScheme.secondaryContainer,
       child: Center(
         child: AppIcon.adaptive(
-          Icons.headphones_outlined,
+          audiobookIcon(mornye: context.isMornye),
           size: math.min(size * 0.42, 72),
           color: colorScheme.onSecondaryContainer,
         ),
