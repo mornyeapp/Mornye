@@ -1357,11 +1357,10 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
         return;
       }
       if (_trackMetadata.lyrics.isEmpty) {
-        ScaffoldMessenger.of(context)
-          ..hideCurrentSnackBar()
-          ..showSnackBar(
-            SnackBar(content: Text(context.l10n.nowPlayingNoLyrics)),
-          );
+        showAppSnackBar(
+          context,
+          content: Text(context.l10n.nowPlayingNoLyrics),
+        );
         return;
       }
       await openLyricsShare(
@@ -1490,12 +1489,9 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
       }
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            context.l10n.snackbarError(context.friendlyError(error)),
-          ),
-        ),
+      showAppSnackBar(
+        context,
+        content: Text(context.l10n.snackbarError(context.friendlyError(error))),
       );
     }
   }
@@ -1766,16 +1762,18 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
 
     if (selection == 'off') {
       controller.cancelSleepTimer();
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(context.l10n.nowPlayingSleepTimerCancelled)),
+      showAppSnackBar(
+        context,
+        content: Text(context.l10n.nowPlayingSleepTimerCancelled),
       );
       return;
     }
 
     if (selection == 'endOfSong') {
       controller.setSleepTimerEndOfSong();
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(context.l10n.nowPlayingSleepTimerEndOfSongSet)),
+      showAppSnackBar(
+        context,
+        content: Text(context.l10n.nowPlayingSleepTimerEndOfSongSet),
       );
       return;
     }
@@ -1783,12 +1781,11 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
     final minutes = int.tryParse(selection);
     if (minutes == null) return;
     controller.setSleepTimer(Duration(minutes: minutes));
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          context.l10n.nowPlayingSleepTimerSet(
-            context.l10n.nowPlayingSleepTimerMinutes(minutes),
-          ),
+    showAppSnackBar(
+      context,
+      content: Text(
+        context.l10n.nowPlayingSleepTimerSet(
+          context.l10n.nowPlayingSleepTimerMinutes(minutes),
         ),
       ),
     );

@@ -52,6 +52,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **First Setup and Network Messages in the Mornye Style**: In the Mornye style, the messages of first setup, *Network storage* (offline copies, uploads, folder access), the crash notice, the verification help, a shared link and *Press back again to exit* now look like the app's other messages instead of a plain bar.
 - **Library Selection Messages in the Mornye Style**: In the Mornye style, the messages of selected songs and playlists (convert, ReplayGain, delete, *Queue FLAC*, *Add to playlist*), of the track options, of *Go to artist* and *Go to album*, of a playlist rename and of downloading an artist's discography now look like the app's other messages instead of a plain bar.
 - **Settings Messages in the Mornye Style**: In the Mornye style, the messages of the *Library*, *Files*, *Storage* and *App* settings (scan, cleanup, folder picker, reorganize, cache cleared, history cleared) and of *Custom font* now look like the app's other messages instead of a plain bar.
+- **Player Messages in the Mornye Style**: In the Mornye style, the player's messages (sleep timer set or turned off, no lyrics to share, *Favorite* or *Shuffle library* failed, and an audio output that cannot open) now look like the app's other messages instead of a plain bar.
 
 ### Fixed
 

@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
+import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/mornye_playback_button.dart';
 
 class MornyePlayerFavoriteButton extends ConsumerStatefulWidget {
@@ -43,12 +44,9 @@ class _MornyePlayerFavoriteButtonState
       await ref.read(libraryCollectionsProvider.notifier).toggleLoved(track);
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            context.l10n.snackbarError(context.friendlyError(error)),
-          ),
-        ),
+      showAppSnackBar(
+        context,
+        content: Text(context.l10n.snackbarError(context.friendlyError(error))),
       );
     } finally {
       if (mounted) setState(() => _saving = false);

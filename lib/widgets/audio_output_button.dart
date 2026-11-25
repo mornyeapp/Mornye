@@ -8,6 +8,7 @@ import 'package:mornye/services/music_player_service.dart';
 import 'package:mornye/utils/logger.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
+import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/cast_device_picker.dart';
 import 'package:mornye/widgets/expressive_icon_button.dart';
 
@@ -178,17 +179,16 @@ class _AudioOutputButtonState extends State<AudioOutputButton> {
       if (mounted) widget.onPickerChanged?.call(false);
     }
     if (mounted && !opened) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(switch (chosen) {
-            null || _OutputChoice.system =>
-              context.l10n.nowPlayingAudioOutputUnavailable,
-            // Only Google's dialog depends on Google Play services.
-            _OutputChoice.cast when _output.nativePicker =>
-              context.l10n.audioOutputCastUnavailable,
-            _ => context.l10n.audioOutputCastNetworkUnavailable,
-          }),
-        ),
+      showAppSnackBar(
+        context,
+        content: Text(switch (chosen) {
+          null ||
+          _OutputChoice.system => context.l10n.nowPlayingAudioOutputUnavailable,
+          // Only Google's dialog depends on Google Play services.
+          _OutputChoice.cast when _output.nativePicker =>
+            context.l10n.audioOutputCastUnavailable,
+          _ => context.l10n.audioOutputCastNetworkUnavailable,
+        }),
       );
     }
   }

@@ -399,8 +399,9 @@ class _PlayerQueueSheetState extends ConsumerState<PlayerQueueSheet> {
     try {
       if (!await controller.shuffleLibrary()) {
         if (!context.mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(context.l10n.nowPlayingLibraryEmpty)),
+        showAppSnackBar(
+          context,
+          content: Text(context.l10n.nowPlayingLibraryEmpty),
         );
         return;
       }
@@ -409,13 +410,10 @@ class _PlayerQueueSheetState extends ConsumerState<PlayerQueueSheet> {
       }
     } catch (e) {
       if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            context.l10n.nowPlayingShuffleLibraryFailed(
-              context.friendlyError(e),
-            ),
-          ),
+      showAppSnackBar(
+        context,
+        content: Text(
+          context.l10n.nowPlayingShuffleLibraryFailed(context.friendlyError(e)),
         ),
       );
     }

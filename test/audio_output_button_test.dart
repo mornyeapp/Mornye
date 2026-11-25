@@ -3,10 +3,13 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/l10n/app_localizations.dart';
 import 'package:mornye/services/cast_output.dart';
+import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/audio_output_button.dart';
+import 'package:mornye/widgets/mornye_chrome.dart';
 
 import 'support/tooltip_finder.dart';
 
@@ -20,7 +23,9 @@ void main() {
     ValueChanged<bool>? onChanged,
     Color? background,
     CastOutput? output,
+    ThemeData? theme,
   }) => MaterialApp(
+    theme: theme,
     localizationsDelegates: AppLocalizations.localizationsDelegates,
     supportedLocales: AppLocalizations.supportedLocales,
     home: Scaffold(
@@ -172,6 +177,23 @@ void main() {
     await tester.pumpAndSettle();
     expect(visibility, [true, false]);
     expect(find.text('Unable to open audio output settings.'), findsOneWidget);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
+  testWidgets('a failed picker shows the Mornye message look', (tester) async {
+    messenger.setMockMethodCallHandler(channel, (_) async => false);
+    await tester.pumpWidget(
+      ProviderScope(child: app(theme: MornyeTheme.build(Brightness.light))),
+    );
+    await tester.tap(findByTooltip('Audio Output'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('This device and Bluetooth'));
+    await tester.pumpAndSettle();
+    final message = find.text('Unable to open audio output settings.');
+    expect(message, findsOneWidget);
+    expect(
+      find.ancestor(of: message, matching: find.byType(MornyeGlassPanel)),
+      findsOneWidget,
+    );
   }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
   group('Android cast rows', () {
