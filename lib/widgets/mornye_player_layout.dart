@@ -131,19 +131,21 @@ class MornyePlayerLayout extends ConsumerWidget {
         // artwork subtrees on every frame instead of rebuilding them.
         late final queuePanel = MornyePlayerQueue(colorScheme: colorScheme);
         late final lyricsPanel = lyricsBuilder(false);
-        late final expandedArtworkChild = DecoratedBox(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(12),
-            boxShadow: const [
-              BoxShadow(
-                color: Color(0x40000000),
-                blurRadius: 28,
-                offset: Offset(0, 16),
-              ),
-            ],
-          ),
-          child: PlayerTransitionArtwork(
-            artworkKey: artworkKeys.expanded,
+        // The shadow hides with the cover: left behind by a cover on its way
+        // to the mini player, it shows as a dark square.
+        late final expandedArtworkChild = PlayerTransitionArtwork(
+          artworkKey: artworkKeys.expanded,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(12),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x40000000),
+                  blurRadius: 28,
+                  offset: Offset(0, 16),
+                ),
+              ],
+            ),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(12),
               child: motionArtwork,

@@ -1425,6 +1425,68 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('a full bleed cover comes in as its page fades out, and a '
+      'card cover takes its page\'s place at once', (tester) async {
+    final navigator = GlobalKey<NavigatorState>();
+    await tester.pumpWidget(
+      MaterialApp(
+        navigatorKey: navigator,
+        theme: MornyeTheme.build(Brightness.dark),
+        home: const Text('Home'),
+      ),
+    );
+    const cover = ValueKey('player-minimize-artwork');
+
+    // The landing cover's opacity on each frame of a close.
+    Future<List<double>> close({required bool fullBleed}) async {
+      final route = _TestPlayerRoute(
+        miniPlayerGeometry: () => (
+          surface: const Rect.fromLTWH(16, 480, 300, 56),
+          artwork: const Rect.fromLTWH(24, 488, 40, 40),
+        ),
+      );
+      navigator.currentState!.push(route);
+      await tester.pumpAndSettle();
+      route.readArtwork = () => (
+        bounds: const Rect.fromLTWH(0, 0, 360, 360),
+        child: const ColoredBox(color: Colors.red),
+        fullBleed: fullBleed,
+      );
+      navigator.currentState!.pop();
+      await tester.pump();
+      expect(route.pageArtworkOpacity, fullBleed ? 1 : 0);
+      final seen = <double>[];
+      for (var i = 0; i < 200 && find.byKey(cover).evaluate().isNotEmpty; i++) {
+        final fades = find.descendant(
+          of: find.byKey(cover),
+          matching: find.byType(Opacity),
+        );
+        seen.add(
+          fades.evaluate().isEmpty
+              ? 1
+              : tester.widget<Opacity>(fades.first).opacity,
+        );
+        // The page's own cover leaves as the copy comes in.
+        if (fullBleed) {
+          expect(route.pageArtworkOpacity, moreOrLessEquals(1 - seen.last));
+        }
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await tester.pumpAndSettle();
+      return seen;
+    }
+
+    final fullBleed = await close(fullBleed: true);
+    // Nothing of it shows while the page, with its own cover, is solid.
+    expect(fullBleed.first, 0);
+    expect(fullBleed.last, 1);
+    for (var i = 1; i < fullBleed.length; i++) {
+      expect(fullBleed[i], greaterThanOrEqualTo(fullBleed[i - 1]));
+    }
+    expect(await close(fullBleed: false), everyElement(1));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('the player page reads its route without rebuilding for a '
       'sheet', (tester) async {
     final navigator = GlobalKey<NavigatorState>();

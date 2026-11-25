@@ -82,7 +82,8 @@ class PlayerArtworkDragRegion extends StatelessWidget {
   }
 }
 
-/// Hides the live cover while the route paints its captured dismissal cover.
+/// Hides the live cover while the route paints its captured dismissal cover
+/// in its place ([NowPlayingRoute.pageArtworkOpacity]).
 class PlayerTransitionArtwork extends StatelessWidget {
   const PlayerTransitionArtwork({
     super.key,
@@ -101,7 +102,7 @@ class PlayerTransitionArtwork extends StatelessWidget {
       child: child,
       builder: (_, child) => Opacity(
         key: artworkKey,
-        opacity: route is NowPlayingRoute && route.hasDismissArtwork ? 0 : 1,
+        opacity: route is NowPlayingRoute ? route.pageArtworkOpacity : 1,
         child: child,
       ),
     );

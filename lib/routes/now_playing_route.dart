@@ -133,7 +133,19 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
   bool _backGestureActive = false;
   ({Rect bounds, Widget child, bool fullBleed})? Function()? readArtwork;
 
-  bool get hasDismissArtwork => _dismissArtwork != null;
+  /// How much of its own cover the page shows while the route's copy is on
+  /// its way to the mini player. A card cover is the copy from the start. A
+  /// full bleed cover stays until the page starts to fade ([_coverSwap]):
+  /// the copy is narrower at once and would bare the page beside it.
+  double get pageArtworkOpacity => switch (_dismissArtwork?.fullBleed) {
+    null => 1,
+    false => 0,
+    true => 1 - _coverSwap.transform(_dismissProgress),
+  };
+
+  /// How far the surface has closed onto the mini player.
+  double get _dismissProgress =>
+      (1 - (animation?.value ?? 1) / _dismissStartValue).clamp(0.0, 1.0);
   ({Rect surface, Rect artwork})? _dismissTarget;
   ({Rect bounds, Widget child, bool fullBleed})? _dismissArtwork;
   Rect? _dismissStart;
@@ -659,17 +671,14 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
         target = _dismissTarget = live;
       }
       // The shrink runs on a spring simulation in both styles.
-      final progress = (1 - animation.value / _dismissStartValue).clamp(
-        0.0,
-        1.0,
-      );
+      final progress = _dismissProgress;
       if (scrim > 0) scrimOpacity = scrim * (1 - progress);
       bounds = Rect.lerp(_dismissStart, target.surface, progress)!;
       radius = _pageRadius(context, bounds.top);
       // Solid for most of the way, so the page below is never read through
       // it; it fades as it closes onto the mini player.
       surfaceOpacity = context.isMornye
-          ? 1 - const Interval(0.3, 1).transform(progress)
+          ? 1 - _pageFade.transform(progress)
           : _solid(_dismissOpen * (1 - progress));
       if (_dismissArtwork case final artwork?) {
         cover = _dismissCover(artwork, target.artwork, progress);
@@ -752,23 +761,34 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
         cover.fullBleed ? 6 * progress : 12 - 6 * progress,
       ),
       child: cover.fullBleed
-          ? ShaderMask(
-              blendMode: BlendMode.dstIn,
-              shaderCallback: (bounds) => LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                stops: const [0, 0.58, 1],
-                colors: [
-                  Colors.white,
-                  Colors.white,
-                  Colors.white.withValues(alpha: progress),
-                ],
-              ).createShader(bounds),
-              child: cover.child,
+          // Takes over from the page's own cover ([pageArtworkOpacity]).
+          ? Opacity(
+              opacity: _coverSwap.transform(progress),
+              child: ShaderMask(
+                blendMode: BlendMode.dstIn,
+                shaderCallback: (bounds) => LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  stops: const [0, 0.58, 1],
+                  colors: [
+                    Colors.white,
+                    Colors.white,
+                    Colors.white.withValues(alpha: progress),
+                  ],
+                ).createShader(bounds),
+                child: cover.child,
+              ),
             )
           : cover.child,
     ),
   );
+
+  /// How far a closing Mornye page has faded out by a given progress.
+  static const _pageFade = Interval(0.3, 1);
+
+  /// Where a full bleed cover gives way to the copy that lands: as the page
+  /// starts to fade, and quickly, so the two are not read as two covers.
+  static const _coverSwap = Interval(0.3, 0.5);
 
   /// The Mornye mini player's corner, which the page keeps while it moves.
   static const _capsuleRadius = 32.0;
