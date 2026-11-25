@@ -86,6 +86,7 @@ class HomeLayoutPage extends ConsumerWidget {
     bool available(HomeSection section) => section.availableIn(
       mornye: mornye,
       player: player,
+      radio: settings.showRadioTab,
       desktop: isDesktopPlatform,
       ios: defaultTargetPlatform == TargetPlatform.iOS,
     );

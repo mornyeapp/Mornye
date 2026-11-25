@@ -163,6 +163,7 @@ Widget _home({
   required _Played played,
   bool withData = true,
   bool player = true,
+  bool radio = true,
   HomeLayout layout = const HomeLayout(),
 }) => ProviderScope(
   overrides: [
@@ -171,6 +172,7 @@ Widget _home({
         AppSettings(
           homeFeedProvider: AppSettings.homeFeedProviderOff,
           homeLayout: layout,
+          showRadioTab: radio,
         ),
       ),
     ),
@@ -327,6 +329,19 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('they stay away while the Radio tab is off ($style)', (
+      tester,
+    ) async {
+      await _open(
+        tester,
+        _home(mornye: mornye, played: _Played(), radio: false),
+      );
+      expect(find.text('Pick up where you left off'), findsNothing);
+      expect(find.text('New episodes'), findsNothing);
+      expect(find.text('Your stations'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('a hidden shelf stays hidden ($style)', (tester) async {
       await _open(
         tester,
@@ -342,7 +357,11 @@ void main() {
     });
   }
 
-  test('the sections are on by default and need the built-in player', () {
+  test('the Radio tab is off until switched on', () {
+    expect(const AppSettings().showRadioTab, isFalse);
+  });
+
+  test('the sections need the built-in player and the Radio tab', () {
     for (final section in [
       HomeSection.spokenContinue,
       HomeSection.newEpisodes,
@@ -352,6 +371,7 @@ void main() {
       for (final mornye in [false, true]) {
         expect(section.availableIn(mornye: mornye), isTrue);
         expect(section.availableIn(mornye: mornye, player: false), isFalse);
+        expect(section.availableIn(mornye: mornye, radio: false), isFalse);
       }
     }
   });

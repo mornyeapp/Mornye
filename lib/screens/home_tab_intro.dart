@@ -567,15 +567,19 @@ class _HomeSections extends ConsumerWidget {
           (pickedAlbums.isNotEmpty ||
               pickedReleases.isNotEmpty ||
               _HomeTopPicksSection.hasPicks(ref, mixes: showPlayer));
-      // Spoken items and live radio play only in the built-in player.
-      final spoken = showPlayer && reads(HomeSection.spokenContinue)
+      // The Radio tab's shelves: they go when the tab is switched off, and
+      // spoken items and live radio play only in the built-in player.
+      final showRadio =
+          showPlayer &&
+          ref.watch(settingsProvider.select((s) => s.showRadioTab));
+      final spoken = showRadio && reads(HomeSection.spokenContinue)
           ? shelf(loads, _homeSpokenContinueProvider) ??
                 const <_HomeSpokenItem>[]
           : const <_HomeSpokenItem>[];
-      final newEpisodes = showPlayer && reads(HomeSection.newEpisodes)
+      final newEpisodes = showRadio && reads(HomeSection.newEpisodes)
           ? shelf(loads, podcastLatestProvider) ?? const <PodcastEpisodeView>[]
           : const <PodcastEpisodeView>[];
-      final stations = showPlayer && reads(HomeSection.stations)
+      final stations = showRadio && reads(HomeSection.stations)
           ? ref.watch(radioProvider.select((s) => s.favorites))
           : const <RadioStation>[];
       final readsUnfinished = reads(HomeSection.unfinished);

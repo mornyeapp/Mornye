@@ -48,10 +48,11 @@ enum HomeSection {
   onRepeat;
 
   /// Whether the section exists at all in the style, with the built-in
-  /// [player] or with another app playing.
+  /// [player] or with another app playing, and with the [radio] tab on.
   bool availableIn({
     required bool mornye,
     bool player = true,
+    bool radio = true,
     bool desktop = false,
     bool ios = false,
   }) => switch (this) {
@@ -62,8 +63,8 @@ enum HomeSection {
     topPicks => mornye,
     recentlyPlayed => mornye && player,
     continueListening || quickPlay => player,
-    // Spoken items and live radio play only in the built-in player.
-    spokenContinue || newEpisodes || stations => player,
+    // They are the Radio tab's shelves: without the tab, Home has none.
+    spokenContinue || newEpisodes || stations => player && radio,
     shortcuts => !mornye,
     // Material phones and tablets show the pins among the Shortcuts.
     pins => mornye || desktop,
