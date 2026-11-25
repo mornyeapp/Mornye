@@ -234,7 +234,7 @@ class _LogScreenState extends State<LogScreen> {
   }
 
   void _shareLogs() async {
-    final subject = '${context.l10n.appName} Logs';
+    final subject = context.l10n.logShareSubject(context.l10n.appName);
     final logs = await _exportLogs();
     SharePlus.instance.share(ShareParams(text: logs, subject: subject));
   }
@@ -245,7 +245,7 @@ class _LogScreenState extends State<LogScreen> {
     SharePlus.instance.share(
       ShareParams(
         text: formatLogEntries(selectedInUserOrder),
-        subject: '${context.l10n.appName} Logs',
+        subject: context.l10n.logShareSubject(context.l10n.appName),
       ),
     );
   }
@@ -276,7 +276,7 @@ class _LogScreenState extends State<LogScreen> {
           children: [
             for (final level in _levels)
               SettingsItem(
-                title: level,
+                title: _levelLabel(context, level),
                 selected: level == _selectedLevel,
                 trailing: SettingsChoiceMark(selected: level == _selectedLevel),
                 showDivider: level != _levels.last,
@@ -288,6 +288,10 @@ class _LogScreenState extends State<LogScreen> {
     );
     if (level != null && mounted) setState(() => _selectedLevel = level);
   }
+
+  // Level names stay as the entries print them; only "all" is a word.
+  String _levelLabel(BuildContext context, String level) =>
+      level == 'ALL' ? context.l10n.logLevelAll : level;
 
   Color _getLevelColor(String level, ColorScheme colorScheme) {
     switch (level) {
@@ -457,7 +461,7 @@ class _LogScreenState extends State<LogScreen> {
                             padding: const EdgeInsets.symmetric(horizontal: 14),
                           ),
                           child: Text(
-                            _selectedLevel,
+                            _levelLabel(context, _selectedLevel),
                             style: TextStyle(
                               color: _selectedLevel == 'ALL'
                                   ? null

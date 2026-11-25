@@ -2493,6 +2493,19 @@
   "@logFilterLevel": {
     "description": "Filter by log level"
   },
+  "logLevelAll": "All",
+  "@logLevelAll": {
+    "description": "Log level filter choice that shows entries of every level"
+  },
+  "logShareSubject": "{appName} logs",
+  "@logShareSubject": {
+    "description": "Subject line when sharing the app logs",
+    "placeholders": {
+      "appName": {
+        "type": "String"
+      }
+    }
+  },
   "logFilterSection": "Filter",
   "@logFilterSection": {
     "description": "Filter section title"

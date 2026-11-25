@@ -2167,6 +2167,19 @@
   "@logFilterLevel": {
     "description": "Filter by log level"
   },
+  "logLevelAll": "Semua",
+  "@logLevelAll": {
+    "description": "Log level filter choice that shows entries of every level"
+  },
+  "logShareSubject": "Log {appName}",
+  "@logShareSubject": {
+    "description": "Subject line when sharing the app logs",
+    "placeholders": {
+      "appName": {
+        "type": "String"
+      }
+    }
+  },
   "logFilterSection": "Filter",
   "@logFilterSection": {
     "description": "Filter section title"

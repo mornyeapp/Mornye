@@ -40,6 +40,9 @@ void main() {
           ),
         );
         await tester.pump();
+        // The unfiltered level reads as a word, not the ALL constant.
+        expect(find.text('All'), findsWidgets);
+        expect(find.text('ALL'), findsNothing);
 
         final entries = find.byWidgetPredicate(
           (widget) =>
