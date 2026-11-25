@@ -10,6 +10,7 @@ import 'package:mornye/widgets/discard_changes_dialog.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
+import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
 
@@ -209,8 +210,9 @@ class _DownloadFallbackExtensionsPageState
     setState(() {
       _hasChanges = false;
     });
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(context.l10n.snackbarProviderPrioritySaved)),
+    showAppSnackBar(
+      context,
+      content: Text(context.l10n.snackbarProviderPrioritySaved),
     );
   }
 }

@@ -279,6 +279,12 @@ void main() {
     expect(clipboardText, contains('first selected message'));
     expect(clipboardText, contains('second selected message'));
     expect(find.text('2 selected'), findsNothing);
+    // Through the app's own messages, which carry a close button.
+    expect(find.text('Logs copied to clipboard'), findsOneWidget);
+    expect(
+      tester.widget<SnackBar>(find.byType(SnackBar)).showCloseIcon,
+      isTrue,
+    );
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();

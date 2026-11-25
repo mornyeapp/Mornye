@@ -20,6 +20,7 @@ import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_menu_button.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/app_search_field.dart';
+import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/sliver_layout_info_builder.dart';
 import 'package:mornye/utils/ordered_range_selection.dart';
 
@@ -142,15 +143,10 @@ class _LogScreenState extends State<LogScreen> {
     final logs = await _exportLogs();
     Clipboard.setData(ClipboardData(text: logs));
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(context.l10n.logCopied),
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
-          duration: const Duration(seconds: 2),
-        ),
+      showAppSnackBar(
+        context,
+        content: Text(context.l10n.logCopied),
+        duration: const Duration(seconds: 2),
       );
     }
   }
@@ -223,13 +219,10 @@ class _LogScreenState extends State<LogScreen> {
     );
     if (!mounted) return;
     _exitSelectionMode();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(context.l10n.logCopied),
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        duration: const Duration(seconds: 2),
-      ),
+    showAppSnackBar(
+      context,
+      content: Text(context.l10n.logCopied),
+      duration: const Duration(seconds: 2),
     );
   }
 
