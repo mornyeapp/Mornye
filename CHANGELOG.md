@@ -88,6 +88,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **App Settings Icons**: The icons on *Settings > App* were a mix of solid and outlined shapes. They are outlined now, like the icons on the other Settings pages.
 - **No Arrow on Choices**: In Settings, a choice you had not picked (*Card* or *Full screen*, *External player* or *Built-in player*, a download quality, a USB sample rate, a log level) showed the arrow of a row that opens a page. Choices now show only the check on the one that is picked.
 - **Counts of One**: Several English messages wrote a count of one with a plural word, such as "2 KB in 1 files", "1 entries", "1 tracks from 1 releases" or "1 tracks indexed". They now use the singular.
+- **Cleanup Missing Files With Nothing Missing**: *Cleanup Missing Files* in the Library settings said "Removed 0 missing files from library" when every file was still there. It now says there is nothing to clean up, as *Clean up unused data* does.
 - **Cleanup Counts of One**: The messages after *Cleanup Missing Files*, *Clean up unused data* and the history cleanup no longer say "1 missing files", "1 orphaned entries" or "1 orphaned downloads".
 - **Cover Sizes in MB**: The cover size in *Edit metadata* and in the metadata results was always written in KB, so a large cover read "3072.0 KB". It now reads "3.0 MB".
 - **Clear Download History With No History**: With nothing downloaded yet, *Clear Download History* asked "Are you sure?" and then said "History cleared". The row is now greyed out and says there is no download history.

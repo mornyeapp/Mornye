@@ -402,7 +402,12 @@ void main() {
       expect(tester.widget<SettingsItem>(_cleanupRow).onTap, isNotNull);
       await tester.tap(find.text('Cleanup Missing Files'));
       await tester.pumpAndSettle();
-      expect(find.text('Removed 0 missing files from library'), findsOneWidget);
+      expect(
+        find.text(
+          'Nothing to clean up. Every download and Library song still has its file.',
+        ),
+        findsOneWidget,
+      );
       expect(tester.takeException(), isNull);
     });
 

@@ -269,12 +269,13 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
       final missingLibraryEntries = await library.cleanupMissingFiles();
       final orphanedDownloads = await downloads.cleanupOrphanedDownloads();
       if (!mounted) return;
+      final removed = missingLibraryEntries + orphanedDownloads;
       showAppSnackBar(
         context,
         content: Text(
-          context.l10n.libraryRemovedMissingFiles(
-            missingLibraryEntries + orphanedDownloads,
-          ),
+          removed == 0
+              ? context.l10n.cacheCleanupNothing
+              : context.l10n.libraryRemovedMissingFiles(removed),
         ),
       );
     } catch (error) {
