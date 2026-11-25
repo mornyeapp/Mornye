@@ -16,6 +16,10 @@ abstract interface class SmtcControls {
   Future<void> setTimeline(smtc.PlaybackTimeline timeline);
   Future<void> setMetadata(smtc.MusicMetadata metadata);
   Future<void> setNextPrevious({required bool next, required bool previous});
+
+  /// Shows the fast forward and rewind buttons, which an episode or
+  /// audiobook file uses to skip by seconds.
+  Future<void> setSkipBy({required bool forward, required bool back});
 }
 
 class _WindowsSmtcControls implements SmtcControls {
@@ -66,6 +70,25 @@ class _WindowsSmtcControls implements SmtcControls {
         prevEnabled: previous,
         fastForwardEnabled: config.fastForwardEnabled,
         rewindEnabled: config.rewindEnabled,
+      ),
+    );
+  }
+
+  @override
+  Future<void> setSkipBy({required bool forward, required bool back}) {
+    final config = _smtc.config;
+    if (config.fastForwardEnabled == forward && config.rewindEnabled == back) {
+      return Future.value();
+    }
+    return _smtc.updateConfig(
+      smtc.SMTCConfig(
+        playEnabled: config.playEnabled,
+        pauseEnabled: config.pauseEnabled,
+        stopEnabled: config.stopEnabled,
+        nextEnabled: config.nextEnabled,
+        prevEnabled: config.prevEnabled,
+        fastForwardEnabled: forward,
+        rewindEnabled: back,
       ),
     );
   }
@@ -134,6 +157,10 @@ class SmtcAudioService extends NoOpAudioService {
         const SkipToPreviousRequest(),
       ),
       smtc.PressedButton.stop => callbacks.stop(const StopRequest()),
+      smtc.PressedButton.fastForward => callbacks.fastForward(
+        const FastForwardRequest(),
+      ),
+      smtc.PressedButton.rewind => callbacks.rewind(const RewindRequest()),
       _ => Future.value(),
     };
     unawaited(
@@ -162,6 +189,10 @@ class SmtcAudioService extends NoOpAudioService {
       await controls.setNextPrevious(
         next: _can(MediaActionMessage.skipToNext),
         previous: _can(MediaActionMessage.skipToPrevious),
+      );
+      await controls.setSkipBy(
+        forward: _can(MediaActionMessage.fastForward),
+        back: _can(MediaActionMessage.rewind),
       );
       if (_timelineDue(state)) await _publishTimeline(controls);
     });
