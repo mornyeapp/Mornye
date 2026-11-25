@@ -10654,6 +10654,10 @@
   "profileShareText": "My listening profile",
   "profileShareSaved": "Profile card saved",
   "profileShareError": "Couldn't create the profile image",
+  "scrobbleNeedsScrobbling": "Turn on Scrobbling first.",
+  "@scrobbleNeedsScrobbling": {
+    "description": "Scrobbling settings subtitle line: why Show Now Playing is greyed out, or why waiting scrobbles do not sync, while the Scrobbling switch is off"
+  },
   "homeGreetingMorning1": "Good morning",
   "homeGreetingMorning2": "Rise and shine",
   "homeGreetingMorning3": "Fresh start",

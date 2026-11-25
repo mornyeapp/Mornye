@@ -58,9 +58,21 @@ void main() {
             'Scrobbling',
             'Show Now Playing',
           ]);
+          expect(
+            find.textContaining('Turn on Scrobbling first.'),
+            findsNothing,
+          );
           switches.first.onChanged!(false);
           await tester.pumpAndSettle();
           expect(service.enabled, isFalse);
+          // The greyed Now Playing switch says why.
+          expect(
+            find.text(
+              'Show the current song on your Last.fm profile.\n\n'
+              'Turn on Scrobbling first.',
+            ),
+            findsOneWidget,
+          );
           await tester.tap(find.text('Disconnect Last.fm'));
           await tester.pumpAndSettle();
           expect(find.text('Connect Last.fm'), findsOneWidget);

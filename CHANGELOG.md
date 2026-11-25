@@ -45,6 +45,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Share Lyrics on Linux**: On Linux, *Share* in *Share lyrics* always failed with "Couldn't create the lyrics image", since the system there cannot share an image. The page now offers *Save* only.
 - **Profile Card Messages in the Mornye Style**: In the Mornye style, the messages of *Share profile* (card saved, image failed) now look like the app's other messages instead of a plain bar.
 - **Share Profile on Linux**: On Linux, *Share* in *Share profile* always failed with "Couldn't create the profile image", since the system there cannot share an image. The page now offers *Save* only.
+- **Show Now Playing Says Why**: In the scrobbling settings, a greyed out *Show Now Playing* and scrobbles waiting to sync now say that *Scrobbling* needs to be on first.
 
 ### Fixed
 

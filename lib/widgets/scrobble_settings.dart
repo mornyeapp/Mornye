@@ -95,7 +95,10 @@ List<Widget> scrobbleAccountRows(
       SettingsSwitchItem(
         icon: Icons.music_note_outlined,
         title: l10n.lastfmNowPlaying,
-        subtitle: labels.nowPlayingDescription,
+        subtitle: [
+          labels.nowPlayingDescription,
+          if (!service.enabled) l10n.scrobbleNeedsScrobbling,
+        ].join('\n\n'),
         value: service.nowPlaying,
         enabled: service.enabled,
         onChanged: (enabled) => unawaited(service.setNowPlaying(enabled)),
@@ -105,6 +108,9 @@ List<Widget> scrobbleAccountRows(
       SettingsItem(
         icon: Icons.sync,
         title: l10n.lastfmPending(service.pendingCount),
+        subtitle: service.connected && !service.enabled
+            ? l10n.scrobbleNeedsScrobbling
+            : null,
         onTap: service.enabled ? () => unawaited(service.flush()) : null,
         showDivider: service.problem != null || service.connected,
       ),

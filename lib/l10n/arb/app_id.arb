@@ -9172,6 +9172,10 @@
   "profileShareText": "Profil mendengarkan saya",
   "profileShareSaved": "Kartu profil disimpan",
   "profileShareError": "Tidak dapat membuat gambar profil",
+  "scrobbleNeedsScrobbling": "Aktifkan Scrobbling terlebih dahulu.",
+  "@scrobbleNeedsScrobbling": {
+    "description": "Scrobbling settings subtitle line: why Show Now Playing is greyed out, or why waiting scrobbles do not sync, while the Scrobbling switch is off"
+  },
   "homeGreetingMorning1": "Selamat pagi",
   "homeGreetingMorning2": "Pagi yang cerah",
   "homeGreetingMorning3": "Awali harimu",
