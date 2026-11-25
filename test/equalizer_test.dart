@@ -41,6 +41,39 @@ void main() {
     playbackEqualizerError.value = null;
   });
 
+  testWidgets('Mornye equalizer messages use the app glass', (tester) async {
+    tester.view.physicalSize = const Size(1200, 3000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          theme: MornyeTheme.build(Brightness.dark),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const EqualizerScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save preset'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(EditableText), 'Evening');
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(
+      find.ancestor(
+        of: find.text('Preset saved'),
+        matching: find.byType(MornyeGlassPanel),
+      ),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('slider bursts serialize only the final persisted snapshot', (
     tester,
   ) async {
