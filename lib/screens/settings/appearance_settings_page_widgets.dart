@@ -20,7 +20,12 @@ class _ThemePreviewCard extends StatelessWidget {
               children: [
                 Text(
                   context.l10n.navLibrary,
-                  style: Theme.of(context).textTheme.headlineLarge,
+                  // The large title of a real page (AppSliverHeader).
+                  style: Theme.of(context).textTheme.headlineLarge?.copyWith(
+                    fontSize: context.tokens.headerExpandedTitleSize,
+                    fontWeight: FontWeight.bold,
+                    letterSpacing: -0.7,
+                  ),
                 ),
                 const SizedBox(height: 16),
                 Row(

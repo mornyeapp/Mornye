@@ -151,6 +151,27 @@ void main() {
     expect(tester.state(find.byKey(const ValueKey('app-state'))), before);
   });
 
+  testWidgets('the Mornye style preview titles its page as a real page does', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({kThemeStyleKey: 'mornye'});
+    final prefs = await SharedPreferences.getInstance();
+    await openSettings(tester, prefs);
+    TextStyle resolved(Finder text) {
+      final widget = tester.widget<Text>(text);
+      return DefaultTextStyle.of(
+        tester.element(text),
+      ).style.merge(widget.style);
+    }
+
+    // The page's own large title, and the preview's above its tab bar.
+    final page = resolved(find.text('Appearance').first);
+    final preview = resolved(find.text('Library').first);
+    expect(preview.fontSize, page.fontSize);
+    expect(preview.fontWeight, page.fontWeight);
+    expect(preview.letterSpacing, page.letterSpacing);
+  });
+
   for (final mode in [ThemeMode.light, ThemeMode.dark]) {
     testWidgets(
       'glass outlines toggle survives restart and local themes ($mode)',
