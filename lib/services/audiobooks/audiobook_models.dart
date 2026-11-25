@@ -11,18 +11,26 @@ String audiobookHash(String value) =>
 /// The id of the book whose root source is [rootSource].
 String audiobookIdFor(String rootSource) => 'book:${audiobookHash(rootSource)}';
 
-/// The queue item id of part [index] of [bookId].
-String audiobookPartMediaId(String bookId, int index) => '$bookId:$index';
+/// The stable key of a book file: 12 hex digits of the SHA-1 of its
+/// [source]. Unlike its index, it stays put when files are added around it.
+String audiobookPartKey(String source) =>
+    sha1.convert(utf8.encode(source)).toString().substring(0, 12);
 
-/// The book id and part index a book queue item id names, or null when
+/// The queue item id of the file with [partKey] in [bookId].
+String audiobookPartMediaId(String bookId, String partKey) =>
+    '$bookId:$partKey';
+
+final _partKeyPattern = RegExp(r'^[0-9a-f]{12}$');
+
+/// The book id and part key a book queue item id names, or null when
 /// [mediaId] is not one.
-({String bookId, int index})? parseAudiobookPartMediaId(String mediaId) {
+({String bookId, String partKey})? parseAudiobookPartMediaId(String mediaId) {
   if (!mediaId.startsWith('book:')) return null;
   final split = mediaId.lastIndexOf(':');
   if (split <= 'book:'.length) return null;
-  final index = int.tryParse(mediaId.substring(split + 1));
-  if (index == null || index < 0) return null;
-  return (bookId: mediaId.substring(0, split), index: index);
+  final key = mediaId.substring(split + 1);
+  if (!_partKeyPattern.hasMatch(key)) return null;
+  return (bookId: mediaId.substring(0, split), partKey: key);
 }
 
 /// Where an audiobook folder lives.
@@ -126,21 +134,28 @@ class AudiobookFolder {
 /// One file of an audiobook.
 @immutable
 class AudiobookPart {
-  const AudiobookPart({
+  AudiobookPart({
     required this.index,
     required this.source,
     required this.title,
+    String? key,
     this.fileName = '',
     this.duration,
     this.sizeBytes,
     this.modified,
     this.probed = false,
-  });
+  }) : key = key ?? audiobookPartKey(source);
 
+  /// Its place in the book now; it moves when files are added before it.
   final int index;
 
   /// The file path, `content://` uri or `network://` source it plays from.
   final String source;
+
+  /// [audiobookPartKey] of the source the file was found at. Kept when the
+  /// source is only rebased (iOS moving the app folder), so progress,
+  /// queue ids and bookmarks stay on this file.
+  final String key;
   final String title;
   final String fileName;
 
@@ -168,6 +183,7 @@ class AudiobookPart {
   }) => AudiobookPart(
     index: index ?? this.index,
     source: source ?? this.source,
+    key: key,
     title: title ?? this.title,
     fileName: fileName ?? this.fileName,
     duration: duration ?? this.duration,
@@ -179,6 +195,7 @@ class AudiobookPart {
   Map<String, dynamic> toJson() => {
     'index': index,
     'source': source,
+    'key': key,
     'title': title,
     if (fileName.isNotEmpty) 'fileName': fileName,
     if (duration != null) 'durationMs': duration!.inMilliseconds,
@@ -193,9 +210,11 @@ class AudiobookPart {
     if (index == null || source is! String || source.isEmpty) return null;
     final durationMs = (json['durationMs'] as num?)?.toInt();
     final modifiedMs = (json['modifiedMs'] as num?)?.toInt();
+    final key = json['key'];
     return AudiobookPart(
       index: index,
       source: source,
+      key: key is String && _partKeyPattern.hasMatch(key) ? key : null,
       title: json['title'] as String? ?? '',
       fileName: json['fileName'] as String? ?? '',
       duration: durationMs == null || durationMs <= 0
@@ -262,10 +281,26 @@ class Audiobook {
   /// The 16 hex digits of the id, used for the cover file name.
   String get hash => id.substring('book:'.length);
 
-  String partMediaId(int index) => audiobookPartMediaId(id, index);
+  /// The queue item id of the part now at [index].
+  String partMediaId(int index) => audiobookPartMediaId(id, parts[index].key);
 
   AudiobookPart? partAt(int index) =>
       index >= 0 && index < parts.length ? parts[index] : null;
+
+  /// The part with the stable [key], wherever it sits now.
+  AudiobookPart? partByKey(String key) {
+    for (final part in parts) {
+      if (part.key == key) return part;
+    }
+    return null;
+  }
+
+  /// The part a book queue item id names, or null when it is not this
+  /// book's or its file is gone.
+  AudiobookPart? partForMediaId(String mediaId) {
+    final ids = parseAudiobookPartMediaId(mediaId);
+    return ids == null || ids.bookId != id ? null : partByKey(ids.partKey);
+  }
 
   Audiobook copyWith({
     String? title,
@@ -344,6 +379,7 @@ class AudiobookBookmark {
     required this.id,
     required this.bookId,
     required this.partIndex,
+    this.partKey = '',
     required this.position,
     this.note = '',
     required this.createdAt,
@@ -351,24 +387,44 @@ class AudiobookBookmark {
 
   final String id;
   final String bookId;
+
+  /// The part's place when shown; [resolvedIn] brings it up to date.
   final int partIndex;
+
+  /// The [AudiobookPart.key] of the file the bookmark is in; it decides
+  /// which part the bookmark follows. Empty falls back to [partIndex].
+  final String partKey;
   final Duration position;
   final String note;
   final DateTime createdAt;
 
-  AudiobookBookmark copyWith({String? note}) => AudiobookBookmark(
-    id: id,
-    bookId: bookId,
-    partIndex: partIndex,
-    position: position,
-    note: note ?? this.note,
-    createdAt: createdAt,
-  );
+  AudiobookBookmark copyWith({String? note, int? partIndex}) =>
+      AudiobookBookmark(
+        id: id,
+        bookId: bookId,
+        partIndex: partIndex ?? this.partIndex,
+        partKey: partKey,
+        position: position,
+        note: note ?? this.note,
+        createdAt: createdAt,
+      );
+
+  /// This bookmark with the index its file has in [book] now, or null
+  /// when that file is no longer part of it.
+  AudiobookBookmark? resolvedIn(Audiobook book) {
+    if (partKey.isEmpty) {
+      return book.partAt(partIndex) == null ? null : this;
+    }
+    final part = book.partByKey(partKey);
+    if (part == null) return null;
+    return part.index == partIndex ? this : copyWith(partIndex: part.index);
+  }
 
   Map<String, dynamic> toJson() => {
     'id': id,
     'bookId': bookId,
     'partIndex': partIndex,
+    if (partKey.isNotEmpty) 'partKey': partKey,
     'positionMs': position.inMilliseconds,
     if (note.isNotEmpty) 'note': note,
     'createdAt': createdAt.toIso8601String(),
@@ -382,6 +438,7 @@ class AudiobookBookmark {
       id: id,
       bookId: bookId,
       partIndex: (json['partIndex'] as num?)?.toInt() ?? 0,
+      partKey: json['partKey'] as String? ?? '',
       position: Duration(
         milliseconds: (json['positionMs'] as num?)?.toInt() ?? 0,
       ),

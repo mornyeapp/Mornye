@@ -401,24 +401,27 @@ class AudiobooksNotifier extends Notifier<AudiobooksState> {
     unawaited(rescan());
   }
 
-  /// Marks [position] in part [partIndex] of [bookId].
+  /// Marks [position] in part [partIndex] of [bookId]. The bookmark follows
+  /// that file by its key, so it stays on it when files are added before it.
   Future<AudiobookBookmark> addBookmark(
     String bookId, {
     required int partIndex,
     required Duration position,
     String note = '',
   }) async {
+    await _ensureLoaded();
     final now = DateTime.now();
     final bookmark = AudiobookBookmark(
       id: 'bookmark:${now.microsecondsSinceEpoch}:${_bookmarkCounter++}',
       bookId: bookId,
       partIndex: partIndex,
+      partKey: state.bookById(bookId)?.partAt(partIndex)?.key ?? '',
       position: position,
       note: note.trim(),
       createdAt: now,
     );
     await _mutate(() => _db.upsertBookmark(bookmark));
-    ref.invalidate(audiobookBookmarksProvider(bookId));
+    ref.invalidate(_storedBookmarksProvider(bookId));
     return bookmark;
   }
 
@@ -426,12 +429,12 @@ class AudiobooksNotifier extends Notifier<AudiobooksState> {
     await _mutate(
       () => _db.upsertBookmark(bookmark.copyWith(note: note.trim())),
     );
-    ref.invalidate(audiobookBookmarksProvider(bookmark.bookId));
+    ref.invalidate(_storedBookmarksProvider(bookmark.bookId));
   }
 
   Future<void> deleteBookmark(AudiobookBookmark bookmark) async {
     await _mutate(() => _db.removeBookmark(bookmark.id));
-    ref.invalidate(audiobookBookmarksProvider(bookmark.bookId));
+    ref.invalidate(_storedBookmarksProvider(bookmark.bookId));
   }
 }
 
@@ -541,11 +544,30 @@ final audiobooksByAuthorProvider =
       return groups;
     });
 
-/// The bookmarks of book [bookId] in listening order.
-final audiobookBookmarksProvider = FutureProvider.autoDispose
+/// The stored bookmarks; apart from the book so the notifier can refresh
+/// them without depending on itself.
+final _storedBookmarksProvider = FutureProvider.autoDispose
     .family<List<AudiobookBookmark>, String>(
       (ref, bookId) => ref.watch(audiobookDatabaseProvider).bookmarks(bookId),
     );
+
+/// The bookmarks of book [bookId] in listening order. Each one's
+/// [AudiobookBookmark.partIndex] is where its file sits now;
+/// bookmarks whose file left the book are not listed.
+final audiobookBookmarksProvider = FutureProvider.autoDispose
+    .family<List<AudiobookBookmark>, String>((ref, bookId) async {
+      final book = ref.watch(audiobookProvider(bookId));
+      final stored = await ref.watch(_storedBookmarksProvider(bookId).future);
+      if (book == null) return stored;
+      final resolved = [
+        for (final bookmark in stored) ?bookmark.resolvedIn(book),
+      ];
+      resolved.sort((a, b) {
+        final byPart = a.partIndex.compareTo(b.partIndex);
+        return byPart != 0 ? byPart : a.position.compareTo(b.position);
+      });
+      return resolved;
+    });
 
 /// The queue items of [book]: every part, in order.
 List<PlayableMedia> bookPlayables(Audiobook book) {

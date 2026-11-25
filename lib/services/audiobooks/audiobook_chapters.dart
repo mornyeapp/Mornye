@@ -24,13 +24,13 @@ class AudiobookChapterReader {
   }
 
   /// The chapters of the book queue item [media], found by its id
-  /// (`<book id>:<part index>`). A part the store does not know is probed
+  /// (`<book id>:<part key>`). A part the store does not know is probed
   /// each time and not cached.
   Future<List<MediaChapter>> ofMedia(PlayableMedia media) async {
     if (media.kind != MediaKind.book) return const [];
     final ids = parseAudiobookPartMediaId(media.id);
     final book = ids == null ? null : await _database.book(ids.bookId);
-    final part = book?.partAt(ids!.index);
+    final part = book?.partForMediaId(media.id);
     if (part == null || part.source != media.source) {
       return (await _probe(media.source))?.chapters ?? const [];
     }

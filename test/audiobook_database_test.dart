@@ -291,12 +291,26 @@ void main() {
     });
   });
 
-  test('part media ids parse back', () {
-    expect(parseAudiobookPartMediaId('book:0123456789abcdef:12'), (
+  test('part media ids carry a key of the file, not its index', () {
+    final book = _book('book:0123456789abcdef', 'f', title: 'Novel');
+    final part = book.parts.single;
+    final key = audiobookPartKey(part.source);
+    expect(key, hasLength(12));
+    expect(part.key, key);
+    expect(book.partMediaId(0), 'book:0123456789abcdef:$key');
+    expect(parseAudiobookPartMediaId(book.partMediaId(0)), (
       bookId: 'book:0123456789abcdef',
-      index: 12,
+      partKey: key,
     ));
+    expect(book.partForMediaId(book.partMediaId(0)), same(part));
+    expect(book.partForMediaId('book:other:$key'), isNull);
+    expect(parseAudiobookPartMediaId('book:0123456789abcdef:12'), isNull);
     expect(parseAudiobookPartMediaId('book:0123456789abcdef'), isNull);
     expect(parseAudiobookPartMediaId('episode:a:b'), isNull);
+
+    // A rebased source keeps the key, and so the queue id, it was found with.
+    final moved = part.copyWith(source: '/elsewhere/Novel/01.m4b');
+    expect(moved.key, key);
+    expect(AudiobookPart.fromJson(moved.toJson())!.key, key);
   });
 }

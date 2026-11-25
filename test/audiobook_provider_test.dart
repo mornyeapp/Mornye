@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/providers/audiobook_provider.dart';
@@ -339,7 +340,12 @@ void main() {
     await addBooks('/a', ['Alpha']);
     final book = state().books.single;
     final items = bookPlayables(book);
-    expect(items.map((i) => i.id), ['${book.id}:0', '${book.id}:1']);
+    String key(String source) =>
+        sha1.convert(utf8.encode(source)).toString().substring(0, 12);
+    expect(items.map((i) => i.id), [
+      '${book.id}:${key('/a/Alpha/01.mp3')}',
+      '${book.id}:${key('/a/Alpha/02.mp3')}',
+    ]);
     final first = items.first;
     expect(first.kind, MediaKind.book);
     expect(first.collectionId, book.id);
@@ -352,4 +358,69 @@ void main() {
     expect(restored.kind, MediaKind.book);
     expect(restored.collectionId, book.id);
   });
+
+  test(
+    'a file added in front keeps every old part\'s progress on its file',
+    () async {
+      await addBooks('/a', ['Alpha']);
+      final before = state().books.single;
+      final firstId = before.partMediaId(0);
+      final secondId = before.partMediaId(1);
+      await progress.setFinished(
+        mediaId: firstId,
+        kind: MediaKind.book,
+        collectionId: before.id,
+        finished: true,
+        duration: const Duration(minutes: 30),
+      );
+      await progress.save(
+        mediaId: secondId,
+        kind: MediaKind.book,
+        collectionId: before.id,
+        position: const Duration(minutes: 7),
+        duration: const Duration(minutes: 30),
+      );
+      await notifier().addBookmark(
+        before.id,
+        partIndex: 1,
+        position: const Duration(minutes: 6),
+      );
+
+      // 00.mp3 sorts before both old files.
+      listing.folders['/a/Alpha']!['00.mp3'] = big;
+      await notifier().rescan();
+      final after = state().books.single;
+      expect(after.id, before.id);
+      expect(after.parts.map((p) => p.fileName), [
+        '00.mp3',
+        '01.mp3',
+        '02.mp3',
+      ]);
+      expect(after.partMediaId(1), firstId);
+      expect(after.partMediaId(2), secondId);
+
+      final stored = await progress.forCollection(after.id);
+      expect(stored[after.partMediaId(1)]!.finished, isTrue);
+      expect(
+        stored[after.partMediaId(2)]!.position,
+        const Duration(minutes: 7),
+      );
+      expect(stored.containsKey(after.partMediaId(0)), isFalse);
+
+      final overall = AudiobookProgress.of(after, stored);
+      expect(overall.currentPart, 2);
+      expect(overall.position, const Duration(minutes: 7));
+      expect(overall.listened, const Duration(minutes: 37));
+
+      await container.read(audiobookActionsProvider).play(after);
+      expect(played.last.index, 2);
+      expect(played.last.items[2].id, secondId);
+
+      final provider = audiobookBookmarksProvider(after.id);
+      container.listen(provider, (_, _) {});
+      final marks = await container.read(provider.future);
+      expect(marks.single.partIndex, 2);
+      expect(marks.single.partKey, after.parts[2].key);
+    },
+  );
 }

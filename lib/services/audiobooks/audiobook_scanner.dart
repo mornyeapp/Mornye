@@ -547,6 +547,7 @@ class AudiobookScanner {
     parts[partIndex] = AudiobookPart(
       index: part.index,
       source: part.source,
+      key: part.key,
       title: title ?? part.title,
       fileName: part.fileName,
       duration: info.duration ?? part.duration,
