@@ -559,7 +559,6 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
     Color? iconBgColor,
     Widget? coverWidget,
     required String title,
-    required int count,
     required String countLabel,
     required VoidCallback onTap,
     VoidCallback? onLongPress,
@@ -592,7 +591,6 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
         colorScheme: colorScheme,
         cover: cover,
         title: title,
-        count: count,
         countLabel: countLabel,
         onTap: onTap,
         onLongPress: onLongPress,
@@ -605,14 +603,14 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
     required ColorScheme colorScheme,
     required Widget cover,
     required String title,
-    required int count,
     required String countLabel,
     required VoidCallback onTap,
     VoidCallback? onLongPress,
   }) {
     return Semantics(
       button: true,
-      label: context.l10n.a11yOpenItemCount(title, count),
+      // Reads the count as the card shows it: tracks or artists.
+      label: context.l10n.a11yOpenTitleDetails(title, countLabel),
       child: GestureDetector(
         onTap: onTap,
         onLongPress: onLongPress,
@@ -775,7 +773,6 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
         icon: icon,
         iconBgColor: color,
         title: title,
-        count: count,
         countLabel: entry.type == _CollectionEntryType.favoriteArtists
             ? context.l10n.collectionArtistCount(count)
             : context.l10n.collectionPlaylistTracks(count),
@@ -796,7 +793,6 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
             colorScheme: colorScheme,
             coverWidget: _buildPlaylistCover(context, playlist, colorScheme),
             title: playlist.name,
-            count: playlist.trackCount,
             countLabel: context.l10n.collectionPlaylistTracks(
               playlist.trackCount,
             ),

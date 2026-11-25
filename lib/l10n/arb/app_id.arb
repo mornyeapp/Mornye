@@ -2887,6 +2887,19 @@
       }
     }
   },
+  "a11yOpenTitleDetails": "Buka {title}, {details}",
+  "@a11yOpenTitleDetails": {
+    "description": "Screen reader label of a Library collection card: its name and the count line under it",
+    "placeholders": {
+      "title": {
+        "type": "String"
+      },
+      "details": {
+        "type": "String",
+        "description": "The count line of the card, for example 12 tracks"
+      }
+    }
+  },
   "extensionsMetadataPriority": "Prioritas Metadata",
   "@extensionsMetadataPriority": {
     "description": "Setting - metadata provider order"

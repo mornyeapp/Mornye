@@ -892,6 +892,11 @@ void main() {
         find.text(l10nOf(tester).collectionPlaylistTracks(0)),
         findsOneWidget,
       );
+      // A screen reader hears the same count, not "0 items".
+      expect(
+        find.bySemanticsLabel(RegExp('^Open Example saved playlist, 0 tracks')),
+        findsWidgets,
+      );
       final name = find.text('Example saved playlist');
       final text = tester.widget<Text>(name.first);
       final scheme = Theme.of(tester.element(name.first)).colorScheme;
