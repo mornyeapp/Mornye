@@ -152,7 +152,9 @@ class MornyePlayerActionsSheet extends ConsumerWidget {
             context,
             book ? 'book' : 'show',
             book ? l10n.playerGoToBook : l10n.playerGoToShow,
-            book ? CupertinoIcons.book : CupertinoIcons.mic,
+            book
+                ? CupertinoIcons.book
+                : CupertinoIcons.antenna_radiowaves_left_right,
             subtitle: book || owner.isEmpty ? null : owner,
           ),
         ],

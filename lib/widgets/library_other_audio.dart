@@ -18,10 +18,8 @@ IconData libraryOtherAudioIcon(
 }) => switch (section) {
   LibrarySection.audiobooks => audiobookIcon(mornye: mornye),
   LibrarySection.radio =>
-    mornye
-        ? CupertinoIcons.antenna_radiowaves_left_right
-        : Icons.radio_outlined,
-  _ => Icons.podcasts,
+    mornye ? CupertinoIcons.dot_radiowaves_left_right : Icons.radio_outlined,
+  _ => mornye ? CupertinoIcons.antenna_radiowaves_left_right : Icons.podcasts,
 };
 
 /// The name of a Library entry in [LibrarySection.otherAudio].

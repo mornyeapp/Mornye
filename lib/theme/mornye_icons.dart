@@ -296,7 +296,11 @@ IconData _cupertinoFor(IconData icon) {
     Icons.video_library ||
     Icons.video_library_outlined ||
     Icons.smart_display_outlined => CupertinoIcons.play_rectangle,
-    Icons.podcasts => CupertinoIcons.mic,
+    // Artists already take the microphone.
+    Icons.podcasts => CupertinoIcons.antenna_radiowaves_left_right,
+    Icons.radio ||
+    Icons.radio_outlined => CupertinoIcons.dot_radiowaves_left_right,
+    Icons.auto_stories_outlined || Icons.menu_book => CupertinoIcons.book,
     Icons.monitor_heart_outlined => CupertinoIcons.waveform_path_ecg,
     Icons.warning_amber_rounded ||
     Icons.warning_amber_outlined => CupertinoIcons.exclamationmark_triangle,
