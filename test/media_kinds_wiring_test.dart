@@ -35,4 +35,52 @@ void main() {
     moves.onItem(null, 2);
     expect(noted, hasLength(2));
   });
+
+  group('podcastFeedLink', () {
+    test('reads feed and pcast links', () {
+      expect(
+        podcastFeedLink('feed://example.com/show/rss'),
+        'http://example.com/show/rss',
+      );
+      expect(
+        podcastFeedLink('feed:https://example.com/show.xml'),
+        'https://example.com/show.xml',
+      );
+      expect(
+        podcastFeedLink('pcast://example.com/podcast'),
+        'http://example.com/podcast',
+      );
+      expect(podcastFeedLink('feed:nothing'), isNull);
+    });
+
+    test('takes web links that name a feed or an OPML file', () {
+      for (final link in [
+        'https://example.com/show.rss',
+        'https://example.com/show.XML?key=1',
+        'https://example.com/blog/feed',
+        'https://example.com/blog/feed/',
+        'http://example.com/shows.opml',
+      ]) {
+        expect(podcastFeedLink(' $link '), link, reason: link);
+      }
+    });
+
+    test('leaves streams, pages and other links alone', () {
+      for (final link in [
+        'https://example.com/live.m3u',
+        'https://example.com/live.m3u8',
+        'https://example.com/live.pls',
+        'https://example.com/stream.mp3',
+        'https://example.com/stream.aac',
+        'https://example.com/stream.ogg',
+        'https://example.com',
+        'https://example.com/album/123',
+        'https://example.com/feeds',
+        'file:///music/show.xml',
+        'not a link',
+      ]) {
+        expect(podcastFeedLink(link), isNull, reason: link);
+      }
+    });
+  });
 }

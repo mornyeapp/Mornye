@@ -23,8 +23,10 @@ import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/system_volume_provider.dart';
 import 'package:mornye/screens/home_tab.dart';
 import 'package:mornye/screens/main_shell.dart';
+import 'package:mornye/screens/podcasts/podcast_show_screen.dart';
 import 'package:mornye/screens/queue_tab.dart';
 import 'package:mornye/screens/settings/settings_tab.dart';
+import 'package:mornye/services/share_intent_service.dart';
 import 'package:mornye/services/shell_navigation_service.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
@@ -293,6 +295,21 @@ void main() {
       .value;
   double? tabPage(WidgetTester tester) =>
       tester.widget<PageView>(tabView()).controller!.page;
+
+  for (final mornye in [false, true]) {
+    testWidgets('a shared podcast feed opens its show in the Library '
+        '(${mornye ? 'Mornye' : 'Material'})', (tester) async {
+      await pumpShell(tester, desktop: false, mornye: mornye);
+      ShareIntentService().injectUrl('feed://example.com/show/rss');
+      await settle(tester);
+      await settle(tester);
+      final show = tester.widget<PodcastShowScreen>(
+        find.byType(PodcastShowScreen),
+      );
+      expect(show.feedUrl, 'http://example.com/show/rss');
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets('a desktop style change keeps the page of the marked '
       'destination', (tester) async {

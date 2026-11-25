@@ -18,7 +18,9 @@ import 'package:mornye/providers/extension_auto_update_provider.dart';
 import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/network_upload_provider.dart';
+import 'package:mornye/providers/media_kinds_wiring.dart' show podcastFeedLink;
 import 'package:mornye/providers/podcast_provider.dart';
+import 'package:mornye/screens/podcasts/podcast_show_screen.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/playback_notification_provider.dart';
 import 'package:mornye/providers/repo_provider.dart';
@@ -441,6 +443,29 @@ class _MainShellState extends ConsumerState<MainShell>
 
   Future<void> _handleSharedUrl(String url) async {
     if (!mounted) return;
+
+    // A podcast feed opens its show in the Library, before any extension
+    // reads the link.
+    final feedUrl = ref.read(settingsProvider).usesBuiltInPlayer
+        ? podcastFeedLink(url)
+        : null;
+    if (feedUrl != null) {
+      Navigator.of(context).popUntil((route) => route.isFirst);
+      _onShellTabRequested(ShellTab.library);
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted) return;
+      final navigator =
+          _libraryTabNavigatorKey.currentState ?? Navigator.of(context);
+      navigator.popUntil((route) => route.isFirst);
+      unawaited(
+        navigator.push(
+          SteadyPageRoute<void>(
+            builder: (_) => PodcastShowScreen(feedUrl: feedUrl),
+          ),
+        ),
+      );
+      return;
+    }
 
     Navigator.of(context).popUntil((route) => route.isFirst);
     _onShellTabRequested(ShellTab.search);

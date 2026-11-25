@@ -48,6 +48,36 @@ class StationMoves {
   }
 }
 
+/// The podcast feed a shared or opened [link] names, else null: a `feed:`
+/// or `pcast:` link, or an http(s) link whose path ends in `.rss`, `.xml`
+/// or `/feed`, or names an `.opml` file. Stream and playlist links are left
+/// alone; live radio is added on its own page.
+String? podcastFeedLink(String link) {
+  final text = link.trim();
+  final uri = Uri.tryParse(text);
+  if (uri == null) return null;
+  if (uri.isScheme('feed') || uri.isScheme('pcast')) {
+    // `feed:https://host/path` wraps a whole link; `feed://host/path` names
+    // the host itself, over plain http as such links mean.
+    final rest = text.substring(text.indexOf(':') + 1);
+    final target = Uri.tryParse(rest.startsWith('//') ? 'http:$rest' : rest);
+    if (target == null || !_isWebLink(target)) return null;
+    return target.toString();
+  }
+  if (!_isWebLink(uri)) return null;
+  var path = uri.path.toLowerCase();
+  if (path.endsWith('/')) path = path.substring(0, path.length - 1);
+  final names =
+      path.endsWith('.rss') ||
+      path.endsWith('.xml') ||
+      path.endsWith('/feed') ||
+      path.endsWith('.opml');
+  return names ? text : null;
+}
+
+bool _isWebLink(Uri uri) =>
+    (uri.isScheme('http') || uri.isScheme('https')) && uri.host.isNotEmpty;
+
 /// Records and reports each station reached with Next or Previous, for the
 /// life of the app.
 ProviderSubscription<AsyncValue<MediaItem?>> watchStationMoves(WidgetRef ref) {
