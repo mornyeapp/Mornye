@@ -29,6 +29,8 @@ import 'package:mornye/widgets/mornye_player_slider.dart';
 import 'package:mornye/widgets/playback_seek_slider.dart';
 import 'package:mornye/widgets/playback_tempo_sheet.dart';
 import 'package:mornye/widgets/playback_time_builder.dart';
+import 'package:mornye/widgets/player_kinds/player_kind_state.dart';
+import 'package:mornye/widgets/player_kinds/player_kind_widgets.dart';
 
 const _mornyeTimelinePadding = 28.0;
 
@@ -60,7 +62,13 @@ class PlayerPlaybackControls extends ConsumerWidget {
     this.transportTopPadding = 16,
     this.edgeAligned = false,
     this.showPlaybackModes = true,
+    this.kind = MediaKind.song,
   });
+
+  /// What plays. A station shows a Live mark in place of the timeline and
+  /// changes station with previous and next; an episode or audiobook file
+  /// skips by seconds beside play, with previous and next at the ends.
+  final MediaKind kind;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -68,10 +76,22 @@ class PlayerPlaybackControls extends ConsumerWidget {
     final mornye = context.isMornye;
     final isPlaying = ref.watch(playbackPlayingProvider);
     final isLoading = ref.watch(playbackLoadingProvider);
+    final l10n = context.l10n;
+    final live = kind.isLive;
+    final spoken = kind.isSpoken;
+    final chapters = spoken && ref.watch(playerChaptersProvider).isNotEmpty;
+    final skip = spoken ? watchSkipSeconds(ref) : null;
+    final previousTooltip = playerPreviousTooltip(
+      l10n,
+      kind,
+      chapters: chapters,
+    );
+    final nextTooltip = playerNextTooltip(l10n, kind, chapters: chapters);
     // Mornye's desktop player keeps a compact transport, with shuffle
     // and repeat at the timeline's ends; its phone player has them in the queue.
     final desktopMornye = mornye && edgeAligned;
-    final showModes = showPlaybackModes && (!mornye || edgeAligned);
+    final showModes =
+        kind.isSong && showPlaybackModes && (!mornye || edgeAligned);
     final skipSize = desktopMornye ? 30.0 : 40.0;
     final playPauseSize = desktopMornye
         ? (isPlaying ? 34.0 : 32.0)
@@ -88,136 +108,160 @@ class PlayerPlaybackControls extends ConsumerWidget {
       textDirection: TextDirection.ltr,
       child: Column(
         children: [
-          // Position ticks repaint only the timeline.
-          RepaintBoundary(
-            child: ValueListenableBuilder<Duration?>(
-              valueListenable: seekPreview,
-              builder: (context, preview, _) => Consumer(
-                builder: (context, ref, quality) {
-                  final visible = TickerMode.valuesOf(context).enabled;
-                  final position = visible
-                      ? ref.watch(playbackPositionProvider)
-                      : ref.read(playbackPositionProvider);
-                  final playback = visible
-                      ? ref.watch(playbackStateProvider).value
-                      : ref.read(playbackStateProvider).value;
-                  return Padding(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: edgeAligned
-                          ? 0
-                          : mornye
-                          ? _mornyeTimelinePadding
-                          : 16,
-                    ),
-                    child: Column(
-                      children: [
-                        SliderTheme(
-                          data: SliderThemeData(
-                            trackHeight: 4,
-                            activeTrackColor: mornye
-                                ? colorScheme.onSurface
-                                : colorScheme.primary,
-                            // Material matches the volume slider's M3 inactive
-                            // track below it.
-                            inactiveTrackColor: mornye
-                                ? colorScheme.onSurface.withValues(alpha: 0.18)
-                                : colorScheme.secondaryContainer,
-                            thumbColor: mornye
-                                ? colorScheme.onSurface
-                                : colorScheme.primary,
-                            // A 7dp thumb was hard to grab; 10dp with a 24dp overlay
-                            // gives the drag gesture a full-size target.
-                            thumbShape: const RoundSliderThumbShape(
-                              enabledThumbRadius: 10,
+          // A station has no length to seek in or count down.
+          if (live)
+            SizedBox(
+              key: const ValueKey('player-live-row'),
+              height: mornye ? 44 : 56,
+              child: Center(
+                child: PlayerLiveMark(color: colorScheme.onSurfaceVariant),
+              ),
+            )
+          else
+            // Position ticks repaint only the timeline.
+            RepaintBoundary(
+              child: ValueListenableBuilder<Duration?>(
+                valueListenable: seekPreview,
+                builder: (context, preview, _) => Consumer(
+                  builder: (context, ref, quality) {
+                    final visible = TickerMode.valuesOf(context).enabled;
+                    final position = visible
+                        ? ref.watch(playbackPositionProvider)
+                        : ref.read(playbackPositionProvider);
+                    final playback = visible
+                        ? ref.watch(playbackStateProvider).value
+                        : ref.read(playbackStateProvider).value;
+                    return Padding(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: edgeAligned
+                            ? 0
+                            : mornye
+                            ? _mornyeTimelinePadding
+                            : 16,
+                      ),
+                      child: Column(
+                        children: [
+                          SliderTheme(
+                            data: SliderThemeData(
+                              trackHeight: 4,
+                              activeTrackColor: mornye
+                                  ? colorScheme.onSurface
+                                  : colorScheme.primary,
+                              // Material matches the volume slider's M3 inactive
+                              // track below it.
+                              inactiveTrackColor: mornye
+                                  ? colorScheme.onSurface.withValues(
+                                      alpha: 0.18,
+                                    )
+                                  : colorScheme.secondaryContainer,
+                              thumbColor: mornye
+                                  ? colorScheme.onSurface
+                                  : colorScheme.primary,
+                              // A 7dp thumb was hard to grab; 10dp with a 24dp overlay
+                              // gives the drag gesture a full-size target.
+                              thumbShape: const RoundSliderThumbShape(
+                                enabledThumbRadius: 10,
+                              ),
+                              overlayShape: const RoundSliderOverlayShape(
+                                overlayRadius: 24,
+                              ),
                             ),
-                            overlayShape: const RoundSliderOverlayShape(
-                              overlayRadius: 24,
+                            child: PlaybackSeekSlider(
+                              key: ValueKey(mediaId),
+                              position: position,
+                              duration: duration,
+                              onSeek: controller.seek,
+                              preview: seekPreview,
+                              playing: isPlaying && !isLoading,
+                              edgeAligned: edgeAligned,
                             ),
                           ),
-                          child: PlaybackSeekSlider(
-                            key: ValueKey(mediaId),
-                            position: position,
-                            duration: duration,
-                            onSeek: controller.seek,
-                            preview: seekPreview,
-                            playing: isPlaying && !isLoading,
-                            edgeAligned: edgeAligned,
+                          if (!mornye) const SizedBox(height: 8),
+                          Padding(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: edgeAligned
+                                  ? 0
+                                  : mornye
+                                  ? MornyePlayerSlider.horizontalInset
+                                  : 12,
+                            ),
+                            child: PlaybackTimeBuilder(
+                              key: ValueKey(mediaId),
+                              position: position,
+                              duration: duration,
+                              playback: playback,
+                              preview: preview,
+                              builder: (context, elapsedSeconds) => Row(
+                                children: [
+                                  if (mornye)
+                                    MornyePlaybackTime(
+                                      key: ValueKey('elapsed:$mediaId'),
+                                      seconds: elapsedSeconds,
+                                      style: timeStyle,
+                                      hours: spoken,
+                                    )
+                                  else
+                                    Text(
+                                      spoken
+                                          ? formatPlayerClock(elapsedSeconds)
+                                          : formatClock(elapsedSeconds),
+                                      style: timeStyle,
+                                    ),
+                                  Expanded(child: Center(child: quality)),
+                                  if (mornye)
+                                    MornyePlaybackTime(
+                                      key: ValueKey('remaining:$mediaId'),
+                                      // Subtract whole seconds so both labels roll together,
+                                      // even when the track duration includes milliseconds.
+                                      seconds:
+                                          (duration.inSeconds - elapsedSeconds)
+                                              .clamp(0, duration.inSeconds),
+                                      remaining: true,
+                                      style: timeStyle,
+                                      hours: spoken,
+                                    )
+                                  else
+                                    Text(
+                                      spoken
+                                          ? formatPlayerClock(
+                                              duration.inSeconds,
+                                            )
+                                          : formatClock(duration.inSeconds),
+                                      style: timeStyle,
+                                    ),
+                                ],
+                              ),
+                            ),
                           ),
-                        ),
-                        if (!mornye) const SizedBox(height: 8),
-                        Padding(
-                          padding: EdgeInsets.symmetric(
-                            horizontal: edgeAligned
-                                ? 0
-                                : mornye
-                                ? MornyePlayerSlider.horizontalInset
-                                : 12,
-                          ),
-                          child: PlaybackTimeBuilder(
-                            key: ValueKey(mediaId),
-                            position: position,
-                            duration: duration,
-                            playback: playback,
-                            preview: preview,
-                            builder: (context, elapsedSeconds) => Row(
+                        ],
+                      ),
+                    );
+                  },
+                  // Talk has no audio format to show here and no AutoMix; its
+                  // speed takes the place, always in reach.
+                  child: spoken
+                      ? PlayerSpeedChip(colorScheme: colorScheme)
+                      : Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
                               children: [
-                                if (mornye)
-                                  MornyePlaybackTime(
-                                    key: ValueKey('elapsed:$mediaId'),
-                                    seconds: elapsedSeconds,
-                                    style: timeStyle,
-                                  )
-                                else
-                                  Text(
-                                    formatClock(elapsedSeconds),
-                                    style: timeStyle,
+                                Flexible(
+                                  child: _QualityBadge(
+                                    metadata: metadata,
+                                    colorScheme: colorScheme,
                                   ),
-                                Expanded(child: Center(child: quality)),
-                                if (mornye)
-                                  MornyePlaybackTime(
-                                    key: ValueKey('remaining:$mediaId'),
-                                    // Subtract whole seconds so both labels roll together,
-                                    // even when the track duration includes milliseconds.
-                                    seconds:
-                                        (duration.inSeconds - elapsedSeconds)
-                                            .clamp(0, duration.inSeconds),
-                                    remaining: true,
-                                    style: timeStyle,
-                                  )
-                                else
-                                  Text(
-                                    formatClock(duration.inSeconds),
-                                    style: timeStyle,
-                                  ),
+                                ),
+                                PlaybackTempoBadge(colorScheme: colorScheme),
                               ],
                             ),
-                          ),
+                            const AutoMixStatusBadge(),
+                          ],
                         ),
-                      ],
-                    ),
-                  );
-                },
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Flexible(
-                          child: _QualityBadge(
-                            metadata: metadata,
-                            colorScheme: colorScheme,
-                          ),
-                        ),
-                        PlaybackTempoBadge(colorScheme: colorScheme),
-                      ],
-                    ),
-                    const AutoMixStatusBadge(),
-                  ],
                 ),
               ),
             ),
-          ),
           SizedBox(
             height: compact ? 8 : transportTopPadding + (mornye ? 0 : 8),
           ),
@@ -231,25 +275,51 @@ class PlayerPlaybackControls extends ConsumerWidget {
                 compact: compact,
                 // Shuffle and repeat line up with the timeline's ends. Without
                 // them, the full-size transport spans the timeline alone.
-                fill: edgeAligned || (!showPlaybackModes && !compact),
+                fill:
+                    edgeAligned ||
+                    ((!showPlaybackModes || !kind.isSong) && !compact),
                 playTooltip: isPlaying
                     ? context.l10n.actionPause
                     : context.l10n.tooltipPlay,
-                previousTooltip: context.l10n.nowPlayingPreviousTrack,
-                nextTooltip: context.l10n.nowPlayingNextTrack,
+                previousTooltip: skip == null
+                    ? previousTooltip
+                    : l10n.playerSkipBack(skip.back),
+                nextTooltip: skip == null
+                    ? nextTooltip
+                    : l10n.playerSkipForward(skip.forward),
                 onPlayPause: () => controller.togglePlayPause(isPlaying),
-                onPrevious: controller.previous,
-                onNext: controller.next,
-                leading: showPlaybackModes
+                onPrevious: spoken ? controller.skipBack : controller.previous,
+                onNext: spoken ? controller.skipForward : controller.next,
+                previousIcon: skip == null
+                    ? null
+                    : SkipSecondsIcon(seconds: skip.back, forward: false),
+                nextIcon: skip == null
+                    ? null
+                    : SkipSecondsIcon(seconds: skip.forward, forward: true),
+                leading: showModes
                     ? PlayerPlaybackModeButton(
                         mode: PlayerPlaybackMode.shuffle,
                         colorScheme: colorScheme,
                       )
+                    : spoken
+                    ? ExpressiveIconButton(
+                        foregroundColor: colorScheme.onSurfaceVariant,
+                        tooltip: previousTooltip,
+                        icon: const Icon(Icons.skip_previous),
+                        onPressed: controller.previous,
+                      )
                     : null,
-                trailing: showPlaybackModes
+                trailing: showModes
                     ? PlayerPlaybackModeButton(
                         mode: PlayerPlaybackMode.repeat,
                         colorScheme: colorScheme,
+                      )
+                    : spoken
+                    ? ExpressiveIconButton(
+                        foregroundColor: colorScheme.onSurfaceVariant,
+                        tooltip: nextTooltip,
+                        icon: const Icon(Icons.skip_next),
+                        onPressed: controller.next,
                       )
                     : null,
               ),
@@ -271,19 +341,55 @@ class PlayerPlaybackControls extends ConsumerWidget {
                       mode: PlayerPlaybackMode.shuffle,
                       colorScheme: colorScheme,
                     ),
-                  if (mornye)
+                  // Previous and next stay at the row's ends, smaller, and
+                  // move by chapter when the item has chapters.
+                  if (spoken && mornye)
+                    MornyePlaybackButton(
+                      icon: CupertinoIcons.backward_fill,
+                      color: colorScheme.onSurfaceVariant,
+                      iconSize: skipSize * 0.6,
+                      tooltip: previousTooltip,
+                      onPressed: controller.previous,
+                    )
+                  else if (spoken)
+                    ExpressiveIconButton(
+                      foregroundColor: colorScheme.onSurfaceVariant,
+                      tooltip: previousTooltip,
+                      icon: const Icon(Icons.skip_previous),
+                      onPressed: controller.previous,
+                    ),
+                  if (skip != null && mornye)
+                    MornyePlaybackButton(
+                      icon: SkipSecondsIcon.cupertinoGlyph(
+                        skip.back,
+                        forward: false,
+                      ),
+                      color: colorScheme.onSurface,
+                      iconSize: skipSize * 0.85,
+                      tooltip: l10n.playerSkipBack(skip.back),
+                      onPressed: controller.skipBack,
+                    )
+                  else if (skip != null)
+                    ExpressiveIconButton(
+                      iconSize: 40,
+                      foregroundColor: colorScheme.onSurface,
+                      tooltip: l10n.playerSkipBack(skip.back),
+                      icon: SkipSecondsIcon(seconds: skip.back, forward: false),
+                      onPressed: controller.skipBack,
+                    )
+                  else if (mornye)
                     MornyePlaybackButton(
                       icon: CupertinoIcons.backward_fill,
                       color: colorScheme.onSurface,
                       iconSize: skipSize,
-                      tooltip: context.l10n.nowPlayingPreviousTrack,
+                      tooltip: previousTooltip,
                       onPressed: controller.previous,
                     )
                   else
                     ExpressiveIconButton(
                       iconSize: 44,
                       foregroundColor: colorScheme.onSurface,
-                      tooltip: context.l10n.nowPlayingPreviousTrack,
+                      tooltip: previousTooltip,
                       icon: const Icon(Icons.skip_previous),
                       onPressed: controller.previous,
                     ),
@@ -322,19 +428,56 @@ class PlayerPlaybackControls extends ConsumerWidget {
                           ? null
                           : () => controller.togglePlayPause(isPlaying),
                     ),
-                  if (mornye)
+                  if (skip != null && mornye)
+                    MornyePlaybackButton(
+                      icon: SkipSecondsIcon.cupertinoGlyph(
+                        skip.forward,
+                        forward: true,
+                      ),
+                      color: colorScheme.onSurface,
+                      iconSize: skipSize * 0.85,
+                      tooltip: l10n.playerSkipForward(skip.forward),
+                      onPressed: controller.skipForward,
+                    )
+                  else if (skip != null)
+                    ExpressiveIconButton(
+                      iconSize: 40,
+                      foregroundColor: colorScheme.onSurface,
+                      tooltip: l10n.playerSkipForward(skip.forward),
+                      icon: SkipSecondsIcon(
+                        seconds: skip.forward,
+                        forward: true,
+                      ),
+                      onPressed: controller.skipForward,
+                    )
+                  else if (mornye)
                     MornyePlaybackButton(
                       icon: CupertinoIcons.forward_fill,
                       color: colorScheme.onSurface,
                       iconSize: skipSize,
-                      tooltip: context.l10n.nowPlayingNextTrack,
+                      tooltip: nextTooltip,
                       onPressed: controller.next,
                     )
                   else
                     ExpressiveIconButton(
                       iconSize: 44,
                       foregroundColor: colorScheme.onSurface,
-                      tooltip: context.l10n.nowPlayingNextTrack,
+                      tooltip: nextTooltip,
+                      icon: const Icon(Icons.skip_next),
+                      onPressed: controller.next,
+                    ),
+                  if (spoken && mornye)
+                    MornyePlaybackButton(
+                      icon: CupertinoIcons.forward_fill,
+                      color: colorScheme.onSurfaceVariant,
+                      iconSize: skipSize * 0.6,
+                      tooltip: nextTooltip,
+                      onPressed: controller.next,
+                    )
+                  else if (spoken)
+                    ExpressiveIconButton(
+                      foregroundColor: colorScheme.onSurfaceVariant,
+                      tooltip: nextTooltip,
                       icon: const Icon(Icons.skip_next),
                       onPressed: controller.next,
                     ),

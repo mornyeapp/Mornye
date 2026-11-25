@@ -8521,6 +8521,197 @@
   "@nowPlayingSleepTimerCancelled": {
     "description": "Confirmation after cancelling the playback sleep timer"
   },
+  "playerLiveBadge": "Live",
+  "@playerLiveBadge": {
+    "description": "Quiet mark in the player where a song shows its timeline, while a live radio station plays"
+  },
+  "playerLiveConnecting": "Menyambungkan",
+  "@playerLiveConnecting": {
+    "description": "The player's live mark while a radio station connects or buffers"
+  },
+  "playerLiveRadio": "Radio live",
+  "@playerLiveRadio": {
+    "description": "Second line under a station's name when it announces nothing and has no description"
+  },
+  "playerPreviousStation": "Stasiun sebelumnya",
+  "@playerPreviousStation": {
+    "description": "Tooltip of the player's previous button while a radio station plays"
+  },
+  "playerNextStation": "Stasiun berikutnya",
+  "@playerNextStation": {
+    "description": "Tooltip of the player's next button while a radio station plays"
+  },
+  "playerStationAdd": "Tambahkan ke stasiunmu",
+  "@playerStationAdd": {
+    "description": "Player button that saves the playing radio station to the listener's stations"
+  },
+  "playerStationRemove": "Hapus dari stasiunmu",
+  "@playerStationRemove": {
+    "description": "Player button that removes the playing radio station from the listener's stations"
+  },
+  "playerSkipBack": "{seconds, plural, other{Mundur {seconds} detik}}",
+  "@playerSkipBack": {
+    "description": "Player button that jumps back in an episode or audiobook",
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "playerSkipForward": "{seconds, plural, other{Maju {seconds} detik}}",
+  "@playerSkipForward": {
+    "description": "Player button that jumps forward in an episode or audiobook",
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "playerPreviousChapter": "Bab sebelumnya",
+  "@playerPreviousChapter": {
+    "description": "Tooltip of the player's previous button for an episode or audiobook file with chapters"
+  },
+  "playerNextChapter": "Bab berikutnya",
+  "@playerNextChapter": {
+    "description": "Tooltip of the player's next button for an episode or audiobook file with chapters"
+  },
+  "playerPreviousEpisode": "Episode sebelumnya",
+  "@playerPreviousEpisode": {
+    "description": "Tooltip of the player's previous button for an episode without chapters"
+  },
+  "playerNextEpisode": "Episode berikutnya",
+  "@playerNextEpisode": {
+    "description": "Tooltip of the player's next button for an episode without chapters"
+  },
+  "playerPreviousPart": "Bagian sebelumnya",
+  "@playerPreviousPart": {
+    "description": "Tooltip of the player's previous button for an audiobook file without chapters"
+  },
+  "playerNextPart": "Bagian berikutnya",
+  "@playerNextPart": {
+    "description": "Tooltip of the player's next button for an audiobook file without chapters"
+  },
+  "playerChapters": "Bab",
+  "@playerChapters": {
+    "description": "Title of the sheet that lists the chapters of the playing episode or audiobook file"
+  },
+  "playerShowChapters": "Lihat daftar bab",
+  "@playerShowChapters": {
+    "description": "Accessibility hint of the current chapter line under the player's title"
+  },
+  "playerChapterNumber": "Bab {number}",
+  "@playerChapterNumber": {
+    "description": "Name of a chapter that has no title of its own",
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "playerPartOf": "Bagian {part} dari {count}",
+  "@playerPartOf": {
+    "description": "Which file of an audiobook plays, under the author in the player",
+    "placeholders": {
+      "part": {
+        "type": "int"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "playerSpeedForShow": "Kecepatan untuk acara ini",
+  "@playerSpeedForShow": {
+    "description": "Title of the speed slider while an episode plays: the speed is kept for its show"
+  },
+  "playerSpeedForBook": "Kecepatan untuk buku ini",
+  "@playerSpeedForBook": {
+    "description": "Title of the speed slider while an audiobook plays: the speed is kept for the book"
+  },
+  "playerUseAppSpeed": "Pakai kecepatan aplikasi ({speed})",
+  "@playerUseAppSpeed": {
+    "description": "Button that drops the speed kept for a show or book and returns to the app's speed",
+    "placeholders": {
+      "speed": {
+        "type": "String",
+        "example": "1x"
+      }
+    }
+  },
+  "playerSleepEndOfEpisode": "Akhir episode",
+  "@playerSleepEndOfEpisode": {
+    "description": "Sleep timer choice that pauses when the playing episode ends"
+  },
+  "playerSleepEndOfPart": "Akhir bagian ini",
+  "@playerSleepEndOfPart": {
+    "description": "Sleep timer choice that pauses when the playing audiobook file ends"
+  },
+  "playerSleepEndOfChapter": "Akhir bab",
+  "@playerSleepEndOfChapter": {
+    "description": "Sleep timer choice that pauses when the playing chapter ends"
+  },
+  "playerSleepEndOfEpisodeActive": "Berhenti setelah episode ini",
+  "@playerSleepEndOfEpisodeActive": {
+    "description": "Sleep timer state while it pauses at the end of the episode"
+  },
+  "playerSleepEndOfPartActive": "Berhenti setelah bagian ini",
+  "@playerSleepEndOfPartActive": {
+    "description": "Sleep timer state while it pauses at the end of the audiobook file"
+  },
+  "playerSleepEndOfChapterActive": "Berhenti setelah bab ini",
+  "@playerSleepEndOfChapterActive": {
+    "description": "Sleep timer state while it pauses at the end of the chapter"
+  },
+  "playerSleepEndOfEpisodeSet": "Pemutaran dijeda saat episode ini selesai",
+  "@playerSleepEndOfEpisodeSet": {
+    "description": "Confirmation after choosing to pause at the end of the episode"
+  },
+  "playerSleepEndOfPartSet": "Pemutaran dijeda saat bagian ini selesai",
+  "@playerSleepEndOfPartSet": {
+    "description": "Confirmation after choosing to pause at the end of the audiobook file"
+  },
+  "playerSleepEndOfChapterSet": "Pemutaran dijeda saat bab ini selesai",
+  "@playerSleepEndOfChapterSet": {
+    "description": "Confirmation after choosing to pause at the end of the chapter"
+  },
+  "playerAddBookmark": "Tambah penanda",
+  "@playerAddBookmark": {
+    "description": "Player menu entry that saves the current place in an audiobook"
+  },
+  "playerBookmarkAdded": "Penanda ditambahkan di {position}",
+  "@playerBookmarkAdded": {
+    "description": "Confirmation after adding an audiobook bookmark",
+    "placeholders": {
+      "position": {
+        "type": "String",
+        "example": "12:34"
+      }
+    }
+  },
+  "playerMarkPlayed": "Tandai sudah diputar",
+  "@playerMarkPlayed": {
+    "description": "Player menu entry that marks the playing episode as played"
+  },
+  "playerMarkedPlayed": "Ditandai sudah diputar",
+  "@playerMarkedPlayed": {
+    "description": "Confirmation after marking the playing episode as played"
+  },
+  "playerGoToShow": "Ke acara",
+  "@playerGoToShow": {
+    "description": "Player menu entry that opens the show of the playing episode"
+  },
+  "playerGoToBook": "Ke buku",
+  "@playerGoToBook": {
+    "description": "Player menu entry that opens the audiobook of the playing file"
+  },
+  "playerShowUnavailable": "Acara ini tidak bisa dibuka",
+  "@playerShowUnavailable": {
+    "description": "Shown when the show of the playing episode is not stored on this device"
+  },
+  "playerBookUnavailable": "Buku ini sudah tidak ada di audiobookmu",
+  "@playerBookUnavailable": {
+    "description": "Shown when the audiobook of the playing file was removed"
+  },
   "nowPlayingSleepTimerEndOfSong": "Akhir lagu",
   "nowPlayingSleepTimerEndOfSongActive": "Berhenti setelah lagu ini",
   "nowPlayingSleepTimerEndOfSongSet": "Pemutaran dijeda saat lagu ini selesai",

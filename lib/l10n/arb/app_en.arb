@@ -9296,6 +9296,197 @@
   "@nowPlayingSleepTimerCancelled": {
     "description": "Confirmation after cancelling the playback sleep timer"
   },
+  "playerLiveBadge": "Live",
+  "@playerLiveBadge": {
+    "description": "Quiet mark in the player where a song shows its timeline, while a live radio station plays"
+  },
+  "playerLiveConnecting": "Connecting",
+  "@playerLiveConnecting": {
+    "description": "The player's live mark while a radio station connects or buffers"
+  },
+  "playerLiveRadio": "Live radio",
+  "@playerLiveRadio": {
+    "description": "Second line under a station's name when it announces nothing and has no description"
+  },
+  "playerPreviousStation": "Previous station",
+  "@playerPreviousStation": {
+    "description": "Tooltip of the player's previous button while a radio station plays"
+  },
+  "playerNextStation": "Next station",
+  "@playerNextStation": {
+    "description": "Tooltip of the player's next button while a radio station plays"
+  },
+  "playerStationAdd": "Add to your stations",
+  "@playerStationAdd": {
+    "description": "Player button that saves the playing radio station to the listener's stations"
+  },
+  "playerStationRemove": "Remove from your stations",
+  "@playerStationRemove": {
+    "description": "Player button that removes the playing radio station from the listener's stations"
+  },
+  "playerSkipBack": "{seconds, plural, =1{Back 1 second} other{Back {seconds} seconds}}",
+  "@playerSkipBack": {
+    "description": "Player button that jumps back in an episode or audiobook",
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "playerSkipForward": "{seconds, plural, =1{Forward 1 second} other{Forward {seconds} seconds}}",
+  "@playerSkipForward": {
+    "description": "Player button that jumps forward in an episode or audiobook",
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "playerPreviousChapter": "Previous chapter",
+  "@playerPreviousChapter": {
+    "description": "Tooltip of the player's previous button for an episode or audiobook file with chapters"
+  },
+  "playerNextChapter": "Next chapter",
+  "@playerNextChapter": {
+    "description": "Tooltip of the player's next button for an episode or audiobook file with chapters"
+  },
+  "playerPreviousEpisode": "Previous episode",
+  "@playerPreviousEpisode": {
+    "description": "Tooltip of the player's previous button for an episode without chapters"
+  },
+  "playerNextEpisode": "Next episode",
+  "@playerNextEpisode": {
+    "description": "Tooltip of the player's next button for an episode without chapters"
+  },
+  "playerPreviousPart": "Previous part",
+  "@playerPreviousPart": {
+    "description": "Tooltip of the player's previous button for an audiobook file without chapters"
+  },
+  "playerNextPart": "Next part",
+  "@playerNextPart": {
+    "description": "Tooltip of the player's next button for an audiobook file without chapters"
+  },
+  "playerChapters": "Chapters",
+  "@playerChapters": {
+    "description": "Title of the sheet that lists the chapters of the playing episode or audiobook file"
+  },
+  "playerShowChapters": "Show chapters",
+  "@playerShowChapters": {
+    "description": "Accessibility hint of the current chapter line under the player's title"
+  },
+  "playerChapterNumber": "Chapter {number}",
+  "@playerChapterNumber": {
+    "description": "Name of a chapter that has no title of its own",
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "playerPartOf": "Part {part} of {count}",
+  "@playerPartOf": {
+    "description": "Which file of an audiobook plays, under the author in the player",
+    "placeholders": {
+      "part": {
+        "type": "int"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "playerSpeedForShow": "Speed for this show",
+  "@playerSpeedForShow": {
+    "description": "Title of the speed slider while an episode plays: the speed is kept for its show"
+  },
+  "playerSpeedForBook": "Speed for this book",
+  "@playerSpeedForBook": {
+    "description": "Title of the speed slider while an audiobook plays: the speed is kept for the book"
+  },
+  "playerUseAppSpeed": "Use the app's speed ({speed})",
+  "@playerUseAppSpeed": {
+    "description": "Button that drops the speed kept for a show or book and returns to the app's speed",
+    "placeholders": {
+      "speed": {
+        "type": "String",
+        "example": "1x"
+      }
+    }
+  },
+  "playerSleepEndOfEpisode": "End of episode",
+  "@playerSleepEndOfEpisode": {
+    "description": "Sleep timer choice that pauses when the playing episode ends"
+  },
+  "playerSleepEndOfPart": "End of this part",
+  "@playerSleepEndOfPart": {
+    "description": "Sleep timer choice that pauses when the playing audiobook file ends"
+  },
+  "playerSleepEndOfChapter": "End of chapter",
+  "@playerSleepEndOfChapter": {
+    "description": "Sleep timer choice that pauses when the playing chapter ends"
+  },
+  "playerSleepEndOfEpisodeActive": "Ends after this episode",
+  "@playerSleepEndOfEpisodeActive": {
+    "description": "Sleep timer state while it pauses at the end of the episode"
+  },
+  "playerSleepEndOfPartActive": "Ends after this part",
+  "@playerSleepEndOfPartActive": {
+    "description": "Sleep timer state while it pauses at the end of the audiobook file"
+  },
+  "playerSleepEndOfChapterActive": "Ends after this chapter",
+  "@playerSleepEndOfChapterActive": {
+    "description": "Sleep timer state while it pauses at the end of the chapter"
+  },
+  "playerSleepEndOfEpisodeSet": "Playback pauses when this episode ends",
+  "@playerSleepEndOfEpisodeSet": {
+    "description": "Confirmation after choosing to pause at the end of the episode"
+  },
+  "playerSleepEndOfPartSet": "Playback pauses when this part ends",
+  "@playerSleepEndOfPartSet": {
+    "description": "Confirmation after choosing to pause at the end of the audiobook file"
+  },
+  "playerSleepEndOfChapterSet": "Playback pauses when this chapter ends",
+  "@playerSleepEndOfChapterSet": {
+    "description": "Confirmation after choosing to pause at the end of the chapter"
+  },
+  "playerAddBookmark": "Add bookmark",
+  "@playerAddBookmark": {
+    "description": "Player menu entry that saves the current place in an audiobook"
+  },
+  "playerBookmarkAdded": "Bookmark added at {position}",
+  "@playerBookmarkAdded": {
+    "description": "Confirmation after adding an audiobook bookmark",
+    "placeholders": {
+      "position": {
+        "type": "String",
+        "example": "12:34"
+      }
+    }
+  },
+  "playerMarkPlayed": "Mark as played",
+  "@playerMarkPlayed": {
+    "description": "Player menu entry that marks the playing episode as played"
+  },
+  "playerMarkedPlayed": "Marked as played",
+  "@playerMarkedPlayed": {
+    "description": "Confirmation after marking the playing episode as played"
+  },
+  "playerGoToShow": "Go to show",
+  "@playerGoToShow": {
+    "description": "Player menu entry that opens the show of the playing episode"
+  },
+  "playerGoToBook": "Go to book",
+  "@playerGoToBook": {
+    "description": "Player menu entry that opens the audiobook of the playing file"
+  },
+  "playerShowUnavailable": "This show can't be opened",
+  "@playerShowUnavailable": {
+    "description": "Shown when the show of the playing episode is not stored on this device"
+  },
+  "playerBookUnavailable": "This book is no longer in your audiobooks",
+  "@playerBookUnavailable": {
+    "description": "Shown when the audiobook of the playing file was removed"
+  },
   "nowPlayingSleepTimerEndOfSong": "End of song",
   "@nowPlayingSleepTimerEndOfSong": {
     "description": "Sleep timer choice that pauses playback when the current song ends"

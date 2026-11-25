@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/settings.dart';
+import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/services/playback_deck.dart';
 import 'package:mornye/theme/app_tokens.dart';
@@ -11,6 +12,7 @@ import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_slider.dart';
 import 'package:mornye/widgets/expressive_button.dart';
+import 'package:mornye/widgets/player_kinds/player_kind_state.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/slider_value_header.dart';
 
@@ -144,8 +146,36 @@ class _PlaybackTempoControlsState extends ConsumerState<PlaybackTempoControls> {
   );
 
   Widget _build(BuildContext context, PlaybackTempoSupport support) {
-    final (savedSpeed, keepPitch, savedPitch) = ref.watch(_tempoSettings);
+    final (appSpeed, keepPitch, savedPitch) = ref.watch(_tempoSettings);
     final notifier = ref.read(settingsProvider.notifier);
+    // An episode or book keeps its own speed, which the player stores for
+    // its show or book; the app's speed stays for everything else.
+    final kind = ref.watch(playerMediaKindProvider);
+    final spoken =
+        kind.isSpoken && ref.watch(activeRemotePlaybackProvider) == null;
+    final collectionSpeed = spoken
+        ? ref.watch(playerCollectionSpeedProvider)
+        : null;
+    final savedSpeed = collectionSpeed ?? appSpeed;
+    final controller = ref.read(musicPlayerControllerProvider);
+    void saveSpeed(double value) {
+      if (!spoken) {
+        notifier.setPlaybackSpeed(value);
+        setState(() => _speedDraft = null);
+        return;
+      }
+      // Held until the player reports the stored speed back.
+      setState(() => _speedDraft = value);
+      controller.setCollectionSpeed(value);
+    }
+
+    if (spoken) {
+      ref.listen(playerCollectionSpeedProvider, (_, next) {
+        if (next != null && next == _speedDraft) {
+          setState(() => _speedDraft = null);
+        }
+      });
+    }
     final l10n = context.l10n;
     final tokens = context.tokens;
     final theme = Theme.of(context);
@@ -168,10 +198,7 @@ class _PlaybackTempoControlsState extends ConsumerState<PlaybackTempoControls> {
       selected: speed,
       enabled: speedEnabled,
       semanticLabel: l10n.playbackTempoSpeed,
-      onChanged: (value) {
-        setState(() => _speedDraft = null);
-        notifier.setPlaybackSpeed(value);
-      },
+      onChanged: saveSpeed,
       options: [
         for (final value in playbackTempoQuickSpeeds)
           SettingsSegmentOption(
@@ -221,7 +248,11 @@ class _PlaybackTempoControlsState extends ConsumerState<PlaybackTempoControls> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   SliderValueHeader(
-                    title: l10n.playbackTempoSpeed,
+                    title: !spoken
+                        ? l10n.playbackTempoSpeed
+                        : kind == MediaKind.book
+                        ? l10n.playerSpeedForBook
+                        : l10n.playerSpeedForShow,
                     value: speedLabel,
                     enabled: speedEnabled,
                   ),
@@ -243,14 +274,32 @@ class _PlaybackTempoControlsState extends ConsumerState<PlaybackTempoControls> {
                           }
                         : null,
                     onChangeEnd: speedEnabled
-                        ? (value) {
-                            notifier.setPlaybackSpeed(_snapSpeed(value));
-                            setState(() => _speedDraft = null);
-                          }
+                        ? (value) => saveSpeed(_snapSpeed(value))
                         : null,
                   ),
                   SizedBox(height: tokens.gapSm),
                   quickChoices,
+                  if (collectionSpeed != null) ...[
+                    SizedBox(height: tokens.gapSm),
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: ExpressiveButton(
+                        key: const ValueKey('playback-speed-use-app'),
+                        text: true,
+                        onPressed: speedEnabled
+                            ? () {
+                                setState(() => _speedDraft = null);
+                                controller.setCollectionSpeed(null);
+                              }
+                            : null,
+                        child: Text(
+                          l10n.playerUseAppSpeed(
+                            playbackSpeedLabel(l10n, appSpeed),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -322,8 +371,18 @@ class _PlaybackTempoControlsState extends ConsumerState<PlaybackTempoControls> {
             child: ExpressiveButton(
               text: true,
               icon: const AppIcon(Icons.restart_alt),
-              onPressed:
-                  !speedEnabled || _isDefaultTempo(speed, keepPitch, pitch)
+              // A spoken item's speed returns through "Use the app's speed";
+              // Reset there leaves the app's speed as it is.
+              onPressed: spoken
+                  ? (!speedEnabled || _isDefaultTempo(1, keepPitch, pitch)
+                        ? null
+                        : () {
+                            setState(() => _pitchDraft = null);
+                            notifier
+                              ..setPlaybackKeepPitch(true)
+                              ..setPlaybackPitch(0);
+                          })
+                  : !speedEnabled || _isDefaultTempo(speed, keepPitch, pitch)
                   ? null
                   : () {
                       setState(() {
