@@ -91,6 +91,7 @@ class _Player extends MusicPlayerController {
   Future<void> playAll(
     List<PlayableMedia> items, {
     int initialIndex = 0,
+    Duration? initialPosition,
   }) async {
     queue = items;
     index = initialIndex;

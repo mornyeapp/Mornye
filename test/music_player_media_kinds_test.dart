@@ -423,6 +423,22 @@ void main() {
       expect((await stored())!.finished, isFalse);
     });
 
+    kindTest('starts at a given zero instead of resuming', () async {
+      await progress.save(
+        mediaId: _episode.id,
+        kind: MediaKind.episode,
+        collectionId: _episode.collectionId!,
+        position: _minute * 20,
+        duration: _minute * 60,
+      );
+      await handler.setQueueAndPlay([_episode], initialPosition: Duration.zero);
+      await until(() => native.playing.contains('music-player'));
+      expect(position() ?? 0, 0);
+
+      await handler.setQueueAndPlay([_episode], initialPosition: _minute * 5);
+      await until(() => position() == (_minute * 5).inMilliseconds);
+    });
+
     kindTest('is marked finished when it completes', () async {
       await handler.setQueueAndPlay([_episode, _song]);
       await until(() => native.playing.contains('music-player'));
@@ -499,6 +515,18 @@ void main() {
     });
   });
 
+  group('a song', () {
+    kindTest('starts at zero, or at the position given', () async {
+      native.durations[_song.source] = 4 * 60000;
+      await handler.setQueueAndPlay([_song]);
+      await until(() => native.playing.contains('music-player'));
+      expect(position() ?? 0, 0);
+
+      await handler.setQueueAndPlay([_song], initialPosition: _minute);
+      await until(() => position() == _minute.inMilliseconds);
+    });
+  });
+
   group('music features', () {
     kindTest('learn and count songs only', () async {
       await handler.setQueueAndPlay([_episode, _station, _bookPart(0), _song]);
@@ -546,6 +574,34 @@ void main() {
 
     setUp(() {
       chapters.register(MediaKind.book, (_) async => chapterList);
+    });
+
+    kindTest('starts a file at a given zero, resumes the others', () async {
+      for (final (part, minutes) in [(0, 7), (1, 12)]) {
+        native.durations[_bookPart(part).source] = 60 * 60000;
+        await progress.save(
+          mediaId: _bookPart(part).id,
+          kind: MediaKind.book,
+          collectionId: _book,
+          position: _minute * minutes,
+          duration: _minute * 60,
+        );
+      }
+      await handler.setQueueAndPlay(
+        [_bookPart(0), _bookPart(1)],
+        initialIndex: 1,
+        initialPosition: Duration.zero,
+      );
+      await until(() => native.playing.contains('music-player'));
+      expect(handler.mediaItem.value!.id, _bookPart(1).id);
+      expect(position() ?? 0, 0);
+
+      // Moving inside the queue still picks a file up where it stopped.
+      await handler.skipToQueueItem(0);
+      await until(
+        () => position() == (_minute * 7).inMilliseconds,
+        reason: 'the stored position of the first file',
+      );
     });
 
     kindTest('plays at its own speed and keeps it', () async {

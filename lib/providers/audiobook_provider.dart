@@ -112,20 +112,10 @@ typedef AudiobookPlayer =
     });
 
 final audiobookPlayerProvider = Provider<AudiobookPlayer>(
-  (ref) => (items, {required index, position}) async {
-    final controller = ref.read(musicPlayerControllerProvider);
-    if (controller.remote case final remote?) {
-      await remote.playAll(items, initialIndex: index);
-      if (position != null) await remote.seek(position);
-      return;
-    }
-    final handler = await controller.ensureInitialized();
-    await handler?.setQueueAndPlay(
-      items,
-      initialIndex: index,
-      initialPosition: position ?? Duration.zero,
-    );
-  },
+  (ref) =>
+      (items, {required index, position}) => ref
+          .read(musicPlayerControllerProvider)
+          .playAll(items, initialIndex: index, initialPosition: position),
 );
 
 class AudiobooksNotifier extends Notifier<AudiobooksState> {

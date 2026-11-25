@@ -30,6 +30,7 @@ class _Player extends MusicPlayerController {
   Future<void> playAll(
     List<PlayableMedia> items, {
     int initialIndex = 0,
+    Duration? initialPosition,
   }) async => calls.add((items.map((item) => item.id).join(' '), initialIndex));
 }
 

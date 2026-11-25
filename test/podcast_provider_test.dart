@@ -39,14 +39,17 @@ String _feed(List<String> guids, {String title = 'Example Show'}) {
 class _Player extends MusicPlayerController {
   final queues = <List<PlayableMedia>>[];
   final starts = <int>[];
+  final positions = <Duration?>[];
 
   @override
   Future<void> playAll(
     List<PlayableMedia> items, {
     int initialIndex = 0,
+    Duration? initialPosition,
   }) async {
     queues.add(items);
     starts.add(initialIndex);
+    positions.add(initialPosition);
   }
 }
 
@@ -274,6 +277,12 @@ void main() {
     expect(queue.every((m) => m.collectionId == show.id), isTrue);
     expect((await database.episode(b.id))!.isNew, isFalse);
     expect((await database.episode(stored[0].id))!.isNew, isTrue);
+    // No position lets the player resume; a given one, zero too, is kept.
+    expect(player.positions.single, isNull);
+    await container
+        .read(podcastActionsProvider)
+        .playEpisode(b, storedShow, position: Duration.zero);
+    expect(player.positions.last, Duration.zero);
   });
 
   test('episodePlayable follows the queue item contract', () {

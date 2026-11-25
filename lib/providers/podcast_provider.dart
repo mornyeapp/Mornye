@@ -709,11 +709,13 @@ class PodcastActions {
   }
 
   /// Plays [episode] of [show]; with [queue], plays on through it in its
-  /// order. The player resumes each where it stopped.
+  /// order. The player resumes each where it stopped; [position] is an
+  /// explicit start for [episode] (a chapter, or zero to start over).
   Future<void> playEpisode(
     PodcastEpisode episode,
     PodcastShow show, {
     List<PodcastEpisode>? queue,
+    Duration? position,
   }) async {
     final items = queue == null || queue.isEmpty ? [episode] : queue;
     var index = items.indexWhere((item) => item.id == episode.id);
@@ -725,7 +727,7 @@ class PodcastActions {
     ];
     await _ref
         .read(musicPlayerControllerProvider)
-        .playAll(playables, initialIndex: index);
+        .playAll(playables, initialIndex: index, initialPosition: position);
     if (await _repository.markEpisodeSeen(episode.id)) {
       _ref.read(podcastStoreRevisionProvider.notifier).bump();
     }
@@ -780,4 +782,7 @@ Future<void> playEpisode(
   PodcastEpisode episode,
   PodcastShow show, {
   List<PodcastEpisode>? queue,
-}) => ref.read(podcastActionsProvider).playEpisode(episode, show, queue: queue);
+  Duration? position,
+}) => ref
+    .read(podcastActionsProvider)
+    .playEpisode(episode, show, queue: queue, position: position);

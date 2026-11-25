@@ -2241,11 +2241,13 @@ class MusicPlayerHandler extends BaseAudioHandler
 
   /// Replaces the queue and starts [initialIndex] at [initialPosition]; with
   /// [startPaused] the song loads there without a sound, as for a device
-  /// that must start at an agreed instant.
+  /// that must start at an agreed instant. Without [initialPosition] an
+  /// episode or audiobook file resumes from its stored progress and a song
+  /// starts at zero; a given position, zero included, is used as is.
   Future<void> setQueueAndPlay(
     List<PlayableMedia> items, {
     int initialIndex = 0,
-    Duration initialPosition = Duration.zero,
+    Duration? initialPosition,
     bool? shuffle,
     bool startPaused = false,
   }) async {
@@ -2270,7 +2272,8 @@ class MusicPlayerHandler extends BaseAudioHandler
     queue.add(List<MediaItem>.unmodifiable(_queueItems));
     await _playIndex(
       _index,
-      startPosition: initialPosition,
+      startPosition: initialPosition ?? Duration.zero,
+      resumeStored: initialPosition == null,
       startPaused: startPaused,
     );
   }
@@ -2440,6 +2443,7 @@ class MusicPlayerHandler extends BaseAudioHandler
     bool userSkip = false,
     bool startPaused = false,
     Duration startPosition = Duration.zero,
+    bool resumeStored = true,
   }) async {
     if (_disposed || index < 0 || index >= _media.length) return;
     if (_dependencies.sourceDeletionEvents.isDeleting(_media[index].source)) {
@@ -2501,6 +2505,7 @@ class MusicPlayerHandler extends BaseAudioHandler
           recordHistory: recordHistory,
           startPaused: startPaused,
           startPosition: startPosition,
+          resumeStored: resumeStored,
         );
       } finally {
         if (_switchingGeneration == generation) _switchingGeneration = 0;
@@ -2640,6 +2645,7 @@ class MusicPlayerHandler extends BaseAudioHandler
     required bool recordHistory,
     required Duration startPosition,
     bool startPaused = false,
+    bool resumeStored = true,
   }) async {
     await _cast.applyOutput();
     if (!_isCurrentPlayRequest(generation, media)) return;
@@ -2661,7 +2667,9 @@ class MusicPlayerHandler extends BaseAudioHandler
     var requestedStart = startPosition;
     if (media.kind.isLive) {
       requestedStart = Duration.zero;
-    } else if (media.kind.isSpoken && requestedStart <= Duration.zero) {
+    } else if (media.kind.isSpoken &&
+        resumeStored &&
+        requestedStart <= Duration.zero) {
       requestedStart = await _storedResume(media);
       if (!_isCurrentPlayRequest(generation, media)) return;
     }

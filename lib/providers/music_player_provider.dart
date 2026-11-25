@@ -446,17 +446,28 @@ class MusicPlayerController {
     }
   }
 
+  /// Plays [items] from [initialIndex]. Without [initialPosition] an episode
+  /// or audiobook file resumes from its stored progress; a given position,
+  /// zero included, is where it starts.
   Future<void> playAll(
     List<PlayableMedia> items, {
     int initialIndex = 0,
+    Duration? initialPosition,
   }) async {
     // A remote device sends on songs only and plays a station, episode or
     // audiobook file picked first on this device.
     if (remote case final remote?) {
-      return remote.playAll(items, initialIndex: initialIndex);
+      await remote.playAll(items, initialIndex: initialIndex);
+      // The remote cannot take a start; seek wherever the item now plays.
+      if (initialPosition != null) await seek(initialPosition);
+      return;
     }
     final handler = await ensureInitialized();
-    await handler?.setQueueAndPlay(items, initialIndex: initialIndex);
+    await handler?.setQueueAndPlay(
+      items,
+      initialIndex: initialIndex,
+      initialPosition: initialPosition,
+    );
   }
 
   /// Plays [items], a mix of [kind], like [playAll]. While that queue plays
