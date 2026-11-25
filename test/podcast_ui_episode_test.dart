@@ -116,6 +116,10 @@ class _Player extends PodcastEpisodePlayer {
 class _Controller extends MusicPlayerController {
   final playingNext = <String>[];
   final queued = <String>[];
+  final toggles = <bool>[];
+
+  @override
+  Future<void> togglePlayPause(bool isPlaying) async => toggles.add(isPlaying);
 
   @override
   Future<void> playNext(PlayableMedia item) async => playingNext.add(item.id);
@@ -392,6 +396,12 @@ void main() {
         final cards = tester.widgetList<TrackCard>(find.byType(TrackCard));
         expect([for (final card in cards) card.isCurrent], [false, true]);
         expect(cards.last.isPlaying, isTrue);
+
+        // Its row pauses instead of loading it again.
+        await tester.tap(find.byType(TrackCard).last);
+        await _settle(tester);
+        expect(world.controller.toggles, [true]);
+        expect(world.player?.plays ?? const [], isEmpty);
       });
 
       testWidgets('the downloads page lists sizes, cancel and remove', (

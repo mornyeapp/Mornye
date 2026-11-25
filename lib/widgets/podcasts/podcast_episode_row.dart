@@ -70,8 +70,13 @@ class PodcastEpisodeRow extends ConsumerWidget {
         ),
         trailing: PodcastDownloadControl(view: view, canDownload: canDownload),
         queueSwipe: mediaQueueSwipe(ref, () async => [_playable(view)]),
+        // The episode playing pauses or goes on, as a station row does.
         onTap: () => ignorePodcastFuture(
-          ref.read(podcastEpisodePlayerProvider).play(queue, index),
+          isCurrent
+              ? ref
+                    .read(musicPlayerControllerProvider)
+                    .togglePlayPause(isPlaying)
+              : ref.read(podcastEpisodePlayerProvider).play(queue, index),
         ),
         onLongPress: () => showPodcastEpisodeMenu(
           rowContext,
