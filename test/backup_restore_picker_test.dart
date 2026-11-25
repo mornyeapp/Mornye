@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -11,6 +12,7 @@ import 'package:mornye/providers/download_history_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/settings/backup_restore_page.dart';
 import 'package:mornye/services/backup_service.dart';
+import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:share_plus/share_plus.dart' show XFile;
 
@@ -44,9 +46,13 @@ class _BackupFilePicker extends FilePickerPlatform {
 
 /// Serves one JSON backup holding [data], read from memory.
 class _BackupBytesPicker extends FilePickerPlatform {
-  _BackupBytesPicker(this.data);
+  _BackupBytesPicker(this.data, {this.readGate});
 
   final Map<String, Object> data;
+
+  /// Holds the file's read until it completes.
+  final Future<void>? readGate;
+  int opened = 0;
 
   @override
   Future<PlatformFile?> pickFile({
@@ -65,15 +71,17 @@ class _BackupBytesPicker extends FilePickerPlatform {
     final bytes = utf8.encode(
       jsonEncode({'magic': BackupService.magic, 'data': data}),
     );
-    return _MemoryFile(Uint8List.fromList(bytes));
+    opened++;
+    return _MemoryFile(Uint8List.fromList(bytes), readGate: readGate);
   }
 }
 
 /// A picked file with no local path, as some document providers give.
 base class _MemoryFile extends PlatformFile {
-  _MemoryFile(this.bytes);
+  _MemoryFile(this.bytes, {this.readGate});
 
   final Uint8List bytes;
+  final Future<void>? readGate;
 
   @override
   String get name => 'backup.json';
@@ -91,7 +99,10 @@ base class _MemoryFile extends PlatformFile {
   Future<int?> length() async => bytes.length;
 
   @override
-  Future<Uint8List> readAsBytes() async => bytes;
+  Future<Uint8List> readAsBytes() async {
+    await readGate;
+    return bytes;
+  }
 
   @override
   Stream<Uint8List> readAsByteStream() => Stream.value(bytes);
@@ -252,6 +263,51 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('This backup has nothing to restore.'), findsOneWidget);
     expect(find.text('Restore'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('reading a chosen backup shows the spinner and blocks a repeat', (
+    tester,
+  ) async {
+    final original = FilePickerPlatform.instance;
+    final read = Completer<void>();
+    final picker = _BackupBytesPicker({
+      'settings': const AppSettings().toJson(),
+    }, readGate: read.future);
+    FilePickerPlatform.instance = picker;
+    addTearDown(() => FilePickerPlatform.instance = original);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [settingsProvider.overrideWith(_Settings.new)],
+        child: const MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: BackupRestorePage(),
+        ),
+      ),
+    );
+    final restore = find.text('Choose backup file');
+    await tester.scrollUntilVisible(restore, 300);
+    await tester.tap(restore);
+    await tester.pump();
+    await tester.pump();
+    expect(picker.opened, 1);
+    final row = find.ancestor(of: restore, matching: find.byType(SettingsItem));
+    expect(
+      find.descendant(of: row, matching: find.byType(AppLoadingIndicator)),
+      findsOneWidget,
+    );
+    await tester.tap(restore);
+    await tester.pump();
+    expect(picker.opened, 1);
+
+    read.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('Restore'), findsOneWidget);
+    expect(
+      find.descendant(of: row, matching: find.byType(AppLoadingIndicator)),
+      findsNothing,
+    );
     expect(tester.takeException(), isNull);
   });
 }

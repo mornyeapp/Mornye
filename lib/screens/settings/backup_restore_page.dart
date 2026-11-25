@@ -106,7 +106,9 @@ class _BackupRestorePageState extends ConsumerState<BackupRestorePage> {
       // but not SFLB, so mixing them hides our own backups. Validate contents
       // with BackupService after selection instead of filtering by extension.
       final picked = await FilePicker.pickFile(type: FileType.any);
-      if (picked == null) return;
+      if (picked == null || !mounted) return;
+      // A large archive takes a while to read: show the row's spinner.
+      setState(() => _isImporting = true);
       final path = picked.path;
       bundle = path != null
           ? await BackupService.parseFile(path)
@@ -115,6 +117,8 @@ class _BackupRestorePageState extends ConsumerState<BackupRestorePage> {
       _log.e('Failed to read backup file: $e');
       messenger.showSnackBar(SnackBar(content: Text(l10n.backupInvalidFile)));
       return;
+    } finally {
+      if (mounted) setState(() => _isImporting = false);
     }
 
     if (bundle == null) {
