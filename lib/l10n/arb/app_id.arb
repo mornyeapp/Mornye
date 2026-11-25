@@ -5104,6 +5104,18 @@
       }
     }
   },
+  "selectionBatchConvertFailedTracks": "{count, plural, =1{Tidak dapat mengubah format {name}} other{Tidak dapat mengubah format {count} lagu}}",
+  "@selectionBatchConvertFailedTracks": {
+    "description": "Part of the snackbar after a batch conversion: how many songs could not be converted, naming the song when there is one",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "downloadedAlbumDownloadedCount": "{count} didownload",
   "@downloadedAlbumDownloadedCount": {
     "description": "Downloaded tracks count badge",

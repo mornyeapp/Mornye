@@ -179,7 +179,8 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Go to Artist Without an Artist**: *Go to artist* or *Go to album* on a song whose tags name no artist or album now says the information is not available, instead of doing nothing.
 - **Convert With Nothing to Convert**: *Convert* on selected songs whose format cannot be converted (for example WavPack files) now says no selected track can be converted, instead of doing nothing.
 - **One Song in Batch Messages**: The ReplayGain questions no longer say "track(s)", and *Queue FLAC* says "Added 1 track to queue" instead of "Added 1 tracks".
-- **Conversions That All Failed**: When no selected song could be converted, the message now starts with "Conversion failed" and the reason, instead of "Converted 0 of 3 tracks".
+- **Conversions That All Failed**: When no selected song could be converted, the message now says which song or how many could not be converted, instead of "Converted 0 of 3 tracks".
+- **Plain Words for a Failed Conversion**: A conversion of selected songs that partly fails now names the song or the number of songs it could not convert, instead of showing a technical error.
 - **Translated Album Lookup**: *Go to album* now says "Looking up album" and that the album could not be found in your language, instead of in English.
 - **Sign-in Errors for Network Storage**: When a WebDAV, HTTP or Subsonic server rejects the sign-in, the message no longer asks you to check a domain those connections do not have.
 - **Typed Connection Kept on Back**: Going back from *Add connection* or *Edit connection* with something typed or changed now asks before throwing it away, instead of losing the address and password at once.

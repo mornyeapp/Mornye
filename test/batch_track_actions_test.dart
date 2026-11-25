@@ -57,19 +57,28 @@ void main() {
       successCount: 0,
       total: 2,
       targetFormat: 'MP3',
-      failures: ['Song - convert: no output', 'Other - convert: no output'],
+      failures: ['Song', 'Other'],
     );
-    expect(failed, 'Conversion failed: 2 (Song - convert: no output)');
+    expect(failed, 'Could not convert 2 tracks');
     expect(
       batchConvertResultMessage(
         l10n,
         successCount: 1,
         total: 2,
         targetFormat: 'MP3',
-        failures: ['Song - convert: no output'],
+        failures: ['Song'],
       ),
-      'Converted 1 of 2 tracks to MP3 • '
-      'Conversion failed: 1 (Song - convert: no output)',
+      'Converted 1 of 2 tracks to MP3 • Could not convert Song',
+    );
+    expect(
+      batchConvertResultMessage(
+        lookupAppLocalizations(const Locale('id')),
+        successCount: 0,
+        total: 1,
+        targetFormat: 'MP3',
+        failures: ['Song'],
+      ),
+      'Tidak dapat mengubah format Song',
     );
     expect(
       batchConvertResultMessage(

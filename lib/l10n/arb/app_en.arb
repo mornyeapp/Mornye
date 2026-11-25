@@ -5677,6 +5677,18 @@
       }
     }
   },
+  "selectionBatchConvertFailedTracks": "{count, plural, =1{Could not convert {name}} other{Could not convert {count} tracks}}",
+  "@selectionBatchConvertFailedTracks": {
+    "description": "Part of the snackbar after a batch conversion: how many songs could not be converted, naming the song when there is one",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "downloadedAlbumDownloadedCount": "{count} downloaded",
   "@downloadedAlbumDownloadedCount": {
     "description": "Downloaded tracks count badge",
