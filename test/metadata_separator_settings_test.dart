@@ -58,6 +58,13 @@ void main() {
           );
           await tap('Semicolon (;)');
           expect(find.text('Artist A; Artist B'), findsOneWidget);
+          // Every choice row keeps a mark slot; only the picked one is on.
+          final marks = tester
+              .widgetList<SettingsChoiceMark>(find.byType(SettingsChoiceMark))
+              .toList();
+          expect(marks, hasLength(5));
+          expect(marks.where((mark) => mark.selected), hasLength(1));
+          expect(marks[2].selected, isTrue);
           await tap('Save');
           expect(
             container.read(settingsProvider).metadataSeparators.artist,

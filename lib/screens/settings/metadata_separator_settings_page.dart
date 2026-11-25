@@ -8,7 +8,6 @@ import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_content_card.dart';
 import 'package:mornye/widgets/app_text_field.dart';
-import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/settings_group.dart';
@@ -140,14 +139,11 @@ class _SeparatorPickerState extends State<_SeparatorPicker> {
                 for (var i = 0; i < labels.length; i++)
                   SettingsItem(
                     title: labels[i],
-                    trailing:
-                        (_selected ==
-                            (i < _presets.length ? _presets[i] : null))
-                        ? AppIcon(
-                            Icons.check,
-                            color: Theme.of(context).colorScheme.primary,
-                          )
-                        : const SizedBox.shrink(),
+                    trailing: SettingsChoiceMark(
+                      selected:
+                          _selected ==
+                          (i < _presets.length ? _presets[i] : null),
+                    ),
                     showDivider: i != labels.length - 1,
                     onTap: () => setState(() {
                       _selected = i < _presets.length ? _presets[i] : null;

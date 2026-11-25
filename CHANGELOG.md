@@ -68,6 +68,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Adding a Repository Says What Is Wrong**: Pressing *Add Repository* with an empty field now asks for the address, and text that is not a web address gets a plain explanation instead of a technical message.
 - **Repository Address Label**: In the Mornye style, the label of the repository address field no longer sits on the field's edge while typing.
 - **Appearance Rows Line Up**: *Custom font*, *App Language* and the two *App Style* choices in *Settings > Appearance* now line up with the rows around them, and the *Beta* tag there looks like the one on other rows.
+- **Metadata Separator Choices**: The rows in the separator sheet keep the same width whether or not they are picked, like the app's other choice rows.
 - **Mornye Style Preview**: The preview in *Appearance* now shows a *Search* tab, as the Mornye bar does, instead of a *Settings* tab it never had.
 - **Library Filters Sheet**: The filter groups now start at the same edge as the sheet's title, and *Reset* is greyed out while nothing is filtered.
 - **Whole Error Under a Text Field**: In the Mornye style, a long error under a text field (for example in the filename and folder format editors) was cut off after one line. It now wraps.
