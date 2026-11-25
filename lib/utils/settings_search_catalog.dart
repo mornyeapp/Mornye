@@ -213,8 +213,32 @@ class SettingsSearchCatalog {
        ),
        library = _forPlayer(
          builtInPlayer,
-         {l10n.swipeToQueue},
+         {
+           l10n.swipeToQueue,
+           l10n.libraryPodcasts,
+           l10n.libraryAudiobooks,
+           l10n.libraryLiveRadio,
+         },
          [
+           // Show in Library: a switch per kind of other audio.
+           SettingsSearchEntry(
+             icon: Icons.podcasts,
+             title: l10n.libraryPodcasts,
+             subtitle: l10n.settingsShowInLibrary,
+             keywords: const ['library tab', 'shows', 'episodes'],
+           ),
+           SettingsSearchEntry(
+             icon: Icons.auto_stories_outlined,
+             title: l10n.libraryAudiobooks,
+             subtitle: l10n.settingsShowInLibrary,
+             keywords: const ['library tab', 'books'],
+           ),
+           SettingsSearchEntry(
+             icon: Icons.radio_outlined,
+             title: l10n.libraryLiveRadio,
+             subtitle: l10n.settingsShowInLibrary,
+             keywords: const ['library tab', 'stations', 'stream'],
+           ),
            SettingsSearchEntry(
              icon: Icons.grid_view_rounded,
              title: l10n.libraryDefaultView,
@@ -470,6 +494,24 @@ class SettingsSearchCatalog {
                'swipe',
                'accidental',
              ],
+           ),
+           SettingsSearchEntry(
+             icon: Icons.replay,
+             title: l10n.settingsSkipBack,
+             subtitle: l10n.settingsSkipBackSubtitle,
+             keywords: const ['podcast', 'audiobook', 'rewind', 'seconds'],
+           ),
+           SettingsSearchEntry(
+             icon: Icons.forward_30,
+             title: l10n.settingsSkipForward,
+             subtitle: l10n.settingsSkipForwardSubtitle,
+             keywords: const ['podcast', 'audiobook', 'seconds'],
+           ),
+           SettingsSearchEntry(
+             icon: Icons.history,
+             title: l10n.settingsResumeRewind,
+             subtitle: l10n.settingsResumeRewindSubtitle,
+             keywords: const ['podcast', 'audiobook', 'resume'],
            ),
            SettingsSearchEntry(
              icon: Icons.insights_outlined,
@@ -768,6 +810,44 @@ class SettingsSearchCatalog {
            title: l10n.downloadQualityVariants,
            subtitle: l10n.downloadQualityVariantsDescription,
            keywords: const ['different quality', 'multiple versions'],
+         ),
+       ],
+       // The page is listed only with the built-in player.
+       spoken = [
+         SettingsSearchEntry(
+           icon: Icons.refresh,
+           title: l10n.settingsPodcastAutoRefresh,
+           subtitle: l10n.settingsPodcastAutoRefreshSubtitle,
+           keywords: const ['podcast', 'refresh', 'feed', 'update'],
+         ),
+         SettingsSearchEntry(
+           icon: Icons.notifications_outlined,
+           title: l10n.settingsPodcastNotice,
+           subtitle: l10n.settingsPodcastNoticeSubtitle,
+           keywords: const ['podcast', 'notification', 'alert'],
+         ),
+         SettingsSearchEntry(
+           icon: Icons.download_outlined,
+           title: l10n.settingsPodcastAutoDownload,
+           subtitle: l10n.settingsPodcastAutoDownloadSubtitle,
+           keywords: const ['podcast', 'offline', 'automatic'],
+         ),
+         SettingsSearchEntry(
+           icon: Icons.delete_sweep_outlined,
+           title: l10n.settingsPodcastRemovePlayed,
+           subtitle: l10n.settingsPodcastRemovePlayedSubtitle,
+           keywords: const ['podcast', 'storage', 'space', 'clean'],
+         ),
+         SettingsSearchEntry(
+           icon: Icons.sd_storage_outlined,
+           title: l10n.settingsPodcastDownloads,
+           keywords: const ['podcast', 'storage', 'space', 'size'],
+         ),
+         SettingsSearchEntry(
+           icon: Icons.folder_outlined,
+           title: l10n.settingsAudiobookFolders,
+           subtitle: l10n.settingsAudiobookFoldersSubtitle,
+           keywords: const ['audiobook', 'books', 'folder', 'scan'],
          ),
        ],
        lyrics = _forPlayer(
@@ -1340,6 +1420,9 @@ class SettingsSearchCatalog {
   final List<SettingsSearchEntry> playback;
   final List<SettingsSearchEntry> metadata;
   final List<SettingsSearchEntry> lyrics;
+
+  /// The Podcasts and audiobooks page.
+  final List<SettingsSearchEntry> spoken;
   final List<SettingsSearchEntry> download;
   final List<SettingsSearchEntry> files;
   final List<SettingsSearchEntry> app;

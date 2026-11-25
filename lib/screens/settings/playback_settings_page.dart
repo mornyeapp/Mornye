@@ -7,7 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/controllers/clickable_metadata.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/settings.dart'
-    show headphoneResumeModes, loudVolumeLevels;
+    show headphoneResumeModes, loudVolumeLevels, skipIntervalChoices;
 import 'package:mornye/providers/home_recommendations_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
@@ -117,6 +117,34 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
     if (rate != null && mounted) {
       ref.read(settingsProvider.notifier).setUsbMaxSampleRate(rate);
     }
+  }
+
+  /// Picks how far a skip button of spoken items jumps.
+  Future<void> _showSkipInterval({
+    required String title,
+    required int current,
+    required void Function(int seconds) onChosen,
+  }) async {
+    final seconds = await showAppBottomSheet<int>(
+      context: context,
+      title: title,
+      builder: (sheetContext) => Padding(
+        padding: const EdgeInsets.only(bottom: 16),
+        child: SettingsGroup(
+          children: [
+            for (final choice in skipIntervalChoices)
+              SettingsItem(
+                title: sheetContext.l10n.spokenSeconds(choice),
+                selected: choice == current,
+                trailing: SettingsChoiceMark(selected: choice == current),
+                showDivider: choice != skipIntervalChoices.last,
+                onTap: () => Navigator.pop(sheetContext, choice),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (seconds != null && mounted) onChosen(seconds);
   }
 
   /// Learning cannot be restored once cleared, so a stray tap must not wipe it.
@@ -538,6 +566,51 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
                   value: settings.queueLocked,
                   onChanged: (value) =>
                       ref.read(settingsProvider.notifier).setQueueLocked(value),
+                  showDivider: false,
+                ),
+              ],
+            ),
+            ...settingsSectionSlivers(
+              title: context.l10n.settingsSpokenSection,
+              children: [
+                SettingsItem(
+                  icon: Icons.replay,
+                  title: context.l10n.settingsSkipBack,
+                  subtitle: [
+                    context.l10n.spokenSeconds(settings.skipBackSeconds),
+                    context.l10n.settingsSkipBackSubtitle,
+                  ].join('\n\n'),
+                  onTap: () => _showSkipInterval(
+                    title: context.l10n.settingsSkipBack,
+                    current: settings.skipBackSeconds,
+                    onChosen: ref
+                        .read(settingsProvider.notifier)
+                        .setSkipBackSeconds,
+                  ),
+                ),
+                SettingsItem(
+                  icon: Icons.forward_30,
+                  title: context.l10n.settingsSkipForward,
+                  subtitle: [
+                    context.l10n.spokenSeconds(settings.skipForwardSeconds),
+                    context.l10n.settingsSkipForwardSubtitle,
+                  ].join('\n\n'),
+                  onTap: () => _showSkipInterval(
+                    title: context.l10n.settingsSkipForward,
+                    current: settings.skipForwardSeconds,
+                    onChosen: ref
+                        .read(settingsProvider.notifier)
+                        .setSkipForwardSeconds,
+                  ),
+                ),
+                SettingsSwitchItem(
+                  icon: Icons.history,
+                  title: context.l10n.settingsResumeRewind,
+                  subtitle: context.l10n.settingsResumeRewindSubtitle,
+                  value: settings.resumeRewind,
+                  onChanged: (value) => ref
+                      .read(settingsProvider.notifier)
+                      .setResumeRewind(value),
                   showDivider: false,
                 ),
               ],

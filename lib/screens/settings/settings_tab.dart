@@ -29,6 +29,7 @@ import 'package:mornye/screens/settings/link_settings_page.dart';
 import 'package:mornye/screens/network_storage_screen.dart';
 import 'package:mornye/screens/settings/log_screen.dart';
 import 'package:mornye/screens/settings/lyrics_settings_page.dart';
+import 'package:mornye/screens/settings/podcasts_settings_page.dart';
 import 'package:mornye/screens/settings/metadata_settings_page.dart';
 import 'package:mornye/screens/settings/playback_settings_page.dart';
 import 'package:mornye/utils/settings_search_catalog.dart';
@@ -74,6 +75,7 @@ enum _Page {
   appearance,
   playback,
   lyrics,
+  spoken,
   library,
   networkStorage,
   link,
@@ -315,6 +317,16 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
       searchEntries: searchCatalog.lyrics,
       pageBuilder: () => const LyricsSettingsPage(),
     );
+    final spoken = _Destination(
+      id: _Page.spoken,
+      icon: Icons.podcasts,
+      iconColor: Colors.deepOrange,
+      title: l10n.settingsSpokenSection,
+      subtitle: l10n.settingsSpokenSubtitle,
+      keywords: const ['podcast', 'audiobook', 'episode', 'radio'],
+      searchEntries: searchCatalog.spoken,
+      pageBuilder: () => const PodcastsSettingsPage(),
+    );
     final library = _Destination(
       id: _Page.library,
       icon: Icons.library_music_outlined,
@@ -500,7 +512,7 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
       // On its own at the top, so its progress reads as the app's status.
       _Group(destinations: [donate]),
       if (builtInPlayer) ...[
-        _Group(destinations: [appearance, playback, lyrics]),
+        _Group(destinations: [appearance, playback, lyrics, spoken]),
         sources,
         _Group(destinations: [download, extensions, files, metadata]),
       ] else ...[
