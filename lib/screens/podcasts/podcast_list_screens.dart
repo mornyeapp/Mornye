@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/podcast_provider.dart';
+import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/widgets/animation_utils.dart';
@@ -12,6 +13,7 @@ import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/podcasts/podcast_common.dart';
 import 'package:mornye/widgets/podcasts/podcast_episode_row.dart';
+import 'package:mornye/widgets/podcasts/podcast_shelves.dart';
 import 'package:mornye/widgets/podcasts/podcast_show_tiles.dart';
 import 'package:mornye/widgets/track_card.dart';
 
@@ -130,26 +132,69 @@ class PodcastDirectoryErrorState extends StatelessWidget {
   );
 }
 
-/// The whole popular chart of the listener's country.
-class PodcastChartScreen extends ConsumerWidget {
-  const PodcastChartScreen({super.key});
+/// Every followed show as a grid of covers.
+class PodcastShowsScreen extends ConsumerWidget {
+  const PodcastShowsScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final chart = ref.watch(podcastChartProvider(null));
+    final shows = ref.watch(podcastsProvider.select((state) => state.shows));
+    return Scaffold(
+      body: CustomScrollView(
+        slivers: [
+          AppSliverHeader.page(title: context.l10n.podcastYourShows),
+          SliverPadding(
+            padding: EdgeInsets.only(top: context.tokens.gapMd),
+            sliver: PodcastShowGrid(
+              inset: podcastPageInset(context),
+              itemCount: shows.length,
+              itemBuilder: (context, index) =>
+                  podcastFollowedShowTile(context, shows[index]),
+            ),
+          ),
+          const NavBarSliverSpacer(),
+        ],
+      ),
+    );
+  }
+}
+
+/// A whole chart of the listener's country: the popular shows, or those of
+/// one category by [genreId] under its [title].
+class PodcastChartScreen extends ConsumerWidget {
+  const PodcastChartScreen({super.key, this.genreId, this.title});
+
+  final String? genreId;
+
+  /// Null names the page after the popular chart.
+  final String? title;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final chart = ref.watch(podcastChartProvider(genreId));
     final results = chart.value;
     return Scaffold(
       body: CustomScrollView(
         slivers: [
-          AppSliverHeader.page(title: context.l10n.podcastPopularTitle),
-          if (results != null)
+          AppSliverHeader.page(
+            title: title ?? context.l10n.podcastPopularTitle,
+          ),
+          if (results != null && results.isEmpty)
+            SliverFillRemaining(
+              hasScrollBody: false,
+              child: EmptyState(
+                icon: Icons.podcasts,
+                title: context.l10n.podcastEmptyTitle,
+              ),
+            )
+          else if (results != null)
             PodcastShowSliver(results: results)
           else if (chart.hasError)
             SliverFillRemaining(
               hasScrollBody: false,
               child: PodcastDirectoryErrorState(
                 error: chart.error,
-                onRetry: () => ref.invalidate(podcastChartProvider(null)),
+                onRetry: () => ref.invalidate(podcastChartProvider(genreId)),
               ),
             )
           else

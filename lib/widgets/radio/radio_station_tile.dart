@@ -45,10 +45,18 @@ String radioStationDetails(BuildContext context, RadioStation station) {
 /// or it fails to load. Only https icons are fetched: plain http is blocked
 /// by the platforms' transport rules.
 class RadioStationArtwork extends StatelessWidget {
-  const RadioStationArtwork({super.key, required this.station, this.size});
+  const RadioStationArtwork({
+    super.key,
+    required this.station,
+    this.size,
+    this.borderRadius,
+  });
 
   final RadioStation station;
   final double? size;
+
+  /// Defaults to the thumbnail corners of a row.
+  final BorderRadius? borderRadius;
 
   @override
   Widget build(BuildContext context) {
@@ -68,7 +76,7 @@ class RadioStationArtwork extends StatelessWidget {
     final art = Uri.tryParse(station.artUrl);
     final loads = art != null && art.scheme == 'https' && art.host.isNotEmpty;
     return ClipRRect(
-      borderRadius: tokens.borderRadiusThumb,
+      borderRadius: borderRadius ?? tokens.borderRadiusThumb,
       child: SizedBox.square(
         dimension: dimension,
         child: !loads
@@ -148,7 +156,13 @@ class RadioStationTile extends ConsumerWidget {
           ),
       onTap: editing
           ? null
-          : () => _play(context, ref, current: playback.isCurrent),
+          : () => playOrToggleRadioStation(
+              context,
+              ref,
+              station,
+              among: among,
+              current: playback.isCurrent,
+            ),
       onLongPress: editing
           ? null
           : () => showRadioStationMenu(
@@ -169,24 +183,28 @@ class RadioStationTile extends ConsumerWidget {
             ),
     );
   }
+}
 
-  Future<void> _play(
-    BuildContext context,
-    WidgetRef ref, {
-    required bool current,
-  }) async {
-    if (current) {
-      final playing = ref.read(playbackPlayingProvider);
-      await ref.read(musicPlayerControllerProvider).togglePlayPause(playing);
-      return;
-    }
-    final failed = context.l10n.radioPlayFailed;
-    try {
-      await playStation(ref, station, among: among);
-    } catch (error, stack) {
-      _log.e('Could not play station', error, stack);
-      if (context.mounted) showAppSnackBar(context, content: Text(failed));
-    }
+/// A tap on a station: the one on air pauses or goes on, another starts
+/// with [among] as the queue.
+Future<void> playOrToggleRadioStation(
+  BuildContext context,
+  WidgetRef ref,
+  RadioStation station, {
+  required List<RadioStation> among,
+  required bool current,
+}) async {
+  if (current) {
+    final playing = ref.read(playbackPlayingProvider);
+    await ref.read(musicPlayerControllerProvider).togglePlayPause(playing);
+    return;
+  }
+  final failed = context.l10n.radioPlayFailed;
+  try {
+    await playStation(ref, station, among: among);
+  } catch (error, stack) {
+    _log.e('Could not play station', error, stack);
+    if (context.mounted) showAppSnackBar(context, content: Text(failed));
   }
 }
 

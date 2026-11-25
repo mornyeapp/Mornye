@@ -7781,6 +7781,86 @@
   "@podcastPopularTitle": {
     "description": "Title of the page listing the whole popular shows chart"
   },
+  "podcastBrowseCategories": "Browse categories",
+  "@podcastBrowseCategories": {
+    "description": "Podcasts page: heading of the grid of show categories"
+  },
+  "podcastCategoryArts": "Arts",
+  "@podcastCategoryArts": {
+    "description": "Podcast category"
+  },
+  "podcastCategoryBusiness": "Business",
+  "@podcastCategoryBusiness": {
+    "description": "Podcast category"
+  },
+  "podcastCategoryComedy": "Comedy",
+  "@podcastCategoryComedy": {
+    "description": "Podcast category"
+  },
+  "podcastCategoryEducation": "Education",
+  "@podcastCategoryEducation": {
+    "description": "Podcast category"
+  },
+  "podcastCategoryFiction": "Fiction",
+  "@podcastCategoryFiction": {
+    "description": "Podcast category"
+  },
+  "podcastCategoryGovernment": "Government",
+  "@podcastCategoryGovernment": {
+    "description": "Podcast category"
+  },
+  "podcastCategoryHistory": "History",
+  "@podcastCategoryHistory": {
+    "description": "Podcast category"
+  },
+  "podcastCategoryHealth": "Health & Fitness",
+  "@podcastCategoryHealth": {
+    "description": "Podcast category"
+  },
+  "podcastCategoryKids": "Kids & Family",
+  "@podcastCategoryKids": {
+    "description": "Podcast category"
+  },
+  "podcastCategoryLeisure": "Leisure",
+  "@podcastCategoryLeisure": {
+    "description": "Podcast category"
+  },
+  "podcastCategoryMusic": "Music",
+  "@podcastCategoryMusic": {
+    "description": "Podcast category"
+  },
+  "podcastCategoryNews": "News",
+  "@podcastCategoryNews": {
+    "description": "Podcast category"
+  },
+  "podcastCategoryReligion": "Religion & Spirituality",
+  "@podcastCategoryReligion": {
+    "description": "Podcast category"
+  },
+  "podcastCategoryScience": "Science",
+  "@podcastCategoryScience": {
+    "description": "Podcast category"
+  },
+  "podcastCategorySociety": "Society & Culture",
+  "@podcastCategorySociety": {
+    "description": "Podcast category"
+  },
+  "podcastCategorySports": "Sports",
+  "@podcastCategorySports": {
+    "description": "Podcast category"
+  },
+  "podcastCategoryTechnology": "Technology",
+  "@podcastCategoryTechnology": {
+    "description": "Podcast category"
+  },
+  "podcastCategoryTrueCrime": "True Crime",
+  "@podcastCategoryTrueCrime": {
+    "description": "Podcast category"
+  },
+  "podcastCategoryTvFilm": "TV & Film",
+  "@podcastCategoryTvFilm": {
+    "description": "Podcast category"
+  },
   "podcastEmptyTitle": "No shows yet",
   "@podcastEmptyTitle": {
     "description": "Podcasts page: empty state title when no show is followed"
@@ -12002,10 +12082,6 @@
   "radioYourStations": "Your stations",
   "@radioYourStations": {
     "description": "Heading of the stations the listener saved"
-  },
-  "radioYourStationsEmptyTitle": "No saved stations yet",
-  "@radioYourStationsEmptyTitle": {
-    "description": "Title shown while the listener has saved no station"
   },
   "radioYourStationsEmptyMessage": "Tap the heart on a station to keep it here, or add one by its link.",
   "@radioYourStationsEmptyMessage": {

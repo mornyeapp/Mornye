@@ -6998,6 +6998,86 @@
   "@podcastPopularTitle": {
     "description": "Title of the page listing the whole popular shows chart"
   },
+  "podcastBrowseCategories": "Jelajahi kategori",
+  "@podcastBrowseCategories": {
+    "description": "Podcasts page: heading of the grid of show categories"
+  },
+  "podcastCategoryArts": "Seni",
+  "@podcastCategoryArts": {
+    "description": "Podcast category"
+  },
+  "podcastCategoryBusiness": "Bisnis",
+  "@podcastCategoryBusiness": {
+    "description": "Podcast category"
+  },
+  "podcastCategoryComedy": "Komedi",
+  "@podcastCategoryComedy": {
+    "description": "Podcast category"
+  },
+  "podcastCategoryEducation": "Pendidikan",
+  "@podcastCategoryEducation": {
+    "description": "Podcast category"
+  },
+  "podcastCategoryFiction": "Fiksi",
+  "@podcastCategoryFiction": {
+    "description": "Podcast category"
+  },
+  "podcastCategoryGovernment": "Pemerintahan",
+  "@podcastCategoryGovernment": {
+    "description": "Podcast category"
+  },
+  "podcastCategoryHistory": "Sejarah",
+  "@podcastCategoryHistory": {
+    "description": "Podcast category"
+  },
+  "podcastCategoryHealth": "Kesehatan & Kebugaran",
+  "@podcastCategoryHealth": {
+    "description": "Podcast category"
+  },
+  "podcastCategoryKids": "Anak & Keluarga",
+  "@podcastCategoryKids": {
+    "description": "Podcast category"
+  },
+  "podcastCategoryLeisure": "Waktu Luang",
+  "@podcastCategoryLeisure": {
+    "description": "Podcast category"
+  },
+  "podcastCategoryMusic": "Musik",
+  "@podcastCategoryMusic": {
+    "description": "Podcast category"
+  },
+  "podcastCategoryNews": "Berita",
+  "@podcastCategoryNews": {
+    "description": "Podcast category"
+  },
+  "podcastCategoryReligion": "Agama & Spiritualitas",
+  "@podcastCategoryReligion": {
+    "description": "Podcast category"
+  },
+  "podcastCategoryScience": "Sains",
+  "@podcastCategoryScience": {
+    "description": "Podcast category"
+  },
+  "podcastCategorySociety": "Masyarakat & Budaya",
+  "@podcastCategorySociety": {
+    "description": "Podcast category"
+  },
+  "podcastCategorySports": "Olahraga",
+  "@podcastCategorySports": {
+    "description": "Podcast category"
+  },
+  "podcastCategoryTechnology": "Teknologi",
+  "@podcastCategoryTechnology": {
+    "description": "Podcast category"
+  },
+  "podcastCategoryTrueCrime": "Kriminal Nyata",
+  "@podcastCategoryTrueCrime": {
+    "description": "Podcast category"
+  },
+  "podcastCategoryTvFilm": "TV & Film",
+  "@podcastCategoryTvFilm": {
+    "description": "Podcast category"
+  },
   "podcastEmptyTitle": "Belum ada acara",
   "@podcastEmptyTitle": {
     "description": "Podcasts page: empty state title when no show is followed"
@@ -10055,10 +10135,6 @@
   "radioYourStations": "Stasiunmu",
   "@radioYourStations": {
     "description": "Heading of the stations the listener saved"
-  },
-  "radioYourStationsEmptyTitle": "Belum ada stasiun tersimpan",
-  "@radioYourStationsEmptyTitle": {
-    "description": "Title shown while the listener has saved no station"
   },
   "radioYourStationsEmptyMessage": "Ketuk ikon hati pada stasiun untuk menyimpannya di sini, atau tambahkan lewat tautannya.",
   "@radioYourStationsEmptyMessage": {

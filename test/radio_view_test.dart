@@ -9,8 +9,11 @@ import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/radio/radio_screen.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/widgets/browse_widgets.dart';
+import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/now_playing_indicator.dart';
 import 'package:mornye/widgets/radio/radio_services.dart';
+import 'package:mornye/widgets/radio/radio_station_cards.dart';
 import 'package:mornye/widgets/radio/radio_view.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -213,18 +216,18 @@ Future<void> _pump(
   await tester.pumpAndSettle();
 }
 
-/// The rows of Your stations from the top, by name.
+/// The buttons of Your stations in reading order, by name.
 List<String> _order(WidgetTester tester, List<String> names) {
   final shown = [
     for (final name in names)
       if (find.text(name).evaluate().isNotEmpty) name,
   ];
-  shown.sort(
-    (a, b) => tester
-        .getTopLeft(find.text(a).first)
-        .dy
-        .compareTo(tester.getTopLeft(find.text(b).first).dy),
-  );
+  shown.sort((a, b) {
+    final first = tester.getTopLeft(find.text(a).first);
+    final second = tester.getTopLeft(find.text(b).first);
+    final rows = first.dy.compareTo(second.dy);
+    return rows != 0 ? rows : first.dx.compareTo(second.dx);
+  });
   return shown;
 }
 
@@ -240,12 +243,65 @@ void main() {
         await _pump(tester, mornye: mornye, radio: _Radio());
         expect(find.text('Live radio'), findsWidgets);
         expect(find.text('Your stations'), findsOneWidget);
-        expect(find.text('No saved stations yet'), findsOneWidget);
+        // One line of help, not a page of it: the stations come next.
+        expect(find.textContaining('Tap the heart'), findsOneWidget);
+        expect(find.byType(EmptyState), findsNothing);
         expect(find.text('Recently played'), findsNothing);
         expect(find.text('Popular near you'), findsOneWidget);
-        expect(find.text('Station A'), findsOneWidget);
+        // A row of the country's list and a card of the world's.
+        expect(find.text('Station A'), findsNWidgets(2));
+        expect(find.text('Popular worldwide'), findsOneWidget);
+        // Country, two genres, then codec and bitrate.
+        expect(
+          find.text('Germany · Jazz, Blues · MP3 128 kbps'),
+          findsNWidgets(3),
+        );
+        await tester.scrollUntilVisible(
+          find.text('By country'),
+          300,
+          scrollable: find.byType(Scrollable).first,
+        );
         expect(find.text('By genre'), findsOneWidget);
-        expect(find.text('By country'), findsOneWidget);
+        // Every genre is a tile to open.
+        expect(
+          find.descendant(
+            of: find.byType(BrowseTileGrid),
+            matching: find.text('Classical'),
+          ),
+          findsOneWidget,
+        );
+      });
+
+      testWidgets('a genre chip narrows the popular list in place', (
+        tester,
+      ) async {
+        final directory = _Directory(stations: [_a, _b]);
+        await _pump(
+          tester,
+          mornye: mornye,
+          radio: _Radio(),
+          directory: directory,
+        );
+        expect(directory.queries, isEmpty);
+        final chips = find.byType(ChoiceChipRow);
+        final jazz = find.descendant(of: chips, matching: find.text('Jazz'));
+        await tester.ensureVisible(jazz);
+        await tester.pumpAndSettle();
+        await tester.tap(jazz);
+        await tester.pumpAndSettle();
+        final query = directory.queries.single;
+        expect(query.tag, 'jazz');
+        expect(query.countryCode, 'DE');
+        expect(find.text('Popular near you'), findsOneWidget);
+        expect(find.text('Station B'), findsWidgets);
+
+        final all = find.descendant(of: chips, matching: find.text('All'));
+        await tester.ensureVisible(all);
+        await tester.pumpAndSettle();
+        await tester.tap(all);
+        await tester.pumpAndSettle();
+        expect(directory.queries, hasLength(1));
+        expect(tester.takeException(), isNull);
       });
 
       testWidgets('lists the saved stations in their order', (tester) async {
@@ -255,17 +311,13 @@ void main() {
           radio: _Radio(favorites: [_c, _a, _b]),
           directory: _Directory(),
         );
-        expect(find.text('No saved stations yet'), findsNothing);
+        expect(find.textContaining('Tap the heart'), findsNothing);
+        expect(find.byType(RadioPresetTile), findsNWidgets(3));
         expect(_order(tester, ['Station A', 'Station B', 'Station C']), [
           'Station C',
           'Station A',
           'Station B',
         ]);
-        // Country, two genres, then codec and bitrate.
-        expect(
-          find.text('Germany · Jazz, Blues · MP3 128 kbps'),
-          findsNWidgets(3),
-        );
       });
 
       testWidgets('a tap plays the station with its list as the queue', (
@@ -313,11 +365,11 @@ void main() {
         await tester.tap(findByTooltip('Add to your stations'));
         await tester.pumpAndSettle();
         expect(radio.state.favorites, [_a]);
-        expect(find.text('No saved stations yet'), findsNothing);
-        // Saved and popular: two rows, two hearts that remove.
-        expect(findByTooltip('Remove from your stations'), findsNWidgets(2));
+        // Saved, it is a button of Your stations and a row of the list.
+        expect(find.byType(RadioPresetTile), findsOneWidget);
+        expect(findByTooltip('Remove from your stations'), findsOneWidget);
 
-        await tester.tap(findByTooltip('Remove from your stations').first);
+        await tester.tap(findByTooltip('Remove from your stations'));
         await tester.pumpAndSettle();
         expect(radio.state.favorites, isEmpty);
         expect(find.text('Removed Station A'), findsOneWidget);
@@ -587,7 +639,24 @@ void main() {
         }
       });
 
-      testWidgets('in the Library pager the heading holds Add and More', (
+      testWidgets('a long press on a saved station opens its menu', (
+        tester,
+      ) async {
+        final radio = _Radio(favorites: [_a]);
+        await _pump(
+          tester,
+          mornye: mornye,
+          radio: radio,
+          directory: _Directory(),
+        );
+        await tester.longPress(find.text('Station A'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Remove from your stations'));
+        await tester.pumpAndSettle();
+        expect(radio.state.favorites, isEmpty);
+      });
+
+      testWidgets('without the page header Add and More follow the search', (
         tester,
       ) async {
         await _pump(

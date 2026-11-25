@@ -8,11 +8,13 @@ import 'package:mornye/models/settings.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/podcast_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/screens/podcasts/podcast_list_screens.dart';
 import 'package:mornye/screens/podcasts/podcast_show_screen.dart';
 import 'package:mornye/services/media_kind.dart';
 import 'package:mornye/services/media_progress.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/podcasts/podcast_common.dart';
 import 'package:mornye/widgets/podcasts/podcasts_view.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -138,6 +140,7 @@ class _World {
     this.inProgress = const [],
     this.latest = const [],
     this.chart = const [],
+    this.categoryCharts = const {},
     this.preview,
     this.previewError,
   });
@@ -147,6 +150,12 @@ class _World {
   final List<PodcastEpisodeView> inProgress;
   final List<PodcastEpisodeView> latest;
   final List<PodcastSearchResult> chart;
+
+  /// The charts of single categories, by the directory's genre id.
+  final Map<String, List<PodcastSearchResult>> categoryCharts;
+
+  /// The genres whose chart the page asked for, in order.
+  final askedCharts = <String?>[];
   final PodcastFeed? preview;
   final Object? previewError;
 
@@ -170,7 +179,10 @@ class _World {
     ),
     podcastInProgressProvider.overrideWith((ref) async => inProgress),
     podcastLatestProvider.overrideWith((ref) async => latest),
-    podcastChartProvider.overrideWith((ref, genre) async => chart),
+    podcastChartProvider.overrideWith((ref, genre) async {
+      askedCharts.add(genre);
+      return genre == null ? chart : categoryCharts[genre] ?? const [];
+    }),
     podcastSearchProvider.overrideWith((ref, term) async => const []),
     podcastPreviewProvider.overrideWith((ref, url) async {
       previewReads++;
@@ -234,7 +246,8 @@ void main() {
 
         expect(find.text('Podcasts'), findsWidgets);
         expect(find.text('Search shows or paste a feed link'), findsOneWidget);
-        expect(find.text('No shows yet'), findsOneWidget);
+        // One line of help, not a page of it: the shows to pick come next.
+        expect(find.byType(EmptyState), findsNothing);
         expect(
           find.text(
             'Search above or paste a feed link to find shows to follow.',
@@ -243,6 +256,75 @@ void main() {
         );
         expect(find.text('Continue listening'), findsNothing);
         expect(find.text('New episodes'), findsNothing);
+        expect(find.text('Browse categories'), findsOneWidget);
+      });
+
+      testWidgets('categories get shelves, and every one a tile', (
+        tester,
+      ) async {
+        const comedy = PodcastSearchResult(
+          title: 'Funny show',
+          author: 'Funny host',
+          feedUrl: 'https://example.com/feeds/funny.xml',
+        );
+        const history = PodcastSearchResult(
+          title: 'Old show',
+          author: 'Old host',
+          feedUrl: 'https://example.com/feeds/old.xml',
+        );
+        final world = _World(
+          categoryCharts: const {
+            '1303': [comedy],
+            '1487': [history],
+          },
+        );
+        await _pump(tester, world, mornye: mornye, home: _mainView());
+
+        // A category with a chart is a shelf, one without takes no room.
+        expect(find.text('Funny show'), findsOneWidget);
+        expect(find.text('Old show'), findsNothing);
+        expect(world.askedCharts, isNot(contains('1487')));
+
+        await tester.scrollUntilVisible(
+          find.text('History'),
+          300,
+          scrollable: find.byType(Scrollable).first,
+        );
+        // Clear of the bottom edge, where the tile is only half on screen.
+        await tester.drag(find.byType(Scrollable).first, const Offset(0, -160));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('History'));
+        await tester.pumpAndSettle();
+        expect(world.askedCharts, contains('1487'));
+        expect(find.text('Old show'), findsOneWidget);
+        expect(find.text('Popular shows'), findsNothing);
+        expect(tester.takeException(), isNull);
+      });
+
+      testWidgets('followed shows sit on a shelf that opens the whole grid', (
+        tester,
+      ) async {
+        final world = _World(
+          state: PodcastsState(
+            isLoaded: true,
+            shows: [
+              for (var n = 1; n <= 6; n++) PodcastShowSummary(show: _show(n)),
+            ],
+          ),
+        );
+        await _pump(tester, world, mornye: mornye, home: _mainView());
+        expect(find.text('Show 1'), findsOneWidget);
+        // The shelf scrolls sideways, so the last show is not built yet.
+        expect(find.text('Show 6'), findsNothing);
+
+        if (mornye) {
+          await tester.tap(find.text('Your shows'));
+        } else {
+          await tester.tap(find.text('Show all').first);
+        }
+        await tester.pumpAndSettle();
+        expect(find.byType(PodcastShowsScreen), findsOneWidget);
+        expect(find.text('Show 6'), findsOneWidget);
       });
 
       testWidgets('a followed show shows its new count', (tester) async {

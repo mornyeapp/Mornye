@@ -12,7 +12,6 @@ import 'package:mornye/screens/podcasts/podcast_list_screens.dart';
 import 'package:mornye/services/podcasts/podcast_opml.dart'
     show PodcastOpmlException;
 import 'package:mornye/theme/app_tokens.dart';
-import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
@@ -23,17 +22,23 @@ import 'package:mornye/widgets/app_progress_indicator.dart';
 import 'package:mornye/widgets/app_refresh_indicator.dart';
 import 'package:mornye/widgets/app_search_field.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
+import 'package:mornye/widgets/browse_widgets.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
-import 'package:mornye/widgets/desktop/desktop_scroll_arrows.dart';
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/podcasts/podcast_common.dart';
+import 'package:mornye/widgets/podcasts/podcast_shelves.dart';
 import 'package:mornye/widgets/podcasts/podcast_show_tiles.dart';
 import 'package:mornye/widgets/track_card.dart';
 
 /// Rows the main view shows of Continue listening and of New episodes.
 const _continueLimit = 3;
 const _latestLimit = 5;
-const _chartShelfLimit = 20;
+
+/// Followed shows past which the shelf links to the whole grid.
+const _showsShelfMin = 3;
+
+/// Categories that get a shelf of their own; the grid lists every one.
+const _featuredCategories = 5;
 
 /// Podcasts: followed shows, new episodes and finding more.
 class PodcastsView extends ConsumerStatefulWidget {
@@ -334,38 +339,46 @@ class _PodcastsViewState extends ConsumerState<PodcastsView> {
         PodcastEpisodeSliver(views: continuing, showShowTitle: true),
       ],
       SliverToBoxAdapter(
-        child: PodcastSectionTitle(title: l10n.podcastYourShows, inset: inset),
+        child: PodcastSectionTitle(
+          title: l10n.podcastYourShows,
+          inset: inset,
+          onShowAll: podcasts.shows.length > _showsShelfMin
+              ? () => pushPage<void>(context, (_) => const PodcastShowsScreen())
+              : null,
+        ),
       ),
       if (!podcasts.isLoaded)
-        _ShowGrid(inset: inset, itemCount: 6, itemBuilder: null)
-      else if (!hasShows)
         SliverToBoxAdapter(
-          child: EmptyState(
-            icon: Icons.podcasts,
-            title: l10n.podcastEmptyTitle,
-            message: l10n.podcastEmptyMessage,
+          child: PodcastTileShelf(
+            inset: inset,
+            itemCount: 0,
+            itemBuilder: null,
+          ),
+        )
+      else if (!hasShows)
+        // One quiet line: the page goes on to the shows to pick from.
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: EdgeInsets.symmetric(horizontal: inset),
+            child: Text(
+              l10n.podcastEmptyMessage,
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
           ),
         )
       else
-        _ShowGrid(
-          inset: inset,
-          itemCount: podcasts.shows.length,
-          itemBuilder: (context, index) {
-            final summary = podcasts.shows[index];
-            final show = summary.show;
-            final count = summary.newEpisodes;
-            return PodcastShowTile(
-              key: ValueKey(show.id),
-              title: show.title,
-              subtitle: count > 0 ? l10n.podcastNewCount(count) : show.author,
-              highlight: count > 0,
-              semanticLabel: count > 0
-                  ? l10n.podcastShowNewLabel(show.title, count)
-                  : show.title,
-              imageUrl: show.imageUrl,
-              onTap: () => openPodcastShow(context, show.feedUrl),
-            );
-          },
+        SliverToBoxAdapter(
+          child: PodcastTileShelf(
+            inset: inset,
+            itemCount: podcasts.shows.length,
+            itemBuilder: (context, index, width) => podcastFollowedShowTile(
+              context,
+              podcasts.shows[index],
+              width: width,
+            ),
+          ),
         ),
       if (newest.isNotEmpty) ...[
         SliverToBoxAdapter(
@@ -382,132 +395,46 @@ class _PodcastsViewState extends ConsumerState<PodcastsView> {
         ),
         PodcastEpisodeSliver(views: newest, showShowTitle: true),
       ],
-      SliverToBoxAdapter(child: _PopularShelf(inset: inset)),
-    ];
-  }
-}
-
-/// Followed shows as a grid of covers, or its skeleton without a builder.
-class _ShowGrid extends StatelessWidget {
-  const _ShowGrid({
-    required this.inset,
-    required this.itemCount,
-    required this.itemBuilder,
-  });
-
-  final double inset;
-  final int itemCount;
-  final IndexedWidgetBuilder? itemBuilder;
-
-  @override
-  Widget build(BuildContext context) {
-    final mornye = context.isMornye;
-    final spacing = mornye ? 16.0 : 12.0;
-    final maxExtent = isDesktopPlatform ? 200.0 : (mornye ? 170.0 : 150.0);
-    final textHeight = MediaQuery.textScalerOf(context).scale(52);
-    final builder = itemBuilder;
-    return SliverPadding(
-      padding: EdgeInsets.symmetric(horizontal: inset),
-      sliver: SliverLayoutBuilder(
-        builder: (context, constraints) {
-          final width = constraints.crossAxisExtent;
-          final columns = ((width + spacing) / (maxExtent + spacing))
-              .ceil()
-              .clamp(2, 12);
-          final cell = (width - (columns - 1) * spacing) / columns;
-          return SliverGrid.builder(
-            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: columns,
-              mainAxisSpacing: spacing,
-              crossAxisSpacing: spacing,
-              mainAxisExtent: cell + textHeight,
-            ),
-            itemCount: itemCount,
-            itemBuilder:
-                builder ??
-                (context, _) =>
-                    const ShimmerLoading(child: PodcastShowTileSkeleton()),
+      SliverToBoxAdapter(
+        child: PodcastChartShelf(title: l10n.podcastPopular, inset: inset),
+      ),
+      // Built as they scroll into view, so each chart is asked for then.
+      SliverList.builder(
+        itemCount: _featuredCategories,
+        itemBuilder: (context, index) {
+          final category = PodcastCategory.values[index];
+          return PodcastChartShelf(
+            key: ValueKey(category),
+            title: category.label(l10n),
+            genreId: category.genreId,
+            inset: inset,
+            quiet: true,
           );
         },
       ),
-    );
-  }
-}
-
-/// The top chart of the listener's country as a shelf of covers.
-class _PopularShelf extends ConsumerWidget {
-  const _PopularShelf({required this.inset});
-
-  final double inset;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final l10n = context.l10n;
-    final chart = ref.watch(podcastChartProvider(null));
-    final results = chart.value;
-    final size = isDesktopPlatform ? 168.0 : (context.isMornye ? 160.0 : 128.0);
-    final gap = context.isMornye ? 16.0 : 12.0;
-    final height = size + MediaQuery.textScalerOf(context).scale(52);
-    final Widget body;
-    if (results != null) {
-      if (results.isEmpty) return const SizedBox.shrink();
-      final shown = results.take(_chartShelfLimit).toList(growable: false);
-      body = SizedBox(
-        height: height,
-        child: DesktopScrollArrows(
-          builder: (context, controller) => ListView.separated(
-            controller: controller,
-            scrollDirection: Axis.horizontal,
-            padding: EdgeInsets.symmetric(horizontal: inset),
-            itemCount: shown.length,
-            separatorBuilder: (_, _) => SizedBox(width: gap),
-            itemBuilder: (context, index) {
-              final result = shown[index];
-              return PodcastShowTile(
-                key: ValueKey(result.feedUrl),
-                width: size,
-                title: result.title,
-                subtitle: result.author,
-                imageUrl: result.imageUrl,
-                onTap: () => openPodcastShow(context, result.feedUrl),
-              );
-            },
-          ),
-        ),
-      );
-    } else if (chart.hasError) {
-      body = PodcastDirectoryErrorState(
-        error: chart.error,
-        onRetry: () => ref.invalidate(podcastChartProvider(null)),
-      );
-    } else {
-      body = SizedBox(
-        height: height,
-        child: ListView.separated(
-          physics: const NeverScrollableScrollPhysics(),
-          scrollDirection: Axis.horizontal,
-          padding: EdgeInsets.symmetric(horizontal: inset),
-          itemCount: 6,
-          separatorBuilder: (_, _) => SizedBox(width: gap),
-          itemBuilder: (context, _) =>
-              ShimmerLoading(child: PodcastShowTileSkeleton(width: size)),
-        ),
-      );
-    }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        PodcastSectionTitle(
-          title: l10n.podcastPopular,
+      SliverToBoxAdapter(
+        child: PodcastSectionTitle(
+          title: l10n.podcastBrowseCategories,
           inset: inset,
-          onShowAll: results == null || results.isEmpty
-              ? null
-              : () =>
-                    pushPage<void>(context, (_) => const PodcastChartScreen()),
         ),
-        body,
-      ],
-    );
+      ),
+      BrowseTileGrid(
+        inset: inset,
+        labels: [
+          for (final category in PodcastCategory.values) category.label(l10n),
+        ],
+        onOpen: (index) {
+          final category = PodcastCategory.values[index];
+          pushPage<void>(
+            context,
+            (_) => PodcastChartScreen(
+              genreId: category.genreId,
+              title: category.label(l10n),
+            ),
+          );
+        },
+      ),
+    ];
   }
 }
 

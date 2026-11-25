@@ -18,8 +18,8 @@ import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_refresh_indicator.dart';
 import 'package:mornye/widgets/app_search_field.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
+import 'package:mornye/widgets/browse_widgets.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
-import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/header_toolbar_actions.dart';
 import 'package:mornye/widgets/radio/radio_actions.dart';
@@ -27,16 +27,18 @@ import 'package:mornye/widgets/radio/radio_add_station_sheet.dart';
 import 'package:mornye/widgets/radio/radio_common.dart';
 import 'package:mornye/widgets/radio/radio_paged_stations.dart';
 import 'package:mornye/widgets/radio/radio_services.dart';
+import 'package:mornye/widgets/radio/radio_station_cards.dart';
 import 'package:mornye/widgets/radio/radio_station_tile.dart';
 import 'package:mornye/widgets/scaled_drag_proxy.dart';
 import 'package:mornye/widgets/track_card.dart';
 
-/// Live radio: a directory search, the listener's stations, the ones played
-/// lately, what is popular in a country, and the ways to browse.
+/// Live radio: a directory search, the listener's stations as preset
+/// buttons, the ones played lately, what is popular in a country (narrowed
+/// by a genre chip) and in the world, and the genres to browse.
 ///
 /// While the search field holds text its results replace the sections.
 /// Add, Import, Export and Edit order live in the header; without it (the
-/// Material Library pager) they move to the Your stations heading.
+/// Radio tab) they sit after the search field.
 class RadioView extends ConsumerStatefulWidget {
   const RadioView({super.key, this.showHeader = true});
 
@@ -56,9 +58,37 @@ class _RadioViewState extends ConsumerState<RadioView> {
   /// on a drop while the store catches up.
   List<RadioStation>? _order;
 
+  /// The genre chip chosen for the popular list, or empty for all.
+  String _tag = '';
+
   static const _searchDelay = Duration(milliseconds: 400);
-  static const _recentCount = 5;
-  static const _popularCount = 10;
+  static const _recentCount = 12;
+  static const _popularCount = 5;
+  static const _shelfCount = 20;
+
+  /// Directory tags offered as genres, the most used ones that read as one.
+  static const _genreTags = [
+    'pop',
+    'rock',
+    'news',
+    'talk',
+    'jazz',
+    'classical',
+    'dance',
+    'electronic',
+    'oldies',
+    '80s',
+    '90s',
+    'country',
+    'house',
+    'folk',
+    'alternative',
+    'soul',
+    'chillout',
+    'metal',
+    'ambient',
+    'sports',
+  ];
 
   @override
   void dispose() {
@@ -124,7 +154,9 @@ class _RadioViewState extends ConsumerState<RadioView> {
 
   Future<void> _refresh() async {
     ref.invalidate(radioTopStationsProvider);
-    if (_query.isNotEmpty) ref.invalidate(radioSearchProvider);
+    if (_query.isNotEmpty || _tag.isNotEmpty) {
+      ref.invalidate(radioSearchProvider);
+    }
     try {
       await ref.read(radioProvider.notifier).refreshFavorites();
     } catch (_) {
@@ -171,6 +203,7 @@ class _RadioViewState extends ConsumerState<RadioView> {
           if (!editing) ...[
             ..._recentSlivers(context),
             ..._popularSlivers(context),
+            ..._worldwideSlivers(context),
             ..._browseSlivers(context),
           ],
         ],
@@ -186,30 +219,50 @@ class _RadioViewState extends ConsumerState<RadioView> {
     );
   }
 
+  /// The search field. Without the page header, Add and More sit after it.
   Widget _searchField(BuildContext context) {
+    final l10n = context.l10n;
     final tokens = context.tokens;
+    final field = AppSearchField(
+      controller: _search,
+      hintText: l10n.radioSearchHint,
+      clearTooltip: l10n.dialogClear,
+      samplesBackdrop: false,
+      onChanged: _onSearchChanged,
+      onSubmitted: (text) {
+        _debounce?.cancel();
+        setState(() => _query = text.trim());
+      },
+      onClear: _clearSearch,
+    );
     return SliverPadding(
       padding: EdgeInsets.symmetric(horizontal: wideListInset(context)),
       sliver: SliverToBoxAdapter(
         child: Padding(
-          padding: EdgeInsets.fromLTRB(
+          padding: EdgeInsetsDirectional.fromSTEB(
             tokens.gapLg,
             widget.showHeader ? 0 : tokens.gapMd,
-            tokens.gapLg,
+            widget.showHeader ? tokens.gapLg : tokens.gapSm,
             0,
           ),
-          child: AppSearchField(
-            controller: _search,
-            hintText: context.l10n.radioSearchHint,
-            clearTooltip: context.l10n.dialogClear,
-            samplesBackdrop: false,
-            onChanged: _onSearchChanged,
-            onSubmitted: (text) {
-              _debounce?.cancel();
-              setState(() => _query = text.trim());
-            },
-            onClear: _clearSearch,
-          ),
+          child: widget.showHeader
+              ? field
+              : Row(
+                  children: [
+                    Expanded(child: field),
+                    SizedBox(width: tokens.gapSm),
+                    HeaderToolbarGroup(
+                      children: [
+                        HeaderCircleButton(
+                          icon: Icons.add,
+                          tooltip: l10n.radioAddStation,
+                          onPressed: () => showAddRadioStationSheet(context),
+                        ),
+                        HeaderMoreButton(groups: () => [_moreActions(context)]),
+                      ],
+                    ),
+                  ],
+                ),
         ),
       ),
     );
@@ -221,52 +274,37 @@ class _RadioViewState extends ConsumerState<RadioView> {
     final l10n = context.l10n;
     final radio = ref.watch(radioProvider);
     final order = _order;
-    final Widget? trailing;
-    if (order != null) {
-      trailing = ExpressiveButton(
-        text: true,
-        onPressed: _stopEditing,
-        child: Text(l10n.dialogDone),
-      );
-    } else if (!widget.showHeader) {
-      trailing = Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          AppIconButton(
-            tooltip: l10n.radioAddStation,
-            icon: const AppIcon.adaptive(Icons.add),
-            onPressed: () => showAddRadioStationSheet(context),
-          ),
-          Builder(
-            builder: (button) => AppIconButton(
-              tooltip: MaterialLocalizations.of(context).showMenuTooltip,
-              icon: const AppIcon.adaptive(Icons.more_vert),
-              onPressed: () =>
-                  showHeaderMenu(button, groups: [_moreActions(context)]),
-            ),
-          ),
-        ],
-      );
-    } else {
-      trailing = null;
-    }
     final heading = SliverToBoxAdapter(
       child: RadioSectionHeading(
         title: l10n.radioYourStations,
-        trailing: trailing,
+        trailing: order == null
+            ? null
+            : ExpressiveButton(
+                text: true,
+                onPressed: _stopEditing,
+                child: Text(l10n.dialogDone),
+              ),
       ),
     );
+    final tileInset = context.tokens.gapLg + wideListInset(context);
     if (!radio.isLoaded) {
-      return [heading, radioStationSkeletonSliver(context, count: 3)];
+      return [heading, RadioPresetGrid(stations: null, inset: tileInset)];
     }
     if (radio.favorites.isEmpty) {
+      // One quiet line: the page goes on to the stations to pick from.
       return [
         heading,
         SliverToBoxAdapter(
-          child: EmptyState(
-            icon: Icons.favorite_border,
-            title: l10n.radioYourStationsEmptyTitle,
-            message: l10n.radioYourStationsEmptyMessage,
+          child: Padding(
+            padding: EdgeInsetsDirectional.symmetric(
+              horizontal: radioHeadingInset(context),
+            ),
+            child: Text(
+              l10n.radioYourStationsEmptyMessage,
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
           ),
         ),
       ];
@@ -293,26 +331,24 @@ class _RadioViewState extends ConsumerState<RadioView> {
         _reorderSliver(context, order),
       ];
     }
-    return [heading, _stationSliver(radio.favorites)];
+    return [
+      heading,
+      RadioPresetGrid(stations: radio.favorites, inset: tileInset),
+    ];
   }
 
-  Widget _stationSliver(List<RadioStation> stations, {bool recents = false}) =>
-      SliverPadding(
-        padding: EdgeInsets.symmetric(horizontal: wideListInset(context)),
-        sliver: SliverList.builder(
-          itemCount: stations.length,
-          itemBuilder: (context, index) => TrackCardSegment.at(
-            key: ValueKey(stations[index].id),
-            index: index,
-            count: stations.length,
-            child: RadioStationTile(
-              station: stations[index],
-              among: stations,
-              inRecents: recents,
-            ),
-          ),
-        ),
-      );
+  Widget _stationSliver(List<RadioStation> stations) => SliverPadding(
+    padding: EdgeInsets.symmetric(horizontal: wideListInset(context)),
+    sliver: SliverList.builder(
+      itemCount: stations.length,
+      itemBuilder: (context, index) => TrackCardSegment.at(
+        key: ValueKey(stations[index].id),
+        index: index,
+        count: stations.length,
+        child: RadioStationTile(station: stations[index], among: stations),
+      ),
+    ),
+  );
 
   Widget _reorderSliver(BuildContext context, List<RadioStation> order) {
     final l10n = context.l10n;
@@ -368,6 +404,7 @@ class _RadioViewState extends ConsumerState<RadioView> {
     final recents = ref.watch(radioProvider.select((state) => state.recents));
     if (recents.isEmpty) return const [];
     final shown = List<RadioStation>.unmodifiable(recents.take(_recentCount));
+    final shelfInset = radioHeadingInset(context);
     return [
       SliverToBoxAdapter(
         child: RadioSectionHeading(
@@ -394,7 +431,13 @@ class _RadioViewState extends ConsumerState<RadioView> {
           ),
         ),
       ),
-      _stationSliver(shown, recents: true),
+      SliverToBoxAdapter(
+        child: RadioStationShelf(
+          stations: shown,
+          inset: shelfInset,
+          inRecents: true,
+        ),
+      ),
     ];
   }
 
@@ -419,8 +462,17 @@ class _RadioViewState extends ConsumerState<RadioView> {
         : code == listener
         ? l10n.radioPopularNearYou
         : l10n.radioPopularIn(countryLabel);
+    // A genre chip narrows the list in place.
+    final tag = _tag;
     final request = RadioTopRequest(countryCode: code, limit: _popularCount);
-    final top = ref.watch(radioTopStationsProvider(request));
+    final tagged = RadioStationQuery(
+      countryCode: code,
+      tag: tag,
+      limit: _popularCount,
+    );
+    final top = tag.isEmpty
+        ? ref.watch(radioTopStationsProvider(request))
+        : ref.watch(radioSearchProvider(tagged));
     final stations = top.value;
     final Widget body;
     if (stations != null && stations.isNotEmpty) {
@@ -444,12 +496,17 @@ class _RadioViewState extends ConsumerState<RadioView> {
         child: RadioDirectoryErrorView(
           error: top.error,
           compact: true,
-          onRetry: () => ref.invalidate(radioTopStationsProvider(request)),
+          onRetry: () => ref.invalidate(
+            tag.isEmpty
+                ? radioTopStationsProvider(request)
+                : radioSearchProvider(tagged),
+          ),
         ),
       );
     } else {
-      body = radioStationSkeletonSliver(context, count: 5);
+      body = radioStationSkeletonSliver(context, count: _popularCount);
     }
+    final selected = _genreTags.indexOf(tag) + 1;
     return [
       SliverToBoxAdapter(
         child: RadioSectionHeading(
@@ -459,23 +516,19 @@ class _RadioViewState extends ConsumerState<RadioView> {
               : () => pushPage<void>(
                   context,
                   (_) => RadioStationListScreen(
-                    title: title,
-                    query: RadioStationQuery(countryCode: code),
+                    title: tag.isEmpty ? title : radioTagLabel(tag),
+                    query: RadioStationQuery(countryCode: code, tag: tag),
                   ),
                 ),
         ),
       ),
       SliverToBoxAdapter(
         child: Padding(
-          padding: EdgeInsetsDirectional.fromSTEB(
-            radioHeadingInset(context) - 12,
-            0,
-            radioHeadingInset(context),
-            tokens.gapSm,
-          ),
-          child: Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: Semantics(
+          padding: EdgeInsets.only(bottom: tokens.gapSm),
+          child: ChoiceChipRow(
+            inset: tokens.gapLg + wideListInset(context),
+            // The country comes first, then All and the genres.
+            leading: Semantics(
               hint: l10n.radioChangeCountry,
               child: ExpressiveButton(
                 text: true,
@@ -484,7 +537,8 @@ class _RadioViewState extends ConsumerState<RadioView> {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Flexible(
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 140),
                       child: Text(
                         countryLabel,
                         maxLines: 1,
@@ -497,10 +551,51 @@ class _RadioViewState extends ConsumerState<RadioView> {
                 ),
               ),
             ),
+            labels: [
+              l10n.historyFilterAll,
+              for (final genre in _genreTags) radioTagLabel(genre),
+            ],
+            selected: selected,
+            onSelected: (index) =>
+                setState(() => _tag = index == 0 ? '' : _genreTags[index - 1]),
           ),
         ),
       ),
       body,
+    ];
+  }
+
+  /// The most played stations of the world as a shelf, under a country's.
+  List<Widget> _worldwideSlivers(BuildContext context) {
+    final l10n = context.l10n;
+    if (ref.watch(radioPopularCountryCodeProvider).isEmpty) return const [];
+    const request = RadioTopRequest(limit: _shelfCount);
+    final top = ref.watch(radioTopStationsProvider(request));
+    final stations = top.value;
+    // A shelf shows from real data or while it loads, never an error: the
+    // list above already reports the directory.
+    if (stations == null ? top.hasError : stations.isEmpty) return const [];
+    return [
+      SliverToBoxAdapter(
+        child: RadioSectionHeading(
+          title: l10n.radioPopularWorldwide,
+          onShowAll: stations == null
+              ? null
+              : () => pushPage<void>(
+                  context,
+                  (_) => RadioStationListScreen(
+                    title: l10n.radioPopularWorldwide,
+                    query: const RadioStationQuery(),
+                  ),
+                ),
+        ),
+      ),
+      SliverToBoxAdapter(
+        child: RadioStationShelf(
+          stations: stations == null ? null : List.unmodifiable(stations),
+          inset: radioHeadingInset(context),
+        ),
+      ),
     ];
   }
 
@@ -530,6 +625,18 @@ class _RadioViewState extends ConsumerState<RadioView> {
     final colors = Theme.of(context).colorScheme;
     return [
       SliverToBoxAdapter(child: RadioSectionHeading(title: l10n.radioBrowse)),
+      BrowseTileGrid(
+        inset: tokens.gapLg + wideListInset(context),
+        labels: [for (final genre in _genreTags) radioTagLabel(genre)],
+        onOpen: (index) => pushPage<void>(
+          context,
+          (_) => RadioStationListScreen(
+            title: radioTagLabel(_genreTags[index]),
+            query: RadioStationQuery(tag: _genreTags[index]),
+          ),
+        ),
+      ),
+      SliverToBoxAdapter(child: SizedBox(height: tokens.gapSm)),
       SliverPadding(
         padding: EdgeInsets.symmetric(horizontal: wideListInset(context)),
         sliver: SliverList.list(
