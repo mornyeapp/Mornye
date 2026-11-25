@@ -92,6 +92,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Dim Playlist Names in the Mornye Library**: On the Mornye *Playlists* page a playlist's name was greyer than the item count under it. The name now uses the main text colour.
 - **Second Icon Behind a Missing Cover**: A playlist or album page without a cover drew a second, larger icon behind the cover square, and its top showed above the square. Only the square's own icon is drawn now.
 - **Messages Hidden Behind the Selection Bar**: With songs or playlists selected, a message such as *Selected playlists have no tracks* appeared behind the selection bar, so the button seemed to do nothing. Messages now float above the bar.
+- **Tab Bar Edge Under the Mornye Selection Bar**: On phones in the Mornye style, the lower edge of the tab bar showed below the selection bar. The selection bar now ends level with it.
 - **Keyboard Stays After an Empty Playlist Name**: Tapping *Create* or *Rename* with no playlist name closed the keyboard along with showing the error. The cursor and keyboard now stay so you can type the name.
 - **Back to Settings After Trying the Other Style**: On a phone, switching to the Mornye style from *Settings > Appearance* and back to Material left you on Home. You now return to Settings, unless you opened another tab in between.
 - **Player Controls After Audio Output and a Rotation**: Turning the phone while the *Audio output* sheet was open left the player's controls showing over the lyrics for good. They hide again once the sheet closes.

@@ -416,7 +416,9 @@ class SelectionBottomBar extends StatelessWidget {
             floatingMargin,
             0,
             floatingMargin,
-            floatingMargin + MediaQuery.viewPaddingOf(context).bottom,
+            // Level with the tab bar underneath, which sits this far up:
+            // higher, and its lower edge showed below the panel.
+            math.max(MediaQuery.viewPaddingOf(context).bottom, 8),
           ),
           child: glass,
         );

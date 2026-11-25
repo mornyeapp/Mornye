@@ -1001,6 +1001,47 @@ void main() {
     });
   });
 
+  testWidgets('the Mornye phone selection bar ends level with the tab bar', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(400, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    // The tab bar underneath keeps the system inset, or 8 without one.
+    for (final (inset, margin) in [(0.0, 8.0), (24.0, 24.0)]) {
+      tester.view.viewPadding = FakeViewPadding(bottom: inset);
+      tester.view.padding = FakeViewPadding(bottom: inset);
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            theme: MornyeTheme.build(Brightness.dark),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(
+              body: Align(
+                alignment: Alignment.bottomCenter,
+                child: SelectionBottomBar(
+                  selectedCount: 1,
+                  allSelected: false,
+                  onClose: () {},
+                  onToggleSelectAll: () {},
+                  bottomPadding: 0,
+                  children: const [SizedBox(height: 40)],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        tester.getRect(find.byType(MornyeGlassPanel)).bottom,
+        800 - margin,
+        reason: 'system inset $inset',
+      );
+    }
+  });
+
   group('CollectionScaffold', () {
     testWidgets('mounts the selection bar only while selecting', (
       tester,
