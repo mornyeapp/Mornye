@@ -224,7 +224,9 @@ void main() {
                 autofocus: true,
                 validator: (value) => value!.isEmpty ? 'Required' : null,
               ),
-              FilledButton(
+              // The dialog button takes focus when it is pressed.
+              AppDialogAction(
+                filled: true,
                 onPressed: () => form.currentState!.validate(),
                 child: const Text('Create'),
               ),

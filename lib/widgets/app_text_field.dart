@@ -75,7 +75,7 @@ class AppTextField extends StatelessWidget {
     TextEditingController? fieldController,
     String? formError,
     ValueChanged<String>? onChanged,
-    bool keepFocusOnTapOutside = false,
+    FocusNode? formFocusNode,
   }) => MaterialExpressiveScope(
     child: M3ETextField(
       // The dependency retains its initial controller for its lifetime.
@@ -96,7 +96,8 @@ class AppTextField extends StatelessWidget {
       autofocus: autofocus,
       onChanged: onChanged ?? this.onChanged,
       onSubmitted: onSubmitted,
-      onTapOutside: keepFocusOnTapOutside ? (_) {} : null,
+      focusNode: formFocusNode,
+      onTapOutside: formFocusNode != null ? (_) {} : null,
     ),
   );
 
@@ -157,7 +158,7 @@ class _ExpressiveTextFormField extends FormField<String> {
           formError: state.errorText,
           // The button that submits the form is outside the field: a
           // rejected value must leave the cursor and keyboard in place.
-          keepFocusOnTapOutside: true,
+          formFocusNode: state._focusNode,
           onChanged: (value) {
             state.didChange(value);
             field.onChanged?.call(value);
@@ -173,6 +174,16 @@ class _ExpressiveTextFormField extends FormField<String> {
 
 class _ExpressiveTextFormFieldState extends FormFieldState<String> {
   late TextEditingController _controller;
+  final _focusNode = FocusNode();
+
+  @override
+  bool validate() {
+    final valid = super.validate();
+    // The submit button takes focus when pressed, which would close the
+    // keyboard under the error: the field asks for it back.
+    if (!valid && _focusNode.hasFocus) _focusNode.requestFocus();
+    return valid;
+  }
 
   @override
   _ExpressiveTextFormField get widget =>
@@ -206,6 +217,7 @@ class _ExpressiveTextFormFieldState extends FormFieldState<String> {
   @override
   void dispose() {
     if (widget.field.controller == null) _controller.dispose();
+    _focusNode.dispose();
     super.dispose();
   }
 }
