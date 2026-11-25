@@ -152,7 +152,7 @@ void main() {
         expect(accepted, 1);
         // Ends like a conversion on this phone: progress, then the result.
         expect(find.byType(BatchProgressDialog), findsNothing);
-        expect(find.text('Converted 1 of 1 tracks to FLAC'), findsOneWidget);
+        expect(find.text('Converted 1 of 1 track to FLAC'), findsOneWidget);
         await tester.pumpWidget(const SizedBox.shrink());
       },
     );
