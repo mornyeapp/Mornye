@@ -75,6 +75,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Repository Address Label**: In the Mornye style, the label of the repository address field no longer sits on the field's edge while typing.
 - **Appearance Rows Line Up**: *Custom font*, *App Language* and the two *App Style* choices in *Settings > Appearance* now line up with the rows around them, and the *Beta* tag there looks like the one on other rows.
 - **Page After a Style Change on Desktop**: Switching from the Mornye style to Material while on Settings (or any tab but the first) showed another tab's page under a sidebar that still marked the tab you were on. The marked tab's page now shows.
+- **No Hanging Dot in Header Details**: When the details under an album, playlist or mix title broke onto a second line, a separator dot was left at the end of the first line. Dots now show only between details on the same line.
 - **Library Page After a Search**: Clearing a Library search could bring back the page the Library first opened on (for example Playlists) while the tab bar still marked the tab you were on (for example Songs). The Library now returns to the marked tab.
 - **Share Link Without a Lookup Service**: With no extension that can look songs up, *Share link* is now greyed out and says so, instead of opening a sheet that only held that sentence.
 - **Balance Names Its Side**: The equalizer's *Balance* now reads "20% left", "35% right" or "Center" instead of a bare "−20%" or "+35%".

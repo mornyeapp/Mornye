@@ -24,6 +24,7 @@ import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/desktop/detail_header.dart';
+import 'package:mornye/widgets/separated_wrap.dart';
 import 'package:mornye/widgets/settled_blur.dart';
 import 'package:mornye/widgets/sliver_layout_info_builder.dart';
 
@@ -1331,27 +1332,18 @@ class HeaderMetaRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = HeaderPalette.of(context);
-    final parts = <Widget>[];
-    for (final item in items) {
-      if (parts.isNotEmpty) {
-        parts.add(
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 6),
-            child: Text(
-              '•',
-              style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12),
-            ),
-          ),
-        );
-      }
-      parts.add(item);
-    }
-
-    return Wrap(
-      alignment: isDesktopPlatform ? WrapAlignment.start : WrapAlignment.center,
-      crossAxisAlignment: WrapCrossAlignment.center,
+    // No dot is left hanging where the details break onto a second line.
+    return SeparatedWrap(
+      center: !isDesktopPlatform,
       runSpacing: 4,
-      children: parts,
+      separator: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6),
+        child: Text(
+          '•',
+          style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12),
+        ),
+      ),
+      items: items,
     );
   }
 }
