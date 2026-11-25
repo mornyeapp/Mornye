@@ -582,17 +582,14 @@ class _TrackOptionsSheet extends ConsumerWidget {
                           .read(libraryCollectionsProvider.notifier)
                           .toggleLoved(track);
                       if (!context.mounted) return;
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(
-                            added
-                                ? context.l10n.collectionAddedToLoved(
-                                    track.name,
-                                  )
-                                : context.l10n.collectionRemovedFromLoved(
-                                    track.name,
-                                  ),
-                          ),
+                      showAppSnackBar(
+                        context,
+                        content: Text(
+                          added
+                              ? context.l10n.collectionAddedToLoved(track.name)
+                              : context.l10n.collectionRemovedFromLoved(
+                                  track.name,
+                                ),
                         ),
                       );
                     },
@@ -614,17 +611,16 @@ class _TrackOptionsSheet extends ConsumerWidget {
                           .read(libraryCollectionsProvider.notifier)
                           .toggleWishlist(track);
                       if (!context.mounted) return;
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(
-                            added
-                                ? context.l10n.collectionAddedToWishlist(
-                                    track.name,
-                                  )
-                                : context.l10n.collectionRemovedFromWishlist(
-                                    track.name,
-                                  ),
-                          ),
+                      showAppSnackBar(
+                        context,
+                        content: Text(
+                          added
+                              ? context.l10n.collectionAddedToWishlist(
+                                  track.name,
+                                )
+                              : context.l10n.collectionRemovedFromWishlist(
+                                  track.name,
+                                ),
                         ),
                       );
                     },
@@ -693,7 +689,7 @@ class _TrackOptionsSheet extends ConsumerWidget {
         : (added
               ? l10n.collectionAddedToLoved(track.name)
               : l10n.collectionRemovedFromLoved(track.name));
-    ScaffoldMessenger.of(root).showSnackBar(SnackBar(content: Text(message)));
+    showAppSnackBar(root, content: Text(message));
   }
 
   void _copyText(BuildContext context, String text) {
@@ -706,10 +702,9 @@ class _TrackOptionsSheet extends ConsumerWidget {
     final rootContext = Navigator.of(context, rootNavigator: true).context;
     Navigator.pop(context);
     Clipboard.setData(ClipboardData(text: link.webUrl));
-    ScaffoldMessenger.of(rootContext).showSnackBar(
-      SnackBar(
-        content: Text(rootContext.l10n.snackbarUrlCopied(link.serviceName)),
-      ),
+    showAppSnackBar(
+      rootContext,
+      content: Text(rootContext.l10n.snackbarUrlCopied(link.serviceName)),
     );
   }
 
@@ -728,8 +723,9 @@ class _TrackOptionsSheet extends ConsumerWidget {
     Navigator.pop(context);
     final played = await playLocalIfAvailable(rootContext, ref, track);
     if (!played && rootContext.mounted) {
-      ScaffoldMessenger.of(rootContext).showSnackBar(
-        SnackBar(content: Text(rootContext.l10n.snackbarFileNotFound)),
+      showAppSnackBar(
+        rootContext,
+        content: Text(rootContext.l10n.snackbarFileNotFound),
       );
     }
   }

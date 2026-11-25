@@ -352,8 +352,9 @@ class _LibraryTracksFolderScreenState
       extensionState,
     );
     if (service.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(context.l10n.extensionsNoDownloadProvider)),
+      showAppSnackBar(
+        context,
+        content: Text(context.l10n.extensionsNoDownloadProvider),
       );
       return;
     }
@@ -1417,8 +1418,9 @@ class _LibraryTracksFolderScreenState
         .renamePlaylist(playlistId, nextName.trim());
 
     if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(context.l10n.collectionPlaylistRenamed)),
+    showAppSnackBar(
+      context,
+      content: Text(context.l10n.collectionPlaylistRenamed),
     );
   }
 }

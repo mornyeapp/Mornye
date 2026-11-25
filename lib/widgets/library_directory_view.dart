@@ -232,8 +232,9 @@ class _LibraryDirectoryViewState extends ConsumerState<LibraryDirectoryView>
     bool shuffle = false,
   }) async {
     if (start != null && isCueVirtualPath(start.filePath)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text(cueVirtualTrackRequiresSplitMessage)),
+      showAppSnackBar(
+        context,
+        content: const Text(cueVirtualTrackRequiresSplitMessage),
       );
       return;
     }

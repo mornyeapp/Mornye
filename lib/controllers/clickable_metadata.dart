@@ -18,6 +18,7 @@ import 'package:mornye/utils/logger.dart';
 import 'package:mornye/utils/string_utils.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
+import 'package:mornye/widgets/app_snack_bar.dart';
 
 final _log = AppLogger('ClickableMetadata');
 
@@ -613,23 +614,23 @@ Future<T?> pushPage<T>(BuildContext context, WidgetBuilder builder) =>
     Navigator.push(context, SteadyPageRoute<T>(builder: builder));
 
 void _showLoadingSnackBar(BuildContext context, String message) {
-  ScaffoldMessenger.of(context).showSnackBar(
-    SnackBar(
-      content: Row(
-        children: [
-          const AppLoadingIndicator(size: 16, strokeWidth: 2),
-          const SizedBox(width: 12),
-          Text(message),
-        ],
-      ),
-      duration: const Duration(seconds: 10),
+  showAppSnackBar(
+    context,
+    content: Row(
+      children: [
+        const AppLoadingIndicator(size: 16, strokeWidth: 2),
+        const SizedBox(width: 12),
+        Text(message),
+      ],
     ),
+    duration: const Duration(seconds: 10),
   );
 }
 
 void _showUnavailable(BuildContext context, String type) {
-  ScaffoldMessenger.of(context).showSnackBar(
-    SnackBar(content: Text(context.l10n.clickableInformationUnavailable(type))),
+  showAppSnackBar(
+    context,
+    content: Text(context.l10n.clickableInformationUnavailable(type)),
   );
 }
 

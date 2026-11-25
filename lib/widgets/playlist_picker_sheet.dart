@@ -13,6 +13,7 @@ import 'package:mornye/widgets/app_action_button.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_text_field.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
+import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/expressive_button.dart';
@@ -144,8 +145,9 @@ class _PlaylistPickerSheetContentState
       final name = addedNames.length == 1
           ? addedNames.first
           : addedNames.join(', ');
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(context.l10n.collectionAddedToPlaylist(name))),
+      showAppSnackBar(
+        context,
+        content: Text(context.l10n.collectionAddedToPlaylist(name)),
       );
     }
   }
@@ -275,11 +277,10 @@ class _PlaylistPickerSheetContentState
                   _selectedPlaylistIds.remove(playlistId);
                 });
                 if (!context.mounted) return;
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(
-                      context.l10n.collectionAddedToPlaylist(name.trim()),
-                    ),
+                showAppSnackBar(
+                  context,
+                  content: Text(
+                    context.l10n.collectionAddedToPlaylist(name.trim()),
                   ),
                 );
               },

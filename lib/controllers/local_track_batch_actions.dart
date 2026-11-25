@@ -73,8 +73,9 @@ Future<void> queueLocalTracksAsFlac(
     extensionState,
   );
   if (targetService.isEmpty) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(context.l10n.extensionsNoDownloadProvider)),
+    showAppSnackBar(
+      context,
+      content: Text(context.l10n.extensionsNoDownloadProvider),
     );
     return;
   }
@@ -120,8 +121,9 @@ Future<void> queueLocalTracksAsFlac(
   }
 
   if (matchedTracks.isEmpty) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(context.l10n.queueFlacNoReliableMatches)),
+    showAppSnackBar(
+      context,
+      content: Text(context.l10n.queueFlacNoReliableMatches),
     );
     return;
   }
@@ -1037,7 +1039,6 @@ Future<void> deleteLibraryTracks(
   if (!confirmed || !isActive() || !context.mounted) return;
 
   final container = ProviderScope.containerOf(context, listen: false);
-  final messenger = ScaffoldMessenger.of(context);
   final l10n = context.l10n;
   final deletedPaths = <String>{};
   final leftovers = container.read(songLeftoversProvider);
@@ -1053,14 +1054,13 @@ Future<void> deleteLibraryTracks(
   await removeDeletedLibraryFileEntries(container, deletedPaths);
   if (!isActive() || !context.mounted) return;
   onComplete();
-  messenger.showSnackBar(
-    SnackBar(
-      content: Text(
-        trackDeletionResultMessage(
-          l10n,
-          deleted: deletedCount,
-          requested: selected.length,
-        ),
+  showAppSnackBar(
+    context,
+    content: Text(
+      trackDeletionResultMessage(
+        l10n,
+        deleted: deletedCount,
+        requested: selected.length,
       ),
     ),
   );

@@ -125,13 +125,10 @@ extension _QueueTabDownloadDialogs on _QueueTabState {
         picked = await PlatformBridge.pickIosDirectory();
       } catch (e) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                context.l10n.snackbarFolderPickerFailed(
-                  context.friendlyError(e),
-                ),
-              ),
+          showAppSnackBar(
+            context,
+            content: Text(
+              context.l10n.snackbarFolderPickerFailed(context.friendlyError(e)),
             ),
           );
         }
@@ -144,11 +141,10 @@ extension _QueueTabDownloadDialogs on _QueueTabState {
       );
       if (!validation.isValid) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                validation.errorReason ?? context.l10n.setupIcloudNotSupported,
-              ),
+          showAppSnackBar(
+            context,
+            content: Text(
+              validation.errorReason ?? context.l10n.setupIcloudNotSupported,
             ),
           );
         }

@@ -23,6 +23,7 @@ import 'package:mornye/widgets/link/link_library_actions.dart';
 import 'package:mornye/services/link/link_library_jobs.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
+import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/batch_progress_dialog.dart';
 import 'package:mornye/utils/saf_display_path.dart';
 
@@ -124,8 +125,9 @@ Future<void> showBatchConvertSheet(
       .toList();
 
   if (formats.isEmpty) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(context.l10n.selectionConvertNoConvertible)),
+    showAppSnackBar(
+      context,
+      content: Text(context.l10n.selectionConvertNoConvertible),
     );
     return;
   }
@@ -212,8 +214,9 @@ Future<void> _performBatchConversion(
 
   if (convertibleItems.isEmpty) {
     if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(context.l10n.selectionConvertNoConvertible)),
+      showAppSnackBar(
+        context,
+        content: Text(context.l10n.selectionConvertNoConvertible),
       );
     }
     return;
@@ -337,17 +340,15 @@ Future<void> _performBatchConversion(
     if (!cancelled) {
       BatchProgressDialog.dismiss(context);
     }
-    ScaffoldMessenger.of(context).clearSnackBars();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          batchConvertResultMessage(
-            context.l10n,
-            successCount: successCount,
-            total: total,
-            targetFormat: targetFormat,
-            failures: failures,
-          ),
+    showAppSnackBar(
+      context,
+      content: Text(
+        batchConvertResultMessage(
+          context.l10n,
+          successCount: successCount,
+          total: total,
+          targetFormat: targetFormat,
+          failures: failures,
         ),
       ),
     );
@@ -814,17 +815,15 @@ Future<void> runBatchReplayGain(
   if (!cancelled) {
     BatchProgressDialog.dismiss(context);
   }
-  ScaffoldMessenger.of(context).clearSnackBars();
-  ScaffoldMessenger.of(context).showSnackBar(
-    SnackBar(
-      content: Text(
-        [
-          remove
-              ? context.l10n.replayGainRemoveBatchSuccess(successCount, total)
-              : context.l10n.replayGainBatchSuccess(successCount, total),
-          if (unsupportedDecoder) context.l10n.replayGainUnsupportedDecoder,
-        ].join('\n'),
-      ),
+  showAppSnackBar(
+    context,
+    content: Text(
+      [
+        remove
+            ? context.l10n.replayGainRemoveBatchSuccess(successCount, total)
+            : context.l10n.replayGainBatchSuccess(successCount, total),
+        if (unsupportedDecoder) context.l10n.replayGainUnsupportedDecoder,
+      ].join('\n'),
     ),
   );
 }

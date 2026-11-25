@@ -229,15 +229,17 @@ extension _ArtistScreenDiscography on _ArtistScreenState {
     }
 
     if (failedCount > 0 && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(context.l10n.discographyFailedToFetch)),
+      showAppSnackBar(
+        context,
+        content: Text(context.l10n.discographyFailedToFetch),
       );
     }
 
     if (allTracks.isEmpty) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(context.l10n.discographyNoAlbums)),
+        showAppSnackBar(
+          context,
+          content: Text(context.l10n.discographyNoAlbums),
         );
       }
       return;
@@ -279,10 +281,9 @@ extension _ArtistScreenDiscography on _ArtistScreenState {
 
     if (tracksToQueue.isEmpty) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(context.l10n.snackbarAllAlreadyQueued(skippedCount)),
-          ),
+        showAppSnackBar(
+          context,
+          content: Text(context.l10n.snackbarAllAlreadyQueued(skippedCount)),
         );
       }
       return;

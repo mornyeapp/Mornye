@@ -318,7 +318,15 @@ void main() {
       await tester.tap(find.text('Done'));
       await tester.pumpAndSettle();
       expect(collections.additions, ['Evening music']);
-      expect(find.byType(MornyeGlassPanel), findsNothing);
+      expect(find.text('Done'), findsNothing);
+      // Only the confirmation is still on glass once the sheet has closed.
+      final added = find.text('Added to "Evening music"');
+      expect(added, findsOneWidget);
+      expect(
+        find.ancestor(of: added, matching: find.byType(MornyeGlassPanel)),
+        findsOneWidget,
+      );
+      expect(find.byType(MornyeGlassPanel), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   }

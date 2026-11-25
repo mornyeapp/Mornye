@@ -303,8 +303,9 @@ extension _QueueTabSelectionActions on _QueueTabState {
     );
 
     if (totalTracks == 0) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(context.l10n.snackbarSelectedPlaylistsEmpty)),
+      showAppSnackBar(
+        context,
+        content: Text(context.l10n.snackbarSelectedPlaylistsEmpty),
       );
       return;
     }
@@ -347,8 +348,9 @@ extension _QueueTabSelectionActions on _QueueTabState {
           );
       if (svc.isEmpty) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(context.l10n.extensionsNoDownloadProvider)),
+          showAppSnackBar(
+            context,
+            content: Text(context.l10n.extensionsNoDownloadProvider),
           );
         }
         return false;
@@ -413,8 +415,9 @@ extension _QueueTabSelectionActions on _QueueTabState {
 
     if (!context.mounted) return;
     _exitPlaylistSelectionMode();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(context.l10n.collectionPlaylistsDeleted(count))),
+    showAppSnackBar(
+      context,
+      content: Text(context.l10n.collectionPlaylistsDeleted(count)),
     );
   }
 
