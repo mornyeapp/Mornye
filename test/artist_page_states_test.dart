@@ -6,7 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/models/track.dart';
-import 'package:mornye/providers/download_history_provider.dart';
+import 'package:mornye/providers/download_queue_provider.dart';
+import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/track_provider.dart';
@@ -82,6 +83,39 @@ Future<void> _pumpArtist(
   await tester.pumpAndSettle();
 }
 
+class _Extensions extends ExtensionNotifier {
+  @override
+  ExtensionState build() => ExtensionState(
+    extensions: [
+      Extension.fromJson({
+        'id': 'example-downloader',
+        'name': 'Example Downloader',
+        'enabled': true,
+        'has_download_provider': true,
+      }),
+    ],
+  );
+
+  @override
+  Future<void> ensureInitialized() async {}
+}
+
+class _Queue extends DownloadQueueNotifier {
+  final services = <String>[];
+
+  @override
+  DownloadQueueState build() => const DownloadQueueState();
+
+  @override
+  void addMultipleToQueue(
+    List<Track> tracks,
+    String service, {
+    String? qualityOverride,
+    String? playlistName,
+    List<int?>? playlistPositions,
+  }) => services.add(service);
+}
+
 class _NoSongs extends MusicPlayerController {
   @override
   Future<bool> shuffleLibrary({String? artist}) async => false;
@@ -105,6 +139,7 @@ void main() {
       topTracks: _topTracks,
       settings: const AppSettings(askQualityBeforeDownload: false),
       overrides: [
+        extensionProvider.overrideWith(_Extensions.new),
         downloadHistoryBatchExistsProvider.overrideWith(
           (ref, request) async => {
             for (final track in request.tracks) track.lookupKey,
@@ -138,6 +173,49 @@ void main() {
       findsOneWidget,
     );
     expect(find.textContaining('0 added'), findsNothing);
+    await _disposeArtist(tester);
+  });
+
+  testWidgets('a discography download with no service chosen in Settings '
+      'goes to the installed one', (tester) async {
+    final queue = _Queue();
+    await _pumpArtist(
+      tester,
+      mornye: false,
+      artistId: 'no-default-service',
+      albums: const [_album],
+      topTracks: _topTracks,
+      settings: const AppSettings(askQualityBeforeDownload: false),
+      overrides: [
+        extensionProvider.overrideWith(_Extensions.new),
+        downloadQueueProvider.overrideWith(() => queue),
+        downloadHistoryBatchExistsProvider.overrideWith(
+          (ref, request) async => const <String>{},
+        ),
+      ],
+      backend: (call) async {
+        if (call.method != 'getProviderMetadata') return null;
+        final args = call.arguments as Map<Object?, Object?>;
+        if (args['resource_type'] != 'album') return null;
+        return {
+          'track_list': [
+            {
+              'id': 'example-track-1',
+              'name': 'Example Track 1',
+              'artists': 'Example Artist',
+            },
+          ],
+        };
+      },
+    );
+
+    await tester.tap(findByTooltip('Download Discography'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Download All'));
+    await tester.pumpAndSettle();
+
+    // An empty service is refused by the queue as "not found".
+    expect(queue.services, ['example-downloader']);
     await _disposeArtist(tester);
   });
 

@@ -143,7 +143,20 @@ extension _ArtistScreenDiscography on _ArtistScreenState {
         },
       );
     } else {
-      _fetchAndQueueAlbums(albums, settings.defaultService, null);
+      // With no service chosen in Settings the first one installed takes
+      // the songs, as it does for a single song or album.
+      final service = resolveEffectiveDownloadService(
+        settings.defaultService,
+        ref.read(extensionProvider),
+      );
+      if (service.isEmpty) {
+        showAppSnackBar(
+          context,
+          content: Text(context.l10n.extensionsNoDownloadProvider),
+        );
+        return;
+      }
+      _fetchAndQueueAlbums(albums, service, null);
     }
   }
 
