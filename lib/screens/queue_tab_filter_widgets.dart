@@ -390,8 +390,7 @@ extension _QueueTabFilterWidgets on _QueueTabState {
                 onSelect: () => _selectDraggedTrack(item, filteredUnifiedItems),
                 onDragStarted: _startLibraryTrackDrag,
                 onDragEnd: _endLibraryTrackDrag,
-                feedbackBuilder: (context) =>
-                    _buildDragFeedback(context, item, colorScheme),
+                feedbackBuilder: (_) => _buildDragFeedback(item),
                 child: tile,
               ),
       );

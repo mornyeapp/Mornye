@@ -2,12 +2,49 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/ordered_range_selection.dart';
 import 'package:mornye/widgets/drag_select.dart';
 import 'package:mornye/widgets/library_playlist_drag_source.dart';
 import 'package:mornye/widgets/track_card.dart';
 
 void main() {
+  for (final mornye in [false, true]) {
+    testWidgets('the drag chip counts songs in the app language '
+        '(mornye=$mornye)', (tester) async {
+      Future<void> pumpChip(int count) => tester.pumpWidget(
+        MaterialApp(
+          theme: mornye ? MornyeTheme.build(Brightness.dark) : AppTheme.light(),
+          locale: const Locale('id'),
+          localizationsDelegates: appLocalizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: Center(
+              child: LibraryPlaylistDragChip(
+                trackName: 'Example song',
+                count: count,
+              ),
+            ),
+          ),
+        ),
+      );
+      await pumpChip(1);
+      await tester.pumpAndSettle();
+      expect(find.text('Example song'), findsOneWidget);
+
+      await pumpChip(3);
+      await tester.pumpAndSettle();
+      final label = find.text('3 lagu');
+      expect(label, findsOneWidget);
+      // A name in the main text colour, also where small text is grey.
+      final context = tester.element(label);
+      expect(
+        tester.widget<Text>(label).style?.color,
+        Theme.of(context).colorScheme.onSurface,
+      );
+    });
+  }
+
   for (final grid in [false, true]) {
     testWidgets('Material ${grid ? 'grid' : 'list'} selects and drops tracks', (
       tester,
