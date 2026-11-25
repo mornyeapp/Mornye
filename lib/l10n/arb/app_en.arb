@@ -7531,6 +7531,15 @@
   "@notifUpdateFailedBody": {
     "description": "Notification body when app update download fails"
   },
+  "notifNewEpisodes": "{count, plural, =1{1 new episode} other{{count} new episodes}}",
+  "@notifNewEpisodes": {
+    "description": "New episode notification: how many new episodes followed shows have, used when several arrive at once",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "searchTracks": "Tracks",
   "@searchTracks": {
     "description": "Search filter label - tracks"

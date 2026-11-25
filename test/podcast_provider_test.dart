@@ -1,0 +1,471 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mornye/models/settings.dart';
+import 'package:mornye/providers/music_player_provider.dart';
+import 'package:mornye/providers/podcast_provider.dart';
+import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/services/media_kind.dart';
+import 'package:mornye/services/media_progress.dart';
+import 'package:mornye/services/notification_service.dart';
+import 'package:mornye/services/playable_media.dart';
+import 'package:mornye/services/podcasts/podcast_database.dart';
+import 'package:mornye/services/podcasts/podcast_downloads.dart';
+import 'package:mornye/services/podcasts/podcast_refresher.dart';
+import 'package:mornye/services/podcasts/podcast_repository.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+import 'support/fixed_settings.dart';
+
+String _feed(List<String> guids, {String title = 'Example Show'}) {
+  final items = StringBuffer();
+  for (var i = 0; i < guids.length; i++) {
+    items.write(
+      '<item><title>Episode ${guids[i]}</title><guid>${guids[i]}</guid>'
+      '<pubDate>Mon, ${(10 + guids.length - i).toString().padLeft(2, '0')} '
+      'Nov 2026 10:00:00 GMT</pubDate>'
+      '<enclosure url="https://cdn.example.com/${guids[i]}.mp3" '
+      'type="audio/mpeg"/></item>',
+    );
+  }
+  return '<rss><channel><title>$title</title>'
+      '<image><url>https://example.com/show.jpg</url></image>'
+      '$items</channel></rss>';
+}
+
+class _Player extends MusicPlayerController {
+  final queues = <List<PlayableMedia>>[];
+  final starts = <int>[];
+
+  @override
+  Future<void> playAll(
+    List<PlayableMedia> items, {
+    int initialIndex = 0,
+  }) async {
+    queues.add(items);
+    starts.add(initialIndex);
+  }
+}
+
+void main() {
+  late Database podcastDb;
+  late Database progressDb;
+  late PodcastDatabase database;
+  late MediaProgressStore progress;
+  late PodcastDownloads downloads;
+  late Directory root;
+  late Map<String, String> feeds;
+  late _Player player;
+  late List<List<PodcastNewEpisode>> notices;
+  late ProviderContainer container;
+  const feedUrl = 'https://example.com/feed.xml';
+
+  Future<PodcastResponse> fetch(
+    Uri url, {
+    Map<String, String> headers = const {},
+  }) async {
+    final body = feeds[url.toString()];
+    if (body == null) throw const SocketException('unreachable');
+    return PodcastResponse(
+      status: 200,
+      headers: const {},
+      body: Uint8List.fromList(utf8.encode(body)),
+      finalUrl: url,
+    );
+  }
+
+  setUp(() async {
+    sqfliteFfiInit();
+    progressDb = await MediaProgressStore.openWithFactory(
+      databaseFactoryFfi,
+      inMemoryDatabasePath,
+    );
+    podcastDb = await PodcastDatabase.openWithFactory(
+      databaseFactoryFfi,
+      inMemoryDatabasePath,
+    );
+    database = PodcastDatabase.withDatabase(podcastDb);
+    progress = MediaProgressStore.withDatabase(progressDb);
+    root = await Directory.systemTemp.createTemp('podcast_provider_');
+    downloads = PodcastDownloads(
+      database: database,
+      root: () async => root,
+      progress: progress,
+      open: (url, {headers = const {}}) async => PodcastByteResponse(
+        status: 200,
+        headers: const {'content-length': '3', 'content-type': 'audio/mpeg'},
+        body: Stream.value(const [1, 2, 3]),
+      ),
+      connectivity: () async => const [],
+      beginWork: (_) async {},
+      endWork: () async {},
+    );
+    feeds = {
+      feedUrl: _feed(['a', 'b']),
+    };
+    player = _Player();
+    notices = [];
+    container = ProviderContainer(
+      overrides: [
+        settingsProvider.overrideWith(
+          () => FixedSettingsNotifier(
+            const AppSettings(
+              podcastNewEpisodeNotice: true,
+              podcastAutoDownload: true,
+            ),
+          ),
+        ),
+        podcastDatabaseProvider.overrideWithValue(database),
+        podcastProgressStoreProvider.overrideWithValue(progress),
+        podcastDownloadsProvider.overrideWithValue(downloads),
+        podcastFetchProvider.overrideWithValue(fetch),
+        musicPlayerControllerProvider.overrideWithValue(player),
+        podcastNewEpisodeNoticeProvider.overrideWithValue(
+          (episodes) async => notices.add(episodes),
+        ),
+      ],
+    );
+    container.listen(podcastsProvider, (_, _) {});
+  });
+
+  tearDown(() async {
+    container.dispose();
+    await podcastDb.close();
+    await progressDb.close();
+    if (await root.exists()) await root.delete(recursive: true);
+  });
+
+  PodcastsNotifier notifier() => container.read(podcastsProvider.notifier);
+
+  Future<List<PodcastEpisodeView>> episodes(PodcastEpisodesQuery query) {
+    final subscription = container.listen(
+      podcastEpisodeListProvider(query).future,
+      (_, _) {},
+    );
+    return subscription.read();
+  }
+
+  test('follow, refresh and seen keep the per-show counts', () async {
+    await notifier().reload();
+    expect(container.read(podcastsProvider).isLoaded, isTrue);
+    expect(container.read(podcastsProvider).shows, isEmpty);
+
+    final show = await notifier().follow(feedUrl);
+    var summary = container.read(podcastsProvider).byId(show.id)!;
+    expect(summary.episodes, 2);
+    expect(summary.newEpisodes, 0);
+    expect(summary.unplayed, 2);
+    expect(container.read(podcastsProvider).isFollowedFeed(feedUrl), isTrue);
+
+    feeds[feedUrl] = _feed(['c', 'a', 'b']);
+    final added = await notifier().refresh(show.id);
+    expect(added.single.guid, 'c');
+    summary = container.read(podcastsProvider).byId(show.id)!;
+    expect(summary.episodes, 3);
+    expect(summary.newEpisodes, 1);
+
+    await notifier().markShowSeen(show.id);
+    expect(container.read(podcastsProvider).byId(show.id)!.newEpisodes, 0);
+
+    final first = (await database.episodesOf(show.id)).first.episode;
+    await container.read(podcastActionsProvider).markPlayed(first, true);
+    await notifier().reload();
+    expect(container.read(podcastsProvider).byId(show.id)!.unplayed, 2);
+
+    await notifier().unfollow(show.id);
+    expect(container.read(podcastsProvider).shows, isEmpty);
+  });
+
+  test('episode lists merge progress and downloads, sort and filter', () async {
+    final show = await notifier().follow(feedUrl);
+    final all = await episodes(PodcastEpisodesQuery(show.id));
+    expect(all.map((v) => v.episode.guid), ['a', 'b']);
+    expect(all.every((v) => v.progress == null && !v.isDownloaded), isTrue);
+
+    final actions = container.read(podcastActionsProvider);
+    await actions.markPlayed(all.first.episode, true);
+    await progress.save(
+      mediaId: all.last.id,
+      kind: MediaKind.episode,
+      collectionId: show.id,
+      position: const Duration(minutes: 2),
+      duration: const Duration(minutes: 30),
+    );
+    await actions.download(all.last.episode);
+    await downloads.whenIdle();
+
+    final merged = await episodes(PodcastEpisodesQuery(show.id));
+    expect(merged.first.isPlayed, isTrue);
+    expect(merged.last.isInProgress, isTrue);
+    expect(merged.last.isDownloaded, isTrue);
+    expect(
+      (await episodes(
+        PodcastEpisodesQuery(show.id, filter: PodcastEpisodeFilter.unplayed),
+      )).map((v) => v.episode.guid),
+      ['b'],
+    );
+    expect(
+      (await episodes(
+        PodcastEpisodesQuery(show.id, filter: PodcastEpisodeFilter.downloaded),
+      )).map((v) => v.episode.guid),
+      ['b'],
+    );
+    expect(
+      (await episodes(
+        PodcastEpisodesQuery(show.id, sort: PodcastEpisodeSort.oldest),
+      )).map((v) => v.episode.guid),
+      ['b', 'a'],
+    );
+
+    final inProgress = await container
+        .listen(podcastInProgressProvider.future, (_, _) {})
+        .read();
+    expect(inProgress.single.episode.guid, 'b');
+    expect(inProgress.single.show.title, 'Example Show');
+    final latest = await container
+        .listen(podcastLatestProvider.future, (_, _) {})
+        .read();
+    expect(latest.map((v) => v.episode.guid), ['a', 'b']);
+
+    expect(
+      container.read(podcastDownloadStateProvider(all.last.id)).phase,
+      PodcastDownloadPhase.done,
+    );
+    await actions.removeDownload(all.last.episode);
+    expect(
+      container.read(podcastDownloadStateProvider(all.last.id)).phase,
+      PodcastDownloadPhase.none,
+    );
+
+    await actions.markAllPlayed(show.id);
+    expect(
+      await episodes(
+        PodcastEpisodesQuery(show.id, filter: PodcastEpisodeFilter.unplayed),
+      ),
+      isEmpty,
+    );
+  });
+
+  test('playing an episode queues the show and plays a download', () async {
+    feeds[feedUrl] = _feed(['a']);
+    final show = await notifier().follow(feedUrl);
+    feeds[feedUrl] = _feed(['c', 'b', 'a']);
+    await notifier().refresh(show.id);
+    final stored = [
+      for (final record in await database.episodesOf(show.id)) record.episode,
+    ];
+    final b = stored[1];
+    await container.read(podcastActionsProvider).download(b);
+    await downloads.whenIdle();
+
+    final storedShow = (await database.show(show.id))!;
+    await container
+        .read(podcastActionsProvider)
+        .playEpisode(b, storedShow, queue: stored);
+    final queue = player.queues.single;
+    expect(player.starts.single, 1);
+    expect(queue.map((m) => m.id), stored.map((e) => e.id));
+    expect(queue[1].source, (await downloads.fileFor(b)).path);
+    expect(queue[0].source, 'https://cdn.example.com/c.mp3');
+    expect(queue.every((m) => m.kind == MediaKind.episode), isTrue);
+    expect(queue.every((m) => m.collectionId == show.id), isTrue);
+    expect((await database.episode(b.id))!.isNew, isFalse);
+    expect((await database.episode(stored[0].id))!.isNew, isTrue);
+  });
+
+  test('episodePlayable follows the queue item contract', () {
+    final show = PodcastShow(
+      id: podcastShowId(feedUrl),
+      feedUrl: feedUrl,
+      title: 'Example Show',
+      imageUrl: 'https://example.com/show.jpg',
+      categories: const ['Technology'],
+    );
+    final episode = PodcastEpisode(
+      id: podcastEpisodeId(show.id, 'g'),
+      showId: show.id,
+      guid: 'g',
+      title: 'Episode G',
+      audioUrl: 'https://cdn.example.com/g.mp3',
+      duration: const Duration(minutes: 42),
+    );
+    final media = episodePlayable(episode, show);
+    expect(media.kind, MediaKind.episode);
+    expect(media.id, episode.id);
+    expect(media.collectionId, show.id);
+    expect(media.source, episode.audioUrl);
+    expect(media.title, 'Episode G');
+    expect(media.artist, 'Example Show');
+    expect(media.album, 'Example Show');
+    expect(media.artUri, 'https://example.com/show.jpg');
+    expect(media.duration, const Duration(minutes: 42));
+    expect(
+      episodePlayable(episode, show, downloadedPath: '/data/g.mp3').source,
+      '/data/g.mp3',
+    );
+  });
+
+  test('OPML import follows each feed once; backup round trip', () async {
+    feeds['https://example.com/two.xml'] = _feed(['x'], title: 'Show Two');
+    await notifier().follow(feedUrl);
+    final opml = Uint8List.fromList(
+      utf8.encode(
+        '<opml version="2.0"><body>'
+        '<outline text="One" xmlUrl="$feedUrl"/>'
+        '<outline text="Two" xmlUrl="https://example.com/two.xml"/>'
+        '<outline text="Gone" xmlUrl="https://example.com/gone.xml"/>'
+        '</body></opml>',
+      ),
+    );
+    final result = await notifier().importOpml(opml);
+    expect(result.added.single.title, 'Show Two');
+    expect(result.alreadyFollowed, 1);
+    expect(
+      result.failed['https://example.com/gone.xml']!.kind,
+      PodcastFeedError.network,
+    );
+    expect(container.read(podcastsProvider).shows, hasLength(2));
+    expect(await notifier().exportOpml(), contains('two.xml'));
+
+    final backup = await notifier().exportJson();
+    for (final summary in container.read(podcastsProvider).shows) {
+      await notifier().unfollow(summary.id);
+    }
+    expect(await notifier().restoreFromBackup(jsonEncode(backup)), 2);
+    expect(container.read(podcastsProvider).shows, hasLength(2));
+  });
+
+  test('the refresher notifies and downloads what refreshAll found', () async {
+    final show = await notifier().follow(feedUrl);
+    feeds[feedUrl] = _feed(['c', 'a', 'b']);
+    await container.read(podcastRefresherProvider).checkAfterStartup();
+    expect(notices.single.single.episode.guid, 'c');
+    await downloads.whenIdle();
+    final c = (await database.episodesOf(show.id)).first;
+    expect(c.episode.guid, 'c');
+    expect(downloads.stateOf(c.id).value.phase, PodcastDownloadPhase.done);
+  });
+
+  group('PodcastRefresher', () {
+    test('waits three hours between resume checks', () async {
+      var now = DateTime(2026, 11, 25, 9);
+      var runs = 0;
+      var notified = 0;
+      var downloaded = 0;
+      var removed = 0;
+      var settings = (
+        autoRefresh: true,
+        newEpisodeNotice: false,
+        autoDownload: false,
+        removePlayedDownloads: true,
+      );
+      final found = PodcastRefreshResult(
+        newEpisodes: [
+          PodcastNewEpisode(
+            const PodcastShow(id: 'podcast:1', feedUrl: feedUrl, title: 'S'),
+            const PodcastEpisode(
+              id: 'episode:1:1',
+              showId: 'podcast:1',
+              guid: '1',
+              title: 'E',
+              audioUrl: 'https://cdn.example.com/1.mp3',
+            ),
+          ),
+        ],
+      );
+      final refresher = PodcastRefresher(
+        refreshAll: () async {
+          runs++;
+          return found;
+        },
+        settings: () => settings,
+        notify: (_) async => notified++,
+        download: (_) async => downloaded++,
+        removePlayed: () async => removed++,
+        clock: () => now,
+      );
+
+      await refresher.checkOnResume();
+      expect(runs, 0);
+      await refresher.checkAfterStartup();
+      await refresher.checkAfterStartup();
+      expect(runs, 1);
+      expect(removed, 1);
+      expect((notified, downloaded), (0, 0));
+
+      now = now.add(const Duration(hours: 2));
+      await refresher.checkOnResume();
+      expect(runs, 1);
+
+      settings = (
+        autoRefresh: true,
+        newEpisodeNotice: true,
+        autoDownload: true,
+        removePlayedDownloads: false,
+      );
+      now = now.add(const Duration(hours: 1, minutes: 1));
+      await refresher.checkOnResume();
+      expect(runs, 2);
+      expect((notified, downloaded, removed), (1, 1, 1));
+
+      settings = (
+        autoRefresh: false,
+        newEpisodeNotice: true,
+        autoDownload: true,
+        removePlayedDownloads: false,
+      );
+      now = now.add(const Duration(hours: 4));
+      await refresher.checkOnResume();
+      expect(runs, 2);
+    });
+
+    test('newestPerShow keeps the newest of each show', () {
+      PodcastNewEpisode found(String show, int day) => PodcastNewEpisode(
+        PodcastShow(id: show, feedUrl: feedUrl, title: show),
+        PodcastEpisode(
+          id: '$show:$day',
+          showId: show,
+          guid: '$day',
+          title: '$day',
+          audioUrl: 'https://cdn.example.com/$day.mp3',
+          published: DateTime.utc(2026, 11, day),
+        ),
+      );
+      final kept = newestPerShow([
+        found('one', 1),
+        found('one', 3),
+        found('one', 2),
+        found('two', 5),
+      ], perShow: 2);
+      expect(kept.map((e) => e.episode.id), ['one:3', 'one:2', 'two:5']);
+    });
+  });
+
+  test('the new episode notice collapses several into one', () {
+    String label(int count) => '$count new';
+    expect(
+      NotificationService.newEpisodesContent([
+        (showTitle: 'Example Show', episodeTitle: 'Episode 1'),
+      ], countLabel: label),
+      (title: 'Example Show', body: 'Episode 1'),
+    );
+    expect(
+      NotificationService.newEpisodesContent([
+        (showTitle: 'Example Show', episodeTitle: 'Episode 1'),
+        (showTitle: 'Example Show', episodeTitle: 'Episode 2'),
+      ], countLabel: label),
+      (title: 'Example Show', body: '2 new'),
+    );
+    expect(
+      NotificationService.newEpisodesContent([
+        (showTitle: 'Example Show', episodeTitle: 'Episode 1'),
+        (showTitle: 'Other Show', episodeTitle: 'Episode 9'),
+        (showTitle: 'Example Show', episodeTitle: 'Episode 2'),
+      ], countLabel: label),
+      (title: '3 new', body: 'Example Show, Other Show'),
+    );
+  });
+}
