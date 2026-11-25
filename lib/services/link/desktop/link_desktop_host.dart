@@ -1083,6 +1083,8 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
   /// [ref], a track a phone plays, as the desktop shows it: its Library
   /// song or the file the phone sent, else the phone's song with its cover.
   Future<PlayableMedia?> phoneTrackMedia(String deviceId, TrackRef ref) async {
+    // A station, episode or audiobook file shows as the phone describes it.
+    if (!ref.kind.isSong) return null;
     try {
       final media = await _ops?.resolveRef(ref);
       if (media != null) return media;
@@ -1384,8 +1386,9 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
       }, deviceId: deviceId) >
       0;
 
-  /// Whether the desktop has a current song to continue on a phone.
-  bool hasCurrentTrack() => _player?.snapshot().current != null;
+  /// Whether the desktop has a current song to continue on a phone; a
+  /// station, episode or audiobook file is none.
+  bool hasCurrentTrack() => _player?.snapshot().current?.kind.isSong ?? false;
 
   /// Selects an already playing or paused phone without restarting it.
   bool followPhone(String deviceId) {
@@ -1398,7 +1401,8 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
   Future<bool> continueOnComputer() async {
     final deviceId = state.followedPhone;
     if (deviceId == null || !state.running) return false;
-    if (state.phoneStates[deviceId]?.track == null) {
+    // A station, episode or audiobook file stays on the phone.
+    if (!(state.phoneStates[deviceId]?.track?.kind.isSong ?? false)) {
       stopFollowingPhone();
       return true;
     }
@@ -1421,7 +1425,7 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
     }
     final serverRun = _serverRun;
     final current = ops.state();
-    if (current.track == null || current.index < 0) return false;
+    if (current.track?.kind.isSong != true || current.index < 0) return false;
     final position = current.positionAt(DateTime.now().millisecondsSinceEpoch);
     final delivered = await sendCommand(
       deviceId,

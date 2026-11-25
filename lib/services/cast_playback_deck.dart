@@ -2,10 +2,19 @@ import 'dart:async';
 
 import 'package:audio_service/audio_service.dart';
 import 'package:mornye/services/cast_output.dart';
+import 'package:mornye/services/media_kind.dart';
 import 'package:mornye/services/playback_deck.dart';
 import 'package:mornye/utils/logger.dart';
 
 final _log = AppLogger('CastPlaybackDeck');
+
+/// A queue item no cast receiver can play as a buffered file.
+class CastUnsupportedMedia implements Exception {
+  const CastUnsupportedMedia(this.kind);
+  final MediaKind kind;
+  @override
+  String toString() => 'CastUnsupportedMedia(${kind.name})';
+}
 
 /// Plays the queue on a Cast receiver. Songs reach it through the native
 /// media server (`serve`, `register`), which exposes only the registered
@@ -100,7 +109,8 @@ class CastPlaybackDeck implements PlaybackDeck {
   static String mimeType(String? format) => switch (format?.toLowerCase()) {
     'mp3' => 'audio/mpeg',
     'flac' => 'audio/flac',
-    'm4a' || 'mp4' || 'alac' => 'audio/mp4',
+    // An m4b audiobook is an MP4 audio file with chapters.
+    'm4a' || 'm4b' || 'mp4' || 'alac' => 'audio/mp4',
     'aac' => 'audio/aac',
     'ogg' || 'opus' => 'audio/ogg',
     'wav' => 'audio/wav',
@@ -108,15 +118,26 @@ class CastPlaybackDeck implements PlaybackDeck {
     _ => throw UnsupportedError('This audio format cannot be cast'),
   };
 
+  /// The extension of the last segment of [path], or '' without one; a dot
+  /// in a folder or host name is no extension.
+  static String _extension(String path) {
+    final name = path.substring(path.lastIndexOf(RegExp(r'[/\\]')) + 1);
+    final dot = name.lastIndexOf('.');
+    return dot < 0 ? '' : name.substring(dot + 1);
+  }
+
   Future<void> _load(String source) async {
     final token = _token = ++_nextToken;
     _ready = false;
     _finished = false;
     final item = metadata();
+    // A receiver loads a buffered file; an endless station never ends one.
+    final kind = mediaKindOf(item);
+    if (kind.isLive) throw CastUnsupportedMedia(kind);
     final path = Uri.tryParse(source)?.path ?? source;
     final format = item?.extras?['format'] as String?;
     final mime = mimeType(
-      format == null || format.isEmpty ? path.split('.').last : format,
+      format == null || format.isEmpty ? _extension(path) : format,
     );
     final serving = _serving ??= output.command('serve', {
       'host':

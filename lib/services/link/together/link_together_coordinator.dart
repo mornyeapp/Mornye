@@ -204,6 +204,7 @@ class LinkTogetherCoordinator {
   int? _transitionSince;
   int? _stoppedSince;
   LinkRepeatMode? _repeatSent;
+  bool _followerOnSong = false;
 
   /// The latest drift sample, follower minus leader, for tests.
   int? lastErrorMs;
@@ -389,6 +390,30 @@ class LinkTogetherCoordinator {
     if (_ended) return;
     final leader = phoneLeads ? phone : desktop;
     final follower = phoneLeads ? desktop : phone;
+    // A station, episode or audiobook file plays on one device only: the
+    // device that moved to it leaves the session and the other stops.
+    if (leader.track?.kind.isSong == false) {
+      _end(
+        phoneLeads
+            ? LinkTogetherEnd.leftOnPhone
+            : LinkTogetherEnd.leftOnDesktop,
+      );
+      return;
+    }
+    // The follower counts once it held a song: before that its report can
+    // still name what it played before the session.
+    if (follower.track case final track?) {
+      if (track.kind.isSong) {
+        _followerOnSong = true;
+      } else if (_followerOnSong) {
+        _end(
+          phoneLeads
+              ? LinkTogetherEnd.leftOnDesktop
+              : LinkTogetherEnd.leftOnPhone,
+        );
+        return;
+      }
+    }
     final last = _lastLeader;
     if (last == null ||
         !linkTogetherSameTrack(last.track, leader.track) ||

@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:crypto/crypto.dart';
+import 'package:mornye/services/media_kind.dart';
 
 /// Mornye Link: the phone app talking to the desktop app over the local
 /// network. Wire constants and models shared by the desktop host and the
@@ -486,7 +487,8 @@ int? _int(Object? value) => value is num ? value.toInt() : null;
 
 /// A track as another device can resolve it: by desktop catalog id when the
 /// server matches, else ISRC, match key, then title and artist with the
-/// duration within two seconds.
+/// duration within two seconds. A [kind] other than a song names a station,
+/// episode or audiobook file that only the device playing it has.
 class TrackRef {
   const TrackRef({
     required this.title,
@@ -498,6 +500,7 @@ class TrackRef {
     this.songId,
     this.serverId,
     this.fileId,
+    this.kind = MediaKind.song,
   });
 
   final String title;
@@ -516,6 +519,10 @@ class TrackRef {
   /// received copy when its own Library lacks the track.
   final String? fileId;
 
+  /// What the entry is. Only a song is looked up on another device; other
+  /// kinds show as they are described and never count as not found.
+  final MediaKind kind;
+
   Map<String, dynamic> toJson() => {
     'title': title,
     'artist': artist,
@@ -526,6 +533,7 @@ class TrackRef {
     if (songId != null) 'songId': songId,
     if (serverId != null) 'serverId': serverId,
     if (fileId != null) 'fileId': fileId,
+    if (!kind.isSong) 'kind': kind.name,
   };
 
   /// This ref naming the uploaded file [fileId].
@@ -539,6 +547,7 @@ class TrackRef {
     songId: songId,
     serverId: serverId,
     fileId: fileId,
+    kind: kind,
   );
 
   static TrackRef? fromJson(Object? json) {
@@ -558,6 +567,7 @@ class TrackRef {
         final fileId? when isLinkFileId(fileId) => fileId,
         _ => null,
       },
+      kind: MediaKind.parse(json['kind']),
     );
   }
 
@@ -572,7 +582,8 @@ class TrackRef {
       other.matchKey == matchKey &&
       other.songId == songId &&
       other.serverId == serverId &&
-      other.fileId == fileId;
+      other.fileId == fileId &&
+      other.kind == kind;
 
   @override
   int get hashCode => Object.hash(
@@ -585,6 +596,7 @@ class TrackRef {
     songId,
     serverId,
     fileId,
+    kind,
   );
 }
 

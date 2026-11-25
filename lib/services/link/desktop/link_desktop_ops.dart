@@ -380,7 +380,8 @@ class LinkDesktopOps {
     for (var i = 0; i < resolved.length; i++) {
       final item = resolved[i];
       if (item == null) {
-        missing.add(i);
+        // A station, episode or audiobook file is left out, not missing.
+        if (TrackRef.fromJson(queue[i])?.kind.isSong ?? true) missing.add(i);
         continue;
       }
       if (i == requested) {
@@ -470,7 +471,8 @@ class LinkDesktopOps {
       (await _resolveQueue([ref.toJson()])).single;
 
   /// Each entry of [queue] as the desktop plays it: the Library's song, else
-  /// the file a phone uploaded or is sending ([arriving]) for it, else null.
+  /// the file a phone uploaded or is sending ([arriving]) for it, else null,
+  /// always for a station, episode or audiobook file.
   Future<List<PlayableMedia?>> _resolveQueue(
     List<Object?> queue, {
     Map<String, String> arriving = const {},
@@ -494,7 +496,7 @@ class LinkDesktopOps {
                 fileId,
           });
     PlayableMedia? resolve(TrackRef? ref) {
-      if (ref == null) return null;
+      if (ref == null || !ref.kind.isSong) return null;
       final songId = index.songIdForRef(ref);
       final song = songId == null ? null : index.songById(songId);
       if (song != null) {
@@ -563,6 +565,7 @@ class LinkDesktopOps {
         for (final json in tracks)
           switch (TrackRef.fromJson(json)) {
             null => null,
+            final ref when !ref.kind.isSong => null,
             final ref => index.songIdForRef(ref),
           },
       ],

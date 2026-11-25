@@ -252,6 +252,7 @@ class LinkTogetherCue {
 /// then title and artist, as the handoff matches songs.
 bool linkTogetherSameTrack(TrackRef? a, TrackRef? b) {
   if (a == null || b == null) return a == null && b == null;
+  if (a.kind != b.kind) return false;
   return (a.songId != null &&
           a.songId == b.songId &&
           (a.serverId == null ||

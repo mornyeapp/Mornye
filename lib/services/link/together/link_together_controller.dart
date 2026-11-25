@@ -167,12 +167,15 @@ class LinkPlayTogether extends Notifier<LinkTogetherState> {
       final desktop = await linkTogetherMeasureClock(peer, clock);
       if (generation != _generation) return LinkTogetherStart.failed;
       if (desktop == null) return await abort(LinkTogetherStart.failed);
+      final phone = deck.read();
       final phoneLeads = phoneLeadsFor(
-        phone: deck.read(),
+        phone: phone,
         desktop: desktop,
         onDesktop: ref.read(linkPlaysOnDesktopProvider),
       );
-      if (phoneLeads == null) {
+      // A station, episode or audiobook file plays on one device only.
+      if (phoneLeads == null ||
+          !((phoneLeads ? phone : desktop).track?.kind.isSong ?? false)) {
         return await abort(LinkTogetherStart.nothingPlaying);
       }
       _log.i(

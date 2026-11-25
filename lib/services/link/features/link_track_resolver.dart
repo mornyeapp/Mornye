@@ -83,8 +83,9 @@ class LinkTrackResolver {
   }
 
   /// The playable item for [ref], or null when the phone has no file and
-  /// cannot stream it.
+  /// cannot stream it, as for a station, episode or audiobook file.
   Future<PlayableMedia?> resolve(TrackRef ref) async {
+    if (!ref.kind.isSong) return null;
     final network = <LinkLocalTrack>[];
     PlayableMedia? pick(List<LinkLocalTrack> found, {required bool timed}) {
       for (final track in found) {
@@ -157,8 +158,9 @@ class LinkTrackRefCache {
     if (known != null) return known;
     var ref = linkTrackRefFromMediaItem(item, server: server);
     final source = item.extras?['source']?.toString() ?? '';
-    // A desktop song id already names the track on the desktop.
-    if (ref.songId == null) {
+    // A desktop song id already names the track on the desktop, and a
+    // station, episode or audiobook file has no record or upload to name.
+    if (ref.songId == null && ref.kind.isSong) {
       try {
         final record = await lookup.recordFor(id: item.id, source: source);
         if (record?.isrc case final isrc?) {

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:audio_service/audio_service.dart';
+import 'package:mornye/services/media_kind.dart';
 import 'package:mornye/services/remote_playback.dart';
 
 /// What the system media session (notification, lock screen, headset and
@@ -22,7 +23,7 @@ class RemoteMediaSession extends BaseAudioHandler {
        _ownVolume = ownVolume {
     _showVolumeTarget();
     _subscriptions = [
-      remote.mediaItems.listen(mediaItem.add),
+      remote.mediaItems.listen(_showItem),
       remote.queues.listen(queue.add),
       remote.playbackStates.listen(_showState),
       remote.volumes.listen(_showVolume),
@@ -37,6 +38,10 @@ class RemoteMediaSession extends BaseAudioHandler {
   final void Function() _onLocal;
   late final List<StreamSubscription<Object?>> _subscriptions;
   PlaybackState? _shown;
+  PlaybackState? _last;
+
+  /// The remote plays a station, which has no position to seek to.
+  bool _live = false;
   int? _volumeIndex;
   bool _ownVolume;
   bool _disposed = false;
@@ -91,9 +96,21 @@ class RemoteMediaSession extends BaseAudioHandler {
         (_volumeIndex ?? 0) + direction.index * _volumeStep,
       );
 
+  void _showItem(MediaItem? item) {
+    mediaItem.add(item);
+    final live = mediaKindOf(item).isLive;
+    if (live == _live) return;
+    _live = live;
+    // The seek action follows the item, so the last state shows again.
+    _shown = null;
+    final last = _last;
+    if (last != null) _showState(last);
+  }
+
   /// The session moves the position on its own, so the remote's position
   /// ticks only pass when something else changed or the position jumped.
   void _showState(PlaybackState state) {
+    _last = state;
     final shown = _shown;
     if (shown != null &&
         shown.playing == state.playing &&
@@ -110,8 +127,8 @@ class RemoteMediaSession extends BaseAudioHandler {
         state.playing ? MediaControl.pause : MediaControl.play,
         MediaControl.skipToNext,
       ],
-      systemActions: const {
-        MediaAction.seek,
+      systemActions: {
+        if (!_live) MediaAction.seek,
         MediaAction.skipToPrevious,
         MediaAction.skipToNext,
       },
@@ -133,7 +150,9 @@ class RemoteMediaSession extends BaseAudioHandler {
   Future<void> stop() => remote.pause();
 
   @override
-  Future<void> seek(Duration position) => remote.seek(position);
+  Future<void> seek(Duration position) async {
+    if (!_live) await remote.seek(position);
+  }
 
   @override
   Future<void> skipToNext() => remote.next();

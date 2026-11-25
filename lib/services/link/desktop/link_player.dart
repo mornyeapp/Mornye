@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/services/link/desktop/link_catalog_index.dart';
 import 'package:mornye/services/link/link_protocol.dart';
+import 'package:mornye/services/media_kind.dart';
 import 'package:mornye/services/music_player_runtime.dart';
 import 'package:mornye/services/playback_metadata.dart';
 import 'package:mornye/services/playable_media.dart';
@@ -25,6 +26,7 @@ class LinkPlayerItem {
     this.artwork,
     this.metadataSource,
     this.audioMetadata = const {},
+    this.kind = MediaKind.song,
   });
 
   factory LinkPlayerItem.fromMediaItem(MediaItem item) => LinkPlayerItem(
@@ -37,6 +39,7 @@ class LinkPlayerItem {
     artwork: item.artUri?.toString(),
     metadataSource: item.extras?['resolvedSource']?.toString(),
     audioMetadata: playbackAudioMetadataFromMediaItem(item),
+    kind: mediaKindOf(item),
   );
 
   /// The media id: a Library or history row id, or a path.
@@ -51,6 +54,9 @@ class LinkPlayerItem {
   final String? artwork;
   final String? metadataSource;
   final Map<String, dynamic> audioMetadata;
+
+  /// A song unless it is a station, an episode or an audiobook file.
+  final MediaKind kind;
 }
 
 class _MappedPlayerItem {
@@ -70,6 +76,7 @@ class _MappedPlayerItem {
     'bitrate',
     'format',
     'explicit',
+    'kind',
   ];
 
   final MediaItem source;
@@ -422,8 +429,18 @@ final linkDesktopPlayerProvider = Provider<LinkPlayerPort>(
 }
 
 /// [item] as other devices resolve it, with its catalog id when the index
-/// knows its file.
+/// knows its file. A station, episode or audiobook file carries only its
+/// description and kind, nothing to match on.
 TrackRef linkTrackRef(LinkPlayerItem item, {DesktopLinkCatalogIndex? index}) {
+  if (!item.kind.isSong) {
+    return TrackRef(
+      title: item.title,
+      artist: item.artist,
+      album: item.album == null || item.album!.isEmpty ? null : item.album,
+      durationMs: item.durationMs,
+      kind: item.kind,
+    );
+  }
   final songId = index?.songIdForMedia(id: item.id, path: item.path);
   final song = songId == null ? null : index!.songById(songId);
   final matchKey = song?.matchKey ?? linkMatchKey(item.title, item.artist);
@@ -540,15 +557,27 @@ bool linkPlayerStateChanged(LinkPlayerState previous, LinkPlayerState next) {
 }
 
 /// The `handoff/play` arguments (also the `play_queue` command) that
-/// continue [state] on another device.
-Map<String, dynamic> linkHandoffArgs(LinkPlayerState state, {bool? playing}) =>
-    {
-      'queue': [for (final item in state.queue) item.toJson()],
-      'index': state.index,
-      'positionMs': state.positionMs,
-      'playing': playing ?? state.playing,
-      'shuffle': state.shuffle,
-      'repeat': state.repeat.name,
-      if (state.autoplay != null) 'autoplay': state.autoplay,
-      if (state.autoMix != null) 'autoMix': state.autoMix,
-    };
+/// continue [state] on another device. Only songs go: the index follows
+/// the current song, and a current station, episode or audiobook file
+/// leaves an empty queue, nothing to continue.
+Map<String, dynamic> linkHandoffArgs(LinkPlayerState state, {bool? playing}) {
+  final queue = <TrackRef>[];
+  var index = -1;
+  if (state.track?.kind.isSong ?? true) {
+    for (final (i, item) in state.queue.indexed) {
+      if (!item.kind.isSong) continue;
+      if (i == state.index) index = queue.length;
+      queue.add(item);
+    }
+  }
+  return {
+    'queue': [for (final item in queue) item.toJson()],
+    'index': index,
+    'positionMs': state.positionMs,
+    'playing': playing ?? state.playing,
+    'shuffle': state.shuffle,
+    'repeat': state.repeat.name,
+    if (state.autoplay != null) 'autoplay': state.autoplay,
+    if (state.autoMix != null) 'autoMix': state.autoMix,
+  };
+}

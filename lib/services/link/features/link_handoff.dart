@@ -314,7 +314,9 @@ class LinkHandoff {
   /// Sends the phone's queue (at most 200 items around the current one) to
   /// the desktop and pauses the phone once the desktop plays. The desktop
   /// always starts playing, as "Continue on this phone" does. Null when the
-  /// phone plays nothing.
+  /// phone plays nothing, or plays a station, episode or audiobook file,
+  /// which no other device can play in its place. Those leave the queue
+  /// sent around the current song.
   ///
   /// Songs only the phone has are uploaded. The current one goes first and
   /// [onSending] reports its progress. Later ones follow in the background,
@@ -325,11 +327,16 @@ class LinkHandoff {
     void Function(int sent, int total)? onSending,
   }) async {
     final snapshot = player.snapshot;
-    if (snapshot.current == null) return null;
+    final current = snapshot.current;
+    if (current == null || !linkSendable(current)) return null;
     final window = linkQueueWindow(snapshot.queue.length, snapshot.index);
-    return _sendQueue(
+    final songs = linkSongsOf(
       snapshot.queue.sublist(window.start, window.end),
-      current: snapshot.index - window.start,
+      snapshot.index - window.start,
+    );
+    return _sendQueue(
+      songs.items,
+      current: songs.index,
       positionMs: () => player.snapshot.positionMs,
       movesPlayback: true,
       onSending: onSending,
@@ -339,16 +346,21 @@ class LinkHandoff {
   /// Gives the desktop the phone's queue as [playOnDesktop] does, uploads
   /// included, but loaded paused at the phone's position and with the phone
   /// still playing: Play together then starts the desktop at an agreed
-  /// instant. Null when the phone plays nothing.
+  /// instant. Null when the phone plays nothing or no song.
   Future<LinkHandoffResult?> shareQueueWithDesktop({
     void Function(int sent, int total)? onSending,
   }) async {
     final snapshot = player.snapshot;
-    if (snapshot.current == null) return null;
+    final current = snapshot.current;
+    if (current == null || !linkSendable(current)) return null;
     final window = linkQueueWindow(snapshot.queue.length, snapshot.index);
-    return _sendQueue(
+    final songs = linkSongsOf(
       snapshot.queue.sublist(window.start, window.end),
-      current: snapshot.index - window.start,
+      snapshot.index - window.start,
+    );
+    return _sendQueue(
+      songs.items,
+      current: songs.index,
       positionMs: () => player.snapshot.positionMs,
       desktopPlays: false,
       onSending: onSending,
@@ -357,33 +369,42 @@ class LinkHandoff {
 
   /// Starts [items] on the desktop from [index], as [playOnDesktop] sends
   /// the phone's queue: what the phone picks while the desktop plays in its
-  /// place.
+  /// place. Null when [index] names no song of [items].
   Future<LinkHandoffResult?> playItemsOnDesktop(
     List<MediaItem> items, {
     required int index,
     LinkPlayerState? modes,
     void Function(int sent, int total)? onSending,
   }) async {
-    if (index < 0 || index >= items.length) return null;
+    if (index < 0 || index >= items.length || !linkSendable(items[index])) {
+      return null;
+    }
     final window = linkQueueWindow(items.length, index);
-    return _sendQueue(
+    final songs = linkSongsOf(
       items.sublist(window.start, window.end),
-      current: index - window.start,
+      index - window.start,
+    );
+    return _sendQueue(
+      songs.items,
+      current: songs.index,
       positionMs: () => 0,
       modes: modes,
       onSending: onSending,
     );
   }
 
-  /// Adds [items] to the desktop's queue, after its current song when
-  /// [playNext], sending the songs only the phone has first; [onSending]
-  /// reports each one's progress. Reports how many the desktop queued.
+  /// Adds the songs of [items] to the desktop's queue, after its current
+  /// song when [playNext], sending the songs only the phone has first;
+  /// [onSending] reports each one's progress. Reports how many the desktop
+  /// queued. Stations, episodes and audiobook files stay behind.
   Future<int> addToDesktopQueue(
     List<MediaItem> items, {
     bool playNext = false,
     void Function(int sent, int total)? onSending,
   }) async {
-    final (:queue, :phoneFiles) = await _refs(items);
+    final songs = [...items.where(linkSendable)];
+    if (songs.isEmpty) return 0;
+    final (:queue, :phoneFiles) = await _refs(songs);
     final files = this.files;
     if (files != null) {
       for (final i in await _missing(queue, phoneFiles, current: 0)) {
@@ -670,7 +691,8 @@ class LinkHandoff {
 
   /// Plays [handoff] on the phone, skipping tracks it cannot resolve. When
   /// the current track is one of them, the next playable one starts from
-  /// its beginning.
+  /// its beginning. Stations, episodes and audiobook files are left out
+  /// without counting as skipped.
   Future<LinkContinueResult> play(LinkHandoffQueue handoff) async {
     final media = await resolver.resolveAll(handoff.queue);
     final items = <PlayableMedia>[];
@@ -680,7 +702,7 @@ class LinkHandoff {
     for (var i = 0; i < media.length; i++) {
       final item = media[i];
       if (item == null) {
-        skipped.add(handoff.queue[i]);
+        if (handoff.queue[i].kind.isSong) skipped.add(handoff.queue[i]);
         continue;
       }
       if (start < 0 && i >= handoff.index) {
