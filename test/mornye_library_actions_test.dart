@@ -356,7 +356,8 @@ void main() {
     await _tapVisible(tester, find.text('Auto-fill from online'));
     await _tapVisible(tester, find.text('None'));
     final search = find.widgetWithText(AppActionButton, 'Find metadata');
-    expect(tester.widget<AppActionButton>(search).onPressed, isNull);
+    // With no field chosen the button stays live: a tap says to choose one.
+    expect(tester.widget<AppActionButton>(search).onPressed, isNotNull);
     await _tapVisible(tester, find.text('All'));
     expect(tester.widget<AppActionButton>(search).onPressed, isNotNull);
     expect(
