@@ -208,6 +208,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Typed Name Kept**: On a computer's *Devices* page, a stray tap beside the window for the device name or a new app's name no longer closes it and throws away what you typed. *Cancel* still closes it.
 - **Window Mode Marks the Current One**: On a computer, the *Window mode* choices now show a check next to the mode in use, instead of an arrow on every row as if each opened a page.
 - **Now Playing Shortcuts on a Computer**: The *Lyrics*, *Up next* and *Close* buttons of the desktop *Now Playing* page now name their keyboard shortcuts when you point at them, as the same buttons in the player bar do.
+- **Sidebar Shortcuts in the Material Style**: On a computer, pointing at an icon of the narrow Material sidebar now shows its keyboard shortcut next to its name, as the Mornye sidebar already does.
 
 ## [5.4.5] - 2026-11-24
 

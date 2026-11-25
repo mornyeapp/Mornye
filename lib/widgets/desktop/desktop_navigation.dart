@@ -878,6 +878,18 @@ class DesktopNavigationRail extends StatelessWidget {
             Widget item(DesktopDestination destination) => _RailDestination(
               key: ValueKey('desktop-rail:${destination.tab.name}'),
               destination: destination,
+              // Names the shortcut, as the Mornye sidebar rows do.
+              tooltip: destination.tab == ShellTab.search
+                  ? desktopTooltip(
+                      context,
+                      destination.label,
+                      DesktopCommand.search,
+                    )
+                  : desktopDestinationTooltip(
+                      context,
+                      destination.label,
+                      _positionOf(destinations, destination.tab),
+                    ),
               selected: destination.tab == selected && linkId == null,
               expansion: expansion,
               onTap: () => _select(destination.tab),
@@ -1220,12 +1232,16 @@ class _RailDestination extends StatefulWidget {
   const _RailDestination({
     super.key,
     required this.destination,
+    required this.tooltip,
     required this.selected,
     required this.expansion,
     required this.onTap,
   });
 
   final DesktopDestination destination;
+
+  /// The collapsed icon's tooltip: the label and its shortcut.
+  final String tooltip;
   final bool selected;
   final double expansion;
   final VoidCallback onTap;
@@ -1265,7 +1281,8 @@ class _RailDestinationState extends State<_RailDestination> {
   void didUpdateWidget(_RailDestination oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.selected != oldWidget.selected ||
-        widget.destination != oldWidget.destination) {
+        widget.destination != oldWidget.destination ||
+        widget.tooltip != oldWidget.tooltip) {
       _forgetLayers();
     }
   }
@@ -1306,7 +1323,7 @@ class _RailDestinationState extends State<_RailDestination> {
   // Names the icon while the label is hidden; the whole square around the
   // indicator takes the click.
   Widget _collapsedLayer(bool active) => Tooltip(
-    message: widget.destination.label,
+    message: widget.tooltip,
     excludeFromSemantics: true,
     child: GestureDetector(
       behavior: HitTestBehavior.opaque,

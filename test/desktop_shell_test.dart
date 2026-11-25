@@ -670,6 +670,16 @@ void main() {
       });
     }
 
+    testWidgets('the collapsed rail names each destination shortcut', (
+      tester,
+    ) async {
+      await pumpRail(tester, extended: false);
+      expect(findByTooltip('home (Ctrl+1)'), findsOneWidget);
+      expect(findByTooltip('library (Ctrl+2)'), findsOneWidget);
+      expect(findByTooltip('search (Ctrl+F)'), findsOneWidget);
+      expect(findByTooltip('settings (Ctrl+5)'), findsOneWidget);
+    });
+
     testWidgets('a pill deselected mid-grow fades at its width and stops', (
       tester,
     ) async {
@@ -867,12 +877,12 @@ void main() {
       // The menu button sits over the destination icons.
       expect(
         tester.getCenter(menuIcon(Icons.menu)).dx,
-        closeTo(tester.getCenter(findByTooltip('library')).dx, 0.5),
+        closeTo(tester.getCenter(findByTooltip('library (Ctrl+2)')).dx, 0.5),
       );
       // No labels under the icons: tooltips and semantics name them, and
       // the whole 56dp square around an icon takes the click.
       expect(find.text('library'), findsNothing);
-      expect(findByTooltip('library'), findsOneWidget);
+      expect(findByTooltip('library (Ctrl+2)'), findsOneWidget);
       final semantics = tester.ensureSemantics();
       await tester.pump();
       expect(
@@ -883,7 +893,7 @@ void main() {
         'library\n2',
       );
       semantics.dispose();
-      final library = tester.getRect(findByTooltip('library'));
+      final library = tester.getRect(findByTooltip('library (Ctrl+2)'));
       expect(library.size, const Size(56, 56));
       await tester.tapAt(library.topLeft + const Offset(4, 4));
       expect(selections, [ShellTab.library]);
