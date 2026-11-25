@@ -194,13 +194,12 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Without language choices the menu is not a language menu.
-      expect(
-        find.byKey(const ValueKey('lyrics-language-options')),
-        findsNothing,
-      );
-      expect(findByTooltip('Lyrics options'), findsOneWidget);
-      await tester.tap(find.byKey(const ValueKey('lyrics-options')));
+      // A saved song's translation can be written by hand, so it has the
+      // language menu, which also holds the timing.
+      final options = find.byKey(const ValueKey('lyrics-language-options'));
+      expect(options, findsOneWidget);
+      expect(find.byKey(const ValueKey('lyrics-options')), findsNothing);
+      await tester.tap(options);
       await tester.pumpAndSettle();
       await tester.tap(find.text('Lyrics timing'));
       await tester.pumpAndSettle();
