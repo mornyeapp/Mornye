@@ -365,7 +365,11 @@ class _LyricsOptionsButtonState extends ConsumerState<LyricsOptionsButton> {
   }
 
   void _setOpen(bool open) {
-    if (!mounted) return;
+    if (!mounted) {
+      // Rebuilt away (a song loading) while open: the player still waits.
+      if (!open) widget.onOpenChanged?.call(false);
+      return;
+    }
     setState(() => _open = open);
     _reveal();
     widget.onOpenChanged?.call(open);

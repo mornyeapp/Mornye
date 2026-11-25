@@ -250,6 +250,80 @@ void main() {
     });
   }
 
+  testWidgets('a button rebuilt away under its timing sheet still reports '
+      'the menu closed', (tester) async {
+    tester.view.physicalSize = const Size(420, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final metadata = PlayerMetadataController(
+      parseLyrics: (raw) async => LyricsParser.parse(raw),
+      readMetadata: (_) async => {
+        'title': 'Example Song',
+        'artist': 'Example Artist',
+        'lyrics': _lrc,
+      },
+    );
+    addTearDown(metadata.dispose);
+    await tester.runAsync(() => metadata.load(_item));
+    final container = ProviderContainer(
+      overrides: [
+        settingsProvider.overrideWith(FixedSettingsNotifier.new),
+        lyricsAiKeyStoreProvider.overrideWithValue(MemoryLyricsAiKeyStore()),
+        lyricsTranslationCacheProvider.overrideWithValue(_MemoryCache()),
+      ],
+    );
+    addTearDown(container.dispose);
+    final shown = ValueNotifier(true);
+    addTearDown(shown.dispose);
+    final reports = <bool>[];
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          theme: AppTheme.dark(),
+          locale: const Locale('en'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: ValueListenableBuilder<bool>(
+              valueListenable: shown,
+              builder: (context, shown, _) => Align(
+                alignment: Alignment.bottomRight,
+                child: shown
+                    ? LyricsOptionsButton(
+                        metadata: metadata,
+                        colorScheme: const ColorScheme.dark(),
+                        onOpenChanged: reports.add,
+                      )
+                    : const SizedBox.shrink(),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('lyrics-language-options')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Lyrics timing'));
+    await tester.pumpAndSettle();
+    expect(find.text('This song'), findsOneWidget);
+    expect(reports.last, isTrue);
+
+    // The lyrics section drops the button while the next song loads.
+    shown.value = false;
+    await tester.pumpAndSettle();
+    tester.state<NavigatorState>(find.byType(Navigator).first).pop();
+    await tester.pumpAndSettle();
+
+    expect(find.text('This song'), findsNothing);
+    // The player holds its controls while the menu is open.
+    expect(reports.last, isFalse);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('the settings page keeps only the app-wide timing', (
     tester,
   ) async {
