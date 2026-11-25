@@ -14,6 +14,7 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/decorative_phase.dart';
 import 'package:mornye/widgets/desktop/track_table.dart';
 import 'package:mornye/widgets/loaded_sliver_fade_in.dart';
+import 'package:mornye/widgets/repainting_shader_mask.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/track_card.dart';
 
@@ -196,27 +197,21 @@ class _ShimmerLoadingState extends State<ShimmerLoading>
     // Outer RepaintBoundary keeps 30Hz shimmer ticks from dirtying enclosing
     // grids/lists; inner RepaintBoundary keeps the static skeleton cached.
     return RepaintBoundary(
-      child: AnimatedBuilder(
-        animation: _phase,
-        builder: (context, child) {
+      child: RepaintingShaderMask(
+        repaint: _phase,
+        blendMode: BlendMode.srcATop,
+        shaderCallback: (bounds) {
           final phase = _phase.value;
-          return ShaderMask(
-            shaderCallback: (bounds) {
-              return LinearGradient(
-                begin: Alignment.centerLeft,
-                end: Alignment.centerRight,
-                colors: [baseColor, highlightColor, baseColor],
-                stops: [
-                  (phase - 0.3).clamp(0.0, 1.0),
-                  phase,
-                  (phase + 0.3).clamp(0.0, 1.0),
-                ],
-                tileMode: TileMode.clamp,
-              ).createShader(bounds);
-            },
-            blendMode: BlendMode.srcATop,
-            child: child,
-          );
+          return LinearGradient(
+            begin: Alignment.centerLeft,
+            end: Alignment.centerRight,
+            colors: [baseColor, highlightColor, baseColor],
+            stops: [
+              (phase - 0.3).clamp(0.0, 1.0),
+              phase,
+              (phase + 0.3).clamp(0.0, 1.0),
+            ],
+          ).createShader(bounds);
         },
         // The mask moves every frame; the skeleton beneath it does not.
         child: RepaintBoundary(child: content),
