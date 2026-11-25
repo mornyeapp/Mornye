@@ -8,6 +8,7 @@ import 'package:mornye/services/cover_image_picker.dart';
 import 'package:mornye/services/metadata_cover_resources.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/app_action_button.dart';
+import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/re_enrich_field_dialog.dart';
 
@@ -109,6 +110,56 @@ void main() {
       expect(result?.manualCoverPath, _coverPath);
       expect(result?.manualValues, isEmpty);
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('$style a failed cover pick shows its reason in the sheet', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(390, 1600));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      var fail = true;
+      await tester.pumpWidget(
+        _app(
+          mornye: mornye,
+          Builder(
+            builder: (context) => CupertinoButton(
+              onPressed: () => showReEnrichFieldDialog(
+                context,
+                selectedCount: 2,
+                covers: MetadataCoverResources(),
+                pickCover: (_) async {
+                  if (fail) throw Exception('unreadable image');
+                  return (
+                    preview: const MetadataCoverPreview(
+                      path: _coverPath,
+                      tempDir: '/picked',
+                    ),
+                    name: 'front.png',
+                  );
+                },
+              ),
+              child: const Text('Open'),
+            ),
+          ),
+        ),
+      );
+      await _tap(tester, find.text('Open'));
+      await _tap(tester, find.text('Set common values'));
+      await _tap(tester, find.text('Pick Cover'));
+
+      expect(find.byType(SnackBar), findsNothing);
+      final notice = find.textContaining('Error:');
+      expect(notice, findsOneWidget);
+      expect(
+        find.ancestor(of: notice, matching: find.byType(AppBottomSheet)),
+        findsOneWidget,
+      );
+
+      fail = false;
+      // The Material row shows the reason in place of its "Pick Cover" line.
+      await _tap(tester, find.text(mornye ? 'Pick Cover' : 'Cover Art'));
+      expect(notice, findsNothing);
+      expect(find.text('front.png'), findsOneWidget);
     });
   }
 

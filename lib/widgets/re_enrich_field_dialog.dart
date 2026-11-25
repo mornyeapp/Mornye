@@ -9,7 +9,6 @@ import 'package:mornye/utils/user_facing_error.dart';
 import 'package:mornye/widgets/app_action_button.dart';
 import 'package:mornye/widgets/app_checkbox.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
-import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/app_text_field.dart';
 import '../l10n/app_localizations.dart';
 import 'package:mornye/services/batch_metadata_re_enrich.dart';
@@ -64,6 +63,10 @@ class _ReEnrichFieldSheetState extends State<_ReEnrichFieldSheet> {
   PickedCoverImage? _cover;
   bool _pickingCover = false;
 
+  /// Why the last pick failed. It shows on the cover row, as a page
+  /// snackbar would be painted behind this sheet.
+  String? _coverError;
+
   bool get _allSelected => _selected.length == ReEnrichFields.all.length;
   bool get _hasManualValues => _manualControllers.values.any(
     (controller) => controller.text.trim().isNotEmpty,
@@ -86,7 +89,10 @@ class _ReEnrichFieldSheetState extends State<_ReEnrichFieldSheet> {
   Future<void> _pickCover() async {
     final covers = widget.covers;
     if (covers == null || _pickingCover) return;
-    setState(() => _pickingCover = true);
+    setState(() {
+      _pickingCover = true;
+      _coverError = null;
+    });
     try {
       final picked = await widget.pickCover(covers);
       if (picked == null || !mounted) return;
@@ -95,13 +101,10 @@ class _ReEnrichFieldSheetState extends State<_ReEnrichFieldSheet> {
       await covers.release(previous?.preview.tempDir);
     } catch (error) {
       if (!mounted) return;
-      showAppSnackBar(
-        context,
-        content: Text(
-          AppLocalizations.of(
-            context,
-          ).snackbarError(userFacingErrorMessage(error)),
-        ),
+      setState(
+        () => _coverError = AppLocalizations.of(
+          context,
+        ).snackbarError(userFacingErrorMessage(error)),
       );
     } finally {
       if (mounted) setState(() => _pickingCover = false);
@@ -414,11 +417,14 @@ class _ReEnrichFieldSheetState extends State<_ReEnrichFieldSheet> {
     final cover = _cover;
     final name = cover?.name ?? l10n.trackCoverPick;
     final onPick = _pickingCover ? null : _pickCover;
+    final error = _coverError;
     if (!context.isMornye) {
       return ListTile(
         leading: _coverThumbnail(scheme),
         title: Text(l10n.editMetadataFieldCover),
-        subtitle: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis),
+        subtitle: error != null
+            ? Text(error, style: TextStyle(color: scheme.error))
+            : Text(name, maxLines: 1, overflow: TextOverflow.ellipsis),
         trailing: cover == null
             ? null
             : AppIconButton(
@@ -491,6 +497,14 @@ class _ReEnrichFieldSheetState extends State<_ReEnrichFieldSheet> {
               ],
             ),
           ),
+          if (error != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                error,
+                style: textTheme.bodySmall?.copyWith(color: scheme.error),
+              ),
+            ),
         ],
       ),
     );
