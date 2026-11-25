@@ -11609,6 +11609,30 @@
   "equalizerBass": "Bass",
   "equalizerTreble": "Treble",
   "equalizerBalance": "Balance",
+  "equalizerBalanceCenter": "Center",
+  "@equalizerBalanceCenter": {
+    "description": "Equalizer: value of the Balance slider when both channels are equally loud"
+  },
+  "equalizerBalanceLeft": "{percent}% left",
+  "@equalizerBalanceLeft": {
+    "description": "Equalizer: value of the Balance slider when the sound is shifted to the left channel",
+    "placeholders": {
+      "percent": {
+        "type": "String",
+        "example": "20"
+      }
+    }
+  },
+  "equalizerBalanceRight": "{percent}% right",
+  "@equalizerBalanceRight": {
+    "description": "Equalizer: value of the Balance slider when the sound is shifted to the right channel",
+    "placeholders": {
+      "percent": {
+        "type": "String",
+        "example": "20"
+      }
+    }
+  },
   "equalizerDynamics": "Dynamics",
   "equalizerHeadroom": "Automatic headroom",
   "equalizerHeadroomDescription": "Reduce input gain to make room for boosted frequencies.",

@@ -172,9 +172,28 @@ void main() {
         for (final title in ['Preamp', 'Bass', 'Treble', 'Balance']) {
           expect(
             headers.firstWhere((header) => header.title == title).value,
-            title == 'Balance' ? '−0%' : '−0.0 dB',
+            title == 'Balance' ? 'Center' : '−0.0 dB',
           );
         }
+        // Balance names the side instead of a bare sign.
+        String balance() => tester
+            .widgetList<SliderValueHeader>(find.byType(SliderValueHeader))
+            .firstWhere((header) => header.title == 'Balance')
+            .value;
+        notifier.update(
+          container.read(equalizerProvider).settings.copyWith(balance: -0.2),
+        );
+        await tester.pump();
+        expect(balance(), '20% left');
+        notifier.update(
+          container.read(equalizerProvider).settings.copyWith(balance: 0.35),
+        );
+        await tester.pump();
+        expect(balance(), '35% right');
+        notifier.update(
+          container.read(equalizerProvider).settings.copyWith(balance: -0.0),
+        );
+        await tester.pump();
         final bandValue = mornye
             ? tester
                   .widgetList<MornyeLevelSlider>(find.byType(MornyeLevelSlider))

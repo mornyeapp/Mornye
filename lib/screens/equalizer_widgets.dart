@@ -754,6 +754,17 @@ class _SliderTile extends ConsumerWidget {
     final subtitle = control == _ToneControl.preamp
         ? '${context.l10n.equalizerEffectivePreamp}: ${_signed(inputGain)} dB'
         : null;
+    final l10n = context.l10n;
+    // Balance names its side; a bare sign does not say which ear.
+    String format(double v) {
+      if (control != _ToneControl.balance) return _format(v);
+      final percent = v.abs().toStringAsFixed(0);
+      if (percent == '0') return l10n.equalizerBalanceCenter;
+      return v < 0
+          ? l10n.equalizerBalanceLeft(percent)
+          : l10n.equalizerBalanceRight(percent);
+    }
+
     void onChanged(double value) => ref
         .read(equalizerProvider.notifier)
         .update(control.change(ref.read(equalizerProvider).settings, value));
@@ -774,7 +785,7 @@ class _SliderTile extends ConsumerWidget {
           SliderValueHeader(
             title: title,
             subtitle: subtitle,
-            value: _format(value),
+            value: format(value),
             // Mornye rows, like iOS Settings, carry no leading glyphs.
             leading: icon == null || mornye
                 ? null
@@ -792,7 +803,7 @@ class _SliderTile extends ConsumerWidget {
               origin: centered ? (min + max) / 2 : null,
               step: step,
               semanticLabel: title,
-              semanticFormatterCallback: _format,
+              semanticFormatterCallback: format,
               onChanged: (v) => onChanged(_snap(v, step).clamp(min, max)),
             )
           else
@@ -802,7 +813,7 @@ class _SliderTile extends ConsumerWidget {
               max: max,
               centered: centered,
               semanticLabel: title,
-              semanticFormatterCallback: _format,
+              semanticFormatterCallback: format,
               onChanged: (v) => onChanged(_snap(v, step).clamp(min, max)),
             ),
         ],
