@@ -813,6 +813,48 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('another Library page leaves playlist selection', (tester) async {
+    final now = DateTime(2026);
+    await pumpLibrary(
+      tester,
+      settings: const AppSettings(
+        defaultLibraryView: 'last',
+        historyFilterMode: 'playlists',
+        historyViewMode: 'list',
+        listeningStatisticsEnabled: false,
+      ),
+      playlists: [
+        UserPlaylistCollection(
+          id: 'example-playlist',
+          name: 'Example saved playlist',
+          createdAt: now,
+          updatedAt: now,
+          tracks: const [],
+        ),
+      ],
+    );
+    final l10n = l10nOf(tester);
+    Future<void> settle() async {
+      for (var i = 0; i < 20; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+    }
+
+    await tester.longPress(find.text('Example saved playlist').hitTestable());
+    await settle();
+    expect(find.text(l10n.selectionSelected(1)), findsOneWidget);
+
+    await tester.tap(
+      find.descendant(
+        of: find.byType(TabBar),
+        matching: find.text(l10n.searchSongs),
+      ),
+    );
+    await settle();
+    expect(find.text(l10n.selectionSelected(1)), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('the Genres tab lists genres and opens one; six tabs scroll at '
       'phone width', (tester) async {
     const genre = LibraryBrowseEntry(
