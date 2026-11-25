@@ -1,11 +1,16 @@
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart'
     show GlassBackdropGroup;
 import 'package:material_ui/material_ui.dart';
+import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_choice_chip.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/settings_group.dart';
+
+/// Where a page's tiles and chips start, in line with its rows.
+double browseTileInset(BuildContext context) =>
+    context.isMornye ? 20 : context.tokens.gapLg;
 
 /// Single-choice filter chips in one row that scrolls, with [leading] before
 /// them. Desktop wraps the chips, since a mouse cannot swipe a clipped row.

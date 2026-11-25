@@ -421,7 +421,7 @@ class _PodcastsViewState extends ConsumerState<PodcastsView> {
         ),
       ),
       BrowseTileGrid(
-        inset: inset,
+        inset: browseTileInset(context),
         labels: [
           for (final category in PodcastCategory.values) category.label(l10n),
         ],

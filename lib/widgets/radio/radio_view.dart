@@ -286,7 +286,7 @@ class _RadioViewState extends ConsumerState<RadioView> {
               ),
       ),
     );
-    final tileInset = context.tokens.gapLg + wideListInset(context);
+    final tileInset = browseTileInset(context) + wideListInset(context);
     if (!radio.isLoaded) {
       return [heading, RadioPresetGrid(stations: null, inset: tileInset)];
     }
@@ -527,7 +527,7 @@ class _RadioViewState extends ConsumerState<RadioView> {
         child: Padding(
           padding: EdgeInsets.only(bottom: tokens.gapSm),
           child: ChoiceChipRow(
-            inset: tokens.gapLg + wideListInset(context),
+            inset: browseTileInset(context) + wideListInset(context),
             // The country comes first, then All and the genres.
             leading: Semantics(
               hint: l10n.radioChangeCountry,
@@ -628,7 +628,7 @@ class _RadioViewState extends ConsumerState<RadioView> {
     return [
       SliverToBoxAdapter(child: RadioSectionHeading(title: l10n.radioBrowse)),
       BrowseTileGrid(
-        inset: tokens.gapLg + wideListInset(context),
+        inset: browseTileInset(context) + wideListInset(context),
         minTileWidth: 104,
         labels: [for (final genre in _genreTags) radioTagLabel(genre)],
         onOpen: (index) => pushPage<void>(
