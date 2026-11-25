@@ -13,6 +13,7 @@ import 'package:mornye/models/unified_library_item.dart';
 import 'package:mornye/providers/download_history_provider.dart';
 import 'package:mornye/providers/explore_provider.dart';
 import 'package:mornye/providers/extension_provider.dart';
+import 'package:mornye/providers/home_context_provider.dart';
 import 'package:mornye/providers/home_recommendations_provider.dart';
 import 'package:mornye/providers/home_top_picks_provider.dart';
 import 'package:mornye/providers/home_unfinished_provider.dart';
@@ -62,6 +63,10 @@ Widget _home({
   bool player = true,
 }) => ProviderScope(
   overrides: [
+    homeLinkDeviceProvider.overrideWith((ref) {
+      reads?.add('link');
+      return null;
+    }),
     homeRecommendationsProvider.overrideWith((ref) async => recommended),
     homeNewReleasesProvider.overrideWith((ref) {
       reads?.add('newReleases');
@@ -315,6 +320,7 @@ void main() {
       final reads = <String>[];
       var layout = const HomeLayout();
       for (final section in [
+        HomeSection.link,
         HomeSection.newReleases,
         HomeSection.mixes,
         HomeSection.topPicks,

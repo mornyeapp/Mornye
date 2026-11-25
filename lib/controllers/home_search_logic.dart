@@ -67,40 +67,43 @@ List<T> sortHomeSearchItems<T>({
   required int Function(T) durationOf,
   required String? Function(T) dateOf,
 }) {
-  if (option == HomeSearchSortOption.defaultOrder) return items;
+  List<T> byText(String Function(T) read, {required bool descending}) {
+    // Normalize each title or artist once, outside the sort comparisons.
+    final keyed = [for (final item in items) (read(item).toLowerCase(), item)];
+    keyed.sort(
+      (a, b) => descending ? b.$1.compareTo(a.$1) : a.$1.compareTo(b.$1),
+    );
+    return [for (final entry in keyed) entry.$2];
+  }
 
-  final sorted = List<T>.of(items);
   switch (option) {
     case HomeSearchSortOption.defaultOrder:
-      break;
+      return items;
     case HomeSearchSortOption.titleAsc:
-      sorted.sort(
-        (a, b) => nameOf(a).toLowerCase().compareTo(nameOf(b).toLowerCase()),
-      );
     case HomeSearchSortOption.titleDesc:
-      sorted.sort(
-        (a, b) => nameOf(b).toLowerCase().compareTo(nameOf(a).toLowerCase()),
+      return byText(
+        nameOf,
+        descending: option == HomeSearchSortOption.titleDesc,
       );
     case HomeSearchSortOption.artistAsc:
-      sorted.sort(
-        (a, b) =>
-            artistOf(a).toLowerCase().compareTo(artistOf(b).toLowerCase()),
-      );
     case HomeSearchSortOption.artistDesc:
-      sorted.sort(
-        (a, b) =>
-            artistOf(b).toLowerCase().compareTo(artistOf(a).toLowerCase()),
+      return byText(
+        artistOf,
+        descending: option == HomeSearchSortOption.artistDesc,
       );
     case HomeSearchSortOption.durationAsc:
-      sorted.sort((a, b) => durationOf(a).compareTo(durationOf(b)));
+      return List.of(items)
+        ..sort((a, b) => durationOf(a).compareTo(durationOf(b)));
     case HomeSearchSortOption.durationDesc:
-      sorted.sort((a, b) => durationOf(b).compareTo(durationOf(a)));
+      return List.of(items)
+        ..sort((a, b) => durationOf(b).compareTo(durationOf(a)));
     case HomeSearchSortOption.dateAsc:
-      sorted.sort((a, b) => (dateOf(a) ?? '').compareTo(dateOf(b) ?? ''));
+      return List.of(items)
+        ..sort((a, b) => (dateOf(a) ?? '').compareTo(dateOf(b) ?? ''));
     case HomeSearchSortOption.dateDesc:
-      sorted.sort((a, b) => (dateOf(b) ?? '').compareTo(dateOf(a) ?? ''));
+      return List.of(items)
+        ..sort((a, b) => (dateOf(b) ?? '').compareTo(dateOf(a) ?? ''));
   }
-  return sorted;
 }
 
 /// Provider and filter selection rules shared by the home search surface and

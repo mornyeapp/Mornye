@@ -651,12 +651,13 @@ class _HomeSections extends ConsumerWidget {
             ),
           ),
         // On Material phones and tablets the pins sit among the Shortcuts.
-        if ((mornye || _homeDesktop(context)) &&
+        if (reads(HomeSection.pins) &&
+            (mornye || _homeDesktop(context)) &&
             _HomePinsSection.hasContent(ref))
           HomeSection.pins: _HomePinsSection(inset: inset),
-        if (_HomeLinkSection.hasContent(ref))
+        if (reads(HomeSection.link) && _HomeLinkSection.hasContent(ref))
           HomeSection.link: _HomeLinkSection(inset: inset),
-        if (_HomeHiResSection.hasContent(ref))
+        if (reads(HomeSection.hiRes) && _HomeHiResSection.hasContent(ref))
           HomeSection.hiRes: _HomeHiResSection(inset: inset),
         // Built after startup settles when nothing is cached: the sections'
         // size animation opens its space rather than letting it jump in.

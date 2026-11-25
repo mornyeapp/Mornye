@@ -91,6 +91,26 @@ void main() {
       expect(results.first.id, 'later');
     });
 
+    test('reads each text sort key once for a large search result', () {
+      final items = List.generate(2000, (i) => i);
+      String key(int i) =>
+          'Älbum ${(i * 13 % items.length).toString().padLeft(4, '0')}';
+      var reads = 0;
+      final sorted = sortHomeSearchItems(
+        items: items,
+        option: HomeSearchSortOption.titleDesc,
+        nameOf: (i) {
+          reads++;
+          return key(i);
+        },
+        artistOf: (_) => fail('unexpected artist sort'),
+        durationOf: (_) => fail('unexpected duration sort'),
+        dateOf: (_) => fail('unexpected date sort'),
+      );
+      expect(reads, items.length);
+      expect(sorted, [...items]..sort((a, b) => key(b).compareTo(key(a))));
+    });
+
     test('recognizes URLs and Spotify URIs without treating text as a URL', () {
       expect(looksLikeUrlOrSpotifyUri('https://example.test/track'), isTrue);
       expect(looksLikeUrlOrSpotifyUri('spotify:track:123'), isTrue);

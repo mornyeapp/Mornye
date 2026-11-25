@@ -471,6 +471,7 @@ class _HomeTabState extends ConsumerState<HomeTab>
   }
 
   void _invalidateSearchSortCaches() {
+    _sortedCollectionsCache.clear();
     _sortedTracksSource = null;
     _sortedTrackIndexesSource = null;
     _sortedTracksMode = null;
