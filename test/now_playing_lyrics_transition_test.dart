@@ -6554,6 +6554,16 @@ void main() {
 
     await tester.tap(findAppIcon(Icons.more_vert));
     await settlePlayer(tester);
+    // A row that opens a page keeps its arrow; one that acts at once has none.
+    Finder arrowOf(String title) => find.descendant(
+      of: find.ancestor(
+        of: find.text(title),
+        matching: find.byType(SettingsItem),
+      ),
+      matching: findAppIcon(Icons.chevron_right),
+    );
+    expect(arrowOf('Details'), findsOneWidget);
+    expect(arrowOf('Hide volume'), findsNothing);
     await tester.tap(find.text('Hide volume'));
     await settlePlayer(tester);
     expect(find.byType(PlayerVolumeControl), findsNothing);

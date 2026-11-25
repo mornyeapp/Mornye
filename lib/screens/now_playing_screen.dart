@@ -1576,18 +1576,22 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
                     SettingsItem(
                       icon: linkSendToHostIcon(linkClient),
                       title: sheetContext.l10n.linkSendToDesktop(sendToDesktop),
+                      // Acts at once and opens nothing: no page arrow.
+                      trailing: const SizedBox.shrink(),
                       onTap: () => Navigator.of(sheetContext).pop('linkSend'),
                     ),
                   if (saveToPhone)
                     SettingsItem(
                       icon: Icons.phone_android,
                       title: sheetContext.l10n.linkSaveToPhone,
+                      trailing: const SizedBox.shrink(),
                       onTap: () => Navigator.of(sheetContext).pop('linkSave'),
                     ),
                   if (!saveToPhone && canSaveNetworkOfflineSource(source))
                     SettingsItem(
                       icon: Icons.download_for_offline_outlined,
                       title: sheetContext.l10n.offlineSave,
+                      trailing: const SizedBox.shrink(),
                       onTap: () =>
                           Navigator.of(sheetContext).pop('networkOffline'),
                     ),
@@ -1615,6 +1619,7 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
                     title: volumeShown
                         ? sheetContext.l10n.nowPlayingHideVolume
                         : sheetContext.l10n.nowPlayingShowVolume,
+                    trailing: const SizedBox.shrink(),
                     onTap: () => Navigator.of(sheetContext).pop('volume'),
                   ),
                   SettingsItem(

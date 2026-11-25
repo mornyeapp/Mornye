@@ -74,6 +74,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Adding a Repository Says What Is Wrong**: Pressing *Add Repository* with an empty field now asks for the address, and text that is not a web address gets a plain explanation instead of a technical message.
 - **Repository Address Label**: In the Mornye style, the label of the repository address field no longer sits on the field's edge while typing.
 - **Appearance Rows Line Up**: *Custom font*, *App Language* and the two *App Style* choices in *Settings > Appearance* now line up with the rows around them, and the *Beta* tag there looks like the one on other rows.
+- **Player Menu Actions Without Arrows**: In the Material player's menu, *Hide volume*, *Save for offline* and the two transfer actions no longer show a page arrow, since they act at once and open nothing.
 - **Greyed Credentials Switch in Backup**: *Include extension credentials* now says it is used only while *Extensions and their settings* is on, instead of being greyed out without a reason.
 - **Metadata Separator Choices**: The rows in the separator sheet keep the same width whether or not they are picked, like the app's other choice rows.
 - **Mornye Style Preview**: The preview in *Appearance* now shows a *Search* tab, as the Mornye bar does, instead of a *Settings* tab it never had.
