@@ -5987,6 +5987,16 @@
   "@backupIncludeSecretsDescription": {
     "description": "Explanation for the include-credentials toggle"
   },
+  "backupIncludeSecretsNeedsExtensions": "Used only while {setting} is on.",
+  "@backupIncludeSecretsNeedsExtensions": {
+    "description": "Backup page: second line under the greyed-out credentials switch, naming the switch above it that it depends on",
+    "placeholders": {
+      "setting": {
+        "type": "String",
+        "example": "Extensions and their settings"
+      }
+    }
+  },
   "backupExtensionsRestoreFailed": "{count} {count, plural, =1{extension} other{extensions}} could not be reinstalled. Install them manually from the repo.",
   "@backupExtensionsRestoreFailed": {
     "description": "Snackbar/hint when some extensions failed to reinstall during restore",

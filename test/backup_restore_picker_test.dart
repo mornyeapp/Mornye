@@ -137,6 +137,11 @@ void main() {
         false,
       ]);
       expect(switches.last.onChanged, isNull);
+      // The greyed credentials switch names the switch it depends on.
+      expect(
+        switches.last.subtitle,
+        endsWith('\n\nUsed only while Extensions and their settings is on.'),
+      );
       switches.first.onChanged!(false);
       await tester.pumpAndSettle();
       final export = tester

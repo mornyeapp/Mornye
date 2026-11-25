@@ -348,7 +348,11 @@ class _BackupRestorePageState extends ConsumerState<BackupRestorePage> {
                 SettingsSwitchItem(
                   icon: Icons.vpn_key_outlined,
                   title: l10n.backupIncludeSecrets,
-                  subtitle: l10n.backupIncludeSecretsDescription,
+                  // Greyed with extensions left out; the subtitle says why.
+                  subtitle: _includeExtensions
+                      ? l10n.backupIncludeSecretsDescription
+                      : '${l10n.backupIncludeSecretsDescription}\n\n'
+                            '${l10n.backupIncludeSecretsNeedsExtensions(l10n.backupSelectExtensions)}',
                   value: _includeSecrets,
                   onChanged: _isBusy || !_includeExtensions
                       ? null
