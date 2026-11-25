@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
@@ -7,14 +9,18 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/providers/library_album_artwork_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/playback_provider.dart';
 import 'package:mornye/screens/local_album_screen.dart';
+import 'package:mornye/services/library_album_artwork.dart';
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/album_detail_header.dart';
 import 'package:mornye/widgets/album_track_tile.dart';
+import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/desktop/desktop_selection.dart';
 import 'package:mornye/widgets/desktop/track_table.dart';
 import 'package:mornye/widgets/mornye_context_menu.dart';
@@ -40,6 +46,19 @@ class _Playback extends PlaybackController {
   }
 }
 
+class _Artwork extends LibraryAlbumArtworkNotifier {
+  final lookup = Completer<AlbumArtworkSummary?>();
+
+  @override
+  bool canLookUp() => true;
+
+  @override
+  Future<AlbumArtworkSummary?> findForAlbum(
+    String albumKey, {
+    required bool motion,
+  }) => lookup.future;
+}
+
 final _tracks = [
   for (final (number, name) in [(1, 'Bravo'), (2, 'Alpha'), (3, 'Charlie')])
     LocalLibraryItem(
@@ -59,6 +78,7 @@ Future<_Playback> _pumpAlbum(
   bool mornye = false,
   String? coverPath,
   double pixelRatio = 1,
+  _Artwork? artwork,
 }) async {
   SharedPreferences.setMockInitialValues({});
   tester.view.physicalSize = const Size(1280, 900) * pixelRatio;
@@ -75,12 +95,20 @@ Future<_Playback> _pumpAlbum(
         playbackPlayingProvider.overrideWith((ref) => false),
         musicPlayerControllerProvider.overrideWithValue(_Player()),
         playbackProvider.overrideWith(() => playback),
+        if (artwork != null) ...[
+          libraryAlbumArtworkProvider.overrideWith(() => artwork),
+          libraryAlbumArtworkForSongProvider.overrideWith(
+            (ref, path) async => (albumKey: 'album', record: null),
+          ),
+        ],
       ],
       child: MaterialApp(
         theme: mornye ? MornyeTheme.build(Brightness.light) : AppTheme.light(),
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
         navigatorKey: navigator,
+        // The app's messenger, where a new message replaces the shown one.
+        builder: (_, child) => AppScaffoldMessenger(child: child!),
         home: const SizedBox(),
       ),
     ),
@@ -132,6 +160,30 @@ void main() {
       expect(decodeWidth(), 1067, reason: '$width');
     }
   });
+
+  for (final mornye in [false, true]) {
+    testWidgets('Find Artwork shows that it runs (mornye: $mornye)', (
+      tester,
+    ) async {
+      debugDesktopPlatformOverride = true;
+      final artwork = _Artwork();
+      await _pumpAlbum(tester, mornye: mornye, artwork: artwork);
+      await tester.tap(find.byType(HeaderMoreButton));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Find Artwork'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.text('Finding artwork...'), findsOneWidget);
+
+      artwork.lookup.complete(const AlbumArtworkSummary());
+      // The running message gives way to the result.
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('Finding artwork...'), findsNothing);
+      expect(find.text('No matching album found'), findsOneWidget);
+    });
+  }
 
   testWidgets('phones keep the album track tiles', (tester) async {
     debugDesktopPlatformOverride = false;

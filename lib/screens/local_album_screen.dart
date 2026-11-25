@@ -51,6 +51,7 @@ import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/album_track_tile.dart';
 import 'package:mornye/widgets/animation_utils.dart';
 import 'package:mornye/widgets/loaded_sliver_fade_in.dart';
+import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/library_track_selection_bar.dart';
 import 'package:mornye/widgets/link/link_actions.dart';
@@ -644,9 +645,25 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
       );
       return;
     }
+    // The lookup can take a while and the closed menu shows nothing of it.
+    showAppSnackBar(
+      context,
+      content: Row(
+        children: [
+          const AppLoadingIndicator(size: 16, strokeWidth: 2),
+          SizedBox(width: context.tokens.gapMd),
+          Expanded(child: Text(l10n.libraryFindArtworkRunning)),
+        ],
+      ),
+      duration: const Duration(seconds: 30),
+    );
     try {
       final summary = await artwork.findForAlbum(albumKey, motion: motion);
-      if (summary == null || !mounted) return;
+      if (!mounted) return;
+      if (summary == null) {
+        ScaffoldMessenger.of(context).hideCurrentSnackBar();
+        return;
+      }
       final found =
           summary.covers > 0 || summary.motion > 0 || summary.failed > 0;
       showAppSnackBar(
