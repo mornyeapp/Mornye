@@ -22,6 +22,8 @@ import 'package:mornye/widgets/player_artwork.dart';
 import 'package:mornye/widgets/player_lyrics_section.dart';
 import 'package:mornye/widgets/player_playback_controls.dart';
 
+import 'support/tooltip_finder.dart';
+
 /// Hands out cover schemes without decoding images.
 class _FakePalette extends PlayerArtworkPalette {
   final cached = <String, ColorScheme>{};
@@ -181,6 +183,15 @@ void main() {
   });
 
   for (final mornye in [false, true]) {
+    testWidgets('${mornye ? 'Mornye' : 'Material'} page buttons name their '
+        'shortcuts', (tester) async {
+      await pumpPage(tester, Stream.value(null), mornye: mornye);
+      expect(findByTooltip('Close (Esc)'), findsOneWidget);
+      expect(findByTooltip('Lyrics (Ctrl+Shift+L)'), findsOneWidget);
+      expect(findByTooltip('Up next (Ctrl+Shift+U)'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
     testWidgets('${mornye ? 'Mornye' : 'Material'} panel motion and window '
         'resize keep the column, lyrics and queue built', (tester) async {
       palette.cached[_coverA] = ColorScheme.fromSeed(

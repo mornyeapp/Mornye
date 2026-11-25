@@ -22,6 +22,7 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/player_artwork_theme.dart';
 import 'package:mornye/utils/playback_seek_preview.dart';
 import 'package:mornye/widgets/app_icon.dart';
+import 'package:mornye/widgets/desktop/desktop_commands.dart';
 import 'package:mornye/widgets/desktop/desktop_inspector.dart';
 import 'package:mornye/widgets/desktop/desktop_window.dart';
 import 'package:mornye/widgets/lyrics_options_button.dart';
@@ -175,7 +176,11 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
               ),
               child: _RoundButton(
                 key: const ValueKey('desktop-now-playing-close'),
-                tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
+                tooltip: desktopTooltip(
+                  context,
+                  MaterialLocalizations.of(context).closeButtonTooltip,
+                  DesktopCommand.dismiss,
+                ),
                 icon: mornye ? CupertinoIcons.xmark : Icons.close,
                 onPressed: closeDesktopNowPlaying,
               ),
@@ -220,7 +225,11 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
                         const SizedBox(width: 4),
                       ],
                       _RoundButton(
-                        tooltip: context.l10n.nowPlayingTabLyrics,
+                        tooltip: desktopTooltip(
+                          context,
+                          context.l10n.nowPlayingTabLyrics,
+                          DesktopCommand.lyrics,
+                        ),
                         icon: mornye
                             ? CupertinoIcons.quote_bubble
                             : Icons.lyrics_outlined,
@@ -231,7 +240,11 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
                       ),
                       const SizedBox(width: 4),
                       _RoundButton(
-                        tooltip: context.l10n.nowPlayingUpNext,
+                        tooltip: desktopTooltip(
+                          context,
+                          context.l10n.nowPlayingUpNext,
+                          DesktopCommand.upNext,
+                        ),
                         icon: mornye
                             ? CupertinoIcons.list_bullet
                             : Icons.queue_music,
