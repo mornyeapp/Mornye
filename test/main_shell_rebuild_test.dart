@@ -79,7 +79,11 @@ void main() {
     required bool desktop,
     required bool mornye,
     Stream<MediaItem?>? items,
+    ValueNotifier<bool>? style,
   }) async {
+    // Whether the Mornye style is on; a test may change it while it runs.
+    final mornyeStyle = style ?? ValueNotifier(mornye);
+    if (style == null) addTearDown(mornyeStyle.dispose);
     debugDesktopPlatformOverride = desktop;
     debugDesktopTitleBarInContentOverride = false;
     tester.view.physicalSize = desktop
@@ -115,11 +119,16 @@ void main() {
           desktopSidebarPlaylistsProvider.overrideWithValue(const []),
           desktopSidebarProfileProvider.overrideWithValue(null),
         ],
-        child: MaterialApp.router(
-          theme: mornye ? MornyeTheme.build(Brightness.dark) : AppTheme.dark(),
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          routerConfig: router,
+        child: ValueListenableBuilder<bool>(
+          valueListenable: mornyeStyle,
+          builder: (context, mornye, _) => MaterialApp.router(
+            theme: mornye
+                ? MornyeTheme.build(Brightness.dark)
+                : AppTheme.dark(),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            routerConfig: router,
+          ),
         ),
       ),
     );
@@ -284,6 +293,24 @@ void main() {
       .value;
   double? tabPage(WidgetTester tester) =>
       tester.widget<PageView>(tabView()).controller!.page;
+
+  testWidgets('a desktop style change keeps the page of the marked '
+      'destination', (tester) async {
+    final style = ValueNotifier(true);
+    addTearDown(style.dispose);
+    await pumpShell(tester, desktop: true, mornye: true, style: style);
+    ShellNavigationService.requestTab(ShellTab.settings);
+    await settle(tester);
+    expect(find.byType(SettingsTab).hitTestable(), findsOneWidget);
+
+    // Material builds its pager anew; it must open on Settings, not Home.
+    style.value = false;
+    await settle(tester);
+    await settle(tester);
+    expect(find.byType(SettingsTab).hitTestable(), findsOneWidget);
+    expect(find.byType(HomeTab).hitTestable(), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 
   for (final desktop in [true, false]) {
     final platform = desktop ? 'desktop' : 'phone';

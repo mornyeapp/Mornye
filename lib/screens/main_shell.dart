@@ -133,7 +133,7 @@ class _MainShellState extends ConsumerState<MainShell>
   // Preserves the tab view element (and its kept-alive tabs) when the body
   // structure swaps between rail and bottom-bar layouts on rotation.
   final GlobalKey _pageViewKey = GlobalKey();
-  late final PageController _pageController;
+  late PageController _pageController;
   late final AnimationController _tabJumpTransitionController;
   // Material fade through between destinations: [_fadeThroughToCurrentTab]
   // fades the page shown out on [_tabExitController], then
@@ -215,13 +215,13 @@ class _MainShellState extends ConsumerState<MainShell>
           desktop: isDesktopPlatform || isAndroidTv,
         ) ??
         0;
-    if (index == _currentIndex) return;
     _currentIndex = index;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && _pageController.hasClients) {
-        _pageController.jumpToPage(_currentIndex);
-      }
-    });
+    if (mornye) return;
+    // Material builds its pager anew, and a pager opens on the page its
+    // controller started with: give it one that starts on the current tab.
+    final stale = _pageController;
+    _pageController = PageController(initialPage: _currentIndex);
+    WidgetsBinding.instance.addPostFrameCallback((_) => stale.dispose());
   }
 
   /// What the services below were last configured with. Theme and media
