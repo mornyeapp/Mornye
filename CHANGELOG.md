@@ -50,6 +50,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 
 ### Fixed
 
+- **Library Search With No Matches**: A Library search that found nothing showed only "Try another keyword". It now says "No results" first, as the online search does.
 - **Filename Format Checks Its Tags**: *Filename Format* and *Single Filename Format* no longer save an empty name or a misspelled tag that would end up in every file name; the field says what to fix and *Save* waits until it is right.
 - **Stopping a File Reorganize Says So**: When you cancel *Apply Rules to Existing Files* partway, the message now says it stopped and how many files were moved, instead of reading like a finished run.
 - **No Same-Format Convert Without a Change**: *Convert Format* on a song no longer offers the song's own format when there is no lower bit depth or sample rate to pick, since that would only copy the file.

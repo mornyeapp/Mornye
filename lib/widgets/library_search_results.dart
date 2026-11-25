@@ -29,6 +29,7 @@ import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/desktop/hover_play_button.dart';
 import 'package:mornye/widgets/desktop/library_track_menu.dart';
+import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/library_track_selection_bar.dart';
 import 'package:mornye/widgets/library_selection_playback_actions.dart';
 import 'package:mornye/widgets/queue_swipe.dart';
@@ -1072,14 +1073,13 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
         ),
       );
     } else if (!hasResults && !failed) {
+      // Titled like the online search's empty result.
       slivers.add(
         SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.all(32),
-            child: Text(
-              context.l10n.searchEmptyResultSubtitle,
-              textAlign: TextAlign.center,
-            ),
+          child: EmptyState(
+            icon: Icons.manage_search,
+            title: context.l10n.searchNoResults,
+            message: context.l10n.searchEmptyResultSubtitle,
           ),
         ),
       );
