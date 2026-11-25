@@ -224,6 +224,9 @@ build_deb() {
     if substvars="$(cd "$shlib_dir" && dpkg-shlibdeps -O --ignore-missing-info \
         "${shlib_paths[@]}" "${elf_files[@]}" 2>"$WORK_DIR/shlibdeps.log")"; then
       depends="$(sed -n 's/^shlibs:Depends=//p' <<< "$substvars")"
+      # A bundled file that uses a private glibc symbol makes dpkg-shlibdeps
+      # pin libc6 to the build machine's own release. Keep the minimum only.
+      depends="$(sed -E 's/(^|, )libc6 \((>>|<<) [^)]*\)//g; s/^, //' <<< "$depends")"
     else
       echo "Warning: dpkg-shlibdeps failed; using the fixed dependency list." >&2
       cat "$WORK_DIR/shlibdeps.log" >&2
