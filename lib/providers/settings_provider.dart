@@ -767,6 +767,9 @@ class SettingsNotifier extends Notifier<AppSettings> {
   void setResumeRewind(bool enabled) =>
       _commit(state.copyWith(resumeRewind: enabled));
 
+  void setShowRadioTab(bool enabled) =>
+      _commit(state.copyWith(showRadioTab: enabled));
+
   void setPodcastAutoRefresh(bool enabled) =>
       _commit(state.copyWith(podcastAutoRefresh: enabled));
 

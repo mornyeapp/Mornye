@@ -832,6 +832,18 @@
   "@settingsResumeRewindSubtitle": {
     "description": "Explanation under the Rewind a little when resuming switch"
   },
+  "settingsRadioTab": "Radio tab",
+  "@settingsRadioTab": {
+    "description": "Switch: show the Radio destination holding live radio, podcasts and audiobooks"
+  },
+  "settingsRadioTabSubtitle": "Live radio, podcasts and audiobooks in their own tab",
+  "@settingsRadioTabSubtitle": {
+    "description": "Explanation under the Radio tab switch"
+  },
+  "settingsRadioTabMovesSettings": "Live radio, podcasts and audiobooks in their own tab. Settings then opens from the profile button on Home.",
+  "@settingsRadioTabMovesSettings": {
+    "description": "Explanation under the Radio tab switch where the tab takes the place of Settings in the navigation bar"
+  },
   "settingsPodcastAutoRefresh": "Check for new episodes",
   "@settingsPodcastAutoRefresh": {
     "description": "Podcast switch: look for new episodes of followed shows in the background"

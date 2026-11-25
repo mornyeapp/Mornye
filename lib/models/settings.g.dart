@@ -88,6 +88,7 @@ AppSettings _$AppSettingsFromJson(Map<String, dynamic> json) => AppSettings(
       ? 30
       : skipForwardSecondsFromJson(json['skipForwardSeconds']),
   resumeRewind: json['resumeRewind'] as bool? ?? true,
+  showRadioTab: json['showRadioTab'] as bool? ?? false,
   podcastAutoRefresh: json['podcastAutoRefresh'] as bool? ?? true,
   podcastNewEpisodeNotice: json['podcastNewEpisodeNotice'] as bool? ?? false,
   podcastAutoDownload: json['podcastAutoDownload'] as bool? ?? false,
@@ -335,6 +336,7 @@ Map<String, dynamic> _$AppSettingsToJson(
   'skipBackSeconds': instance.skipBackSeconds,
   'skipForwardSeconds': instance.skipForwardSeconds,
   'resumeRewind': instance.resumeRewind,
+  'showRadioTab': instance.showRadioTab,
   'podcastAutoRefresh': instance.podcastAutoRefresh,
   'podcastNewEpisodeNotice': instance.podcastNewEpisodeNotice,
   'podcastAutoDownload': instance.podcastAutoDownload,

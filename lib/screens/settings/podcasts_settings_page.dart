@@ -9,6 +9,8 @@ import 'package:mornye/providers/podcast_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/audiobooks/audiobooks_screen.dart';
 import 'package:mornye/screens/podcasts/podcasts_screen.dart';
+import 'package:mornye/services/shell_navigation_service.dart';
+import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/utils/string_utils.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
@@ -65,6 +67,26 @@ class PodcastsSettingsPage extends ConsumerWidget {
       body: CustomScrollView(
         slivers: [
           AppSliverHeader.page(title: l10n.settingsSpokenSection),
+          SliverToBoxAdapter(
+            child: SettingsGroup(
+              children: [
+                SettingsSwitchItem(
+                  icon: Icons.radio_outlined,
+                  title: l10n.settingsRadioTab,
+                  // On a Material phone the tab takes the place of Settings.
+                  subtitle:
+                      shellSettingsIsTab(
+                        mornye: context.isMornye,
+                        showRadio: false,
+                      )
+                      ? l10n.settingsRadioTabMovesSettings
+                      : l10n.settingsRadioTabSubtitle,
+                  value: settings.showRadioTab,
+                  onChanged: notifier.setShowRadioTab,
+                ),
+              ],
+            ),
+          ),
           ...settingsSectionSlivers(
             title: l10n.libraryPodcasts,
             children: [

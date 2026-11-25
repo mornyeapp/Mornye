@@ -14,6 +14,7 @@ import 'package:mornye/screens/settings/playback_settings_page.dart';
 import 'package:mornye/screens/settings/podcasts_settings_page.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/settings_search_catalog.dart';
 import 'package:mornye/widgets/settings_group.dart';
 
@@ -115,6 +116,34 @@ void main() {
       expect(settings().podcastAutoDownload, isTrue);
       expect(settings().podcastRemovePlayedDownloads, isFalse);
       expect(find.text('No episodes downloaded'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('the Radio tab is off until switched on ($style)', (
+      tester,
+    ) async {
+      debugDesktopPlatformOverride = false;
+      addTearDown(() => debugDesktopPlatformOverride = null);
+      final container = await _pump(
+        tester,
+        const PodcastsSettingsPage(),
+        mornye: mornye,
+      );
+      AppSettings settings() => container.read(settingsProvider);
+      expect(settings().showsRadioTab, isFalse);
+      // Only a Material phone gives the tab Settings' place in the bar.
+      expect(
+        find.textContaining('profile button'),
+        mornye ? findsNothing : findsOneWidget,
+      );
+
+      await _tap(tester, 'Radio tab');
+      expect(settings().showsRadioTab, isTrue);
+      // Another app playing the music leaves nothing for the tab to play.
+      expect(
+        settings().copyWith(playerMode: 'external').showsRadioTab,
+        isFalse,
+      );
       expect(tester.takeException(), isNull);
     });
 

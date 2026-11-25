@@ -210,11 +210,9 @@ void main() {
       expect(viewport.position.pixels, greaterThan(0));
       tester.view.physicalSize = const Size(430, 932);
       await tester.pump();
-      // Settings opens from the profile on phones; Radio follows Library.
-      expect(destination('Settings'), findsNothing);
-      await tester.tap(destination('Radio'));
+      await tester.tap(destination('Settings'));
       await settleFrames();
-      expect(tester.widget<ExpressiveNavigationBar>(bar).selectedIndex, 2);
+      expect(tester.widget<ExpressiveNavigationBar>(bar).selectedIndex, 4);
       await tester.tap(destination('Home'));
       await settleFrames();
       expect(tester.widget<ExpressiveNavigationBar>(bar).selectedIndex, 0);

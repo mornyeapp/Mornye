@@ -11325,6 +11325,18 @@
   "@settingsResumeRewindSubtitle": {
     "description": "Explanation under the Rewind a little when resuming switch"
   },
+  "settingsRadioTab": "Tab Radio",
+  "@settingsRadioTab": {
+    "description": "Switch: show the Radio destination holding live radio, podcasts and audiobooks"
+  },
+  "settingsRadioTabSubtitle": "Radio live, podcast, dan buku audio di tab tersendiri",
+  "@settingsRadioTabSubtitle": {
+    "description": "Explanation under the Radio tab switch"
+  },
+  "settingsRadioTabMovesSettings": "Radio live, podcast, dan buku audio di tab tersendiri. Setelan lalu dibuka dari tombol profil di Beranda.",
+  "@settingsRadioTabMovesSettings": {
+    "description": "Explanation under the Radio tab switch where the tab takes the place of Settings in the navigation bar"
+  },
   "settingsPodcastAutoRefresh": "Periksa episode baru",
   "@settingsPodcastAutoRefresh": {
     "description": "Podcast switch: look for new episodes of followed shows in the background"

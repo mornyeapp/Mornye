@@ -791,6 +791,12 @@ class SettingsSearchCatalog {
        // The page is listed only with the built-in player.
        spoken = [
          SettingsSearchEntry(
+           icon: Icons.radio_outlined,
+           title: l10n.settingsRadioTab,
+           subtitle: l10n.settingsRadioTabSubtitle,
+           keywords: const ['radio', 'podcast', 'audiobook', 'navigation'],
+         ),
+         SettingsSearchEntry(
            icon: Icons.refresh,
            title: l10n.settingsPodcastAutoRefresh,
            subtitle: l10n.settingsPodcastAutoRefreshSubtitle,

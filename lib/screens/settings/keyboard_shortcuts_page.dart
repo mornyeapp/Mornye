@@ -26,7 +26,7 @@ class KeyboardShortcutsPage extends ConsumerWidget {
     );
     final tabs = desktopDestinationTabs(
       showStore: showStore,
-      showRadio: ref.watch(settingsProvider.select((s) => s.usesBuiltInPlayer)),
+      showRadio: ref.watch(settingsProvider.select((s) => s.showsRadioTab)),
     );
     // With an external player the player's keys do nothing; leave them out.
     final player = ref.watch(playerUiEnabledProvider);

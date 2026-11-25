@@ -264,6 +264,9 @@ class AppSettings {
   /// Resume an episode or audiobook a few seconds earlier after a break.
   final bool resumeRewind;
 
+  /// Show the Radio destination: live radio, podcasts and audiobooks.
+  final bool showRadioTab;
+
   /// Look for new episodes of followed shows when the app opens.
   final bool podcastAutoRefresh;
 
@@ -657,6 +660,7 @@ class AppSettings {
     this.skipBackSeconds = 15,
     this.skipForwardSeconds = 30,
     this.resumeRewind = true,
+    this.showRadioTab = false,
     this.podcastAutoRefresh = true,
     this.podcastNewEpisodeNotice = false,
     this.podcastAutoDownload = false,
@@ -825,6 +829,9 @@ class AppSettings {
   /// that only shape the built-in player are hidden.
   bool get usesBuiltInPlayer => playerMode == 'internal';
 
+  /// Whether Radio is a destination: switched on, and this app plays.
+  bool get showsRadioTab => showRadioTab && usesBuiltInPlayer;
+
   /// The cover art style the player shows: the one chosen, else the app
   /// style's own, full screen in Material and a card in Mornye.
   String playerCoverStyleFor({required bool mornye}) =>
@@ -878,6 +885,7 @@ class AppSettings {
     int? skipBackSeconds,
     int? skipForwardSeconds,
     bool? resumeRewind,
+    bool? showRadioTab,
     bool? podcastAutoRefresh,
     bool? podcastNewEpisodeNotice,
     bool? podcastAutoDownload,
@@ -1070,6 +1078,7 @@ class AppSettings {
       skipBackSeconds: skipBackSeconds ?? this.skipBackSeconds,
       skipForwardSeconds: skipForwardSeconds ?? this.skipForwardSeconds,
       resumeRewind: resumeRewind ?? this.resumeRewind,
+      showRadioTab: showRadioTab ?? this.showRadioTab,
       podcastAutoRefresh: podcastAutoRefresh ?? this.podcastAutoRefresh,
       podcastNewEpisodeNotice:
           podcastNewEpisodeNotice ?? this.podcastNewEpisodeNotice,

@@ -192,7 +192,7 @@ class _DesktopShortcutsState extends ConsumerState<DesktopShortcuts> {
     final settings = ref.read(settingsProvider);
     final tabs = desktopDestinationTabs(
       showStore: settings.showExtensionStore,
-      showRadio: settings.usesBuiltInPlayer,
+      showRadio: settings.showsRadioTab,
     );
     if (position < 1 || position > tabs.length) return;
     final tab = tabs[position - 1];
@@ -409,7 +409,7 @@ class _DesktopMenuBarState extends ConsumerState<_DesktopMenuBar> {
       settingsProvider.select((s) => s.showExtensionStore),
     );
     final showRadio = ref.watch(
-      settingsProvider.select((s) => s.usesBuiltInPlayer),
+      settingsProvider.select((s) => s.showsRadioTab),
     );
     final fullScreen = desktopWindowFullScreen.value;
     final mode = desktopWindowMode.value;

@@ -174,14 +174,16 @@ class _MainShellState extends ConsumerState<MainShell>
   /// The style the current tab index was chosen under.
   bool? _indexStyleMornye;
 
-  /// Both styles list the same destinations, so a style change keeps the
-  /// tab. Material builds its pager anew, and a pager opens on the page its
-  /// controller started with: give it one that starts on the current tab.
+  /// A style change keeps the tab. Material builds its pager anew, and a
+  /// pager opens on the page its controller started with: give it one that
+  /// starts on the current tab.
   void _keepTabAcrossStyles() {
     final mornye = context.isMornye;
     final previous = _indexStyleMornye;
     _indexStyleMornye = mornye;
-    if (previous == null || previous == mornye || mornye) return;
+    if (previous == null || previous == mornye) return;
+    _followTabOrder(_tabs);
+    if (mornye) return;
     final stale = _pageController;
     _pageController = PageController(initialPage: _currentIndex);
     WidgetsBinding.instance.addPostFrameCallback((_) => stale.dispose());
@@ -190,16 +192,33 @@ class _MainShellState extends ConsumerState<MainShell>
   /// The destination order the shell last built.
   List<ShellTab>? _shownOrder;
 
-  /// A destination shown or hidden (the Store, Radio) keeps the tab open.
+  /// The tab an order change found no destination for, until another tab is
+  /// opened: trying the other style and coming back returns to it.
+  ShellTab? _tabLeftBehind;
+
+  /// A destination shown or hidden (the Store, Radio, Settings on a Material
+  /// phone) keeps the tab open, or Home while its tab is gone.
   void _followTabOrder(List<ShellTab> order) {
     final previous = _shownOrder;
     _shownOrder = order;
     if (previous == null || listEquals(previous, order)) return;
     final tab = _currentIndex < previous.length
         ? previous[_currentIndex]
-        : null;
-    final index = tab == null ? -1 : order.indexOf(tab);
-    if (index < 0 || index == _currentIndex) return;
+        : ShellTab.home;
+    var index = order.indexOf(tab);
+    final leftBehind = _tabLeftBehind;
+    _tabLeftBehind = null;
+    if (index < 0) {
+      _tabLeftBehind = tab;
+      index = 0;
+    } else if (leftBehind != null && index == 0) {
+      index = order.indexOf(leftBehind);
+      if (index < 0) {
+        _tabLeftBehind = leftBehind;
+        index = 0;
+      }
+    }
+    if (index == _currentIndex) return;
     _currentIndex = index;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && _pageController.hasClients) {
@@ -208,13 +227,17 @@ class _MainShellState extends ConsumerState<MainShell>
     });
   }
 
-  /// Desktop and TV show Settings after Search in the content pane.
-  /// Phones and tablets open it as a page from the profile button instead.
-  bool get _settingsTab => isDesktopPlatform || isAndroidTv;
+  /// Whether Settings is a destination here; else the profile button opens
+  /// it as a page. Reads the style noted in [didChangeDependencies], since
+  /// tab requests also arrive outside a build.
+  bool get _settingsTab => shellSettingsIsTab(
+    mornye: _indexStyleMornye ?? false,
+    showRadio: ref.read(settingsProvider).showsRadioTab,
+  );
 
   /// The destinations of the bar, rail or sidebar, in order.
   List<ShellTab> _tabOrder(AppSettings settings) => shellTabOrder(
-    showRadio: settings.usesBuiltInPlayer,
+    showRadio: settings.showsRadioTab,
     showStore: settings.showExtensionStore,
     settingsTab: _settingsTab,
   );
@@ -432,8 +455,8 @@ class _MainShellState extends ConsumerState<MainShell>
   Future<void> _handleSharedUrl(String url) async {
     if (!mounted) return;
 
-    // A podcast feed opens its show in Radio, before any extension reads
-    // the link.
+    // A podcast feed opens its show before any extension reads the link:
+    // in Radio, or on the open tab while Radio is off.
     final feedUrl = ref.read(settingsProvider).usesBuiltInPlayer
         ? podcastFeedLink(url)
         : null;
@@ -443,10 +466,12 @@ class _MainShellState extends ConsumerState<MainShell>
       _onShellTabRequested(ShellTab.radio);
       await WidgetsBinding.instance.endOfFrame;
       if (!mounted) return;
+      final radio = ShellNavigationService.radioTabNavigatorKey.currentState;
+      radio?.popUntil((route) => route.isFirst);
       final navigator =
-          ShellNavigationService.radioTabNavigatorKey.currentState ??
+          radio ??
+          ShellNavigationService.activeTabNavigator() ??
           Navigator.of(context);
-      navigator.popUntil((route) => route.isFirst);
       unawaited(
         navigator.push(
           SteadyPageRoute<void>(
@@ -609,6 +634,7 @@ class _MainShellState extends ConsumerState<MainShell>
       // Stop any preview snippet when leaving the current tab. (_onPageChanged
       // cannot do this because _currentIndex is already updated below.)
       ref.read(previewPlayerProvider.notifier).stop();
+      _tabLeftBehind = null;
       setState(() => _currentIndex = index);
       ShellNavigationService.syncState(
         currentTabIndex: _currentIndex,
@@ -704,6 +730,7 @@ class _MainShellState extends ConsumerState<MainShell>
     _mornyeChrome.expand();
     if (_currentIndex != index) {
       ref.read(previewPlayerProvider.notifier).stop();
+      _tabLeftBehind = null;
       setState(() => _currentIndex = index);
       ShellNavigationService.syncState(
         currentTabIndex: _currentIndex,
@@ -1101,15 +1128,19 @@ class _MainShellState extends ConsumerState<MainShell>
       settingsProvider.select((s) => s.showExtensionStore),
     );
     final showRadio = ref.watch(
-      settingsProvider.select((s) => s.usesBuiltInPlayer),
+      settingsProvider.select((s) => s.showsRadioTab),
     );
     final heroAnimationsEnabled = ref.watch(
       settingsProvider.select((s) => s.heroAnimationsEnabled),
     );
+    final settingsTab = shellSettingsIsTab(
+      mornye: context.isMornye,
+      showRadio: showRadio,
+    );
     final order = shellTabOrder(
       showRadio: showRadio,
       showStore: showStore,
-      settingsTab: _settingsTab,
+      settingsTab: settingsTab,
     );
     _followTabOrder(order);
     ShellNavigationService.syncState(
@@ -1161,7 +1192,7 @@ class _MainShellState extends ConsumerState<MainShell>
         child: const HomeTab(mode: HomeTabMode.search),
       ),
       // Phones and tablets open Settings as a page instead.
-      if (_settingsTab) const SettingsTab(key: ValueKey('tab-settings')),
+      if (settingsTab) const SettingsTab(key: ValueKey('tab-settings')),
     ];
 
     final maxIndex = tabs.length - 1;
@@ -1216,11 +1247,19 @@ class _MainShellState extends ConsumerState<MainShell>
                   itemCount: tabs.length,
                   onPageChanged: _onPageChanged,
                   physics: const NeverScrollableScrollPhysics(),
+                  // A page keeps its state when a destination before it is
+                  // shown or hidden.
+                  findChildIndexCallback: (key) {
+                    final index = order.indexOf(
+                      (key as ValueKey<ShellTab>).value,
+                    );
+                    return index < 0 ? null : index;
+                  },
                   // TickerMode mutes animations and lets visibility-aware widgets
                   // (e.g. MotionHeaderBanner) pause when their tab is hidden;
                   // kept-alive pages otherwise keep running offscreen.
                   itemBuilder: (context, index) => _KeepAliveTabPage(
-                    key: ValueKey('page-$index'),
+                    key: ValueKey(order[index]),
                     child: TickerMode(
                       enabled: index == _currentIndex,
                       // Kept-alive hidden pages keep their last size, so
