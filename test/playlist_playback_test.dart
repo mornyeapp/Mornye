@@ -115,6 +115,18 @@ class _Playback extends PlaybackController {
   }
 }
 
+/// Records where a played list starts instead of playing it.
+class _RecordingPlayback extends _Playback {
+  final List<int> started = [];
+
+  @override
+  Future<void> playTrackList(
+    List<Track> tracks, {
+    int startIndex = 0,
+    String? startPath,
+  }) async => started.add(startIndex);
+}
+
 class _Collections extends LibraryCollectionsNotifier {
   @override
   LibraryCollectionsState build() => LibraryCollectionsState(
@@ -560,6 +572,54 @@ void main() {
       expect(player.queue.map((item) => item.title), ['First']);
       expect(player.insertedNext, isTrue);
       expect(find.byType(SelectionBottomBar), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a desktop playlist row plays a song that is only a file, '
+        'not a download ($mornye)', (tester) async {
+      debugDesktopPlatformOverride = true;
+      addTearDown(() => debugDesktopPlatformOverride = null);
+      tester.view.physicalSize = const Size(1000, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      // No row is in the download history; all but Unavailable have files.
+      final playback = _RecordingPlayback();
+      await tester.pumpWidget(
+        _selectionApp(mornye: mornye, player: _Player(), playback: playback),
+      );
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Selected'));
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.text('Selected')),
+        kind: PointerDeviceKind.mouse,
+        buttons: kSecondaryButton,
+      );
+      await gesture.up();
+      await tester.pumpAndSettle();
+      // The header's Play, then the menu's.
+      expect(find.text('Play'), findsNWidgets(2));
+      await tester.tap(find.text('Play').last);
+      await tester.pumpAndSettle();
+      expect(playback.started, [2]);
+
+      // A double click.
+      for (var click = 0; click < 2; click++) {
+        await tester.tap(find.text('First'), kind: PointerDeviceKind.mouse);
+        await tester.pump(const Duration(milliseconds: 60));
+      }
+      await tester.pumpAndSettle();
+      expect(playback.started, [2, 0]);
+
+      // A song without a file has no Play to offer.
+      final unavailable = await tester.startGesture(
+        tester.getCenter(find.text('Unavailable')),
+        kind: PointerDeviceKind.mouse,
+        buttons: kSecondaryButton,
+      );
+      await unavailable.up();
+      await tester.pumpAndSettle();
+      expect(find.text('Play'), findsOneWidget);
+      expect(find.text('Show details'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 

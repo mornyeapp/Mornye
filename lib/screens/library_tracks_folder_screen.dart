@@ -678,21 +678,39 @@ class _LibraryTracksFolderScreenState
     );
   }
 
-  /// Double click and Enter on a desktop row: plays a downloaded track,
-  /// downloads a wishlist one, and otherwise does what a tap on the mobile
-  /// row does.
-  void _activateEntry(
+  /// Double click and Enter on a desktop row: plays a track that has a file
+  /// (a download or a Local Library song), downloads a wishlist one, and
+  /// otherwise opens what the mobile row opens.
+  Future<void> _activateEntry(
     List<CollectionTrackEntry> entries,
     List<Track> tracks,
     List<bool> inHistory,
     int index,
-  ) {
+  ) async {
+    final track = entries[index].track;
     if (inHistory[index]) {
-      _playFrom(tracks, index);
+      await _playFrom(tracks, index);
     } else if (widget.mode == LibraryTracksFolderMode.wishlist) {
-      downloadSingleTrack(context, ref, entries[index].track);
-    } else {
-      _openCollectionTrack(context, ref, entries[index].track);
+      downloadSingleTrack(context, ref, track);
+    } else if (await _hasFile(track)) {
+      if (mounted) await _playFrom(tracks, index);
+    } else if (mounted) {
+      await _openCollectionTrack(context, ref, track);
+    }
+  }
+
+  /// Whether [track] can play from a file: the history flags of a row do
+  /// not know a song that is only in the Local Library.
+  Future<bool> _hasFile(Track track) async {
+    try {
+      final files = await ref.read(
+        collectionTrackFilesProvider(
+          CollectionTrackFilesRequest([track]),
+        ).future,
+      );
+      return files.isNotEmpty;
+    } catch (_) {
+      return false;
     }
   }
 
@@ -799,6 +817,7 @@ class _LibraryTracksFolderScreenState
         .read(collectionTrackFilesProvider(request).future)
         .catchError((Object _) => <PlayableMedia>[]);
     final flacEligible = await flacCandidates;
+    final canPlay = inHistory[index] || await _hasFile(tracks[index]);
     if (!mounted ||
         !context.mounted ||
         request != _selectedTrackFiles(entries)) {
@@ -815,7 +834,7 @@ class _LibraryTracksFolderScreenState
       position: position,
       groups: [
         [
-          if (inHistory[index])
+          if (canPlay)
             ContextMenuAction(
               icon: Icons.play_arrow,
               label: l10n.tooltipPlay,
