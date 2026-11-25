@@ -92,4 +92,35 @@ void main() {
     expect(calls, 2);
     expect(find.text('Example Service'), findsOneWidget);
   });
+
+  testWidgets('a link that does not open says so in the sheet', (tester) async {
+    const channel = MethodChannel('com.zarz.mornye/backend');
+    const launcher = MethodChannel('plugins.flutter.io/url_launcher');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(
+      channel,
+      (_) async => {
+        'platforms': {'exampleService': 'https://example.test/one'},
+      },
+    );
+    messenger.setMockMethodCallHandler(launcher, (_) async => false);
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(channel, null);
+      messenger.setMockMethodCallHandler(launcher, null);
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: const Scaffold(body: OpenOnPlatformSheet(isrc: 'XX0000000001')),
+      ),
+    );
+    await tester.pumpAndSettle();
+    const notice = 'Unable to open link. Please try again.';
+    expect(find.text(notice), findsNothing);
+    await tester.tap(find.text('Example Service'));
+    await tester.pumpAndSettle();
+    expect(find.text(notice), findsOneWidget);
+    expect(find.byType(SnackBar), findsNothing);
+  });
 }

@@ -229,6 +229,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Cover Pick Errors in Re-enrich**: When the image picked for *Set common values* cannot be used, the reason now shows on the cover row of the open sheet instead of on the page behind it.
 - **No Bit Depth for Lossy Files**: *Audio analysis* no longer shows "Bit Depth: N/A" for MP3, AAC, Opus and other lossy files, which store no bit depth.
 - **Update Failures in the Update Dialog**: When an app update cannot be downloaded, or *View Release* cannot open the browser, the update dialog now says so itself instead of going back to its start (or closing) with the message hidden behind it.
+- **Open On Link That Cannot Open**: When a link in *Open on...* does not open, the sheet now says so instead of nothing happening, or a "Cannot open file" message behind the sheet.
 
 ## [5.4.5] - 2026-11-24
 
