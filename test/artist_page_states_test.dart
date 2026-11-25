@@ -7,12 +7,14 @@ import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/models/track.dart';
 import 'package:mornye/providers/download_history_provider.dart';
+import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/track_provider.dart';
 import 'package:mornye/screens/artist_screen.dart';
 import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/fixed_settings.dart';
@@ -78,6 +80,11 @@ Future<void> _pumpArtist(
     ),
   );
   await tester.pumpAndSettle();
+}
+
+class _NoSongs extends MusicPlayerController {
+  @override
+  Future<bool> shuffleLibrary({String? artist}) async => false;
 }
 
 Future<void> _disposeArtist(WidgetTester tester) async {
@@ -242,6 +249,29 @@ void main() {
     // The pager stays on the page its dots mark.
     expect(find.text('Example Song 6'), findsOneWidget);
     expect(find.text('Example Song 1'), findsNothing);
+    await _disposeArtist(tester);
+  });
+
+  testWidgets('Mornye artist Shuffle with no Library songs says so on glass', (
+    tester,
+  ) async {
+    await _pumpArtist(
+      tester,
+      mornye: true,
+      artistId: 'shuffle-empty',
+      albums: const [_album],
+      topTracks: _topTracks,
+      overrides: [musicPlayerControllerProvider.overrideWithValue(_NoSongs())],
+    );
+    await tester.tap(findByTooltip('Shuffle'));
+    await tester.pumpAndSettle();
+    expect(
+      find.ancestor(
+        of: find.text('No songs by this artist in your Library yet'),
+        matching: find.byType(MornyeGlassPanel),
+      ),
+      findsOneWidget,
+    );
     await _disposeArtist(tester);
   });
 

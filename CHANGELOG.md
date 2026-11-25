@@ -99,6 +99,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Error Left Under a Corrected Field**: After a name or address was rejected, its error stayed under the field while a valid one was typed, until the button was pressed again. The error now goes away as soon as the text is valid.
 - **Wide Title in the Mornye Style Preview**: The preview on the Appearance page drew its *Library* title with wider letter spacing than a real page title. It now matches.
 - **English Count While Dragging Songs**: The chip under the finger while several songs are dragged onto a playlist said "3 tracks" in every language, and was grey in the Mornye style. It now uses the app language and the main text colour.
+- **Plain Messages on Artist Pages in Mornye**: Shuffle with no songs of the artist in the Library, following an artist and a download with no provider showed plain bars in the Mornye style. They now look like every other message.
 - **Tab Bar Edge Under the Mornye Selection Bar**: On phones in the Mornye style, the lower edge of the tab bar showed below the selection bar. The selection bar now ends level with it.
 - **Keyboard Stays After an Empty Playlist Name**: Tapping *Create* or *Rename* with no playlist name closed the keyboard along with showing the error. The cursor and keyboard now stay so you can type the name.
 - **Back to Settings After Trying the Other Style**: On a phone, switching to the Mornye style from *Settings > Appearance* and back to Material left you on Home. You now return to Settings, unless you opened another tab in between.

@@ -1105,15 +1105,14 @@ class _ArtistScreenState extends ConsumerState<ArtistScreen>
           imageUrl: imageUrl,
         );
     if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          added
-              ? context.l10n.collectionAddedToFavoriteArtists(widget.artistName)
-              : context.l10n.collectionRemovedFromFavoriteArtists(
-                  widget.artistName,
-                ),
-        ),
+    showAppSnackBar(
+      context,
+      content: Text(
+        added
+            ? context.l10n.collectionAddedToFavoriteArtists(widget.artistName)
+            : context.l10n.collectionRemovedFromFavoriteArtists(
+                widget.artistName,
+              ),
       ),
     );
   }

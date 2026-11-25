@@ -669,9 +669,7 @@ extension _ArtistScreenSections on _ArtistScreenState {
         .read(musicPlayerControllerProvider)
         .shuffleLibrary(artist: widget.artistName);
     if (shuffled || !context.mounted) return;
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(context.l10n.artistShuffleEmpty)));
+    showAppSnackBar(context, content: Text(context.l10n.artistShuffleEmpty));
   }
 
   void _showShareSheet(BuildContext context) {
@@ -1227,8 +1225,9 @@ extension _ArtistScreenSections on _ArtistScreenState {
       extensionState,
     );
     if (service.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(context.l10n.extensionsNoDownloadProvider)),
+      showAppSnackBar(
+        context,
+        content: Text(context.l10n.extensionsNoDownloadProvider),
       );
       return;
     }
