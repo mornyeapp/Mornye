@@ -619,7 +619,7 @@ class _ProfileShareScreenState extends State<ProfileShareScreen> {
 /// The profile on one image, as [style] picks: the listener on the card's
 /// one decorative shape, the listener type as the headline, figures, the
 /// genres in their colors, the top artists and songs and the sound quality.
-/// Every part sits straight on the backdrop, set apart by space, not by
+/// Every part sits straight on the backdrop, set apart by a hairline, not by
 /// surfaces of its own. Its layout ignores the device, so every phone makes
 /// the same card.
 class ProfileShareCard extends StatelessWidget {
@@ -718,13 +718,10 @@ class ProfileShareCard extends StatelessWidget {
       // The story sets both lists side by side.
       if (both && ink.story)
         (
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(child: _artists(context, ink, rows, compact: true)),
-              SizedBox(width: ink.gap),
-              Expanded(child: _tracks(context, ink, rows, compact: true)),
-            ],
+          _Beside(
+            ink: ink,
+            start: _artists(context, ink, rows, compact: true),
+            end: _tracks(context, ink, rows, compact: true),
           ),
           30 + rows * 38,
         )
@@ -741,7 +738,8 @@ class ProfileShareCard extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         for (final (index, child) in children.indexed) ...[
-          if (index > 0) SizedBox(height: ink.gap),
+          if (index > 0)
+            ProfileCardHairline(color: ink.hairline, inset: ink.inset),
           child,
         ],
       ],
@@ -756,13 +754,10 @@ class ProfileShareCard extends StatelessWidget {
         columns[column].add(section);
         heights[column] += height;
       }
-      body = Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(child: stack(columns[0])),
-          SizedBox(width: ink.gap),
-          Expanded(child: stack(columns[1])),
-        ],
+      body = _Beside(
+        ink: ink,
+        start: stack(columns[0]),
+        end: stack(columns[1]),
       );
     } else {
       body = stack([for (final (section, _) in sections) section]);
@@ -1097,8 +1092,70 @@ class _Ink {
   /// The tone of the card's one decorative shape, behind the photo.
   Color get stage => foreground.withValues(alpha: light ? 0.08 : 0.14);
 
-  /// The space between parts.
+  /// The space between the figures of one part.
   double get gap => story ? 22 : 16;
+
+  /// The line between parts: thin and see-through, so the card stays one
+  /// surface.
+  Color get hairline => foreground.withValues(alpha: light ? 0.12 : 0.16);
+
+  /// The space on each side of that line.
+  double get inset => story ? 14 : 10;
+}
+
+/// The line between two parts of the card, across by default.
+class ProfileCardHairline extends StatelessWidget {
+  const ProfileCardHairline({
+    super.key,
+    required this.color,
+    required this.inset,
+    this.upright = false,
+  });
+
+  final Color color;
+
+  /// The space on each side of the line.
+  final double inset;
+
+  /// Between two parts that sit side by side.
+  final bool upright;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: upright
+        ? EdgeInsets.symmetric(horizontal: inset)
+        : EdgeInsets.symmetric(vertical: inset),
+    child: SizedBox(
+      width: upright ? 1 : null,
+      height: upright ? null : 1,
+      child: ColoredBox(color: color),
+    ),
+  );
+}
+
+/// Two parts side by side with a line between them, as tall as the taller.
+class _Beside extends StatelessWidget {
+  const _Beside({required this.ink, required this.start, required this.end});
+
+  final _Ink ink;
+  final Widget start;
+  final Widget end;
+
+  @override
+  Widget build(BuildContext context) => IntrinsicHeight(
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(child: start),
+        ProfileCardHairline(
+          color: ink.hairline,
+          inset: ink.inset,
+          upright: true,
+        ),
+        Expanded(child: end),
+      ],
+    ),
+  );
 }
 
 /// A part of the card: a title, [trailing] text and [child] under it, on

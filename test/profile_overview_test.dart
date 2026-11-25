@@ -669,6 +669,19 @@ void main() {
         ...ProfileCardStyle.defaultParts,
         ProfileCardPart.sound,
       });
+      // A thin line sets the parts apart, upright between the two that sit
+      // side by side.
+      final lines = tester
+          .widgetList<ProfileCardHairline>(
+            find.descendant(
+              of: card,
+              matching: find.byType(ProfileCardHairline),
+            ),
+          )
+          .toList();
+      expect(lines, hasLength(6));
+      expect(lines.where((line) => line.upright), hasLength(1));
+      expect(lines.every((line) => line.color.a < 0.2), isTrue);
 
       // Without the name the card speaks of the listening.
       await tester.ensureVisible(find.text('Name and photo'));

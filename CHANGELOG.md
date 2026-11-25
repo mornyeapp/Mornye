@@ -35,6 +35,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Questions Before Losing Something**: Leaving *Edit metadata*, *Edit profile* or a typed network connection with unsaved changes now asks first. So do removing a network server, deleting an equalizer preset and saving a preset under a name that is taken.
 - **Progress Where Nothing Showed**: Importing a playlist file, reading a backup, *Find Artwork* and a playlist opened for the first time now show that they are working.
 - **Stopping Part Way Says So**: A cancelled conversion or file reorganize, and a restore that fails after it started, now say how far they got instead of reading like a finished job.
+- **Clearer Profile Card**: The image from *Share profile* now has a thin line between its parts, so your name, listener type, figures, taste and lists no longer run together.
 - **Counts, Dates and Sizes**: Messages no longer say "1 tracks" or "0 added", large covers read in MB, and dates, song counts and many messages that were always English now follow the app language.
 - **Tidier Settings**: Rows line up, icons share one style, rows that act at once no longer show a page arrow, and choice rows mark the one in use.
 - **Smoother Sheets in Mornye**: Sheets, such as an album's full description, stuttered while they opened and scrolled. Their glass now blurs the page behind it instead of bending it, which takes a fraction of the work on every frame.
