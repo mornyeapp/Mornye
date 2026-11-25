@@ -437,6 +437,23 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('View Release').hitTestable(), findsOneWidget);
     expect(find.text('Download & Install'), findsNothing);
+
+    // No browser takes the link: the dialog stays and says so.
+    const launcher = MethodChannel('plugins.flutter.io/url_launcher');
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      launcher,
+      (_) async => false,
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        launcher,
+        null,
+      ),
+    );
+    await tester.tap(find.text('View Release'));
+    await tester.pumpAndSettle();
+    expect(find.byType(UpdateDialog), findsOneWidget);
+    expect(find.text('Unable to open link. Please try again.'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

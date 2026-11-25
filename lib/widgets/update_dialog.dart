@@ -45,6 +45,10 @@ class _UpdateDialogState extends State<UpdateDialog> {
   double _progress = 0;
   String _statusText = '';
 
+  /// Why the last attempt failed. Shown in the dialog, as a page message
+  /// would sit behind it.
+  String? _notice;
+
   /// Room for a release's written notes; a bare commit list is cut here.
   static const int _changelogLimit = 8096;
   static final RegExp _whatsNewPattern = RegExp(
@@ -78,11 +82,23 @@ class _UpdateDialogState extends State<UpdateDialog> {
   }
 
   Future<void> _openReleasePage() async {
-    final uri = Uri.parse(widget.updateInfo.downloadUrl);
-    if (await canLaunchUrl(uri)) {
-      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    setState(() => _notice = null);
+    final uri = Uri.tryParse(widget.updateInfo.downloadUrl);
+    var opened = false;
+    try {
+      opened =
+          uri != null &&
+          await canLaunchUrl(uri) &&
+          await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (_) {
+      opened = false;
     }
-    if (mounted && !widget.forced) Navigator.pop(context);
+    if (!mounted) return;
+    if (!opened) {
+      setState(() => _notice = context.l10n.announcementUnableToOpenLink);
+    } else if (!widget.forced) {
+      Navigator.pop(context);
+    }
   }
 
   Future<void> _downloadAndInstall() async {
@@ -100,6 +116,7 @@ class _UpdateDialogState extends State<UpdateDialog> {
       _isDownloading = true;
       _progress = 0;
       _statusText = context.l10n.updateStartingDownload;
+      _notice = null;
     });
 
     final notificationService = NotificationService();
@@ -171,11 +188,8 @@ class _UpdateDialogState extends State<UpdateDialog> {
         setState(() {
           _isDownloading = false;
           _statusText = context.l10n.updateDownloadFailed;
+          _notice = context.l10n.updateFailedMessage;
         });
-
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(context.l10n.updateFailedMessage)),
-        );
       }
     }
   }
@@ -187,6 +201,7 @@ class _UpdateDialogState extends State<UpdateDialog> {
       _isDownloading = true;
       _progress = 0;
       _statusText = context.l10n.updateStartingDownload;
+      _notice = null;
     });
 
     try {
@@ -236,10 +251,8 @@ class _UpdateDialogState extends State<UpdateDialog> {
       setState(() {
         _isDownloading = false;
         _statusText = context.l10n.updateDownloadFailed;
+        _notice = context.l10n.updateFailedMessage;
       });
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(context.l10n.updateFailedMessage)));
     }
   }
 
@@ -464,6 +477,18 @@ class _UpdateDialogState extends State<UpdateDialog> {
                         style: Theme.of(
                           context,
                         ).textTheme.bodySmall?.copyWith(height: 1.5),
+                      ),
+                    ),
+                  ),
+                ],
+                if (!_isDownloading && _notice != null) ...[
+                  const SizedBox(height: 12),
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      _notice!,
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: colorScheme.error,
                       ),
                     ),
                   ),

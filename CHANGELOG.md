@@ -228,6 +228,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Re-enrich Result That Cannot Load**: When a result you pick in the re-enrich review cannot be looked up, the review now says so under *Choose a result* instead of staying as it was without a word.
 - **Cover Pick Errors in Re-enrich**: When the image picked for *Set common values* cannot be used, the reason now shows on the cover row of the open sheet instead of on the page behind it.
 - **No Bit Depth for Lossy Files**: *Audio analysis* no longer shows "Bit Depth: N/A" for MP3, AAC, Opus and other lossy files, which store no bit depth.
+- **Update Failures in the Update Dialog**: When an app update cannot be downloaded, or *View Release* cannot open the browser, the update dialog now says so itself instead of going back to its start (or closing) with the message hidden behind it.
 
 ## [5.4.5] - 2026-11-24
 
