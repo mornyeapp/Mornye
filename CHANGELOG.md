@@ -43,6 +43,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Saving an Empty Model**: Saving an empty *Model* for your own server answered only "Not set". It now asks you to enter a model ID.
 - **Lyrics Messages in the Mornye Style**: In the Mornye style, the messages of *Share lyrics* (card saved, line limit, image failed) and of the lyrics sources page now look like the app's other messages instead of a plain bar.
 - **Share Lyrics on Linux**: On Linux, *Share* in *Share lyrics* always failed with "Couldn't create the lyrics image", since the system there cannot share an image. The page now offers *Save* only.
+- **Profile Card Messages in the Mornye Style**: In the Mornye style, the messages of *Share profile* (card saved, image failed) now look like the app's other messages instead of a plain bar.
 
 ### Fixed
 

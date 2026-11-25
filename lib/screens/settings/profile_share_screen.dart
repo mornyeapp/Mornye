@@ -27,6 +27,7 @@ import 'package:mornye/utils/widget_capture.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_shape.dart';
+import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/hires_report_view.dart' show HiResSongColors;
 import 'package:mornye/widgets/player_artwork.dart';
@@ -360,7 +361,6 @@ class _ProfileShareScreenState extends State<ProfileShareScreen> {
   Future<void> _save() async {
     if (_sharing) return;
     final l10n = context.l10n;
-    final messenger = ScaffoldMessenger.of(context);
     final name = widget.profile.name
         .replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1f]'), '_')
         .trim();
@@ -372,11 +372,13 @@ class _ProfileShareScreenState extends State<ProfileShareScreen> {
         '${name.isEmpty ? 'profile' : '$name profile'}.png',
         await file.readAsBytes(),
       );
-      if (saved) {
-        messenger.showSnackBar(SnackBar(content: Text(l10n.profileShareSaved)));
+      if (saved && mounted) {
+        showAppSnackBar(context, content: Text(l10n.profileShareSaved));
       }
     } catch (_) {
-      messenger.showSnackBar(SnackBar(content: Text(l10n.profileShareError)));
+      if (mounted) {
+        showAppSnackBar(context, content: Text(l10n.profileShareError));
+      }
     } finally {
       if (mounted) setState(() => _sharing = false);
     }
@@ -385,7 +387,6 @@ class _ProfileShareScreenState extends State<ProfileShareScreen> {
   Future<void> _share() async {
     if (_sharing) return;
     final l10n = context.l10n;
-    final messenger = ScaffoldMessenger.of(context);
     final box = _shareButtonKey.currentContext?.findRenderObject();
     final origin = box is RenderBox && box.hasSize
         ? box.localToGlobal(Offset.zero) & box.size
@@ -402,7 +403,9 @@ class _ProfileShareScreenState extends State<ProfileShareScreen> {
         ),
       );
     } catch (_) {
-      messenger.showSnackBar(SnackBar(content: Text(l10n.profileShareError)));
+      if (mounted) {
+        showAppSnackBar(context, content: Text(l10n.profileShareError));
+      }
     } finally {
       if (mounted) setState(() => _sharing = false);
     }

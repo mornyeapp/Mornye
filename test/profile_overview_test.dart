@@ -29,6 +29,8 @@ import 'package:mornye/services/listening_rewind.dart';
 import 'package:mornye/services/listening_statistics.dart';
 import 'package:mornye/services/user_profile_store.dart';
 import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/widgets/mornye_chrome.dart' show MornyeGlassPanel;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/fixed_settings.dart';
@@ -692,6 +694,63 @@ void main() {
       expect(find.text('Profile card saved'), findsOneWidget);
     });
   }
+
+  testWidgets('a saved card is announced in the Mornye style', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    const paths = MethodChannel('plugins.flutter.io/path_provider');
+    final temp = Directory.systemTemp.createTempSync('profile_card_test');
+    messenger.setMockMethodCallHandler(paths, (_) async => temp.path);
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(paths, null);
+      temp.deleteSync(recursive: true);
+    });
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    var saved = 0;
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          initialSettingsProvider.overrideWithValue(const AppSettings()),
+        ],
+        child: MaterialApp(
+          theme: MornyeTheme.build(Brightness.dark),
+          localizationsDelegates: appLocalizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: ProfileShareScreen(
+            profile: const UserProfile(name: 'Example Name'),
+            overview: _overview(),
+            saveImage: (name, png) async {
+              saved++;
+              return true;
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.runAsync(() async {
+      await tester.tap(find.text('Save').hitTestable().first);
+      for (var i = 0; i < 40 && saved == 0; i++) {
+        await tester.pump();
+        await Future<void>.delayed(const Duration(milliseconds: 25));
+      }
+    });
+    await tester.pump();
+    expect(saved, 1);
+    // Mornye shows its glass message, not a Material snack bar.
+    expect(
+      find.ancestor(
+        of: find.text('Profile card saved'),
+        matching: find.byType(MornyeGlassPanel),
+      ),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('a wide page keeps every section inside the pane', (
     tester,
