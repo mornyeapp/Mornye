@@ -611,6 +611,10 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
       button: true,
       // Reads the count as the card shows it: tracks or artists.
       label: context.l10n.a11yOpenTitleDetails(title, countLabel),
+      // The label says it all: the texts under it are not read again.
+      excludeSemantics: true,
+      onTap: onTap,
+      onLongPress: onLongPress,
       child: GestureDetector(
         onTap: onTap,
         onLongPress: onLongPress,

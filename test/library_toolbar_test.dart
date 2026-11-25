@@ -892,10 +892,11 @@ void main() {
         find.text(l10nOf(tester).collectionPlaylistTracks(0)),
         findsOneWidget,
       );
-      // A screen reader hears the same count, not "0 items".
+      // A screen reader hears the same count once, not "0 items" and not
+      // the texts under the cover a second time.
       expect(
-        find.bySemanticsLabel(RegExp('^Open Example saved playlist, 0 tracks')),
-        findsWidgets,
+        find.bySemanticsLabel('Open Example saved playlist, 0 tracks'),
+        findsOneWidget,
       );
       final name = find.text('Example saved playlist');
       final text = tester.widget<Text>(name.first);
