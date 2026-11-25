@@ -30,6 +30,9 @@ Future<void> _chooseMode(BuildContext context) async {
           SettingsItem(
             title: desktopWindowModeLabel(context, mode),
             selected: desktopWindowMode.value == mode,
+            trailing: SettingsChoiceMark(
+              selected: desktopWindowMode.value == mode,
+            ),
             showDivider: mode != DesktopWindowMode.values.last,
             onTap: () => Navigator.pop(context, mode),
           ),

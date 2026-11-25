@@ -206,6 +206,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Play Together Says What It Needs**: In the *Devices* sheet, *Play together* now says to play a song on either device first when neither has one, instead of a row that does nothing when tapped.
 - **Linked Songs That Cannot Convert**: Choosing *Convert Format* for songs on a linked computer that no format can take now says no convertible tracks are selected, as it does for this phone's songs, instead of saying the conversion failed.
 - **Typed Name Kept**: On a computer's *Devices* page, a stray tap beside the window for the device name or a new app's name no longer closes it and throws away what you typed. *Cancel* still closes it.
+- **Window Mode Marks the Current One**: On a computer, the *Window mode* choices now show a check next to the mode in use, instead of an arrow on every row as if each opened a page.
 
 ## [5.4.5] - 2026-11-24
 
