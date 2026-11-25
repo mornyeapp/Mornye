@@ -120,8 +120,12 @@ final playbackResumeProvider = FutureProvider<PlaybackResumePreview?>((
       ref.invalidateSelf();
     }),
   );
+  final preview = await loadPlaybackResumePreview(runtime);
+  // The music card offers songs only; stations, episodes and audiobook
+  // files are continued from their own pages.
+  if (preview != null && !preview.media.kind.isSong) return null;
   return resumePreviewForLibrary(
-    await loadPlaybackResumePreview(runtime),
+    preview,
     localLibraryEnabled: localLibraryEnabled,
     libraryItem: (media) => _libraryItemForMedia(
       ref,
@@ -426,6 +430,14 @@ class MusicPlayerController {
 
   bool get sleepAtEndOfSong => _handler?.sleepAtEndOfSong ?? false;
 
+  /// What the sleep timer waits for; off without a player.
+  SleepTimerMode get sleepTimerMode =>
+      _handler?.sleepTimerMode.value ?? SleepTimerMode.off;
+
+  /// Whether "end of song" means anything for the current item: false for
+  /// a station.
+  bool get canSleepAtItemEnd => _handler?.canSleepAtItemEnd ?? true;
+
   Future<MusicPlayerHandler?> ensureInitialized() async {
     try {
       return await _runtime.initialize();
@@ -438,6 +450,8 @@ class MusicPlayerController {
     List<PlayableMedia> items, {
     int initialIndex = 0,
   }) async {
+    // A remote device sends on songs only and plays a station, episode or
+    // audiobook file picked first on this device.
     if (remote case final remote?) {
       return remote.playAll(items, initialIndex: initialIndex);
     }
@@ -570,6 +584,27 @@ class MusicPlayerController {
   void setSleepTimer(Duration duration) => _handler?.setSleepTimer(duration);
 
   void setSleepTimerEndOfSong() => _handler?.setSleepTimerEndOfSong();
+
+  void setSleepTimerEndOfChapter() => _handler?.setSleepTimerEndOfChapter();
+
+  /// Skips forward or back by the spoken-item skip settings; a song keeps
+  /// the system interval and a station does nothing. Local player only.
+  Future<void> skipForward() async {
+    if (remote == null) await _handler?.fastForward();
+  }
+
+  Future<void> skipBack() async {
+    if (remote == null) await _handler?.rewind();
+  }
+
+  Future<void> skipToChapter(int index) async {
+    if (remote == null) await _handler?.skipToChapter(index);
+  }
+
+  /// Plays the current show or book at [speed] and keeps it for that show
+  /// or book; null returns it to the app's speed.
+  Future<void> setCollectionSpeed(double? speed) async =>
+      _handler?.setCollectionSpeed(speed);
 
   void cancelSleepTimer() => _handler?.cancelSleepTimer();
 
