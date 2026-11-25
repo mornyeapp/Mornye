@@ -1426,7 +1426,11 @@ class _MainShellState extends ConsumerState<MainShell>
             label: l10n.navLibrary,
           ),
           ShellTab.radio => NavigationDestination(
-            icon: const AppIcon(Icons.radio_outlined),
+            icon: AppIcon(
+              mornye
+                  ? CupertinoIcons.dot_radiowaves_left_right
+                  : Icons.radio_outlined,
+            ),
             selectedIcon: BouncingIcon(child: const AppIcon(Icons.radio)),
             label: l10n.navRadio,
           ),
