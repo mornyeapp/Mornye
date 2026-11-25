@@ -493,13 +493,14 @@ Future<void> _completeSessionGrantFromClipboard(
   Uri verificationUri,
 ) async {
   final messenger = ScaffoldMessenger.maybeOf(context);
+  final l10n = context.l10n;
   try {
     final data = await Clipboard.getData(Clipboard.kTextPlain);
     final text = data?.text?.trim() ?? '';
     final parsed = parseExtensionSessionGrantCallback(text);
     if (parsed == null) {
       messenger?.showSnackBar(
-        const SnackBar(content: Text('No verification callback found')),
+        SnackBar(content: Text(l10n.extensionVerificationNoCallback)),
       );
       return;
     }
@@ -509,9 +510,7 @@ Future<void> _completeSessionGrantFromClipboard(
     );
     if (expectedState == null || parsed.state != expectedState) {
       messenger?.showSnackBar(
-        const SnackBar(
-          content: Text('This callback does not match the active verification'),
-        ),
+        SnackBar(content: Text(l10n.extensionVerificationCallbackMismatch)),
       );
       return;
     }
@@ -524,7 +523,9 @@ Future<void> _completeSessionGrantFromClipboard(
     messenger?.showSnackBar(
       SnackBar(
         content: Text(
-          success ? 'Verification completed' : 'Verification failed',
+          success
+              ? l10n.extensionVerificationCompleted
+              : l10n.extensionVerificationFailed,
         ),
       ),
     );
@@ -533,7 +534,7 @@ Future<void> _completeSessionGrantFromClipboard(
     messenger?.showSnackBar(
       SnackBar(
         content: Text(
-          'Verification callback failed: ${context.friendlyError(e)}',
+          l10n.extensionVerificationCallbackError(context.friendlyError(e)),
         ),
       ),
     );

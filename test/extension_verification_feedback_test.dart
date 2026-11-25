@@ -223,6 +223,50 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('pasting without a callback says what to do', (tester) async {
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      return call.method == 'Clipboard.getData'
+          ? <String, Object?>{'text': 'not a callback'}
+          : null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [extensionProvider.overrideWith(_NamedExtensions.new)],
+        child: MaterialApp(
+          navigatorKey: AppNavigationService.rootNavigatorKey,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const Scaffold(body: Text('Library')),
+        ),
+      ),
+    );
+    final cancellation = Completer<void>();
+    unawaited(
+      showExtensionVerificationHelpDialog(
+        'provider-a',
+        Uri.parse('https://example.invalid/verify?state=sample'),
+        cancellationSignal: cancellation.future,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Paste callback'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text(
+        'No verification callback found on the clipboard. Copy it from '
+        'the browser, then paste again.',
+      ),
+      findsOneWidget,
+    );
+    cancellation.complete();
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('cancelling a wait dismisses its already-visible help dialog', (
     tester,
   ) async {

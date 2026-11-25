@@ -9929,6 +9929,31 @@
   "@extensionVerificationOpenBrowser": {
     "description": "Button to open the extension verification URL in a browser"
   },
+  "extensionVerificationNoCallback": "No verification callback found on the clipboard. Copy it from the browser, then paste again.",
+  "@extensionVerificationNoCallback": {
+    "description": "Message after Paste callback when the clipboard holds no verification callback"
+  },
+  "extensionVerificationCallbackMismatch": "This callback does not match the current verification",
+  "@extensionVerificationCallbackMismatch": {
+    "description": "Message after Paste callback when the pasted callback belongs to another verification"
+  },
+  "extensionVerificationCompleted": "Verification completed",
+  "@extensionVerificationCompleted": {
+    "description": "Message after a pasted verification callback was accepted"
+  },
+  "extensionVerificationFailed": "Verification failed",
+  "@extensionVerificationFailed": {
+    "description": "Message after a pasted verification callback was refused"
+  },
+  "extensionVerificationCallbackError": "Verification callback failed: {error}",
+  "@extensionVerificationCallbackError": {
+    "description": "Message when completing verification from a pasted callback ran into an error",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
   "settingsSearchHint": "Search settings",
   "@settingsSearchHint": {
     "description": "Placeholder of the search field on the Settings tab"

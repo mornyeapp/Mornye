@@ -8602,6 +8602,31 @@
   "@extensionVerificationOpenBrowser": {
     "description": "Button to open the extension verification URL in a browser"
   },
+  "extensionVerificationNoCallback": "Tidak ada callback verifikasi di papan klip. Salin dari browser, lalu tempel lagi.",
+  "@extensionVerificationNoCallback": {
+    "description": "Message after Paste callback when the clipboard holds no verification callback"
+  },
+  "extensionVerificationCallbackMismatch": "Callback ini tidak cocok dengan verifikasi saat ini",
+  "@extensionVerificationCallbackMismatch": {
+    "description": "Message after Paste callback when the pasted callback belongs to another verification"
+  },
+  "extensionVerificationCompleted": "Verifikasi selesai",
+  "@extensionVerificationCompleted": {
+    "description": "Message after a pasted verification callback was accepted"
+  },
+  "extensionVerificationFailed": "Verifikasi gagal",
+  "@extensionVerificationFailed": {
+    "description": "Message after a pasted verification callback was refused"
+  },
+  "extensionVerificationCallbackError": "Callback verifikasi gagal: {error}",
+  "@extensionVerificationCallbackError": {
+    "description": "Message when completing verification from a pasted callback ran into an error",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
   "settingsSearchHint": "Telusuri setelan",
   "@settingsSearchHint": {
     "description": "Placeholder of the search field on the Settings tab"
