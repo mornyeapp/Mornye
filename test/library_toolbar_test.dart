@@ -903,6 +903,16 @@ void main() {
       final scheme = Theme.of(tester.element(name.first)).colorScheme;
       expect(text.style?.color, scheme.onSurface);
       expect(tester.takeException(), isNull);
+
+      // Selecting hides Create playlist; the cards must not jump up.
+      final before = tester.getTopLeft(name.first).dy;
+      await tester.longPress(name.first);
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(find.text(l10nOf(tester).selectionSelected(1)), findsOneWidget);
+      expect(tester.getTopLeft(name.first).dy, before);
+      expect(tester.takeException(), isNull);
     });
   }
 

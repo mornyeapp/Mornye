@@ -585,8 +585,14 @@ extension _QueueTabFilterWidgets on _QueueTabState {
                       specialEntries.length + playlistIndexes.length,
                     ),
               [
-                if (!_isPlaylistSelectionMode)
-                  ExpressiveButton(
+                // Hidden while selecting, but its room stays: the cards
+                // under the row do not jump up.
+                Visibility(
+                  visible: !_isPlaylistSelectionMode,
+                  maintainSize: true,
+                  maintainAnimation: true,
+                  maintainState: true,
+                  child: ExpressiveButton(
                     text: true,
                     onPressed: () => _showCreatePlaylistDialog(context),
                     icon: const Icon(Icons.add, size: 20),
@@ -595,6 +601,7 @@ extension _QueueTabFilterWidgets on _QueueTabState {
                     ),
                     child: Text(context.l10n.collectionCreatePlaylist),
                   ),
+                ),
               ],
             ),
           ),
