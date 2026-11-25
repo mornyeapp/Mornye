@@ -21,6 +21,7 @@ import 'package:mornye/services/library_database.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_choice_chip.dart';
+import 'package:mornye/widgets/expressive_button.dart';
 
 import 'support/tooltip_finder.dart';
 
@@ -515,7 +516,24 @@ void main() {
       await tester.tap(find.text('Filters').hitTestable());
       await tester.pump(const Duration(milliseconds: 400));
       await _waitFor(tester, find.text('Reset').hitTestable());
+      // The section names start at the title's edge.
+      expect(
+        tester.getTopLeft(find.text('Source')).dx,
+        tester
+            .getTopLeft(
+              find.descendant(
+                of: find.byType(AppBottomSheet),
+                matching: find.text('Filters'),
+              ),
+            )
+            .dx,
+      );
+      final reset = find.widgetWithText(ExpressiveButton, 'Reset');
+      expect(tester.widget<ExpressiveButton>(reset).onPressed, isNotNull);
       await tester.tap(find.text('Reset'));
+      await tester.pump();
+      // Nothing is left to reset, so the action greys out.
+      expect(tester.widget<ExpressiveButton>(reset).onPressed, isNull);
       await tester.ensureVisible(find.text('Apply'));
       await _waitFor(tester, find.text('Apply').hitTestable());
       await tester.tap(find.text('Apply'));

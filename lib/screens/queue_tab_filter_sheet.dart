@@ -16,20 +16,34 @@ extension _QueueTabFilterSheet on _QueueTabState {
             title: context.l10n.libraryFilterTitle,
             titleTrailing: ExpressiveButton(
               text: true,
-              onPressed: () {
-                setSheetState(() {
-                  tempSource = null;
-                  tempQuality = null;
-                  tempFormat = null;
-                  tempMetadata = null;
-                  tempSortMode = 'latest';
-                });
-              },
+              // Greyed while there is nothing to reset.
+              onPressed:
+                  tempSource == null &&
+                      tempQuality == null &&
+                      tempFormat == null &&
+                      tempMetadata == null &&
+                      tempSortMode == 'latest'
+                  ? null
+                  : () {
+                      setSheetState(() {
+                        tempSource = null;
+                        tempQuality = null;
+                        tempFormat = null;
+                        tempMetadata = null;
+                        tempSortMode = 'latest';
+                      });
+                    },
               child: Text(context.l10n.libraryFilterReset),
             ),
             child: SingleChildScrollView(
               controller: scrollController,
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+              // The same start edge as the sheet's title.
+              padding: EdgeInsets.fromLTRB(
+                context.tokens.gapXl,
+                8,
+                context.tokens.gapXl,
+                16,
+              ),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
