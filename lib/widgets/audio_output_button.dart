@@ -176,7 +176,8 @@ class _AudioOutputButtonState extends State<AudioOutputButton> {
       AppLogger('AudioOutput').w('Could not open output picker: $error');
     } finally {
       _opening = false;
-      if (mounted) widget.onPickerChanged?.call(false);
+      // Also from a button a rotation removed: the player still waits.
+      widget.onPickerChanged?.call(false);
     }
     if (mounted && !opened) {
       showAppSnackBar(

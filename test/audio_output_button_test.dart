@@ -72,6 +72,40 @@ void main() {
     variant: TargetPlatformVariant.only(TargetPlatform.iOS),
   );
 
+  testWidgets('a button removed under its sheet still reports it closed', (
+    tester,
+  ) async {
+    final shown = ValueNotifier(true);
+    addTearDown(shown.dispose);
+    final visibility = <bool>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: ValueListenableBuilder<bool>(
+            valueListenable: shown,
+            builder: (context, value, _) => value
+                ? AudioOutputButton(onPickerChanged: visibility.add, width: 56)
+                : const SizedBox.shrink(),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(findByTooltip('Audio Output'));
+    await tester.pumpAndSettle();
+    expect(visibility, [true]);
+
+    // A rotation swaps the layout the button sits in.
+    shown.value = false;
+    await tester.pump();
+    expect(find.byType(AudioOutputButton), findsNothing);
+    tester.state<NavigatorState>(find.byType(Navigator)).pop();
+    await tester.pumpAndSettle();
+
+    expect(visibility, [true, false]);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
   testWidgets(
     'iOS lists Cast receivers in the app and connects to the chosen one',
     (tester) async {
