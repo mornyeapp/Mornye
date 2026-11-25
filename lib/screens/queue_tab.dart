@@ -252,6 +252,7 @@ class _QueueTabState extends ConsumerState<QueueTab> {
       };
 
   bool _isPageControllerInitialized = false;
+  bool _pagerReplacedBySearch = false;
   bool _wasTabVisible = false;
   final TextEditingController _searchController = TextEditingController();
   final FocusNode _searchFocusNode = FocusNode();
@@ -405,6 +406,19 @@ class _QueueTabState extends ConsumerState<QueueTab> {
     }
     _restingPage = initialPage;
     _filterPageController = PageController(initialPage: initialPage);
+  }
+
+  /// Search results replace the pager, and a rebuilt pager opens on the page
+  /// its controller started with: give it one that starts on the tab's page.
+  void _reopenPagerAfterSearch(bool searching, String filterMode) {
+    if (searching == _pagerReplacedBySearch) return;
+    _pagerReplacedBySearch = searching;
+    if (searching || widget.librarySection != null) return;
+    final page = _pageIndexFor(filterMode).clamp(0, _filterModes.length - 1);
+    final previous = _filterPageController;
+    _filterPageController = PageController(initialPage: page);
+    _restingPage = page;
+    previous?.dispose();
   }
 
   /// When the shell switches back to this tab and a fixed default view is
@@ -884,6 +898,7 @@ class _QueueTabState extends ConsumerState<QueueTab> {
         !isAlbumCompletenessFilter(_filterMetadata) &&
         !_isSelectionMode &&
         !_isPlaylistSelectionMode;
+    _reopenPagerAfterSearch(searchingLibrary, historyFilterMode);
     final countsValue = searchingLibrary
         ? const AsyncData(
             QueueLibraryCounts(

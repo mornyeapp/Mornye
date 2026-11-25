@@ -713,6 +713,58 @@ void main() {
     expect(container.read(settingsProvider).historyFilterMode, 'folders');
   });
 
+  testWidgets('a cleared search returns to the tab it was started on', (
+    tester,
+  ) async {
+    // The Library opens on Playlists, the page it was left on.
+    await pumpLibrary(
+      tester,
+      settings: const AppSettings(
+        defaultLibraryView: 'last',
+        historyFilterMode: 'playlists',
+        historyViewMode: 'list',
+        listeningStatisticsEnabled: false,
+      ),
+      overrides: [
+        librarySearchProvider.overrideWith((ref, request) async => []),
+      ],
+    );
+    final l10n = l10nOf(tester);
+    Future<void> settle() async {
+      for (var i = 0; i < 20; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+    }
+
+    double? page() =>
+        tester.widget<PageView>(find.byType(PageView)).controller!.page;
+    expect(page(), 4);
+
+    await tester.tap(
+      find.descendant(
+        of: find.byType(TabBar),
+        matching: find.text(l10n.searchSongs),
+      ),
+    );
+    await settle();
+    expect(page(), 0);
+
+    final field = find.descendant(
+      of: find.byType(AppSearchField),
+      matching: find.byType(EditableText),
+    );
+    await tester.enterText(field, 'Track');
+    await settle();
+    expect(find.byKey(const ValueKey('library-search-results')), findsOne);
+    await tester.enterText(field, '');
+    await settle();
+
+    // The pager is back on Songs, the tab that is still marked.
+    expect(page(), 0);
+    expect(find.text(l10n.collectionNoPlaylistsYet), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('the Genres tab lists genres and opens one; six tabs scroll at '
       'phone width', (tester) async {
     const genre = LibraryBrowseEntry(
