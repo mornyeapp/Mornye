@@ -465,6 +465,62 @@ class HistoryDatabase {
     return _dbRowToJson(rows.first);
   }
 
+  /// Resolves many file paths in chunked indexed lookups on `history_path_keys`,
+  /// preserving the newest matching history row per input path.
+  Future<Map<String, Map<String, dynamic>>> findByFilePaths(
+    Iterable<String> filePaths,
+  ) async {
+    final paths = filePaths.toSet().toList(growable: false);
+    if (paths.isEmpty) return const {};
+    final keyToPaths = <String, List<String>>{};
+    for (final path in paths) {
+      for (final key in buildPathMatchKeys(path)) {
+        (keyToPaths[key] ??= <String>[]).add(path);
+      }
+    }
+    if (keyToPaths.isEmpty) return const {};
+    final allKeys = keyToPaths.keys.toList(growable: false);
+    final db = await database;
+    final matched = <String, Map<String, dynamic>>{};
+    // One path's keys can fall in two chunks: the newer row still wins.
+    final newest = <String, (int, String)>{};
+    const chunkSize = 450;
+    for (var start = 0; start < allKeys.length; start += chunkSize) {
+      final chunk = allKeys.sublist(
+        start,
+        (start + chunkSize).clamp(0, allKeys.length),
+      );
+      final placeholders = List.filled(chunk.length, '?').join(',');
+      final rows = await db.rawQuery('''
+        SELECT hpk.path_key AS matched_path_key, h.*
+        FROM history h
+        JOIN history_path_keys hpk ON hpk.item_id = h.id
+        WHERE hpk.path_key IN ($placeholders)
+        ORDER BY h.sort_added DESC, h.id DESC
+      ''', chunk);
+      for (final row in rows) {
+        final key = row['matched_path_key'] as String?;
+        if (key == null) continue;
+        final targets = keyToPaths[key];
+        if (targets == null) continue;
+        final age = ((row['sort_added'] as num?)?.toInt() ?? 0, '${row['id']}');
+        Map<String, dynamic>? decoded;
+        for (final path in targets) {
+          final held = newest[path];
+          if (held != null &&
+              (held.$1 > age.$1 ||
+                  (held.$1 == age.$1 && held.$2.compareTo(age.$2) >= 0))) {
+            continue;
+          }
+          decoded ??= _dbRowToJson(row);
+          matched[path] = decoded;
+          newest[path] = age;
+        }
+      }
+    }
+    return matched;
+  }
+
   Future<List<String>> getPhysicalFileIds(Iterable<String> filePaths) async =>
       sqlite.findPhysicalFileRowIds(await database, 'history', filePaths);
 

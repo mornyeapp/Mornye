@@ -660,6 +660,30 @@ class DownloadHistoryNotifier extends Notifier<DownloadHistoryState> {
     return DownloadHistoryItem.fromJson(json);
   }
 
+  /// Resolves many file paths using in-memory indexes first, then a single
+  /// batched SQLite query for any misses.
+  Future<Map<String, DownloadHistoryItem>> getByFilePathsAsync(
+    Iterable<String> filePaths,
+  ) async {
+    final result = <String, DownloadHistoryItem>{};
+    final misses = <String>[];
+    for (final path in filePaths) {
+      if (result.containsKey(path)) continue;
+      final inMemory = state.getByFilePath(path);
+      if (inMemory != null) {
+        result[path] = inMemory;
+      } else {
+        misses.add(path);
+      }
+    }
+    if (misses.isEmpty) return result;
+    final fromDb = await _db.findByFilePaths(misses);
+    for (final entry in fromDb.entries) {
+      result[entry.key] = DownloadHistoryItem.fromJson(entry.value);
+    }
+    return result;
+  }
+
   Future<DownloadHistoryItem?> findByTrackAndArtistAsync(
     String trackName,
     String artistName,

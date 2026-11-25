@@ -84,6 +84,15 @@ class MediaProgress {
   );
 }
 
+/// Describes the scope of the latest [MediaProgressStore] write so listeners
+/// can ignore unrelated media kinds, collections, or non-finishing ticks.
+typedef MediaProgressChange = ({
+  MediaKind? kind,
+  String? collectionId,
+  bool finishedChanged,
+  bool speedChanged,
+});
+
 /// Positions of episodes and audiobook files, and the speed each show or
 /// book plays at. Songs are never stored here.
 class MediaProgressStore {
@@ -95,12 +104,33 @@ class MediaProgressStore {
   static final instance = MediaProgressStore._();
 
   static const _version = 1;
+  static const _queryChunk = 400;
   final Database? _given;
   final _database = sqlite.SingleFlightInitializer<Database>();
   final _revision = ValueNotifier<int>(0);
+  final Map<String, bool> _knownFinished = <String, bool>{};
+  MediaProgressChange? _lastChange;
 
   /// Rises after every write, for views that show progress.
   ValueListenable<int> get revision => _revision;
+
+  /// Metadata about the most recent revision bump, when known.
+  MediaProgressChange? get lastChange => _lastChange;
+
+  void _notifyChange({
+    MediaKind? kind,
+    String? collectionId,
+    bool finishedChanged = true,
+    bool speedChanged = false,
+  }) {
+    _lastChange = (
+      kind: kind,
+      collectionId: collectionId,
+      finishedChanged: finishedChanged,
+      speedChanged: speedChanged,
+    );
+    _revision.value++;
+  }
 
   Future<Database> _open() async =>
       _given ??
@@ -110,8 +140,16 @@ class MediaProgressStore {
           version: _version,
           onCreate: _create,
           onUpgrade: _upgrade,
+          onOpen: _onOpen,
         ),
       );
+
+  static Future<void> _onOpen(Database db) async {
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_progress_kind_finished '
+      'ON progress(kind, finished, collection_id)',
+    );
+  }
 
   static Future<void> _create(Database db, int version) async {
     await db.execute('''
@@ -133,6 +171,7 @@ class MediaProgressStore {
       'CREATE INDEX IF NOT EXISTS idx_progress_recent '
       'ON progress(finished, updated_at DESC)',
     );
+    await _onOpen(db);
     await db.execute('''
       CREATE TABLE IF NOT EXISTS collection_prefs (
         collection_id TEXT PRIMARY KEY,
@@ -181,6 +220,8 @@ class MediaProgressStore {
   }) async {
     if (kind.isSong || kind.isLive) return;
     final length = duration ?? Duration.zero;
+    final isFinished = MediaProgress.reachesEnd(position, length);
+    final previousFinished = _knownFinished[mediaId];
     final db = await _open();
     await db.insert('progress', {
       'media_id': mediaId,
@@ -188,10 +229,16 @@ class MediaProgressStore {
       'collection_id': collectionId,
       'position_ms': math.max(0, position.inMilliseconds),
       'duration_ms': math.max(0, length.inMilliseconds),
-      'finished': MediaProgress.reachesEnd(position, length) ? 1 : 0,
+      'finished': isFinished ? 1 : 0,
       'updated_at': (now ?? DateTime.now()).millisecondsSinceEpoch,
     }, conflictAlgorithm: ConflictAlgorithm.replace);
-    _revision.value++;
+    _knownFinished[mediaId] = isFinished;
+    _notifyChange(
+      kind: kind,
+      collectionId: collectionId,
+      finishedChanged:
+          previousFinished == null || previousFinished != isFinished,
+    );
   }
 
   /// Marks [mediaId] heard or not heard by hand. Not heard also forgets
@@ -217,7 +264,55 @@ class MediaProgressStore {
       'finished': finished ? 1 : 0,
       'updated_at': (now ?? DateTime.now()).millisecondsSinceEpoch,
     }, conflictAlgorithm: ConflictAlgorithm.replace);
-    _revision.value++;
+    final previousFinished = _knownFinished[mediaId] ?? known?.finished;
+    _knownFinished[mediaId] = finished;
+    _notifyChange(
+      kind: kind,
+      collectionId: collectionId,
+      finishedChanged: previousFinished == null || previousFinished != finished,
+    );
+  }
+
+  /// Marks many items of one collection heard or not heard in one SQLite
+  /// transaction and a single revision notification.
+  Future<void> setFinishedBatch({
+    required List<({String mediaId, Duration? duration})> items,
+    required MediaKind kind,
+    String collectionId = '',
+    required bool finished,
+    DateTime? now,
+  }) async {
+    if (kind.isSong || kind.isLive || items.isEmpty) return;
+    final db = await _open();
+    final existing = collectionId.isNotEmpty
+        ? await forCollection(collectionId)
+        : const <String, MediaProgress>{};
+    final timestamp = (now ?? DateTime.now()).millisecondsSinceEpoch;
+    await db.transaction((txn) async {
+      final batch = txn.batch();
+      for (final item in items) {
+        final known = existing[item.mediaId];
+        final length = item.duration ?? known?.duration ?? Duration.zero;
+        batch.insert('progress', {
+          'media_id': item.mediaId,
+          'kind': kind.name,
+          'collection_id': collectionId,
+          'position_ms': finished ? known?.position.inMilliseconds ?? 0 : 0,
+          'duration_ms': length.inMilliseconds,
+          'finished': finished ? 1 : 0,
+          'updated_at': timestamp,
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+      await batch.commit(noResult: true);
+    });
+    for (final item in items) {
+      _knownFinished[item.mediaId] = finished;
+    }
+    _notifyChange(
+      kind: kind,
+      collectionId: collectionId,
+      finishedChanged: true,
+    );
   }
 
   /// Every stored item of [collectionId], by media id.
@@ -228,9 +323,60 @@ class MediaProgressStore {
       where: 'collection_id = ?',
       whereArgs: [collectionId],
     );
+    final result = <String, MediaProgress>{};
+    for (final row in rows) {
+      final progress = MediaProgress._fromRow(row);
+      result[progress.mediaId] = progress;
+      _knownFinished[progress.mediaId] = progress.finished;
+    }
+    return result;
+  }
+
+  /// Every stored item across [collectionIds], grouped by collection id in
+  /// chunked SQLite queries.
+  Future<Map<String, Map<String, MediaProgress>>> forCollections(
+    Iterable<String> collectionIds,
+  ) async {
+    final ids = collectionIds.toSet().toList(growable: false);
+    if (ids.isEmpty) return const {};
+    final db = await _open();
+    final grouped = <String, Map<String, MediaProgress>>{};
+    for (var start = 0; start < ids.length; start += _queryChunk) {
+      final chunk = ids.sublist(
+        start,
+        math.min(start + _queryChunk, ids.length),
+      );
+      final placeholders = List.filled(chunk.length, '?').join(',');
+      final rows = await db.query(
+        'progress',
+        where: 'collection_id IN ($placeholders)',
+        whereArgs: chunk,
+      );
+      for (final row in rows) {
+        final progress = MediaProgress._fromRow(row);
+        (grouped[progress.collectionId] ??=
+                <String, MediaProgress>{})[progress.mediaId] =
+            progress;
+        _knownFinished[progress.mediaId] = progress.finished;
+      }
+    }
+    return grouped;
+  }
+
+  /// Number of finished items per collection id, optionally limited to [kind].
+  Future<Map<String, int>> finishedCountsByCollection({MediaKind? kind}) async {
+    final db = await _open();
+    final rows = await db.rawQuery(
+      kind == null
+          ? 'SELECT collection_id, COUNT(*) AS total FROM progress '
+                'WHERE finished = 1 GROUP BY collection_id'
+          : 'SELECT collection_id, COUNT(*) AS total FROM progress '
+                'WHERE kind = ? AND finished = 1 GROUP BY collection_id',
+      kind == null ? null : [kind.name],
+    );
     return {
       for (final row in rows)
-        row['media_id']! as String: MediaProgress._fromRow(row),
+        row['collection_id']! as String: (row['total'] as num?)?.toInt() ?? 0,
     };
   }
 
@@ -272,7 +418,10 @@ class MediaProgressStore {
       where: 'media_id = ?',
       whereArgs: [mediaId],
     );
-    if (removed > 0) _revision.value++;
+    if (removed > 0) {
+      _knownFinished.remove(mediaId);
+      _notifyChange(finishedChanged: true);
+    }
   }
 
   /// Forgets a show or book: its items and its speed.
@@ -290,7 +439,8 @@ class MediaProgressStore {
         whereArgs: [collectionId],
       );
     });
-    _revision.value++;
+    _knownFinished.clear();
+    _notifyChange(collectionId: collectionId, finishedChanged: true);
   }
 
   /// The speed [collectionId] plays at; null follows the app's speed.
@@ -314,6 +464,10 @@ class MediaProgressStore {
       'collection_id': collectionId,
       'speed': speed,
     }, conflictAlgorithm: ConflictAlgorithm.replace);
-    _revision.value++;
+    _notifyChange(
+      collectionId: collectionId,
+      finishedChanged: false,
+      speedChanged: true,
+    );
   }
 }

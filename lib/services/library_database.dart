@@ -592,6 +592,18 @@ class LibraryDatabase {
     includeLocal: includeLocal,
   );
 
+  /// Genre, release date, format, bit depth and sample rate of each song
+  /// among [matchKeys] in a single pass; see
+  /// [LibraryQueueStore.genresAndDetailsOfSongs].
+  Future<List<Map<String, Object?>>> getGenresAndDetailsOfSongs(
+    List<String> matchKeys, {
+    required bool includeLocal,
+  }) => _queueRead(
+    (store) =>
+        store.genresAndDetailsOfSongs(matchKeys, includeLocal: includeLocal),
+    includeLocal: includeLocal,
+  );
+
   Future<List<Map<String, dynamic>>> getQueueLocalAlbumTracks(
     String albumName,
     String artistName,
@@ -831,6 +843,11 @@ class LibraryDatabase {
 
   Future<List<String>> getPhysicalFileIds(Iterable<String> filePaths) async =>
       sqlite.findPhysicalFileRowIds(await database, 'library', filePaths);
+
+  Future<Map<String, String>> getPhysicalFileIdsByPath(
+    Iterable<String> filePaths,
+  ) async =>
+      sqlite.findPhysicalFileRowIdsByPath(await database, 'library', filePaths);
 
   Future<void> deleteByPath(String filePath) async {
     final db = await database;

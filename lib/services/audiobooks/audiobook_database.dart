@@ -157,21 +157,33 @@ class AudiobookDatabase {
     return db.transaction((txn) async {
       final keep = {for (final folder in folders) folder.id};
       final rows = await txn.query('folders', columns: ['id']);
+      final goneFolderIds = <String>[
+        for (final row in rows)
+          if (!keep.contains(row['id']! as String)) row['id']! as String,
+      ];
       final removed = <Audiobook>[];
-      for (final row in rows) {
-        final id = row['id']! as String;
-        if (keep.contains(id)) continue;
-        removed.addAll(await _booksWhere(txn, 'folder_id = ?', [id]));
-        await txn.delete('folders', where: 'id = ?', whereArgs: [id]);
-        await txn.delete('books', where: 'folder_id = ?', whereArgs: [id]);
+      if (goneFolderIds.isNotEmpty) {
+        for (final id in goneFolderIds) {
+          removed.addAll(await _booksWhere(txn, 'folder_id = ?', [id]));
+        }
+        final batch = txn.batch();
+        for (final id in goneFolderIds) {
+          batch.delete('folders', where: 'id = ?', whereArgs: [id]);
+          batch.delete('books', where: 'folder_id = ?', whereArgs: [id]);
+        }
+        await batch.commit(noResult: true);
       }
       await _deleteBookmarksOf(txn, [for (final book in removed) book.id]);
-      for (final folder in folders) {
-        await txn.insert(
-          'folders',
-          _folderRow(folder),
-          conflictAlgorithm: ConflictAlgorithm.replace,
-        );
+      if (folders.isNotEmpty) {
+        final batch = txn.batch();
+        for (final folder in folders) {
+          batch.insert(
+            'folders',
+            _folderRow(folder),
+            conflictAlgorithm: ConflictAlgorithm.replace,
+          );
+        }
+        await batch.commit(noResult: true);
       }
       return removed;
     });
@@ -245,16 +257,24 @@ class AudiobookDatabase {
         for (final book in before)
           if (!keep.contains(book.id)) book,
       ];
-      for (final book in removed) {
-        await txn.delete('books', where: 'id = ?', whereArgs: [book.id]);
+      if (removed.isNotEmpty) {
+        final batch = txn.batch();
+        for (final book in removed) {
+          batch.delete('books', where: 'id = ?', whereArgs: [book.id]);
+        }
+        await batch.commit(noResult: true);
       }
       await _deleteBookmarksOf(txn, [for (final book in removed) book.id]);
-      for (final book in books) {
-        await txn.insert(
-          'books',
-          _bookRow(book),
-          conflictAlgorithm: ConflictAlgorithm.replace,
-        );
+      if (books.isNotEmpty) {
+        final batch = txn.batch();
+        for (final book in books) {
+          batch.insert(
+            'books',
+            _bookRow(book),
+            conflictAlgorithm: ConflictAlgorithm.replace,
+          );
+        }
+        await batch.commit(noResult: true);
       }
       return removed;
     });
@@ -389,8 +409,18 @@ class AudiobookDatabase {
     DatabaseExecutor db,
     List<String> bookIds,
   ) async {
-    for (final id in bookIds) {
-      await db.delete('bookmarks', where: 'book_id = ?', whereArgs: [id]);
+    const chunkSize = 400;
+    for (var start = 0; start < bookIds.length; start += chunkSize) {
+      final end = start + chunkSize > bookIds.length
+          ? bookIds.length
+          : start + chunkSize;
+      final chunk = bookIds.sublist(start, end);
+      final placeholders = List.filled(chunk.length, '?').join(',');
+      await db.delete(
+        'bookmarks',
+        where: 'book_id IN ($placeholders)',
+        whereArgs: chunk,
+      );
     }
   }
 }

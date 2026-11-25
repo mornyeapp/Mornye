@@ -184,6 +184,10 @@ class LibraryCollectionsDatabase {
       'ON $_tablePlaylistTracks(playlist_id, added_at)',
     );
     await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_${_tablePlaylistTracks}_track_key '
+      'ON $_tablePlaylistTracks(track_key, playlist_id)',
+    );
+    await db.execute(
       'DROP INDEX IF EXISTS idx_${_tablePlaylistTracks}_playlist_id',
     );
   }
@@ -247,6 +251,10 @@ class LibraryCollectionsDatabase {
     await db.execute(
       'CREATE INDEX IF NOT EXISTS idx_${_tablePlaylistTracks}_playlist_added '
       'ON $_tablePlaylistTracks(playlist_id, added_at)',
+    );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_${_tablePlaylistTracks}_track_key '
+      'ON $_tablePlaylistTracks(track_key, playlist_id)',
     );
     await db.execute(
       'CREATE INDEX idx_${_tablePlaylistTracks}_added_at ON $_tablePlaylistTracks(added_at DESC)',

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:crypto/crypto.dart';
 import 'package:mornye/services/lyrics_ai_client.dart';
@@ -852,9 +853,19 @@ class LyricsTranslationCache {
   Future<void> _writes = Future.value();
 
   static const _fileName = 'lyrics_translations.json';
+  static const _isolateDecodeThresholdBytes = 64 * 1024;
+  static const _isolateEncodeThresholdEntries = 16;
 
   Future<File> get _file async =>
       File('${(await _directory()).path}/$_fileName');
+
+  // Static, so the closure sent to the other isolate holds its argument
+  // alone. One made in a method drags the cache and its futures along.
+  static Future<Object?> _decodeElsewhere(String raw) =>
+      Isolate.run(() => jsonDecode(raw));
+
+  static Future<String> _encodeElsewhere(Map<String, Object?> payload) =>
+      Isolate.run(() => jsonEncode(payload));
 
   Future<Map<String, _CacheEntry>> _load() {
     if (_entries != null) return Future.value(_entries);
@@ -863,7 +874,10 @@ class LyricsTranslationCache {
       try {
         final file = await _file;
         if (await file.exists()) {
-          final json = jsonDecode(await file.readAsString());
+          final raw = await file.readAsString();
+          final json = raw.length >= _isolateDecodeThresholdBytes
+              ? await _decodeElsewhere(raw)
+              : jsonDecode(raw);
           final stored = json is Map ? json['entries'] : null;
           if (stored is Map) {
             stored.forEach((key, value) {
@@ -921,14 +935,18 @@ class LyricsTranslationCache {
   }
 
   Future<void> _persist() {
-    final snapshot = jsonEncode({
+    final payload = <String, Object?>{
       'version': 1,
       'entries': {
         for (final entry in _entries!.entries) entry.key: entry.value.toJson(),
       },
-    });
+    };
+    final offload = _entries!.length >= _isolateEncodeThresholdEntries;
     return _writes = _writes.then((_) async {
       try {
+        final snapshot = offload
+            ? await _encodeElsewhere(payload)
+            : jsonEncode(payload);
         final file = await _file;
         await file.parent.create(recursive: true);
         final temp = File('${file.path}.tmp');

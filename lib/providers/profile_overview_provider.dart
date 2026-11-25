@@ -855,24 +855,18 @@ final profileOverviewProvider = FutureProvider.autoDispose<ProfileOverview>((
     ..remove('');
   final rows = keys.isEmpty
       ? const <Map<String, Object?>>[]
-      : await LibraryDatabase.instance.getGenresOfSongs(
+      : await LibraryDatabase.instance.getGenresAndDetailsOfSongs(
           keys.toList(),
           includeLocal: includeLocal,
         );
   final genres = listeningGenres(heard, rows, separator: separator);
-  final details = keys.isEmpty
-      ? const <Map<String, Object?>>[]
-      : await LibraryDatabase.instance.getDetailsOfSongs(
-          keys.toList(),
-          includeLocal: includeLocal,
-        );
   return ProfileOverview(
     allTime: listening.allTime,
     month: listening.month,
     genres: genres.genres,
     genreMilliseconds: genres.milliseconds,
     habits: listening.habits,
-    sound: listeningSound(heard, details, now: now),
+    sound: listeningSound(heard, rows, now: now),
     since: listening.since,
   );
 });
@@ -884,7 +878,7 @@ final profileRhythmProvider = FutureProvider.autoDispose<ProfileRhythm>((
 ) async {
   try {
     final taste = ref.read(musicPlayerRuntimeProvider).taste;
-    return ProfileRhythm.of(await taste.readLog());
+    return ProfileRhythm.of(await taste.readRhythmLog());
   } catch (_) {
     return const ProfileRhythm();
   }

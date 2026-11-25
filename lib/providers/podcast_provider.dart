@@ -95,14 +95,61 @@ final podcastNewEpisodeNoticeProvider =
 
 // Change signals.
 
-/// Rises after each write to the progress store.
+/// Rises after each episode progress write.
 final podcastProgressRevisionProvider = Provider<int>((ref) {
-  final revision = ref.watch(podcastProgressStoreProvider).revision;
-  void changed() => ref.invalidateSelf();
-  revision.addListener(changed);
-  ref.onDispose(() => revision.removeListener(changed));
-  return revision.value;
+  final store = ref.watch(podcastProgressStoreProvider);
+  void changed() {
+    final change = store.lastChange;
+    if (change != null &&
+        change.kind != null &&
+        change.kind != MediaKind.episode) {
+      return;
+    }
+    ref.invalidateSelf();
+  }
+
+  store.revision.addListener(changed);
+  ref.onDispose(() => store.revision.removeListener(changed));
+  return store.revision.value;
 });
+
+/// Rises only when an episode's finished status may have changed, so periodic
+/// position saves during playback do not reload show counts.
+final _podcastFinishedRevisionProvider = Provider<int>((ref) {
+  final store = ref.watch(podcastProgressStoreProvider);
+  void changed() {
+    final change = store.lastChange;
+    if (change != null) {
+      if (change.kind != null && change.kind != MediaKind.episode) return;
+      if (!change.finishedChanged) return;
+    }
+    ref.invalidateSelf();
+  }
+
+  store.revision.addListener(changed);
+  ref.onDispose(() => store.revision.removeListener(changed));
+  return store.revision.value;
+});
+
+/// Rises after an episode progress write affecting [showId].
+final _podcastShowProgressRevisionProvider = Provider.autoDispose
+    .family<int, String>((ref, showId) {
+      final store = ref.watch(podcastProgressStoreProvider);
+      void changed() {
+        final change = store.lastChange;
+        if (change != null) {
+          if (change.kind != null && change.kind != MediaKind.episode) return;
+          if (change.collectionId != null && change.collectionId != showId) {
+            return;
+          }
+        }
+        ref.invalidateSelf();
+      }
+
+      store.revision.addListener(changed);
+      ref.onDispose(() => store.revision.removeListener(changed));
+      return store.revision.value;
+    });
 
 /// Rises when a download changes phase.
 final podcastDownloadsRevisionProvider = Provider<int>((ref) {
@@ -213,8 +260,8 @@ class PodcastsNotifier extends Notifier<PodcastsState> {
   PodcastsState build() {
     _repository = ref.watch(podcastRepositoryProvider);
     _progress = ref.watch(podcastProgressStoreProvider);
-    // Playback saves its position often; counts follow once it settles.
-    ref.listen<int>(podcastProgressRevisionProvider, (_, _) {
+    // Show unplayed counts only change when an episode's finished state flips.
+    ref.listen<int>(_podcastFinishedRevisionProvider, (_, _) {
       _progressReload?.cancel();
       _progressReload = Timer(const Duration(seconds: 2), () {
         if (ref.mounted) unawaited(reload());
@@ -242,11 +289,15 @@ class PodcastsNotifier extends Notifier<PodcastsState> {
       try {
         final shows = await _database.shows();
         final counts = await _database.counts();
+        final finishedByShow = shows.isEmpty
+            ? const <String, int>{}
+            : await _progress.finishedCountsByCollection(
+                kind: MediaKind.episode,
+              );
         final summaries = <PodcastShowSummary>[];
         for (final show in shows) {
           final count = counts[show.id] ?? const PodcastShowCounts();
-          final progress = await _progress.forCollection(show.id);
-          final finished = progress.values.where((p) => p.finished).length;
+          final finished = finishedByShow[show.id] ?? 0;
           summaries.add(
             PodcastShowSummary(
               show: show,
@@ -467,7 +518,7 @@ String? _downloadedPath(
 final podcastEpisodesProvider = FutureProvider.autoDispose
     .family<List<PodcastEpisodeView>, String>((ref, showId) async {
       ref.watch(podcastStoreRevisionProvider);
-      ref.watch(podcastProgressRevisionProvider);
+      ref.watch(_podcastShowProgressRevisionProvider(showId));
       ref.watch(podcastDownloadsRevisionProvider);
       final database = ref.watch(podcastDatabaseProvider);
       final downloads = ref.watch(podcastDownloadsProvider);
@@ -519,18 +570,20 @@ Future<List<PodcastEpisodeView>> _views(
   Ref ref,
   List<PodcastEpisodeRecord> records,
 ) async {
+  if (records.isEmpty) return const [];
   final database = ref.read(podcastDatabaseProvider);
   final downloads = ref.read(podcastDownloadsProvider);
   final progressStore = ref.read(podcastProgressStoreProvider);
   final shows = {for (final show in await database.shows()) show.id: show};
-  final progress = <String, Map<String, MediaProgress>>{};
+  final progress = await progressStore.forCollections([
+    for (final record in records)
+      if (shows.containsKey(record.episode.showId)) record.episode.showId,
+  ]);
   final views = <PodcastEpisodeView>[];
   for (final record in records) {
     final show = shows[record.episode.showId];
     if (show == null) continue;
-    final ofShow = progress[show.id] ??= await progressStore.forCollection(
-      show.id,
-    );
+    final ofShow = progress[show.id] ?? const <String, MediaProgress>{};
     views.add(
       PodcastEpisodeView(
         episode: record.episode,
@@ -702,10 +755,33 @@ class PodcastActions {
   PodcastDownloads get _downloads => _ref.read(podcastDownloadsProvider);
   MediaProgressStore get _progress => _ref.read(podcastProgressStoreProvider);
 
-  Future<String?> _pathOf(PodcastEpisode episode) async {
-    final path = await _downloads.downloadedPath(episode.id);
-    if (path == null || !await File(path).exists()) return null;
-    return path;
+  Future<Map<String, String>> _existingDownloadedPaths(
+    String showId,
+    List<PodcastEpisode> items,
+  ) async {
+    await _downloads.load();
+    final dbPaths = await _repository.database.downloadedPathsOfShow(showId);
+    final candidates = <String, String>{};
+    for (final item in items) {
+      final state = _downloads.current(item.id);
+      final path = state.phase == PodcastDownloadPhase.done
+          ? state.path
+          : (state.phase == PodcastDownloadPhase.none
+                ? dbPaths[item.id]
+                : null);
+      if (path != null && path.isNotEmpty) {
+        candidates[item.id] = path;
+      }
+    }
+    if (candidates.isEmpty) return const {};
+    final entries = candidates.entries.toList(growable: false);
+    final exists = await Future.wait([
+      for (final entry in entries) File(entry.value).exists(),
+    ]);
+    return {
+      for (var i = 0; i < entries.length; i++)
+        if (exists[i]) entries[i].key: entries[i].value,
+    };
   }
 
   /// Plays [episode] of [show]; with [queue], plays on through it in its
@@ -721,9 +797,10 @@ class PodcastActions {
     var index = items.indexWhere((item) => item.id == episode.id);
     final list = index < 0 ? [episode, ...items] : items;
     if (index < 0) index = 0;
+    final downloadedPaths = await _existingDownloadedPaths(show.id, list);
     final playables = <PlayableMedia>[
       for (final item in list)
-        episodePlayable(item, show, downloadedPath: await _pathOf(item)),
+        episodePlayable(item, show, downloadedPath: downloadedPaths[item.id]),
     ];
     await _ref
         .read(musicPlayerControllerProvider)
@@ -751,14 +828,17 @@ class PodcastActions {
   Future<void> markAllPlayed(String showId) async {
     final records = await _repository.database.episodesOf(showId);
     final progress = await _progress.forCollection(showId);
-    for (final record in records) {
-      if (progress[record.id]?.finished ?? false) continue;
-      await _progress.setFinished(
-        mediaId: record.id,
+    final unplayed = [
+      for (final record in records)
+        if (!(progress[record.id]?.finished ?? false))
+          (mediaId: record.id, duration: record.episode.duration),
+    ];
+    if (unplayed.isNotEmpty) {
+      await _progress.setFinishedBatch(
+        items: unplayed,
         kind: MediaKind.episode,
         collectionId: showId,
         finished: true,
-        duration: record.episode.duration,
       );
     }
     if (await _repository.markShowSeen(showId)) {

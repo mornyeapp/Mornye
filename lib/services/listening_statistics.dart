@@ -74,7 +74,12 @@ class ListeningSummary {
   final Map<String, int> artists;
   final Map<String, int> days;
 
+  static final Expando<Map<String, String>> _artistArtworkCache =
+      Expando<Map<String, String>>('ListeningSummary.artistArtwork');
+
   Map<String, String> get artistArtwork {
+    final cached = _artistArtworkCache[this];
+    if (cached != null) return cached;
     final artwork = <String, String>{};
     final listeningTime = <String, int>{};
     for (final total in tracks) {
@@ -89,6 +94,7 @@ class ListeningSummary {
         listeningTime[artist] = total.milliseconds;
       }
     }
+    _artistArtworkCache[this] = artwork;
     return artwork;
   }
 

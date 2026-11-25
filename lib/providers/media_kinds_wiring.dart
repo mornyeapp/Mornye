@@ -20,10 +20,11 @@ void installMediaKindPlayback() {
 }
 
 /// Moves the episode chapter reader onto the app's own podcast repository,
-/// which also knows the shows looked at but not followed.
+/// which also knows the shows looked at but not followed. Resolved lazily so
+/// cold start does not open the podcast database before an episode plays.
 void installAppPodcastChapters(WidgetRef ref) => installPodcastChapters(
-  repository: ref.read(podcastRepositoryProvider),
-  fetch: ref.read(podcastFetchProvider),
+  resolveRepository: () => ref.read(podcastRepositoryProvider),
+  resolveFetch: () => ref.read(podcastFetchProvider),
 );
 
 /// Tells which station the player moved to by itself, by Next or Previous

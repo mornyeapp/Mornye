@@ -1077,6 +1077,30 @@ class AutoplayTaste {
   Future<List<AutoplayTastePlay>> readLog() async =>
       autoplayTastePlaysFromRows(await _readRows());
 
+  /// Reads only timestamp and outcome columns from `plays` for rhythm stats,
+  /// avoiding hydrating up to 5,000 song and artist strings into Dart.
+  Future<List<AutoplayTastePlay>> readRhythmLog() async {
+    await flush();
+    final rows = await (await _open()).query(
+      'plays',
+      columns: const ['at', 'kind'],
+      orderBy: 'id',
+    );
+    final kinds = AutoplayFeedbackKind.values.asNameMap();
+    return [
+      for (final row in rows)
+        if (kinds[row['kind']] case final kind?)
+          AutoplayTastePlay(
+            id: 0,
+            song: '',
+            artist: '',
+            at: DateTime.fromMillisecondsSinceEpoch((row['at'] as num).toInt()),
+            kind: kind,
+            reward: 0,
+          ),
+    ];
+  }
+
   Future<List<Map<String, Object?>>> _readRows() async {
     await flush();
     return (await _open()).query('plays', orderBy: 'id');

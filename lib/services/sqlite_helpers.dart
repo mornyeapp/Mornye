@@ -560,6 +560,53 @@ Future<List<String>> findPhysicalFileRowIds(
   return ids.toList();
 }
 
+/// Maps each matched input path in [filePaths] to its first matching row id in
+/// [table] using chunked indexed lookups on `${table}_path_keys`.
+Future<Map<String, String>> findPhysicalFileRowIdsByPath(
+  DatabaseExecutor db,
+  String table,
+  Iterable<String> filePaths,
+) async {
+  final paths = filePaths.toSet().toList(growable: false);
+  if (paths.isEmpty) return const {};
+  final keyToPaths = <String, List<String>>{};
+  for (final path in paths) {
+    for (final key in buildPhysicalPathMatchKeys(path)) {
+      (keyToPaths[key] ??= <String>[]).add(path);
+    }
+  }
+  if (keyToPaths.isEmpty) return const {};
+  final values = keyToPaths.keys.toList(growable: false);
+  final matched = <String, String>{};
+  const chunkSize = 450;
+  for (var start = 0; start < values.length; start += chunkSize) {
+    final chunk = values.sublist(
+      start,
+      (start + chunkSize).clamp(0, values.length),
+    );
+    final placeholders = List.filled(chunk.length, '?').join(',');
+    final rows = await db.rawQuery('''
+      SELECT DISTINCT item.id, item.file_path
+      FROM $table item
+      JOIN ${table}_path_keys keys ON keys.item_id = item.id
+      WHERE keys.path_key IN ($placeholders)
+    ''', chunk);
+    for (final row in rows) {
+      final id = row['id'] as String;
+      for (final key in buildPhysicalPathMatchKeys(
+        row['file_path'] as String?,
+      )) {
+        final targets = keyToPaths[key];
+        if (targets == null) continue;
+        for (final path in targets) {
+          matched.putIfAbsent(path, () => id);
+        }
+      }
+    }
+  }
+  return matched;
+}
+
 Future<void> backfillPathKeys(
   Database db,
   String sourceTable,

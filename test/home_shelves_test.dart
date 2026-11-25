@@ -574,7 +574,7 @@ void main() {
         _media.add(const MediaItem(id: 'a', title: 'A'));
         final first = await container.read(homeOnRepeatProvider.future);
         final lookups = _lookupsRan();
-        expect(lookups, greaterThan(10));
+        expect(lookups, greaterThan(0));
         expect(_ran(_statisticsRead), 1);
 
         _media.add(const MediaItem(id: 'b', title: 'B'));

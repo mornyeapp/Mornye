@@ -60,8 +60,16 @@ class PodcastDatabase {
           version: _version,
           onCreate: _create,
           onUpgrade: _upgrade,
+          onOpen: _onOpen,
         ),
       );
+
+  static Future<void> _onOpen(Database db) async {
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_episodes_show_new '
+      'ON episodes(show_id, is_new)',
+    );
+  }
 
   static Future<void> _create(Database db, int version) async {
     await db.execute('''
@@ -98,6 +106,7 @@ class PodcastDatabase {
       'CREATE INDEX IF NOT EXISTS idx_episodes_download '
       'ON episodes(download_state) WHERE download_state IS NOT NULL',
     );
+    await _onOpen(db);
   }
 
   static Future<void> _upgrade(Database db, int oldVersion, int _) =>
@@ -332,6 +341,23 @@ class PodcastDatabase {
       where: 'id = ?',
       whereArgs: [episodeId],
     );
+  }
+
+  /// Finished download paths of [showId], keyed by episode id.
+  Future<Map<String, String>> downloadedPathsOfShow(String showId) async {
+    final db = await _open();
+    final rows = await db.query(
+      'episodes',
+      columns: ['id', 'downloaded_path'],
+      where:
+          'show_id = ? AND download_state = ? AND downloaded_path IS NOT NULL',
+      whereArgs: [showId, 'done'],
+    );
+    return {
+      for (final row in rows)
+        if (row['downloaded_path'] case final String path when path.isNotEmpty)
+          row['id']! as String: path,
+    };
   }
 
   /// Episodes with a saved download phase, optionally of one [state].

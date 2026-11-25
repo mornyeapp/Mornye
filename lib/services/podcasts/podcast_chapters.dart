@@ -102,16 +102,24 @@ Future<List<MediaChapter>> loadPodcastChapters(
 /// Lets the player read episode chapters: finds the episode by the queue
 /// item id among followed and lately previewed shows.
 void installPodcastChapters({
-  required PodcastRepository repository,
+  PodcastRepository? repository,
+  PodcastRepository Function()? resolveRepository,
   PodcastFetch? fetch,
+  PodcastFetch Function()? resolveFetch,
   MediaChapters? chapters,
 }) {
-  final read = fetch ?? httpPodcastFetch();
+  assert(
+    repository != null || resolveRepository != null,
+    'Provide repository or resolveRepository',
+  );
+  PodcastFetch? cachedFetch = fetch;
   (chapters ?? MediaChapters.instance).register(MediaKind.episode, (
     media,
   ) async {
-    final episode = await repository.findEpisode(media.id);
+    final repo = repository ?? resolveRepository!();
+    final episode = await repo.findEpisode(media.id);
     if (episode == null) return const [];
+    final read = cachedFetch ??= resolveFetch?.call() ?? httpPodcastFetch();
     return loadPodcastChapters(episode, fetch: read);
   });
 }

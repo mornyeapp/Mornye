@@ -70,6 +70,11 @@ class _Store extends MediaProgressStore {
       };
 
   @override
+  Future<Map<String, Map<String, MediaProgress>>> forCollections(
+    Iterable<String> collectionIds,
+  ) async => {for (final id in collectionIds) id: await forCollection(id)};
+
+  @override
   Future<void> save({
     required String mediaId,
     required MediaKind kind,
@@ -109,6 +114,28 @@ class _Store extends MediaProgressStore {
       finished: finished,
       updatedAt: now ?? DateTime(2026, 11, 2),
     );
+    _changes.value++;
+  }
+
+  @override
+  Future<void> setFinishedBatch({
+    required List<({String mediaId, Duration? duration})> items,
+    required MediaKind kind,
+    String collectionId = '',
+    required bool finished,
+    DateTime? now,
+  }) async {
+    for (final item in items) {
+      this.items[item.mediaId] = MediaProgress(
+        mediaId: item.mediaId,
+        kind: kind,
+        collectionId: collectionId,
+        position: Duration.zero,
+        duration: item.duration ?? Duration.zero,
+        finished: finished,
+        updatedAt: now ?? DateTime(2026, 11, 2),
+      );
+    }
     _changes.value++;
   }
 }

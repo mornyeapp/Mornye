@@ -323,44 +323,41 @@ Future<List<HomeRepeatTrack>> _homeRepeatTracks(
   ];
   if (missing.isNotEmpty) {
     final database = LibraryDatabase.instance;
-    final downloads = await Future.wait([
-      for (final key in missing) history.getByFilePathAsync(key),
-    ]);
+    final downloads = await history.getByFilePathsAsync(missing);
     final scannedKeys = [
-      for (final (index, key) in missing.indexed)
-        if (downloads[index] == null) key,
+      for (final key in missing)
+        if (!downloads.containsKey(key)) key,
     ];
-    final scannedIds = await Future.wait([
-      for (final key in scannedKeys) database.getPhysicalFileIds([key]),
-    ]);
+    final scannedIds = scannedKeys.isEmpty
+        ? const <String, String>{}
+        : await database.getPhysicalFileIdsByPath(scannedKeys);
     // With Local Library off its songs stay off Home as well.
-    final rows = includeLocal
+    final rows = includeLocal && scannedIds.isNotEmpty
         ? {
-            for (final row in await database.getByIds([
-              for (final ids in scannedIds)
-                if (ids.isNotEmpty) ids.first,
-            ]))
+            for (final row in await database.getByIds(
+              scannedIds.values.toSet().toList(growable: false),
+            ))
               row['id']: row,
           }
         : const <Object?, Map<String, dynamic>>{};
-    for (final (index, key) in missing.indexed) {
-      if (downloads[index] case final downloaded?) {
+    for (final key in missing) {
+      if (downloads[key] case final downloaded?) {
         matches[key] = (
           item: UnifiedLibraryItem.fromDownloadHistory(downloaded),
           hidden: false,
         );
       }
     }
-    for (final (index, key) in scannedKeys.indexed) {
-      final ids = scannedIds[index];
-      final row = ids.isEmpty ? null : rows[ids.first];
+    for (final key in scannedKeys) {
+      final id = scannedIds[key];
+      final row = id == null ? null : rows[id];
       matches[key] = (
         item: row == null
             ? null
             : UnifiedLibraryItem.fromLocalLibrary(
                 LocalLibraryItem.fromJson(row),
               ),
-        hidden: ids.isNotEmpty && !includeLocal,
+        hidden: id != null && !includeLocal,
       );
     }
   }

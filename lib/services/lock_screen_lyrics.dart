@@ -302,6 +302,17 @@ Stream<bool> lockScreenShowing() {
   return _inBackground();
 }
 
+/// Whether the display is currently interactive (awake). Used on Android so
+/// widget-only lyric updates pause while the screen is off in a pocket.
+Stream<bool> screenInteractive() {
+  if (defaultTargetPlatform == TargetPlatform.android) {
+    return const EventChannel(
+      'com.zarz.mornye/screen_interactive',
+    ).receiveBroadcastStream().map((interactive) => interactive != false);
+  }
+  return Stream<bool>.value(true);
+}
+
 Stream<bool> _inBackground() {
   bool hidden(AppLifecycleState? state) =>
       state == AppLifecycleState.hidden || state == AppLifecycleState.paused;
@@ -357,12 +368,14 @@ class LockScreenLyrics extends AudioServicePlatform {
   LockScreenLyrics(
     this.platform, {
     Stream<bool> Function()? lockScreen,
+    Stream<bool> Function()? screenOn,
     PlayerMetadataController Function()? metadata,
     Future<Duration> Function(MediaItemMessage item)? lyricsOffset,
     ValueNotifier<PlacedLyricLine?>? widgetLine,
     this.restatePosition = false,
     DateTime Function()? now,
   }) : _lockScreen = lockScreen ?? lockScreenShowing,
+       _screenOnStream = screenOn ?? screenInteractive,
        _createMetadata = metadata ?? PlayerMetadataController.new,
        _lyricsOffset = lyricsOffset ?? _storedLyricsOffset,
        widgetLine = widgetLine ?? widgetLyricLine,
@@ -381,6 +394,7 @@ class LockScreenLyrics extends AudioServicePlatform {
   static const minimumInterval = Duration(milliseconds: 500);
 
   final Stream<bool> Function() _lockScreen;
+  final Stream<bool> Function() _screenOnStream;
   final PlayerMetadataController Function() _createMetadata;
 
   /// The lyrics timing of an item: app-wide plus the song's own.
@@ -395,7 +409,9 @@ class LockScreenLyrics extends AudioServicePlatform {
   bool _inNotification = false;
   bool _inWidget = false;
   bool _showing = false;
+  bool _screenOn = true;
   StreamSubscription<bool>? _lockScreenStates;
+  StreamSubscription<bool>? _screenOnStates;
   PlayerMetadataController? _metadata;
 
   /// The media item [_metadata] reads, by id.
@@ -429,12 +445,19 @@ class LockScreenLyrics extends AudioServicePlatform {
         _setShowing,
         onError: (Object error) => _log.w('No lock screen state: $error'),
       );
+      _screenOnStates = _screenOnStream().listen(
+        _setScreenOn,
+        onError: (Object error) => _log.w('No screen state: $error'),
+      );
       _placesChanged();
       return;
     }
     unawaited(_lockScreenStates?.cancel());
     _lockScreenStates = null;
+    unawaited(_screenOnStates?.cancel());
+    _screenOnStates = null;
     _showing = false;
+    _screenOn = true;
     _update();
     _metadata
       ?..removeListener(_lyricsChanged)
@@ -474,11 +497,11 @@ class LockScreenLyrics extends AudioServicePlatform {
   }
 
   /// Whether the line is followed at all: some place shows it.
-  bool get _active => _enabled && (_showing || _inNotification || _inWidget);
+  bool get _active => _onSession || _onWidget;
 
   bool get _onSession => _enabled && (_showing || _inNotification);
 
-  bool get _onWidget => _enabled && _inWidget;
+  bool get _onWidget => _enabled && _inWidget && _screenOn;
 
   /// [_line] as a place that is [on] shows it.
   PlacedLyricLine? _placed(bool on) {
@@ -495,6 +518,13 @@ class LockScreenLyrics extends AudioServicePlatform {
     if (showing == _showing) return;
     _showing = showing;
     if (showing) _load();
+    _update();
+  }
+
+  void _setScreenOn(bool screenOn) {
+    if (screenOn == _screenOn) return;
+    _screenOn = screenOn;
+    if (screenOn && _inWidget) _load();
     _update();
   }
 

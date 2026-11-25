@@ -346,7 +346,14 @@ class _MainShellState extends ConsumerState<MainShell>
         ref.read(extensionAutoUpdateProvider.notifier).checkAfterStartup(),
       );
       if (ref.read(settingsProvider).usesBuiltInPlayer) {
-        unawaited(ref.read(podcastRefresherProvider).checkAfterStartup());
+        unawaited(() async {
+          // Feeds wait behind the extensions, and refresh without them too.
+          try {
+            await ref.read(extensionProvider.notifier).ensureInitialized();
+          } catch (_) {}
+          if (!mounted) return;
+          await ref.read(podcastRefresherProvider).checkAfterStartup();
+        }());
       }
       // Library menus are built synchronously and offer an upload only once
       // the writable connections are known.

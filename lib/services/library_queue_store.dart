@@ -418,6 +418,20 @@ class LibraryQueueStore {
     columns: 'release_date, format, bit_depth, sample_rate',
   );
 
+  /// Genre, release date, format, bit depth and sample rate of each Library
+  /// song among [matchKeys] in a single SQLite pass.
+  Future<List<Map<String, Object?>>> genresAndDetailsOfSongs(
+    List<String> matchKeys, {
+    required bool includeLocal,
+  }) => _rowsOfSongs(
+    matchKeys,
+    includeLocal: includeLocal,
+    // A genre counts where [genresOfSongs] counts it: with a sort genre.
+    columns:
+        "CASE WHEN sort_genre != '' THEN TRIM(genre) ELSE '' END "
+        'AS genre_name, release_date, format, bit_depth, sample_rate',
+  );
+
   /// `match_key` and [columns] of the songs among [matchKeys] in both
   /// sources, in chunks under SQLite's limit of 999 variables.
   Future<List<Map<String, Object?>>> _rowsOfSongs(

@@ -890,6 +890,30 @@ void main() {
       expect((await cache.read('c'))!.translations, ['c']);
     });
 
+    test('a large cache is saved and read back whole', () async {
+      // Enough songs and text for the save and the read to leave the main
+      // isolate (16 songs, 64 KB).
+      final line = 'translated line ' * 40;
+      final cache = LyricsTranslationCache(directory: () async => directory);
+      for (var song = 0; song < 24; song++) {
+        await cache.write(
+          'song$song',
+          LyricsTranslationResult([for (var i = 0; i < 8; i++) '$song $line']),
+        );
+      }
+      final file = File('${directory.path}/lyrics_translations.json');
+      expect(await file.length(), greaterThan(64 * 1024));
+      final reopened = LyricsTranslationCache(directory: () async => directory);
+      expect(await reopened.count(), 24);
+      expect((await reopened.read('song23'))!.translations.first, '23 $line');
+      // A later save keeps what was read.
+      await reopened.write('more', const LyricsTranslationResult(['x']));
+      expect(
+        await LyricsTranslationCache(directory: () async => directory).count(),
+        25,
+      );
+    });
+
     test('an unreadable file starts empty', () async {
       await File(
         '${directory.path}/lyrics_translations.json',

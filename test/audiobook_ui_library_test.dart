@@ -69,6 +69,11 @@ class _Store extends MediaProgressStore {
         for (final entry in items.entries)
           if (entry.value.collectionId == collectionId) entry.key: entry.value,
       };
+
+  @override
+  Future<Map<String, Map<String, MediaProgress>>> forCollections(
+    Iterable<String> collectionIds,
+  ) async => {for (final id in collectionIds) id: await forCollection(id)};
 }
 
 /// The audiobooks notifier without a database or scanner: it serves a set

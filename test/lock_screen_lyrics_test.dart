@@ -91,6 +91,7 @@ class _Harness {
   final bool? storedOffsets;
   final os = _Os();
   final _lockScreen = StreamController<bool>.broadcast(sync: true);
+  final _screenOn = StreamController<bool>.broadcast(sync: true);
 
   /// What the player widget is given of the line.
   final widget = ValueNotifier<PlacedLyricLine?>(null);
@@ -99,6 +100,7 @@ class _Harness {
     os,
     widgetLine: widget,
     lockScreen: () => _lockScreen.stream,
+    screenOn: () => _screenOn.stream,
     metadata: () => PlayerMetadataController(
       readMetadata: (path) async => {'lyrics': _lyrics[path] ?? ''},
       parseLyrics: (raw) async => LyricsParser.parse(raw),
@@ -119,6 +121,12 @@ class _Harness {
     return flush();
   }
 
+  /// Turns the display on or off.
+  Future<void> screen(bool on) {
+    _screenOn.add(on);
+    return flush();
+  }
+
   /// Plays [id] from the start.
   Future<void> play(String id, String title, {String? source}) {
     session.setMediaItem(_item(id, title, source: source));
@@ -131,6 +139,7 @@ class _Harness {
     session.enabled = false;
     await elapse(1);
     await _lockScreen.close();
+    await _screenOn.close();
   }
 }
 
@@ -395,6 +404,29 @@ void main() {
       h.session.inWidget = false;
       await h.elapse(1);
       expect(h.widget.value, isNull);
+      await h.close();
+    });
+
+    testWidgets('the widget line rests while the display is off', (
+      tester,
+    ) async {
+      final h = _Harness(tester);
+      h.session
+        ..inWidget = true
+        ..enabled = true;
+      await h.play('a', 'Song');
+      await h.elapse(1);
+      expect(h.widget.value?.text, 'First line');
+
+      await h.screen(false);
+      await h.elapse(1);
+      expect(h.widget.value, isNull);
+      // The song went on meanwhile: the line is the one sung now.
+      await h.elapse(2);
+      await h.screen(true);
+      await h.elapse(1);
+      expect(h.widget.value?.text, 'Second line');
+      expect(h.os.titles, ['Song']);
       await h.close();
     });
 

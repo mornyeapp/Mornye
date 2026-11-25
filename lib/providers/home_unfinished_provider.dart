@@ -100,6 +100,10 @@ Future<int> countRecognizedNotInLibrary(
   List<RecognizedSong> history,
   RecognitionLibrary library,
 ) async {
+  if (history.isEmpty) return 0;
+  if (library is BatchRecognitionLibrary) {
+    return library.countMissing(history);
+  }
   var missing = 0;
   for (final song in history) {
     if (await findRecognizedSong(song, library) == null) missing++;
@@ -113,12 +117,98 @@ final homeRecognitionLookupProvider = Provider<RecognitionLibrary>(
   _IndexedRecognitionLibrary.new,
 );
 
-class _IndexedRecognitionLibrary implements RecognitionLibrary {
+class _IndexedRecognitionLibrary implements BatchRecognitionLibrary {
   _IndexedRecognitionLibrary(this.ref);
 
   final Ref ref;
 
   bool get _includeLocal => ref.read(settingsProvider).localLibraryEnabled;
+
+  @override
+  Future<int> countMissing(List<RecognizedSong> history) async {
+    if (history.isEmpty) return 0;
+    final requests = <HistoryLookupRequest>[];
+    final owners = <int>[];
+    for (var i = 0; i < history.length; i++) {
+      final song = history[i];
+      final isrc = song.isrc?.trim().toUpperCase() ?? '';
+      final pairs = recognitionLookupPairs(song.title, song.artist);
+      if (pairs.isEmpty) {
+        if (isrc.isNotEmpty) {
+          requests.add(
+            HistoryLookupRequest(
+              spotifyId: '',
+              isrc: isrc,
+              trackName: '',
+              artistName: '',
+            ),
+          );
+          owners.add(i);
+        }
+      } else {
+        for (var p = 0; p < pairs.length; p++) {
+          final (title, artist) = pairs[p];
+          requests.add(
+            HistoryLookupRequest(
+              spotifyId: '',
+              isrc: p == 0 && isrc.isNotEmpty ? isrc : null,
+              trackName: title,
+              artistName: artist,
+            ),
+          );
+          owners.add(i);
+        }
+      }
+    }
+    final matched = List<bool>.filled(history.length, false);
+    if (requests.isNotEmpty) {
+      final historyHits = await ref
+          .read(downloadHistoryProvider.notifier)
+          .hasExistingBatchAsync(requests);
+      for (var i = 0; i < historyHits.length; i++) {
+        if (historyHits[i]) matched[owners[i]] = true;
+      }
+    }
+    if (_includeLocal) {
+      final localRequests = <LocalLibraryBatchLookupRequest>[];
+      final localOwners = <int>[];
+      for (var i = 0; i < requests.length; i++) {
+        if (matched[owners[i]]) continue;
+        final request = requests[i];
+        localRequests.add(
+          LocalLibraryBatchLookupRequest(
+            isrc: request.isrc,
+            trackName: request.trackName,
+            artistName: request.artistName,
+          ),
+        );
+        localOwners.add(owners[i]);
+      }
+      if (localRequests.isNotEmpty) {
+        final localHits = await LibraryDatabase.instance.findExistingBatch(
+          localRequests,
+        );
+        for (var i = 0; i < localHits.length; i++) {
+          final hit = localHits[i];
+          if (hit == null) continue;
+          // A song known by its ISRC alone is found by that, never by the
+          // empty title it shares with an untagged file.
+          final request = localRequests[i];
+          if (request.trackName.isEmpty &&
+              request.artistName.isEmpty &&
+              '${hit['isrc'] ?? ''}'.trim().toUpperCase() != request.isrc) {
+            continue;
+          }
+          matched[localOwners[i]] = true;
+        }
+      }
+    }
+    var missing = 0;
+    for (final hit in matched) {
+      if (!hit) missing++;
+    }
+    return missing;
+  }
 
   @override
   Future<RecognitionLibraryMatch?> byIsrc(String isrc) async {

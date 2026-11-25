@@ -438,9 +438,26 @@ final audiobookProvider = Provider.family<Audiobook?, String>(
   (ref, id) => ref.watch(audiobooksProvider.select((s) => s.bookById(id))),
 );
 
-/// Recomputes [ref]'s provider whenever the player stores progress.
-void _followProgress(Ref ref, MediaProgressStore store) {
-  void changed() => ref.invalidateSelf();
+/// Recomputes [ref]'s provider whenever the player stores book progress
+/// (optionally narrowed to one [collectionId]).
+void _followProgress(
+  Ref ref,
+  MediaProgressStore store, {
+  String? collectionId,
+}) {
+  void changed() {
+    final change = store.lastChange;
+    if (change != null) {
+      if (change.kind != null && change.kind != MediaKind.book) return;
+      if (collectionId != null &&
+          change.collectionId != null &&
+          change.collectionId != collectionId) {
+        return;
+      }
+    }
+    ref.invalidateSelf();
+  }
+
   store.revision.addListener(changed);
   ref.onDispose(() => store.revision.removeListener(changed));
 }
@@ -449,7 +466,7 @@ void _followProgress(Ref ref, MediaProgressStore store) {
 final audiobookProgressProvider = FutureProvider.autoDispose
     .family<AudiobookProgress, String>((ref, bookId) async {
       final store = ref.watch(audiobookProgressStoreProvider);
-      _followProgress(ref, store);
+      _followProgress(ref, store, collectionId: bookId);
       final book = ref.watch(audiobookProvider(bookId));
       if (book == null) return AudiobookProgress.none(bookId);
       return AudiobookProgress.of(book, await store.forCollection(bookId));
@@ -463,16 +480,19 @@ final audiobooksInProgressProvider =
       final store = ref.watch(audiobookProgressStoreProvider);
       _followProgress(ref, store);
       final books = ref.watch(audiobooksProvider.select((s) => s.books));
-      final progress = await Future.wait([
-        for (final book in books)
-          store
-              .forCollection(book.id)
-              .then((stored) => AudiobookProgress.of(book, stored)),
+      if (books.isEmpty) return const [];
+      final byCollection = await store.forCollections([
+        for (final book in books) book.id,
       ]);
-      final started = [
-        for (var i = 0; i < books.length; i++)
-          if (progress[i].inProgress) (book: books[i], progress: progress[i]),
-      ];
+      final started = <({Audiobook book, AudiobookProgress progress})>[];
+      for (final book in books) {
+        final stored = byCollection[book.id];
+        if (stored == null || stored.isEmpty) continue;
+        final progress = AudiobookProgress.of(book, stored);
+        if (progress.inProgress) {
+          started.add((book: book, progress: progress));
+        }
+      }
       started.sort(
         (a, b) => (b.progress.updatedAt ?? DateTime(0)).compareTo(
           a.progress.updatedAt ?? DateTime(0),
@@ -616,17 +636,16 @@ class AudiobookActions {
 
   /// Marks every part of [book] heard, or not heard (which forgets the
   /// positions too).
-  Future<void> markFinished(Audiobook book, bool finished) async {
-    for (final part in book.parts) {
-      await _progress.setFinished(
-        mediaId: book.partMediaId(part.index),
+  Future<void> markFinished(Audiobook book, bool finished) =>
+      _progress.setFinishedBatch(
+        items: [
+          for (final part in book.parts)
+            (mediaId: book.partMediaId(part.index), duration: part.duration),
+        ],
         kind: MediaKind.book,
         collectionId: book.id,
         finished: finished,
-        duration: part.duration,
       );
-    }
-  }
 
   /// Forgets how far [book] got and, with [play], plays it from the start.
   Future<void> restart(Audiobook book, {bool play = true}) async {
