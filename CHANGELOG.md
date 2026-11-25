@@ -56,6 +56,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 
 ### Fixed
 
+- **Deleted Songs Leave the Album Page**: Songs deleted from a Library album page stayed in its list and its song count until the page was opened again, though their files were gone. They now leave the list at once.
 - **Lyrics Controls Hide Again After Lyrics Timing**: When the next song started while *Lyrics timing* was open, the player's controls stopped hiding by themselves over the lyrics until the player was closed. They hide again once the sheet closes.
 - **Library Page After a Style Change**: Switching to the Mornye style and back to Material could show the Library's first page (for example Songs) while the tab bar still marked the tab you were on (for example Albums). The marked tab's page now shows.
 - **Playlist Selection on Another Page**: Playlists selected on the Library's *Playlists* page stayed selected after moving to another page, with their bar still at the bottom. Changing the page now ends the selection, as it already did for songs.

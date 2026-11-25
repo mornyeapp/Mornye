@@ -100,6 +100,9 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
   Object? _loadError;
   int _loadGeneration = 0;
 
+  /// Songs deleted from this page; the songs it was given still hold them.
+  final Set<String> _deletedIds = {};
+
   void _showCueVirtualTrackSnackBar() {
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text(cueVirtualTrackRequiresSplitMessage)),
@@ -153,7 +156,9 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
 
   void _rebuildTrackCaches() {
     _trackOrder = AlbumTrackOrder(
-      _loadedTracks ?? widget.tracks,
+      (_loadedTracks ?? widget.tracks).where(
+        (track) => !_deletedIds.contains(track.id),
+      ),
       discNumber: (track) => track.discNumber,
       trackNumber: (track) => track.trackNumber,
       trackName: (track) => track.trackName,
@@ -180,6 +185,7 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
     }
     final libraryNotifier = ref.read(localLibraryProvider.notifier);
     final tracksById = {for (final track in currentTracks) track.id: track};
+    var deletedIds = const <String>[];
 
     final deletedCount = await confirmAndDeleteTracks(
       context: context,
@@ -196,6 +202,7 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
         return true;
       },
       persistDeletedItems: (ids) async {
+        deletedIds = ids;
         final items = ids.map((id) => tracksById[id]!);
         await removeDeletedLibraryFileEntries(
           container,
@@ -212,8 +219,14 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
       onExitSelectionMode: exitSelectionMode,
     );
 
-    if (deletedCount == currentTracks.length && mounted) {
+    if (!mounted) return;
+    if (deletedCount == currentTracks.length) {
       Navigator.pop(context);
+    } else if (deletedIds.isNotEmpty) {
+      setState(() {
+        _deletedIds.addAll(deletedIds);
+        _rebuildTrackCaches();
+      });
     }
   }
 
