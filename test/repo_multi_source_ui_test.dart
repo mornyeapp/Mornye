@@ -219,6 +219,17 @@ void main() {
         expect(find.text('This repository is already added'), findsOneWidget);
         expect(repo.added, isEmpty);
 
+        // Editing the address answers the error, which leaves at once.
+        await tester.enterText(
+          find.descendant(
+            of: find.byKey(const ValueKey('repository-url-field')),
+            matching: find.byType(EditableText),
+          ),
+          _third,
+        );
+        await tester.pump();
+        expect(find.text('This repository is already added'), findsNothing);
+
         await submit(_third);
         expect(repo.added, [_third]);
         expect(find.byType(Dialog), findsNothing);
@@ -402,7 +413,10 @@ void main() {
       await _settle(tester);
       expect(find.text('Enter the repository address first'), findsOneWidget);
 
+      // Typing an address answers the error, which leaves at once.
       await tester.enterText(find.byType(EditableText), 'example');
+      await tester.pump();
+      expect(find.text('Enter the repository address first'), findsNothing);
       await tester.tap(find.text('Add Repository'));
       await _settle(tester);
       expect(

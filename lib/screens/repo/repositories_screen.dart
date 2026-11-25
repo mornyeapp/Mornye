@@ -167,6 +167,11 @@ class _AddRepositoryDialogState extends ConsumerState<_AddRepositoryDialog> {
     super.dispose();
   }
 
+  // The error was about the address as it was.
+  void _clearError(String _) {
+    if (_error != null) setState(() => _error = null);
+  }
+
   Future<void> _submit() async {
     final url = _controller.text.trim();
     if (ref.read(repoProvider).isAddingRepository) return;
@@ -208,6 +213,7 @@ class _AddRepositoryDialogState extends ConsumerState<_AddRepositoryDialog> {
               autofocus: true,
               enabled: !adding,
               padding: const EdgeInsets.all(12),
+              onChanged: _clearError,
               onSubmitted: (_) => _submit(),
             ),
             if (_error != null) ...[
@@ -231,6 +237,7 @@ class _AddRepositoryDialogState extends ConsumerState<_AddRepositoryDialog> {
               errorText: _error,
               keyboardType: TextInputType.url,
               autocorrect: false,
+              onChanged: _clearError,
               onSubmitted: (_) => _submit(),
             ),
         ],

@@ -425,6 +425,10 @@ class _RepoTabState extends ConsumerState<RepoTab> {
               const SizedBox(height: 32),
               AppTextField(
                 controller: _repoUrlController,
+                // The error was about the address as it was.
+                onChanged: (_) {
+                  if (_setupError != null) setState(() => _setupError = null);
+                },
                 outlined: true,
                 label: context.l10n.storeRepoUrlLabel,
                 hint: context.l10n.storeRepoUrlHint,
