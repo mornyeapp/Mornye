@@ -18,6 +18,7 @@ import 'package:mornye/providers/extension_auto_update_provider.dart';
 import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/network_upload_provider.dart';
+import 'package:mornye/providers/podcast_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/playback_notification_provider.dart';
 import 'package:mornye/providers/repo_provider.dart';
@@ -329,6 +330,9 @@ class _MainShellState extends ConsumerState<MainShell>
       unawaited(
         ref.read(extensionAutoUpdateProvider.notifier).checkAfterStartup(),
       );
+      if (ref.read(settingsProvider).usesBuiltInPlayer) {
+        unawaited(ref.read(podcastRefresherProvider).checkAfterStartup());
+      }
       // Library menus are built synchronously and offer an upload only once
       // the writable connections are known.
       ref.read(networkUploadConnectionsProvider);
@@ -393,6 +397,9 @@ class _MainShellState extends ConsumerState<MainShell>
     if (state == AppLifecycleState.resumed && _initialSafRepairComplete) {
       unawaited(_repairSafAccessIfNeeded());
       unawaited(ref.read(extensionAutoUpdateProvider.notifier).checkOnResume());
+      if (ref.read(settingsProvider).usesBuiltInPlayer) {
+        unawaited(ref.read(podcastRefresherProvider).checkOnResume());
+      }
     } else if (state == AppLifecycleState.paused) {
       unawaited(
         ref.read(musicPlayerRuntimeProvider).handler?.persistCurrentSession(),

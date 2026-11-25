@@ -440,9 +440,14 @@ class _HomeSections extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
     final showPlayer = ref.watch(playerUiEnabledProvider);
+    // The music card is for songs; spoken items have their own shelf.
     final hasMediaItem =
         showPlayer &&
-        ref.watch(currentMediaItemProvider.select((s) => s.value != null));
+        ref.watch(
+          currentMediaItemProvider.select(
+            (s) => s.value != null && mediaKindOf(s.value).isSong,
+          ),
+        );
     // Only values: a reload's loading state shows the previous one.
     final hasResume =
         showPlayer &&
@@ -1043,7 +1048,8 @@ class _HomeContinueListeningCardState
 
   @override
   Widget build(BuildContext context) {
-    final current = ref.watch(currentMediaItemProvider).value;
+    final playing = ref.watch(currentMediaItemProvider).value;
+    final current = mediaKindOf(playing).isSong ? playing : null;
     final resume = ref.watch(playbackResumeProvider).value;
     final mediaItem = current ?? resume?.media.toMediaItem();
     if (mediaItem == null) return const SizedBox.shrink();

@@ -21,6 +21,7 @@ import 'package:mornye/models/theme_settings.dart';
 import 'package:mornye/providers/download_queue_provider.dart';
 import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/providers/local_library_provider.dart';
+import 'package:mornye/providers/media_kinds_wiring.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/runtime_profile_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
@@ -223,6 +224,7 @@ void main() {
         safValidation = _startSafTreeValidation(bootstrapSettings);
       }
       musicPlayerRuntime.configure(bootstrapSettings);
+      installMediaKindPlayback();
       if (isDesktopPlatform) restoreDesktopSidebar(prefs);
       final bootstrapTheme = loadBootstrapThemeSettings(prefs);
       final initialSafValidation = safValidation == null
@@ -432,6 +434,7 @@ Future<void> _startBackgroundPlayback() async {
         covers: dependencies.coverStore,
       ),
     );
+    installMediaKindPlayback();
     await runtime.restoreSession();
     await runtime.initialize();
   } catch (error, stack) {
@@ -640,6 +643,7 @@ class _EagerInitializationState extends ConsumerState<EagerInitialization>
   DesktopLibraryWatcher? _desktopLibraryWatcher;
   ProviderSubscription<bool>? _desktopLibraryWatchSub;
   ProviderSubscription<List<LocalLibrarySource>>? _desktopLibrarySourcesSub;
+  ProviderSubscription<Object?>? _stationMovesSub;
 
   @override
   void initState() {
@@ -669,6 +673,8 @@ class _EagerInitializationState extends ConsumerState<EagerInitialization>
       _initializeAppServices();
       _initializeExtensions();
       _initializeDeferredProviders();
+      installAppPodcastChapters(ref);
+      _stationMovesSub = watchStationMoves(ref);
     });
   }
 
@@ -683,6 +689,7 @@ class _EagerInitializationState extends ConsumerState<EagerInitialization>
     _extensionAuthCallbackSubscription?.cancel();
     unawaited(_desktopDeepLinks?.dispose());
     _desktopLibraryWatchSub?.close();
+    _stationMovesSub?.close();
     _stopDesktopLibraryWatcher();
     NotificationService().verificationNotifications.setHandler(null);
     super.dispose();
