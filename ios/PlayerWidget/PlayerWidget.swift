@@ -21,19 +21,31 @@ struct PlayerEntry: TimelineEntry {
     let date: Date
     let state: PlayerWidgetState
     let configuration: PlayerWidgetConfiguration
+    let artworkImage: UIImage?
 }
 
 struct PlayerTimelineProvider: AppIntentTimelineProvider {
+    private static func loadArtwork(for state: PlayerWidgetState) -> UIImage? {
+        guard let url = state.artworkURL, let data = try? Data(contentsOf: url) else {
+            return nil
+        }
+        return UIImage(data: data)
+    }
+
     func placeholder(in context: Context) -> PlayerEntry {
-        PlayerEntry(date: .now, state: .preview, configuration: PlayerWidgetConfiguration())
+        PlayerEntry(date: .now, state: .preview, configuration: PlayerWidgetConfiguration(), artworkImage: nil)
     }
 
     func snapshot(for configuration: PlayerWidgetConfiguration, in context: Context) async -> PlayerEntry {
-        PlayerEntry(date: .now, state: context.isPreview ? .preview : .read(), configuration: configuration)
+        let state: PlayerWidgetState = context.isPreview ? .preview : .read()
+        let image = context.isPreview ? nil : Self.loadArtwork(for: state)
+        return PlayerEntry(date: .now, state: state, configuration: configuration, artworkImage: image)
     }
 
     func timeline(for configuration: PlayerWidgetConfiguration, in context: Context) async -> Timeline<PlayerEntry> {
-        Timeline(entries: [PlayerEntry(date: .now, state: .read(), configuration: configuration)], policy: .never)
+        let state = PlayerWidgetState.read()
+        let image = Self.loadArtwork(for: state)
+        return Timeline(entries: [PlayerEntry(date: .now, state: state, configuration: configuration, artworkImage: image)], policy: .never)
     }
 }
 
@@ -97,7 +109,7 @@ struct PlayerWidgetView: View {
 
     private var artwork: some View {
         Group {
-            if let url = entry.state.artworkURL, let data = try? Data(contentsOf: url), let image = UIImage(data: data) {
+            if let image = entry.artworkImage {
                 Image(uiImage: image).resizable().scaledToFit()
             } else {
                 RoundedRectangle(cornerRadius: 12).fill(foreground.opacity(0.08))

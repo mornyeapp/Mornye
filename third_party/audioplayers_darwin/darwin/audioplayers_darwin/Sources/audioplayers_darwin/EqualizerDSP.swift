@@ -95,6 +95,7 @@ final class EqualizerDSP {
   private var compressor = false
   private var limiter = true
   private var threshold = -18.0
+  private var thresholdLinear = pow(10.0, -18.0 / 20.0)
   private var compressorSlope = (1.0 - 1.0 / 3.0) / 20.0
   private var attack = 0.0
   private var release = 0.0
@@ -180,6 +181,7 @@ final class EqualizerDSP {
     compressor = plan.compressor
     limiter = plan.limiter
     threshold = plan.threshold
+    thresholdLinear = pow(10.0, plan.threshold / 20.0)
     compressorSlope = plan.compressorSlope
     attack = plan.attack
     release = plan.release
@@ -273,11 +275,9 @@ final class EqualizerDSP {
     let needsCompressor = compressor || reduction < 0.9999999
     if needsCompressor {
       var desired = 1.0
-      if compressor && peak > 1e-12 {
+      if compressor && peak > thresholdLinear {
         let level = 20.0 * log10(peak)
-        if level > threshold {
-          desired = pow(10.0, (threshold - level) * compressorSlope)
-        }
+        desired = pow(10.0, (threshold - level) * compressorSlope)
       }
       let speed = desired < reduction ? attack : release
       reduction = speed * reduction + (1.0 - speed) * desired
@@ -300,5 +300,95 @@ final class EqualizerDSP {
     if postGain != 1.0 {
       for channel in 0..<channels { frame[channel] *= postGain }
     }
+  }
+
+  /// Block fast-path for non-interleaved Float32 CoreAudio buffers (the default
+  /// AVPlayer tap format): acquires `filters` buffer pointer once per render
+  /// callback instead of per sample and eliminates per-sample load/store work.
+  func processFloat32NonInterleaved(
+    _ channelsData: UnsafeBufferPointer<UnsafeMutablePointer<Float>>,
+    start: Int,
+    count: Int
+  ) {
+    let channels = channelsData.count
+    guard enabled, channels > 0, channels <= Self.maxChannels, count > 0 else { return }
+    let countSections = sectionCount
+    let targetGain = inputGain
+    let gainAlpha = inputGainAlpha
+    let bal = balance
+    let compEnabled = compressor
+    let limEnabled = limiter
+    let threshDb = threshold
+    let threshLin = thresholdLinear
+    let slope = compressorSlope
+    let att = attack
+    let rel = release
+    let limRel = limiterReleaseAlpha
+    var curGain = currentInputGain
+    var red = reduction
+    var limGain = limiterGain
+
+    var sampleBuf = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    filters.withUnsafeMutableBufferPointer { buffer in
+      withUnsafeMutablePointer(to: &sampleBuf) { tuplePtr in
+        tuplePtr.withMemoryRebound(to: Double.self, capacity: Self.maxChannels) { local in
+          let end = start + count
+          for idx in start..<end {
+            curGain += (targetGain - curGain) * gainAlpha
+            var peak = 0.0
+            for ch in 0..<channels {
+              let raw = Double(channelsData[ch][idx])
+              var value = raw.isFinite ? raw * curGain : 0.0
+              let base = ch * Self.maxSections
+              for s in 0..<countSections {
+                value = buffer[base + s].process(value)
+              }
+              if channels >= 2 {
+                if ch == 0 && bal > 0 { value *= 1.0 - bal }
+                else if ch == 1 && bal < 0 { value *= 1.0 + bal }
+              }
+              local[ch] = value
+              let mag = abs(value)
+              if mag > peak { peak = mag }
+            }
+            if compEnabled || red < 0.9999999 {
+              var desired = 1.0
+              if compEnabled && peak > threshLin {
+                let level = 20.0 * log10(peak)
+                desired = pow(10.0, (threshDb - level) * slope)
+              }
+              let speed = desired < red ? att : rel
+              red = speed * red + (1.0 - speed) * desired
+              if !compEnabled && red > 0.9999999 { red = 1.0 }
+            }
+            if limEnabled || limGain < 0.9999999 {
+              let scaledPeak = peak * red
+              let wanted = (limEnabled && scaledPeak > Self.limiterCeiling)
+                ? (Self.limiterCeiling / scaledPeak)
+                : 1.0
+              if wanted < limGain {
+                limGain = wanted
+              } else {
+                limGain += (wanted - limGain) * limRel
+                if !limEnabled && limGain > 0.9999999 { limGain = 1.0 }
+              }
+            }
+            let postGain = red * limGain
+            if postGain != 1.0 {
+              for ch in 0..<channels {
+                channelsData[ch][idx] = Float(local[ch] * postGain)
+              }
+            } else {
+              for ch in 0..<channels {
+                channelsData[ch][idx] = Float(local[ch])
+              }
+            }
+          }
+        }
+      }
+    }
+    currentInputGain = curGain
+    reduction = red
+    limiterGain = limGain
   }
 }

@@ -164,12 +164,16 @@ void FFmpegKitFlutterPlugin::EnqueueEvent(flutter::EncodableValue event) {
 }
 
 void FFmpegKitFlutterPlugin::ProcessPendingEvents() {
-    std::lock_guard<std::mutex> lock(event_queue_mutex_);
-    while (!pending_events_.empty()) {
+    std::queue<flutter::EncodableValue> events;
+    {
+        std::lock_guard<std::mutex> lock(event_queue_mutex_);
+        std::swap(events, pending_events_);
+    }
+    while (!events.empty()) {
         if (event_sink_owner_) {
-            event_sink_owner_->Success(pending_events_.front());
+            event_sink_owner_->Success(events.front());
         }
-        pending_events_.pop();
+        events.pop();
     }
 }
 

@@ -54,9 +54,30 @@ class AppDelegate: FlutterAppDelegate {
       exit(0)
     }
     super.applicationWillFinishLaunching(notification)
-    NotificationCenter.default.addObserver(
-      forName: NSApplication.didUpdateNotification, object: nil, queue: nil
-    ) { [weak self] _ in
+    // Listen to menu and lifecycle events instead of didUpdateNotification,
+    // which fires on every single AppKit event-loop pass.
+    for name in [
+      NSApplication.didFinishLaunchingNotification,
+      NSApplication.didBecomeActiveNotification,
+      NSMenu.didAddItemNotification,
+    ] {
+      NotificationCenter.default.addObserver(
+        forName: name, object: nil, queue: nil
+      ) { [weak self] _ in
+        self?.adoptWindowsMenuSoon()
+      }
+    }
+  }
+
+  private var windowsMenuAdoptionPending = false
+
+  /// Flutter fills a new menu before it makes it the main menu, so the
+  /// adoption waits for the next turn of the main loop.
+  private func adoptWindowsMenuSoon() {
+    if windowsMenuAdoptionPending { return }
+    windowsMenuAdoptionPending = true
+    DispatchQueue.main.async { [weak self] in
+      self?.windowsMenuAdoptionPending = false
       self?.adoptWindowsMenu()
     }
   }

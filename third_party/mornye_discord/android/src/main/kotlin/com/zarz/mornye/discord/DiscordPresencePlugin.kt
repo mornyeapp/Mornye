@@ -27,19 +27,30 @@ class DiscordPresencePlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Ac
     private var running = false
     private var loaded = false
     private var lastStatus = -1
+    private var fastUntilMs = 0L
     private val tick = object : Runnable {
         override fun run() {
             if (!running) return
             val status = nativeTick()
             if (status != lastStatus) {
                 lastStatus = status
+                fastUntilMs = SystemClock.elapsedRealtime() + FAST_POLL_WINDOW_MS
                 channel.invokeMethod("status", when (status) {
                     1 -> "active"
                     2 -> "unavailable"
                     else -> "ready"
                 })
             }
-            handler.postDelayed(this, 100)
+            val delay = if (SystemClock.elapsedRealtime() < fastUntilMs) FAST_POLL_MS else IDLE_POLL_MS
+            handler.postDelayed(this, delay)
+        }
+    }
+
+    private fun boostPolling() {
+        fastUntilMs = SystemClock.elapsedRealtime() + FAST_POLL_WINDOW_MS
+        if (running) {
+            handler.removeCallbacks(tick)
+            handler.post(tick)
         }
     }
 
@@ -58,23 +69,32 @@ class DiscordPresencePlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Ac
                     if (!running) {
                         running = startClient(host)
                         lastStatus = -1
-                        if (running) handler.post(tick)
+                        if (running) boostPolling()
                     }
                     result.success(running)
                 }
                 "update" -> {
                     renewFailedClient()
-                    if (running) nativeUpdate(
-                        call.argument<String>("title") ?: "",
-                        call.argument<String>("state") ?: "",
-                        call.argument<String>("album") ?: "",
-                        call.argument<String>("artwork") ?: "",
-                        call.argument<Number>("start")?.toLong() ?: 0L,
-                        call.argument<Number>("end")?.toLong() ?: 0L,
-                    )
+                    if (running) {
+                        nativeUpdate(
+                            call.argument<String>("title") ?: "",
+                            call.argument<String>("state") ?: "",
+                            call.argument<String>("album") ?: "",
+                            call.argument<String>("artwork") ?: "",
+                            call.argument<Number>("start")?.toLong() ?: 0L,
+                            call.argument<Number>("end")?.toLong() ?: 0L,
+                        )
+                        boostPolling()
+                    }
                     result.success(null)
                 }
-                "clear" -> { if (running) nativeClear(); result.success(null) }
+                "clear" -> {
+                    if (running) {
+                        nativeClear()
+                        boostPolling()
+                    }
+                    result.success(null)
+                }
                 "shutdown" -> { stop(); result.success(null) }
                 else -> result.notImplemented()
             }
@@ -178,5 +198,8 @@ class DiscordPresencePlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Ac
 
     private companion object {
         const val CLIENT_RENEWAL_MS = 120_000L
+        const val FAST_POLL_MS = 100L
+        const val IDLE_POLL_MS = 1500L
+        const val FAST_POLL_WINDOW_MS = 3000L
     }
 }

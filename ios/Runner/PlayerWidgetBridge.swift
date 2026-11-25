@@ -12,6 +12,8 @@ final class PlayerWidgetBridge {
     private let writer = DispatchQueue(label: "com.zarz.mornye.player-widget", qos: .utility)
     private var installedWidgetCount: Int?
     private var foregroundObserver: NSObjectProtocol?
+    nonisolated(unsafe) private static var cachedState: PlayerWidgetState?
+    nonisolated(unsafe) private static var cachedEncoded: Data?
 
     func attach(_ messenger: FlutterBinaryMessenger) {
         let channel = FlutterMethodChannel(name: "com.zarz.mornye/player_widget", binaryMessenger: messenger)
@@ -39,11 +41,18 @@ final class PlayerWidgetBridge {
                     return
                 }
                 let hasWidgets = (self.installedWidgetCount ?? 1) > 0
+                let isLyric = (values["lyric"] as? Bool) == true
+                if !hasWidgets && isLyric && values["artwork"] == nil {
+                    result(nil)
+                    return
+                }
                 let presentation = hasWidgets ? values : values.filter { $0.key != "artwork" }
                 self.writer.async {
                     do {
-                        try Self.write(presentation)
-                        if hasWidgets { WidgetCenter.shared.reloadTimelines(ofKind: PlayerWidgetState.kind) }
+                        let changed = try Self.write(presentation)
+                        if hasWidgets && changed {
+                            WidgetCenter.shared.reloadTimelines(ofKind: PlayerWidgetState.kind)
+                        }
                         DispatchQueue.main.async { result(nil) }
                     } catch {
                         DispatchQueue.main.async {
@@ -108,11 +117,11 @@ final class PlayerWidgetBridge {
         entry.2.resume(returning: success)
     }
 
-    nonisolated private static func write(_ values: [String: Any]) throws {
+    nonisolated private static func write(_ values: [String: Any]) throws -> Bool {
         guard let directory = PlayerWidgetState.container else {
             throw NSError(domain: "PlayerWidget", code: 1, userInfo: [NSLocalizedDescriptionKey: "Widget App Group is unavailable"])
         }
-        let previous = PlayerWidgetState.read()
+        let previous = cachedState ?? PlayerWidgetState.read()
         var state = PlayerWidgetState()
         state.id = values["id"] as? String ?? ""
         state.title = values["title"] as? String ?? ""
@@ -124,6 +133,7 @@ final class PlayerWidgetBridge {
         state.canNext = values["canNext"] as? Bool ?? false
         state.background = (values["background"] as? NSNumber)?.uint32Value ?? state.background
         state.artworkKey = values["artworkKey"] as? String ?? ""
+        var wroteArtwork = false
         if !state.artworkKey.isEmpty {
             if state.artworkKey == previous.artworkKey, let previousURL = previous.artworkURL,
                FileManager.default.fileExists(atPath: previousURL.path) {
@@ -131,16 +141,25 @@ final class PlayerWidgetBridge {
             } else if let artwork = values["artwork"] as? FlutterStandardTypedData {
                 state.artworkName = "cover-\(UUID().uuidString).png"
                 try artwork.data.write(to: directory.appendingPathComponent(state.artworkName), options: .atomic)
+                wroteArtwork = true
             }
         }
-        try JSONEncoder().encode(state).write(to: directory.appendingPathComponent("player.json"), options: .atomic)
-        // Retain the current and preceding image while an older timeline is
-        // being rendered. The widget never receives the music files.
-        for url in (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? [] {
-            if url.lastPathComponent.hasPrefix("cover-"), url.pathExtension == "png",
-               url.lastPathComponent != state.artworkName, url.lastPathComponent != previous.artworkName {
-                try? FileManager.default.removeItem(at: url)
+        let encoded = try JSONEncoder().encode(state)
+        if !wroteArtwork, let last = cachedEncoded, last == encoded {
+            return false
+        }
+        try encoded.write(to: directory.appendingPathComponent("player.json"), options: .atomic)
+        cachedState = state
+        cachedEncoded = encoded
+        // Only sweep old cover images when a new artwork file was actually written.
+        if wroteArtwork {
+            for url in (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? [] {
+                if url.lastPathComponent.hasPrefix("cover-"), url.pathExtension == "png",
+                   url.lastPathComponent != state.artworkName, url.lastPathComponent != previous.artworkName {
+                    try? FileManager.default.removeItem(at: url)
+                }
             }
         }
+        return true
     }
 }

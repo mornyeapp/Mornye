@@ -76,7 +76,11 @@ class PlayerWidgetConfigurationActivity : Activity() {
 
         findViewById<View>(R.id.config_save).setOnClickListener {
             prefs.edit().putString("theme_$widgetId", theme).putBoolean("artist_$widgetId", showArtist).apply()
-            PlayerWidgetProvider.update(this, intArrayOf(widgetId))
+            val app = applicationContext
+            val id = widgetId
+            PlayerWidgetProvider.widgetExecutor.execute {
+                PlayerWidgetProvider.update(app, intArrayOf(id))
+            }
             setResult(RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId))
             finish()
         }

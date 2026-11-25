@@ -255,7 +255,7 @@ object SafDownloadHandler {
                         }
                         context.contentResolver.openOutputStream(document.uri, "wt")?.use { output ->
                             srcFile.inputStream().use { input ->
-                                input.copyTo(output)
+                                input.copyTo(output, bufferSize = 256 * 1024)
                             }
                             syncOutputStream(output)
                         } ?: throw IllegalStateException("failed to open SAF output stream")
@@ -355,7 +355,7 @@ object SafDownloadHandler {
             temp = createdTemp
             context.contentResolver.openInputStream(uri)?.use { input ->
                 createdTemp.outputStream().use { output ->
-                    input.copyTo(output)
+                    input.copyTo(output, bufferSize = 256 * 1024)
                 }
             } ?: run {
                 createdTemp.delete()
@@ -538,6 +538,23 @@ object SafDownloadHandler {
         preferredName: String,
         preservedSuffix: String,
     ): String {
+        val existingNames = listSafChildNames(context, parent)
+        if (existingNames != null) {
+            if (preferredName !in existingNames) return preferredName
+            for (counter in 2..9999) {
+                val candidate = appendFilenameCounter(
+                    preferredName,
+                    counter.toLong(),
+                    preservedSuffix,
+                )
+                if (candidate !in existingNames) return candidate
+            }
+            return appendFilenameCounter(
+                preferredName,
+                System.currentTimeMillis(),
+                preservedSuffix,
+            )
+        }
         if (findSafChild(context, parent, preferredName) == null) return preferredName
         for (counter in 2..9999) {
             val candidate = appendFilenameCounter(
@@ -611,7 +628,7 @@ object SafDownloadHandler {
             trace.mark("open")
             outputStream.use { output ->
                 File(srcPath).inputStream().use { input ->
-                    input.copyTo(output, bufferSize = 64 * 1024)
+                    input.copyTo(output, bufferSize = 256 * 1024)
                 }
                 trace.mark("copy")
                 syncOutputStream(output)

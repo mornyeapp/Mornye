@@ -81,6 +81,37 @@ final class EqualizerAudioTap {
     guard (floating && (bits == 32 || bits == 64)) || (!floating && (bits == 16 || bits == 32)) else { return }
     let buffers = UnsafeMutableAudioBufferListPointer(list)
     for buffer in buffers where buffer.mData == nil { return }
+    if equalize && !shift && floating && bits == 32 && buffers.count == channels {
+      var allMonoBuffers = true
+      for buffer in buffers where Int(buffer.mNumberChannels) != 1 {
+        allMonoBuffers = false
+        break
+      }
+      if allMonoBuffers {
+        var ptrs = (
+          buffers[0].mData!.assumingMemoryBound(to: Float.self),
+          buffers[0].mData!.assumingMemoryBound(to: Float.self),
+          buffers[0].mData!.assumingMemoryBound(to: Float.self),
+          buffers[0].mData!.assumingMemoryBound(to: Float.self),
+          buffers[0].mData!.assumingMemoryBound(to: Float.self),
+          buffers[0].mData!.assumingMemoryBound(to: Float.self),
+          buffers[0].mData!.assumingMemoryBound(to: Float.self),
+          buffers[0].mData!.assumingMemoryBound(to: Float.self)
+        )
+        withUnsafeMutablePointer(to: &ptrs) { tuplePtr in
+          tuplePtr.withMemoryRebound(to: UnsafeMutablePointer<Float>.self, capacity: 8) { base in
+            for ch in 1..<channels {
+              base[ch] = buffers[ch].mData!.assumingMemoryBound(to: Float.self)
+            }
+            dsp.processFloat32NonInterleaved(
+              UnsafeBufferPointer(start: base, count: channels),
+              start: 0,
+              count: frames)
+          }
+        }
+        return
+      }
+    }
     var start = 0
     while start < frames {
       let count = shift ? min(frames - start, pitch.capacity) : frames - start
