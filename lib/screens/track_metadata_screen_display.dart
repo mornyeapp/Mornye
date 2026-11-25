@@ -95,7 +95,7 @@ extension _TrackMetadataDisplay on _TrackMetadataScreenState {
   bool get _isCueVirtualTrack => isCueVirtualPath(rawFilePath);
 
   String _cueVirtualTrackGuidance(BuildContext context) {
-    return 'This CUE track is virtual. Use ${context.l10n.cueSplitButton} first.';
+    return context.l10n.trackCueSplitFirst(context.l10n.cueSplitButton);
   }
 
   void _showCueVirtualTrackSnackBar(BuildContext context) {

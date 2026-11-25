@@ -4725,6 +4725,16 @@
   "@cueSplitButton": {
     "description": "Button text to start CUE splitting"
   },
+  "trackCueSplitFirst": "Lagu ini bagian dari lembar CUE. Pakai {action} dulu.",
+  "@trackCueSplitFirst": {
+    "description": "Message when a song from a CUE sheet is played or shared before the sheet is split into files",
+    "placeholders": {
+      "action": {
+        "type": "String",
+        "description": "The Split into Tracks button label"
+      }
+    }
+  },
   "actionCreate": "Buat",
   "@actionCreate": {
     "description": "Generic action button - create"

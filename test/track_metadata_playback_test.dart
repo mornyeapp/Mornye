@@ -295,5 +295,50 @@ void main() {
       expect(player.queued.single.source, songs.last.filePath);
       expect(tester.takeException(), isNull);
     });
+
+    testWidgets('Play on a CUE sheet track asks to split it first '
+        '(Mornye=$mornye)', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(393, 852));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final player = _Player();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            settingsProvider.overrideWith(_Settings.new),
+            musicPlayerControllerProvider.overrideWithValue(player),
+          ],
+          child: MaterialApp(
+            theme: mornye
+                ? MornyeTheme.build(Brightness.dark)
+                : AppTheme.dark(),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: TrackMetadataScreen(
+              localItem: LocalLibraryItem(
+                id: 'cue-song',
+                trackName: 'Song',
+                artistName: 'Artist',
+                albumName: 'Album',
+                filePath: 'content://library/document/album.cue#track01',
+                scannedAt: DateTime(2026),
+                format: 'cue+flac',
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Play'));
+      await tester.pumpAndSettle();
+      expect(player.played, isEmpty);
+      expect(
+        find.text(
+          'This track is part of a CUE sheet. Use Split into Tracks first.',
+        ),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    });
   }
 }
