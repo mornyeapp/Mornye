@@ -29,6 +29,7 @@ import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/app_progress_indicator.dart';
+import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/ios_library_folder_sheet.dart';
@@ -155,12 +156,11 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
           picked = await showIosLibraryFolderSheet(context);
         } catch (e) {
           if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text(
-                  context.l10n.snackbarFolderPickerFailed(
-                    context.friendlyError(e),
-                  ),
+            showAppSnackBar(
+              context,
+              content: Text(
+                context.l10n.snackbarFolderPickerFailed(
+                  context.friendlyError(e),
                 ),
               ),
             );
@@ -191,13 +191,10 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
         // Linux reaches the picker through the desktop portal, which a
         // session may not run.
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                context.l10n.snackbarFolderPickerFailed(
-                  context.friendlyError(e),
-                ),
-              ),
+          showAppSnackBar(
+            context,
+            content: Text(
+              context.l10n.snackbarFolderPickerFailed(context.friendlyError(e)),
             ),
           );
         }
@@ -217,8 +214,9 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
   Future<void> _startScan({bool forceFullScan = false}) async {
     final sources = ref.read(localLibraryProvider).sources;
     if (sources.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(context.l10n.libraryScanSelectFolderFirst)),
+      showAppSnackBar(
+        context,
+        content: Text(context.l10n.libraryScanSelectFolderFirst),
       );
       return;
     }
@@ -253,9 +251,7 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
     if (confirmed) {
       await ref.read(localLibraryProvider.notifier).clearLibrary();
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(context.l10n.libraryCleared)));
+        showAppSnackBar(context, content: Text(context.l10n.libraryCleared));
       }
     }
   }
@@ -273,23 +269,19 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
       final missingLibraryEntries = await library.cleanupMissingFiles();
       final orphanedDownloads = await downloads.cleanupOrphanedDownloads();
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            context.l10n.libraryRemovedMissingFiles(
-              missingLibraryEntries + orphanedDownloads,
-            ),
+      showAppSnackBar(
+        context,
+        content: Text(
+          context.l10n.libraryRemovedMissingFiles(
+            missingLibraryEntries + orphanedDownloads,
           ),
         ),
       );
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            context.l10n.snackbarError(context.friendlyError(error)),
-          ),
-        ),
+      showAppSnackBar(
+        context,
+        content: Text(context.l10n.snackbarError(context.friendlyError(error))),
       );
     } finally {
       if (mounted) setState(() => _isCleaningMissingFiles = false);
@@ -311,8 +303,9 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
     final l10n = context.l10n;
     final messenger = ScaffoldMessenger.of(context);
     if (!ref.read(libraryAlbumArtworkProvider.notifier).canLookUp()) {
-      messenger.showSnackBar(
-        SnackBar(content: Text(l10n.libraryFindArtworkNoProvider)),
+      showAppSnackBar(
+        context,
+        content: Text(l10n.libraryFindArtworkNoProvider),
       );
       return;
     }
@@ -366,10 +359,9 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
       );
     } catch (error) {
       if (!mounted) return;
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text(l10n.snackbarError(context.friendlyError(error))),
-        ),
+      showAppSnackBar(
+        context,
+        content: Text(l10n.snackbarError(context.friendlyError(error))),
       );
     }
   }
@@ -382,24 +374,20 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
           .read(downloadHistoryProvider.notifier)
           .findMovedDownloads();
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            context.l10n.libraryFindMovedDownloadsResult(
-              result.relinked,
-              result.missing,
-            ),
+      showAppSnackBar(
+        context,
+        content: Text(
+          context.l10n.libraryFindMovedDownloadsResult(
+            result.relinked,
+            result.missing,
           ),
         ),
       );
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            context.l10n.snackbarError(context.friendlyError(error)),
-          ),
-        ),
+      showAppSnackBar(
+        context,
+        content: Text(context.l10n.snackbarError(context.friendlyError(error))),
       );
     } finally {
       if (mounted) setState(() => _isFindingMovedDownloads = false);

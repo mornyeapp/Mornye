@@ -36,6 +36,7 @@ import 'package:mornye/utils/file_access.dart';
 import 'package:mornye/utils/saf_download_tree.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/app_icon.dart';
+import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
@@ -116,8 +117,9 @@ class _FilesSettingsPageState extends ConsumerState<FilesSettingsPage> {
   Future<void> _disableAllFilesAccess() async {
     ref.read(settingsProvider.notifier).setUseAllFilesAccess(false);
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(context.l10n.allFilesAccessDisabledMessage)),
+      showAppSnackBar(
+        context,
+        content: Text(context.l10n.allFilesAccessDisabledMessage),
       );
     }
   }
@@ -549,11 +551,10 @@ class _FilesSettingsPageState extends ConsumerState<FilesSettingsPage> {
       );
     } catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              context.l10n.snackbarFolderPickerFailed(context.friendlyError(e)),
-            ),
+        showAppSnackBar(
+          context,
+          content: Text(
+            context.l10n.snackbarFolderPickerFailed(context.friendlyError(e)),
           ),
         );
       }

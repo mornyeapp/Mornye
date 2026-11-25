@@ -6,6 +6,7 @@ import 'package:mornye/providers/theme_provider.dart';
 import 'package:mornye/services/custom_font_service.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
+import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/settings_group.dart';
 
 class CustomFontSetting extends ConsumerStatefulWidget {
@@ -36,8 +37,9 @@ class _CustomFontSettingState extends ConsumerState<CustomFontSetting> {
       await ref.read(themeProvider.notifier).setCustomFont(id, file.name);
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(context.l10n.appearanceCustomFontInvalid)),
+        showAppSnackBar(
+          context,
+          content: Text(context.l10n.appearanceCustomFontInvalid),
         );
       }
     } finally {

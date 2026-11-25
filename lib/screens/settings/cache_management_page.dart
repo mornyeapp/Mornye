@@ -30,6 +30,7 @@ import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
+import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/error_card.dart';
@@ -78,10 +79,9 @@ class _CacheManagementPageState extends ConsumerState<CacheManagementPage> {
       });
       // Without rows the page itself says it; a later refresh keeps them.
       if (_overview == null) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(context.l10n.snackbarError(context.friendlyError(e))),
-        ),
+      showAppSnackBar(
+        context,
+        content: Text(context.l10n.snackbarError(context.friendlyError(e))),
       );
     }
   }
@@ -241,16 +241,13 @@ class _CacheManagementPageState extends ConsumerState<CacheManagementPage> {
       await action();
       if (!mounted) return;
       if (successMessage != null && successMessage.isNotEmpty) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(successMessage)));
+        showAppSnackBar(context, content: Text(successMessage));
       }
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(context.l10n.snackbarError(context.friendlyError(e))),
-        ),
+      showAppSnackBar(
+        context,
+        content: Text(context.l10n.snackbarError(context.friendlyError(e))),
       );
     } finally {
       if (mounted) {
@@ -292,16 +289,15 @@ class _CacheManagementPageState extends ConsumerState<CacheManagementPage> {
           );
 
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            orphanedDownloads == 0 && missingLibraryEntries == 0
-                ? context.l10n.cacheCleanupNothing
-                : context.l10n.cacheCleanupResult(
-                    orphanedDownloads,
-                    missingLibraryEntries,
-                  ),
-          ),
+      showAppSnackBar(
+        context,
+        content: Text(
+          orphanedDownloads == 0 && missingLibraryEntries == 0
+              ? context.l10n.cacheCleanupNothing
+              : context.l10n.cacheCleanupResult(
+                  orphanedDownloads,
+                  missingLibraryEntries,
+                ),
         ),
       );
     });

@@ -14,6 +14,7 @@ import 'package:mornye/services/library_database.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
+import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/settings_group.dart';
 
 import 'support/fixed_settings.dart';
@@ -247,6 +248,14 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(SnackBar), findsOneWidget);
       expect(find.textContaining('Error:'), findsOneWidget);
+      // The Mornye style shows its own glass message, not a plain bar.
+      expect(
+        find.ancestor(
+          of: find.textContaining('Error:'),
+          matching: find.byType(MornyeGlassPanel),
+        ),
+        mornye ? findsOneWidget : findsNothing,
+      );
       expect(downloadCalls, 0);
       expect(tester.widget<SettingsItem>(_cleanupRow).onTap, isNotNull);
       await tester.tap(find.text('Cleanup Missing Files'));

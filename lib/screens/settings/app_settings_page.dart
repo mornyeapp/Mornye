@@ -185,8 +185,9 @@ class AppSettingsPage extends ConsumerWidget {
               ref.read(downloadHistoryProvider.notifier).clearHistory();
               ref.read(settingsProvider.notifier).setSaveDownloadHistory(false);
               Navigator.pop(context);
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text(context.l10n.snackbarHistoryCleared)),
+              showAppSnackBar(
+                context,
+                content: Text(context.l10n.snackbarHistoryCleared),
               );
             },
             style: TextButton.styleFrom(foregroundColor: colorScheme.error),
@@ -218,8 +219,9 @@ class AppSettingsPage extends ConsumerWidget {
             onPressed: () {
               ref.read(downloadHistoryProvider.notifier).clearHistory();
               Navigator.pop(context);
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text(context.l10n.snackbarHistoryCleared)),
+              showAppSnackBar(
+                context,
+                content: Text(context.l10n.snackbarHistoryCleared),
               );
             },
             style: TextButton.styleFrom(foregroundColor: colorScheme.error),
@@ -269,10 +271,9 @@ class AppSettingsPage extends ConsumerWidget {
     } catch (e) {
       dialogNavigator.pop();
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(context.l10n.snackbarError(context.friendlyError(e))),
-          ),
+        showAppSnackBar(
+          context,
+          content: Text(context.l10n.snackbarError(context.friendlyError(e))),
         );
       }
     }
