@@ -29,6 +29,7 @@ import 'package:mornye/widgets/app_action_button.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_content_card.dart';
 import 'package:mornye/widgets/app_progress_indicator.dart';
+import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/app_choice_chip.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
@@ -457,22 +458,16 @@ class _AudioAnalysisCardState extends State<AudioAnalysisCard> {
       final savedName = saved.scheme == 'file'
           ? p.basename(saved.toFilePath())
           : fileName;
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            content: Text(l10n.audioAnalysisSpectrogramSaved(savedName)),
-          ),
-        );
+      showAppSnackBar(
+        context,
+        content: Text(l10n.audioAnalysisSpectrogramSaved(savedName)),
+      );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            content: Text(l10n.trackSaveFailed(context.friendlyError(e))),
-          ),
-        );
+      showAppSnackBar(
+        context,
+        content: Text(l10n.trackSaveFailed(context.friendlyError(e))),
+      );
     } finally {
       image.dispose();
       if (mounted) setState(() => _savingSpectrogram = false);

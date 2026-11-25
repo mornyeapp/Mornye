@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -11,6 +12,7 @@ import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/app_content_card.dart';
 import 'package:mornye/widgets/audio_analysis_widget.dart';
+import 'package:mornye/widgets/mornye_chrome.dart' show MornyeGlassPanel;
 import 'package:shared_preferences/shared_preferences.dart';
 
 const _reference = AudioCompareFileInfo(
@@ -70,6 +72,23 @@ AudioCompareResult _result({
     windows: windows,
     driftMs: 0,
   );
+}
+
+class _FailingPicker extends FilePickerPlatform {
+  @override
+  Future<PlatformFile?> pickFile({
+    String? dialogTitle,
+    String? initialDirectory,
+    FileType type = FileType.any,
+    List<String>? allowedExtensions,
+    dynamic Function(FilePickerStatus)? onFileLoading,
+    int compressionQuality = 0,
+    AndroidOptions androidOptions = const AndroidOptions(),
+    DarwinOptions darwinOptions = const DarwinOptions(),
+    WindowsOptions windowsOptions = const WindowsOptions(),
+    LinuxOptions linuxOptions = const LinuxOptions(),
+    WebOptions webOptions = const WebOptions(),
+  }) async => throw Exception('picker unavailable');
 }
 
 Widget _host(Widget child, {required bool mornye}) => ProviderScope(
@@ -292,6 +311,43 @@ void main() {
       );
       expect(find.text('Unsupported audio format: AC-4'), findsOneWidget);
       expect(find.text('Retry'), findsNothing);
+    });
+
+    testWidgets('$style: a picker failure uses the app message', (
+      tester,
+    ) async {
+      final original = FilePickerPlatform.instance;
+      FilePickerPlatform.instance = _FailingPicker();
+      addTearDown(() => FilePickerPlatform.instance = original);
+      await tester.pumpWidget(
+        _host(
+          Builder(
+            builder: (context) => TextButton(
+              onPressed: () => pickAndShowAudioCompare(
+                context,
+                referencePath: '/music/Song.flac',
+              ),
+              child: const Text('Compare'),
+            ),
+          ),
+          mornye: mornye,
+        ),
+      );
+      await tester.tap(find.text('Compare'));
+      await tester.pumpAndSettle();
+      final message = find.textContaining('picker unavailable');
+      expect(message, findsOneWidget);
+      if (mornye) {
+        expect(
+          find.ancestor(of: message, matching: find.byType(MornyeGlassPanel)),
+          findsOneWidget,
+        );
+      } else {
+        expect(
+          tester.widget<SnackBar>(find.byType(SnackBar)).showCloseIcon,
+          isTrue,
+        );
+      }
     });
   }
 

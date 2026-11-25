@@ -67,10 +67,8 @@ Future<void> pickAndShowAudioCompare(
   int referenceSize = 0,
 }) async {
   final l10n = context.l10n;
-  final messenger = ScaffoldMessenger.of(context);
-  void say(String message) => messenger
-    ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(message)));
+  // Called only while [context] is mounted.
+  void say(String message) => showAppSnackBar(context, content: Text(message));
 
   PlatformFile? file;
   try {
