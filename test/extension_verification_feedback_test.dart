@@ -253,15 +253,24 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    // A page message would sit behind the dialog's barrier.
+    Finder inDialog(String text) => find.descendant(
+      of: find.byType(AppAlertDialog),
+      matching: find.text(text),
+    );
     await tester.tap(find.text('Paste callback'));
     await tester.pumpAndSettle();
     expect(
-      find.text(
+      inDialog(
         'No verification callback found on the clipboard. Copy it from '
         'the browser, then paste again.',
       ),
       findsOneWidget,
     );
+    await tester.tap(find.text('Copy link'));
+    await tester.pumpAndSettle();
+    expect(inDialog('Verification link copied'), findsOneWidget);
+    expect(find.byType(SnackBar), findsNothing);
     cancellation.complete();
     await tester.pumpAndSettle();
     await tester.pumpWidget(const SizedBox.shrink());

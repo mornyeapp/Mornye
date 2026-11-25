@@ -359,6 +359,9 @@ Future<bool> showExtensionVerificationHelpDialog(
     unawaited(cancellationSignal.then((_) => closeDialog()));
   }
   var clipboardGrantInFlight = false;
+  // Results show in the dialog: a page message would sit behind its barrier.
+  String? notice;
+  var noticeIsError = false;
   late final StreamSubscription<ExtensionSessionGrantEvent> grantSub;
   grantSub = PlatformBridge.extensionSessionGrantEvents()
       .where(
@@ -385,34 +388,52 @@ Future<bool> showExtensionVerificationHelpDialog(
         return StatefulBuilder(
           builder: (dialogContext, setDialogState) => AppAlertDialog(
             title: Text(title),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  requestedBy,
-                  style: Theme.of(dialogContext).textTheme.labelLarge,
-                ),
-                const SizedBox(height: 8),
-                Text(message),
-                const SizedBox(height: 16),
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: Theme.of(
-                      dialogContext,
-                    ).colorScheme.surfaceContainerHigh,
-                    borderRadius: BorderRadius.circular(8),
+            // The content scrolls on a short screen; the result stays on top.
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (notice case final notice?) ...[
+                    Text(
+                      notice,
+                      key: const ValueKey('extension-verification-notice'),
+                      style: Theme.of(dialogContext).textTheme.bodyMedium
+                          ?.copyWith(
+                            color: noticeIsError
+                                ? Theme.of(dialogContext).colorScheme.error
+                                : Theme.of(
+                                    dialogContext,
+                                  ).colorScheme.onSurfaceVariant,
+                          ),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+                  Text(
+                    requestedBy,
+                    style: Theme.of(dialogContext).textTheme.labelLarge,
                   ),
-                  child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: SelectableText(
-                      authUri.toString(),
-                      maxLines: 4,
-                      minLines: 1,
+                  const SizedBox(height: 8),
+                  Text(message),
+                  const SizedBox(height: 16),
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: Theme.of(
+                        dialogContext,
+                      ).colorScheme.surfaceContainerHigh,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: SelectableText(
+                        authUri.toString(),
+                        maxLines: 4,
+                        minLines: 1,
+                      ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
             actions: [
               ExpressiveButton(
@@ -431,12 +452,10 @@ Future<bool> showExtensionVerificationHelpDialog(
                         Clipboard.setData(
                           ClipboardData(text: authUri.toString()),
                         );
-                        showAppSnackBar(
-                          dialogContext,
-                          content: Text(
-                            dialogL10n.extensionVerificationLinkCopied,
-                          ),
-                        );
+                        setDialogState(() {
+                          notice = dialogL10n.extensionVerificationLinkCopied;
+                          noticeIsError = false;
+                        });
                       },
                 child: Text(dialogL10n.extensionVerificationCopyLink),
               ),
@@ -448,14 +467,21 @@ Future<bool> showExtensionVerificationHelpDialog(
                 onPressed: clipboardGrantInFlight
                     ? null
                     : () async {
-                        setDialogState(() => clipboardGrantInFlight = true);
-                        await _completeSessionGrantFromClipboard(
+                        setDialogState(() {
+                          clipboardGrantInFlight = true;
+                          notice = null;
+                        });
+                        final error = await _completeSessionGrantFromClipboard(
                           dialogContext,
                           extensionId,
                           authUri,
                         );
                         if (dialogContext.mounted) {
-                          setDialogState(() => clipboardGrantInFlight = false);
+                          setDialogState(() {
+                            clipboardGrantInFlight = false;
+                            notice = error;
+                            noticeIsError = true;
+                          });
                         }
                       },
                 child: Text(dialogL10n.extensionVerificationPasteCallback),
@@ -487,7 +513,9 @@ Future<bool> showExtensionVerificationHelpDialog(
   return true;
 }
 
-Future<void> _completeSessionGrantFromClipboard(
+/// Completes the grant from a pasted callback. Returns why it did not, for
+/// the help dialog that stays open; success closes it and shows on the page.
+Future<String?> _completeSessionGrantFromClipboard(
   BuildContext context,
   String extensionId,
   Uri verificationUri,
@@ -498,46 +526,29 @@ Future<void> _completeSessionGrantFromClipboard(
     final data = await Clipboard.getData(Clipboard.kTextPlain);
     final text = data?.text?.trim() ?? '';
     final parsed = parseExtensionSessionGrantCallback(text);
-    if (parsed == null) {
-      messenger?.showSnackBar(
-        SnackBar(content: Text(l10n.extensionVerificationNoCallback)),
-      );
-      return;
-    }
+    if (parsed == null) return l10n.extensionVerificationNoCallback;
 
     final expectedState = extensionCallbackStateFromVerificationUri(
       verificationUri,
     );
     if (expectedState == null || parsed.state != expectedState) {
-      messenger?.showSnackBar(
-        SnackBar(content: Text(l10n.extensionVerificationCallbackMismatch)),
-      );
-      return;
+      return l10n.extensionVerificationCallbackMismatch;
     }
 
     final success = await PlatformBridge.completeExtensionSessionGrant(
       extensionId.trim(),
       parsed.grant,
     );
-    if (!context.mounted) return;
-    messenger?.showSnackBar(
-      SnackBar(
-        content: Text(
-          success
-              ? l10n.extensionVerificationCompleted
-              : l10n.extensionVerificationFailed,
-        ),
-      ),
-    );
+    if (!success) return l10n.extensionVerificationFailed;
+    if (context.mounted) {
+      messenger?.showSnackBar(
+        SnackBar(content: Text(l10n.extensionVerificationCompleted)),
+      );
+    }
+    return null;
   } catch (e) {
-    if (!context.mounted) return;
-    messenger?.showSnackBar(
-      SnackBar(
-        content: Text(
-          l10n.extensionVerificationCallbackError(context.friendlyError(e)),
-        ),
-      ),
-    );
+    if (!context.mounted) return null;
+    return l10n.extensionVerificationCallbackError(context.friendlyError(e));
   }
 }
 
