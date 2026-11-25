@@ -86,6 +86,16 @@ class BackupBundle {
   final Map<String, dynamic> collections;
   final Map<String, dynamic> playlistCovers;
   final Map<String, dynamic> extensions;
+
+  /// The live radio favorites and recents, as `RadioNotifier.exportJson`
+  /// wrote them; empty in a backup without them.
+  final Map<String, dynamic> radio;
+
+  /// The followed shows, as `PodcastsNotifier.exportJson` wrote them.
+  final Map<String, dynamic> podcasts;
+
+  /// The audiobook folders, as `AudiobooksNotifier.exportJson` wrote them.
+  final Map<String, dynamic> audiobooks;
   final bool hasHistory;
   final String? _historyNdjsonPath;
   final int? _historyCount;
@@ -100,6 +110,9 @@ class BackupBundle {
     required this.collections,
     required this.playlistCovers,
     required this.extensions,
+    this.radio = const {},
+    this.podcasts = const {},
+    this.audiobooks = const {},
     this.profile,
     this.hasHistory = true,
     String? historyNdjsonPath,
@@ -152,6 +165,22 @@ class BackupBundle {
   }
 
   bool get hasExtensions => extensionCount > 0;
+
+  static int _listCount(Map<String, dynamic> map, String key) {
+    final value = map[key];
+    return value is List ? value.length : 0;
+  }
+
+  int get favoriteStationCount => _listCount(radio, 'favorites');
+  int get followedShowCount => _listCount(podcasts, 'shows');
+  int get audiobookFolderCount => _listCount(audiobooks, 'folders');
+
+  /// Whether the backup holds podcasts, audiobooks or live radio.
+  bool get hasListening =>
+      favoriteStationCount > 0 ||
+      _listCount(radio, 'recents') > 0 ||
+      followedShowCount > 0 ||
+      audiobookFolderCount > 0;
 }
 
 class BackupService {
@@ -182,6 +211,9 @@ class BackupService {
     Directory? temporaryDirectory,
     bool includeHistory = true,
     UserProfile? profile,
+    Map<String, dynamic> radio = const {},
+    Map<String, dynamic> podcasts = const {},
+    Map<String, dynamic> audiobooks = const {},
   }) async {
     if (collectionsJson != null && collections.isNotEmpty) {
       throw ArgumentError('Provide collections as a map or encoded JSON');
@@ -258,6 +290,9 @@ class BackupService {
             'collections': collections,
           if (coverManifest.isNotEmpty) 'playlist_covers': coverManifest,
           if (extensions.isNotEmpty) 'extensions': extensions,
+          if (radio.isNotEmpty) 'radio': radio,
+          if (podcasts.isNotEmpty) 'podcasts': podcasts,
+          if (audiobooks.isNotEmpty) 'audiobooks': audiobooks,
         },
       };
       await writeBackupMetadata(
@@ -527,6 +562,9 @@ class BackupService {
         collections: parsed.collections,
         playlistCovers: parsed.playlistCovers,
         extensions: parsed.extensions,
+        radio: parsed.radio,
+        podcasts: parsed.podcasts,
+        audiobooks: parsed.audiobooks,
         temporaryDirectoryPath: staging.path,
       );
     } catch (error) {
@@ -581,6 +619,9 @@ class BackupService {
           collections: _mapOrEmpty(data['collections']),
           playlistCovers: _mapOrEmpty(result['playlist_covers']),
           extensions: _mapOrEmpty(data['extensions']),
+          radio: _mapOrEmpty(data['radio']),
+          podcasts: _mapOrEmpty(data['podcasts']),
+          audiobooks: _mapOrEmpty(data['audiobooks']),
           temporaryDirectoryPath: stagingPath,
         );
       });
@@ -726,6 +767,9 @@ class BackupService {
         collections: _mapOrEmpty(data['collections']),
         playlistCovers: restoredCovers,
         extensions: _mapOrEmpty(data['extensions']),
+        radio: _mapOrEmpty(data['radio']),
+        podcasts: _mapOrEmpty(data['podcasts']),
+        audiobooks: _mapOrEmpty(data['audiobooks']),
         temporaryDirectoryPath: extractionDir.path,
       );
     } catch (e) {
@@ -791,6 +835,9 @@ class BackupService {
       collections: _mapOrEmpty(data['collections']),
       playlistCovers: _mapOrEmpty(data['playlist_covers']),
       extensions: _mapOrEmpty(data['extensions']),
+      radio: _mapOrEmpty(data['radio']),
+      podcasts: _mapOrEmpty(data['podcasts']),
+      audiobooks: _mapOrEmpty(data['audiobooks']),
     );
   }
 

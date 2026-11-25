@@ -6,7 +6,11 @@ import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:share_plus/share_plus.dart' show ShareParams, SharePlus, XFile;
 import 'package:mornye/l10n/l10n.dart';
+import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
+import 'package:mornye/providers/audiobook_provider.dart';
 import 'package:mornye/providers/download_queue_provider.dart';
+import 'package:mornye/providers/podcast_provider.dart';
+import 'package:mornye/providers/radio_provider.dart';
 import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
@@ -20,6 +24,59 @@ import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
+
+/// Reads a provider, as `WidgetRef.read` and `ProviderContainer.read` do.
+typedef BackupProviderReader = T Function<T>(ProviderListenable<T> provider);
+
+/// The live radio lists, followed shows and audiobook folders for a backup,
+/// each under its own key of the backup's data.
+@visibleForTesting
+Future<
+  ({
+    Map<String, dynamic> radio,
+    Map<String, dynamic> podcasts,
+    Map<String, dynamic> audiobooks,
+  })
+>
+exportListeningBackup(BackupProviderReader read) async {
+  final books = jsonDecode(
+    await read(audiobooksProvider.notifier).exportJson(),
+  );
+  return (
+    radio: await read(radioProvider.notifier).exportJson(),
+    podcasts: Map<String, dynamic>.from(
+      await read(podcastsProvider.notifier).exportJson(),
+    ),
+    audiobooks: books is Map
+        ? Map<String, dynamic>.from(books)
+        : <String, dynamic>{},
+  );
+}
+
+/// Puts back what [exportListeningBackup] saved; a backup without a part
+/// leaves that part as it is. Returns whether anything was restored.
+@visibleForTesting
+Future<bool> restoreListeningBackup(
+  BackupProviderReader read,
+  BackupBundle bundle,
+) async {
+  var restored = false;
+  if (bundle.radio.isNotEmpty) {
+    await read(radioProvider.notifier).restoreFromBackup(bundle.radio);
+    restored = true;
+  }
+  if (bundle.podcasts.isNotEmpty) {
+    await read(podcastsProvider.notifier).restoreFromBackup(bundle.podcasts);
+    restored = true;
+  }
+  if (bundle.audiobooks.isNotEmpty) {
+    await read(
+      audiobooksProvider.notifier,
+    ).restoreFromBackup(bundle.audiobooks);
+    restored = true;
+  }
+  return restored;
+}
 
 class BackupRestorePage extends ConsumerStatefulWidget {
   const BackupRestorePage({super.key});
@@ -38,13 +95,15 @@ class _BackupRestorePageState extends ConsumerState<BackupRestorePage> {
   bool _includeHistory = true;
   bool _includeCollections = true;
   bool _includeExtensions = true;
+  bool _includeListening = true;
 
   bool get _isBusy => _isExporting || _isImporting;
   bool get _hasSelection =>
       _includeSettings ||
       _includeHistory ||
       _includeCollections ||
-      _includeExtensions;
+      _includeExtensions ||
+      _includeListening;
 
   Future<void> _createBackup() async {
     if (_isBusy || !_hasSelection) return;
@@ -67,6 +126,9 @@ class _BackupRestorePageState extends ConsumerState<BackupRestorePage> {
                 .read(extensionProvider.notifier)
                 .exportBackup(includeSecrets: _includeSecrets)
           : <String, dynamic>{};
+      final listening = _includeListening
+          ? await exportListeningBackup(ref.read)
+          : null;
 
       final file = await BackupService.writeBackupArchive(
         settings: settings,
@@ -80,6 +142,9 @@ class _BackupRestorePageState extends ConsumerState<BackupRestorePage> {
         collectionsJson: collectionsJson,
         playlistCoverFiles: covers,
         extensions: extensions,
+        radio: listening?.radio ?? const {},
+        podcasts: listening?.podcasts ?? const {},
+        audiobooks: listening?.audiobooks ?? const {},
       );
 
       messenger.showSnackBar(SnackBar(content: Text(l10n.backupCreated)));
@@ -131,7 +196,8 @@ class _BackupRestorePageState extends ConsumerState<BackupRestorePage> {
         bundle.profile == null &&
         !bundle.hasHistory &&
         !bundle.hasCollections &&
-        !bundle.hasExtensions) {
+        !bundle.hasExtensions &&
+        !bundle.hasListening) {
       await bundle.cleanup();
       messenger.showSnackBar(
         SnackBar(content: Text(l10n.backupNothingToRestore)),
@@ -182,6 +248,7 @@ class _BackupRestorePageState extends ConsumerState<BackupRestorePage> {
             );
         replacedAny = true;
       }
+      if (await restoreListeningBackup(ref.read, bundle)) replacedAny = true;
 
       ExtensionRestoreResult? extResult;
       if (bundle.hasExtensions) {
@@ -282,6 +349,23 @@ class _BackupRestorePageState extends ConsumerState<BackupRestorePage> {
               icon: Icons.extension_outlined,
               label: l10n.backupContentsExtensions(bundle.extensionCount),
             ),
+          if (bundle.followedShowCount > 0)
+            _ContentRow(
+              icon: Icons.podcasts,
+              label: l10n.backupContentsShows(bundle.followedShowCount),
+            ),
+          if (bundle.audiobookFolderCount > 0)
+            _ContentRow(
+              icon: Icons.auto_stories_outlined,
+              label: l10n.backupContentsAudiobookFolders(
+                bundle.audiobookFolderCount,
+              ),
+            ),
+          if (bundle.favoriteStationCount > 0)
+            _ContentRow(
+              icon: Icons.radio_outlined,
+              label: l10n.backupContentsStations(bundle.favoriteStationCount),
+            ),
         ],
       ),
     );
@@ -309,6 +393,7 @@ class _BackupRestorePageState extends ConsumerState<BackupRestorePage> {
                           _includeHistory = false;
                           _includeCollections = false;
                           _includeExtensions = false;
+                          _includeListening = false;
                           _includeSecrets = false;
                         }),
                 ),
@@ -337,6 +422,15 @@ class _BackupRestorePageState extends ConsumerState<BackupRestorePage> {
                   onChanged: _isBusy
                       ? null
                       : (value) => setState(() => _includeCollections = value),
+                ),
+                SettingsSwitchItem(
+                  icon: Icons.podcasts,
+                  title: l10n.backupSelectListening,
+                  subtitle: l10n.backupSelectListeningDescription,
+                  value: _includeListening,
+                  onChanged: _isBusy
+                      ? null
+                      : (value) => setState(() => _includeListening = value),
                 ),
                 SettingsSwitchItem(
                   icon: Icons.extension_outlined,

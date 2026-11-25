@@ -8,7 +8,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/l10n/app_localizations.dart';
 import 'package:mornye/models/settings.dart';
+import 'package:mornye/providers/audiobook_provider.dart';
 import 'package:mornye/providers/download_history_provider.dart';
+import 'package:mornye/providers/podcast_provider.dart';
+import 'package:mornye/providers/radio_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/settings/backup_restore_page.dart';
 import 'package:mornye/services/backup_service.dart';
@@ -122,6 +125,47 @@ class _FailingHistory extends DownloadHistoryNotifier {
       Future.error(StateError('history write failed'));
 }
 
+class _Radio extends RadioNotifier {
+  _Radio(this.restored);
+
+  final List<String> restored;
+
+  @override
+  RadioState build() => RadioState(isLoaded: true);
+
+  @override
+  Future<void> restoreFromBackup(Map<String, dynamic> json) async =>
+      restored.add('radio');
+}
+
+class _Podcasts extends PodcastsNotifier {
+  _Podcasts(this.restored);
+
+  final List<String> restored;
+
+  @override
+  PodcastsState build() => const PodcastsState(isLoaded: true);
+
+  @override
+  Future<int> restoreFromBackup(Object? json) async {
+    restored.add('podcasts');
+    return 2;
+  }
+}
+
+class _Audiobooks extends AudiobooksNotifier {
+  _Audiobooks(this.restored);
+
+  final List<String> restored;
+
+  @override
+  AudiobooksState build() => AudiobooksState(isLoaded: true);
+
+  @override
+  Future<void> restoreFromBackup(Object json) async =>
+      restored.add('audiobooks');
+}
+
 void main() {
   testWidgets(
     'settings-only preset and empty selection update export controls',
@@ -140,8 +184,10 @@ void main() {
       final switches = tester
           .widgetList<SettingsSwitchItem>(find.byType(SettingsSwitchItem))
           .toList();
+      // Settings, history, collections, listening, extensions, secrets.
       expect(switches.map((item) => item.value), [
         true,
+        false,
         false,
         false,
         false,
@@ -238,6 +284,59 @@ void main() {
     expect(find.text('Failed to restore backup'), findsNothing);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'shows, audiobook folders and stations are counted and restored',
+    (tester) async {
+      final original = FilePickerPlatform.instance;
+      FilePickerPlatform.instance = _BackupBytesPicker({
+        'radio': {
+          'favorites': [
+            {'id': 'radio:custom:1'},
+          ],
+        },
+        'podcasts': {
+          'shows': [
+            {'id': 'show-1'},
+            {'id': 'show-2'},
+          ],
+        },
+        'audiobooks': {
+          'folders': [
+            {'id': 'folder-1'},
+          ],
+        },
+      });
+      addTearDown(() => FilePickerPlatform.instance = original);
+      final restored = <String>[];
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            radioProvider.overrideWith(() => _Radio(restored)),
+            podcastsProvider.overrideWith(() => _Podcasts(restored)),
+            audiobooksProvider.overrideWith(() => _Audiobooks(restored)),
+          ],
+          child: const MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: BackupRestorePage(),
+          ),
+        ),
+      );
+      expect(find.text('Podcasts, audiobooks and live radio'), findsOneWidget);
+      final restore = find.text('Choose backup file');
+      await tester.scrollUntilVisible(restore, 300);
+      await tester.tap(restore);
+      await tester.pumpAndSettle();
+      expect(find.text('2 followed shows'), findsOneWidget);
+      expect(find.text('1 audiobook folder'), findsOneWidget);
+      expect(find.text('1 favorite station'), findsOneWidget);
+      await tester.tap(find.text('Restore'));
+      await tester.pumpAndSettle();
+      expect(restored, ['radio', 'podcasts', 'audiobooks']);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('a backup with nothing in it says so instead of restoring', (
     tester,
