@@ -11,7 +11,12 @@ double collectionHeaderExpandedHeight(BuildContext context) {
 /// [ScrollController] and flips [showTitleNotifier] once the header has
 /// scrolled out of view.
 mixin CollapsingHeaderScrollMixin<T extends StatefulWidget> on State<T> {
-  final ScrollController scrollController = ScrollController();
+  // A list built anew, for example after a style change, starts at its own
+  // offset, so the title follows that offset rather than the old list's.
+  late final ScrollController scrollController = ScrollController(
+    onAttach: (position) =>
+        _showTitleAt(position.hasPixels ? position.pixels : 0),
+  );
   final ValueNotifier<bool> showTitleNotifier = ValueNotifier(false);
   double? _cachedExpandedHeight;
 
@@ -38,10 +43,11 @@ mixin CollapsingHeaderScrollMixin<T extends StatefulWidget> on State<T> {
   double calculateExpandedHeight(BuildContext context) =>
       collectionHeaderExpandedHeight(context);
 
-  void _onHeaderScroll() {
+  void _onHeaderScroll() => _showTitleAt(scrollController.offset);
+
+  void _showTitleAt(double offset) {
     final expandedHeight =
         _cachedExpandedHeight ?? calculateExpandedHeight(context);
-    showTitleNotifier.value =
-        scrollController.offset > (expandedHeight - kToolbarHeight - 20);
+    showTitleNotifier.value = offset > (expandedHeight - kToolbarHeight - 20);
   }
 }
