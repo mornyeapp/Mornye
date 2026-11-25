@@ -689,6 +689,11 @@ class _HomeTabState extends ConsumerState<HomeTab>
 
   Future<void> _pasteFromClipboard() async {
     final data = await Clipboard.getData(Clipboard.kTextPlain);
+    if (!mounted) return;
+    if (data?.text?.trim().isEmpty ?? true) {
+      showAppSnackBar(context, content: Text(context.l10n.searchPasteEmpty));
+      return;
+    }
     if (data?.text != null) {
       _urlController.text = data!.text!;
       final text = data.text!.trim();

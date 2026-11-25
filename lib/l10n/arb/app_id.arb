@@ -2873,6 +2873,10 @@
   "@extensionsNoDownloadProvider": {
     "description": "Empty state - no download providers"
   },
+  "searchPasteEmpty": "Tidak ada yang bisa ditempel. Salin tautan atau judul lagu dulu.",
+  "@searchPasteEmpty": {
+    "description": "Snackbar when the Search field's Paste button finds no text on the clipboard"
+  },
   "extensionsMetadataPriority": "Prioritas Metadata",
   "@extensionsMetadataPriority": {
     "description": "Setting - metadata provider order"

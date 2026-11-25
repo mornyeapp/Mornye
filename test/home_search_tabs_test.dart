@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart' show SystemChannels;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -810,6 +811,61 @@ void main() {
     expect(search._requests, 2);
     expect(tester.takeException(), isNull);
   });
+
+  for (final mornye in [false, true]) {
+    testWidgets('Paste with an empty clipboard says so (Mornye: $mornye)', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(430, 932);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async => null,
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        ),
+      );
+      final search = _Search();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            settingsProvider.overrideWith(_Settings.new),
+            extensionProvider.overrideWith(_Extensions.new),
+            exploreProvider.overrideWith(_Explore.new),
+            downloadHistoryProvider.overrideWith(_History.new),
+            recentAccessProvider.overrideWith(_Recent.new),
+            trackProvider.overrideWith(() => search),
+          ],
+          child: MaterialApp(
+            theme: mornye
+                ? MornyeTheme.build(Brightness.dark)
+                : AppTheme.dark(),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const _Tabs(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Open Search'));
+      await tester.pumpAndSettle();
+      // Material shows Paste once the field has focus.
+      await tester.tap(find.byType(TextField));
+      await tester.pumpAndSettle();
+      await tester.tap(findByTooltip('Paste'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Nothing to paste. Copy a link or a song name first.'),
+        findsOneWidget,
+      );
+      expect(search._requests, 0);
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   for (final withSearchExtension in [true, false]) {
     testWidgets('an empty search names its cause '

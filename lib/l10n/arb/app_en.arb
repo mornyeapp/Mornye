@@ -3271,6 +3271,10 @@
   "@extensionsNoDownloadProvider": {
     "description": "Empty state - no download providers"
   },
+  "searchPasteEmpty": "Nothing to paste. Copy a link or a song name first.",
+  "@searchPasteEmpty": {
+    "description": "Snackbar when the Search field's Paste button finds no text on the clipboard"
+  },
   "extensionsMetadataPriority": "Metadata Priority",
   "@extensionsMetadataPriority": {
     "description": "Setting - metadata provider order"
