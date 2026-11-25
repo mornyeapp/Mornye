@@ -878,8 +878,12 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
                     alignment: AlignmentDirectional.centerStart,
                     child: ExpressiveButton(
                       text: true,
-                      onPressed: () =>
-                          navigateToArtist(context, artistName: widget.artist!),
+                      // A Library artist's page never opens itself.
+                      onPressed: () => navigateToArtist(
+                        context,
+                        artistName: widget.artist!,
+                        libraryFallback: false,
+                      ),
                       child: Text(context.l10n.libraryArtistPage),
                     ),
                   ),

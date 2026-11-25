@@ -78,7 +78,12 @@ class _ArtistToolbar extends ConsumerWidget {
               alignment: AlignmentDirectional.centerEnd,
               child: ExpressiveButton(
                 text: true,
-                onPressed: () => navigateToArtist(context, artistName: artist),
+                // This page is the offline fallback: it never opens itself.
+                onPressed: () => navigateToArtist(
+                  context,
+                  artistName: artist,
+                  libraryFallback: false,
+                ),
                 child: Text(
                   l10n.libraryArtistPage,
                   maxLines: 1,
