@@ -147,6 +147,20 @@ void main() {
         export.subtitle,
         'Select at least one category to create a backup.',
       );
+      // Greyed like every other row that cannot be used.
+      expect(
+        tester
+            .widget<Opacity>(
+              find
+                  .ancestor(
+                    of: find.byKey(const ValueKey('backup-create')),
+                    matching: find.byType(Opacity),
+                  )
+                  .first,
+            )
+            .opacity,
+        0.5,
+      );
       expect(tester.takeException(), isNull);
     },
   );

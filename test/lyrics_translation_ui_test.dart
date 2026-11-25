@@ -1094,6 +1094,20 @@ void main() {
       expect(find.text('Default (gpt-6-luna)'), findsOneWidget);
       // Greyed without a key, and says so.
       expect(find.textContaining('Add an API key first.'), findsOneWidget);
+      double dimOf(String key) => tester
+          .widget<Opacity>(
+            find
+                .ancestor(
+                  of: find.byKey(ValueKey(key)),
+                  matching: find.byType(Opacity),
+                )
+                .first,
+          )
+          .opacity;
+      expect(dimOf('lyrics-ai-test'), 0.5);
+      // Nothing saved yet, so nothing to clear.
+      expect(find.text('No saved translations'), findsOneWidget);
+      expect(dimOf('lyrics-ai-clear'), 0.5);
 
       await tester.tap(find.byKey(const ValueKey('lyrics-ai-api-key')));
       await tester.pumpAndSettle();
@@ -1103,6 +1117,7 @@ void main() {
       expect(keys.keys['openai'], 'sk-abcdef5678');
       expect(find.text('Saved, ends in 5678'), findsOneWidget);
       expect(find.textContaining('Add an API key first.'), findsNothing);
+      expect(dimOf('lyrics-ai-test'), 1);
       // The key never reaches the settings JSON.
       final container = ProviderScope.containerOf(
         tester.element(find.byType(LyricsAiTranslationPage)),

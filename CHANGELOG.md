@@ -56,6 +56,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Adding a Repository Says What Is Wrong**: Pressing *Add Repository* with an empty field now asks for the address, and text that is not a web address gets a plain explanation instead of a technical message.
 - **Repository Address Label**: In the Mornye style, the label of the repository address field no longer sits on the field's edge while typing.
 - **Appearance Rows Line Up**: *Custom font*, *App Language* and the two *App Style* choices in *Settings > Appearance* now line up with the rows around them, and the *Beta* tag there looks like the one on other rows.
+- **Greyed Rows That Cannot Be Used**: *Test Connection* without an API key, *Clear Saved Translations* with nothing saved and *Create backup* with nothing selected now look greyed out, like other rows that cannot be used.
 - **Playback Settings Icons**: *Speed and pitch*, the USB sample rate row and the exclusive output row had filled icons among outlined ones. They now match.
 - **Lyric Line Under the Title**: The lyric line in the player started a little to the right of the song title and artist above it. It now starts at the same edge.
 - **Selection Sheet Group Name**: With songs selected, the *Edit Metadata* line above the file actions looked like one more button. It is now a small muted caption.

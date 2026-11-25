@@ -354,17 +354,22 @@ class _BackupRestorePageState extends ConsumerState<BackupRestorePage> {
                       ? null
                       : (value) => setState(() => _includeSecrets = value),
                 ),
-                SettingsItem(
-                  icon: Icons.ios_share,
-                  title: l10n.backupExportButton,
-                  subtitle: _hasSelection
-                      ? l10n.backupSelectedExportDescription
-                      : l10n.backupSelectAtLeastOne,
-                  onTap: _isBusy || !_hasSelection ? null : _createBackup,
-                  trailing: _isExporting
-                      ? const AppLoadingIndicator(size: 20, strokeWidth: 2)
-                      : null,
-                  showDivider: false,
+                // Greyed with nothing selected; the subtitle says why.
+                Opacity(
+                  opacity: _hasSelection ? 1 : 0.5,
+                  child: SettingsItem(
+                    key: const ValueKey('backup-create'),
+                    icon: Icons.ios_share,
+                    title: l10n.backupExportButton,
+                    subtitle: _hasSelection
+                        ? l10n.backupSelectedExportDescription
+                        : l10n.backupSelectAtLeastOne,
+                    onTap: _isBusy || !_hasSelection ? null : _createBackup,
+                    trailing: _isExporting
+                        ? const AppLoadingIndicator(size: 20, strokeWidth: 2)
+                        : null,
+                    showDivider: false,
+                  ),
                 ),
               ],
             ),

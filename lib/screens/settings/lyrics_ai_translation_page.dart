@@ -132,21 +132,25 @@ class _LyricsAiTranslationPageState
                       : l10n.lyricsAiNotSet,
                   onTap: () => _editModel(provider, apiKey),
                 ),
-                SettingsItem(
-                  key: const ValueKey('lyrics-ai-test'),
-                  icon: Icons.network_check_outlined,
-                  title: l10n.lyricsAiTestConnection,
-                  subtitle: [
-                    l10n.lyricsAiTestConnectionSubtitle,
-                    ?testBlocker,
-                  ].join('\n\n'),
-                  trailing: _testing
-                      ? const AppLoadingIndicator(size: 24)
-                      : null,
-                  onTap: ready && !_testing
-                      ? () => _testConnection(apiKey)
-                      : null,
-                  showDivider: false,
+                // Greyed while it cannot run; the subtitle says why.
+                Opacity(
+                  opacity: ready ? 1 : 0.5,
+                  child: SettingsItem(
+                    key: const ValueKey('lyrics-ai-test'),
+                    icon: Icons.network_check_outlined,
+                    title: l10n.lyricsAiTestConnection,
+                    subtitle: [
+                      l10n.lyricsAiTestConnectionSubtitle,
+                      ?testBlocker,
+                    ].join('\n\n'),
+                    trailing: _testing
+                        ? const AppLoadingIndicator(size: 24)
+                        : null,
+                    onTap: ready && !_testing
+                        ? () => _testConnection(apiKey)
+                        : null,
+                    showDivider: false,
+                  ),
                 ),
               ],
             ),
@@ -233,14 +237,19 @@ class _LyricsAiTranslationPageState
                   enabled: settings.lyricsRomanize,
                   onChanged: notifier.setLyricsAiRomanize,
                 ),
-                SettingsItem(
-                  icon: Icons.delete_outline,
-                  title: l10n.lyricsAiClearCache,
-                  subtitle: _cachedCount == null
-                      ? null
-                      : l10n.lyricsAiClearCacheSubtitle(_cachedCount!),
-                  onTap: (_cachedCount ?? 0) > 0 ? _clearCache : null,
-                  showDivider: false,
+                // Greyed with nothing to clear.
+                Opacity(
+                  opacity: _cachedCount == 0 ? 0.5 : 1,
+                  child: SettingsItem(
+                    key: const ValueKey('lyrics-ai-clear'),
+                    icon: Icons.delete_outline,
+                    title: l10n.lyricsAiClearCache,
+                    subtitle: _cachedCount == null
+                        ? null
+                        : l10n.lyricsAiClearCacheSubtitle(_cachedCount!),
+                    onTap: (_cachedCount ?? 0) > 0 ? _clearCache : null,
+                    showDivider: false,
+                  ),
                 ),
               ],
             ),
