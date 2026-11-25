@@ -1,0 +1,164 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/providers/podcast_provider.dart';
+import 'package:mornye/utils/adaptive_layout.dart';
+import 'package:mornye/utils/nav_bar_inset.dart';
+import 'package:mornye/widgets/animation_utils.dart';
+import 'package:mornye/widgets/app_icon.dart';
+import 'package:mornye/widgets/app_refresh_indicator.dart';
+import 'package:mornye/widgets/app_sliver_header.dart';
+import 'package:mornye/widgets/error_card.dart';
+import 'package:mornye/widgets/expressive_button.dart';
+import 'package:mornye/widgets/podcasts/podcast_common.dart';
+import 'package:mornye/widgets/podcasts/podcast_episode_row.dart';
+import 'package:mornye/widgets/podcasts/podcast_show_tiles.dart';
+import 'package:mornye/widgets/track_card.dart';
+
+/// The newest episodes across followed shows.
+class PodcastLatestScreen extends ConsumerWidget {
+  const PodcastLatestScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final latest = ref.watch(podcastLatestProvider);
+    final views = latest.value;
+    return Scaffold(
+      body: AppRefreshIndicator(
+        onRefresh: () => ref.read(podcastsProvider.notifier).refreshAll(),
+        child: CustomScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          slivers: [
+            AppSliverHeader.page(title: context.l10n.podcastNewEpisodes),
+            AppRefreshIndicator.sliver(),
+            if (views == null)
+              const SliverToBoxAdapter(
+                child: TrackListSkeleton(itemCount: 8, underHeader: false),
+              )
+            else if (views.isEmpty)
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: EmptyState(
+                  icon: Icons.podcasts,
+                  title: context.l10n.podcastEmptyTitle,
+                  message: context.l10n.podcastEmptyMessage,
+                ),
+              )
+            else
+              PodcastEpisodeSliver(views: views, showShowTitle: true),
+            const NavBarSliverSpacer(),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A lazy connected run of episode rows, the run itself as the queue.
+class PodcastEpisodeSliver extends StatelessWidget {
+  const PodcastEpisodeSliver({
+    super.key,
+    required this.views,
+    this.showShowTitle = false,
+  });
+
+  final List<PodcastEpisodeView> views;
+  final bool showShowTitle;
+
+  @override
+  Widget build(BuildContext context) => SliverPadding(
+    padding: EdgeInsets.symmetric(horizontal: wideListInset(context)),
+    sliver: SliverList.builder(
+      itemCount: views.length,
+      itemBuilder: (context, index) => TrackCardSegment.at(
+        key: ValueKey(views[index].id),
+        index: index,
+        count: views.length,
+        child: PodcastEpisodeRow(
+          view: views[index],
+          queue: views,
+          index: index,
+          showShowTitle: showShowTitle,
+        ),
+      ),
+    ),
+  );
+}
+
+/// A lazy connected run of shows found by a search or the chart.
+class PodcastShowSliver extends StatelessWidget {
+  const PodcastShowSliver({super.key, required this.results});
+
+  final List<PodcastSearchResult> results;
+
+  @override
+  Widget build(BuildContext context) => SliverPadding(
+    padding: EdgeInsets.symmetric(horizontal: wideListInset(context)),
+    sliver: SliverList.builder(
+      itemCount: results.length,
+      itemBuilder: (context, index) => TrackCardSegment.at(
+        key: ValueKey(results[index].feedUrl),
+        index: index,
+        count: results.length,
+        child: PodcastShowRow(result: results[index]),
+      ),
+    ),
+  );
+}
+
+/// Why a search or the chart failed, and Try again.
+class PodcastDirectoryErrorState extends StatelessWidget {
+  const PodcastDirectoryErrorState({
+    super.key,
+    required this.error,
+    required this.onRetry,
+  });
+
+  final Object? error;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) => EmptyState(
+    icon: Icons.cloud_off_outlined,
+    title: podcastDirectoryErrorText(context, error),
+    action: ExpressiveButton(
+      tonal: true,
+      onPressed: onRetry,
+      icon: const AppIcon(Icons.refresh),
+      child: Text(context.l10n.podcastTryAgain),
+    ),
+  );
+}
+
+/// The whole popular chart of the listener's country.
+class PodcastChartScreen extends ConsumerWidget {
+  const PodcastChartScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final chart = ref.watch(podcastChartProvider(null));
+    final results = chart.value;
+    return Scaffold(
+      body: CustomScrollView(
+        slivers: [
+          AppSliverHeader.page(title: context.l10n.podcastPopularTitle),
+          if (results != null)
+            PodcastShowSliver(results: results)
+          else if (chart.hasError)
+            SliverFillRemaining(
+              hasScrollBody: false,
+              child: PodcastDirectoryErrorState(
+                error: chart.error,
+                onRetry: () => ref.invalidate(podcastChartProvider(null)),
+              ),
+            )
+          else
+            const SliverToBoxAdapter(
+              child: TrackListSkeleton(itemCount: 10, underHeader: false),
+            ),
+          const NavBarSliverSpacer(),
+        ],
+      ),
+    );
+  }
+}

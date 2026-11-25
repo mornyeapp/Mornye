@@ -1,0 +1,491 @@
+import 'package:audio_service/audio_service.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/models/settings.dart';
+import 'package:mornye/providers/music_player_provider.dart';
+import 'package:mornye/providers/podcast_provider.dart';
+import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/screens/podcasts/podcast_show_screen.dart';
+import 'package:mornye/services/media_kind.dart';
+import 'package:mornye/services/media_progress.dart';
+import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/widgets/podcasts/podcast_common.dart';
+import 'package:mornye/widgets/podcasts/podcasts_view.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'support/fixed_settings.dart';
+import 'support/tooltip_finder.dart';
+
+String _feed(int n) => 'https://example.com/feeds/show-$n.xml';
+
+PodcastShow _show(int n, {bool followed = true}) => PodcastShow(
+  id: podcastShowId(_feed(n)),
+  feedUrl: _feed(n),
+  title: 'Show $n',
+  author: 'Host $n',
+  description: '<p>About show $n.</p>',
+  categories: const ['Science'],
+  subscribedAt: followed ? DateTime(2026) : null,
+);
+
+PodcastEpisode _episode(PodcastShow show, int n) => PodcastEpisode(
+  id: podcastEpisodeId(show.id, 'guid-$n'),
+  showId: show.id,
+  guid: 'guid-$n',
+  title: 'Episode $n',
+  audioUrl: 'https://example.com/audio/$n.mp3',
+  published: DateTime.utc(2026, 1, n),
+  duration: const Duration(minutes: 30),
+);
+
+PodcastEpisodeView _view(
+  PodcastShow show,
+  int n, {
+  bool isNew = false,
+  Duration? position,
+  bool finished = false,
+  DateTime? updatedAt,
+}) {
+  final episode = _episode(show, n);
+  return PodcastEpisodeView(
+    episode: episode,
+    show: show,
+    isNew: isNew,
+    progress: position == null && !finished
+        ? null
+        : MediaProgress(
+            mediaId: episode.id,
+            kind: MediaKind.episode,
+            collectionId: show.id,
+            position: position ?? Duration.zero,
+            duration: const Duration(minutes: 30),
+            finished: finished,
+            updatedAt: updatedAt ?? DateTime(2026, 2),
+          ),
+  );
+}
+
+class _Podcasts extends PodcastsNotifier {
+  _Podcasts(this.initial);
+
+  final PodcastsState initial;
+  final followed = <String>[];
+  final unfollowed = <String>[];
+  final seen = <String>[];
+
+  @override
+  PodcastsState build() => initial;
+
+  @override
+  Future<PodcastShow> followFeed(PodcastFeed feed) async {
+    followed.add(feed.show.feedUrl);
+    final show = PodcastShow(
+      id: feed.show.id,
+      feedUrl: feed.show.feedUrl,
+      title: feed.show.title,
+      author: feed.show.author,
+      subscribedAt: DateTime(2026),
+    );
+    state = state.copyWith(
+      shows: [
+        ...state.shows,
+        PodcastShowSummary(show: show, episodes: feed.episodes.length),
+      ],
+    );
+    return show;
+  }
+
+  @override
+  Future<void> unfollow(String showId) async {
+    unfollowed.add(showId);
+    state = state.copyWith(
+      shows: [
+        for (final summary in state.shows)
+          if (summary.id != showId) summary,
+      ],
+    );
+  }
+
+  @override
+  Future<void> markShowSeen(String showId) async => seen.add(showId);
+
+  @override
+  Future<PodcastRefreshResult> refreshAll() async =>
+      const PodcastRefreshResult();
+
+  @override
+  Future<List<PodcastEpisode>> refresh(String showId) async => const [];
+}
+
+class _Player extends PodcastEpisodePlayer {
+  _Player(super.ref);
+
+  final plays = <(List<String>, int)>[];
+
+  @override
+  Future<void> play(List<PodcastEpisodeView> views, int index) async =>
+      plays.add(([for (final view in views) view.id], index));
+}
+
+class _World {
+  _World({
+    this.state = const PodcastsState(isLoaded: true),
+    this.episodes = const {},
+    this.inProgress = const [],
+    this.latest = const [],
+    this.chart = const [],
+    this.preview,
+    this.previewError,
+  });
+
+  final PodcastsState state;
+  final Map<String, List<PodcastEpisodeView>> episodes;
+  final List<PodcastEpisodeView> inProgress;
+  final List<PodcastEpisodeView> latest;
+  final List<PodcastSearchResult> chart;
+  final PodcastFeed? preview;
+  final Object? previewError;
+
+  late final podcasts = _Podcasts(state);
+  _Player? player;
+  int previewReads = 0;
+
+  List<Override> get overrides => [
+    settingsProvider.overrideWith(
+      () =>
+          FixedSettingsNotifier(const AppSettings(localLibraryEnabled: false)),
+    ),
+    playerUiEnabledProvider.overrideWithValue(true),
+    currentMediaItemProvider.overrideWithBuild(
+      (ref, notifier) => Stream<MediaItem?>.value(null),
+    ),
+    playbackStateProvider.overrideWith((_) => Stream.value(PlaybackState())),
+    podcastsProvider.overrideWith(() => podcasts),
+    podcastEpisodesProvider.overrideWith(
+      (ref, showId) async => episodes[showId] ?? const [],
+    ),
+    podcastInProgressProvider.overrideWith((ref) async => inProgress),
+    podcastLatestProvider.overrideWith((ref) async => latest),
+    podcastChartProvider.overrideWith((ref, genre) async => chart),
+    podcastSearchProvider.overrideWith((ref, term) async => const []),
+    podcastPreviewProvider.overrideWith((ref, url) async {
+      previewReads++;
+      if (previewError case final error?) throw error;
+      return preview!;
+    }),
+    podcastPreviewEpisodesProvider.overrideWith(
+      (ref, url) async => [
+        for (final episode in preview?.episodes ?? const <PodcastEpisode>[])
+          PodcastEpisodeView(episode: episode, show: preview!.show),
+      ],
+    ),
+    podcastDownloadStateProvider.overrideWith(
+      (ref, id) => PodcastDownloadState.none,
+    ),
+    podcastEpisodePlayerProvider.overrideWith((ref) => player = _Player(ref)),
+  ];
+}
+
+Future<void> _pump(
+  WidgetTester tester,
+  _World world, {
+  required bool mornye,
+  required Widget home,
+}) async {
+  SharedPreferences.setMockInitialValues({});
+  tester.view.physicalSize = const Size(390, 844);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: world.overrides,
+      child: MaterialApp(
+        theme: mornye ? MornyeTheme.build(Brightness.dark) : AppTheme.light(),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: home,
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+Widget _mainView() => const Scaffold(body: PodcastsView());
+
+Widget _showPage(int n) => PodcastShowScreen(feedUrl: _feed(n));
+
+double _top(WidgetTester tester, String text) =>
+    tester.getTopLeft(find.text(text).first).dy;
+
+Future<void> _openMenu(WidgetTester tester) async {
+  await tester.tap(findByTooltip('Show menu').last);
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  for (final mornye in [false, true]) {
+    group(mornye ? 'Mornye' : 'Material', () {
+      testWidgets('an empty main view points at search', (tester) async {
+        await _pump(tester, _World(), mornye: mornye, home: _mainView());
+
+        expect(find.text('Podcasts'), findsWidgets);
+        expect(find.text('Search shows or paste a feed link'), findsOneWidget);
+        expect(find.text('No shows yet'), findsOneWidget);
+        expect(
+          find.text(
+            'Search above or paste a feed link to find shows to follow.',
+          ),
+          findsOneWidget,
+        );
+        expect(find.text('Continue listening'), findsNothing);
+        expect(find.text('New episodes'), findsNothing);
+      });
+
+      testWidgets('a followed show shows its new count', (tester) async {
+        final show = _show(1);
+        final world = _World(
+          state: PodcastsState(
+            isLoaded: true,
+            shows: [
+              PodcastShowSummary(show: show, episodes: 3, newEpisodes: 2),
+            ],
+          ),
+          episodes: {
+            show.id: [_view(show, 2, isNew: true), _view(show, 1)],
+          },
+          latest: [_view(show, 2, isNew: true)],
+          chart: const [
+            PodcastSearchResult(
+              title: 'Chart show',
+              author: 'Chart host',
+              feedUrl: 'https://example.com/feeds/chart.xml',
+            ),
+          ],
+        );
+        await _pump(tester, world, mornye: mornye, home: _mainView());
+
+        expect(find.text('Show 1'), findsOneWidget);
+        expect(find.text('2 new'), findsOneWidget);
+        expect(find.bySemanticsLabel('Show 1, 2 new episodes'), findsOneWidget);
+        expect(find.text('Chart show'), findsOneWidget);
+        expect(find.text('New episodes'), findsOneWidget);
+        expect(find.text('Episode 2'), findsOneWidget);
+
+        await tester.tap(find.text('Show 1'));
+        await tester.pumpAndSettle();
+        expect(find.text('Episode 2'), findsOneWidget);
+        // Opening the show clears its new marks, which the page keeps.
+        expect(world.podcasts.seen, [show.id]);
+        expect(find.textContaining('New ·'), findsOneWidget);
+      });
+
+      testWidgets('continue listening resumes the tapped episode', (
+        tester,
+      ) async {
+        final first = _show(1);
+        final second = _show(2);
+        final world = _World(
+          state: PodcastsState(
+            isLoaded: true,
+            shows: [
+              PodcastShowSummary(show: first),
+              PodcastShowSummary(show: second),
+            ],
+          ),
+          inProgress: [
+            _view(first, 4, position: const Duration(minutes: 10)),
+            _view(second, 7, position: const Duration(minutes: 25)),
+          ],
+        );
+        await _pump(tester, world, mornye: mornye, home: _mainView());
+
+        expect(find.text('Continue listening'), findsOneWidget);
+        expect(find.textContaining('20 min left'), findsOneWidget);
+        expect(find.textContaining('5 min left'), findsOneWidget);
+
+        await tester.tap(find.text('Episode 7'));
+        await tester.pump();
+        final (queue, index) = world.player!.plays.single;
+        expect(queue, [_episode(first, 4).id, _episode(second, 7).id]);
+        expect(index, 1);
+      });
+
+      testWidgets('a followed show page plays the newest not played', (
+        tester,
+      ) async {
+        final show = _show(1);
+        final world = _World(
+          state: PodcastsState(
+            isLoaded: true,
+            shows: [PodcastShowSummary(show: show, episodes: 3)],
+          ),
+          episodes: {
+            show.id: [
+              _view(show, 3, finished: true),
+              _view(show, 2),
+              _view(show, 1),
+            ],
+          },
+        );
+        await _pump(tester, world, mornye: mornye, home: _showPage(1));
+
+        expect(find.text('Show 1'), findsWidgets);
+        expect(find.text('Host 1'), findsOneWidget);
+        expect(find.text('3 episodes'), findsOneWidget);
+        expect(find.text('Following'), findsOneWidget);
+        expect(find.textContaining('Played'), findsOneWidget);
+
+        await tester.tap(find.text('Play'));
+        await tester.pump();
+        expect(world.player!.plays.single.$2, 1);
+        expect(world.player!.plays.single.$1[1], _episode(show, 2).id);
+      });
+
+      testWidgets('Play resumes the episode in progress', (tester) async {
+        final show = _show(1);
+        final world = _World(
+          state: PodcastsState(
+            isLoaded: true,
+            shows: [PodcastShowSummary(show: show, episodes: 2)],
+          ),
+          episodes: {
+            show.id: [
+              _view(show, 2),
+              _view(show, 1, position: const Duration(minutes: 3)),
+            ],
+          },
+        );
+        await _pump(tester, world, mornye: mornye, home: _showPage(1));
+
+        await tester.tap(find.text('Resume'));
+        await tester.pump();
+        expect(world.player!.plays.single.$2, 1);
+      });
+
+      testWidgets('a previewed show offers Follow, which changes the button', (
+        tester,
+      ) async {
+        final show = _show(5, followed: false);
+        final world = _World(
+          preview: PodcastFeed(
+            show: show,
+            episodes: [_episode(show, 2), _episode(show, 1)],
+          ),
+        );
+        await _pump(tester, world, mornye: mornye, home: _showPage(5));
+
+        expect(find.text('Follow'), findsOneWidget);
+        expect(find.text('Episode 2'), findsOneWidget);
+        // Downloads wait for a follow, and the row says so.
+        expect(findByTooltip('Follow the show to download'), findsNWidgets(2));
+
+        await tester.tap(find.text('Follow'));
+        await tester.pumpAndSettle();
+        expect(world.podcasts.followed, [show.feedUrl]);
+        expect(find.text('Following'), findsOneWidget);
+        expect(findByTooltip('Follow the show to download'), findsNothing);
+      });
+
+      testWidgets('sort and filter rearrange the episodes', (tester) async {
+        final show = _show(1);
+        final world = _World(
+          state: PodcastsState(
+            isLoaded: true,
+            shows: [PodcastShowSummary(show: show, episodes: 3)],
+          ),
+          episodes: {
+            show.id: [
+              _view(show, 3),
+              _view(show, 2, finished: true),
+              _view(show, 1),
+            ],
+          },
+        );
+        await _pump(tester, world, mornye: mornye, home: _showPage(1));
+        expect(_top(tester, 'Episode 3'), lessThan(_top(tester, 'Episode 1')));
+
+        await _openMenu(tester);
+        await tester.tap(find.text('Sort'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Oldest first'));
+        await tester.pumpAndSettle();
+        expect(_top(tester, 'Episode 1'), lessThan(_top(tester, 'Episode 3')));
+
+        await _openMenu(tester);
+        await tester.tap(find.text('Filter'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Not played'));
+        await tester.pumpAndSettle();
+        expect(find.text('Episode 2'), findsNothing);
+        expect(find.text('Episode 1'), findsOneWidget);
+
+        await _openMenu(tester);
+        await tester.tap(find.text('Filter'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Downloaded'));
+        await tester.pumpAndSettle();
+        expect(find.text('No downloaded episodes'), findsOneWidget);
+      });
+
+      testWidgets('Unfollow asks first and returns the page to Follow', (
+        tester,
+      ) async {
+        final show = _show(1);
+        final world = _World(
+          state: PodcastsState(
+            isLoaded: true,
+            shows: [PodcastShowSummary(show: show, episodes: 1)],
+          ),
+          episodes: {
+            show.id: [_view(show, 1)],
+          },
+          preview: PodcastFeed(show: show, episodes: [_episode(show, 1)]),
+        );
+        await _pump(tester, world, mornye: mornye, home: _showPage(1));
+
+        await tester.tap(find.text('Following'));
+        await tester.pumpAndSettle();
+        expect(find.text('Unfollow Show 1?'), findsOneWidget);
+        await tester.tap(find.text('Unfollow').last);
+        await tester.pumpAndSettle();
+        expect(world.podcasts.unfollowed, [show.id]);
+        expect(find.text('Follow'), findsOneWidget);
+      });
+
+      testWidgets('a feed that cannot be read says why and tries again', (
+        tester,
+      ) async {
+        final world = _World(
+          previewError: const PodcastFeedException(PodcastFeedError.notAFeed),
+        );
+        await _pump(tester, world, mornye: mornye, home: _showPage(9));
+
+        expect(find.text("Couldn't open this show"), findsOneWidget);
+        expect(
+          find.text("This link doesn't lead to a podcast feed."),
+          findsOneWidget,
+        );
+        final reads = world.previewReads;
+        await tester.tap(find.text('Try again'));
+        await tester.pumpAndSettle();
+        // Riverpod retries a failed provider by itself; Try again reads now.
+        expect(world.previewReads, greaterThan(reads));
+      });
+    });
+  }
+
+  testWidgets('a link in the search field offers to open it', (tester) async {
+    await _pump(tester, _World(), mornye: false, home: _mainView());
+
+    await tester.enterText(
+      find.byType(TextField),
+      'https://example.com/feeds/show-5.xml',
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Open this feed'), findsOneWidget);
+  });
+}
