@@ -628,9 +628,11 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
               title,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: Theme.of(
-                context,
-              ).textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w500),
+              // Mornye's small body text is the secondary colour.
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                fontWeight: FontWeight.w500,
+                color: colorScheme.onSurface,
+              ),
             ),
             Text(
               context.l10n.itemCount(count),

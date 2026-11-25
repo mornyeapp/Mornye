@@ -855,6 +855,44 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  for (final mornye in [false, true]) {
+    testWidgets('a playlist card names its playlist in the main text colour '
+        '(mornye=$mornye)', (tester) async {
+      final now = DateTime(2026);
+      await pumpLibrary(
+        tester,
+        mornye: mornye,
+        librarySection: mornye ? 'playlists' : null,
+        size: const Size(390, 844),
+        settings: const AppSettings(
+          defaultLibraryView: 'last',
+          historyFilterMode: 'playlists',
+          historyViewMode: 'grid',
+          listeningStatisticsEnabled: false,
+        ),
+        playlists: [
+          UserPlaylistCollection(
+            id: 'example-playlist',
+            name: 'Example saved playlist',
+            createdAt: now,
+            updatedAt: now,
+            tracks: const [],
+          ),
+        ],
+      );
+      for (var i = 0; i < 20; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      // The card, not a list row.
+      expect(find.text(l10nOf(tester).itemCount(0)), findsOneWidget);
+      final name = find.text('Example saved playlist');
+      final text = tester.widget<Text>(name.first);
+      final scheme = Theme.of(tester.element(name.first)).colorScheme;
+      expect(text.style?.color, scheme.onSurface);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('the Genres tab lists genres and opens one; six tabs scroll at '
       'phone width', (tester) async {
     const genre = LibraryBrowseEntry(
