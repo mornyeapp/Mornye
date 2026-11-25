@@ -742,6 +742,22 @@ class _ModelSheetState extends State<_ModelSheet> {
   bool _loading = false;
   String? _message;
 
+  /// Whether [_message] asks for a model ID; typing one answers it.
+  bool _asksForModel = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller.addListener(() {
+      if (_asksForModel && _controller.text.trim().isNotEmpty) {
+        setState(() {
+          _asksForModel = false;
+          _message = null;
+        });
+      }
+    });
+  }
+
   @override
   void dispose() {
     _controller.dispose();
@@ -753,6 +769,7 @@ class _ModelSheetState extends State<_ModelSheet> {
     if (load == null || _loading) return;
     setState(() {
       _loading = true;
+      _asksForModel = false;
       _message = null;
     });
     final l10n = context.l10n;
@@ -775,7 +792,10 @@ class _ModelSheetState extends State<_ModelSheet> {
   void _save() {
     final value = _controller.text.trim();
     if (value.isEmpty && widget.defaultModel == null) {
-      setState(() => _message = context.l10n.lyricsAiModelNeeded);
+      setState(() {
+        _asksForModel = true;
+        _message = context.l10n.lyricsAiModelNeeded;
+      });
       return;
     }
     Navigator.pop(context, value);

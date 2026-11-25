@@ -1248,6 +1248,11 @@ void main() {
       expect(find.text('Enter a model ID first.'), findsOneWidget);
       expect(find.text('Load Models'), findsOneWidget);
       expect(tester.takeException(), isNull);
+
+      // Typing a model answers the request.
+      await tester.enterText(find.byType(EditableText), 'example-model');
+      await tester.pump();
+      expect(find.text('Enter a model ID first.'), findsNothing);
     });
 
     testWidgets('a rejected server address loses its error when edited '
