@@ -575,24 +575,8 @@ class _TrackOptionsSheet extends ConsumerWidget {
                     title: isLoved
                         ? context.l10n.trackOptionRemoveFromLoved
                         : context.l10n.trackOptionAddToLoved,
-                    onTap: () async {
-                      Navigator.pop(context);
-                      if (!isLoved) onAction?.call(SuggestionAction.loved);
-                      final added = await ref
-                          .read(libraryCollectionsProvider.notifier)
-                          .toggleLoved(track);
-                      if (!context.mounted) return;
-                      showAppSnackBar(
-                        context,
-                        content: Text(
-                          added
-                              ? context.l10n.collectionAddedToLoved(track.name)
-                              : context.l10n.collectionRemovedFromLoved(
-                                  track.name,
-                                ),
-                        ),
-                      );
-                    },
+                    onTap: () =>
+                        _toggleCollection(context, ref, wishlist: false),
                   ),
                   SettingsItem(
                     icon: isInWishlist
@@ -602,28 +586,8 @@ class _TrackOptionsSheet extends ConsumerWidget {
                     title: isInWishlist
                         ? context.l10n.trackOptionRemoveFromWishlist
                         : context.l10n.trackOptionAddToWishlist,
-                    onTap: () async {
-                      Navigator.pop(context);
-                      if (!isInWishlist) {
-                        onAction?.call(SuggestionAction.wishlisted);
-                      }
-                      final added = await ref
-                          .read(libraryCollectionsProvider.notifier)
-                          .toggleWishlist(track);
-                      if (!context.mounted) return;
-                      showAppSnackBar(
-                        context,
-                        content: Text(
-                          added
-                              ? context.l10n.collectionAddedToWishlist(
-                                  track.name,
-                                )
-                              : context.l10n.collectionRemovedFromWishlist(
-                                  track.name,
-                                ),
-                        ),
-                      );
-                    },
+                    onTap: () =>
+                        _toggleCollection(context, ref, wishlist: true),
                   ),
                   SettingsItem(
                     icon: Icons.playlist_add,
@@ -666,6 +630,7 @@ class _TrackOptionsSheet extends ConsumerWidget {
     WidgetRef ref, {
     required bool wishlist,
   }) async {
+    // The menu is gone before a slow save ends; the message needs the root.
     final root = Navigator.of(context, rootNavigator: true).context;
     final notifier = ref.read(libraryCollectionsProvider.notifier);
     final collections = ref.read(libraryCollectionsProvider);
