@@ -7,6 +7,8 @@ import 'package:mornye/utils/artist_utils.dart';
 
 part 'settings.g.dart';
 
+enum StartupTab { home, search, library, radio }
+
 /// A saved Home layout, or the shipped one when there is none to read.
 HomeLayout homeLayoutFromJson(Object? value) => value is Map
     ? HomeLayout.fromJson(Map<String, dynamic>.from(value))
@@ -439,6 +441,8 @@ class AppSettings {
   final bool separateSingles;
   final String singleFilenameFormat;
   final String albumFolderStructure;
+  @JsonKey(unknownEnumValue: StartupTab.home)
+  final StartupTab startupTab;
   final bool showExtensionStore;
 
   /// Installs store updates for enabled extensions after each background
@@ -741,6 +745,7 @@ class AppSettings {
     this.separateSingles = false,
     this.singleFilenameFormat = '{title} - {artist}',
     this.albumFolderStructure = 'artist_album',
+    this.startupTab = StartupTab.home,
     this.showExtensionStore = true,
     this.autoUpdateExtensions = true,
     this.heroAnimationsEnabled = true,
@@ -839,6 +844,11 @@ class AppSettings {
 
   /// Whether Radio is a destination: switched on, and this app plays.
   bool get showsRadioTab => showRadioTab && usesBuiltInPlayer;
+
+  StartupTab get effectiveStartupTab =>
+      startupTab == StartupTab.radio && !showsRadioTab
+      ? StartupTab.home
+      : startupTab;
 
   /// The cover art style the player shows: the one chosen, else the app
   /// style's own, full screen in Material and a card in Mornye.
@@ -966,6 +976,7 @@ class AppSettings {
     bool? separateSingles,
     String? singleFilenameFormat,
     String? albumFolderStructure,
+    StartupTab? startupTab,
     bool? showExtensionStore,
     bool? autoUpdateExtensions,
     bool? heroAnimationsEnabled,
@@ -1183,6 +1194,7 @@ class AppSettings {
       separateSingles: separateSingles ?? this.separateSingles,
       singleFilenameFormat: singleFilenameFormat ?? this.singleFilenameFormat,
       albumFolderStructure: albumFolderStructure ?? this.albumFolderStructure,
+      startupTab: startupTab ?? this.startupTab,
       showExtensionStore: showExtensionStore ?? this.showExtensionStore,
       autoUpdateExtensions: autoUpdateExtensions ?? this.autoUpdateExtensions,
       heroAnimationsEnabled:

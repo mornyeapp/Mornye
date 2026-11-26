@@ -786,6 +786,8 @@
   "@optionsArtistTagModePrimarySubtitle": {
     "description": "Subtitle for the primary-artist tag mode. Applies when downloading and re-enriching; manual edits keep what the user typed."
   },
+  "optionsStartupTab": "Tab awal",
+  "optionsStartupTabSubtitle": "Pilih tab yang terbuka saat memulai Mornye.",
   "optionsExtensionStore": "Repo",
   "@optionsExtensionStore": {
     "description": "Show/hide repo tab"

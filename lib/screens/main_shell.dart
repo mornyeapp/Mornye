@@ -104,7 +104,7 @@ class MainShell extends ConsumerStatefulWidget {
 
 class _MainShellState extends ConsumerState<MainShell>
     with TickerProviderStateMixin, WidgetsBindingObserver {
-  int _currentIndex = 0;
+  late int _currentIndex;
   final _mornyeChrome = MornyeChromeController();
   // Preserves the tab view element (and its kept-alive tabs) when the body
   // structure swaps between rail and bottom-bar layouts on rotation.
@@ -308,6 +308,15 @@ class _MainShellState extends ConsumerState<MainShell>
     _searchPreviewStopObserver = _PreviewStopNavigatorObserver(
       () => ref.read(previewPlayerProvider.notifier).stop(),
     );
+    final settings = ref.read(settingsProvider);
+    final tabs = _tabOrder(settings);
+    final startupTab = switch (settings.effectiveStartupTab) {
+      StartupTab.home => ShellTab.home,
+      StartupTab.search => ShellTab.search,
+      StartupTab.library => ShellTab.library,
+      StartupTab.radio => ShellTab.radio,
+    };
+    _currentIndex = tabs.indexOf(startupTab);
     _pageController = PageController(initialPage: _currentIndex);
     _tabJumpTransitionController = AnimationController(
       vsync: this,
@@ -321,12 +330,13 @@ class _MainShellState extends ConsumerState<MainShell>
     );
     ShellNavigationService.registerTabSelectionHandler(
       owner: this,
+      initialTab: startupTab,
       handler: _onShellTabRequested,
       libraryLinkHandler: _requestDesktopLibraryLink,
     );
     ShellNavigationService.syncState(
       currentTabIndex: _currentIndex,
-      tabs: _tabs,
+      tabs: tabs,
     );
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       // Null when the startup check gave no answer: it is then asked again.

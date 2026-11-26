@@ -56,6 +56,28 @@ class _Settings extends SettingsNotifier {
 }
 
 void main() {
+  test('the saved startup tab is available before the first frame', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final container = ProviderContainer(
+      overrides: [
+        settingsProvider.overrideWith(
+          () => _Settings.withLoader(() async => prefs),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    for (final tab in [
+      StartupTab.search,
+      StartupTab.library,
+      StartupTab.radio,
+      StartupTab.home,
+    ]) {
+      await container.read(settingsProvider.notifier).setStartupTab(tab);
+      expect(loadBootstrapSettings(prefs).startupTab, tab);
+    }
+  });
+
   test(
     'changing the app folder durably remembers the old root for moved files',
     () async {

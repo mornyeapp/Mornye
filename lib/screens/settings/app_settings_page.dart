@@ -3,6 +3,7 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/models/settings.dart';
 import 'package:mornye/providers/download_queue_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
@@ -35,6 +36,23 @@ class AppSettingsPage extends ConsumerWidget {
                 title: context.l10n.sectionApp,
                 connected: true,
                 children: [
+                  SettingsSegmentedRow(
+                    icon: Icons.tab_outlined,
+                    title: context.l10n.optionsStartupTab,
+                    description: context.l10n.optionsStartupTabSubtitle,
+                    labels: {
+                      StartupTab.home.name: context.l10n.navHome,
+                      StartupTab.search.name: context.l10n.mornyeSearch,
+                      StartupTab.library.name: context.l10n.navLibrary,
+                      if (settings.showsRadioTab)
+                        StartupTab.radio.name: context.l10n.navRadio,
+                    },
+                    selected: settings.effectiveStartupTab.name,
+                    onChanged: (name) => ref
+                        .read(settingsProvider.notifier)
+                        .setStartupTab(StartupTab.values.byName(name)),
+                    showDivider: true,
+                  ),
                   SettingsSwitchItem(
                     icon: Icons.extension_outlined,
                     title: context.l10n.optionsExtensionStore,

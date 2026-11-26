@@ -168,6 +168,7 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
   final FocusNode _searchFocusNode = FocusNode();
   AppLocalizations? _cachedLocalizations;
   bool? _cachedBuiltInPlayer;
+  bool? _cachedShowsRadioTab;
   bool? _cachedLinkListed;
   List<_Group>? _cachedGroups;
   String _query = '';
@@ -250,11 +251,13 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
   /// without adding section labels that compete with the page title.
   List<_Group> _groups(BuildContext context) {
     final l10n = context.l10n;
-    final builtInPlayer = ref.read(settingsProvider).usesBuiltInPlayer;
+    final settings = ref.read(settingsProvider);
+    final builtInPlayer = settings.usesBuiltInPlayer;
     // A download-focused app lists Link only once it is set up.
     final linkListed = builtInPlayer || ref.read(settingsLinkInUseProvider);
     if (identical(_cachedLocalizations, l10n) &&
         _cachedBuiltInPlayer == builtInPlayer &&
+        _cachedShowsRadioTab == settings.showsRadioTab &&
         _cachedLinkListed == linkListed &&
         _cachedGroups != null) {
       return _cachedGroups!;
@@ -264,6 +267,7 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
       l10n,
       androidAudio: Platform.isAndroid,
       builtInPlayer: builtInPlayer,
+      showsRadioTab: settings.showsRadioTab,
     );
     final donate = _Destination(
       id: _Page.donate,
@@ -545,6 +549,7 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
     }
     _cachedLocalizations = l10n;
     _cachedBuiltInPlayer = builtInPlayer;
+    _cachedShowsRadioTab = settings.showsRadioTab;
     _cachedLinkListed = linkListed;
     _cachedGroups = groups;
     return groups;
@@ -685,6 +690,7 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
     final builtInPlayer = ref.watch(
       settingsProvider.select((s) => s.usesBuiltInPlayer),
     );
+    ref.watch(settingsProvider.select((s) => s.showsRadioTab));
     if (!builtInPlayer) ref.watch(settingsLinkInUseProvider);
     // Settings reads as chrome; its pages scroll without a bar.
     if (!_supportsListDetail) return NoScrollbars(child: _buildList(context));

@@ -5,6 +5,28 @@ import 'package:mornye/models/theme_settings.dart';
 import 'package:mornye/utils/artist_utils.dart';
 
 void main() {
+  test('startup tab round-trips and falls back to Home for old settings', () {
+    expect(const AppSettings().startupTab, StartupTab.home);
+    for (final json in <Map<String, dynamic>>[
+      {},
+      {'startupTab': null},
+      {'startupTab': 'removed'},
+      {'startupTab': 2},
+    ]) {
+      expect(AppSettings.fromJson(json).startupTab, StartupTab.home);
+    }
+    for (final tab in StartupTab.values) {
+      final settings = const AppSettings().copyWith(startupTab: tab);
+      expect(settings.toJson()['startupTab'], tab.name);
+      expect(
+        AppSettings.fromJson(
+          settings.toJson(),
+        ).copyWith(locale: 'id').startupTab,
+        tab,
+      );
+    }
+  });
+
   test('Autoplay randomness defaults to least recent and restores safely', () {
     expect(const AppSettings().autoplayRandomness, 0);
     expect(AppSettings.fromJson({}).autoplayRandomness, 0);

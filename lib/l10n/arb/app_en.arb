@@ -1279,6 +1279,14 @@
   "@optionsArtistTagModePrimarySubtitle": {
     "description": "Subtitle for the primary-artist tag mode. Applies when downloading and re-enriching; manual edits keep what the user typed."
   },
+  "optionsStartupTab": "Startup tab",
+  "@optionsStartupTab": {
+    "description": "App setting for the tab selected when the app starts"
+  },
+  "optionsStartupTabSubtitle": "Choose which tab opens when you launch Mornye.",
+  "@optionsStartupTabSubtitle": {
+    "description": "Explains when the startup tab preference takes effect"
+  },
   "optionsExtensionStore": "Extension Repo",
   "@optionsExtensionStore": {
     "description": "Show/hide repo tab"

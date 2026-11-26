@@ -1235,6 +1235,9 @@ class SettingsNotifier extends Notifier<AppSettings> {
   void setAlbumFolderStructure(String structure) =>
       _commit(state.copyWith(albumFolderStructure: structure));
 
+  Future<void> setStartupTab(StartupTab tab) =>
+      _commit(state.copyWith(startupTab: tab));
+
   void setShowExtensionStore(bool enabled) =>
       _commit(state.copyWith(showExtensionStore: enabled));
 

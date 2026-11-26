@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mornye/l10n/app_localizations.dart';
+import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/settings/about_page.dart';
 import 'package:mornye/screens/settings/settings_tab.dart';
 import 'package:mornye/services/app_remote_config_service.dart';
@@ -187,6 +188,23 @@ void main() {
     }
   });
 
+  testWidgets('startup tab search follows Radio visibility', (tester) async {
+    await pumpSettings(tester);
+    await tester.enterText(find.byType(TextField), 'radio default tab');
+    await tester.pumpAndSettle();
+    final startup = find.text('Startup tab');
+    expect(startup, findsNothing);
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(SettingsTab)),
+    );
+    container.read(settingsProvider.notifier).setShowRadioTab(true);
+    await tester.pumpAndSettle();
+    expect(startup, findsOneWidget);
+    container.read(settingsProvider.notifier).setPlayerMode('external');
+    await tester.pumpAndSettle();
+    expect(startup, findsNothing);
+  });
+
   testWidgets('network protocols are discoverable from Settings', (
     tester,
   ) async {
@@ -213,6 +231,10 @@ void main() {
     };
 
     expect(titles(catalog.library), contains(l10n.libraryAddFolder));
+    final startup = catalog.app.singleWhere(
+      (entry) => entry.title == l10n.optionsStartupTab,
+    );
+    expect(startup.matches(SettingsSearchQuery('default tab')), isTrue);
     expect(titles(catalog.library), isNot(contains(l10n.libraryFolder)));
     expect(titles(catalog.download), isNot(contains(l10n.downloadLossyFormat)));
     final clearAll = catalog.cache.singleWhere(

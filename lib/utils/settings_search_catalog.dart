@@ -61,6 +61,7 @@ class SettingsSearchCatalog {
     AppLocalizations l10n, {
     bool androidAudio = false,
     bool builtInPlayer = true,
+    bool showsRadioTab = false,
   }) : extensions = [
          SettingsSearchEntry(
            icon: Icons.low_priority,
@@ -1181,6 +1182,18 @@ class SettingsSearchCatalog {
          ),
        ],
        app = [
+         SettingsSearchEntry(
+           icon: Icons.tab_outlined,
+           title: l10n.optionsStartupTab,
+           subtitle: l10n.optionsStartupTabSubtitle,
+           keywords: [
+             'default tab',
+             l10n.navHome,
+             l10n.mornyeSearch,
+             l10n.navLibrary,
+             if (showsRadioTab) l10n.navRadio,
+           ],
+         ),
          SettingsSearchEntry(
            icon: Icons.extension,
            title: l10n.optionsExtensionStore,

@@ -194,6 +194,13 @@ AppSettings _$AppSettingsFromJson(Map<String, dynamic> json) => AppSettings(
       json['singleFilenameFormat'] as String? ?? '{title} - {artist}',
   albumFolderStructure:
       json['albumFolderStructure'] as String? ?? 'artist_album',
+  startupTab:
+      $enumDecodeNullable(
+        _$StartupTabEnumMap,
+        json['startupTab'],
+        unknownValue: StartupTab.home,
+      ) ??
+      StartupTab.home,
   showExtensionStore: json['showExtensionStore'] as bool? ?? true,
   autoUpdateExtensions: json['autoUpdateExtensions'] as bool? ?? true,
   heroAnimationsEnabled: json['heroAnimationsEnabled'] as bool? ?? true,
@@ -411,6 +418,7 @@ Map<String, dynamic> _$AppSettingsToJson(
   'separateSingles': instance.separateSingles,
   'singleFilenameFormat': instance.singleFilenameFormat,
   'albumFolderStructure': instance.albumFolderStructure,
+  'startupTab': _$StartupTabEnumMap[instance.startupTab]!,
   'showExtensionStore': instance.showExtensionStore,
   'autoUpdateExtensions': instance.autoUpdateExtensions,
   'heroAnimationsEnabled': instance.heroAnimationsEnabled,
@@ -500,4 +508,11 @@ const _$AutoMixMatchingEnumMap = {
   AutoMixMatching.standard: 'standard',
   AutoMixMatching.more: 'more',
   AutoMixMatching.most: 'most',
+};
+
+const _$StartupTabEnumMap = {
+  StartupTab.home: 'home',
+  StartupTab.search: 'search',
+  StartupTab.library: 'library',
+  StartupTab.radio: 'radio',
 };

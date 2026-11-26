@@ -167,8 +167,10 @@ class ShellNavigationService {
   static void registerTabSelectionHandler({
     required Object owner,
     required ValueChanged<ShellTab> handler,
+    ShellTab? initialTab,
     bool Function(String id)? libraryLinkHandler,
   }) {
+    if (initialTab != null) resetHistory(initialTab: initialTab);
     _tabSelectionOwner = owner;
     _tabSelectionHandler = handler;
     _libraryLinkHandler = libraryLinkHandler;

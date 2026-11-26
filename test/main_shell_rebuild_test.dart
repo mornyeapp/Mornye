@@ -83,6 +83,10 @@ void main() {
     required bool mornye,
     Stream<MediaItem?>? items,
     ValueNotifier<bool>? style,
+    AppSettings settings = const AppSettings(
+      searchProvider: 'example',
+      hasSearchedBefore: true,
+    ),
   }) async {
     // Whether the Mornye style is on; a test may change it while it runs.
     final mornyeStyle = style ?? ValueNotifier(mornye);
@@ -101,6 +105,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          initialSettingsProvider.overrideWithValue(settings),
           settingsProvider.overrideWith(_Settings.new),
           extensionProvider.overrideWith(_Extensions.new),
           exploreProvider.overrideWith(_Explore.new),
@@ -137,6 +142,80 @@ void main() {
     );
     await tester.pump();
     await settle(tester);
+  }
+
+  for (final mornye in [false, true]) {
+    for (final (tab, key) in [
+      (StartupTab.search, ShellNavigationService.searchTabNavigatorKey),
+      (StartupTab.library, ShellNavigationService.libraryTabNavigatorKey),
+      (StartupTab.radio, ShellNavigationService.radioTabNavigatorKey),
+    ]) {
+      testWidgets(
+        'starts on ${tab.name} and stays there when the preference changes (Mornye: $mornye)',
+        (tester) async {
+          await pumpShell(
+            tester,
+            desktop: tab == StartupTab.library,
+            mornye: mornye,
+            settings: AppSettings(
+              startupTab: tab,
+              showExtensionStore: mornye,
+              showRadioTab: tab == StartupTab.radio || mornye,
+              searchProvider: 'example',
+              hasSearchedBefore: true,
+            ),
+          );
+          expect(key.currentState, isNotNull);
+          expect(
+            ShellNavigationService.activeTabNavigator(),
+            same(key.currentState),
+          );
+          expect(
+            find.byKey(ValueKey('tab-${tab.name}')).last.hitTestable(),
+            findsOneWidget,
+          );
+          expect(ShellNavigationService.canNavigateBack, isFalse);
+
+          final container = ProviderScope.containerOf(
+            tester.element(find.byType(MainShell)),
+          );
+          await container
+              .read(settingsProvider.notifier)
+              .setStartupTab(StartupTab.home);
+          await settle(tester);
+          expect(
+            ShellNavigationService.activeTabNavigator(),
+            same(key.currentState),
+          );
+        },
+      );
+    }
+  }
+
+  for (final externalPlayer in [false, true]) {
+    testWidgets(
+      'a hidden Radio startup tab opens Home (external player: $externalPlayer)',
+      (tester) async {
+        await pumpShell(
+          tester,
+          desktop: false,
+          mornye: false,
+          settings: AppSettings(
+            startupTab: StartupTab.radio,
+            showRadioTab: externalPlayer,
+            playerMode: externalPlayer ? 'external' : 'internal',
+            searchProvider: 'example',
+            hasSearchedBefore: true,
+          ),
+        );
+        expect(find.byKey(const ValueKey('tab-radio')), findsNothing);
+        expect(
+          find.byKey(const ValueKey('tab-home')).last.hitTestable(),
+          findsOneWidget,
+        );
+        expect(ShellNavigationService.canNavigateBack, isFalse);
+      },
+    );
   }
 
   /// Opens Library, pushes a probe page there and returns to Home, so the
@@ -814,8 +893,7 @@ class _ProbePage extends StatelessWidget {
 
 class _Settings extends SettingsNotifier {
   @override
-  AppSettings build() =>
-      const AppSettings(searchProvider: 'example', hasSearchedBefore: true);
+  AppSettings build() => ref.read(initialSettingsProvider);
 }
 
 class _Extensions extends ExtensionNotifier {
