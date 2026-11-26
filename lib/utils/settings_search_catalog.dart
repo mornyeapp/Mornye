@@ -752,6 +752,23 @@ class SettingsSearchCatalog {
                  'spasial',
                ],
              ),
+           if (isDesktopPlatform &&
+               defaultTargetPlatform == TargetPlatform.windows)
+             SettingsSearchEntry(
+               icon: Icons.surround_sound_outlined,
+               title: l10n.windowsDolbyEngine,
+               subtitle: l10n.windowsDolbyEngineDescription,
+               keywords: const [
+                 'dolby',
+                 'atmos',
+                 'e-ac-3',
+                 'eac3',
+                 'ac-4',
+                 'ac4',
+                 'spatial',
+                 'surround',
+               ],
+             ),
            if (isDesktopPlatform)
              SettingsSearchEntry(
                icon: Icons.speaker_outlined,
