@@ -58,10 +58,14 @@ class PlayerLyricsControlsVisibility extends StatelessWidget {
     super.key,
     required this.hidden,
     required this.child,
+    this.fade,
   });
 
   final bool hidden;
   final Widget child;
+
+  /// Another fade than [motion], for controls that trade places with others.
+  final AppMotionSpec? fade;
 
   /// The fade, on the style's effects spring; reduced motion cuts.
   static AppMotionSpec motion(BuildContext context) => AppMotion.effects(
@@ -72,7 +76,7 @@ class PlayerLyricsControlsVisibility extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fade = motion(context);
+    final fade = this.fade ?? motion(context);
     return IgnorePointer(
       ignoring: hidden,
       child: ExcludeSemantics(

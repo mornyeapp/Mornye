@@ -774,8 +774,37 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
                   onChanged: (value) => ref
                       .read(settingsProvider.notifier)
                       .setMotionArtworkEnabled(value),
-                  showDivider: false,
+                  showDivider: context.isMornye && !isDesktopPlatform,
                 ),
+                // The desktop player sits in a side panel, where artwork
+                // has no screen to fill.
+                if (context.isMornye && !isDesktopPlatform) ...[
+                  SettingsSwitchItem(
+                    icon: Icons.fullscreen,
+                    title: context.l10n.motionArtworkFullScreen,
+                    subtitle: context.l10n.motionArtworkFullScreenDescription,
+                    value: settings.fullScreenMotionArtwork,
+                    enabled: settings.motionArtworkEnabled,
+                    onChanged: (value) => ref
+                        .read(settingsProvider.notifier)
+                        .setFullScreenMotionArtwork(value),
+                    showDivider: true,
+                  ),
+                  SettingsSwitchItem(
+                    icon: Icons.visibility_off_outlined,
+                    title: context.l10n.motionArtworkHideStatusBar,
+                    subtitle:
+                        context.l10n.motionArtworkHideStatusBarDescription,
+                    value: settings.hideStatusBarInFullScreenMotion,
+                    enabled:
+                        settings.motionArtworkEnabled &&
+                        settings.fullScreenMotionArtwork,
+                    onChanged: (value) => ref
+                        .read(settingsProvider.notifier)
+                        .setHideStatusBarInFullScreenMotion(value),
+                    showDivider: false,
+                  ),
+                ],
               ],
             ),
             if (Platform.isAndroid || Platform.isIOS || isDesktopPlatform) ...[

@@ -226,6 +226,9 @@ AppSettings _$AppSettingsFromJson(Map<String, dynamic> json) => AppSettings(
       json['lockScreenLyricsInNotification'] as bool? ?? false,
   lockScreenLyricsInWidget: json['lockScreenLyricsInWidget'] as bool? ?? false,
   motionArtworkEnabled: json['motionArtworkEnabled'] as bool? ?? true,
+  fullScreenMotionArtwork: json['fullScreenMotionArtwork'] as bool? ?? false,
+  hideStatusBarInFullScreenMotion:
+      json['hideStatusBarInFullScreenMotion'] as bool? ?? false,
   saveMotionArtworkFile: json['saveMotionArtworkFile'] as bool? ?? false,
   saveFolderCover: json['saveFolderCover'] as bool? ?? false,
   folderCoverMaxDimension:
@@ -438,6 +441,8 @@ Map<String, dynamic> _$AppSettingsToJson(
   'lockScreenLyricsInNotification': instance.lockScreenLyricsInNotification,
   'lockScreenLyricsInWidget': instance.lockScreenLyricsInWidget,
   'motionArtworkEnabled': instance.motionArtworkEnabled,
+  'fullScreenMotionArtwork': instance.fullScreenMotionArtwork,
+  'hideStatusBarInFullScreenMotion': instance.hideStatusBarInFullScreenMotion,
   'saveMotionArtworkFile': instance.saveMotionArtworkFile,
   'saveFolderCover': instance.saveFolderCover,
   'folderCoverMaxDimension': instance.folderCoverMaxDimension,

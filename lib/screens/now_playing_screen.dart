@@ -1,11 +1,14 @@
 import 'dart:async';
+import 'dart:ui' show lerpDouble;
 
 import 'package:audio_service/audio_service.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
-import 'package:flutter/services.dart' show SystemUiOverlayStyle;
+import 'package:flutter/services.dart'
+    show SystemChrome, SystemUiMode, SystemUiOverlay, SystemUiOverlayStyle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/controllers/clickable_metadata.dart';
+import 'package:mornye/controllers/player_controls_idle_hide.dart';
 import 'package:mornye/controllers/player_track_navigation.dart';
 import 'package:mornye/controllers/player_metadata_controller.dart';
 import 'package:mornye/l10n/l10n.dart';
@@ -186,6 +189,23 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
   bool _lyricsControlsHiddenManually = false;
   bool _lyricsOptionsOpen = false;
   bool _audioOutputOpen = false;
+
+  /// Whether an animated cover may fill the screen, as the last build found.
+  bool _coverMayFill = false;
+  bool _statusBarHidden = false;
+  late final _coverControls = PlayerControlsIdleHide(
+    available: () => mounted && _coverMayFill,
+    // A screen reader's user finds the controls where they were.
+    autoHides: () =>
+        mounted &&
+        ref.read(playbackPlayingProvider) &&
+        !MediaQuery.accessibleNavigationOf(context),
+    blocked: () =>
+        _audioOutputOpen ||
+        _seekPreview.value != null ||
+        !TickerMode.valuesOf(context).enabled ||
+        NowPlayingRoute.routeOf(context)?.isCurrent == false,
+  )..addListener(_onCoverControlsChanged);
   bool _sharingLyrics = false;
   double _lyricsScrollDistance = 0;
   Timer? _lyricsIdleTimer;
@@ -256,6 +276,12 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
         setState(_showLyricsControls);
       }
       _scheduleLyricsControlsHide();
+      // A pause from outside the app leaves no button to resume with.
+      if (playing) {
+        _coverControls.refresh();
+      } else {
+        _coverControls.show();
+      }
     });
     _lyricsAutoHideSub = ref.listenManual<(bool, bool)>(
       settingsProvider.select(
@@ -380,6 +406,10 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
     }
     _artworkRoute?.readArtwork = null;
     _lyricsIdleTimer?.cancel();
+    _coverControls.dispose();
+    if (_statusBarHidden) {
+      unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
+    }
     _mediaItemSub?.close();
     _lyricsPlayingSub?.close();
     _lyricsAutoHideSub?.close();
@@ -519,6 +549,35 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
               ? 1.0
               : (screen.width / (screen.height * 0.56)).clamp(0.5, 1.0)
         : motionRatio;
+    // A song's animated cover may fill the screen on the portrait player
+    // page. The desktop panel has no screen to fill.
+    final coverMayFill =
+        fullBleed &&
+        motionArtwork != null &&
+        !_landscape &&
+        !widget.embedded &&
+        kind.isSong &&
+        _currentPage == 0 &&
+        ref.watch(settingsProvider.select((s) => s.fullScreenMotionArtwork));
+    if (coverMayFill != _coverMayFill) {
+      _coverMayFill = coverMayFill;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _coverControls.refresh();
+      });
+    }
+    // Read with this build's answer: a song without an animated cover shows
+    // its controls at once, not a frame later.
+    final coverFills = _coverFills;
+    final hideStatusBar =
+        coverFills &&
+        ref.watch(
+          settingsProvider.select((s) => s.hideStatusBarInFullScreenMotion),
+        );
+    if (hideStatusBar != _statusBarHidden) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _syncStatusBar(hideStatusBar);
+      });
+    }
     final overCover = materialFullScreen && _currentPage != 1;
     // Portrait keeps the "Playing on" row while empty, so the controls stay
     // put when a computer takes over playback. On an iPhone the row reaches
@@ -665,15 +724,18 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
           title: mornye
               ? _twoPane || _short || widget.embedded
                     ? null
-                    : IconButton(
-                        tooltip: context.l10n.nowPlayingMinimize,
-                        onPressed: _minimize,
-                        icon: Container(
-                          width: 36,
-                          height: 5,
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.4),
-                            borderRadius: BorderRadius.circular(3),
+                    : PlayerLyricsControlsVisibility(
+                        hidden: coverFills,
+                        child: IconButton(
+                          tooltip: context.l10n.nowPlayingMinimize,
+                          onPressed: _minimize,
+                          icon: Container(
+                            width: 36,
+                            height: 5,
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.4),
+                              borderRadius: BorderRadius.circular(3),
+                            ),
                           ),
                         ),
                       )
@@ -759,6 +821,10 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
                           controlsHeadroom: reservesPlayingOnRow
                               ? _mornyeControlsHeadroom
                               : 0,
+                          coverControlsHidden: coverFills,
+                          onToggleCoverControls: coverMayFill
+                              ? _coverControls.toggle
+                              : null,
                           insetArtwork: !fullBleed,
                           artworkTopInset:
                               MediaQuery.paddingOf(context).top +
@@ -779,7 +845,12 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
                           ),
                           lyricsOptions: _lyricsOptionsButton(colorScheme),
                           onPageChanged: _setMornyePage,
-                          onTrackNavigation: _showTrackNavigationMenu,
+                          onTrackNavigation: (context, item) {
+                            // The menu may lead to another page, which
+                            // wants its status bar.
+                            _coverControls.show();
+                            return _showTrackNavigationMenu(context, item);
+                          },
                           onMoreActions: (buttonContext, item, anchor) =>
                               _showMoreActions(
                                 context: buttonContext,
@@ -856,6 +927,7 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
                                   if (!mounted) return;
                                   setState(() => _audioOutputOpen = open);
                                   _scheduleLyricsControlsHide();
+                                  if (!open) _coverControls.restart();
                                 },
                               ),
                               // The row spreads its buttons apart, so the
@@ -1043,72 +1115,94 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            MornyeArtworkContrast(
-              enabled: samplesArtwork && !_landscape && _currentPage == 0,
-              targets: {
-                'header': _artworkHeaderKey,
-                'controls': _artworkControlsKey,
-                'volume': _artworkVolumeKey,
+            // Only the layers behind the player follow the cover as it grows
+            // over the screen.
+            MornyeCoverImmersion(
+              immersive: coverFills,
+              builder: (context, immersion) {
+                final coverFade = lerpDouble(
+                  fadeStart,
+                  _fullScreenCoverFadeStart,
+                  immersion,
+                )!;
+                return Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    MornyeArtworkContrast(
+                      enabled:
+                          samplesArtwork && !_landscape && _currentPage == 0,
+                      targets: {
+                        'header': _artworkHeaderKey,
+                        'controls': _artworkControlsKey,
+                        'volume': _artworkVolumeKey,
+                      },
+                      onDim: (dim) {
+                        if (!mounted) return;
+                        _artworkDim.value = dim;
+                        final cover = _artworkDimCover;
+                        if (cover == null) return;
+                        if (_coverDim.length >= 64 &&
+                            !_coverDim.containsKey(cover)) {
+                          _coverDim.remove(_coverDim.keys.first);
+                        }
+                        _coverDim[cover] = dim;
+                      },
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          MornyePlayerBackground(
+                            artUri: mediaItem.artUri,
+                            squareArtwork: squareArtwork,
+                            artworkAspectRatio: artworkRatio,
+                            fadeStart: fadeStart,
+                            immersion: immersion,
+                            artwork: showsFullArtwork
+                                ? PlayerTransitionArtwork(
+                                    artworkKey: _motionArtworkKey,
+                                    child: Hero(
+                                      tag: kNowPlayingArtworkHeroTag,
+                                      child: artwork(),
+                                    ),
+                                  )
+                                : null,
+                          ),
+                          // Inside the sample: the labels sit on its colour.
+                          MornyeCoverGlow(
+                            artUri: mediaItem.artUri?.toString(),
+                            visible: showsFullArtwork && stillFullBleed,
+                            squareArtwork: squareArtwork,
+                            artworkAspectRatio: artworkRatio,
+                            fadeStart: fadeStart,
+                          ),
+                        ],
+                      ),
+                    ),
+                    MornyeMotionGlow(
+                      videoUrl: motionArtwork?.source,
+                      visible: showsFullArtwork,
+                      resolvingVideo: motion.resolving,
+                      squareArtwork: squareArtwork,
+                      artworkAspectRatio: artworkRatio,
+                      fadeStart: coverFade,
+                      immersion: immersion,
+                    ),
+                    ValueListenableBuilder<double>(
+                      valueListenable: _artworkDim,
+                      builder: (context, dim, _) => MornyeControlsDim(
+                        strength: !showsFullArtwork
+                            ? 0
+                            : motionArtwork != null
+                            ? 1
+                            : dim,
+                        squareArtwork: squareArtwork,
+                        artworkAspectRatio: artworkRatio,
+                        fadeStart: coverFade,
+                        immersion: immersion,
+                      ),
+                    ),
+                  ],
+                );
               },
-              onDim: (dim) {
-                if (!mounted) return;
-                _artworkDim.value = dim;
-                final cover = _artworkDimCover;
-                if (cover == null) return;
-                if (_coverDim.length >= 64 && !_coverDim.containsKey(cover)) {
-                  _coverDim.remove(_coverDim.keys.first);
-                }
-                _coverDim[cover] = dim;
-              },
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  MornyePlayerBackground(
-                    artUri: mediaItem.artUri,
-                    squareArtwork: squareArtwork,
-                    artworkAspectRatio: artworkRatio,
-                    fadeStart: fadeStart,
-                    artwork: showsFullArtwork
-                        ? PlayerTransitionArtwork(
-                            artworkKey: _motionArtworkKey,
-                            child: Hero(
-                              tag: kNowPlayingArtworkHeroTag,
-                              child: artwork(),
-                            ),
-                          )
-                        : null,
-                  ),
-                  // Inside the sample: the labels sit on its colour.
-                  MornyeCoverGlow(
-                    artUri: mediaItem.artUri?.toString(),
-                    visible: showsFullArtwork && stillFullBleed,
-                    squareArtwork: squareArtwork,
-                    artworkAspectRatio: artworkRatio,
-                    fadeStart: fadeStart,
-                  ),
-                ],
-              ),
-            ),
-            MornyeMotionGlow(
-              videoUrl: motionArtwork?.source,
-              visible: showsFullArtwork,
-              resolvingVideo: motion.resolving,
-              squareArtwork: squareArtwork,
-              artworkAspectRatio: artworkRatio,
-              fadeStart: fadeStart,
-            ),
-            ValueListenableBuilder<double>(
-              valueListenable: _artworkDim,
-              builder: (context, dim, _) => MornyeControlsDim(
-                strength: !showsFullArtwork
-                    ? 0
-                    : motionArtwork != null
-                    ? 1
-                    : dim,
-                squareArtwork: squareArtwork,
-                artworkAspectRatio: artworkRatio,
-                fadeStart: fadeStart,
-              ),
             ),
             _lyricsPointerListener(player),
           ],
@@ -1116,6 +1210,10 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
       ),
     );
   }
+
+  /// Where the blur and the shade start under a cover that fills the screen,
+  /// as a fraction of its height: the song's bar sits below it.
+  static const _fullScreenCoverFadeStart = 0.6;
 
   static AsyncValue<MotionArtwork?>? _watchMotionArtwork(
     BuildContext context,
@@ -1176,6 +1274,8 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
     child: Listener(
       behavior: HitTestBehavior.translucent,
       onPointerDown: (event) {
+        // A finger on the player keeps its controls over the cover.
+        _coverControls.touchDown(event.pointer);
         if (_currentPage != 1 || !_lyricsAutoHideLayout) return;
         if (_lyricsPointers.isEmpty) _lyricsPointerMoved = false;
         _lyricsPointers[event.pointer] = event.position;
@@ -1188,9 +1288,14 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
           _lyricsPointerMoved = true;
         }
       },
-      onPointerUp: (event) => _endLyricsInteraction(event.pointer),
-      onPointerCancel: (event) =>
-          _endLyricsInteraction(event.pointer, cancelled: true),
+      onPointerUp: (event) {
+        _coverControls.touchUp(event.pointer);
+        _endLyricsInteraction(event.pointer);
+      },
+      onPointerCancel: (event) {
+        _coverControls.touchUp(event.pointer);
+        _endLyricsInteraction(event.pointer, cancelled: true);
+      },
       child: child,
     ),
   );
@@ -1385,11 +1490,44 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
       _currentPage == 1 && _lyricsControlsHidden && _lyricsAutoHideLayout;
 
   /// Mornye fades the controls in place; Material folds a [collapse] row
-  /// away so the lyrics take its room.
-  Widget _autoHidingLyricsControls(Widget child, {bool collapse = false}) =>
-      !context.isMornye && collapse
-      ? PlayerLyricsControlsCollapse(hidden: _lyricsImmersive, child: child)
-      : PlayerLyricsControlsVisibility(hidden: _lyricsImmersive, child: child);
+  /// away so the lyrics take its room. Mornye folds that row too once an
+  /// animated cover fills the screen, and the song's bar takes its room.
+  Widget _autoHidingLyricsControls(Widget child, {bool collapse = false}) {
+    if (!context.isMornye) {
+      return collapse
+          ? PlayerLyricsControlsCollapse(hidden: _lyricsImmersive, child: child)
+          : PlayerLyricsControlsVisibility(
+              hidden: _lyricsImmersive,
+              child: child,
+            );
+    }
+    final fading = PlayerLyricsControlsVisibility(
+      hidden: _lyricsImmersive,
+      child: child,
+    );
+    return collapse
+        ? PlayerLyricsControlsCollapse(hidden: _coverFills, child: fading)
+        : fading;
+  }
+
+  bool get _coverFills => _coverMayFill && _coverControls.hidden;
+
+  void _onCoverControlsChanged() {
+    if (mounted) setState(() {});
+  }
+
+  void _syncStatusBar(bool hide) {
+    if (_statusBarHidden == hide) return;
+    _statusBarHidden = hide;
+    unawaited(
+      hide
+          ? SystemChrome.setEnabledSystemUIMode(
+              SystemUiMode.manual,
+              overlays: const [SystemUiOverlay.bottom],
+            )
+          : SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge),
+    );
+  }
 
   Widget _lyricsSection(
     ColorScheme colorScheme, {

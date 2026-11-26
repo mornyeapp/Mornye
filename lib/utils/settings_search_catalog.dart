@@ -503,6 +503,19 @@ class SettingsSearchCatalog {
              subtitle: l10n.motionArtworkDescription,
              keywords: const ['canvas', 'video', 'animation'],
            ),
+           if (!isDesktopPlatform)
+             SettingsSearchEntry(
+               icon: Icons.fullscreen,
+               title: l10n.motionArtworkFullScreen,
+               subtitle: l10n.motionArtworkFullScreenDescription,
+               keywords: const [
+                 'mornye',
+                 'immersive',
+                 'animated cover',
+                 'status bar',
+                 'layar penuh',
+               ],
+             ),
            SettingsSearchEntry(
              icon: Icons.open_in_new,
              title: l10n.libraryExternalPlayer,

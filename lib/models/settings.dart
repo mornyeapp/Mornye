@@ -499,6 +499,13 @@ class AppSettings {
   final bool lockScreenLyricsInWidget;
   final bool motionArtworkEnabled;
 
+  /// Mornye: animated artwork fills the screen once the player's controls
+  /// have hidden, by themselves after a quiet spell or on a tap.
+  final bool fullScreenMotionArtwork;
+
+  /// Whether the status bar hides with those controls.
+  final bool hideStatusBarInFullScreenMotion;
+
   /// Copy a download's animated cover into its album folder as `cover.mp4`.
   final bool saveMotionArtworkFile;
 
@@ -775,6 +782,8 @@ class AppSettings {
     this.lockScreenLyricsInNotification = false,
     this.lockScreenLyricsInWidget = false,
     this.motionArtworkEnabled = true,
+    this.fullScreenMotionArtwork = false,
+    this.hideStatusBarInFullScreenMotion = false,
     this.saveMotionArtworkFile = false,
     this.saveFolderCover = false,
     this.folderCoverMaxDimension = 0,
@@ -1007,6 +1016,8 @@ class AppSettings {
     bool? lockScreenLyricsInNotification,
     bool? lockScreenLyricsInWidget,
     bool? motionArtworkEnabled,
+    bool? fullScreenMotionArtwork,
+    bool? hideStatusBarInFullScreenMotion,
     bool? saveMotionArtworkFile,
     bool? saveFolderCover,
     int? folderCoverMaxDimension,
@@ -1232,6 +1243,11 @@ class AppSettings {
       lockScreenLyricsInWidget:
           lockScreenLyricsInWidget ?? this.lockScreenLyricsInWidget,
       motionArtworkEnabled: motionArtworkEnabled ?? this.motionArtworkEnabled,
+      fullScreenMotionArtwork:
+          fullScreenMotionArtwork ?? this.fullScreenMotionArtwork,
+      hideStatusBarInFullScreenMotion:
+          hideStatusBarInFullScreenMotion ??
+          this.hideStatusBarInFullScreenMotion,
       saveMotionArtworkFile:
           saveMotionArtworkFile ?? this.saveMotionArtworkFile,
       saveFolderCover: saveFolderCover ?? this.saveFolderCover,

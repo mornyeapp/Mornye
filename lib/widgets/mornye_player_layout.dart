@@ -7,9 +7,11 @@ import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/routes/now_playing_route.dart';
+import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/playback_seek_preview.dart';
 import 'package:mornye/widgets/mornye_context_menu.dart';
+import 'package:mornye/widgets/mornye_full_screen_cover_bar.dart';
 import 'package:mornye/widgets/mornye_landscape_player.dart';
 import 'package:mornye/widgets/mornye_player_background.dart';
 import 'package:mornye/widgets/mornye_player_queue.dart';
@@ -62,6 +64,8 @@ class MornyePlayerLayout extends ConsumerWidget {
     this.showSourceLabel = true,
     this.artworkAspectRatio,
     this.controlsHeadroom = 0,
+    this.coverControlsHidden = false,
+    this.onToggleCoverControls,
   });
 
   final MediaItem mediaItem;
@@ -88,6 +92,18 @@ class MornyePlayerLayout extends ConsumerWidget {
   final ValueChanged<int> onPageChanged;
   final Future<void> Function(BuildContext, MediaItem) onTrackNavigation;
   final Future<void> Function(BuildContext, MediaItem, Rect?) onMoreActions;
+
+  /// An animated cover fills the screen and only the song and its timeline
+  /// stay over it.
+  final bool coverControlsHidden;
+
+  /// Set while a tap on the cover hides the controls or brings them back.
+  final VoidCallback? onToggleCoverControls;
+
+  /// The share of that change in which what leaves fades out.
+  static const _leaveShare = 0.4;
+  static const _leavesFirst = Interval(0, _leaveShare, curve: Curves.easeOut);
+  static const _arrivesAfter = Interval(_leaveShare, 1, curve: Curves.easeOut);
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -216,7 +232,19 @@ class MornyePlayerLayout extends ConsumerWidget {
                   left: 0,
                   right: 0,
                   height: compact ? compactHeaderHeight + 8 : stage.maxHeight,
-                  child: const PlayerTrackSwipeRegion(child: SizedBox.expand()),
+                  child: onToggleCoverControls == null || compact
+                      ? const PlayerTrackSwipeRegion(child: SizedBox.expand())
+                      : Semantics(
+                          button: true,
+                          label: context.l10n.nowPlayingHideControls,
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: onToggleCoverControls,
+                            child: const PlayerTrackSwipeRegion(
+                              child: SizedBox.expand(),
+                            ),
+                          ),
+                        ),
                 ),
                 Positioned.fill(
                   top: 8 + compactHeaderHeight + 16,
@@ -506,12 +534,49 @@ class MornyePlayerLayout extends ConsumerWidget {
         );
 
         // The lyrics and the queue scroll by themselves.
-        if (constraints.maxHeight < minHeight && !(short && compactStage)) {
-          return SingleChildScrollView(
-            child: SizedBox(height: minHeight, child: content()),
-          );
-        }
-        return RepaintBoundary(child: content());
+        final player =
+            constraints.maxHeight < minHeight && !(short && compactStage)
+            ? SingleChildScrollView(
+                child: SizedBox(height: minHeight, child: content()),
+              )
+            : RepaintBoundary(child: content());
+        final toggleCoverControls = onToggleCoverControls;
+        final coverFills = coverControlsHidden && toggleCoverControls != null;
+        // The controls stay mounted under the bar that takes their place,
+        // so they come back as they were left. One leaves before the other
+        // arrives: two titles never show through each other.
+        return Stack(
+          fit: StackFit.passthrough,
+          children: [
+            PlayerLyricsControlsVisibility(
+              hidden: coverFills,
+              fade: AppMotionSpec(
+                motion.duration,
+                coverFills ? _leavesFirst : _arrivesAfter,
+              ),
+              child: player,
+            ),
+            Positioned.fill(
+              child: AnimatedSwitcher(
+                duration: motion.duration,
+                switchInCurve: _arrivesAfter,
+                // Run backwards, this is the first part of the change.
+                switchOutCurve: const Interval(1 - _leaveShare, 1),
+                child: coverFills
+                    ? MornyeFullScreenCoverBar(
+                        mediaItem: mediaItem,
+                        metadata: metadata,
+                        seekPreview: seekPreview,
+                        colorScheme: colorScheme,
+                        onShowControls: toggleCoverControls,
+                        onOpenLyrics: () => onPageChanged(1),
+                        onTrackNavigation: onTrackNavigation,
+                      )
+                    : null,
+              ),
+            ),
+          ],
+        );
       },
     );
     // Isolate playQueueProvider and currentQueueIndexProvider here so queue

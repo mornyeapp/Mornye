@@ -415,4 +415,48 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     expect(fade, findsNothing);
   });
+
+  test('a cover grows from its own height to the screen', () {
+    const screen = Size(400, 800);
+    double height(double immersion) => mornyeArtworkHeight(
+      screen,
+      squareArtwork: false,
+      aspectRatio: 3 / 4,
+      immersion: immersion,
+    );
+    expect(height(0), lessThan(screen.height));
+    expect(height(1), screen.height);
+    expect(height(0.5), (height(0) + screen.height) / 2);
+  });
+
+  testWidgets('the growth is animated, and cut with reduced motion', (
+    tester,
+  ) async {
+    final seen = <double>[];
+    Widget page({required bool immersive, bool reducedMotion = false}) =>
+        MediaQuery(
+          data: MediaQueryData(disableAnimations: reducedMotion),
+          child: MornyeCoverImmersion(
+            immersive: immersive,
+            builder: (context, immersion) {
+              seen.add(immersion);
+              return const SizedBox.shrink();
+            },
+          ),
+        );
+
+    await tester.pumpWidget(page(immersive: false));
+    expect(seen, [0]);
+    await tester.pumpWidget(page(immersive: true));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(seen.last, allOf(greaterThan(0), lessThan(1)));
+    await tester.pumpAndSettle();
+    expect(seen.last, 1);
+
+    seen.clear();
+    await tester.pumpWidget(page(immersive: false, reducedMotion: true));
+    await tester.pump();
+    expect(seen.last, 0);
+    expect(seen.where((value) => value > 0 && value < 1), isEmpty);
+  });
 }

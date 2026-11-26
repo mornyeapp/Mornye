@@ -260,4 +260,18 @@ void main() {
     expect(find.byType(ImageFiltered), findsNothing);
     await unmount(tester);
   });
+
+  test('the soft copy reaches its lower edge only as the cover fills the '
+      'screen', () {
+    expect(MornyeMotionGlow.softMaskAt(0), MornyeMotionGlow.softMask);
+    expect(MornyeMotionGlow.softMaskAt(1), MornyeMotionGlow.softImmersiveMask);
+
+    // Halfway the copy still ends above the screen's edge, where an opaque
+    // lower edge would show as a line.
+    final halfway = MornyeMotionGlow.softMaskAt(0.5);
+    expect(halfway.stops, [0, 0.375, 0.55, 1]);
+    expect(halfway.colors.first.a, 0);
+    expect(halfway.colors.last.a, lessThan(0.2));
+    expect(MornyeMotionGlow.softMaskAt(0.95).colors.last.a, greaterThan(0.8));
+  });
 }
