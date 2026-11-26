@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
+import 'package:flutter/services.dart' show MethodChannel, PlatformException;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -15,6 +17,130 @@ import 'package:mornye/theme/mornye_theme.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  group('native font validation', () {
+    const channel = MethodChannel('com.zarz.mornye/backend');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    late Directory directory;
+    late Uint8List font;
+    late CustomFontService service;
+    late List<Uint8List> loaded;
+    setUp(() async {
+      directory = await Directory.systemTemp.createTemp('font-worker-');
+      font = await File('assets/fonts/InterVariable.ttf').readAsBytes();
+      loaded = [];
+      service = CustomFontService(
+        directory: () async => directory,
+        loadFont: (_, bytes) async => loaded.add(bytes),
+      );
+    });
+    tearDown(() async {
+      messenger.setMockMethodCallHandler(channel, null);
+      await directory.delete(recursive: true);
+    });
+
+    test('registration and storage use the verified snapshot', () async {
+      final id = sha256.convert(font).toString();
+      final source = Uint8List.fromList(font);
+      var calls = 0;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        expect(call.method, 'runNativeDataJob');
+        final args = call.arguments as Map<Object?, Object?>;
+        expect(jsonDecode(args['request_json'] as String), {
+          'operation': 'validate_custom_font',
+        });
+        expect(args['bytes'], orderedEquals(font));
+        calls++;
+        return {'sha256': id};
+      });
+      final imported = service.import(source);
+      source[0] ^= 0xff;
+      expect(await imported, id);
+      expect(loaded.single, orderedEquals(font));
+      final stored = File('${directory.path}/$id.font');
+      expect(await stored.readAsBytes(), orderedEquals(font));
+      expect(await service.restore(id), 'ImportedFont_$id');
+      expect(calls, 2);
+      expect(loaded, hasLength(1));
+      final file = await stored.open(mode: FileMode.append);
+      try {
+        await file.truncate(CustomFontService.maxBytes + 1);
+      } finally {
+        await file.close();
+      }
+      expect(await service.restore(id), isNull);
+      expect(calls, 2);
+    });
+
+    test(
+      'concurrent imports publish one complete copy and register once',
+      () async {
+        final id = sha256.convert(font).toString();
+        messenger.setMockMethodCallHandler(
+          channel,
+          (_) async => {'sha256': id},
+        );
+        final bothReady = Completer<void>();
+        var writers = 0;
+        service = CustomFontService(
+          directory: () async {
+            if (++writers == 2) bothReady.complete();
+            await bothReady.future;
+            return directory;
+          },
+          loadFont: (_, bytes) async => loaded.add(bytes),
+        );
+        expect(
+          await Future.wait([service.import(font), service.import(font)]),
+          [id, id],
+        );
+        expect(loaded, hasLength(1));
+        final stored = (await directory.list().toList()).single as File;
+        expect(stored.path, '${directory.path}/$id.font');
+        expect(await stored.readAsBytes(), orderedEquals(font));
+      },
+    );
+
+    test(
+      'size bounds, native rejection and worker errors keep their meaning',
+      () async {
+        var calls = 0;
+        Object? response;
+        messenger.setMockMethodCallHandler(channel, (call) async {
+          calls++;
+          if (response == null) throw PlatformException(code: 'FAILED');
+          return response;
+        });
+        for (final length in [11, CustomFontService.maxBytes + 1]) {
+          await expectLater(
+            service.import(Uint8List(length)),
+            throwsFormatException,
+          );
+        }
+        expect(calls, 0);
+        response = {'invalid': 'Truncated font table'};
+        await expectLater(
+          service.import(font),
+          throwsA(
+            isA<FormatException>().having(
+              (error) => error.message,
+              'message',
+              'Truncated font table',
+            ),
+          ),
+        );
+        response = {'sha256': 'BAD'};
+        await expectLater(service.import(font), throwsFormatException);
+        response = null;
+        await expectLater(
+          service.import(font),
+          throwsA(isA<PlatformException>()),
+        );
+        expect(loaded, isEmpty);
+      },
+    );
+  });
 
   test(
     'import persists a private copy, restores after restart, rejects damage',

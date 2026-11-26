@@ -10,6 +10,8 @@ import 'package:mornye/services/native_file_hash.dart';
 import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 
+import 'support/native_media_worker_fixture.dart';
+
 Map<String, Object?> _lines(Map<int, LyricsAiLine> lines) => {
   for (final entry in lines.entries)
     '${entry.key}': {
@@ -52,6 +54,34 @@ void main() {
       RustFfiBackend.debugShared = null;
       debugDesktopPlatformOverride = null;
       await root.delete(recursive: true);
+    });
+
+    test(
+      'music haptics match the Dart analyzer through the player worker',
+      () async {
+        final file = await createHapticsFixture(root, 12);
+        final expected = await dartHapticFields(file);
+        expect(expected['times'], isNotEmpty);
+        final raw = await PlatformBridge.runNativeDataJob({
+          'operation': 'analyze_music_haptics',
+          'path': file.path,
+        });
+        expect(raw, expected);
+        final actual = await analyzePreparedHaptics(file);
+        expect(hapticFields(actual!), expected);
+      },
+    );
+
+    test('font validation and SHA-256 match the Dart font ID', () async {
+      final bytes = await File('assets/fonts/InterVariable.ttf').readAsBytes();
+      expect(await nativeFontId(bytes), await dartFontId(bytes));
+      bytes[0] = 0xff;
+      expect(
+        await PlatformBridge.runNativeDataJob({
+          'operation': 'validate_custom_font',
+        }, bytes: bytes),
+        {'invalid': 'Expected a TTF or OTF font'},
+      );
     });
 
     test('translation reply matches Dart compatibility semantics', () async {

@@ -33,6 +33,63 @@ double musicHapticsScoreFor(double sensitivity) {
 class HapticTrack {
   HapticTrack(this.times, this.intensity, this.sharpness, [this.scores]);
 
+  factory HapticTrack._fromNative(Map<String, dynamic> result, int frames) {
+    final times = result['times'];
+    final intensity = result['intensity'];
+    final sharpness = result['sharpness'];
+    final scores = result['scores'];
+    if (times is! List<Object?> ||
+        intensity is! List<Object?> ||
+        sharpness is! List<Object?> ||
+        scores is! List<Object?> ||
+        times.length > frames ||
+        intensity.length != times.length ||
+        sharpness.length != times.length ||
+        scores.length != times.length) {
+      throw const FormatException('Invalid haptic candidate arrays');
+    }
+    final candidateTimes = Int32List(times.length);
+    final candidateIntensity = Uint8List(times.length);
+    final candidateSharpness = Uint8List(times.length);
+    final candidateScores = Float32List(times.length);
+    var previous = -1;
+    final durationMs = frames * _hop * 1000 ~/ musicHapticsSampleRate;
+    for (var i = 0; i < times.length; i++) {
+      final time = times[i];
+      final strength = intensity[i];
+      final edge = sharpness[i];
+      final score = scores[i];
+      if (time is! int ||
+          time <= previous ||
+          time >= durationMs ||
+          strength is! int ||
+          strength < 0 ||
+          strength > 255 ||
+          edge is! int ||
+          edge < 0 ||
+          edge > 255 ||
+          score is! num ||
+          !score.isFinite ||
+          score < 0) {
+        throw const FormatException('Invalid haptic candidate');
+      }
+      previous = time;
+      candidateTimes[i] = time;
+      candidateIntensity[i] = strength;
+      candidateSharpness[i] = edge;
+      candidateScores[i] = score.toDouble();
+      if (!candidateScores[i].isFinite) {
+        throw const FormatException('Invalid haptic candidate score');
+      }
+    }
+    return HapticTrack(
+      candidateTimes,
+      candidateIntensity,
+      candidateSharpness,
+      candidateScores,
+    );
+  }
+
   /// Pulse starts in milliseconds, ascending.
   final Int32List times;
   final Uint8List intensity;
@@ -226,6 +283,7 @@ class MusicHapticsAnalyzer {
   final AudioAnalysisJobs<bool> _jobs;
   final Future<Directory> Function() _temporaryDirectory;
   final _cache = <String, HapticTrack>{};
+  final _nativeRequests = <String>{};
   int _generation = 0;
 
   static Future<({int id, Future<bool> completed})> _start(
@@ -263,6 +321,17 @@ class MusicHapticsAnalyzer {
   void cancel() {
     _generation++;
     _jobs.invalidate();
+    for (final request in _nativeRequests) {
+      unawaited(_cancelNative(request));
+    }
+  }
+
+  Future<void> _cancelNative(String request) async {
+    try {
+      await PlatformBridge.cancelNativeDataJob(request);
+    } catch (_) {
+      // The worker's completion still owns the temporary PCM.
+    }
   }
 
   void dispose() {
@@ -328,11 +397,29 @@ class MusicHapticsAnalyzer {
       if (!success || generation != _generation || !await output.exists()) {
         return null;
       }
-      if (await output.length() >
-          musicHapticsSampleRate * 2 * (_maxSeconds + 1)) {
+      final size = await output.length();
+      if (generation != _generation ||
+          size > musicHapticsSampleRate * 2 * (_maxSeconds + 1)) {
         return null;
       }
-      final track = await compute(analyzeHapticPcm, await output.readAsBytes());
+      final request = 'haptics-${work.path}';
+      _nativeRequests.add(request);
+      late final HapticTrack track;
+      try {
+        final result = await PlatformBridge.runNativeDataJob({
+          'operation': 'analyze_music_haptics',
+          'path': output.path,
+        }, requestId: request);
+        if (generation != _generation) return null;
+        track = HapticTrack._fromNative(result, size ~/ (2 * _hop));
+      } on MissingPluginException {
+        if (generation != _generation) return null;
+        final pcm = await output.readAsBytes();
+        if (generation != _generation) return null;
+        track = await compute(analyzeHapticPcm, pcm);
+      } finally {
+        _nativeRequests.remove(request);
+      }
       if (generation != _generation) return null;
       if (key != null) _cache[key] = track;
       while (_cache.length > 8) {
