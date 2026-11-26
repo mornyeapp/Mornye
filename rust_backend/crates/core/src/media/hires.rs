@@ -769,10 +769,10 @@ fn find_flac_seekpoint(file: &mut File, target_frame: u64) -> Option<([u8; 42], 
         is_last = hdr[0] & 0x80 != 0;
         let block_type = hdr[0] & 0x7f;
         let len = u32::from_be_bytes([0, hdr[1], hdr[2], hdr[3]]);
-        if block_type == 3 && len >= 18 && len <= MAX_SEEKTABLE_BYTES && len % 18 == 0 {
+        if block_type == 3 && (18..=MAX_SEEKTABLE_BYTES).contains(&len) && len.is_multiple_of(18) {
             let mut table = vec![0u8; len as usize];
             file.read_exact(&mut table).ok()?;
-            for entry in table.chunks_exact(18) {
+            for entry in table.as_chunks::<18>().0 {
                 let sample = u64::from_be_bytes(entry[0..8].try_into().ok()?);
                 let offset = u64::from_be_bytes(entry[8..16].try_into().ok()?);
                 let samples = u16::from_be_bytes(entry[16..18].try_into().ok()?);

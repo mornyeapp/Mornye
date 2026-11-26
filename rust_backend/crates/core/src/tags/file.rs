@@ -73,7 +73,7 @@ fn read_metadata(
         Some(&mut parsed_quality),
     );
     if format == "flac" && metadata.is_err() {
-        let fallback = read_tags_with_quality(file, "ogg", &|| Ok(()), cover.as_deref_mut(), None);
+        let fallback = read_tags_with_quality(file, "ogg", &|| Ok(()), cover, None);
         if fallback.is_ok() {
             metadata = fallback;
             parsed_quality = None;
