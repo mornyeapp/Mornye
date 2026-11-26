@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoColors;
 import 'package:flutter/physics.dart';
@@ -80,6 +82,10 @@ class _MornyeSwitchState extends State<_MornyeSwitch>
   /// The iOS 27 switch lens bends more than the selection lens.
   static const double _heldRefractiveIndex = 1.38;
 
+  /// A tap lifts its finger before this, and keeps the thumb white.
+  static const _liftDelay = Duration(milliseconds: 200);
+  Timer? _lift;
+
   double? _dragPosition;
   bool _dragCancelled = false;
 
@@ -107,11 +113,15 @@ class _MornyeSwitchState extends State<_MornyeSwitch>
   @override
   void didUpdateWidget(_MornyeSwitch oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.onChanged == null && _press.value != 0) _press.value = 0;
+    if (widget.onChanged == null) {
+      _lift?.cancel();
+      if (_press.value != 0) _press.value = 0;
+    }
   }
 
   @override
   void dispose() {
+    _lift?.cancel();
     _thumb.dispose();
     _press.dispose();
     super.dispose();
@@ -119,6 +129,7 @@ class _MornyeSwitchState extends State<_MornyeSwitch>
 
   /// The lens lifts within about 120 ms and settles more slowly, as on iOS 27.
   void _hold(bool held) {
+    _lift?.cancel();
     if (!held && _press.value == 0 && !_press.isAnimating) return;
     _press.animateWith(
       SpringSimulation(
@@ -297,15 +308,20 @@ class _MornyeSwitchState extends State<_MornyeSwitch>
               // thumb uses only paint/layout, even on a page of switches.
               child: ExcludeSemantics(
                 child: GestureDetector(
-                  // The thumb turns to glass as the finger lands, and back
-                  // when a scroll or a tap takes the pointer.
+                  // The thumb turns to glass under a finger that rests on it
+                  // or drags it. A tap would only blink it clear mid-move.
                   onHorizontalDragDown: enabled && lens
-                      ? (_) => _hold(true)
+                      ? (_) {
+                          _lift?.cancel();
+                          _lift = Timer(_liftDelay, () => _hold(true));
+                        }
                       : null,
                   // A drag picks the thumb up where it is, also mid-move.
                   onHorizontalDragStart: enabled
-                      ? (_) =>
-                            setState(() => _place(_thumb.value.clamp(0.0, 1.0)))
+                      ? (_) {
+                          if (lens) _hold(true);
+                          setState(() => _place(_thumb.value.clamp(0.0, 1.0)));
+                        }
                       : null,
                   onHorizontalDragUpdate: enabled
                       ? (event) {
