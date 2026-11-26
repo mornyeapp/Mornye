@@ -54,6 +54,38 @@ AutoplayOutput playbackOutputKind({
       : AutoplayOutput.unknown;
 }
 
+/// The name of the wireless device among [devices] that music plays on, as
+/// its owner named it: Bluetooth or AirPlay. Null on this device's own
+/// speaker, on a wire, and for a device without a name.
+String? wirelessOutputName(Set<AudioDevice> devices) {
+  for (final device in devices) {
+    if (!device.isOutput) continue;
+    switch (device.type) {
+      case AudioDeviceType.bluetoothA2dp ||
+          AudioDeviceType.bluetoothLe ||
+          AudioDeviceType.hearingAid ||
+          AudioDeviceType.airPlay:
+        final name = device.name.trim();
+        if (name.isNotEmpty) return name;
+      default:
+        break;
+    }
+  }
+  return null;
+}
+
+/// [wirelessOutputName] of the audio session's devices, now and after every
+/// change. Ends without a value where the platform cannot list them.
+Stream<String?> wirelessOutputNames() async* {
+  try {
+    final session = await AudioSession.instance;
+    yield wirelessOutputName(await session.getDevices());
+    yield* session.devicesStream.map(wirelessOutputName);
+  } on Object {
+    return;
+  }
+}
+
 /// How long a pause from a lost headphone or Bluetooth route stays resumable
 /// when an output connects again. Long enough for a car or a charging case,
 /// short enough that music does not start hours later.

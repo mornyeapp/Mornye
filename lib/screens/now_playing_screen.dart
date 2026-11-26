@@ -43,6 +43,7 @@ import 'package:mornye/widgets/desktop/desktop_inspector.dart';
 import 'package:mornye/widgets/link/link_actions.dart';
 import 'package:mornye/widgets/network_offline_actions.dart';
 import 'package:mornye/widgets/link/link_devices_sheet.dart';
+import 'package:mornye/widgets/playback_route_label.dart';
 import 'package:mornye/widgets/playback_source_label.dart';
 import 'package:mornye/widgets/playback_tempo_sheet.dart';
 import 'package:mornye/widgets/lyrics_options_button.dart';
@@ -586,6 +587,12 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
     final reservesPlayingOnRow =
         !_twoPane &&
         screen.height >= (mornye ? _mornyePlayingOnMinScreenHeight : 640);
+    final playingOnColor = mornye ? Colors.white : colorScheme.primary;
+    final playingOnStyle = mornye
+        ? Theme.of(
+            context,
+          ).textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w600)
+        : Theme.of(context).textTheme.labelLarge;
     final bottomInset = MediaQuery.paddingOf(context).bottom;
     final homeIndicatorBelowRow =
         reservesPlayingOnRow && Theme.of(context).platform == TargetPlatform.iOS
@@ -1023,21 +1030,22 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
                                 color: mornye ? Colors.white : null,
                                 height: _playingOnRowHeight,
                                 // Where the music plays and where it comes
-                                // from read from one place.
-                                idle: PlaybackSourceLabel(
-                                  item: mediaItem,
-                                  color: mornye
-                                      ? Colors.white
-                                      : colorScheme.primary,
-                                  style: mornye
-                                      ? Theme.of(
-                                          context,
-                                        ).textTheme.labelMedium?.copyWith(
-                                          fontWeight: FontWeight.w600,
-                                        )
-                                      : Theme.of(context).textTheme.labelLarge,
+                                // from read from one place: a receiver or
+                                // a wireless speaker first, then the source.
+                                idle: Padding(
                                   padding: const EdgeInsets.symmetric(
                                     horizontal: 12,
+                                  ),
+                                  child: PlaybackRouteLabel(
+                                    color: playingOnColor,
+                                    style: playingOnStyle,
+                                    glyphSize: mornye ? 13 : 16,
+                                    idle: PlaybackSourceLabel(
+                                      item: mediaItem,
+                                      color: playingOnColor,
+                                      style: playingOnStyle,
+                                      padding: EdgeInsets.zero,
+                                    ),
                                   ),
                                 ),
                               ),

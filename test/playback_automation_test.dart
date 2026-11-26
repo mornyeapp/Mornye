@@ -623,4 +623,50 @@ void main() {
       );
     });
   });
+
+  group('the wireless output name', () {
+    AudioDevice named(
+      String name,
+      AudioDeviceType type, {
+      bool output = true,
+    }) => AudioDevice(
+      id: name,
+      name: name,
+      isInput: !output,
+      isOutput: output,
+      type: type,
+    );
+
+    test('is the Bluetooth or AirPlay device music plays on', () {
+      final speaker = named('Phone', AudioDeviceType.builtInSpeaker);
+      for (final type in [
+        AudioDeviceType.bluetoothA2dp,
+        AudioDeviceType.bluetoothLe,
+        AudioDeviceType.hearingAid,
+        AudioDeviceType.airPlay,
+      ]) {
+        expect(
+          wirelessOutputName({speaker, named(' Kitchen speaker ', type)}),
+          'Kitchen speaker',
+          reason: '$type',
+        );
+      }
+    });
+
+    test('is empty on the phone itself, on a wire and for a call route', () {
+      expect(wirelessOutputName({}), isNull);
+      expect(
+        wirelessOutputName({
+          named('Phone', AudioDeviceType.builtInSpeaker),
+          named('Wired', AudioDeviceType.wiredHeadphones),
+          named('DAC', AudioDeviceType.usbAudio),
+          named('Headset call', AudioDeviceType.bluetoothSco),
+          // A paired microphone is not where music plays.
+          named('Mic', AudioDeviceType.bluetoothA2dp, output: false),
+          named('  ', AudioDeviceType.bluetoothA2dp),
+        }),
+        isNull,
+      );
+    });
+  });
 }
