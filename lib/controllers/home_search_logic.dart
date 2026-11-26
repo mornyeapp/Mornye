@@ -57,12 +57,10 @@ enum HomeSearchSortOption {
   durationDesc,
   dateAsc,
   dateDesc,
-  releaseAlbumNewest,
-  releaseAlbumOldest,
 }
 
-/// Release dates for the release-album sorts, in the chosen direction. A
-/// song without a release date always sorts last, in both directions.
+/// Release dates in the chosen direction. A song without a release date
+/// always sorts last, in both directions.
 int _compareSearchReleaseDates(
   String? first,
   String? second, {
@@ -119,14 +117,9 @@ List<T> sortHomeSearchItems<T>({
       return List.of(items)
         ..sort((a, b) => durationOf(b).compareTo(durationOf(a)));
     case HomeSearchSortOption.dateAsc:
-      return List.of(items)
-        ..sort((a, b) => (dateOf(a) ?? '').compareTo(dateOf(b) ?? ''));
     case HomeSearchSortOption.dateDesc:
-      return List.of(items)
-        ..sort((a, b) => (dateOf(b) ?? '').compareTo(dateOf(a) ?? ''));
-    case HomeSearchSortOption.releaseAlbumNewest:
-    case HomeSearchSortOption.releaseAlbumOldest:
-      final newest = option == HomeSearchSortOption.releaseAlbumNewest;
+      // Songs of one album stay together, in track order.
+      final newest = option == HomeSearchSortOption.dateDesc;
       return List.of(items)..sort((a, b) {
         final date = _compareSearchReleaseDates(
           dateOf(a),

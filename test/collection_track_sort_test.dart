@@ -223,7 +223,7 @@ void main() {
     expect(_keys(_entries), ['a', 'b', 'c']);
   });
 
-  test('release-album sorts keep albums whole on a release timeline, '
+  test('the release date sort keeps albums whole, newest first and '
       'undated last', () {
     List<String> sorted(CollectionTrackSort sort) =>
         _keys(sortCollectionEntries(_dated, sort));
@@ -231,16 +231,7 @@ void main() {
     // The May album's second track is named Zebra, so only the track
     // number can keep the album in order; Amber shares the May date and
     // sorts before Blue by album name.
-    expect(sorted(CollectionTrackSort.releaseAlbumOldest), [
-      'c',
-      'g',
-      'b',
-      'a',
-      'd',
-      'e',
-      'f',
-    ]);
-    expect(sorted(CollectionTrackSort.releaseAlbumNewest), [
+    expect(sorted(CollectionTrackSort.release), [
       'd',
       'e',
       'g',
@@ -285,14 +276,14 @@ void main() {
     }
   }
 
-  testWidgets('a release-album choice is offered in the sort menu and saved', (
+  testWidgets('the release date choice is offered in the sort menu and saved', (
     tester,
   ) async {
     await _open(tester);
-    await _pick(tester, 'Release, then Album (Oldest)');
+    await _pick(tester, 'Release Date (Newest)');
     final prefs = await SharedPreferences.getInstance();
     expect(jsonDecode(prefs.getString('collection_track_sorts')!), {
-      'playlist:mix': 'releaseAlbumOldest',
+      'playlist:mix': 'release',
     });
     expect(tester.takeException(), isNull);
   });

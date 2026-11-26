@@ -88,14 +88,9 @@ Future<void> showCollectionTrackSortMenu(
           l10n.libraryFilterSortLatest,
         ),
         action(
-          CollectionTrackSort.releaseAlbumNewest,
+          CollectionTrackSort.release,
           Icons.event_outlined,
-          l10n.libraryFilterSortReleaseAlbumNewest,
-        ),
-        action(
-          CollectionTrackSort.releaseAlbumOldest,
-          Icons.event_outlined,
-          l10n.libraryFilterSortReleaseAlbumOldest,
+          l10n.searchSortDateNewest,
         ),
       ],
     ],

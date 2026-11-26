@@ -193,9 +193,9 @@ const _expectedDigests = <String, String>{
   'sort:album-desc':
       'b990d8b5ef7bf71f731469caf3d7018ac4c023f9c5711e2ea118b34313032c4a',
   'sort:release-oldest':
-      '04a5e44291f4f04e2a2c4f1b942d48173fbf7cacf71ffe12dd5d1e3ef9dd1d7d',
+      '9b5e1d43d7432bf9818b8fa70478f7a14a1c587d02a46977c11d1220e9889f05',
   'sort:release-newest':
-      '63d219f44e5a2c3c67347adbc3635b74c6025c3dd6f35b26bda3612cadcc3417',
+      'ec996931310c2e577aea5ed5a2b4451d76d7410ba3d0d6a99d61490372409752',
   'sort:genre-asc':
       'aaae49c02f9eca25ee01161414e899aca00b3a184c1f6cce67c1f431ed89ecd6',
   'sort:genre-desc':

@@ -282,12 +282,9 @@ class _QueueTabState extends ConsumerState<QueueTab> {
     final settings = ref.read(settingsProvider);
     final mode = settings.historySortMode;
     final section = widget.librarySection ?? settings.historyFilterMode;
-    // Playlists have no size, release year or album. Keep the saved song
-    // order.
+    // Playlists have no size or release year. Keep the saved song order.
     return section == 'playlists' &&
-            (mode.startsWith('size-') ||
-                mode.startsWith('year-') ||
-                _releaseAlbumSorts.contains(mode))
+            (mode.startsWith('size-') || mode.startsWith('year-'))
         ? 'latest'
         : mode;
   }

@@ -195,10 +195,6 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
         return context.l10n.searchSortDateOldest;
       case HomeSearchSortOption.dateDesc:
         return context.l10n.searchSortDateNewest;
-      case HomeSearchSortOption.releaseAlbumNewest:
-        return context.l10n.libraryFilterSortReleaseAlbumNewest;
-      case HomeSearchSortOption.releaseAlbumOldest:
-        return context.l10n.libraryFilterSortReleaseAlbumOldest;
     }
   }
 

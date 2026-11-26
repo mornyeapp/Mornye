@@ -173,7 +173,7 @@ void main() {
         trackOf: (item) => item.trackNumber,
       ).map((item) => item.id).toList();
 
-      expect(sorted(HomeSearchSortOption.releaseAlbumOldest), [
+      expect(sorted(HomeSearchSortOption.dateAsc), [
         'c',
         'g',
         'b',
@@ -182,7 +182,7 @@ void main() {
         'e',
         'f',
       ]);
-      expect(sorted(HomeSearchSortOption.releaseAlbumNewest), [
+      expect(sorted(HomeSearchSortOption.dateDesc), [
         'd',
         'e',
         'g',

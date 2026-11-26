@@ -89,13 +89,8 @@ void main() {
     'local:local-$index-2',
   ];
 
-  const oldest = ['release-album-oldest'];
-  const newest = ['release-album-newest'];
-
-  for (final mode in [...oldest, ...newest]) {
-    final dated = mode == 'release-album-oldest'
-        ? [3, 0, 1, 5, 2]
-        : [2, 1, 5, 0, 3];
+  for (final mode in ['release-oldest', 'release-newest']) {
+    final dated = mode == 'release-oldest' ? [3, 0, 1, 5, 2] : [2, 1, 5, 0, 3];
     test(
       '$mode keeps albums whole on a release timeline, undated last',
       () async {
@@ -124,17 +119,4 @@ void main() {
       },
     );
   }
-
-  test('release-newest still breaks albums apart, by track title', () async {
-    final page = await store.trackPage(
-      const QueueLibraryDbQuery(sortMode: 'release-newest', limit: 100),
-    );
-    final tracks = _tracks(page);
-    // Album 0001's second track sorts before its first one: the old
-    // release sort breaks the album tie on the track title.
-    expect(
-      tracks.indexOf('downloaded:download-1-2'),
-      lessThan(tracks.indexOf('downloaded:download-1-1')),
-    );
-  });
 }

@@ -39,7 +39,7 @@ const _alphabeticalSorts = {'a-z', 'z-a'};
 const _artistSorts = {'artist-asc', 'artist-desc'};
 const _albumSorts = {'album-asc', 'album-desc'};
 const _dateSorts = {'latest', 'oldest'};
-const _releaseAlbumSorts = {'release-album-newest', 'release-album-oldest'};
+const _releaseSorts = {'release-newest', 'release-oldest'};
 
 extension _QueueTabSections on _QueueTabState {
   Iterable<String> get _availableLibrarySortModes {
@@ -47,10 +47,7 @@ extension _QueueTabSections on _QueueTabState {
         widget.librarySection ?? ref.read(settingsProvider).historyFilterMode;
     return mode == 'playlists'
         ? librarySortModes.where(
-            (sort) =>
-                !sort.startsWith('size-') &&
-                !sort.startsWith('year-') &&
-                !_releaseAlbumSorts.contains(sort),
+            (sort) => !sort.startsWith('size-') && !sort.startsWith('year-'),
           )
         : librarySortModes;
   }
@@ -71,8 +68,6 @@ extension _QueueTabSections on _QueueTabState {
       'year-desc' => l10n.libraryFilterSortYearDesc,
       'release-newest' => l10n.searchSortDateNewest,
       'release-oldest' => l10n.searchSortDateOldest,
-      'release-album-newest' => l10n.libraryFilterSortReleaseAlbumNewest,
-      'release-album-oldest' => l10n.libraryFilterSortReleaseAlbumOldest,
       'genre-asc' => l10n.libraryFilterSortGenreAsc,
       'genre-desc' => l10n.libraryFilterSortGenreDesc,
       _ => l10n.libraryFilterSortLatest,
@@ -94,14 +89,14 @@ extension _QueueTabSections on _QueueTabState {
     if (_dateSorts.contains(_sortMode)) {
       return _monthYearFormat(context).format(item.addedAt);
     }
-    if (_releaseAlbumSorts.contains(_sortMode)) {
+    if (_releaseSorts.contains(_sortMode)) {
       return _releaseSectionLabel(context, item);
     }
     return null;
   }
 
   /// Release month and year, or just the year when the release date names
-  /// no month, for the release-album sort's section headers. Undated items
+  /// no month, for the release date sort's section headers. Undated items
   /// have no header and fall to the end of the list.
   String? _releaseSectionLabel(BuildContext context, UnifiedLibraryItem item) {
     final date =
@@ -245,9 +240,7 @@ extension _QueueTabSections on _QueueTabState {
                 'year-asc' ||
                 'year-desc' ||
                 'release-newest' ||
-                'release-oldest' ||
-                'release-album-newest' ||
-                'release-album-oldest' => Icons.event_outlined,
+                'release-oldest' => Icons.event_outlined,
                 'genre-asc' || 'genre-desc' => Icons.category_outlined,
                 'size-desc' || 'size-asc' => Icons.storage_outlined,
                 _ => Icons.schedule,
