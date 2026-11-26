@@ -54,21 +54,36 @@ final librarySearchProvider = FutureProvider.autoDispose
           offset: request.offset,
         );
       }
-      final includeLocal = ref.watch(
-        settingsProvider.select((s) => s.localLibraryEnabled),
-      );
-      ref.watch(downloadHistoryProvider.select((s) => s.loadedIndexVersion));
-      if (includeLocal) {
-        ref.watch(localLibraryProvider.select((s) => s.loadedIndexVersion));
-      }
-      return LibraryDatabase.instance.searchLibrary(
-        query: request.query,
-        kind: request.kind,
-        includeLocal: includeLocal,
-        limit: request.limit,
-        offset: request.offset,
-      );
+      return _searchMetadata(ref, request);
     });
+
+final libraryTypoSearchProvider = FutureProvider.autoDispose
+    .family<List<LibrarySearchHit>, LibrarySearchRequest>(
+      (ref, request) => _searchMetadata(ref, request, typosOnly: true),
+    );
+
+Future<List<LibrarySearchHit>> _searchMetadata(
+  Ref ref,
+  LibrarySearchRequest request, {
+  bool typosOnly = false,
+}) {
+  final includeLocal = ref.watch(
+    settingsProvider.select((s) => s.localLibraryEnabled),
+  );
+  ref.watch(downloadHistoryProvider.select((s) => s.loadedIndexVersion));
+  if (includeLocal) {
+    ref.watch(localLibraryProvider.select((s) => s.loadedIndexVersion));
+  }
+  return LibraryDatabase.instance.searchLibrary(
+    query: request.query,
+    kind: request.kind,
+    includeLocal: includeLocal,
+    limit: request.limit,
+    offset: request.offset,
+    typosOnly: typosOnly,
+    isCancelled: typosOnly ? () => !ref.mounted : null,
+  );
+}
 
 /// The Library list a song played from a Library search continues into:
 /// the list's mode, sort and filters, without the search text.

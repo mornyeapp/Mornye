@@ -165,6 +165,7 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
   void _finishSelectionAction() {
     _exitSelection();
     ref.invalidate(librarySearchProvider);
+    ref.invalidate(libraryTypoSearchProvider);
   }
 
   void _hideSelectionBar() {
@@ -922,7 +923,29 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
             LibrarySearchKind.playlists,
           ]
         : LibrarySearchKind.values;
+    // An exact hit in any visible section wins. Use page zero to keep that
+    // decision stable when the user asks for more songs or artists.
+    final useTypos =
+        !_lyricsSearch &&
+        kinds.any((kind) => kind.supportsTypos) &&
+        LibrarySearchQuery(widget.query).allowsTypos &&
+        kinds.every((kind) {
+          final first = ref.watch(
+            librarySearchProvider((
+              query: widget.query,
+              kind: kind,
+              limit: (_kind == null ? _overviewPageLimit : 40) + 1,
+              offset: 0,
+            )),
+          );
+          return !first.isLoading &&
+              !first.hasError &&
+              first.value?.isEmpty == true;
+        });
     for (final kind in kinds) {
+      final metadataProvider = useTypos && kind.supportsTypos
+          ? libraryTypoSearchProvider
+          : librarySearchProvider;
       // In the cover layout songs take a shelf too, as every other kind.
       final shelf = shelves && (cover || kind != LibrarySearchKind.songs);
       // A filtered kind's pages fill one grid, so rows run on across pages.
@@ -949,7 +972,7 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
         final result = ref.watch(
           _lyricsSearch
               ? libraryLyricsSearchProvider(request)
-              : librarySearchProvider(request),
+              : metadataProvider(request),
         );
         loading |= result.isLoading;
         failed |= result.hasError;
@@ -1033,7 +1056,7 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
                       ref.invalidate(libraryLyricsIndexProvider);
                       ref.invalidate(libraryLyricsSearchProvider(request));
                     } else {
-                      ref.invalidate(librarySearchProvider(request));
+                      ref.invalidate(metadataProvider(request));
                     }
                   },
                   child: Text('${_label(kind)} · ${context.l10n.dialogRetry}'),

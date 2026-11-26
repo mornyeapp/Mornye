@@ -323,6 +323,7 @@ void main() {
               searches.add(request);
               return [];
             }),
+            libraryTypoSearchProvider.overrideWith((ref, request) async => []),
           ],
           child: MaterialApp(
             theme: MornyeTheme.build(brightness),
@@ -466,6 +467,7 @@ void main() {
             (page) async => const LibraryBrowsePage([]),
           ),
           librarySearchProvider.overrideWith((ref, request) async => []),
+          libraryTypoSearchProvider.overrideWith((ref, request) async => []),
         ],
         child: MaterialApp(
           theme: MornyeTheme.build(Brightness.light),

@@ -157,6 +157,8 @@ class LibraryDatabase {
     required bool includeLocal,
     int limit = 40,
     int offset = 0,
+    bool typosOnly = false,
+    bool Function()? isCancelled,
   }) async {
     final db = await database;
     await _ensureHistoryAttached(db);
@@ -177,6 +179,8 @@ class LibraryDatabase {
             includeLocal: includeLocal,
             limit: limit,
             offset: offset,
+            typosOnly: typosOnly,
+            isCancelled: isCancelled,
           ),
       rebuild: false,
     );

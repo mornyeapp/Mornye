@@ -60,6 +60,52 @@ LibrarySearchHit _hit(
 );
 
 void main() {
+  testWidgets('typo fallback waits for all visible literal results', (
+    tester,
+  ) async {
+    final lastSection = Completer<List<LibrarySearchHit>>();
+    final fuzzyKinds = <LibrarySearchKind>[];
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          librarySearchProvider.overrideWith(
+            (ref, request) async => request.kind == LibrarySearchKind.playlists
+                ? lastSection.future
+                : [],
+          ),
+          libraryTypoSearchProvider.overrideWith((ref, request) async {
+            fuzzyKinds.add(request.kind);
+            return [_hit(request.kind, 0, query: 'Dracula')];
+          }),
+        ],
+        child: MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: CustomScrollView(
+              slivers: [
+                LibrarySearchResults(query: 'fracula', onOpenArtist: (_) {}),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(fuzzyKinds, isEmpty);
+    lastSection.complete([
+      _hit(LibrarySearchKind.playlists, 0, query: 'Fracula'),
+    ]);
+    await tester.pumpAndSettle();
+    expect(find.text('Fracula playlists 0'), findsOneWidget);
+    expect(fuzzyKinds, isEmpty);
+    // The playlist is outside the Songs filter, where the typo now qualifies.
+    await tester.tap(find.widgetWithText(AppChoiceChip, 'Songs'));
+    await tester.pumpAndSettle();
+    expect(fuzzyKinds, [LibrarySearchKind.songs]);
+    expect(find.text('Dracula songs 0'), findsOneWidget);
+  });
+
   testWidgets('results arriving kind by kind and a new query keep the filter '
       'chips', (tester) async {
     tester.view.physicalSize = const Size(390, 900);
@@ -138,6 +184,9 @@ void main() {
             ProviderScope(
               overrides: [
                 librarySearchProvider.overrideWith((ref, request) async => []),
+                libraryTypoSearchProvider.overrideWith(
+                  (ref, request) async => [],
+                ),
                 libraryLyricsIndexProvider.overrideWith((ref) {
                   started++;
                   ref.onDispose(() => stopped++);
@@ -924,10 +973,15 @@ void main() {
       tester.view.physicalSize = const Size(390, 900);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
+      final fallback = <LibrarySearchKind>[];
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
             librarySearchProvider.overrideWith((ref, request) async => []),
+            libraryTypoSearchProvider.overrideWith((ref, request) async {
+              fallback.add(request.kind);
+              return [];
+            }),
           ],
           child: MaterialApp(
             theme: mornye ? MornyeTheme.build(Brightness.dark) : ThemeData(),
@@ -945,6 +999,10 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('No results'), findsOneWidget);
+      expect(
+        fallback,
+        unorderedEquals([LibrarySearchKind.songs, LibrarySearchKind.artists]),
+      );
       expect(find.text('Try another keyword'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });

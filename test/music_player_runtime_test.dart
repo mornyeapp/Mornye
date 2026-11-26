@@ -667,6 +667,8 @@ class _BrowsedLibrary implements LibraryDatabase {
     required bool includeLocal,
     int limit = 40,
     int offset = 0,
+    bool typosOnly = false,
+    bool Function()? isCancelled,
   }) async => kind == LibrarySearchKind.songs && query == 'song b'
       ? const [
           LibrarySearchHit(

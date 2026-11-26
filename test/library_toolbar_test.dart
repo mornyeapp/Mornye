@@ -738,6 +738,7 @@ void main() {
       ),
       overrides: [
         librarySearchProvider.overrideWith((ref, request) async => []),
+        libraryTypoSearchProvider.overrideWith((ref, request) async => []),
       ],
     );
     final l10n = l10nOf(tester);
