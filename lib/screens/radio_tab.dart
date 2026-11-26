@@ -106,6 +106,13 @@ class _RadioTabState extends State<RadioTab> with TickerProviderStateMixin {
       l10n.libraryPodcasts,
       l10n.libraryAudiobooks,
     ];
+    final pages =
+        widget.pages ??
+        const [
+          RadioView(showHeader: false),
+          PodcastsView(showHeader: false),
+          AudiobooksView(showHeader: false),
+        ];
     return Scaffold(
       // Stretch overscroll throws inside a NestedScrollView, as in Library.
       body: ScrollConfiguration(
@@ -148,16 +155,116 @@ class _RadioTabState extends State<RadioTab> with TickerProviderStateMixin {
             controller: controller,
             // A segmented control is the only way between Mornye's pages.
             physics: mornye ? const NeverScrollableScrollPhysics() : null,
-            children:
-                widget.pages ??
-                const [
-                  RadioView(showHeader: false),
-                  PodcastsView(showHeader: false),
-                  AudiobooksView(showHeader: false),
-                ],
+            // A page swapped in at once would show its loading rows for a
+            // frame on every return, so Mornye keeps the pages it has shown.
+            children: mornye
+                ? [
+                    for (final (index, page) in pages.indexed)
+                      _KeptPage(
+                        current: index == controller.index,
+                        child: page,
+                      ),
+                  ]
+                : pages,
           ),
         ),
       ),
     );
+  }
+}
+
+/// A page that stays built after its first showing. Only the page on screen
+/// scrolls with the header: the others leave it until they are shown again.
+class _KeptPage extends StatefulWidget {
+  const _KeptPage({required this.current, required this.child});
+
+  final bool current;
+  final Widget child;
+
+  @override
+  State<_KeptPage> createState() => _KeptPageState();
+}
+
+class _KeptPageState extends State<_KeptPage>
+    with AutomaticKeepAliveClientMixin<_KeptPage> {
+  _PageScrollController? _scroll;
+
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // The header keeps one controller for as long as its pages are mounted.
+    _scroll ??= _PageScrollController(
+      PrimaryScrollController.of(context),
+      linked: widget.current,
+    );
+  }
+
+  @override
+  void didUpdateWidget(_KeptPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _scroll!.linked = widget.current;
+  }
+
+  @override
+  void dispose() {
+    _scroll?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    // A page out of sight runs no animation and holds no keyboard focus.
+    return TickerMode(
+      enabled: widget.current,
+      child: ExcludeFocus(
+        excluding: !widget.current,
+        child: PrimaryScrollController(
+          controller: _scroll!,
+          automaticallyInheritForPlatforms: TargetPlatform.values.toSet(),
+          child: widget.child,
+        ),
+      ),
+    );
+  }
+}
+
+/// Hands a page's scroll position to the header's controller while the page
+/// is shown. A nested header scrolls every position it holds as one, and a
+/// scroll view cannot be moved to it from another kind of controller.
+class _PageScrollController extends ScrollController {
+  _PageScrollController(this.header, {required bool linked}) : _linked = linked;
+
+  final ScrollController header;
+  bool _linked;
+
+  set linked(bool value) {
+    if (value == _linked) return;
+    _linked = value;
+    for (final position in positions) {
+      value ? header.attach(position) : header.detach(position);
+    }
+  }
+
+  @override
+  ScrollPosition createScrollPosition(
+    ScrollPhysics physics,
+    ScrollContext context,
+    ScrollPosition? oldPosition,
+  ) => header.createScrollPosition(physics, context, oldPosition);
+
+  @override
+  void attach(ScrollPosition position) {
+    super.attach(position);
+    if (_linked) header.attach(position);
+  }
+
+  @override
+  void detach(ScrollPosition position) {
+    if (_linked) header.detach(position);
+    super.detach(position);
   }
 }
