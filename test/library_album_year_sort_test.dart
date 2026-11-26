@@ -17,9 +17,6 @@ void main() {
   setUp(() async {
     db = await SqliteProcessDatabase.open();
     store = await createLibraryPagingFixture(db, albumsPerSource: 6);
-    await db.execute(
-      'ALTER TABLE history_db.history ADD COLUMN origin_file_path TEXT',
-    );
     for (final (table, dates) in [
       (
         'history_db.history',
