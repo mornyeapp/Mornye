@@ -43,8 +43,10 @@ bool playerLandscape(Size size) =>
 bool playerShort(Size size) => !playerLandscape(size) && isShortWindow(size);
 
 /// The largest side of the full player's cover card. A tablet has room for a
-/// larger cover than a phone, where 360 already fills the width.
-double playerCoverMaxSize(Size size) => size.shortestSide >= 600 ? 520 : 360;
+/// larger cover than a phone, where 360 already fills the width. Divided by
+/// the Interface size, so the cover stays as large on screen at any setting.
+double playerCoverMaxSize(Size size, {double userScale = 1}) =>
+    (size.shortestSide * userScale >= 600 ? 520 : 360) / userScale;
 
 /// Explicit horizontal safe spacing for controls drawn in full-bleed detail
 /// headers. iOS reports no left/right safe-area inset in portrait, so toolbar
@@ -80,17 +82,32 @@ EdgeInsets _scaledInsets(EdgeInsets value, double divisor) => EdgeInsets.only(
 /// The scale [AdaptiveUiScaler] applies below it: one logical pixel there
 /// covers [scale] logical pixels of the window.
 class AdaptiveUiScale extends InheritedWidget {
-  const AdaptiveUiScale({super.key, required this.scale, required super.child});
+  const AdaptiveUiScale({
+    super.key,
+    required this.scale,
+    this.userScale = 1,
+    required super.child,
+  });
 
   final double scale;
+
+  /// The part of [scale] that is the Interface size setting.
+  final double userScale;
 
   /// 1 outside an [AdaptiveUiScaler].
   static double of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<AdaptiveUiScale>()?.scale ?? 1;
 
+  /// The Interface size setting; 1 outside an [AdaptiveUiScaler].
+  static double userOf(BuildContext context) =>
+      context
+          .dependOnInheritedWidgetOfExactType<AdaptiveUiScale>()
+          ?.userScale ??
+      1;
+
   @override
   bool updateShouldNotify(AdaptiveUiScale oldWidget) =>
-      scale != oldWidget.scale;
+      scale != oldWidget.scale || userScale != oldWidget.userScale;
 }
 
 /// Scales the complete app surface on tablets and TVs, and by the Interface
@@ -130,6 +147,7 @@ class _AdaptiveUiScalerState extends State<AdaptiveUiScaler> {
     final content = AdaptiveUiScale(
       key: _contentKey,
       scale: scale,
+      userScale: widget.userScale,
       child: widget.child,
     );
     if (scale == 1) return content;

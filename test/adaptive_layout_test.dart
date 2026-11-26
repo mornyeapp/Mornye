@@ -87,6 +87,19 @@ void main() {
       expect(playerCoverMaxSize(const Size(1016, 1524)), 520);
       expect(playerCoverMaxSize(const Size(1524, 1016)), 520);
     });
+
+    test('the cover keeps its size on screen at another Interface size', () {
+      // A 393 wide phone at 80% lays out 491 wide, at 130% 302 wide.
+      expect(playerCoverMaxSize(const Size(491.25, 1065), userScale: 0.8), 450);
+      expect(
+        playerCoverMaxSize(const Size(302.3, 655.4), userScale: 1.3),
+        closeTo(360 / 1.3, 0.001),
+      );
+      // A large phone made smaller is still a phone, a small tablet made
+      // larger still a tablet.
+      expect(playerCoverMaxSize(const Size(600, 1300), userScale: 0.8), 450);
+      expect(playerCoverMaxSize(const Size(500, 800), userScale: 1.3), 400);
+    });
   });
 
   group('adaptive UI scale', () {
@@ -155,6 +168,7 @@ void main() {
 
       Size? innerSize;
       double? innerScale;
+      double? innerUserScale;
       final counterKey = GlobalKey<_CounterState>();
       Widget app(double userScale) => MediaQuery(
         data: MediaQueryData.fromView(tester.view),
@@ -166,6 +180,7 @@ void main() {
               builder: (context) {
                 innerSize = MediaQuery.sizeOf(context);
                 innerScale = AdaptiveUiScale.of(context);
+                innerUserScale = AdaptiveUiScale.userOf(context);
                 return _Counter(key: counterKey);
               },
             ),
@@ -183,6 +198,7 @@ void main() {
       expect(innerSize!.width, closeTo(400, 0.01));
       expect(innerSize!.height, closeTo(780 / 0.9, 0.01));
       expect(innerScale, 0.9);
+      expect(innerUserScale, 0.9);
       expect(counterKey.currentState!.count, 1);
 
       await tester.pumpWidget(app(1));

@@ -184,7 +184,10 @@ class MornyePlayerLayout extends ConsumerWidget {
               0.0,
               (stage.maxHeight - (artworkOnly ? 24 : 8)).clamp(
                 0.0,
-                playerCoverMaxSize(screenSize),
+                playerCoverMaxSize(
+                  screenSize,
+                  userScale: AdaptiveUiScale.userOf(context),
+                ),
               ),
             );
             final ratio = artworkOnly ? 1.0 : artworkAspectRatio ?? 1.0;
