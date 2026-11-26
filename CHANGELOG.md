@@ -82,6 +82,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Statistics and Rewind**: *Rewind* waits for at least a minute of listening, periods with nothing played no longer show empty headings, and with *Record listening* off the pages say that recording is off.
 - **Audio Details**: *Audio analysis* no longer shows a bit depth for lossy files, the Hi-Res check gives its errors in plain words, and a song from your own folder is labelled *Added* instead of *Downloaded*.
 - **Filename Format Checks Its Tags**: *Filename Format* no longer saves an empty name or a misspelled tag that would end up in every file name.
+- **Hidden Files Piling Up on Linux**: The AppImage and the portable copy wrote a new `userapp-Mornye-….desktop` file into `~/.local/share/applications` every time they started. They now write one, and the next start removes the ones left by earlier versions.
 - **Share on Linux**: *Share lyrics* and *Share profile* now offer *Save* only, since sharing an image always failed there.
 - **Screen Readers**: A Library collection card is read once, with the count it shows, and the button that loads more search results is called *Show more*.
 - **Download Location on iPhone and iPad**: The *Download Directory* choices now mark the folder you picked in Files.
