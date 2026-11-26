@@ -154,16 +154,19 @@ class MaterialPlayerLayout extends StatelessWidget {
 
         Widget cover() => LayoutBuilder(
           key: const ValueKey('material-player-cover'),
-          builder: (context, area) => artworkAt(
-            math.max(
-              0.0,
-              math.min(
-                playerCoverMaxSize(
-                  MediaQuery.sizeOf(context),
-                  userScale: AdaptiveUiScale.userOf(context),
-                ),
-                math.min(area.maxWidth - 64, area.maxHeight - 24),
-              ),
+          builder: (context, area) => Consumer(
+            builder: (context, ref, _) => artworkAt(
+              math.max(
+                    0.0,
+                    math.min(
+                      playerCoverMaxSize(
+                        MediaQuery.sizeOf(context),
+                        userScale: AdaptiveUiScale.userOf(context),
+                      ),
+                      math.min(area.maxWidth - 64, area.maxHeight - 24),
+                    ),
+                  ) *
+                  ref.watch(settingsProvider.select((s) => s.playerCoverSize)),
             ),
           ),
         );

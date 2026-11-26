@@ -132,6 +132,9 @@ AppSettings _$AppSettingsFromJson(Map<String, dynamic> json) => AppSettings(
       ? 'medium'
       : playerCoverFadeFromJson(json['playerCoverFade']),
   playerCoverWhole: json['playerCoverWhole'] as bool? ?? false,
+  playerCoverSize: json['playerCoverSize'] == null
+      ? 1
+      : playerCoverSizeFromJson(json['playerCoverSize']),
   landscapeLyricsArtwork: json['landscapeLyricsArtwork'] as bool? ?? false,
   autoHideLyricsControls: json['autoHideLyricsControls'] as bool? ?? true,
   autoHideLyricsControlsWithAccessibility:
@@ -377,6 +380,7 @@ Map<String, dynamic> _$AppSettingsToJson(
   'playerCoverStyle': instance.playerCoverStyle,
   'playerCoverFade': instance.playerCoverFade,
   'playerCoverWhole': instance.playerCoverWhole,
+  'playerCoverSize': instance.playerCoverSize,
   'landscapeLyricsArtwork': instance.landscapeLyricsArtwork,
   'autoHideLyricsControls': instance.autoHideLyricsControls,
   'autoHideLyricsControlsWithAccessibility':

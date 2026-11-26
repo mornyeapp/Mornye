@@ -9583,6 +9583,14 @@
   "@playerCoverStyleFullScreenDescription": {
     "description": "Subtitle of the full screen cover art style"
   },
+  "playerCoverSize": "Ukuran cover",
+  "@playerCoverSize": {
+    "description": "Slider setting for how large the card cover is in the player"
+  },
+  "playerCoverSizeDescription": "Seberapa besar cover kartu di player. Ukuran antarmuka tidak mengubahnya.",
+  "@playerCoverSizeDescription": {
+    "description": "Explanation under the Cover size slider. Interface size is the name of another setting"
+  },
   "musicHaptics": "Haptik musik",
   "@musicHaptics": {
     "description": "Setting that vibrates the phone along with the music"

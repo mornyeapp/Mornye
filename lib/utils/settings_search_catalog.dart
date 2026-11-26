@@ -562,6 +562,12 @@ class SettingsSearchCatalog {
              keywords: const ['artwork', 'cover', 'blur', 'fade', 'gradient'],
            ),
            SettingsSearchEntry(
+             icon: Icons.photo_size_select_large_outlined,
+             title: l10n.playerCoverSize,
+             subtitle: l10n.playerCoverSizeDescription,
+             keywords: const ['artwork', 'cover', 'size', 'smaller', 'sampul'],
+           ),
+           SettingsSearchEntry(
              icon: Icons.fit_screen_outlined,
              title: l10n.playerCoverWhole,
              subtitle: l10n.playerCoverWholeDescription,

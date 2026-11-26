@@ -98,6 +98,9 @@ class MornyePlayerLayout extends ConsumerWidget {
     final landscape = playerLandscape(MediaQuery.sizeOf(context));
     // A short window keeps the small cover on every page.
     final short = playerShort(MediaQuery.sizeOf(context));
+    final coverSize = ref.watch(
+      settingsProvider.select((s) => s.playerCoverSize),
+    );
     // White labels over the full cover, which dims behind them when it is
     // too light; the secondary text lets the cover show through.
     final foreground = compactStage || short
@@ -180,16 +183,18 @@ class MornyePlayerLayout extends ConsumerWidget {
             final compact = (compactStage || short) && !artworkOnly;
             final expandedArtwork =
                 artworkOnly || (!compactStage && !short && insetArtwork);
-            final artSize = (stage.maxWidth - (artworkOnly ? 56 : 48)).clamp(
-              0.0,
-              (stage.maxHeight - (artworkOnly ? 24 : 8)).clamp(
-                0.0,
-                playerCoverMaxSize(
-                  screenSize,
-                  userScale: AdaptiveUiScale.userOf(context),
-                ),
-              ),
-            );
+            final artSize =
+                (stage.maxWidth - (artworkOnly ? 56 : 48)).clamp(
+                  0.0,
+                  (stage.maxHeight - (artworkOnly ? 24 : 8)).clamp(
+                    0.0,
+                    playerCoverMaxSize(
+                      screenSize,
+                      userScale: AdaptiveUiScale.userOf(context),
+                    ),
+                  ),
+                ) *
+                coverSize;
             final ratio = artworkOnly ? 1.0 : artworkAspectRatio ?? 1.0;
             final artWidth = ratio < 1 ? artSize * ratio : artSize;
             final artHeight = ratio > 1 ? artSize / ratio : artSize;

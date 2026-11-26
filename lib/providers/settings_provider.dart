@@ -825,6 +825,9 @@ class SettingsNotifier extends Notifier<AppSettings> {
   void setPlayerCoverWhole(bool whole) =>
       _commit(state.copyWith(playerCoverWhole: whole));
 
+  void setPlayerCoverSize(double size) =>
+      _commit(state.copyWith(playerCoverSize: playerCoverSizeFromJson(size)));
+
   void setLandscapeLyricsArtwork(bool enabled) =>
       _commit(state.copyWith(landscapeLyricsArtwork: enabled));
 

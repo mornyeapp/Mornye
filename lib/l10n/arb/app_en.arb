@@ -11194,6 +11194,14 @@
   "@playerCoverWholeDescription": {
     "description": "Subtitle of the Whole cover setting"
   },
+  "playerCoverSize": "Cover size",
+  "@playerCoverSize": {
+    "description": "Slider setting for how large the card cover is in the player"
+  },
+  "playerCoverSizeDescription": "How large the card cover is in the player. Interface size does not change it.",
+  "@playerCoverSizeDescription": {
+    "description": "Explanation under the Cover size slider. Interface size is the name of another setting"
+  },
   "musicHaptics": "Music haptics",
   "@musicHaptics": {
     "description": "Setting that vibrates the phone along with the music"

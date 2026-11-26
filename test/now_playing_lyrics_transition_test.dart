@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:audio_service/audio_service.dart';
@@ -4827,6 +4828,44 @@ void main() {
       ]) {
         expect(rebuilt[type], isNull, reason: '$type');
       }
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  for (final mornye in [false, true]) {
+    testWidgets('Cover size makes the card cover smaller (Mornye: $mornye)', (
+      tester,
+    ) async {
+      await pumpNowPlaying(
+        tester,
+        theme: mornye ? MornyeTheme.build(Brightness.dark) : AppTheme.light(),
+        size: const Size(393, 852),
+      );
+      mediaItems.add(item('first'));
+      await settlePlayer(tester);
+      final settings = ProviderScope.containerOf(
+        tester.element(find.byType(NowPlayingScreen)),
+      ).read(settingsProvider.notifier);
+      settings.setPlayerCoverStyle('default');
+      await settlePlayer(tester);
+      // The card is the widest cover the layout draws.
+      double coverWidth() => find
+          .descendant(
+            of: find.byType(mornye ? MornyePlayerLayout : MaterialPlayerLayout),
+            matching: find.byType(
+              mornye ? PlayerTransitionArtwork : PlayerArtwork,
+            ),
+          )
+          .evaluate()
+          .map((element) => element.size!.width)
+          .reduce(math.max);
+      // Mornye rests the cover of a paused song at a smaller size.
+      final full = coverWidth();
+      expect(full, greaterThan(240));
+
+      settings.setPlayerCoverSize(0.5);
+      await settlePlayer(tester);
+      expect(coverWidth(), closeTo(full / 2, 1));
       expect(tester.takeException(), isNull);
     });
   }

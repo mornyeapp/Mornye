@@ -7,7 +7,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/controllers/clickable_metadata.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/settings.dart'
-    show headphoneResumeModes, loudVolumeLevels, skipIntervalChoices;
+    show
+        headphoneResumeModes,
+        loudVolumeLevels,
+        maxPlayerCoverSize,
+        minPlayerCoverSize,
+        skipIntervalChoices;
 import 'package:mornye/providers/home_recommendations_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
@@ -38,6 +43,7 @@ import 'package:mornye/widgets/beta_badge.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/player_volume_control.dart';
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/settings_percent_slider.dart';
 import 'package:mornye/widgets/discord_presence_settings.dart';
 import 'package:mornye/widgets/dither_type_choice.dart';
 import 'package:mornye/widgets/lastfm_settings.dart';
@@ -673,6 +679,22 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
                         .setPlayerCoverStyle(style),
                     showDivider: true,
                   ),
+                SettingsPercentSlider(
+                  sliderKey: const ValueKey('player-cover-size-slider'),
+                  title: context.l10n.playerCoverSize,
+                  description: context.l10n.playerCoverSizeDescription,
+                  lowLabel: context.l10n.appearanceInterfaceSizeSmaller,
+                  highLabel: context.l10n.appearanceInterfaceSizeLarger,
+                  min: minPlayerCoverSize,
+                  max: maxPlayerCoverSize,
+                  divisions: 10,
+                  saved: settings.playerCoverSize,
+                  // A full screen cover has no card to size.
+                  enabled: coverStyle == 'default',
+                  onCommitted: ref
+                      .read(settingsProvider.notifier)
+                      .setPlayerCoverSize,
+                ),
                 _CoverFadeChoice(
                   fade: settings.playerCoverFade,
                   // Motion artwork is full screen in Mornye with either style.

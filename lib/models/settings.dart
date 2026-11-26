@@ -29,6 +29,15 @@ String playerCoverStyleFromJson(Object? value) =>
 String playerCoverFadeFromJson(Object? value) =>
     value == 'short' || value == 'long' ? value as String : 'medium';
 
+/// Smallest and largest Cover size, as a share of the room the player's
+/// card cover has.
+const double minPlayerCoverSize = 0.5;
+const double maxPlayerCoverSize = 1;
+
+double playerCoverSizeFromJson(Object? value) => value is num && value.isFinite
+    ? value.toDouble().clamp(minPlayerCoverSize, maxPlayerCoverSize)
+    : 1;
+
 /// Where a full screen cover starts to fade, as a share of its height, when
 /// it starts at [medium] for the medium [fade].
 double playerCoverFadeStart(double medium, String fade) =>
@@ -362,6 +371,10 @@ class AppSettings {
   final String playerCoverFade; // 'short', 'medium' or 'long'
   /// A full screen cover keeps its sides, and so ends above the title.
   final bool playerCoverWhole;
+
+  /// Cover size: the share of its room the player's card cover takes.
+  @JsonKey(fromJson: playerCoverSizeFromJson)
+  final double playerCoverSize;
   final bool landscapeLyricsArtwork;
   final bool autoHideLyricsControls;
 
@@ -701,6 +714,7 @@ class AppSettings {
     this.playerCoverStyle = '',
     this.playerCoverFade = 'medium',
     this.playerCoverWhole = false,
+    this.playerCoverSize = 1,
     this.landscapeLyricsArtwork = false,
     this.autoHideLyricsControls = true,
     this.autoHideLyricsControlsWithAccessibility = false,
@@ -934,6 +948,7 @@ class AppSettings {
     String? playerCoverStyle,
     String? playerCoverFade,
     bool? playerCoverWhole,
+    double? playerCoverSize,
     bool? landscapeLyricsArtwork,
     bool? autoHideLyricsControls,
     bool? autoHideLyricsControlsWithAccessibility,
@@ -1137,6 +1152,7 @@ class AppSettings {
       playerCoverStyle: playerCoverStyle ?? this.playerCoverStyle,
       playerCoverFade: playerCoverFade ?? this.playerCoverFade,
       playerCoverWhole: playerCoverWhole ?? this.playerCoverWhole,
+      playerCoverSize: playerCoverSize ?? this.playerCoverSize,
       landscapeLyricsArtwork:
           landscapeLyricsArtwork ?? this.landscapeLyricsArtwork,
       autoHideLyricsControls:
