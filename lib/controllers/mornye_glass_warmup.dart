@@ -57,6 +57,7 @@ class MornyeGlassWarmup {
 
 Future<void> _rasterize(ui.FlutterView view) async {
   const size = Size(240, 180);
+  final accessibility = view.platformDispatcher.accessibilityFeatures;
   final boundary = RenderRepaintBoundary();
   final pipeline = PipelineOwner();
   final focus = FocusManager();
@@ -86,6 +87,8 @@ Future<void> _rasterize(ui.FlutterView view) async {
             data: MediaQueryData(
               size: size,
               devicePixelRatio: view.devicePixelRatio,
+              disableAnimations: accessibility.disableAnimations,
+              reduceMotion: accessibility.reduceMotion,
             ),
             child: Theme(
               data: MornyeTheme.build(Brightness.dark),

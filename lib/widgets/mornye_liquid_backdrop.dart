@@ -100,6 +100,7 @@ class MornyeLiquidBackdrop extends StatelessWidget {
         );
         // The caller has already weighed contrast against the user's settings.
         return GlassAccessibilityScope(
+          reduceMotion: MornyeTheme.glassReduceMotionOf(context),
           reduceTransparency: false,
           child: AdaptiveGlass(
             quality: quality,

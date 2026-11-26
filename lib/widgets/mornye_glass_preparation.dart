@@ -25,13 +25,15 @@ class MornyeGlassPreparation extends ConsumerWidget {
         ref.watch(mornyeGlassLevelProvider) == MornyeGlassLevel.liquid &&
         MornyeTheme.glassClarityOf(context) > 0.2 &&
         !contrastBlocked) {
-      unawaited(MornyeGlassWarmup.prepare(View.of(context)));
+      final view = View.maybeOf(context);
+      if (view != null) unawaited(MornyeGlassWarmup.prepare(view));
     }
     // The glass package follows the app's theme rather than the system's,
     // and the app's own rule for when contrast turns glass off.
     return LiquidGlassWidgets.wrap(
       brightnessResolver: Theme.maybeBrightnessOf,
       child: GlassAccessibilityScope(
+        reduceMotion: MornyeTheme.glassReduceMotionOf(context),
         reduceTransparency: contrastBlocked,
         child: child,
       ),

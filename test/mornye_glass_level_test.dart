@@ -4,7 +4,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart'
-    show AdaptiveGlass, GlassBackdropGroup, GlassBodyMode, LiquidGlassSettings;
+    show
+        AdaptiveGlass,
+        GlassAccessibilityData,
+        GlassBackdropGroup,
+        GlassBodyMode,
+        LiquidGlassSettings;
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/models/theme_settings.dart';
 import 'package:mornye/providers/runtime_profile_provider.dart';
@@ -15,6 +20,7 @@ import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_switch.dart';
 import 'package:mornye/widgets/extension_repo_card.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
+import 'package:mornye/widgets/mornye_glass_preparation.dart';
 import 'package:mornye/widgets/mornye_liquid_backdrop.dart';
 import 'package:mornye/widgets/mornye_selection_pill.dart';
 
@@ -46,6 +52,56 @@ MornyeGlassLevel _levelFor({
 }
 
 void main() {
+  const content = SizedBox(width: 80, height: 40);
+  for (final (name, widget) in [
+    ('glass preparation', const MornyeGlassPreparation(child: content)),
+    ('warmup panel', const MornyeGlassPanel.overlay(child: content)),
+  ]) {
+    testWidgets('$name respects motion settings without a View', (
+      tester,
+    ) async {
+      MornyeGlass.debugShaderFilterSupport = true;
+      addTearDown(() => MornyeGlass.debugShaderFilterSupport = null);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            mornyeGlassLevelProvider.overrideWithValue(MornyeGlassLevel.liquid),
+          ],
+          child: MaterialApp(
+            theme: MornyeTheme.build(Brightness.dark),
+            home: LookupBoundary(child: widget),
+          ),
+        ),
+      );
+      expect(tester.takeException(), isNull);
+      final context = tester.element(find.byWidget(content));
+      expect(View.maybeOf(context), isNull);
+      if (widget is MornyeGlassPanel) {
+        expect(find.byType(AdaptiveGlass), findsOneWidget);
+      }
+      for (final (disableAnimations, reduceMotion) in [
+        (false, false),
+        (true, false),
+        (false, true),
+        (false, false),
+      ]) {
+        tester.platformDispatcher.accessibilityFeaturesTestValue =
+            FakeAccessibilityFeatures(
+              disableAnimations: disableAnimations,
+              reduceMotion: reduceMotion,
+            );
+        await tester.pump();
+        expect(
+          GlassAccessibilityData.of(context).reduceMotion,
+          disableAnimations || reduceMotion,
+        );
+      }
+    }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+  }
+
   for (final brightness in Brightness.values) {
     for (final reduceMotion in [false, true]) {
       testWidgets(
