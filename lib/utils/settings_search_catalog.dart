@@ -593,6 +593,20 @@ class SettingsSearchCatalog {
                'square',
              ],
            ),
+           if (!isDesktopPlatform)
+             SettingsSearchEntry(
+               icon: Icons.blur_on,
+               title: l10n.playerMovingBackground,
+               subtitle: l10n.playerMovingBackgroundDescription,
+               keywords: const [
+                 'mornye',
+                 'animated background',
+                 'fluid',
+                 'blur',
+                 'cover colours',
+                 'latar',
+               ],
+             ),
            SettingsSearchEntry(
              icon: Icons.splitscreen_outlined,
              title: l10n.landscapeLyricsArtwork,

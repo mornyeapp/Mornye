@@ -10762,6 +10762,8 @@
   "motionArtworkFullScreenDescription": "Artwork bergerak memenuhi layar dan kontrol disembunyikan setelah 5 detik. Ketuk artwork untuk menampilkannya lagi.",
   "motionArtworkHideStatusBar": "Sembunyikan bilah status",
   "motionArtworkHideStatusBarDescription": "Selama artwork bergerak memenuhi layar",
+  "playerMovingBackground": "Latar bergerak",
+  "playerMovingBackgroundDescription": "Warna dari sampul bergerak pelan di belakang pemutar, lirik, dan antrean. Diam saat musik dijeda.",
   "nowPlayingShowControls": "Tampilkan kontrol",
   "nowPlayingHideControls": "Sembunyikan kontrol",
   "libraryLoading": "Memuat Library…",

@@ -16,6 +16,7 @@ import 'package:mornye/models/settings.dart' show playerCoverFadeStart;
 import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/lyrics_translation_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
+import 'package:mornye/providers/runtime_profile_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/song_lyrics_offset_provider.dart';
 import 'package:mornye/routes/now_playing_route.dart';
@@ -73,6 +74,7 @@ import 'package:mornye/widgets/mornye_player_actions_sheet.dart';
 import 'package:mornye/widgets/mornye_context_menu.dart';
 import 'package:mornye/widgets/mornye_cover_glow.dart';
 import 'package:mornye/widgets/mornye_motion_glow.dart';
+import 'package:mornye/widgets/mornye_moving_backdrop.dart';
 import 'package:mornye/widgets/mornye_player_artwork.dart';
 import 'package:mornye/providers/player_motion_artwork_provider.dart';
 import 'package:mornye/services/motion_artwork_store.dart';
@@ -1181,6 +1183,25 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
                             squareArtwork: squareArtwork,
                             artworkAspectRatio: artworkRatio,
                             fadeStart: fadeStart,
+                          ),
+                          // Opt-in. Watched here, so that play and pause do
+                          // not rebuild the player.
+                          Consumer(
+                            builder: (context, ref, _) =>
+                                widget.embedded ||
+                                    !ref.watch(
+                                      settingsProvider.select(
+                                        (s) => s.playerMovingBackground,
+                                      ),
+                                    )
+                                ? const SizedBox.shrink()
+                                : MornyeMovingBackdrop(
+                                    artUri: mediaItem.artUri?.toString(),
+                                    visible: !showsFullArtwork,
+                                    moving:
+                                        ref.watch(playbackPlayingProvider) &&
+                                        !ref.watch(lowEndDeviceProvider),
+                                  ),
                           ),
                         ],
                       ),

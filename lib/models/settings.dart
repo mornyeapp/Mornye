@@ -372,6 +372,10 @@ class AppSettings {
   /// A full screen cover keeps its sides, and so ends above the title.
   final bool playerCoverWhole;
 
+  /// Mornye: the cover's colours drift behind the player where no artwork
+  /// fills the page.
+  final bool playerMovingBackground;
+
   /// Cover size: the share of its room the player's card cover takes.
   @JsonKey(fromJson: playerCoverSizeFromJson)
   final double playerCoverSize;
@@ -721,6 +725,7 @@ class AppSettings {
     this.playerCoverStyle = '',
     this.playerCoverFade = 'medium',
     this.playerCoverWhole = false,
+    this.playerMovingBackground = false,
     this.playerCoverSize = 1,
     this.landscapeLyricsArtwork = false,
     this.autoHideLyricsControls = true,
@@ -957,6 +962,7 @@ class AppSettings {
     String? playerCoverStyle,
     String? playerCoverFade,
     bool? playerCoverWhole,
+    bool? playerMovingBackground,
     double? playerCoverSize,
     bool? landscapeLyricsArtwork,
     bool? autoHideLyricsControls,
@@ -1163,6 +1169,8 @@ class AppSettings {
       playerCoverStyle: playerCoverStyle ?? this.playerCoverStyle,
       playerCoverFade: playerCoverFade ?? this.playerCoverFade,
       playerCoverWhole: playerCoverWhole ?? this.playerCoverWhole,
+      playerMovingBackground:
+          playerMovingBackground ?? this.playerMovingBackground,
       playerCoverSize: playerCoverSize ?? this.playerCoverSize,
       landscapeLyricsArtwork:
           landscapeLyricsArtwork ?? this.landscapeLyricsArtwork,

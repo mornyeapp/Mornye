@@ -825,6 +825,9 @@ class SettingsNotifier extends Notifier<AppSettings> {
   void setPlayerCoverWhole(bool whole) =>
       _commit(state.copyWith(playerCoverWhole: whole));
 
+  void setPlayerMovingBackground(bool enabled) =>
+      _commit(state.copyWith(playerMovingBackground: enabled));
+
   void setPlayerCoverSize(double size) =>
       _commit(state.copyWith(playerCoverSize: playerCoverSizeFromJson(size)));
 

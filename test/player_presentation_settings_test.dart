@@ -209,6 +209,60 @@ void main() {
       );
       expect(tester.takeException(), isNull);
     });
+
+    testWidgets('moving background is a Mornye switch that is saved and '
+        'searchable, mornye $mornye', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            theme: mornye
+                ? MornyeTheme.build(Brightness.dark)
+                : AppTheme.light(),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const PlaybackSettingsPage(),
+          ),
+        ),
+      );
+      // Its neighbour in the cover group, which both styles show.
+      await tester.scrollUntilVisible(
+        find.text('Whole cover'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      final title = find.text('Moving background');
+      if (!mornye) {
+        expect(title, findsNothing);
+        return;
+      }
+      await tester.ensureVisible(title);
+      await tester.pumpAndSettle();
+      await tester.tap(title);
+      await tester.pumpAndSettle();
+      expect(container.read(settingsProvider).playerMovingBackground, isTrue);
+      final prefs = await SharedPreferences.getInstance();
+      final restored = AppSettings.fromJson(
+        jsonDecode(prefs.getString('app_settings')!) as Map<String, dynamic>,
+      );
+      expect(restored.playerMovingBackground, isTrue);
+      final l10n = AppLocalizations.of(tester.element(title));
+      expect(
+        SettingsSearchCatalog(l10n).playback.where(
+          (entry) =>
+              entry.title == l10n.playerMovingBackground &&
+              entry.matches(SettingsSearchQuery('fluid')),
+        ),
+        hasLength(1),
+      );
+      expect(tester.takeException(), isNull);
+    });
   }
 
   test('Cover size is the whole card by default and stays in its range', () {
