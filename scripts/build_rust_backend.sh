@@ -200,15 +200,19 @@ elif [[ "$PLATFORM" == "ios" ]]; then
     exit 1
   fi
   rustup target add aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios
-  export IPHONEOS_DEPLOYMENT_TARGET=16.0
+  export IPHONEOS_DEPLOYMENT_TARGET=15.0
+  # Cargo can reuse objects from a newer iOS when only the deployment target changes.
+  IOS_TARGET_DIR="$CARGO_TARGET_DIR/ios-$IPHONEOS_DEPLOYMENT_TARGET"
   export CFLAGS_aarch64_apple_ios="${CFLAGS_aarch64_apple_ios:-} -fvisibility=hidden"
   export CFLAGS_aarch64_apple_ios_sim="${CFLAGS_aarch64_apple_ios_sim:-} -fvisibility=hidden"
   export CFLAGS_x86_64_apple_ios="${CFLAGS_x86_64_apple_ios:-} -fvisibility=hidden"
-  export BINDGEN_EXTRA_CLANG_ARGS_aarch64_apple_ios="-isysroot \"$(xcrun --sdk iphoneos --show-sdk-path)\" --target=arm64-apple-ios16.0"
-  export BINDGEN_EXTRA_CLANG_ARGS_aarch64_apple_ios_sim="-isysroot \"$(xcrun --sdk iphonesimulator --show-sdk-path)\" --target=arm64-apple-ios16.0-simulator"
-  export BINDGEN_EXTRA_CLANG_ARGS_x86_64_apple_ios="-isysroot \"$(xcrun --sdk iphonesimulator --show-sdk-path)\" --target=x86_64-apple-ios16.0-simulator"
+  IOS_SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
+  SIMULATOR_SDK="$(xcrun --sdk iphonesimulator --show-sdk-path)"
+  export BINDGEN_EXTRA_CLANG_ARGS_aarch64_apple_ios="-isysroot \"$IOS_SDK\" --target=arm64-apple-ios${IPHONEOS_DEPLOYMENT_TARGET}"
+  export BINDGEN_EXTRA_CLANG_ARGS_aarch64_apple_ios_sim="-isysroot \"$SIMULATOR_SDK\" --target=arm64-apple-ios${IPHONEOS_DEPLOYMENT_TARGET}-simulator"
+  export BINDGEN_EXTRA_CLANG_ARGS_x86_64_apple_ios="-isysroot \"$SIMULATOR_SDK\" --target=x86_64-apple-ios${IPHONEOS_DEPLOYMENT_TARGET}-simulator"
   for target in aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios; do
-    cargo build --locked --release -p mornye-mobile --target "$target"
+    cargo build --locked --release -p mornye-mobile --target "$target" --target-dir "$IOS_TARGET_DIR"
   done
   HEADERS_DIR="$CARGO_TARGET_DIR/ios/headers"
   FRAMEWORK_DIR="$CARGO_TARGET_DIR/ios/MornyeBackendFFI.xcframework"
@@ -219,15 +223,15 @@ elif [[ "$PLATFORM" == "ios" ]]; then
   # Flutter/CocoaPods may request both simulator architectures, even on an
   # ARM64 Mac. Supply one universal simulator slice.
   xcrun lipo -create \
-    "$CARGO_TARGET_DIR/aarch64-apple-ios-sim/release/libmornye_mobile.a" \
-    "$CARGO_TARGET_DIR/x86_64-apple-ios/release/libmornye_mobile.a" \
+    "$IOS_TARGET_DIR/aarch64-apple-ios-sim/release/libmornye_mobile.a" \
+    "$IOS_TARGET_DIR/x86_64-apple-ios/release/libmornye_mobile.a" \
     -output "$SIMULATOR_LIBRARY"
   # xcodebuild refuses to overwrite an existing generated XCFramework.
   if [[ -d "$FRAMEWORK_DIR" ]]; then
     rm -rf "$FRAMEWORK_DIR"
   fi
   xcodebuild -create-xcframework \
-    -library "$CARGO_TARGET_DIR/aarch64-apple-ios/release/libmornye_mobile.a" -headers "$HEADERS_DIR" \
+    -library "$IOS_TARGET_DIR/aarch64-apple-ios/release/libmornye_mobile.a" -headers "$HEADERS_DIR" \
     -library "$SIMULATOR_LIBRARY" -headers "$HEADERS_DIR" \
     -output "$FRAMEWORK_DIR"
   # CocoaPods does not traverse nested symlinks, including a relocated target/.

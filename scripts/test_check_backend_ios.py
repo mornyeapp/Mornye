@@ -17,7 +17,7 @@ class BackendArchiveAuditTest(unittest.TestCase):
         self.app = root / "Runner.app"
         self.app.mkdir()
         with (self.app / "Info.plist").open("wb") as stream:
-            plistlib.dump({"CFBundleExecutable": "Runner"}, stream)
+            plistlib.dump({"CFBundleExecutable": "Runner", "MinimumOSVersion": "15.0"}, stream)
         self.binary = self.app / "Runner"
         self.binary.write_bytes(b"\xcf\xfa\xed\xfe" + b"fixture")
         self.dsym = root / "Runner.app.dSYM"
@@ -28,7 +28,8 @@ class BackendArchiveAuditTest(unittest.TestCase):
         self.dsym_symbols = "0000000100010000 T _uniffi_mornye_mobile_fn_func_probe\n"
         self.dsym_uuid = "12345678-1234-1234-1234-123456789ABC"
         self.dsym_arch = "arm64"
-        self.sections = ""
+        self.sections = "  cmd LC_BUILD_VERSION\n platform 2\n    minos 15.0\n"
+        self.other_load_commands = {}
         mock = patch.object(checker, "run_xcrun", side_effect=self.xcrun)
         mock.start()
         self.addCleanup(mock.stop)
@@ -39,7 +40,7 @@ class BackendArchiveAuditTest(unittest.TestCase):
         if tool == "vtool":
             return "    platform IOS\n"
         if tool == "otool":
-            return self.sections
+            return self.other_load_commands.get(Path(args[-1]), self.sections)
         if tool == "nm":
             return self.dsym_symbols if Path(args[-1]) == self.dwarf else self.binary_symbols
         if tool == "dwarfdump":
@@ -54,6 +55,29 @@ class BackendArchiveAuditTest(unittest.TestCase):
     def test_unstripped_binary_needs_no_dsym(self):
         self.binary_symbols = self.dsym_symbols
         self.assertEqual(self.audit(), checker.sha256(self.binary))
+
+    def test_release_plist_must_allow_ios_15(self):
+        with (self.app / "Info.plist").open("wb") as stream:
+            plistlib.dump({"CFBundleExecutable": "Runner", "MinimumOSVersion": "16.0"}, stream)
+        with self.assertRaisesRegex(checker.AuditError, "MinimumOSVersion"):
+            self.audit(self.dsym)
+
+    def test_framework_with_newer_minimum_is_rejected_but_extension_is_allowed(self):
+        extension = self.app / "PlugIns/PlayerWidget.appex/PlayerWidget"
+        framework = self.app / "Frameworks/Player.framework/Player"
+        for binary in (extension, framework):
+            binary.parent.mkdir(parents=True)
+            self.other_load_commands[binary] = "    minos 17.0\n"
+        extension.write_bytes(self.binary.read_bytes())
+        self.audit(self.dsym)
+        framework.write_bytes(self.binary.read_bytes())
+        with self.assertRaisesRegex(checker.AuditError, "Player requires iOS 17"):
+            self.audit(self.dsym)
+
+    def test_legacy_vendor_load_command(self):
+        checker.check_ios_binary_target(
+            Path("Vendor"), "  cmd LC_VERSION_MIN_IPHONEOS\n  cmdsize 16\n  version 11.0\n  sdk 26.2\n"
+        )
 
     def test_stripped_binary_requires_symbol_evidence(self):
         with self.assertRaisesRegex(checker.AuditError, "no defined"):
@@ -83,7 +107,7 @@ class BackendArchiveAuditTest(unittest.TestCase):
             self.audit(self.dsym)
 
     def test_matching_dsym_does_not_hide_go_in_shipped_binary(self):
-        self.sections = "sectname __gopclntab\n"
+        self.sections += "sectname __gopclntab\n"
         with self.assertRaisesRegex(checker.AuditError, "contains Go"):
             self.audit(self.dsym)
 

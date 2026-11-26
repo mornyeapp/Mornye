@@ -107,6 +107,9 @@ APK. Android Gradle builds the Rust native artifacts automatically.
 
 ### iOS Builds
 
+The app targets iOS 15.0 and later. The player widget requires iOS 17, and
+the Mornye Link remote Now Playing extension requires iOS 27.
+
 On macOS, run `bash scripts/build_ios.sh`, then `(cd ios && pod install)` before
 opening `ios/Runner.xcworkspace`. The application uses the Rust backend.
 

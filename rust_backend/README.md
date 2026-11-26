@@ -128,7 +128,7 @@ fallback on a connected device (see `rust_backend/vendor/README.md`).
 ### iOS
 
 On macOS, `bash scripts/build_rust_backend.sh ios` builds
-`aarch64-apple-ios`, `aarch64-apple-ios-sim` and `x86_64-apple-ios` (iOS 16.0
+`aarch64-apple-ios`, `aarch64-apple-ios-sim` and `x86_64-apple-ios` (iOS 15.0
 deployment target), merges the two simulator slices, and stages
 `target/ios/` with `rust_backend/MornyeBackend.podspec`. Run
 `(cd ios && pod install)` afterwards; `ios/Podfile` refuses to install
