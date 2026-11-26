@@ -9,6 +9,7 @@ import android.media.MediaFormat
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
@@ -56,6 +57,7 @@ import io.flutter.plugin.common.MethodChannel
 internal fun media3AudioRenderers(
     context: Context,
     parametric: ParametricEqualizerDsp,
+    clock: Media3PositionClock,
     skipSilence: () -> Boolean,
 ) = RenderersFactory { handler, _, audioListener, _, _ ->
     val sink = DefaultAudioSink.Builder(context)
@@ -64,8 +66,17 @@ internal fun media3AudioRenderers(
         .setAudioTrackBufferSizeProvider(cappedSpeedBufferSize)
         .build()
     arrayOf(
-        Media3AudioRenderer(context, handler, audioListener, ParametricEqualizerSink(sink, parametric), skipSilence),
+        Media3AudioRenderer(context, handler, audioListener, ParametricEqualizerSink(sink, parametric), clock, skipSilence),
     )
+}
+
+/**
+ * When media3 last refreshed the position the app reads (see
+ * [Media3Position]). It refreshes that value by reading the audio
+ * renderer's clock, which is where [readAtMs] is set.
+ */
+internal class Media3PositionClock {
+    @Volatile var readAtMs = 0L
 }
 
 /**
@@ -88,10 +99,16 @@ private class Media3AudioRenderer(
     handler: Handler?,
     listener: AudioRendererEventListener?,
     sink: AudioSink,
+    private val clock: Media3PositionClock,
     private val skipSilence: () -> Boolean,
 ) : MediaCodecAudioRenderer(context, MediaCodecSelector.DEFAULT, handler, listener, sink) {
     /** The mode the running decoder was configured with; playback thread only. */
     private var decoding16Bit: Boolean? = null
+
+    override fun getPositionUs(): Long {
+        clock.readAtMs = SystemClock.elapsedRealtime()
+        return super.getPositionUs()
+    }
 
     override fun getMediaFormat(
         format: Format,
@@ -224,8 +241,13 @@ internal class Media3Player(
     /** Auto until Dart sends `setSpatialAudio`. */
     private var spatialAudio = true
 
+    private val positionClock = Media3PositionClock()
+
+    /** When a seek or a song change last set the position outright. */
+    private var positionSetAtMs = 0L
+
     init {
-        exo = ExoPlayer.Builder(appContext, media3AudioRenderers(appContext, parametric) { skipSilence })
+        exo = ExoPlayer.Builder(appContext, media3AudioRenderers(appContext, parametric, positionClock) { skipSilence })
             .setLooper(looper)
             // The app owns focus (audio_session) and becoming-noisy handling.
             .setAudioAttributes(media3AudioAttributes(spatialAudio), false)
@@ -330,6 +352,7 @@ internal class Media3Player(
                 val position = call.argument<Number>("positionMs")?.toLong()
                     ?: return invalid(result, "positionMs is required")
                 exo.seekTo(position.coerceAtLeast(0))
+                positionSetAtMs = SystemClock.elapsedRealtime()
                 result.success(null)
             }
             "setVolume" -> {
@@ -351,7 +374,7 @@ internal class Media3Player(
                 )
                 result.success(null)
             }
-            "getPosition" -> result.success(if (queue.current == null) 0L else exo.currentPosition.coerceAtLeast(0))
+            "getPosition" -> result.success(if (queue.current == null) 0L else positionMs())
             "getDuration" -> result.success(if (queue.current == null) null else knownDuration())
             "queueNext" -> result.success(queueNext(
                 call.argument<String>("uri") ?: return invalid(result, "uri is required"),
@@ -445,9 +468,19 @@ internal class Media3Player(
         exo.setAudioAttributes(media3AudioAttributes(enabled), false)
         val state = exo.playbackState
         if (queue.current != null && pending == null && state != Player.STATE_IDLE && state != Player.STATE_ENDED) {
-            exo.seekTo(exo.currentPosition)
+            exo.seekTo(positionMs())
+            positionSetAtMs = SystemClock.elapsedRealtime()
         }
     }
+
+    /** media3's last refreshed position plus the time played since, see [Media3Position]. */
+    private fun positionMs(): Long = Media3Position.heard(
+        refreshedMs = exo.currentPosition,
+        playing = exo.isPlaying,
+        ageMs = SystemClock.elapsedRealtime() - maxOf(positionClock.readAtMs, positionSetAtMs),
+        speed = exo.playbackParameters.speed,
+        durationMs = exo.duration,
+    )
 
     private fun play() {
         stopped = false

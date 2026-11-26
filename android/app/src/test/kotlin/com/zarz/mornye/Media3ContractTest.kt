@@ -152,6 +152,26 @@ class Media3ContractTest {
     }
 
     @Test
+    fun theHeardPositionAddsTheTimeSinceTheLastRefresh() {
+        fun heard(refreshed: Long, age: Long, playing: Boolean = true, speed: Float = 1f, duration: Long = 200_000) =
+            Media3Position.heard(refreshed, playing, age, speed, duration)
+
+        // The playback thread slept 600 ms since it refreshed the position.
+        assertEquals(60_600L, heard(60_000, 600))
+        assertEquals(61_200L, heard(60_000, 600, speed = 2f))
+        assertEquals(60_000L, heard(60_000, 0))
+        // Paused or buffering: nothing has played since.
+        assertEquals(60_000L, heard(60_000, 600, playing = false))
+        // An older refresh is not the audio clock's, and a clock set back is ignored.
+        assertEquals(60_000L, heard(60_000, Media3Position.MAX_AGE_MS + 1))
+        assertEquals(60_000L, heard(60_000, -5))
+        // Never past the end, never negative, and an unknown duration does not cap.
+        assertEquals(200_000L, heard(199_800, 600))
+        assertEquals(60_600L, heard(60_000, 600, duration = -1))
+        assertEquals(300L, heard(-40, 300))
+    }
+
+    @Test
     fun spatialAudioMapsToTheSpatializationBehavior() {
         val on = media3AudioAttributes(true)
         val off = media3AudioAttributes(false)

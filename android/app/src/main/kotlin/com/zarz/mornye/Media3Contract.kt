@@ -66,6 +66,29 @@ internal object Media3Errors {
 }
 
 /**
+ * The position being heard. media3 1.11.1 lets its playback thread sleep
+ * until the output needs more audio (half the buffered time, up to a
+ * second) and `Player.getCurrentPosition` returns the value of the last
+ * wake, not the time since, so lyrics ran up to that far behind the song.
+ */
+internal object Media3Position {
+    /** The longest media3 sleeps while playing; an older refresh is not the audio clock's. */
+    const val MAX_AGE_MS = 1000L
+
+    /**
+     * [refreshedMs] is media3's position, refreshed [ageMs] ago. While
+     * [playing] the time since is added at [speed], up to [durationMs]
+     * when the duration is known.
+     */
+    fun heard(refreshedMs: Long, playing: Boolean, ageMs: Long, speed: Float, durationMs: Long): Long {
+        val refreshed = refreshedMs.coerceAtLeast(0)
+        if (!playing || ageMs !in 0..MAX_AGE_MS) return refreshed
+        val position = refreshed + (ageMs * speed).toLong()
+        return if (durationMs > 0) position.coerceAtMost(maxOf(durationMs, refreshed)) else position
+    }
+}
+
+/**
  * Which sample format a decoder is asked for. Float keeps the bits of a
  * high resolution file past 16; nothing else gains from it, and asking is
  * the one thing here that other players on the phone do not do, so a
