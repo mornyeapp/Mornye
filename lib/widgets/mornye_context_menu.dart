@@ -8,6 +8,7 @@ import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/mornye_icons.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
+import 'package:mornye/widgets/mornye_squircle_border.dart';
 import 'package:mornye/widgets/player_underlay.dart';
 
 /// Bounds of the tapped control or row: its top left on screen, its size in
@@ -78,6 +79,10 @@ class MornyeMenuReturnState extends State<MornyeMenuReturn>
 /// nothing, where it otherwise starts and ends as a round drop the size of a
 /// toolbar button. A [MornyeMenuReturn] above [context] is pushed as the
 /// glass returns.
+///
+/// [preview] is for a held item, usually a [MornyeMenuPreview]: it is shown
+/// where the item is, moved only as far as the pair needs to fit, and the
+/// menu opens under it.
 Future<T?> showMornyeContextMenu<T>({
   required BuildContext context,
   required WidgetBuilder builder,
@@ -86,6 +91,7 @@ Future<T?> showMornyeContextMenu<T>({
   bool preferAbove = false,
   bool plainControl = false,
   double maxWidth = mornyeMenuWidth,
+  Widget? preview,
 }) {
   final navigator = Navigator.of(context, rootNavigator: true);
   final control = plainControl
@@ -119,6 +125,47 @@ Future<T?> showMornyeContextMenu<T>({
       pageBuilder: (context, animation, _) {
         final padding = MediaQuery.paddingOf(context);
         final viewInsets = MediaQuery.viewInsetsOf(context);
+        final insets = padding.copyWith(
+          bottom: math.max(padding.bottom, viewInsets.bottom),
+        );
+        // A short window has no room for both; the menu matters more.
+        final previewed =
+            preview != null && MediaQuery.sizeOf(context).height >= 520;
+        if (previewed) {
+          return Semantics(
+            scopesRoute: true,
+            namesRoute: true,
+            label: MaterialLocalizations.of(context).popupMenuLabel,
+            explicitChildNodes: true,
+            child: CustomMultiChildLayout(
+              delegate: _PreviewedMenuLayout(
+                anchor: target,
+                maxWidth: maxWidth,
+                padding: insets,
+              ),
+              children: [
+                LayoutId(
+                  id: _MenuSlot.preview,
+                  child: _PreviewArrival(
+                    animation: animation,
+                    child: themes.wrap(preview),
+                  ),
+                ),
+                LayoutId(
+                  id: _MenuSlot.menu,
+                  child: _MenuFlight(
+                    animation: animation,
+                    anchor: null,
+                    growFrom: Alignment.topCenter,
+                    dropSize: 0,
+                    onReturn: null,
+                    child: themes.wrap(Builder(builder: builder)),
+                  ),
+                ),
+              ],
+            ),
+          );
+        }
         return Semantics(
           scopesRoute: true,
           namesRoute: true,
@@ -130,9 +177,7 @@ Future<T?> showMornyeContextMenu<T>({
               preferAbove: preferAbove,
               maxWidth: maxWidth,
               textDirection: Directionality.of(context),
-              padding: padding.copyWith(
-                bottom: math.max(padding.bottom, viewInsets.bottom),
-              ),
+              padding: insets,
             ),
             child: _MenuFlight(
               animation: animation,
@@ -191,12 +236,16 @@ class _MenuFlight extends InheritedWidget {
     required this.dropSize,
     required this.onReturn,
     required super.child,
+    this.growFrom = Alignment.center,
   });
 
   final Animation<double> animation;
 
   /// Center of the control the menu pours out of, in global coordinates.
   final Offset? anchor;
+
+  /// Where on its own box the glass grows from when there is no [anchor].
+  final Alignment growFrom;
 
   /// Side of the round drop the glass starts and ends as; zero for none.
   final double dropSize;
@@ -211,6 +260,7 @@ class _MenuFlight extends InheritedWidget {
   bool updateShouldNotify(_MenuFlight oldWidget) =>
       animation != oldWidget.animation ||
       anchor != oldWidget.anchor ||
+      growFrom != oldWidget.growFrom ||
       dropSize != oldWidget.dropSize;
 }
 
@@ -362,6 +412,7 @@ class _LiquidMenuGlassState extends State<_LiquidMenuGlass> {
             child: _MenuFrame(
               geometry: _geometry,
               anchor: widget.flight.anchor,
+              growFrom: widget.flight.growFrom,
               width: width,
               height: height,
               dropSize: dropSize,
@@ -388,6 +439,7 @@ class _MenuFrame extends SingleChildRenderObjectWidget {
   const _MenuFrame({
     required this.geometry,
     required this.anchor,
+    required this.growFrom,
     required this.width,
     required this.height,
     required this.dropSize,
@@ -396,6 +448,7 @@ class _MenuFrame extends SingleChildRenderObjectWidget {
 
   final _MenuGeometry geometry;
   final Offset? anchor;
+  final Alignment growFrom;
   final double width;
   final double height;
   final double dropSize;
@@ -404,6 +457,7 @@ class _MenuFrame extends SingleChildRenderObjectWidget {
   RenderObject createRenderObject(BuildContext context) => _RenderMenuFrame(
     geometry,
     anchor: anchor,
+    growFrom: growFrom,
     widthProgress: width,
     heightProgress: height,
     dropSize: dropSize,
@@ -412,6 +466,7 @@ class _MenuFrame extends SingleChildRenderObjectWidget {
   @override
   void updateRenderObject(BuildContext context, _RenderMenuFrame renderObject) {
     if (renderObject.anchor == anchor &&
+        renderObject.growFrom == growFrom &&
         renderObject.widthProgress == width &&
         renderObject.heightProgress == height &&
         renderObject.dropSize == dropSize) {
@@ -419,6 +474,7 @@ class _MenuFrame extends SingleChildRenderObjectWidget {
     }
     renderObject
       ..anchor = anchor
+      ..growFrom = growFrom
       ..widthProgress = width
       ..heightProgress = height
       ..dropSize = dropSize
@@ -430,6 +486,7 @@ class _RenderMenuFrame extends RenderProxyBox {
   _RenderMenuFrame(
     this.geometry, {
     required this.anchor,
+    required this.growFrom,
     required this.widthProgress,
     required this.heightProgress,
     required this.dropSize,
@@ -437,6 +494,7 @@ class _RenderMenuFrame extends RenderProxyBox {
 
   final _MenuGeometry geometry;
   Offset? anchor;
+  Alignment growFrom;
   double widthProgress;
   double heightProgress;
   double dropSize;
@@ -453,7 +511,7 @@ class _RenderMenuFrame extends RenderProxyBox {
   @override
   void paint(PaintingContext context, Offset offset) {
     final origin = anchor == null
-        ? size.center(Offset.zero)
+        ? growFrom.alongSize(size)
         : globalToLocal(anchor!);
     final drop = origin - Offset(dropSize, dropSize) / 2;
     geometry.position = Offset(
@@ -651,6 +709,213 @@ class _MenuLayout extends SingleChildLayoutDelegate {
       maxWidth != oldDelegate.maxWidth ||
       preferAbove != oldDelegate.preferAbove ||
       textDirection != oldDelegate.textDirection;
+}
+
+enum _MenuSlot { preview, menu }
+
+/// Places a held item's preview where the item is and its menu under it,
+/// moving the pair only as far as it needs to fit on screen.
+class _PreviewedMenuLayout extends MultiChildLayoutDelegate {
+  _PreviewedMenuLayout({
+    required this.anchor,
+    required this.padding,
+    required this.maxWidth,
+  });
+
+  final Rect? anchor;
+  final EdgeInsets padding;
+  final double maxWidth;
+  static const double _margin = 16;
+  static const double _gap = 10;
+
+  @override
+  void performLayout(Size size) {
+    final left = padding.left + _margin;
+    final top = padding.top + _margin;
+    final width = math.max(0.0, size.width - padding.horizontal - _margin * 2);
+    final height = math.max(0.0, size.height - padding.vertical - _margin * 2);
+    final previewWidth = math.min(MornyeMenuPreview.width, width);
+    final preview = layoutChild(
+      _MenuSlot.preview,
+      BoxConstraints(
+        minWidth: previewWidth,
+        maxWidth: previewWidth,
+        maxHeight: height,
+      ),
+    );
+    final menuWidth = math.min(maxWidth, width);
+    final menu = layoutChild(
+      _MenuSlot.menu,
+      BoxConstraints(
+        minWidth: menuWidth,
+        maxWidth: menuWidth,
+        maxHeight: math.max(0.0, height - preview.height - _gap),
+      ),
+    );
+    final pair = preview.height + _gap + menu.height;
+    final held = anchor?.center ?? size.center(Offset.zero);
+    final x = (held.dx - preview.width / 2)
+        .clamp(left, math.max(left, left + width - preview.width))
+        .toDouble();
+    final wanted = anchor == null
+        ? (size.height - pair) / 2
+        : held.dy - preview.height / 2;
+    final y = wanted.clamp(top, math.max(top, top + height - pair)).toDouble();
+    final menuX = (held.dx - menu.width / 2)
+        .clamp(x, math.max(x, x + preview.width - menu.width))
+        .toDouble();
+    positionChild(_MenuSlot.preview, Offset(x, y));
+    positionChild(_MenuSlot.menu, Offset(menuX, y + preview.height + _gap));
+  }
+
+  @override
+  bool shouldRelayout(_PreviewedMenuLayout oldDelegate) =>
+      anchor != oldDelegate.anchor ||
+      padding != oldDelegate.padding ||
+      maxWidth != oldDelegate.maxWidth;
+}
+
+/// Lifts the preview into place as the menu opens and fades it on the way
+/// out.
+class _PreviewArrival extends StatelessWidget {
+  const _PreviewArrival({required this.animation, required this.child});
+
+  final Animation<double> animation;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: animation,
+    child: RepaintBoundary(child: child),
+    builder: (context, child) {
+      final progress = animation.value.clamp(0.0, 1.0);
+      final closing = animation.status == AnimationStatus.reverse;
+      return Opacity(
+        opacity: closing
+            ? Curves.easeIn.transform(progress)
+            : const Interval(0, 0.3, curve: Curves.easeOut).transform(progress),
+        child: Transform.scale(
+          scale: closing
+              ? 1
+              : lerpDouble(
+                  0.9,
+                  1,
+                  MornyeMotion.glassMorph.curve.transform(progress),
+                )!,
+          child: child,
+        ),
+      );
+    },
+  );
+}
+
+/// A held item shown over its menu: its cover, its name and up to two
+/// lines about it. A tap opens the item where [onTap] is given.
+class MornyeMenuPreview extends StatelessWidget {
+  const MornyeMenuPreview({
+    super.key,
+    required this.cover,
+    required this.title,
+    this.subtitle,
+    this.caption,
+    this.onTap,
+  });
+
+  /// The card's width where the screen has room for it.
+  static const double width = 340;
+
+  /// Side of the square [cover].
+  static const double coverSize = 88;
+
+  final Widget cover;
+  final String title;
+  final String? subtitle;
+  final String? caption;
+
+  /// Closing the menu is the caller's to do.
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = MornyeTheme.fromContext(context);
+    final scheme = theme.colorScheme;
+    final text = theme.textTheme;
+    final secondary = text.bodyMedium?.copyWith(
+      color: scheme.onSurfaceVariant,
+      fontSize: 15,
+    );
+    return Theme(
+      data: theme,
+      child: Semantics(
+        button: onTap != null,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: DecoratedBox(
+            decoration: ShapeDecoration(
+              color: scheme.surfaceContainer,
+              shape: const MornyeSquircleBorder(28),
+              shadows: const [
+                BoxShadow(
+                  color: Color(0x33000000),
+                  blurRadius: 28,
+                  offset: Offset(0, 10),
+                ),
+              ],
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Row(
+                children: [
+                  ClipPath(
+                    clipper: const ShapeBorderClipper(
+                      shape: MornyeSquircleBorder(14),
+                    ),
+                    child: SizedBox.square(dimension: coverSize, child: cover),
+                  ),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: text.titleMedium?.copyWith(
+                            color: scheme.onSurface,
+                            fontSize: 17,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        for (final line in [subtitle, caption])
+                          if (line != null && line.trim().isNotEmpty)
+                            Text(
+                              line,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: secondary,
+                            ),
+                      ],
+                    ),
+                  ),
+                  if (onTap != null) ...[
+                    const SizedBox(width: 8),
+                    Icon(
+                      CupertinoIcons.chevron_forward,
+                      size: 17,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// The material and rows stay mounted while the route moves the menu.

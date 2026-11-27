@@ -250,6 +250,7 @@ class _TrackItemWithStatus extends ConsumerWidget {
                   context,
                   ref,
                   track,
+                  held: true,
                   hasLocalPlaybackCandidate: isInHistory || isInLocalLibrary,
                 ),
             splashColor: colorScheme.primary.withValues(alpha: 0.12),

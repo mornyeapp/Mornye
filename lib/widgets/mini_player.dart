@@ -42,7 +42,9 @@ import 'package:mornye/widgets/player_track_crossfade.dart';
 import 'package:mornye/widgets/player_track_swipe.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/swipe_commit_haptic.dart';
+import 'package:mornye/widgets/mini_player_hold_menu.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
+import 'package:mornye/widgets/mornye_context_menu.dart' show mornyeMenuAnchor;
 import 'package:mornye/widgets/mornye_glass_press.dart';
 import 'package:mornye/widgets/mornye_player_background.dart'
     show mornyePlayerGradient;
@@ -791,6 +793,19 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
         color: Colors.transparent,
         child: InkWell(
           onTap: _openNowPlaying,
+          // Mornye on touch: a hold shows what is playing over its menu.
+          onLongPress: mornye && !isDesktopPlatform
+              ? () {
+                  final surface = _surfaceKey.currentContext;
+                  showMiniPlayerHoldMenu(
+                    context,
+                    ref,
+                    mediaItem: mediaItem,
+                    bounds: surface == null ? null : mornyeMenuAnchor(surface),
+                    onOpenPlayer: _openNowPlaying,
+                  );
+                }
+              : null,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [

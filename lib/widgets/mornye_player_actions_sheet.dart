@@ -46,6 +46,62 @@ class MornyePlayerNavigationMenu extends StatelessWidget {
   }
 }
 
+/// The own actions of a station, an episode or an audiobook file. Each pops
+/// its name for the caller to carry out.
+List<MornyeMenuAction> mornyePlayerKindActions(
+  BuildContext context,
+  WidgetRef ref,
+  MediaItem mediaItem,
+  MediaKind kind,
+) {
+  final l10n = context.l10n;
+  MornyeMenuAction action(
+    String value,
+    String label,
+    IconData icon, {
+    String? subtitle,
+    bool selected = false,
+  }) => MornyeMenuAction(
+    icon: icon,
+    label: label,
+    subtitle: subtitle,
+    selected: selected,
+    onPressed: () => Navigator.of(context).pop(value),
+  );
+  if (kind.isLive) {
+    final saved = ref.watch(
+      playerStationFavoriteProvider(
+        mediaCollectionOf(mediaItem) ?? mediaItem.id,
+      ),
+    );
+    return [
+      action(
+        'stationFavorite',
+        saved ? l10n.playerStationRemove : l10n.playerStationAdd,
+        saved ? CupertinoIcons.star_fill : CupertinoIcons.star,
+        selected: saved,
+      ),
+    ];
+  }
+  final book = kind == MediaKind.book;
+  final owner = (mediaItem.artist ?? '').trim();
+  return [
+    book
+        ? action('bookmark', l10n.playerAddBookmark, CupertinoIcons.bookmark)
+        : action(
+            'markPlayed',
+            l10n.playerMarkPlayed,
+            CupertinoIcons.checkmark_circle,
+          ),
+    action(
+      book ? 'book' : 'show',
+      book ? l10n.playerGoToBook : l10n.playerGoToShow,
+      book ? CupertinoIcons.book : CupertinoIcons.antenna_radiowaves_left_right,
+      subtitle: book || owner.isEmpty ? null : owner,
+    ),
+  ];
+}
+
 /// A floating menu that inherits the player's dark appearance.
 class MornyePlayerActionsSheet extends ConsumerWidget {
   const MornyePlayerActionsSheet({
@@ -110,62 +166,15 @@ class MornyePlayerActionsSheet extends ConsumerWidget {
         subtitle: sleepTimerSubtitle,
       ),
     ];
-    final List<List<MornyeMenuAction>> groups;
-    if (kind.isLive) {
-      final saved = ref.watch(
-        playerStationFavoriteProvider(
-          mediaCollectionOf(mediaItem) ?? mediaItem.id,
-        ),
-      );
-      groups = [
-        [
-          _action(
-            context,
-            'stationFavorite',
-            saved ? l10n.playerStationRemove : l10n.playerStationAdd,
-            saved ? CupertinoIcons.star_fill : CupertinoIcons.star,
-            selected: saved,
-          ),
-        ],
-        playback,
-      ];
-    } else {
-      final book = kind == MediaKind.book;
-      final owner = (mediaItem.artist ?? '').trim();
-      groups = [
-        [
-          book
-              ? _action(
-                  context,
-                  'bookmark',
-                  l10n.playerAddBookmark,
-                  CupertinoIcons.bookmark,
-                )
-              : _action(
-                  context,
-                  'markPlayed',
-                  l10n.playerMarkPlayed,
-                  CupertinoIcons.checkmark_circle,
-                ),
-          _action(
-            context,
-            book ? 'book' : 'show',
-            book ? l10n.playerGoToBook : l10n.playerGoToShow,
-            book
-                ? CupertinoIcons.book
-                : CupertinoIcons.antenna_radiowaves_left_right,
-            subtitle: book || owner.isEmpty ? null : owner,
-          ),
-        ],
-        playback,
-      ];
-    }
     return _MornyePlayerMenuSurface(
       child: MornyeContextMenu(
         inheritSurface: true,
         clearGlass: true,
         dense: true,
-        groups: groups,
+        groups: [
+          mornyePlayerKindActions(context, ref, mediaItem, kind),
+          playback,
+        ],
       ),
     );
   }

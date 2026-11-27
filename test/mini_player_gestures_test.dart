@@ -13,6 +13,7 @@ import 'package:mornye/services/remote_playback.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/mini_player.dart';
+import 'package:mornye/widgets/mornye_context_menu.dart';
 import 'package:mornye/widgets/player_artwork.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -440,6 +441,40 @@ void main() {
       await tester.pump();
       expect(top(), rest);
     });
+
+    testWidgets(
+      '${configuration.name}: a hold '
+      '${configuration.mornye ? 'shows the song over its menu' : 'opens no menu'}',
+      (tester) async {
+        final observer = _PushObserver();
+        await pumpPlayer(tester, observer: observer);
+        final pushedBefore = observer.pushed.length;
+        await tester.longPress(find.text('Song'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 600));
+        if (!configuration.mornye) {
+          expect(find.byType(MornyeMenuPreview), findsNothing);
+          return;
+        }
+        expect(observer.pushed.length, pushedBefore + 1);
+        expect(observer.pushed.last, isNot(isA<NowPlayingRoute>()));
+        final preview = find.byType(MornyeMenuPreview);
+        expect(preview, findsOneWidget);
+        expect(
+          find.descendant(of: preview, matching: find.text('Song')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: preview, matching: find.text('Artist')),
+          findsOneWidget,
+        );
+        // A tap on the preview opens the full player.
+        await tester.tap(preview);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(observer.pushed.last, isA<NowPlayingRoute>());
+      },
+    );
 
     testWidgets('${configuration.name}: a new song fades the lines through', (
       tester,

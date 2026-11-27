@@ -543,12 +543,13 @@ class _SearchTopSongCard extends ConsumerWidget {
             ),
           ),
         );
-    void showOptions({Offset? position}) =>
+    void showOptions({Offset? position, bool held = false}) =>
         TrackCollectionQuickActions.showTrackOptionsSheet(
           context,
           ref,
           track,
           position: position,
+          held: held,
           hasLocalPlaybackCandidate: isInHistory || isInLocalLibrary,
         );
     return _SearchTopResultCard(
@@ -567,7 +568,7 @@ class _SearchTopSongCard extends ConsumerWidget {
         isInLocalLibrary: isInLocalLibrary,
         onDownload: onDownload,
       ),
-      onLongPress: showOptions,
+      onLongPress: () => showOptions(held: true),
       onContextMenu: (position) => showOptions(position: position),
       trailing: IconButton(
         tooltip: MaterialLocalizations.of(context).moreButtonTooltip,
@@ -687,12 +688,13 @@ class _SearchSongCoverCell extends ConsumerWidget {
     // The Library grids' cover corners.
     final radius = BorderRadius.circular(mornye ? 8 : 12);
 
-    void showOptions({Offset? position}) =>
+    void showOptions({Offset? position, bool held = false}) =>
         TrackCollectionQuickActions.showTrackOptionsSheet(
           context,
           ref,
           track,
           position: position,
+          held: held,
           hasLocalPlaybackCandidate: isInHistory || isInLocalLibrary,
         );
 
@@ -744,7 +746,7 @@ class _SearchSongCoverCell extends ConsumerWidget {
             isInLocalLibrary: isInLocalLibrary,
             onDownload: onDownload,
           ),
-          onLongPress: showOptions,
+          onLongPress: () => showOptions(held: true),
           borderRadius: radius,
           // The M3 hover state layer; a pointer press shows as a state
           // layer rather than a ripple.

@@ -1599,12 +1599,13 @@ class _HomeRecommendationTileState
   @override
   Widget build(BuildContext context) {
     final track = widget.track, size = widget.size;
-    void showOptions({Offset? position}) =>
+    void showOptions({Offset? position, bool held = false}) =>
         TrackCollectionQuickActions.showTrackOptionsSheet(
           context,
           ref,
           track,
           position: position,
+          held: held,
           onAction: _acted,
         );
     return DesktopContextMenuRegion(
@@ -1633,7 +1634,7 @@ class _HomeRecommendationTileState
           _acted(SuggestionAction.downloaded);
           downloadSingleTrack(context, ref, track);
         },
-        onLongPress: showOptions,
+        onLongPress: () => showOptions(held: true),
       ),
     );
   }

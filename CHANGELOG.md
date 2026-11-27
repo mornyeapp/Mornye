@@ -37,6 +37,8 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 
 - **Playlist From an Album Has a Name Ready**: Choosing *Add to playlist*, then *Create playlist* on an album page now fills in the name as "Artist - Album". You can still change it before creating the playlist.
 - **Mornye Tab Bar Carries Its Glass**: In the Mornye style, changing tabs now lifts the selection into glass, moves it to the new tab and sets it down there. A quick tap used to slide a flat pill across. Segmented controls do the same.
+- **Held Songs Show Over Their Menu in Mornye**: Holding a song in the Mornye style now lifts a card with its cover, title, artist and album, and opens the menu under it. The menu used to open on top of the song.
+- **Hold the Mornye Mini Player**: Holding the mini player on a phone shows what is playing over a short menu: *Favorite*, *Share*, *Add to Playlist*, *Go to Album* and *Go to Artist*. A tap on the card opens the full player.
 - **Smaller Menus in Mornye**: A menu in the Mornye style is narrower and its rows sit closer together, so it reads as a small panel over the page. It used to span most of a phone's width.
 - **Smaller Captions Under Covers in Mornye**: On Home in the Mornye style, the title under a cover in a shelf is now small regular type like the line under it. It used to be as large and heavy as the shelf's own heading.
 - **Mornye Player Lands With a Bounce**: In the Mornye style, a player dragged down now lands on the mini player with its weight: the bar dips a few points and comes back, in a fraction of a second. Closing it with a button or the back gesture stops on the bar as before.

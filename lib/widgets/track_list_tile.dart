@@ -163,6 +163,7 @@ class TrackListTile extends ConsumerWidget {
                   context,
                   ref,
                   track,
+                  held: true,
                   hasLocalPlaybackCandidate: isInHistory || isInLocalLibrary,
                 )),
     );

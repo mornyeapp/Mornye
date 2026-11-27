@@ -317,6 +317,7 @@ class _SuggestionRow extends ConsumerWidget {
         context,
         ref,
         track,
+        held: true,
       ),
     );
   }

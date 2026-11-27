@@ -25,6 +25,7 @@ import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/theme/app_tokens.dart';
+import 'package:mornye/widgets/player_artwork.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/track_card.dart';
 import 'package:mornye/widgets/track_collection_action_policy.dart';
@@ -47,12 +48,14 @@ class TrackCollectionQuickActions extends ConsumerWidget {
   /// Track options: a bottom sheet (Material) or popover (Mornye) on phones
   /// and tablets, a context menu at [position] or under [context] on
   /// desktop. [onAction] hears the options that show interest in the song.
+  /// [held] is for a long press: Mornye then shows the song over its menu.
   static void showTrackOptionsSheet(
     BuildContext context,
     WidgetRef ref,
     Track track, {
     bool hasLocalPlaybackCandidate = false,
     Offset? position,
+    bool held = false,
     ValueChanged<SuggestionAction>? onAction,
   }) {
     if (isDesktopPlatform) {
@@ -76,6 +79,22 @@ class TrackCollectionQuickActions extends ConsumerWidget {
     if (context.isMornye) {
       showMornyeContextMenu<void>(
         context: context,
+        preview: held
+            ? MornyeMenuPreview(
+                cover: PlayerArtwork(
+                  artUri: track.coverUrl,
+                  colorScheme: Theme.of(context).colorScheme,
+                  cacheWidth:
+                      (MornyeMenuPreview.coverSize *
+                              MediaQuery.devicePixelRatioOf(context))
+                          .round(),
+                  iconSize: 32,
+                ),
+                title: track.name,
+                subtitle: track.artistName,
+                caption: track.albumName,
+              )
+            : null,
         builder: (_) => _TrackOptionsSheet(
           track: track,
           hasLocalPlaybackCandidate: hasLocalPlaybackCandidate,

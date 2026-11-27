@@ -1005,6 +1005,7 @@ extension _ArtistScreenSections on _ArtistScreenState {
                   context,
                   ref,
                   track,
+                  held: true,
                   hasLocalPlaybackCandidate: isInHistory || isInLocalLibrary,
                 ),
             child: Padding(
