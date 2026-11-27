@@ -174,6 +174,10 @@ void main() {
         expect(_picked('Album 0'), findsOneWidget);
         expect(find.text('Album 3'), findsOneWidget);
         expect(_picked('Album 3'), findsNothing);
+        // A cover's caption is small regular type, not the heading's size.
+        final caption = tester.widget<Text>(find.text('Album 3')).style!;
+        expect(caption.fontSize, 13);
+        expect(caption.fontWeight, FontWeight.w400);
       } else {
         expect(find.byType(MornyeAlbumPick), findsNothing);
       }

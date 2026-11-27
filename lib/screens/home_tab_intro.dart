@@ -1440,7 +1440,9 @@ class _HomeShelfTile extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
     final size = this.size ?? _homeShelfCoverSizeOf(context);
     final radius = _homeShelfRadiusOf(context);
-    final compactText = _homeCompactText(context);
+    // Mornye captions a cover in small regular type on every device; only
+    // its desktop also sets the shelf's heading smaller.
+    final compactText = context.isMornye;
     final tile = Semantics(
       button: true,
       label: semanticLabel,
