@@ -230,6 +230,8 @@ class _RadioViewState extends ConsumerState<RadioView> {
       hintText: l10n.radioSearchHint,
       clearTooltip: l10n.dialogClear,
       samplesBackdrop: false,
+      // Level with the Add and More buttons after it.
+      besideToolbar: !widget.showHeader,
       onChanged: _onSearchChanged,
       onSubmitted: (text) {
         _debounce?.cancel();

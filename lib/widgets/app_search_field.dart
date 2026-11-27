@@ -27,10 +27,14 @@ class AppSearchField extends StatelessWidget {
     this.autofocus = false,
     this.samplesBackdrop = true,
     this.compact = false,
+    this.besideToolbar = false,
   });
 
   /// The height of a [compact] Mornye desktop toolbar field.
   static const compactHeight = 36.0;
+
+  /// The height of a Mornye toolbar's glass buttons.
+  static const toolbarHeight = 44.0;
 
   final TextEditingController controller;
   final String hintText;
@@ -50,12 +54,20 @@ class AppSearchField extends StatelessWidget {
   /// A pointer-sized field for a desktop toolbar.
   final bool compact;
 
+  /// The field shares its row with a toolbar's glass buttons: in Mornye it
+  /// is as tall as they are ([toolbarHeight]). Material keeps its height.
+  final bool besideToolbar;
+
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final mornye = context.isMornye;
-    final height = MediaQuery.textScalerOf(context).scale(compactHeight);
-    final glassRadius = compact ? height / 2 : 28.0;
+    final level = !compact && mornye && besideToolbar;
+    final fixed = compact || level;
+    final height = MediaQuery.textScalerOf(
+      context,
+    ).scale(compact ? compactHeight : toolbarHeight);
+    final glassRadius = fixed ? height / 2 : 28.0;
     final radius = BorderRadius.circular(
       mornye ? glassRadius : context.tokens.radiusSheet,
     );
@@ -78,12 +90,17 @@ class AppSearchField extends StatelessWidget {
                   color: colorScheme.onSurfaceVariant,
                 )
               : null,
-          isDense: compact,
+          isDense: fixed,
+          // The default 48pt icon slot would make the field taller.
           prefixIconConstraints: compact
               ? BoxConstraints.tightFor(height: height)
+              : level
+              ? BoxConstraints.tightFor(width: 48, height: height)
               : null,
           suffixIconConstraints: compact
               ? BoxConstraints.tightFor(height: height)
+              : level
+              ? BoxConstraints.tightFor(width: 48, height: height)
               : null,
           prefixIcon:
               prefixIcon ??
@@ -126,6 +143,8 @@ class AppSearchField extends StatelessWidget {
               : colorScheme.surfaceContainerHigh,
           contentPadding: compact
               ? const EdgeInsets.symmetric(horizontal: 8, vertical: 8)
+              : level
+              ? const EdgeInsets.symmetric(horizontal: 20, vertical: 11)
               : const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
         ),
         onChanged: onChanged,
@@ -141,7 +160,7 @@ class AppSearchField extends StatelessWidget {
         samplesBackdrop: samplesBackdrop,
         child: child!,
       ),
-      child: compact ? SizedBox(height: height, child: field) : field,
+      child: fixed ? SizedBox(height: height, child: field) : field,
     );
   }
 }

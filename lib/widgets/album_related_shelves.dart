@@ -483,7 +483,9 @@ class _CaptionStyles {
       (mornye ? theme.textTheme.labelLarge : theme.textTheme.bodyMedium)
           ?.copyWith(
             color: colors.onSurface,
-            fontWeight: mornye ? null : FontWeight.w500,
+            // Small regular type under a cover in Mornye, as on Home.
+            fontSize: mornye ? 13 : null,
+            fontWeight: mornye ? FontWeight.w400 : FontWeight.w500,
           ),
       theme.textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant),
     );

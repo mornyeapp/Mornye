@@ -253,6 +253,14 @@ void main() {
         expect(find.text('Popular near you'), findsOneWidget);
         // A row of the country's list and a card of the world's.
         expect(find.text('Station A'), findsNWidgets(2));
+        // Mornye captions a card's cover in small regular type.
+        final caption = tester.widget<Text>(
+          find.descendant(
+            of: find.byType(RadioStationShelf),
+            matching: find.text('Station A'),
+          ),
+        );
+        expect(caption.style?.fontSize, mornye ? 13 : isNot(13));
         expect(find.text('Popular worldwide'), findsOneWidget);
         // Country, two genres, then codec and bitrate.
         expect(

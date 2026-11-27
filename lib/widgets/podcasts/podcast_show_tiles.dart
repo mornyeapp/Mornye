@@ -104,6 +104,9 @@ class PodcastShowTile extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.labelLarge?.copyWith(
                   color: colorScheme.onSurface,
+                  // Small regular type under a cover in Mornye, as on Home.
+                  fontSize: context.isMornye ? 13 : null,
+                  fontWeight: context.isMornye ? FontWeight.w400 : null,
                 ),
               ),
               Text(

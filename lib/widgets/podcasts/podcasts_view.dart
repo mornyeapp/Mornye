@@ -217,6 +217,8 @@ class _PodcastsViewState extends ConsumerState<PodcastsView> {
                     onSubmitted: _onSearchChanged,
                     onClear: _clearSearch,
                     samplesBackdrop: false,
+                    // Level with the More button after it.
+                    besideToolbar: !widget.showHeader,
                   ),
                 ),
                 if (!widget.showHeader) ...[

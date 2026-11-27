@@ -355,7 +355,13 @@ class RadioStationCard extends ConsumerWidget {
                   overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.labelLarge?.copyWith(
                     color: current ? colors.primary : colors.onSurface,
-                    fontWeight: current ? FontWeight.w600 : null,
+                    // Small regular type under a cover in Mornye, as on Home.
+                    fontSize: context.isMornye ? 13 : null,
+                    fontWeight: current
+                        ? FontWeight.w600
+                        : context.isMornye
+                        ? FontWeight.w400
+                        : null,
                   ),
                 ),
                 Text(

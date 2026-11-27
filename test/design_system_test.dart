@@ -232,6 +232,52 @@ void main() {
   });
 
   group('AppSearchField', () {
+    testWidgets('a field beside toolbar buttons is as tall as they are in '
+        'Mornye only', (tester) async {
+      final controller = TextEditingController();
+      addTearDown(controller.dispose);
+      Future<double> height({required bool mornye, required bool beside}) {
+        return tester
+            .pumpWidget(
+              ProviderScope(
+                child: MaterialApp(
+                  theme: mornye
+                      ? MornyeTheme.build(Brightness.dark)
+                      : AppTheme.dark(),
+                  home: Scaffold(
+                    body: Align(
+                      alignment: Alignment.topCenter,
+                      child: AppSearchField(
+                        controller: controller,
+                        hintText: 'Search',
+                        clearTooltip: 'Clear',
+                        onClear: () {},
+                        besideToolbar: beside,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            )
+            // A theme change is animated.
+            .then((_) => tester.pumpAndSettle())
+            .then((_) => tester.getSize(find.byType(AppSearchField)).height);
+      }
+
+      final tall = await height(mornye: true, beside: false);
+      expect(tall, greaterThan(AppSearchField.toolbarHeight));
+      expect(
+        await height(mornye: true, beside: true),
+        AppSearchField.toolbarHeight,
+      );
+      // Typed text still fits the lower field.
+      await tester.enterText(find.byType(TextField), 'Album');
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      final material = await height(mornye: false, beside: false);
+      expect(await height(mornye: false, beside: true), material);
+    });
+
     for (final direction in TextDirection.values) {
       testWidgets(
         'glass theme selector preserves logical selection in $direction',
