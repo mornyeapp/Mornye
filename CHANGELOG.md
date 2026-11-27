@@ -58,6 +58,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Mornye Link Says What It Syncs**: The Link page on the phone has a line saying that playlists, Loved songs, the wishlist, favorite artists and listening history always stay the same on both devices.
 - **Store at the Bottom of the Sidebar**: On a computer the Store now sits at the bottom of the sidebar with Settings, since most people set it up once. Its keyboard shortcut is the same.
 - **Library Search on the Computer in Mornye**: The Library, Artists, Albums and Genres pages keep a search field in the toolbar, ready to type in, where a search button used to open one.
+- **Crash Reports Say Where the App Froze**: When the app stops responding on Android, its crash report now says what the app was doing at that moment. Some phones left that part of the report empty.
 - **Desktop**: Buttons name their keyboard shortcuts when you point at them, the *Downloads* panel says how many downloads failed, and *Window mode* marks the mode in use.
 
 ### Fixed
