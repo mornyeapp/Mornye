@@ -616,9 +616,10 @@ class MornyePlayerLayout extends ConsumerWidget {
     // Keep crisp native glyphs at both resting sizes and picture-scale during
     // the 500ms morph so opening lyrics does not rebuild the glyph atlas on
     // every frame.
-    final titleFontSize = settledCompact ? 18.0 : 22.0;
-    final artistFontSize = settledCompact ? 16.0 : 20.0;
-    final headerTextScale = transitioning ? (22 - 4 * progress) / 22 : 1.0;
+    // Both pairs keep the same 10:9 ratio, so the morph scales into them.
+    final titleFontSize = settledCompact ? 18.0 : 20.0;
+    final artistFontSize = settledCompact ? 16.0 : 18.0;
+    final headerTextScale = transitioning ? (20 - 2 * progress) / 20 : 1.0;
     final restingIconSize = settledCompact ? _mornyeCompactIconSize : 24.0;
     final iconScale = transitioning ? actionSize / 24.0 : 1.0;
     return Builder(
