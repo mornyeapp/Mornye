@@ -80,9 +80,11 @@ class MornyeMenuReturnState extends State<MornyeMenuReturn>
 /// toolbar button. A [MornyeMenuReturn] above [context] is pushed as the
 /// glass returns.
 ///
-/// [preview] is for a held item, usually a [MornyeMenuPreview]: it is shown
-/// where the item is, moved only as far as the pair needs to fit, and the
-/// menu opens under it.
+/// [preview] is for a held item, usually a [MornyeMenuPreview]: a card lifts
+/// from the item to a place where the pair fits, and the menu opens under
+/// it. A caller that can hide the item gives [onLift], told true before the
+/// card leaves it and false as the card lands back on it; the card is then
+/// the item itself, moving, and not a copy fading in over it.
 Future<T?> showMornyeContextMenu<T>({
   required BuildContext context,
   required WidgetBuilder builder,
@@ -92,7 +94,11 @@ Future<T?> showMornyeContextMenu<T>({
   bool plainControl = false,
   double maxWidth = mornyeMenuWidth,
   Widget? preview,
+  ValueChanged<bool>? onLift,
 }) {
+  // A short window has no room for both; the menu matters more.
+  final held = MediaQuery.sizeOf(context).height >= 520 ? preview : null;
+  _PreviewLift? flight;
   final navigator = Navigator.of(context, rootNavigator: true);
   final control = plainControl
       ? context.findAncestorStateOfType<MornyeMenuReturnState>()
@@ -110,87 +116,111 @@ Future<T?> showMornyeContextMenu<T>({
           ? target?.center
           : overlay.localToGlobal(target.center));
   final reduce = MediaQuery.disableAnimationsOf(context);
-  return navigator.push<T>(
-    _MenuRoute<T>(
-      barrierColor: Colors.black.withValues(alpha: 0.12),
-      barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
-      transitionDuration: reduce
-          ? Duration.zero
-          : MornyeMotion.glassMorph.duration,
-      closeDuration: reduce
-          ? Duration.zero
-          : MotionPace.duration(const Duration(milliseconds: 240)),
-      // Opacity layers isolate a BackdropFilter from the underlying artwork.
-      transitionBuilder: (_, _, _, child) => child,
-      pageBuilder: (context, animation, _) {
-        final padding = MediaQuery.paddingOf(context);
-        final viewInsets = MediaQuery.viewInsetsOf(context);
-        final insets = padding.copyWith(
-          bottom: math.max(padding.bottom, viewInsets.bottom),
-        );
-        // A short window has no room for both; the menu matters more.
-        final previewed =
-            preview != null && MediaQuery.sizeOf(context).height >= 520;
-        if (previewed) {
-          return Semantics(
-            scopesRoute: true,
-            namesRoute: true,
-            label: MaterialLocalizations.of(context).popupMenuLabel,
-            explicitChildNodes: true,
-            child: CustomMultiChildLayout(
-              delegate: _PreviewedMenuLayout(
-                anchor: target,
-                maxWidth: maxWidth,
-                padding: insets,
-              ),
-              children: [
-                LayoutId(
-                  id: _MenuSlot.preview,
-                  child: _PreviewArrival(
-                    animation: animation,
-                    child: themes.wrap(preview),
-                  ),
-                ),
-                LayoutId(
-                  id: _MenuSlot.menu,
-                  child: _MenuFlight(
-                    animation: animation,
-                    anchor: null,
-                    growFrom: Alignment.topCenter,
-                    dropSize: 0,
-                    onReturn: null,
-                    child: themes.wrap(Builder(builder: builder)),
-                  ),
-                ),
-              ],
-            ),
-          );
-        }
+  final route = _MenuRoute<T>(
+    barrierColor: Colors.black.withValues(alpha: 0.12),
+    barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
+    transitionDuration: reduce
+        ? Duration.zero
+        : MornyeMotion.glassMorph.duration,
+    closeDuration: reduce
+        ? Duration.zero
+        : MotionPace.duration(const Duration(milliseconds: 240)),
+    // Opacity layers isolate a BackdropFilter from the underlying artwork.
+    transitionBuilder: (_, _, _, child) => child,
+    pageBuilder: (context, animation, _) {
+      final padding = MediaQuery.paddingOf(context);
+      final viewInsets = MediaQuery.viewInsetsOf(context);
+      final insets = padding.copyWith(
+        bottom: math.max(padding.bottom, viewInsets.bottom),
+      );
+      if (held != null) {
+        final lift = flight ??= _PreviewLift(animation, onLift);
         return Semantics(
           scopesRoute: true,
           namesRoute: true,
           label: MaterialLocalizations.of(context).popupMenuLabel,
           explicitChildNodes: true,
-          child: CustomSingleChildLayout(
-            delegate: _MenuLayout(
+          child: CustomMultiChildLayout(
+            delegate: _PreviewedMenuLayout(
+              lift: lift,
               anchor: target,
-              preferAbove: preferAbove,
               maxWidth: maxWidth,
-              textDirection: Directionality.of(context),
               padding: insets,
             ),
-            child: _MenuFlight(
-              animation: animation,
-              anchor: flightOrigin,
-              dropSize: plainControl ? 0 : _toolbarDropSize,
-              onReturn: control?.push,
-              child: themes.wrap(Builder(builder: builder)),
-            ),
+            children: [
+              // Sizes the pair; the card that is seen flies to it.
+              LayoutId(
+                id: _MenuSlot.measure,
+                child: Visibility(
+                  visible: false,
+                  maintainSize: true,
+                  maintainAnimation: true,
+                  maintainState: true,
+                  child: themes.wrap(held),
+                ),
+              ),
+              LayoutId(
+                id: _MenuSlot.preview,
+                child: _PreviewCard(
+                  lift: lift,
+                  width: math.min(
+                    MornyeMenuPreview.width,
+                    math.max(
+                      0.0,
+                      MediaQuery.sizeOf(context).width -
+                          insets.horizontal -
+                          _PreviewedMenuLayout._margin * 2,
+                    ),
+                  ),
+                  child: themes.wrap(held),
+                ),
+              ),
+              LayoutId(
+                id: _MenuSlot.menu,
+                child: _MenuFlight(
+                  animation: animation,
+                  anchor: null,
+                  growFrom: Alignment.topCenter,
+                  unrolls: true,
+                  dropSize: 0,
+                  onReturn: null,
+                  child: themes.wrap(Builder(builder: builder)),
+                ),
+              ),
+            ],
           ),
         );
-      },
-    ),
+      }
+      return Semantics(
+        scopesRoute: true,
+        namesRoute: true,
+        label: MaterialLocalizations.of(context).popupMenuLabel,
+        explicitChildNodes: true,
+        child: CustomSingleChildLayout(
+          delegate: _MenuLayout(
+            anchor: target,
+            preferAbove: preferAbove,
+            maxWidth: maxWidth,
+            textDirection: Directionality.of(context),
+            padding: insets,
+          ),
+          child: _MenuFlight(
+            animation: animation,
+            anchor: flightOrigin,
+            dropSize: plainControl ? 0 : _toolbarDropSize,
+            onReturn: control?.push,
+            child: themes.wrap(Builder(builder: builder)),
+          ),
+        ),
+      );
+    },
   );
+  if (held != null && onLift != null) {
+    // Hidden in the frame the card first stands in its place.
+    onLift(true);
+    route.completed.whenComplete(() => onLift(false));
+  }
+  return navigator.push<T>(route);
 }
 
 /// Fraction of the opening flight that width trails height, so the drop
@@ -237,6 +267,7 @@ class _MenuFlight extends InheritedWidget {
     required this.onReturn,
     required super.child,
     this.growFrom = Alignment.center,
+    this.unrolls = false,
   });
 
   final Animation<double> animation;
@@ -246,6 +277,10 @@ class _MenuFlight extends InheritedWidget {
 
   /// Where on its own box the glass grows from when there is no [anchor].
   final Alignment growFrom;
+
+  /// Whether the glass is its full width from the start and only runs
+  /// down, as a menu under a held item's card does.
+  final bool unrolls;
 
   /// Side of the round drop the glass starts and ends as; zero for none.
   final double dropSize;
@@ -261,6 +296,7 @@ class _MenuFlight extends InheritedWidget {
       animation != oldWidget.animation ||
       anchor != oldWidget.anchor ||
       growFrom != oldWidget.growFrom ||
+      unrolls != oldWidget.unrolls ||
       dropSize != oldWidget.dropSize;
 }
 
@@ -364,6 +400,7 @@ class _LiquidMenuGlassState extends State<_LiquidMenuGlass> {
   Widget build(BuildContext context) {
     final animation = widget.flight.animation;
     final dropSize = widget.flight.dropSize;
+    final unrolls = widget.flight.unrolls;
     final closeCurve = MornyeMotion.fast.curve;
     final fadeCurve = MornyeMotion.effectsFast.curve;
     return AnimatedBuilder(
@@ -377,14 +414,16 @@ class _LiquidMenuGlassState extends State<_LiquidMenuGlass> {
         if (from != null && from > 0) {
           final closing = 1 - (animation.value / from).clamp(0.0, 1.0);
           // Drawn back into the control on Apple's fast spring, width first.
-          width =
-              _closingWidth *
-              (1 - closeCurve.transform((closing * 1.15).clamp(0.0, 1.0)));
+          width = unrolls
+              ? 1
+              : _closingWidth *
+                    (1 -
+                        closeCurve.transform((closing * 1.15).clamp(0.0, 1.0)));
           height = _closingHeight * (1 - closeCurve.transform(closing));
           fade = 1 - const Interval(0, 0.45).transform(closing);
         } else {
           final progress = animation.value;
-          width = _pour(progress, _widthDelay);
+          width = unrolls ? 1 : _pour(progress, _widthDelay);
           height = _pour(progress, 0);
           fade = Interval(0.14, 0.46, curve: fadeCurve).transform(progress);
         }
@@ -407,8 +446,13 @@ class _LiquidMenuGlassState extends State<_LiquidMenuGlass> {
               animation.value < _pressableFrom ||
               animation.status == AnimationStatus.reverse,
           // With no drop the glass ends as nothing: laid out, not painted.
-          child: Offstage(
-            offstage: dropSize == 0 && shortest < 1,
+          // It keeps its size: a menu placed by its height must not move
+          // once the glass shows.
+          child: Visibility(
+            visible: dropSize != 0 || shortest >= 1,
+            maintainSize: true,
+            maintainAnimation: true,
+            maintainState: true,
             child: _MenuFrame(
               geometry: _geometry,
               anchor: widget.flight.anchor,
@@ -711,17 +755,108 @@ class _MenuLayout extends SingleChildLayoutDelegate {
       textDirection != oldDelegate.textDirection;
 }
 
-enum _MenuSlot { preview, menu }
+enum _MenuSlot { measure, preview, menu }
+
+/// How far a held item's card has lifted: zero on the item, one in its
+/// place over the menu. A close goes back from wherever the opening had
+/// reached.
+class _PreviewLift {
+  _PreviewLift(this.animation, this.onLift) {
+    animation
+      ..addStatusListener(_onStatus)
+      ..addListener(_onTick);
+  }
+
+  final Animation<double> animation;
+
+  /// See [showMornyeContextMenu]; null while the item stays on screen.
+  final ValueChanged<bool>? onLift;
+
+  /// How much of the way back is left when the item shows again under the
+  /// landing card.
+  static const double _landsAt = 0.12;
+
+  double? _closingFrom;
+  double _closingLift = 1;
+  bool _landed = false;
+
+  static double _opening(double progress) =>
+      MornyeMotion.glassMorph.curve.transform(progress.clamp(0.0, 1.0));
+
+  void _onStatus(AnimationStatus status) {
+    if (status != AnimationStatus.reverse) return;
+    _closingFrom = animation.value;
+    _closingLift = _opening(animation.value);
+  }
+
+  void _onTick() {
+    final from = _closingFrom;
+    if (_landed || from == null) return;
+    if (from > 0 && animation.value / from > _landsAt) return;
+    _landed = true;
+    onLift?.call(false);
+  }
+
+  /// What is left of a closing, from one down to zero; null while opening.
+  double? get _left {
+    final from = _closingFrom;
+    if (from == null) return null;
+    return from <= 0 ? 0 : (animation.value / from).clamp(0.0, 1.0);
+  }
+
+  double get value {
+    final left = _left;
+    return left == null
+        ? _opening(animation.value)
+        : _closingLift * Curves.easeInOutCubic.transform(left);
+  }
+
+  /// A card over an item that stays on screen fades in and out; one that
+  /// stands for a hidden item is solid all the way.
+  double get opacity {
+    if (onLift != null) return 1;
+    final left = _left;
+    return left == null
+        ? const Interval(
+            0,
+            0.3,
+            curve: Curves.easeOut,
+          ).transform(animation.value.clamp(0.0, 1.0))
+        : Curves.easeIn.transform(left);
+  }
+
+  /// The card between [anchor], the held item, and [resting]. A bar or a
+  /// row lifts in its own shape; anything taller starts as a smaller card
+  /// on the item.
+  Rect rect(Rect? anchor, Rect resting) {
+    final start = anchor != null && anchor.height <= resting.height
+        ? anchor
+        : Rect.fromCenter(
+            center: (anchor ?? resting).center,
+            width: resting.width * 0.86,
+            height: resting.height * 0.86,
+          );
+    final at = Rect.lerp(start, resting, value)!;
+    return Rect.fromLTWH(
+      at.left,
+      at.top,
+      math.max(1.0, at.width),
+      math.max(1.0, at.height),
+    );
+  }
+}
 
 /// Places a held item's preview where the item is and its menu under it,
 /// moving the pair only as far as it needs to fit on screen.
 class _PreviewedMenuLayout extends MultiChildLayoutDelegate {
   _PreviewedMenuLayout({
+    required this.lift,
     required this.anchor,
     required this.padding,
     required this.maxWidth,
-  });
+  }) : super(relayout: lift.animation);
 
+  final _PreviewLift lift;
   final Rect? anchor;
   final EdgeInsets padding;
   final double maxWidth;
@@ -736,7 +871,7 @@ class _PreviewedMenuLayout extends MultiChildLayoutDelegate {
     final height = math.max(0.0, size.height - padding.vertical - _margin * 2);
     final previewWidth = math.min(MornyeMenuPreview.width, width);
     final preview = layoutChild(
-      _MenuSlot.preview,
+      _MenuSlot.measure,
       BoxConstraints(
         minWidth: previewWidth,
         maxWidth: previewWidth,
@@ -764,49 +899,95 @@ class _PreviewedMenuLayout extends MultiChildLayoutDelegate {
     final menuX = (held.dx - menu.width / 2)
         .clamp(x, math.max(x, x + preview.width - menu.width))
         .toDouble();
-    positionChild(_MenuSlot.preview, Offset(x, y));
-    positionChild(_MenuSlot.menu, Offset(menuX, y + preview.height + _gap));
+    final resting = Offset(x, y) & preview;
+    final flying = lift.rect(anchor, resting);
+    positionChild(_MenuSlot.measure, resting.topLeft);
+    layoutChild(_MenuSlot.preview, BoxConstraints.tight(flying.size));
+    positionChild(_MenuSlot.preview, flying.topLeft);
+    // The menu rides under the card, so the two never cross.
+    positionChild(_MenuSlot.menu, Offset(menuX, flying.bottom + _gap));
   }
 
   @override
   bool shouldRelayout(_PreviewedMenuLayout oldDelegate) =>
+      lift != oldDelegate.lift ||
       anchor != oldDelegate.anchor ||
       padding != oldDelegate.padding ||
       maxWidth != oldDelegate.maxWidth;
 }
 
-/// Lifts the preview into place as the menu opens and fades it on the way
-/// out.
-class _PreviewArrival extends StatelessWidget {
-  const _PreviewArrival({required this.animation, required this.child});
+/// Marks a [MornyeMenuPreview] whose card is drawn by [_PreviewCard].
+class _BarePreview extends InheritedWidget {
+  const _BarePreview({required this.width, required super.child});
 
-  final Animation<double> animation;
+  /// The preview's width at rest, which its lines keep all the way.
+  final double width;
+
+  static double? widthOf(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<_BarePreview>()?.width;
+
+  @override
+  bool updateShouldNotify(_BarePreview oldWidget) => width != oldWidget.width;
+}
+
+/// The card in flight: its box really changes size between the held item
+/// and its place. The preview fills the box, so a bar's height holds a
+/// bar's cover and the cover grows from there; a box narrower than the
+/// preview holds the whole preview made smaller.
+class _PreviewCard extends StatelessWidget {
+  const _PreviewCard({
+    required this.lift,
+    required this.width,
+    required this.child,
+  });
+
+  final _PreviewLift lift;
+
+  /// The preview's width at rest.
+  final double width;
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => AnimatedBuilder(
-    animation: animation,
-    child: RepaintBoundary(child: child),
-    builder: (context, child) {
-      final progress = animation.value.clamp(0.0, 1.0);
-      final closing = animation.status == AnimationStatus.reverse;
-      return Opacity(
-        opacity: closing
-            ? Curves.easeIn.transform(progress)
-            : const Interval(0, 0.3, curve: Curves.easeOut).transform(progress),
-        child: Transform.scale(
-          scale: closing
-              ? 1
-              : lerpDouble(
-                  0.9,
-                  1,
-                  MornyeMotion.glassMorph.curve.transform(progress),
-                )!,
-          child: child,
-        ),
-      );
-    },
-  );
+  Widget build(BuildContext context) {
+    final surface = MornyeTheme.fromContext(
+      context,
+    ).colorScheme.surfaceContainer;
+    final content = _BarePreview(width: width, child: child);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // A bar's round ends open into the card's corners.
+        final shape = MornyeSquircleBorder(
+          math.min(MornyeMenuPreview.radius, constraints.maxHeight / 2),
+        );
+        final scale = width <= 0
+            ? 1.0
+            : math.min(1.0, constraints.maxWidth / width);
+        return AnimatedBuilder(
+          animation: lift.animation,
+          builder: (context, child) =>
+              Opacity(opacity: lift.opacity, child: child),
+          child: DecoratedBox(
+            decoration: ShapeDecoration(
+              color: surface,
+              shape: shape,
+              shadows: MornyeMenuPreview.shadows,
+            ),
+            child: ClipPath(
+              clipper: ShapeBorderClipper(shape: shape),
+              child: FittedBox(
+                fit: BoxFit.fill,
+                child: SizedBox(
+                  width: constraints.maxWidth / scale,
+                  height: constraints.maxHeight / scale,
+                  child: content,
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
 }
 
 /// A held item shown over its menu: its cover, its name and up to two
@@ -827,6 +1008,16 @@ class MornyeMenuPreview extends StatelessWidget {
   /// Side of the square [cover].
   static const double coverSize = 88;
 
+  /// The card's corners.
+  static const double radius = 28;
+
+  /// Space around the cover at rest.
+  static const double _inset = 16;
+
+  static const shadows = [
+    BoxShadow(color: Color(0x33000000), blurRadius: 28, offset: Offset(0, 10)),
+  ];
+
   final Widget cover;
   final String title;
   final String? subtitle;
@@ -844,6 +1035,51 @@ class MornyeMenuPreview extends StatelessWidget {
       color: scheme.onSurfaceVariant,
       fontSize: 15,
     );
+    Widget art(double side) => ClipPath(
+      clipper: ShapeBorderClipper(
+        shape: MornyeSquircleBorder(14 * side / coverSize),
+      ),
+      child: SizedBox.square(dimension: side, child: cover),
+    );
+    final lines = Row(
+      children: [
+        Expanded(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: text.titleMedium?.copyWith(
+                  color: scheme.onSurface,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              for (final line in [subtitle, caption])
+                if (line != null && line.trim().isNotEmpty)
+                  Text(
+                    line,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: secondary,
+                  ),
+            ],
+          ),
+        ),
+        if (onTap != null) ...[
+          const SizedBox(width: 8),
+          Icon(
+            CupertinoIcons.chevron_forward,
+            size: 17,
+            color: scheme.onSurfaceVariant,
+          ),
+        ],
+      ],
+    );
+    final flying = _BarePreview.widthOf(context);
     return Theme(
       data: theme,
       child: Semantics(
@@ -851,67 +1087,58 @@ class MornyeMenuPreview extends StatelessWidget {
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: onTap,
-          child: DecoratedBox(
-            decoration: ShapeDecoration(
-              color: scheme.surfaceContainer,
-              shape: const MornyeSquircleBorder(28),
-              shadows: const [
-                BoxShadow(
-                  color: Color(0x33000000),
-                  blurRadius: 28,
-                  offset: Offset(0, 10),
-                ),
-              ],
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Row(
-                children: [
-                  ClipPath(
-                    clipper: const ShapeBorderClipper(
-                      shape: MornyeSquircleBorder(14),
-                    ),
-                    child: SizedBox.square(dimension: coverSize, child: cover),
+          child: flying == null
+              ? DecoratedBox(
+                  decoration: ShapeDecoration(
+                    color: scheme.surfaceContainer,
+                    shape: const MornyeSquircleBorder(radius),
+                    shadows: shadows,
                   ),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                  child: Padding(
+                    padding: const EdgeInsets.all(_inset),
+                    child: Row(
                       children: [
-                        Text(
-                          title,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: text.titleMedium?.copyWith(
-                            color: scheme.onSurface,
-                            fontSize: 17,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        for (final line in [subtitle, caption])
-                          if (line != null && line.trim().isNotEmpty)
-                            Text(
-                              line,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: secondary,
-                            ),
+                        art(coverSize),
+                        const SizedBox(width: _inset),
+                        Expanded(child: lines),
                       ],
                     ),
                   ),
-                  if (onTap != null) ...[
-                    const SizedBox(width: 8),
-                    Icon(
-                      CupertinoIcons.chevron_forward,
-                      size: 17,
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ),
+                )
+              // In a menu the flying card around it is the surface, and the
+              // cover follows that card's height.
+              : LayoutBuilder(
+                  builder: (context, constraints) {
+                    final height = constraints.maxHeight;
+                    final inset = (height * _inset / (coverSize + _inset * 2))
+                        .clamp(5.0, _inset)
+                        .toDouble();
+                    final side = math.min(
+                      coverSize,
+                      math.max(0.0, height - inset * 2),
+                    );
+                    final room = math.max(0.0, flying - coverSize - _inset * 3);
+                    return Row(
+                      children: [
+                        SizedBox(width: inset),
+                        art(side),
+                        SizedBox(width: inset),
+                        // Set as at rest, so no line wraps anew in flight,
+                        // and made smaller while the box is too low.
+                        Expanded(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 1),
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: AlignmentDirectional.centerStart,
+                              child: SizedBox(width: room, child: lines),
+                            ),
+                          ),
+                        ),
+                      ],
+                    );
+                  },
+                ),
         ),
       ),
     );

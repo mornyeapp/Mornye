@@ -169,6 +169,9 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
   final _surfaceKey = GlobalKey();
   final _artworkKey = GlobalKey();
 
+  /// The Mornye bar's glass, which its hold menu's card lifts out of.
+  final _barKey = GlobalKey();
+
   Rect? _bounds(GlobalKey key) {
     final box = key.currentContext?.findRenderObject();
     if (box is! RenderBox || !box.attached || !box.hasSize) return null;
@@ -197,6 +200,9 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
   OverlayEntry? _dragOverlay;
   AnimationController? _dragController;
   final _draggingUp = ValueNotifier<bool>(false);
+
+  /// Whether the bar is shown as the card of its hold menu instead.
+  final _lifted = ValueNotifier<bool>(false);
   double _dragRange = 1;
   bool _dragHeldMoving = false;
   int _dragSettleGen = 0;
@@ -208,6 +214,7 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
     _removeDragPreview(resetMoving: true);
     _dragController?.dispose();
     _draggingUp.dispose();
+    _lifted.dispose();
     super.dispose();
   }
 
@@ -796,13 +803,16 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
           // Mornye on touch: a hold shows what is playing over its menu.
           onLongPress: mornye && !isDesktopPlatform
               ? () {
-                  final surface = _surfaceKey.currentContext;
+                  final surface = _barKey.currentContext;
                   showMiniPlayerHoldMenu(
                     context,
                     ref,
                     mediaItem: mediaItem,
                     bounds: surface == null ? null : mornyeMenuAnchor(surface),
                     onOpenPlayer: _openNowPlaying,
+                    onLift: (lifted) {
+                      if (mounted) _lifted.value = lifted;
+                    },
                   );
                 }
               : null,
@@ -1028,12 +1038,19 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
                       child: child,
                     );
                   },
-                  child: MornyeGlassPress(
-                    radius: 32,
-                    child: MornyeGlass.navigation(
-                      tintOpacity: MornyeTheme.chromeOpacity(context),
-                      blurEnabled: ref.watch(mornyeBlurEnabledProvider),
-                      child: swipeable,
+                  // A held bar is up as its menu's card until that lands.
+                  child: ValueListenableBuilder<bool>(
+                    valueListenable: _lifted,
+                    builder: (context, lifted, child) =>
+                        Opacity(opacity: lifted ? 0 : 1, child: child),
+                    child: MornyeGlassPress(
+                      key: _barKey,
+                      radius: 32,
+                      child: MornyeGlass.navigation(
+                        tintOpacity: MornyeTheme.chromeOpacity(context),
+                        blurEnabled: ref.watch(mornyeBlurEnabledProvider),
+                        child: swipeable,
+                      ),
                     ),
                   ),
                 ),

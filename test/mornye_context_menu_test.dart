@@ -622,16 +622,16 @@ void main() {
         .scale
         .value;
 
-    bool glassHidden(WidgetTester tester) => tester
-        .widget<Offstage>(
+    bool glassHidden(WidgetTester tester) => !tester
+        .widget<Visibility>(
           find
               .descendant(
                 of: find.byType(MornyeContextMenu),
-                matching: find.byType(Offstage),
+                matching: find.byType(Visibility),
               )
               .first,
         )
-        .offstage;
+        .visible;
 
     testWidgets('returns to nothing and pushes the control back', (
       tester,

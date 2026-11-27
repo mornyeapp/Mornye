@@ -17,14 +17,16 @@ import 'package:mornye/widgets/playlist_picker_sheet.dart';
 import 'package:mornye/widgets/song_share_sheet.dart';
 
 /// The menu a held Mornye mini player opens: what is playing, over the
-/// actions that need no player screen. [bounds] is the bar on screen and
-/// [onOpenPlayer] opens the full player, as a tap on the preview does.
+/// actions that need no player screen. [bounds] is the bar on screen,
+/// [onLift] hides the bar while its card is up, and [onOpenPlayer] opens
+/// the full player, as a tap on the preview does.
 Future<void> showMiniPlayerHoldMenu(
   BuildContext context,
   WidgetRef ref, {
   required MediaItem mediaItem,
   required Rect? bounds,
   required VoidCallback onOpenPlayer,
+  ValueChanged<bool>? onLift,
 }) async {
   final kind = mediaKindOf(mediaItem);
   final colorScheme = Theme.of(context).colorScheme;
@@ -32,14 +34,23 @@ Future<void> showMiniPlayerHoldMenu(
   final action = await showMornyeContextMenu<String>(
     context: context,
     anchor: bounds,
+    onLift: bounds == null ? null : onLift,
     preview: Builder(
       builder: (previewContext) => MornyeMenuPreview(
-        cover: PlayerArtwork(
-          artUri: mediaItem.artUri?.toString(),
-          colorScheme: colorScheme,
-          cacheWidth: PlayerArtwork.miniCacheWidth * 2,
-          iconSize: 32,
-          crossfade: null,
+        // The bar's own picture is there from the first frame; the sharper
+        // one draws over it once decoded.
+        cover: Stack(
+          fit: StackFit.expand,
+          children: [
+            for (final scale in const [1, 2])
+              PlayerArtwork(
+                artUri: mediaItem.artUri?.toString(),
+                colorScheme: colorScheme,
+                cacheWidth: PlayerArtwork.miniCacheWidth * scale,
+                iconSize: 32,
+                crossfade: null,
+              ),
+          ],
         ),
         title: mediaItem.title,
         subtitle: subtitle,

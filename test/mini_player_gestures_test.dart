@@ -14,6 +14,7 @@ import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/mini_player.dart';
 import 'package:mornye/widgets/mornye_context_menu.dart';
+import 'package:mornye/widgets/mornye_glass_press.dart';
 import 'package:mornye/widgets/player_artwork.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -458,8 +459,21 @@ void main() {
         }
         expect(observer.pushed.length, pushedBefore + 1);
         expect(observer.pushed.last, isNot(isA<NowPlayingRoute>()));
-        final preview = find.byType(MornyeMenuPreview);
+        // The card on screen; an unseen copy only sizes the pair.
+        final preview = find.byType(MornyeMenuPreview).hitTestable();
         expect(preview, findsOneWidget);
+        // The bar is up as that card, so it is not drawn under it.
+        double barOpacity() => tester
+            .widget<Opacity>(
+              find
+                  .ancestor(
+                    of: find.byType(MornyeGlassPress),
+                    matching: find.byType(Opacity),
+                  )
+                  .first,
+            )
+            .opacity;
+        expect(barOpacity(), 0);
         expect(
           find.descendant(of: preview, matching: find.text('Song')),
           findsOneWidget,
@@ -473,6 +487,7 @@ void main() {
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 400));
         expect(observer.pushed.last, isA<NowPlayingRoute>());
+        expect(barOpacity(), 1);
       },
     );
 
