@@ -60,8 +60,13 @@ class _SimultaneousHistory extends DownloadHistoryNotifier {
   Future<void> addToHistory(
     DownloadHistoryItem item, {
     bool preserveTrackVariant = false,
+    bool existingFile = false,
   }) async {
-    await super.addToHistory(item, preserveTrackVariant: preserveTrackVariant);
+    await super.addToHistory(
+      item,
+      preserveTrackVariant: preserveTrackVariant,
+      existingFile: existingFile,
+    );
     if (++_saved == 2) _bothSaved.complete();
     // Both real SQLite writes finish before either caller publishes completion.
     // This deliberately exposes concurrent finalization, independently of I/O speed.
@@ -76,12 +81,17 @@ class _FailOnceHistory extends DownloadHistoryNotifier {
   Future<void> addToHistory(
     DownloadHistoryItem item, {
     bool preserveTrackVariant = false,
+    bool existingFile = false,
   }) async {
     if (!_failed && item.trackName.endsWith('-1')) {
       _failed = true;
       throw StateError('Fixture: history temporarily unavailable');
     }
-    await super.addToHistory(item, preserveTrackVariant: preserveTrackVariant);
+    await super.addToHistory(
+      item,
+      preserveTrackVariant: preserveTrackVariant,
+      existingFile: existingFile,
+    );
   }
 }
 

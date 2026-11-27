@@ -11,6 +11,7 @@ import 'package:mornye/services/cover_cache_manager.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/track.dart';
 import 'package:mornye/providers/download_queue_provider.dart';
+import 'package:mornye/utils/album_track_metadata.dart';
 import 'package:mornye/providers/collection_track_files_provider.dart';
 import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
@@ -257,7 +258,20 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
     final tracks = trackList
         .map(
           (t) => _parseTrack(
-            t as Map<String, dynamic>,
+            albumTrackMetadata(
+              t as Map<String, dynamic>,
+              albumName:
+                  normalizeOptionalString(albumInfo?['name']?.toString()) ??
+                  widget.albumName,
+              albumId: widget.albumId,
+              coverUrl:
+                  normalizeCoverReference(
+                    (albumInfo?['cover_url'] ?? albumInfo?['images'])
+                        ?.toString(),
+                  ) ??
+                  widget.coverUrl,
+              totalTracks: totalTracks,
+            ),
             albumTypeFallback: albumType,
             totalTracksFallback: totalTracks,
           ).copyWith(headerVideoUrl: normalizeRemoteHttpUrl(headerVideo)),
@@ -976,6 +990,7 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
       context,
       ref,
       selectedTracks,
+      matchAlbum: true,
       artistNameForPicker: widget.albumName,
       recommendedService: _recommendedDownloadService(),
       forceQualityPicker: true,
@@ -1004,6 +1019,7 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
       context,
       ref,
       tracks,
+      matchAlbum: true,
       artistNameForPicker: widget.albumName,
       recommendedService: _recommendedDownloadService(),
     );

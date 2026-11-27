@@ -90,6 +90,9 @@ void main() {
     String source = 'legacy',
     String album = 'Local',
     String artist = 'Artist',
+    String? coverPath,
+    int depth = 16,
+    int total = 2,
   }) async {
     final file = path ?? '/$id.flac';
     final track = LocalLibraryItem(
@@ -102,10 +105,11 @@ void main() {
       scannedAt: DateTime.utc(2026),
       fileModTime: 1,
       trackNumber: number,
-      totalTracks: 2,
+      totalTracks: total,
       discNumber: 1,
       totalDiscs: 1,
-      bitDepth: 16,
+      bitDepth: depth,
+      coverPath: coverPath,
       genre: 'Pop',
       releaseDate: '2026',
       hasReplayGain: number == 1,
@@ -148,6 +152,44 @@ void main() {
     store = LibraryQueueStore(db, historyFts: false, localFts: false);
   });
   tearDown(() => db.close());
+
+  test(
+    'a folder scan groups 12 standard and 24 deluxe tracks with their own covers',
+    () async {
+      const standard = 'Born To Die';
+      const deluxe = 'Born To Die – The Paradise Edition (Special Version)';
+      for (final (album, count, depth) in [
+        (standard, 12, 24),
+        (deluxe, 24, 16),
+      ]) {
+        for (var number = 1; number <= count; number++) {
+          await addLocal(
+            '$album-$number',
+            number,
+            album: album,
+            artist: 'Lana Del Rey',
+            path: '/music/$album/$number.flac',
+            coverPath: '/covers/$album.jpg',
+            depth: depth,
+            total: count,
+          );
+        }
+      }
+      final albums = (await store.albumPage(
+        const QueueLibraryDbQuery(searchQuery: 'Born To Die'),
+      )).rows;
+      expect(
+        {
+          for (final row in albums)
+            row['album_name']: (row['track_count'], row['cover_path']),
+        },
+        {
+          standard: (12, '/covers/$standard.jpg'),
+          deluxe: (24, '/covers/$deluxe.jpg'),
+        },
+      );
+    },
+  );
 
   test(
     'offline originals stay indexed, one row plays locally, removal reveals server',

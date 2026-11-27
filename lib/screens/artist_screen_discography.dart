@@ -269,7 +269,7 @@ extension _ArtistScreenDiscography on _ArtistScreenState {
     final skipExisting =
         settings.deduplicateDownloads && !settings.allowQualityVariants;
     final historyLookups = allTracks
-        .map(historyLookupForTrack)
+        .map((track) => historyLookupForTrack(track, matchAlbum: true))
         .toList(growable: false);
     final existingHistoryKeys = skipExisting
         ? await ref.read(

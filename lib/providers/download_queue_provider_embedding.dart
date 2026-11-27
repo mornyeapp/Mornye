@@ -63,6 +63,18 @@ String? _resolveMetadataText(String? sourceValue, String? backendValue) {
       normalizeOptionalString(backendValue);
 }
 
+String? _downloadAlbumCover(Track track, Map<String, dynamic> result) {
+  final selected = normalizeOptionalString(track.albumName)?.toLowerCase();
+  final provided = normalizeOptionalString(
+    result['album']?.toString(),
+  )?.toLowerCase();
+  final cover = normalizeCoverReference(track.coverUrl);
+  if (selected != null && provided != null && selected != provided) {
+    return cover;
+  }
+  return normalizeCoverReference(result['cover_url']?.toString()) ?? cover;
+}
+
 /// Applies backend metadata fallbacks while preserving source-only fields.
 Track buildTrackForMetadataEmbedding(
   Track baseTrack,
@@ -80,13 +92,10 @@ Track buildTrackForMetadataEmbedding(
     backendResult['album'] as String?,
   );
   final backendIsrc = normalizeOptionalString(backendResult['isrc'] as String?);
-  final backendCoverUrl = normalizeCoverReference(
-    backendResult['cover_url']?.toString(),
-  );
   final baseCoverUrl = normalizeCoverReference(baseTrack.coverUrl);
   // The backend retains the selected metadata cover and may upgrade a search
   // thumbnail through source enrichment before resolving the audio provider.
-  final resolvedCoverUrl = backendCoverUrl ?? baseCoverUrl;
+  final resolvedCoverUrl = _downloadAlbumCover(baseTrack, backendResult);
   final backendAlbumArtist = normalizeOptionalString(
     backendResult['album_artist'] as String?,
   );

@@ -42,6 +42,14 @@ class _StoredHistory implements HistoryDatabase {
   Future<Map<String, dynamic>?> findByFilePath(String filePath) async => null;
 
   @override
+  Future<Map<String, dynamic>?> findByPhysicalFilePath(String filePath) async {
+    for (final row in rows) {
+      if (row.filePath == filePath) return row.toJson();
+    }
+    return null;
+  }
+
+  @override
   Future<Map<String, dynamic>?> findOfflineCopy(String origin) async {
     for (final row in rows) {
       if (row.originFilePath == origin) return row.toJson();
@@ -116,6 +124,35 @@ _loadedHistory(_StoredHistory db) async {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   SharedPreferences.setMockInitialValues({});
+
+  test(
+    'reusing an existing file preserves its edition on both completion paths',
+    () async {
+      final standard = _item(
+        1,
+      ).copyWith(bitDepth: 24, coverUrl: 'https://example.test/standard.jpg');
+      final deluxe = _item(2).copyWith(
+        trackName: standard.trackName,
+        spotifyId: standard.spotifyId,
+        albumName: 'Example album (Deluxe)',
+        filePath: standard.filePath,
+        bitDepth: 16,
+        coverUrl: 'https://example.test/deluxe.jpg',
+      );
+      final db = _StoredHistory()..rows.add(standard);
+      final history = await _loadedHistory(db);
+      await history.notifier.addToHistory(deluxe, existingFile: true);
+      await history.notifier.adoptNativeHistoryItem(deluxe, existingFile: true);
+      expect(db.rows.single.toJson(), standard.toJson());
+      final separate = deluxe.copyWith(filePath: '/music/deluxe/song-1.flac');
+      await history.notifier.addToHistory(separate, existingFile: true);
+      expect(db.rows.map((item) => item.albumName), [
+        separate.albumName,
+        standard.albumName,
+      ]);
+      expect(db.rows.map((item) => item.bitDepth), [16, 24]);
+    },
+  );
 
   test(
     'concurrent offline saves keep one row and retain its identity after a missing copy',

@@ -1,7 +1,7 @@
 // ignore_for_file: invalid_use_of_protected_member, invalid_use_of_visible_for_testing_member
 part of 'download_queue_provider.dart';
 
-extension _DownloadQueuePaths on DownloadQueueNotifier {
+extension DownloadQueuePaths on DownloadQueueNotifier {
   Directory _defaultDocumentsOutputDir(String documentsPath) {
     return Directory('$documentsPath/$_defaultOutputFolderName');
   }
@@ -327,14 +327,14 @@ extension _DownloadQueuePaths on DownloadQueueNotifier {
     return parts.join('/');
   }
 
-  /// Renders the SAF file name for [item]: filename template → sanitized,
-  /// byte-limited SAF name (quality-variant aware).
-  Future<String> _buildSafFileNameForItem(
+  /// Renders the planned filename with the destination's length limit.
+  Future<String> _buildOutputFileNameForItem(
     DownloadItem item,
     Track track, {
     required String filenameFormat,
     required String quality,
     required String outputExt,
+    bool saf = true,
   }) async {
     final qualityVariant = item.preserveQualityVariant
         ? qualityVariantStagingLabel(item.id)
@@ -350,6 +350,9 @@ extension _DownloadQueuePaths on DownloadQueueNotifier {
         playlistPosition: _validPlaylistPosition(item),
       ),
     );
+    if (!saf) {
+      return '${await PlatformBridge.sanitizeFilename(baseName)}$outputExt';
+    }
     return _buildSafFileName(
       baseName,
       outputExt,
@@ -721,7 +724,16 @@ extension _DownloadQueuePaths on DownloadQueueNotifier {
     return position;
   }
 
-  String _filenameFormatForItem(DownloadItem item, String baseFormat) {
+  Future<String> filenameFormatForItem(
+    DownloadItem item,
+    String baseFormat, {
+    required Track track,
+    required AppSettings settings,
+    required String quality,
+    required String outputDir,
+    required String outputExt,
+    required bool saf,
+  }) async {
     final trimmed = baseFormat.trim();
     if (trimmed.isEmpty) {
       return baseFormat;
@@ -741,7 +753,87 @@ extension _DownloadQueuePaths on DownloadQueueNotifier {
         !_qualityFilenameTokenPattern.hasMatch(effective)) {
       effective = '$effective - {quality_variant}';
     }
+    final album = track.albumName.trim().toLowerCase();
+    if (album.isEmpty ||
+        effective.toLowerCase().contains('{album}') ||
+        await _albumFolderParts(track, item, settings, quality) != null) {
+      return effective;
+    }
+    // Two editions can enter the queue before either file exists on disk.
+    // In a shared folder the earlier request keeps the plain filename.
+    final lookup = state.lookup;
+    for (final id in lookup.activeItemIds) {
+      if (id == item.id) break;
+      final previous = lookup.byItemId[id]!;
+      if (previous.playlistName == item.playlistName &&
+          previous.networkDownloadFolder == item.networkDownloadFolder &&
+          previous.track.name.trim().toLowerCase() ==
+              track.name.trim().toLowerCase() &&
+          previous.track.artistName.trim().toLowerCase() ==
+              track.artistName.trim().toLowerCase() &&
+          previous.track.albumName.trim().isNotEmpty &&
+          previous.track.albumName.trim().toLowerCase() != album) {
+        return '{album} - $effective';
+      }
+    }
+    if (item.networkDownloadFolder.isNotEmpty || item.preserveQualityVariant) {
+      return effective;
+    }
+    try {
+      final name = await _buildOutputFileNameForItem(
+        item,
+        track,
+        filenameFormat: effective,
+        quality: quality,
+        outputExt: outputExt,
+        saf: saf,
+      );
+      String? path;
+      if (saf) {
+        final found = await PlatformBridge.inspectSafFiles([
+          {
+            'key': item.id,
+            'tree_uri': settings.downloadTreeUri,
+            'relative_dir': outputDir,
+            'current_uri': '',
+            'file_names': [name],
+            'exact_relative_dir': true,
+          },
+        ]);
+        final hit = found.firstOrNull;
+        if (hit?['status'] == 'found' &&
+            hit?['file_name'] == name &&
+            hit?['relative_dir'] == outputDir) {
+          path = hit?['uri'] as String?;
+        }
+      } else {
+        final candidate = p.join(outputDir, name);
+        if (await File(candidate).exists()) path = candidate;
+      }
+      if (path != null) {
+        final storedAlbum = await _existingFileAlbum(path);
+        if (storedAlbum != null && storedAlbum.toLowerCase() != album) {
+          return '{album} - $effective';
+        }
+      }
+    } catch (error) {
+      _log.d(
+        'Could not identify the edition at the planned download path: $error',
+      );
+    }
     return effective;
+  }
+
+  Future<String?> _existingFileAlbum(String path) async {
+    try {
+      final tags = await PlatformBridge.readDisplayAudioMetadata(path);
+      final album = normalizeOptionalString(tags['album']?.toString());
+      if (album != null) return album;
+    } catch (error) {
+      _log.d('Could not read album tags at the planned download path: $error');
+    }
+    final stored = await HistoryDatabase.instance.findByPhysicalFilePath(path);
+    return normalizeOptionalString(stored?['albumName'] as String?);
   }
 
   Map<String, dynamic> _filenameMetadataForTrack(

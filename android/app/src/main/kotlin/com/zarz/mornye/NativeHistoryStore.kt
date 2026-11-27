@@ -99,9 +99,14 @@ internal object NativeHistoryStore {
     )
 
     /** Adds lookup columns to [values] and writes the row and path keys in one transaction. */
-    fun upsert(context: Context, values: ContentValues, deduplicateTrack: Boolean = true) {
+    fun upsert(
+        context: Context,
+        values: ContentValues,
+        deduplicateTrack: Boolean = true,
+        existingFile: Boolean = false,
+    ): Boolean {
         putNormalizedHistoryColumns(values)
-        withHistoryDatabase(context) { db ->
+        return withHistoryDatabase(context) { db ->
             val currentVersion = db.version
             if (currentVersion > HISTORY_SCHEMA_VERSION) {
                 throw IllegalStateException(
@@ -117,6 +122,7 @@ internal object NativeHistoryStore {
                 validateHistorySchema(db)
                 historyDatabaseSchemaVersion = HISTORY_SCHEMA_VERSION
             }
+            val written: Boolean
             db.beginTransactionNonExclusive()
             try {
                 if (initializeSchema) {
@@ -155,14 +161,13 @@ internal object NativeHistoryStore {
                     db.execSQL("CREATE INDEX IF NOT EXISTS idx_history_sort_album_artist ON history(sort_album_artist)")
                     if (db.version < HISTORY_SCHEMA_VERSION) db.version = HISTORY_SCHEMA_VERSION
                 }
-                if (deduplicateTrack) deleteDuplicateHistoryRows(db, values)
-                db.insertWithOnConflict("history", null, values, SQLiteDatabase.CONFLICT_REPLACE)
-                replaceHistoryPathKeys(db, values.getAsString("id"), values.getAsString("file_path"))
+                written = writeHistoryRow(db, values, deduplicateTrack, existingFile)
                 db.setTransactionSuccessful()
             } finally {
                 db.endTransaction()
             }
             if (initializeSchema) historyDatabaseSchemaVersion = HISTORY_SCHEMA_VERSION
+            written
         }
     }
 
@@ -231,62 +236,42 @@ internal object NativeHistoryStore {
         }
     }
 
-    private fun deleteDuplicateHistoryRows(db: SQLiteDatabase, values: ContentValues) {
-        val id = values.getAsString("id") ?: return
-        val duplicateIds = linkedSetOf<String>()
-        val spotifyId = values.getAsString("spotify_id")?.trim().orEmpty()
-        val spotifyIdNorm = values.getAsString("spotify_id_norm")?.trim().orEmpty()
-        if (spotifyId.isNotEmpty() || spotifyIdNorm.isNotEmpty()) {
-            duplicateIds.addAll(
-                historyIdsForWhere(
-                    db,
-                    "(spotify_id = ? OR spotify_id_norm = ?) AND id <> ?",
-                    arrayOf(spotifyId, spotifyIdNorm, id),
-                )
-            )
-        }
-
-        val isrc = values.getAsString("isrc")?.trim().orEmpty()
-        val isrcNorm = values.getAsString("isrc_norm")?.trim().orEmpty()
-        if (isrc.isNotEmpty() || isrcNorm.isNotEmpty()) {
-            duplicateIds.addAll(
-                historyIdsForWhere(
-                    db,
-                    "(isrc = ? OR isrc_norm = ?) AND id <> ?",
-                    arrayOf(isrc, isrcNorm, id),
-                )
-            )
-        }
-
-        if (spotifyIdNorm.isEmpty() && isrcNorm.isEmpty()) {
-            val matchKey = values.getAsString("match_key")?.trim().orEmpty()
-            if (matchKey.isNotEmpty()) {
-                duplicateIds.addAll(
-                    historyIdsForWhere(db, "match_key = ? AND id <> ?", arrayOf(matchKey, id))
-                )
+    private fun writeHistoryRow(
+        db: SQLiteDatabase,
+        values: ContentValues,
+        deduplicateTrack: Boolean,
+        existingFile: Boolean,
+    ): Boolean {
+        val path = values.getAsString("file_path")
+        val keys = buildPathMatchKeys(path, includeExtensionless = false)
+        if ((deduplicateTrack || existingFile) && keys.isNotEmpty()) {
+            val placeholders = keys.joinToString(",") { "?" }
+            val sql = """SELECT DISTINCT h.id, h.album_name FROM history h
+                JOIN history_path_keys k ON k.item_id = h.id
+                WHERE k.path_key IN ($placeholders) ORDER BY h.sort_added DESC, h.id DESC"""
+            val album = normalizeLookupText(values.getAsString("album_name"))
+            val ids = mutableListOf<String>()
+            db.rawQuery(sql, keys.toTypedArray()).use { rows ->
+                while (rows.moveToNext()) {
+                    val storedAlbum = normalizeLookupText(rows.getString(1))
+                    if (existingFile && album.isNotEmpty() && storedAlbum.isNotEmpty() && album != storedAlbum) {
+                        return false
+                    }
+                    ids.add(rows.getString(0))
+                }
+            }
+            if (deduplicateTrack && ids.isNotEmpty()) {
+                // Keep links to this physical file stable across queue retries.
+                values.put("id", ids.first())
+                for (duplicate in ids.drop(1)) {
+                    db.delete("history_path_keys", "item_id = ?", arrayOf(duplicate))
+                    db.delete("history", "id = ?", arrayOf(duplicate))
+                }
             }
         }
-        if (duplicateIds.isEmpty()) return
-        deleteHistoryPathKeys(db, duplicateIds)
-        val placeholders = duplicateIds.joinToString(",") { "?" }
-        db.delete("history", "id IN ($placeholders)", duplicateIds.toTypedArray())
-    }
-
-    private fun historyIdsForWhere(db: SQLiteDatabase, where: String, args: Array<String>): List<String> {
-        val ids = mutableListOf<String>()
-        db.query("history", arrayOf("id"), where, args, null, null, null).use { cursor ->
-            val idIndex = cursor.getColumnIndex("id")
-            while (cursor.moveToNext()) {
-                if (idIndex >= 0) ids.add(cursor.getString(idIndex))
-            }
-        }
-        return ids
-    }
-
-    private fun deleteHistoryPathKeys(db: SQLiteDatabase, ids: Collection<String>) {
-        if (ids.isEmpty()) return
-        val placeholders = ids.joinToString(",") { "?" }
-        db.delete("history_path_keys", "item_id IN ($placeholders)", ids.toTypedArray())
+        db.insertWithOnConflict("history", null, values, SQLiteDatabase.CONFLICT_REPLACE)
+        replaceHistoryPathKeys(db, values.getAsString("id"), path)
+        return true
     }
 
     private fun ensureHistoryPathKeyTable(db: SQLiteDatabase) {
@@ -513,7 +498,7 @@ internal object NativeHistoryStore {
         return "$track|${normalizeLookupText(artistName)}"
     }
 
-    private fun buildPathMatchKeys(filePath: String?): Set<String> {
+    private fun buildPathMatchKeys(filePath: String?, includeExtensionless: Boolean = true): Set<String> {
         val raw = filePath?.trim().orEmpty()
         if (raw.isEmpty()) return emptySet()
         val cleaned = if (raw.startsWith("EXISTS:")) raw.substring(7).trim() else raw
@@ -573,6 +558,7 @@ internal object NativeHistoryStore {
         }
 
         addNormalized(cleaned)
+        if (!includeExtensionless) return keys
         val extensionStripped = linkedSetOf<String>()
         for (key in keys) {
             stripAudioExtension(key)?.let {

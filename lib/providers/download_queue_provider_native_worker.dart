@@ -192,6 +192,7 @@ extension _DownloadQueueNativeWorker on DownloadQueueNotifier {
                 lyricsAvailability.replayGainScanVersion,
           ),
           preserveTrackVariant: context.item.preserveQualityVariant,
+          existingFile: result['already_exists'] == true,
         );
   }
 
@@ -911,15 +912,21 @@ extension _DownloadQueueNativeWorker on DownloadQueueNotifier {
     final baseFilenameFormat = _shouldTreatAsSingleRelease(item.track)
         ? state.singleFilenameFormat
         : state.filenameFormat;
-    final effectiveFilenameFormat = _filenameFormatForItem(
+    final effectiveFilenameFormat = await filenameFormatForItem(
       item,
       baseFilenameFormat,
+      track: item.track,
+      settings: settings,
+      quality: quality,
+      outputDir: outputDir,
+      outputExt: outputExt,
+      saf: isSafMode,
     );
     final qualityVariantCollisionOnly =
         item.preserveQualityVariant &&
         !_explicitQualityFilenameTokenPattern.hasMatch(baseFilenameFormat);
     if (isSafMode) {
-      safFileName = await _buildSafFileNameForItem(
+      safFileName = await _buildOutputFileNameForItem(
         item,
         item.track,
         filenameFormat: effectiveFilenameFormat,
@@ -1330,6 +1337,7 @@ extension _DownloadQueueNativeWorker on DownloadQueueNotifier {
             adopt: (json) => history.adoptNativeHistoryItem(
               DownloadHistoryItem.fromJson(json),
               preserveTrackVariant: item.preserveQualityVariant,
+              existingFile: result.alreadyExists,
             ),
             reload: history.reloadFromStorage,
             persistFallback: () => _persistNativeFinalizedHistoryFallback(
@@ -1635,6 +1643,7 @@ extension _DownloadQueueNativeWorker on DownloadQueueNotifier {
                     lyricsAvailability.replayGainScanVersion,
               ),
               preserveTrackVariant: item.preserveQualityVariant,
+              existingFile: result.alreadyExists,
             );
       },
       publish: () {

@@ -59,6 +59,7 @@ void main() {
               'name': fetchedName,
               'artists': 'Example Artist',
               'total_tracks': 1,
+              'cover_url': 'https://example.test/selected.jpg',
               'editorial_notes': {
                 'standard': '<p>A <i>new direction</i> for the band.</p>',
                 'short': 'A new direction.',
@@ -69,7 +70,9 @@ void main() {
                 'id': 'example-song',
                 'name': 'Example Song',
                 'artists': 'Example Artist',
-                'album_name': '',
+                'album_name': nested ? 'Other edition' : '',
+                'album_id': 'other-album',
+                if (nested) 'cover_url': 'https://example.test/other.jpg',
                 'duration_ms': 180000,
               },
             ];
@@ -103,12 +106,17 @@ void main() {
             '<p>A <i>new direction</i> for the band.</p>',
           );
           expect(album.tracks!.single.albumName, expected);
+          expect(
+            album.tracks!.single.coverUrl,
+            'https://example.test/selected.jpg',
+          );
+          if (nested) expect(album.tracks!.single.albumId, 'example-album');
           expect(find.text(expected), findsWidgets);
           expect(requests, 1);
           expect(tester.takeException(), isNull);
           await tester.pumpWidget(const SizedBox());
-          // Lets the lookup cache write its pending save.
-          await tester.pump(const Duration(seconds: 1));
+          // The album cover's palette read has a five-second timeout.
+          await tester.pump(const Duration(seconds: 6));
         },
       );
     }

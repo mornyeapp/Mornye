@@ -756,6 +756,9 @@ class LibraryDatabase {
     final byId = <String, Map<String, dynamic>>{};
     final byIsrc = <String, Map<String, dynamic>>{};
     final byMatchKey = <String, Map<String, dynamic>>{};
+    final indexByAlbum = requests.any(
+      (request) => request.albumName?.isNotEmpty == true,
+    );
 
     Future<void> loadColumn(
       String column,
@@ -770,6 +773,7 @@ class LibraryDatabase {
         destination: destination,
         mapRow: LibraryRowMapper.decode,
         orderBy: "file_path LIKE 'network://%', id",
+        indexByAlbum: indexByAlbum,
       );
     }
 
@@ -787,11 +791,15 @@ class LibraryDatabase {
 
     return requests
         .map((request) {
-          final id = request.id?.trim() ?? '';
+          String key(String value) =>
+              sqlite.albumLookupKey(value, request.albumName);
+          final id = key(request.id?.trim() ?? '');
           if (id.isNotEmpty && byId[id] != null) return byId[id];
-          final isrc = request.isrc?.trim() ?? '';
+          final isrc = key(request.isrc?.trim() ?? '');
           if (isrc.isNotEmpty && byIsrc[isrc] != null) return byIsrc[isrc];
-          return byMatchKey[matchKeyFor(request.trackName, request.artistName)];
+          return byMatchKey[key(
+            matchKeyFor(request.trackName, request.artistName),
+          )];
         })
         .toList(growable: false);
   }

@@ -37,6 +37,44 @@ void main() {
     });
   });
 
+  test(
+    'an album download matches only files belonging to the requested edition',
+    () async {
+      final db = HistoryDatabase.instance;
+      final standard = {
+        ..._download('standard', '/standard/1.flac', 1),
+        'trackName': 'Song',
+        'isrc': 'USAAA2600001',
+        'spotifyId': 'recording',
+      };
+      final deluxe = {
+        ...standard,
+        ..._download('deluxe', '/deluxe/1.flac', 2),
+        'trackName': 'Song',
+        'albumName': 'Album (Deluxe)',
+      };
+      HistoryLookupRequest lookup(String album) => HistoryLookupRequest(
+        spotifyId: 'recording',
+        isrc: 'USAAA2600001',
+        trackName: 'Song',
+        artistName: 'Artist',
+        albumName: album,
+      );
+      final requests = [lookup('Album'), lookup('Album (Deluxe)')];
+      await db.upsert(standard);
+      expect((await db.findExistingTracks(requests)).map((row) => row?['id']), [
+        'standard',
+        null,
+      ]);
+      await db.upsert(deluxe);
+      expect((await db.findExistingTracks(requests)).map((row) => row?['id']), [
+        'standard',
+        'deluxe',
+      ]);
+      expect((await db.findExistingTrack(requests.first))?['id'], 'standard');
+    },
+  );
+
   test('many paths at once give what each gives alone', () async {
     // Enough paths that the asked one's keys fall in two queries.
     final fillers = <String>[];

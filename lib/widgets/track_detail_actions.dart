@@ -141,11 +141,12 @@ bool shouldShowBatchDownloadPicker({
 }) => forceQualityPicker || askQualityBeforeDownload || allowQualityVariants;
 
 /// What makes two download queue entries the same song.
-Iterable<String> _queueKeys(Track track) sync* {
+Iterable<String> _queueKeys(Track track, {required bool matchAlbum}) sync* {
+  final edition = matchAlbum ? track.albumName.trim().toLowerCase() : '';
   final id = track.id.trim();
-  if (id.isNotEmpty) yield 'id:$id';
+  if (id.isNotEmpty) yield '$edition\u0000id:$id';
   final isrc = track.isrc?.trim().toUpperCase();
-  if (isrc != null && isrc.isNotEmpty) yield 'isrc:$isrc';
+  if (isrc != null && isrc.isNotEmpty) yield '$edition\u0000isrc:$isrc';
 }
 
 /// Positions of [tracks] already in the Local Library, matched by ISRC and
@@ -154,8 +155,9 @@ Iterable<String> _queueKeys(Track track) sync* {
 /// lookup fails so the caller can still queue.
 Future<Set<int>> localLibraryMatchIndices(
   WidgetRef ref,
-  List<Track> tracks,
-) async {
+  List<Track> tracks, {
+  bool matchAlbum = false,
+}) async {
   if (tracks.isEmpty || !ref.read(settingsProvider).localLibraryEnabled) {
     return const {};
   }
@@ -168,6 +170,7 @@ Future<Set<int>> localLibraryMatchIndices(
               isrc: track.isrc,
               trackName: track.name,
               artistName: track.artistName,
+              albumName: matchAlbum ? track.albumName : null,
             ),
         ]);
     return {
@@ -197,6 +200,7 @@ Future<void> queueTracksSkippingDownloaded(
   WidgetRef ref,
   List<Track> tracks, {
   required String artistNameForPicker,
+  bool matchAlbum = false,
   String? recommendedService,
   String? playlistName,
   bool resolveDefaultService = true,
@@ -209,7 +213,7 @@ Future<void> queueTracksSkippingDownloaded(
   final skipExisting =
       settings.deduplicateDownloads && !settings.allowQualityVariants;
   final historyLookups = tracks
-      .map(historyLookupForTrack)
+      .map((track) => historyLookupForTrack(track, matchAlbum: matchAlbum))
       .toList(growable: false);
   Set<String> existingHistoryKeys = const {};
   if (skipExisting) {
@@ -229,7 +233,7 @@ Future<void> queueTracksSkippingDownloaded(
   }
   if (!context.mounted) return;
   final existingLocalIndices = skipExisting
-      ? await localLibraryMatchIndices(ref, tracks)
+      ? await localLibraryMatchIndices(ref, tracks, matchAlbum: matchAlbum)
       : const <int>{};
   if (!context.mounted) return;
   // Quality variants ask for a second copy of a song on purpose.
@@ -240,7 +244,7 @@ Future<void> queueTracksSkippingDownloaded(
             if (item.status == DownloadStatus.queued ||
                 item.status == DownloadStatus.downloading ||
                 item.status == DownloadStatus.finalizing)
-              ..._queueKeys(item.track),
+              ..._queueKeys(item.track, matchAlbum: matchAlbum),
         };
   final tracksToQueue = <Track>[];
   var skippedCount = 0;
@@ -251,7 +255,10 @@ Future<void> queueTracksSkippingDownloaded(
         skipExisting &&
         existingHistoryKeys.contains(historyLookups[i].lookupKey);
     final isInLocal = existingLocalIndices.contains(i);
-    final isWaiting = _queueKeys(track).any(waiting.contains);
+    final isWaiting = _queueKeys(
+      track,
+      matchAlbum: matchAlbum,
+    ).any(waiting.contains);
 
     if (isInHistory || isInLocal || isWaiting) {
       skippedCount++;

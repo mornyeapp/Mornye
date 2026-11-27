@@ -139,6 +139,12 @@ String normalizeLookupText(String? value) {
   return (value ?? '').trim().toLowerCase();
 }
 
+String albumLookupKey(String key, String? albumName) {
+  if (albumName == null || key.isEmpty) return key;
+  final album = normalizeLookupText(albumName);
+  return album.isEmpty ? key : '$key\u0000$album';
+}
+
 /// An empty or whitespace-only album artist uses the track credit. SQLite's
 /// one-argument TRIM only handles the ASCII space.
 String libraryArtistLabelSql(String alias) =>
@@ -479,6 +485,7 @@ Future<void> loadRowsByColumn(
   required Map<String, Map<String, dynamic>> destination,
   required Map<String, dynamic> Function(Map<String, Object?> row) mapRow,
   String? orderBy,
+  bool indexByAlbum = false,
 }) async {
   final values = rawValues.where((value) => value.isNotEmpty).toSet().toList();
   const chunkSize = 450;
@@ -494,7 +501,14 @@ Future<void> loadRowsByColumn(
     for (final row in rows) {
       final key = row[column] as String?;
       if (key != null && key.isNotEmpty) {
-        destination.putIfAbsent(key, () => mapRow(row));
+        late final mapped = mapRow(row);
+        destination.putIfAbsent(key, () => mapped);
+        if (indexByAlbum) {
+          destination.putIfAbsent(
+            albumLookupKey(key, row['album_name'] as String?),
+            () => mapped,
+          );
+        }
       }
     }
   }

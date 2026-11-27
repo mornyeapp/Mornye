@@ -270,12 +270,14 @@ class LocalLibraryBatchLookupRequest {
   final String? isrc;
   final String trackName;
   final String artistName;
+  final String? albumName;
 
   const LocalLibraryBatchLookupRequest({
     this.id,
     this.isrc,
     required this.trackName,
     required this.artistName,
+    this.albumName,
   });
 }
 

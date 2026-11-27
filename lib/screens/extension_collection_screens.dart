@@ -7,6 +7,7 @@ import 'package:mornye/widgets/album_detail_header.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/track.dart';
+import 'package:mornye/utils/album_track_metadata.dart';
 import 'package:mornye/models/artist_concert.dart';
 import 'package:mornye/providers/track_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
@@ -436,6 +437,7 @@ class ExtensionAlbumScreen extends ConsumerStatefulWidget {
 class _ExtensionAlbumScreenState extends ConsumerState<ExtensionAlbumScreen> {
   List<Track>? _tracks;
   String? _albumName;
+  String? _albumCover;
   String? _description;
   bool _isLoading = true;
   String? _error;
@@ -502,6 +504,11 @@ class _ExtensionAlbumScreenState extends ConsumerState<ExtensionAlbumScreen> {
       final albumName =
           normalizeOptionalString(albumInfo['name']?.toString()) ??
           widget.albumName;
+      final albumCover =
+          normalizeCoverReference(
+            (albumInfo['cover_url'] ?? albumInfo['images'])?.toString(),
+          ) ??
+          widget.coverUrl;
       final artistName = (albumInfo['artists'] ?? albumInfo['artist'])
           ?.toString();
       final albumType =
@@ -517,8 +524,13 @@ class _ExtensionAlbumScreenState extends ConsumerState<ExtensionAlbumScreen> {
       final tracks = trackList
           .map(
             (t) => _parseTrack(
-              t as Map<String, dynamic>,
-              albumNameFallback: albumName,
+              albumTrackMetadata(
+                t as Map<String, dynamic>,
+                albumName: albumName,
+                albumId: widget.albumId,
+                coverUrl: albumCover,
+                totalTracks: totalTracks,
+              ),
               albumTypeFallback: albumType,
               totalTracksFallback: totalTracks,
             ),
@@ -528,6 +540,7 @@ class _ExtensionAlbumScreenState extends ConsumerState<ExtensionAlbumScreen> {
       setState(() {
         _tracks = tracks;
         _albumName = albumName;
+        _albumCover = albumCover;
         _description = albumDescriptionFromMetadata(albumInfo);
         _artistId = artistId;
         _artistName = artistName;
@@ -555,24 +568,15 @@ class _ExtensionAlbumScreenState extends ConsumerState<ExtensionAlbumScreen> {
 
   Track _parseTrack(
     Map<String, dynamic> data, {
-    String? albumNameFallback,
     String? albumTypeFallback,
     int? totalTracksFallback,
   }) {
     final base = Track.fromBackendMap(data, source: widget.extensionId);
     return base.copyWith(
       id: (data['id'] ?? '').toString(),
-      albumName:
-          normalizeOptionalString(data['album_name']?.toString()) ??
-          albumNameFallback ??
-          widget.albumName,
       albumArtist: normalizeOptionalString(data['album_artist']?.toString()),
       artistId: base.artistId ?? _artistId,
       albumId: base.albumId ?? widget.albumId,
-      coverUrl: _resolveTrackCoverUrl(
-        data['cover_url']?.toString(),
-        widget.coverUrl,
-      ),
       duration: (_legacyTrackDurationMs(data) / 1000).round(),
       albumType: base.albumType ?? albumTypeFallback ?? _albumType,
       totalTracks: base.totalTracks ?? totalTracksFallback ?? _albumTotalTracks,
@@ -600,7 +604,7 @@ class _ExtensionAlbumScreenState extends ConsumerState<ExtensionAlbumScreen> {
       albumId: widget.albumId,
       albumName: _albumName ?? widget.albumName,
       description: _description,
-      coverUrl: widget.coverUrl,
+      coverUrl: _albumCover ?? widget.coverUrl,
       headerVideoUrl: _headerVideoUrl,
       headerImageUrl: _headerImageUrl,
       audioTraits: _audioTraits,

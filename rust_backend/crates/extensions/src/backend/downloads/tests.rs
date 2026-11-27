@@ -219,6 +219,39 @@ fn download_caller_heartbeat_slows_down_while_the_planner_works() {
 }
 
 #[test]
+fn same_recording_on_another_release_keeps_selected_artwork_and_numbering() {
+    let mut request = DownloadRequest {
+        album_name: "Album".into(),
+        cover_url: "https://example.test/standard.jpg".into(),
+        total_tracks: 12,
+        ..Default::default()
+    };
+    let other = json!({"album_name":"Album (Deluxe)", "album":"Album (Deluxe)",
+        "isrc":"TEST123", "cover_url":"https://example.test/deluxe.jpg",
+        "total_tracks":24, "disc_number":2, "upc":"different-release"});
+    for source in [true, false] {
+        apply_metadata(&mut request, &other, source);
+        assert_eq!(request.isrc, "TEST123");
+        assert_eq!(request.cover_url, "https://example.test/standard.jpg");
+        assert_eq!(request.disc_number, 0);
+    }
+    let response = success(
+        &request,
+        &other,
+        "track.flac",
+        false,
+        &ExtensionManifest::default(),
+        &|| Ok(()),
+    )
+    .unwrap();
+    assert_eq!(response["album"], "Album");
+    assert_eq!(response["cover_url"], request.cover_url);
+    assert_eq!(response["total_tracks"], 12);
+    assert_eq!(response["disc_number"], 0);
+    assert_eq!(response["upc"], "");
+}
+
+#[test]
 fn source_enrichment_upgrades_artwork_without_supplemental_artwork_overrides() {
     let mut request = DownloadRequest {
         cover_url: "https://example.test/selected/300.jpg".into(),

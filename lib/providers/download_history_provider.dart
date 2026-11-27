@@ -98,6 +98,15 @@ bool historyItemsReferToSameStoredFile(
   ).any((key) => firstKeys.contains(key));
 }
 
+bool _differentAlbumEdition(
+  DownloadHistoryItem first,
+  DownloadHistoryItem second,
+) {
+  final a = first.albumName.trim().toLowerCase();
+  final b = second.albumName.trim().toLowerCase();
+  return a.isNotEmpty && b.isNotEmpty && a != b;
+}
+
 /// Compares every field [DownloadHistoryItem.toJson] persists.
 bool _sameHistoryItem(DownloadHistoryItem a, DownloadHistoryItem b) =>
     identical(a, b) ||
@@ -317,6 +326,14 @@ class DownloadHistoryNotifier extends Notifier<DownloadHistoryState> {
       }
     }
 
+    // Extensionless lookup also finds converted files. A different release
+    // at a different physical path owns its own history entry.
+    if (existing != null &&
+        existing.id != item.id &&
+        _differentAlbumEdition(existing, item) &&
+        !physicalFilePathsMatch(existing.filePath, item.filePath)) {
+      existing = null;
+    }
     final incomingItem = existing != null && existing.id != item.id
         ? DownloadHistoryItem.fromJson(item.toJson()..['id'] = existing.id)
         : item;
@@ -435,11 +452,13 @@ class DownloadHistoryNotifier extends Notifier<DownloadHistoryState> {
   Future<void> addToHistory(
     DownloadHistoryItem item, {
     bool preserveTrackVariant = false,
+    bool existingFile = false,
   }) => _enqueueHistoryWrite(
     () => _persistHistoryItem(
       item,
       'save to database',
       preserveTrackVariant: preserveTrackVariant,
+      existingFile: existingFile,
     ),
   );
 
@@ -472,11 +491,13 @@ class DownloadHistoryNotifier extends Notifier<DownloadHistoryState> {
   Future<void> adoptNativeHistoryItem(
     DownloadHistoryItem item, {
     bool preserveTrackVariant = false,
+    bool existingFile = false,
   }) => _enqueueHistoryWrite(
     () => _persistHistoryItem(
       item,
       'adopt native history item',
       preserveTrackVariant: preserveTrackVariant,
+      existingFile: existingFile,
     ),
   );
 
@@ -514,8 +535,19 @@ class DownloadHistoryNotifier extends Notifier<DownloadHistoryState> {
     DownloadHistoryItem item,
     String action, {
     required bool preserveTrackVariant,
+    bool existingFile = false,
   }) async {
     try {
+      if (existingFile) {
+        final stored = await _db.findByPhysicalFilePath(item.filePath);
+        if (stored != null &&
+            _differentAlbumEdition(
+              DownloadHistoryItem.fromJson(stored),
+              item,
+            )) {
+          return;
+        }
+      }
       if (preserveTrackVariant) {
         await _db.upsert(item.toJson());
         _putInMemoryTrackVariant(item);
@@ -1484,12 +1516,16 @@ final downloadHistoryProvider =
       DownloadHistoryNotifier.new,
     );
 
-HistoryLookupRequest historyLookupForTrack(Track track) {
+HistoryLookupRequest historyLookupForTrack(
+  Track track, {
+  bool matchAlbum = false,
+}) {
   return HistoryLookupRequest(
     spotifyId: track.id,
     isrc: track.isrc,
     trackName: track.name,
     artistName: track.artistName,
+    albumName: matchAlbum ? track.albumName : null,
   );
 }
 
