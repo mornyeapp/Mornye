@@ -66,6 +66,16 @@ void main() {
         base.copyWith(errorType: DownloadErrorType.notFound).errorMessage,
         'Song not found on any service',
       );
+      // One provider asked: the message names it, not "any service".
+      expect(
+        base
+            .copyWith(
+              error: notFoundOnProvider('Example Music'),
+              errorType: DownloadErrorType.notFound,
+            )
+            .errorMessage,
+        'Not found on Example Music',
+      );
       expect(
         base.copyWith(errorType: DownloadErrorType.rateLimit).errorMessage,
         'Service rate limit reached. Wait before retrying.',

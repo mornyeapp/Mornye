@@ -138,6 +138,13 @@ pub(super) fn failure(service: &str, message: &str, kind: &str, retry: i64) -> V
     response
 }
 
+/// Notes how many providers were asked, so the app can name the only one
+/// instead of saying that every service failed.
+pub(super) fn asked(mut response: Value, providers: usize) -> Value {
+    response["providers_tried"] = providers.into();
+    response
+}
+
 pub(super) fn stopped(service: &str, availability: &Value, message: &str) -> Value {
     let reason = if !text(availability, "reason").trim().is_empty() {
         text(availability, "reason").trim()

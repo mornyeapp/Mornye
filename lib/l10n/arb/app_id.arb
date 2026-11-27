@@ -5569,6 +5569,16 @@
   "@downloadErrorFolderAccessLost": {
     "description": "Error shown on downloads that failed because the iOS download folder bookmark could not be opened"
   },
+  "downloadErrorNotFoundOnProvider": "Tidak ditemukan di {provider}",
+  "@downloadErrorNotFoundOnProvider": {
+    "description": "Error on a failed download when only one download extension was asked and it had no match; the app must not say every service failed",
+    "placeholders": {
+      "provider": {
+        "type": "String",
+        "example": "Example Music"
+      }
+    }
+  },
   "downloadFilenameDescription": "Gunakan {artist}, {title}, {album}, {track}, {year}, {date}, {disc} untuk sementara.",
   "@downloadFilenameDescription": {
     "description": "Description shown in filename format editor"

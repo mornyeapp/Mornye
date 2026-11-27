@@ -1800,8 +1800,27 @@ class _DownloadRun {
       return false;
     }
 
-    _log.e('Download failed: $errorMsg (type: $errorTypeStr)');
-    n._recordFailedDownload(item.id, error: errorMsg, errorType: errorType);
+    _log.e(
+      'Download failed: $errorMsg (type: $errorTypeStr, '
+      'providers tried: ${failure.providersTried ?? 'unknown'})',
+    );
+    // "On any service" is only true when more than one was asked.
+    final onlyProvider =
+        errorType == DownloadErrorType.notFound && failure.providersTried == 1
+        ? n.ref
+              .read(extensionProvider)
+              .extensions
+              .where((extension) => extension.id == failure.service)
+              .firstOrNull
+              ?.displayName
+        : null;
+    n._recordFailedDownload(
+      item.id,
+      error: onlyProvider == null || onlyProvider.trim().isEmpty
+          ? errorMsg
+          : notFoundOnProvider(onlyProvider.trim()),
+      errorType: errorType,
+    );
 
     try {
       await PlatformBridge.cleanupConnections();

@@ -87,6 +87,75 @@ fn unavailable_catalog_match_reports_the_provider_reason() {
     assert_eq!(result["error_type"], "not_found");
     assert!(text(&result, "error").contains("No verified track match found"));
     assert!(!text(&result, "error").contains("No extension download providers"));
+    // One provider was asked, so the app must not blame every service.
+    assert_eq!(result["providers_tried"], 1);
+    backend.shutdown();
+}
+
+#[test]
+fn failed_download_counts_every_provider_it_asked() {
+    let directory = tempfile::tempdir().unwrap();
+    let sources = directory.path().join("sources");
+    for name in ["example.first", "example.second"] {
+        let provider = sources.join(name);
+        std::fs::create_dir_all(&provider).unwrap();
+        std::fs::write(
+            provider.join("manifest.json"),
+            json!({
+                "name":name, "version":"1", "description":"Generic catalog fixture",
+                "type":["download_provider"], "permissions":{"storage":true,"file":true}
+            })
+            .to_string(),
+        )
+        .unwrap();
+        std::fs::write(
+            provider.join("index.js"),
+            r#"registerExtension({
+            checkAvailability(){return {available:false,reason:'No verified track match found'};},
+            download(){throw new Error('unverified track must not download');}
+        });"#,
+        )
+        .unwrap();
+    }
+    let backend = Backend::new(
+        &sources,
+        &directory.path().join("data"),
+        "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+        "1",
+        RuntimeLimits::default(),
+    )
+    .unwrap();
+    backend.load_all().unwrap();
+    backend.set_enabled("example.first", true).unwrap();
+    backend.set_enabled("example.second", true).unwrap();
+    backend
+        .set_provider_priority(
+            "download",
+            vec!["example.first".into(), "example.second".into()],
+        )
+        .unwrap();
+    let download = |fallback: bool| -> Value {
+        let response = backend
+            .download_by_strategy(
+                &json!({
+                    "service":"example.first", "use_extensions":true, "use_fallback":fallback,
+                    "output_dir":directory.path().join("output"), "track_name":"Signal",
+                    "quality":"best"
+                })
+                .to_string(),
+                &|| Ok(()),
+            )
+            .unwrap();
+        serde_json::from_str(&response).unwrap()
+    };
+    let both = download(true);
+    assert_eq!(both["error_type"], "not_found");
+    assert_eq!(both["providers_tried"], 2);
+    // With fallback off only the chosen provider is asked.
+    let one = download(false);
+    assert_eq!(one["error_type"], "not_found");
+    assert_eq!(one["service"], "example.first");
+    assert_eq!(one["providers_tried"], 1);
     backend.shutdown();
 }
 

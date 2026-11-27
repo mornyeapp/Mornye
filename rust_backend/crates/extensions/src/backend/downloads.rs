@@ -38,7 +38,7 @@ use metadata::{
 };
 use paths::{album_folder, filename, output_path};
 use prepared::preparation_key;
-use result::{compact, failure, stopped, storage_failure, success};
+use result::{asked, compact, failure, stopped, storage_failure, success};
 
 pub(super) type PreparedDownloads = BTreeMap<String, Prepared>;
 
@@ -264,6 +264,8 @@ impl Backend {
         }
 
         let mut last = None;
+        // Providers that were really asked, not the ones skipped on the way.
+        let mut tried = 0usize;
         let mut attempts = VecDeque::new();
         if !request.source.is_empty() && selected == request.source {
             attempts.push_back((request.source.clone(), true));
@@ -302,6 +304,7 @@ impl Backend {
             if !manifest.has_type("download_provider") {
                 continue;
             }
+            tried += 1;
             let account_mode = self
                 .account_download_enabled(&id)
                 .map_err(|error| error.to_string())?;
@@ -321,7 +324,7 @@ impl Backend {
                     Err(error) => {
                         let response = failure(&id, &error, "", 0);
                         if account_mode {
-                            return Ok(response);
+                            return Ok(asked(response, tried));
                         }
                         if response["error_type"] == "verification_required" {
                             self.cache_prepared(&key, &request, true);
@@ -340,7 +343,7 @@ impl Backend {
             let stop = availability["skip_fallback"] == true || account_mode;
             if availability["available"] != true {
                 if stop {
-                    return Ok(stopped(&id, &availability, ""));
+                    return Ok(asked(stopped(&id, &availability, ""), tried));
                 }
                 let reason = text(&availability, "reason").trim();
                 last = Some(failure(
@@ -383,11 +386,9 @@ impl Backend {
                     .account_download_enabled(&id)
                     .map_err(|error| error.to_string())?
             {
-                return Ok(failure(
-                    &id,
-                    &format!("Download failed: {message}"),
-                    kind,
-                    retry,
+                return Ok(asked(
+                    failure(&id, &format!("Download failed: {message}"), kind, retry),
+                    tried,
                 ));
             }
             if kind == "verification_required" {
@@ -408,29 +409,30 @@ impl Backend {
                 ));
             }
             if stop {
-                return Ok(stopped(&id, &availability, message));
+                return Ok(asked(stopped(&id, &availability, message), tried));
             }
             if direct && manifest.stops_provider_fallback() {
-                return Ok(failure(
-                    &id,
-                    &format!("Download failed: {message}"),
-                    kind,
-                    retry,
+                return Ok(asked(
+                    failure(&id, &format!("Download failed: {message}"), kind, retry),
+                    tried,
                 ));
             }
             last = Some(response);
         }
         check()?;
         Ok(match last {
-            Some(last) => failure(
-                text(&last, "service"),
-                &format!("All providers failed. Last error: {}", text(&last, "error")),
-                if text(&last, "error_type") == "unknown" {
-                    "not_found"
-                } else {
-                    text(&last, "error_type")
-                },
-                last["retry_after_seconds"].as_i64().unwrap_or_default(),
+            Some(last) => asked(
+                failure(
+                    text(&last, "service"),
+                    &format!("All providers failed. Last error: {}", text(&last, "error")),
+                    if text(&last, "error_type") == "unknown" {
+                        "not_found"
+                    } else {
+                        text(&last, "error_type")
+                    },
+                    last["retry_after_seconds"].as_i64().unwrap_or_default(),
+                ),
+                tried,
             ),
             None => failure(
                 "",

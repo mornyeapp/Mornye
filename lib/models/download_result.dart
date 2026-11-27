@@ -139,11 +139,15 @@ class DownloadFailure {
     : message = result['error'] as String? ?? 'Download failed',
       backendType = result['error_type'] as String? ?? 'unknown',
       retryAfterSeconds = readPositiveInt(result['retry_after_seconds']),
+      providersTried = readPositiveInt(result['providers_tried']),
       service = result.service;
 
   final String message;
   final String backendType;
   final int? retryAfterSeconds;
+
+  /// How many providers the backend asked; null when it did not say.
+  final int? providersTried;
   final String? service;
   bool get cancelled => backendType == 'cancelled';
   DownloadErrorType? get type => downloadErrorTypeFromBackend(backendType);

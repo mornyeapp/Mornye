@@ -252,6 +252,11 @@ extension _QueueTabItemWidgets on _QueueTabState {
     if (raw == downloadFolderAccessLostErrorMessage) {
       return context.l10n.downloadErrorFolderAccessLost;
     }
+    if (raw.startsWith(notFoundOnProviderPrefix)) {
+      return context.l10n.downloadErrorNotFoundOnProvider(
+        raw.substring(notFoundOnProviderPrefix.length),
+      );
+    }
     return context.friendlyError(
       raw,
       fallback: context.l10n.updateDownloadFailed,
