@@ -168,6 +168,13 @@ AppSettings _$AppSettingsFromJson(Map<String, dynamic> json) => AppSettings(
       json['libraryQualityLabelMode'] as String? ??
       AppSettings.libraryQualityLabelBitDepthOnly,
   showAlbumTrackFormat: json['showAlbumTrackFormat'] as bool? ?? false,
+  albumTrackTime:
+      $enumDecodeNullable(
+        _$AlbumTrackTimeEnumMap,
+        json['albumTrackTime'],
+        unknownValue: AlbumTrackTime.compact,
+      ) ??
+      AlbumTrackTime.compact,
   swipeToQueue: json['swipeToQueue'] as bool? ?? true,
   librarySongTap:
       json['librarySongTap'] as String? ?? AppSettings.librarySongTapDetails,
@@ -413,6 +420,7 @@ Map<String, dynamic> _$AppSettingsToJson(
   'defaultLibraryView': instance.defaultLibraryView,
   'libraryQualityLabelMode': instance.libraryQualityLabelMode,
   'showAlbumTrackFormat': instance.showAlbumTrackFormat,
+  'albumTrackTime': _$AlbumTrackTimeEnumMap[instance.albumTrackTime]!,
   'swipeToQueue': instance.swipeToQueue,
   'librarySongTap': instance.librarySongTap,
   'askQualityBeforeDownload': instance.askQualityBeforeDownload,
@@ -523,6 +531,12 @@ const _$AutoMixMatchingEnumMap = {
   AutoMixMatching.standard: 'standard',
   AutoMixMatching.more: 'more',
   AutoMixMatching.most: 'most',
+};
+
+const _$AlbumTrackTimeEnumMap = {
+  AlbumTrackTime.compact: 'compact',
+  AlbumTrackTime.padded: 'padded',
+  AlbumTrackTime.hidden: 'hidden',
 };
 
 const _$StartupTabEnumMap = {

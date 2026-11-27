@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/models/album_track_time.dart';
 import 'package:mornye/providers/download_history_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
@@ -34,7 +35,7 @@ void main() {
 
   for (final mornye in [false, true]) {
     testWidgets(
-      'desktop album rows follow the file format preference ($mornye)',
+      'desktop album format and duration follow Library preferences ($mornye)',
       (tester) => _rowsFollowPlayback(
         tester,
         mornye: mornye,
@@ -140,10 +141,19 @@ Future<void> _rowsFollowPlayback(
     ).read(settingsProvider.notifier);
     Finder text(String label) =>
         find.descendant(of: table, matching: find.text(label));
-    expect(text('Artist • FLAC'), findsNothing);
+    expect(text('3:00'), findsNWidgets(2));
+    notifier.setAlbumTrackTime(AlbumTrackTime.padded);
     notifier.setShowAlbumTrackFormat(true);
     await tester.pump();
+    expect(text('03:00'), findsNWidgets(2));
     expect(text('Artist • FLAC'), findsNWidgets(2));
+    notifier.setAlbumTrackTime(AlbumTrackTime.hidden);
+    await tester.pump();
+    expect(text('03:00'), findsNothing);
+    expect(
+      tester.widget<SliverTrackTable>(table).columns,
+      isNot(contains(TrackTableColumn.duration)),
+    );
     return;
   }
   Finder row(String title) => find.byWidgetPredicate(
@@ -153,11 +163,18 @@ Future<void> _rowsFollowPlayback(
   Finder rowText(String value) =>
       find.descendant(of: row('Second'), matching: find.text(value));
   expect(rowText('Artist'), findsOneWidget);
+  expect(rowText('3:00'), findsOneWidget);
   final settings = ProviderScope.containerOf(
     tester.element(row('Second')),
   ).read(settingsProvider.notifier);
   settings.setShowAlbumTrackFormat(true);
+  settings.setAlbumTrackTime(AlbumTrackTime.padded);
   await tester.pump();
+  expect(rowText('Artist • FLAC'), findsOneWidget);
+  expect(rowText('03:00'), findsOneWidget);
+  settings.setAlbumTrackTime(AlbumTrackTime.hidden);
+  await tester.pump();
+  expect(rowText('03:00'), findsNothing);
   expect(rowText('Artist • FLAC'), findsOneWidget);
   expect(tester.widget<AlbumTrackTile>(row('Second')).isCurrent, isTrue);
   expect(tester.widget<AlbumTrackTile>(row('First')).isCurrent, isFalse);

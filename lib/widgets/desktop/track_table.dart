@@ -32,6 +32,7 @@ class TrackTableRow {
     this.album,
     this.quality,
     this.duration,
+    this.durationText,
     this.leading,
     this.titleTrailing,
     this.trailing,
@@ -51,6 +52,9 @@ class TrackTableRow {
   /// Format or quality label, such as "FLAC 24-bit/96kHz".
   final String? quality;
   final Duration? duration;
+  final String? durationText;
+  String? get displayDuration =>
+      durationText ?? (duration == null ? null : _formatDuration(duration!));
 
   /// Artwork at the start of the title cell.
   final Widget? leading;
@@ -782,10 +786,7 @@ class _TrackTableRowViewState extends State<_TrackTableRowView> {
       TrackTableColumn.artist => plain(row.displayArtist),
       TrackTableColumn.album => plain(row.album),
       TrackTableColumn.quality => plain(row.quality),
-      TrackTableColumn.duration => plain(
-        row.duration == null ? null : _formatDuration(row.duration!),
-        end: true,
-      ),
+      TrackTableColumn.duration => plain(row.displayDuration, end: true),
     };
 
     final selectedFill = context.isMornye
@@ -1145,13 +1146,10 @@ class _AlbumRowViewState extends State<_AlbumRowView> {
                           child: Row(
                             children: [
                               Expanded(child: title),
-                              const SizedBox(width: 12),
-                              Text(
-                                row.duration == null
-                                    ? ''
-                                    : _formatDuration(row.duration!),
-                                style: secondary,
-                              ),
+                              if (row.displayDuration case final label?) ...[
+                                const SizedBox(width: 12),
+                                Text(label, style: secondary),
+                              ],
                               const SizedBox(width: 8),
                               more,
                               SizedBox(width: tokens.gapXs),

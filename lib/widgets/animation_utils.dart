@@ -448,6 +448,7 @@ class AlbumTrackListSkeleton extends StatelessWidget {
   final int itemCount;
   final bool showQuality;
   final bool showArtistLine;
+  final bool showDuration;
 
   /// Mornye only; Material loading screens show the real header.
   final bool showCoverHeader;
@@ -458,6 +459,7 @@ class AlbumTrackListSkeleton extends StatelessWidget {
     this.showCoverHeader = false,
     this.showQuality = false,
     this.showArtistLine = false,
+    this.showDuration = true,
   });
 
   @override
@@ -468,6 +470,7 @@ class AlbumTrackListSkeleton extends StatelessWidget {
         albumLayout: context.isMornye,
         showArtistLine: showArtistLine,
         showQuality: showQuality,
+        showDuration: showDuration,
       );
     }
     if (context.isMornye) {
@@ -509,6 +512,7 @@ class _DesktopTrackListSkeleton extends StatelessWidget {
     this.albumLayout = false,
     this.showArtistLine = false,
     this.showQuality = false,
+    this.showDuration = true,
   });
 
   final int itemCount;
@@ -516,6 +520,7 @@ class _DesktopTrackListSkeleton extends StatelessWidget {
   final bool albumLayout;
   final bool showArtistLine;
   final bool showQuality;
+  final bool showDuration;
 
   @override
   Widget build(BuildContext context) {
@@ -534,7 +539,7 @@ class _DesktopTrackListSkeleton extends StatelessWidget {
       TrackTableColumn.artist,
       if (showArtwork) TrackTableColumn.album,
       if (showQuality) TrackTableColumn.quality,
-      TrackTableColumn.duration,
+      if (showDuration) TrackTableColumn.duration,
     ];
 
     Widget bar(double fraction, {bool end = false}) => Align(
@@ -619,11 +624,13 @@ class _DesktopTrackListSkeleton extends StatelessWidget {
                           ],
                         ),
                       ),
-                      const SizedBox(width: 12),
-                      SizedBox(
-                        width: scaler.scale(32),
-                        child: bar(1, end: true),
-                      ),
+                      if (showDuration) ...[
+                        const SizedBox(width: 12),
+                        SizedBox(
+                          width: scaler.scale(32),
+                          child: bar(1, end: true),
+                        ),
+                      ],
                       SizedBox(width: 8 + 32 + tokens.gapXs),
                     ],
                   ),

@@ -10,6 +10,7 @@ import 'package:mornye/controllers/library_re_enrich_all.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/library_scan_failure.dart';
 import 'package:mornye/models/settings.dart';
+import 'package:mornye/models/album_track_time.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
@@ -619,6 +620,19 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
                   onChanged: ref
                       .read(settingsProvider.notifier)
                       .setShowAlbumTrackFormat,
+                ),
+                SettingsSegmentedRow(
+                  icon: Icons.timer_outlined,
+                  title: context.l10n.albumTrackDurationSetting,
+                  labels: {
+                    for (final mode in AlbumTrackTime.values)
+                      mode.name: mode.label(226) ?? context.l10n.audioInfoOff,
+                  },
+                  selected: settings.albumTrackTime.name,
+                  onChanged: (name) => ref
+                      .read(settingsProvider.notifier)
+                      .setAlbumTrackTime(AlbumTrackTime.values.byName(name)),
+                  showDivider: true,
                 ),
                 if (queueSwipeOffered && settings.usesBuiltInPlayer)
                   SettingsSwitchItem(

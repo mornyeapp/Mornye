@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/models/album_track_time.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/providers/local_library_provider.dart';
@@ -82,6 +83,52 @@ void main() {
   tearDown(() => debugDesktopPlatformOverride = null);
 
   for (final mornye in [false, true]) {
+    testWidgets('album duration choices apply in place and persist ($mornye)', (
+      tester,
+    ) async {
+      const title = 'Track duration in albums';
+      final container = await _pumpPage(tester, mornye: mornye, target: title);
+      final row = find.byWidgetPredicate(
+        (w) => w is SettingsSegmentedRow && w.title == title,
+      );
+      expect(
+        find.descendant(
+          of: row,
+          matching: mornye
+              ? find.byType(MornyeSegmentedControl)
+              : find.byType(SettingsSegmentedChoice<String>),
+        ),
+        findsOneWidget,
+      );
+      final l10n = tester.element(row).l10n;
+      expect(
+        SettingsSearchCatalog(l10n).library
+            .singleWhere((e) => e.title == title)
+            .matches(SettingsSearchQuery('duration')),
+        isTrue,
+      );
+      for (final mode in [
+        AlbumTrackTime.padded,
+        AlbumTrackTime.hidden,
+        AlbumTrackTime.compact,
+      ]) {
+        final label = mode.label(226) ?? l10n.audioInfoOff;
+        final option = find
+            .descendant(of: row, matching: find.text(label))
+            .first;
+        await tester.ensureVisible(option);
+        await tester.tap(option);
+        await tester.pumpAndSettle();
+        expect(container.read(settingsProvider).albumTrackTime, mode);
+        expect(tester.widget<SettingsSegmentedRow>(row).selected, mode.name);
+        final prefs = await SharedPreferences.getInstance();
+        expect(
+          jsonDecode(prefs.getString('app_settings')!),
+          containsPair('albumTrackTime', mode.name),
+        );
+      }
+    });
+
     testWidgets('the album file format switch saves its value ($mornye)', (
       tester,
     ) async {
@@ -106,10 +153,16 @@ void main() {
       tester,
     ) async {
       final container = await _pumpPage(tester, mornye: mornye);
+      final row = find.byWidgetPredicate(
+        (w) => w is SettingsSearchTarget && w.label == _title,
+      );
       expect(
-        mornye
-            ? find.byType(MornyeSegmentedControl)
-            : find.byType(SettingsSegmentedChoice<String>),
+        find.descendant(
+          of: row,
+          matching: mornye
+              ? find.byType(MornyeSegmentedControl)
+              : find.byType(SettingsSegmentedChoice<String>),
+        ),
         findsOneWidget,
       );
       expect(find.text(_detailsDescription), findsOneWidget);

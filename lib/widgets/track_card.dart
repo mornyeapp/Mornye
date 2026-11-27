@@ -125,6 +125,7 @@ class TrackCard extends StatelessWidget {
     required this.leading,
     required this.title,
     this.titleBadges = const [],
+    this.durationLabel,
     this.subtitle,
     this.trailing,
     this.background,
@@ -152,6 +153,9 @@ class TrackCard extends StatelessWidget {
   /// Small badges after the title, for a row without a [subtitle] to
   /// carry them.
   final List<Widget> titleBadges;
+
+  /// Optional duration beside the title, in the row's supporting colour.
+  final String? durationLabel;
 
   /// Secondary line. A widget rather than a string because callers mix in
   /// clickable artist names, quality badges and status text. `Text` without
@@ -400,6 +404,18 @@ class TrackCard extends StatelessWidget {
                           for (final badge in titleBadges) ...[
                             const SizedBox(width: 6),
                             badge,
+                          ],
+                          if (durationLabel case final label?) ...[
+                            SizedBox(width: tokens.gapSm),
+                            Text(
+                              label,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: supportingStyle.color,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                            ),
                           ],
                         ],
                       ),

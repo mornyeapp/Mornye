@@ -2483,6 +2483,7 @@
     "description": "Metadata label - disc number"
   },
   "albumTrackFormatSetting": "Tampilkan format file di album",
+  "albumTrackDurationSetting": "Durasi lagu di album",
   "trackDuration": "Durasi",
   "@trackDuration": {
     "description": "Metadata label - track length"

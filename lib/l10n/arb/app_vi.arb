@@ -2159,6 +2159,7 @@
     "description": "Metadata label - disc number"
   },
   "albumTrackFormatSetting": "Hiện định dạng tệp trong album",
+  "albumTrackDurationSetting": "Thời lượng bài hát trong album",
   "trackDuration": "Thời lượng",
   "@trackDuration": {
     "description": "Metadata label - track length"

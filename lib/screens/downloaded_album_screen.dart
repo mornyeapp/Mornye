@@ -13,6 +13,7 @@ import 'package:mornye/models/track.dart';
 import 'package:mornye/models/unified_library_item.dart';
 import 'package:mornye/models/album_track_order.dart';
 import 'package:mornye/providers/album_track_sort_provider.dart';
+import 'package:mornye/models/album_track_time.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/widgets/album_track_sort_button.dart';
 import 'package:mornye/l10n/l10n.dart';
@@ -796,9 +797,13 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
     BuildContext context,
     List<DownloadHistoryItem> tracks,
   ) {
-    final (mode, showFormat) = ref.watch(
+    final (mode, showFormat, time) = ref.watch(
       settingsProvider.select(
-        (s) => (s.libraryQualityLabelMode, s.showAlbumTrackFormat),
+        (s) => (
+          s.libraryQualityLabelMode,
+          s.showAlbumTrackFormat,
+          s.albumTrackTime,
+        ),
       ),
     );
     final indexById = {
@@ -815,6 +820,7 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
                 track.filePath,
                 fileName: track.safFileName,
               );
+              final duration = time.label(track.duration);
               return TrackTableRow(
                 id: track.id,
                 number: track.trackNumber,
@@ -835,9 +841,10 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
                   ),
                   format,
                 ),
-                duration: track.duration == null
+                duration: duration == null
                     ? null
                     : Duration(seconds: track.duration!),
+                durationText: duration,
                 playback: mediaItemPlaybackUiProvider(_playbackKey(track)),
                 trailing: _TrackPlaybackBuilder(
                   playbackKey: _playbackKey(track),
@@ -859,7 +866,7 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
           TrackTableColumn.artist,
           if (mode != AppSettings.libraryQualityLabelFileFormat)
             TrackTableColumn.quality,
-          TrackTableColumn.duration,
+          if (time != AlbumTrackTime.hidden) TrackTableColumn.duration,
         ],
         selectedIds: selectedIds,
         albumLayout: context.isMornye,
@@ -920,6 +927,7 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
           filePath: track.filePath,
           fileName: track.safFileName,
           format: track.format,
+          durationSeconds: track.duration,
           isSelectionMode: isSelectionMode,
           isSelected: selectedIds.contains(track.id),
           isCurrent: playback.isCurrent,

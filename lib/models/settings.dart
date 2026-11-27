@@ -1,4 +1,5 @@
 import 'package:json_annotation/json_annotation.dart';
+import 'package:mornye/models/album_track_time.dart';
 import 'package:mornye/models/automix_options.dart';
 import 'package:mornye/models/home_layout.dart';
 import 'package:mornye/models/library_layout.dart';
@@ -422,6 +423,8 @@ class AppSettings {
   /// bit depth/sample rate, or the combined bit depth/bitrate label.
   final String libraryQualityLabelMode;
   final bool showAlbumTrackFormat;
+  @JsonKey(unknownEnumValue: AlbumTrackTime.compact)
+  final AlbumTrackTime albumTrackTime;
 
   /// Phones and tablets: a horizontal swipe on a song row plays it next or
   /// adds it to the queue.
@@ -757,6 +760,7 @@ class AppSettings {
     this.defaultLibraryView = 'last',
     this.libraryQualityLabelMode = AppSettings.libraryQualityLabelBitDepthOnly,
     this.showAlbumTrackFormat = false,
+    this.albumTrackTime = AlbumTrackTime.compact,
     this.swipeToQueue = true,
     this.librarySongTap = AppSettings.librarySongTapDetails,
     this.askQualityBeforeDownload = true,
@@ -996,6 +1000,7 @@ class AppSettings {
     String? defaultLibraryView,
     String? libraryQualityLabelMode,
     bool? showAlbumTrackFormat,
+    AlbumTrackTime? albumTrackTime,
     bool? swipeToQueue,
     String? librarySongTap,
     bool? askQualityBeforeDownload,
@@ -1215,6 +1220,7 @@ class AppSettings {
       libraryQualityLabelMode:
           libraryQualityLabelMode ?? this.libraryQualityLabelMode,
       showAlbumTrackFormat: showAlbumTrackFormat ?? this.showAlbumTrackFormat,
+      albumTrackTime: albumTrackTime ?? this.albumTrackTime,
       swipeToQueue: swipeToQueue ?? this.swipeToQueue,
       librarySongTap: librarySongTap ?? this.librarySongTap,
       askQualityBeforeDownload:

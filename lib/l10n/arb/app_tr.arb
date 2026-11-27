@@ -2159,6 +2159,7 @@
     "description": "Metadata label - disc number"
   },
   "albumTrackFormatSetting": "Albümlerde dosya biçimini göster",
+  "albumTrackDurationSetting": "Albümlerde parça süresi",
   "trackDuration": "Süre",
   "@trackDuration": {
     "description": "Metadata label - track length"

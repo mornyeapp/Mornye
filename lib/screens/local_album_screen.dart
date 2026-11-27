@@ -9,6 +9,7 @@ import 'package:mornye/theme/cover_palette.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/album_track_sort_provider.dart';
+import 'package:mornye/models/album_track_time.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/widgets/album_track_sort_button.dart';
@@ -315,8 +316,13 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
 
   Widget _buildPage(BuildContext context, String? coverPath) {
     final colorScheme = Theme.of(context).colorScheme;
-    final qualityLabelMode = ref.watch(
-      settingsProvider.select((s) => s.libraryQualityLabelMode),
+    final (qualityLabelMode, showDuration) = ref.watch(
+      settingsProvider.select(
+        (s) => (
+          s.libraryQualityLabelMode,
+          s.albumTrackTime != AlbumTrackTime.hidden,
+        ),
+      ),
     );
     final bottomPadding = isSelectionMode
         ? MediaQuery.paddingOf(context).bottom
@@ -374,6 +380,7 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
                         showQuality:
                             qualityLabelMode !=
                             AppSettings.libraryQualityLabelFileFormat,
+                        showDuration: showDuration,
                       ),
                     ),
                   )
@@ -887,9 +894,13 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
     BuildContext context,
     List<LocalLibraryItem> tracks,
   ) {
-    final (mode, showFormat) = ref.watch(
+    final (mode, showFormat, time) = ref.watch(
       settingsProvider.select(
-        (s) => (s.libraryQualityLabelMode, s.showAlbumTrackFormat),
+        (s) => (
+          s.libraryQualityLabelMode,
+          s.showAlbumTrackFormat,
+          s.albumTrackTime,
+        ),
       ),
     );
     final byId = {for (final track in tracks) track.id: track};
@@ -902,6 +913,7 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
                 track.format,
                 track.filePath,
               );
+              final duration = time.label(track.duration);
               return TrackTableRow(
                 id: track.id,
                 number: track.trackNumber,
@@ -920,9 +932,10 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
                   ),
                   format,
                 ),
-                duration: track.duration == null
+                duration: duration == null
                     ? null
                     : Duration(seconds: track.duration!),
+                durationText: duration,
                 playback: mediaItemPlaybackUiProvider(_playbackKey(track)),
                 trailing: Consumer(
                   builder: (context, ref, _) {
@@ -953,7 +966,7 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
           TrackTableColumn.artist,
           if (mode != AppSettings.libraryQualityLabelFileFormat)
             TrackTableColumn.quality,
-          TrackTableColumn.duration,
+          if (time != AlbumTrackTime.hidden) TrackTableColumn.duration,
         ],
         selectedIds: selectedIds,
         albumLayout: context.isMornye,
@@ -1022,6 +1035,7 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
             artist: track.artistName,
             filePath: track.filePath,
             format: track.format,
+            durationSeconds: track.duration,
             isSelectionMode: isSelectionMode,
             isSelected: selectedIds.contains(track.id),
             onToggleSelection: () => toggleSelection(track.id),

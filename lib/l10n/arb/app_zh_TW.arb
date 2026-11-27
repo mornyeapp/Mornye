@@ -2159,6 +2159,7 @@
     "description": "Metadata label - disc number"
   },
   "albumTrackFormatSetting": "在專輯中顯示檔案格式",
+  "albumTrackDurationSetting": "專輯中的歌曲長度",
   "trackDuration": "Duration",
   "@trackDuration": {
     "description": "Metadata label - track length"

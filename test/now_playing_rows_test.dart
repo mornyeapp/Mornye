@@ -456,18 +456,29 @@ void main() {
       );
       PlayerArtworkTheme.debugPalette = _CachedPalette(cover);
       addTearDown(() => PlayerArtworkTheme.debugPalette = null);
-      Widget row(String title, String number, {bool current = false}) =>
-          TrackCard(
-            leading: Text(number),
-            title: title,
-            subtitle: Text('$title artist'),
-            trailing: Icon(Icons.more_vert, key: ValueKey(title)),
-            isCurrent: current,
-          );
+      Widget row(
+        String title,
+        String number,
+        String duration, {
+        bool current = false,
+        bool selected = false,
+      }) => TrackCard(
+        leading: Text(number),
+        title: title,
+        durationLabel: duration,
+        subtitle: Text('$title artist'),
+        trailing: Icon(Icons.more_vert, key: ValueKey(title)),
+        isCurrent: current,
+        isSelected: selected,
+      );
       await tester.pumpWidget(
         _app(
           Column(
-            children: [row('Song', '1', current: true), row('Other', '2')],
+            children: [
+              row('Song', '1', '3:46', current: true),
+              row('Other', '2', '2:58'),
+              row('Selected', '3', '4:21', selected: true),
+            ],
           ),
           currentId: 'media',
           artUri: 'https://example.com/cover.jpg',
@@ -484,13 +495,16 @@ void main() {
           _scheme(tester, find.byKey(ValueKey(title)));
 
       expect(textColor('Song artist'), cover.onPrimaryContainer);
+      expect(textColor('3:46'), cover.onPrimaryContainer);
       expect(textColor('1'), cover.onPrimaryContainer);
       expect(trailing('Song').onSurfaceVariant, cover.onPrimaryContainer);
       expect(trailing('Song').primary, cover.onPrimaryContainer);
       expect(trailing('Song').onPrimary, cover.primaryContainer);
       // Other rows keep the app's supporting colour.
       final app = _scheme(tester, find.text('Other'));
+      expect(textColor('4:21'), app.onSecondaryContainer);
       expect(textColor('Other artist'), app.onSurfaceVariant);
+      expect(textColor('2:58'), app.onSurfaceVariant);
       expect(textColor('2'), app.onSurfaceVariant);
       expect(trailing('Other'), app);
     });

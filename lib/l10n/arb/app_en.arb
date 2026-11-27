@@ -3096,6 +3096,10 @@
   "@albumTrackFormatSetting": {
     "description": "Library setting for the format beside the artist on each album track"
   },
+  "albumTrackDurationSetting": "Track duration in albums",
+  "@albumTrackDurationSetting": {
+    "description": "Library setting for hiding or formatting the duration of each album track"
+  },
   "trackDuration": "Duration",
   "@trackDuration": {
     "description": "Metadata label - track length"

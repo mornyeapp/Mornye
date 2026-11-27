@@ -1034,7 +1034,7 @@ class SettingsSegmentedRow extends StatelessWidget {
     super.key,
     required this.icon,
     required this.title,
-    required this.description,
+    this.description,
     required this.labels,
     required this.selected,
     required this.onChanged,
@@ -1045,7 +1045,7 @@ class SettingsSegmentedRow extends StatelessWidget {
 
   final IconData icon;
   final String title;
-  final String description;
+  final String? description;
   final Map<String, String> labels;
   final String selected;
   final ValueChanged<String> onChanged;
@@ -1109,15 +1109,17 @@ class SettingsSegmentedRow extends StatelessWidget {
                           color: enabled ? null : colorScheme.outline,
                         ),
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        description,
-                        style: textTheme.bodyMedium?.copyWith(
-                          color: enabled
-                              ? colorScheme.onSurfaceVariant
-                              : colorScheme.outline,
+                      if (description case final text?) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          text,
+                          style: textTheme.bodyMedium?.copyWith(
+                            color: enabled
+                                ? colorScheme.onSurfaceVariant
+                                : colorScheme.outline,
+                          ),
                         ),
-                      ),
+                      ],
                     ],
                   ),
                 ),

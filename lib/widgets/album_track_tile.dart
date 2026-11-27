@@ -26,6 +26,7 @@ class AlbumTrackTile extends ConsumerWidget {
     required this.filePath,
     this.fileName,
     this.format,
+    this.durationSeconds,
     required this.isSelectionMode,
     required this.isSelected,
     required this.onToggleSelection,
@@ -44,6 +45,7 @@ class AlbumTrackTile extends ConsumerWidget {
   final String filePath;
   final String? fileName;
   final String? format;
+  final int? durationSeconds;
   final bool isSelectionMode;
   final bool isSelected;
   final VoidCallback onToggleSelection;
@@ -62,8 +64,10 @@ class AlbumTrackTile extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final showFormat = ref.watch(
-      settingsProvider.select((s) => s.showAlbumTrackFormat),
+    final (showFormat, time) = ref.watch(
+      settingsProvider.select(
+        (s) => (s.showAlbumTrackFormat, s.albumTrackTime),
+      ),
     );
     final credit = albumTrackCredit(
       artist,
@@ -93,6 +97,7 @@ class AlbumTrackTile extends ConsumerWidget {
         ),
       ),
       title: trackName,
+      durationLabel: time.label(durationSeconds),
       subtitle: credit.isEmpty
           ? null
           : Text(credit, maxLines: 1, overflow: TextOverflow.ellipsis),

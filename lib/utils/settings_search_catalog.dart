@@ -244,6 +244,11 @@ class SettingsSearchCatalog {
              title: l10n.albumTrackFormatSetting,
              keywords: const ['album', 'format', 'flac', 'codec'],
            ),
+           SettingsSearchEntry(
+             icon: Icons.timer_outlined,
+             title: l10n.albumTrackDurationSetting,
+             keywords: const ['album', 'time', 'duration', 'length'],
+           ),
            if (!isDesktopPlatform && !isAndroidTv)
              SettingsSearchEntry(
                icon: Icons.queue_music,
