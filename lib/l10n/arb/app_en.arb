@@ -14056,6 +14056,14 @@
   "@linkHideDisconnectedSubtitle": {
     "description": "Subtitle of the Hide songs while disconnected switch"
   },
+  "linkSyncLibraryTitle": "Playlists and favorites sync",
+  "@linkSyncLibraryTitle": {
+    "description": "Title of an information row (no switch) on the phone's Link settings: playlists and favorites always sync with the paired device"
+  },
+  "linkSyncLibrarySubtitle": "Playlists, Loved songs, the wishlist, favorite artists and listening history always stay the same on this phone and the other device",
+  "@linkSyncLibrarySubtitle": {
+    "description": "Subtitle of the information row about what Link always syncs"
+  },
   "linkSyncSoundTitle": "Sync sound settings",
   "@linkSyncSoundTitle": {
     "description": "Mornye Link phone switch: the user's saved sound settings travel between this phone and the paired computer or phone"

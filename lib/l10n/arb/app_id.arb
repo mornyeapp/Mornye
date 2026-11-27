@@ -11622,6 +11622,8 @@
   "linkFollowDesktopSubtitle": "Saat perangkat lain mulai memutar, ponsel ini menampilkan dan mengendalikannya",
   "linkHideDisconnectedTitle": "Sembunyikan lagu saat tidak terhubung",
   "linkHideDisconnectedSubtitle": "Lagu dari perangkat terpasang hilang dari Library selama perangkat itu tidak terhubung dan kembali saat terhubung lagi",
+  "linkSyncLibraryTitle": "Playlist dan favorit tersinkron",
+  "linkSyncLibrarySubtitle": "Playlist, lagu Disukai, wishlist, artis favorit, dan riwayat putar selalu sama di ponsel ini dan perangkat lain",
   "linkSyncSoundTitle": "Sinkronkan pengaturan suara",
   "linkSyncSoundSubtitle": "Preset equalizer, tingkat normalisasi kenyaringan, dan transisi mix tetap sama di ponsel ini dan perangkat lain",
   "linkSyncProfileTitle": "Sinkronkan profil",

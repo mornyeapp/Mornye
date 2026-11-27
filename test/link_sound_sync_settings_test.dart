@@ -51,6 +51,23 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
 
+      // What always syncs is a row to read: no switch, nothing to tap.
+      final always = find.byKey(const ValueKey('link-sync-library'));
+      expect(always, findsOneWidget);
+      expect(
+        find.descendant(
+          of: always,
+          matching: find.text(_l10n.linkSyncLibraryTitle),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text(_l10n.linkSyncLibrarySubtitle), findsOneWidget);
+      expect(
+        find.descendant(of: always, matching: find.byType(AppSwitch)),
+        findsNothing,
+      );
+      expect(tester.widget<SettingsItem>(always).onTap, isNull);
+
       // The same switch row as the other phone options, one per group.
       final prefs = await SharedPreferences.getInstance();
       for (final (title, subtitle, preference) in [

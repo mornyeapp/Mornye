@@ -402,6 +402,14 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
                         ? optionsNotifier.setShareSongs
                         : null,
                   ),
+                  // Always on, so a row to read, not a switch.
+                  SettingsItem(
+                    key: const ValueKey('link-sync-library'),
+                    icon: Icons.sync,
+                    showIconInMornye: true,
+                    title: l10n.linkSyncLibraryTitle,
+                    subtitle: l10n.linkSyncLibrarySubtitle,
+                  ),
                   SettingsSwitchItem(
                     icon: Icons.equalizer,
                     title: l10n.linkSyncSoundTitle,
