@@ -33,6 +33,9 @@ const _mornyeContentInset = mornyeLyricsContentInset;
 const _mornyeHeaderButtonSize = 48.0;
 const _mornyeCompactIconSize = 28.0;
 
+// The theme's body line height (1.43) would set the artist far from the title.
+const _mornyeHeaderLineHeight = 1.2;
+
 /// Keys stay owned by the surface that measures contrast and route dismissal.
 typedef MornyePlayerArtworkKeys = ({
   GlobalKey header,
@@ -648,12 +651,13 @@ class MornyePlayerLayout extends ConsumerWidget {
                                 maxLines: 1,
                                 style: TextStyle(
                                   fontSize: titleFontSize,
+                                  height: _mornyeHeaderLineHeight,
                                   fontWeight: FontWeight.w600,
                                   color: colorScheme.onSurface,
                                 ),
                               ),
                             ),
-                            const SizedBox(height: 4),
+                            const SizedBox(height: 2),
                             _PlayingMarquee(
                               resetKey: (mediaItem.id, mediaItem.artist),
                               child: Consumer(
@@ -663,6 +667,7 @@ class MornyePlayerLayout extends ConsumerWidget {
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
                                     fontSize: artistFontSize,
+                                    height: _mornyeHeaderLineHeight,
                                     color: colorScheme.onSurface.withValues(
                                       alpha: 0.72,
                                     ),

@@ -683,10 +683,11 @@ void main() {
       expect(find.text('Playing on Studio PC'), findsOneWidget);
       expect(playing.title, idle.title);
       expect(playing.toolbar, idle.toolbar);
-      // The toolbar sits on the row in both styles, and the header stays
-      // level with Material's rather than dropping with the shorter row.
+      // The toolbar sits on the row in both styles, and the header does not
+      // drop with Mornye's shorter row. Its title starts lower than
+      // Material's only because its two lines sit closer together.
       expect(915 - idle.toolbar.bottom, 36);
-      expect(idle.title.top, closeTo(mornye ? 510 : 509, 0.5));
+      expect(idle.title.top, closeTo(mornye ? 522 : 509, 0.5));
       expect(tester.takeException(), isNull);
     });
   }
@@ -1261,6 +1262,22 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('the Mornye artist sits close under the title', (tester) async {
+    await pumpNowPlaying(
+      tester,
+      theme: MornyeTheme.build(Brightness.dark),
+      size: const Size(393, 852),
+    );
+    mediaItems.add(item('first'));
+    await settlePlayer(tester);
+    final title = tester.getRect(find.text('First').hitTestable());
+    final artist = tester.getRect(find.text('Artist').hitTestable());
+    // 22 and 20 point lines at 1.2, two points apart.
+    expect(title.height, closeTo(26.4, 0.5));
+    expect(artist.height, closeTo(24, 0.5));
+    expect(artist.top - title.bottom, closeTo(2, 0.1));
+  });
 
   testWidgets(
     'portrait motion cover keeps the raised square-cover control positions',
