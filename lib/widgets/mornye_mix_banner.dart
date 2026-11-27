@@ -136,8 +136,8 @@ class MornyeMixBanner extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
     final pixelRatio = MediaQuery.devicePixelRatioOf(context);
     final logoWidth = width * 0.3;
-    // Pointer layouts use a compact caption.
-    final captionSize = isDesktopPlatform ? 12.0 : null;
+    // One small size for both lines; pointer layouts go one smaller.
+    final captionSize = isDesktopPlatform ? 12.0 : 13.0;
     return RepaintBoundary(
       child: MediaQuery.withClampedTextScaling(
         maxScaleFactor: 1.2,
