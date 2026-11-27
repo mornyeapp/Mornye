@@ -24,6 +24,7 @@ import 'package:mornye/widgets/automix_status_badge.dart';
 import 'package:mornye/widgets/expressive_button_group.dart';
 import 'package:mornye/widgets/expressive_icon_button.dart';
 import 'package:mornye/widgets/expressive_playback_transport.dart';
+import 'package:mornye/widgets/lossless_wave_glyph.dart';
 import 'package:mornye/widgets/mornye_playback_button.dart';
 import 'package:mornye/widgets/mornye_playback_time.dart';
 import 'package:mornye/widgets/mornye_player_slider.dart';
@@ -823,11 +824,14 @@ class _QualityBadge extends ConsumerWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          AppIcon.adaptive(
-            Icons.graphic_eq,
-            size: mornye ? 13 : 14,
-            color: colorScheme.onSurfaceVariant,
-          ),
+          if (mornye && tier)
+            LosslessWaveGlyph(size: 11, color: colorScheme.onSurfaceVariant)
+          else
+            AppIcon.adaptive(
+              Icons.graphic_eq,
+              size: mornye ? 13 : 14,
+              color: colorScheme.onSurfaceVariant,
+            ),
           SizedBox(width: mornye ? 5 : 6),
           Flexible(
             child: Text(

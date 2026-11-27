@@ -11,6 +11,7 @@ import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/lyrics_parser.dart';
 import 'package:mornye/utils/playback_seek_preview.dart';
+import 'package:mornye/widgets/lossless_wave_glyph.dart';
 import 'package:mornye/widgets/player_playback_controls.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -95,8 +96,43 @@ void main() {
       final decoration = plate.decoration! as BoxDecoration;
       expect(decoration.color!.a, closeTo(0.10, 0.01));
       expect(decoration.borderRadius, BorderRadius.circular(6));
+      // The tier carries the app's own wave, half as wide again as tall.
+      expect(
+        tester.getSize(find.byType(LosslessWaveGlyph)),
+        const Size(16.5, 11),
+      );
       await tester.pumpWidget(const SizedBox());
     }
+  });
+
+  testWidgets('only a lossless tier in Mornye carries the wave', (
+    tester,
+  ) async {
+    for (final (file, mornye) in const [(opus, true), (hiRes, false)]) {
+      await pumpControls(
+        tester,
+        file: file,
+        mode: AppSettings.libraryQualityLabelBitDepthOnly,
+        mornye: mornye,
+      );
+      expect(find.byType(LosslessWaveGlyph), findsNothing, reason: '$file');
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
+  test('the wave is one line that starts and ends at rest', () {
+    const size = Size(16.5, 11);
+    final metric = LosslessWaveGlyph.wave(size, 1.2).computeMetrics().single;
+    final start = metric.getTangentForOffset(0)!.position;
+    final end = metric.getTangentForOffset(metric.length)!.position;
+    expect(start.dy, closeTo(size.height / 2, 0.01));
+    expect(end.dy, closeTo(size.height / 2, 0.01));
+    // It stays inside its box, round ends included.
+    final bounds = LosslessWaveGlyph.wave(size, 1.2).getBounds().inflate(0.6);
+    expect(bounds.top, greaterThanOrEqualTo(0));
+    expect(bounds.bottom, lessThanOrEqualTo(size.height));
+    expect(bounds.left, greaterThanOrEqualTo(0));
+    expect(bounds.right, lessThanOrEqualTo(size.width));
   });
 
   testWidgets('Material keeps a lossless song\'s figures', (tester) async {
