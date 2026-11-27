@@ -148,10 +148,10 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
       final flying = visibleBounds(tester);
       expect(flying.width, greaterThan(first.width));
-      expect(flying.width, lessThan(320));
+      expect(flying.width, lessThan(mornyeMenuWidth));
       expect(
         flying.height / resting(tester).height,
-        greaterThan(flying.width / 320),
+        greaterThan(flying.width / mornyeMenuWidth),
         reason: 'the height runs ahead of the width',
       );
       expect(panel(tester).glassProgress, 1);
@@ -163,13 +163,17 @@ void main() {
         await tester.pump(const Duration(milliseconds: 16));
         widest = math.max(widest, visibleBounds(tester).width);
       }
-      expect(widest, greaterThan(320), reason: 'the glass runs past its size');
-      expect(widest, lessThan(320 * 1.04));
+      expect(
+        widest,
+        greaterThan(mornyeMenuWidth),
+        reason: 'the glass runs past its size',
+      );
+      expect(widest, lessThan(mornyeMenuWidth * 1.04));
       expect(panel(tester).glassProgress, 1);
       expect(tester.element(find.byType(BackdropFilter)), same(backdrop));
       await tester.pumpAndSettle();
       final resting_ = visibleBounds(tester);
-      expect(resting_.width, closeTo(320, 0.01));
+      expect(resting_.width, closeTo(mornyeMenuWidth, 0.01));
       expect(panel(tester).glassProgress, 1);
       final settledColor = await surfaceColor(tester, capture);
       // The material keeps its tint while it grows. Only the modal barrier
@@ -205,7 +209,7 @@ void main() {
   ) async {
     await open(tester, const Rect.fromLTWH(325, 100, 44, 44), reduced: true);
     await tester.pump();
-    expect(visibleBounds(tester).width, 320);
+    expect(visibleBounds(tester).width, mornyeMenuWidth);
     expect(panel(tester).glassProgress, 1);
     await tester.tap(find.text('Play'));
     await tester.pumpAndSettle();

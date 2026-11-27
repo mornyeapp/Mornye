@@ -387,9 +387,8 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('compact menus save space while keeping 48 dp touch targets', (
-    tester,
-  ) async {
+  testWidgets('compact menus save space while keeping the system\'s 44 point '
+      'rows', (tester) async {
     await openMenu(
       tester,
       anchor: const Rect.fromLTWH(330, 144, 44, 44),
@@ -413,8 +412,8 @@ void main() {
       final bounds = tester.getSize(
         find.byElementPredicate((e) => e == button),
       );
-      expect(bounds.width, greaterThanOrEqualTo(48));
-      expect(bounds.height, greaterThanOrEqualTo(48));
+      expect(bounds.width, greaterThanOrEqualTo(44));
+      expect(bounds.height, greaterThanOrEqualTo(44));
     }
     expect(find.text('Share').hitTestable(), findsOneWidget);
     expect(find.text('Remove').hitTestable(), findsOneWidget);

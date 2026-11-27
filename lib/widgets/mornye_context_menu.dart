@@ -85,7 +85,7 @@ Future<T?> showMornyeContextMenu<T>({
   Offset? origin,
   bool preferAbove = false,
   bool plainControl = false,
-  double maxWidth = 320,
+  double maxWidth = mornyeMenuWidth,
 }) {
   final navigator = Navigator.of(context, rootNavigator: true);
   final control = plainControl
@@ -172,6 +172,10 @@ class _MenuRoute<T> extends RawDialogRoute<T> with OverlayUnderlayRoute<T> {
 
 /// How far along the opening rows start taking presses.
 const double _pressableFrom = 0.38;
+
+/// A menu's width unless its caller sets one: the system's own, so a menu
+/// reads as a small panel over the page and not as a sheet.
+const double mornyeMenuWidth = 250;
 
 /// The drop a menu pours out of: the size of a round toolbar button.
 const double _toolbarDropSize = 44;
@@ -748,7 +752,7 @@ class MornyeContextMenu extends StatelessWidget {
     final shortcuts = quickActions.isEmpty
         ? null
         : Padding(
-            padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -758,7 +762,7 @@ class MornyeContextMenu extends StatelessWidget {
             ),
           );
     final actions = Padding(
-      padding: const EdgeInsets.symmetric(vertical: 16),
+      padding: const EdgeInsets.symmetric(vertical: 10),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -855,10 +859,11 @@ class MornyeContextMenu extends StatelessWidget {
     return Semantics(
       selected: action.selected,
       child: CupertinoButton(
-        minimumSize: const Size(48, 48),
+        // The system's row height; the quick actions keep the larger target.
+        minimumSize: compact ? const Size(48, 48) : const Size(44, 44),
         padding: compact
             ? EdgeInsets.symmetric(horizontal: 4, vertical: dense ? 6 : 10)
-            : EdgeInsets.symmetric(horizontal: 16, vertical: dense ? 8 : 14),
+            : EdgeInsets.symmetric(horizontal: 16, vertical: dense ? 8 : 11),
         onPressed: action.onPressed,
         child: compact
             ? Column(
