@@ -29,6 +29,15 @@ void main() {
   String persisted(String mode) =>
       jsonEncode(AppSettings(libraryQualityLabelMode: mode).toJson());
 
+  test('album track file formats are hidden by default and persist', () {
+    final old = AppSettings.fromJson({});
+    expect(old.showAlbumTrackFormat, isFalse);
+    final restored = AppSettings.fromJson(
+      old.copyWith(showAlbumTrackFormat: true).toJson(),
+    );
+    expect(restored.showAlbumTrackFormat, isTrue);
+  });
+
   test('the persisted bitrate default returns to bit depth once', () async {
     expect(
       await load({

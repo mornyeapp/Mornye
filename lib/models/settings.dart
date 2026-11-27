@@ -421,6 +421,7 @@ class AppSettings {
   /// Library badge text: measured bitrate, file format, bit depth,
   /// bit depth/sample rate, or the combined bit depth/bitrate label.
   final String libraryQualityLabelMode;
+  final bool showAlbumTrackFormat;
 
   /// Phones and tablets: a horizontal swipe on a song row plays it next or
   /// adds it to the queue.
@@ -755,6 +756,7 @@ class AppSettings {
     this.libraryArtistShowsSongs = false,
     this.defaultLibraryView = 'last',
     this.libraryQualityLabelMode = AppSettings.libraryQualityLabelBitDepthOnly,
+    this.showAlbumTrackFormat = false,
     this.swipeToQueue = true,
     this.librarySongTap = AppSettings.librarySongTapDetails,
     this.askQualityBeforeDownload = true,
@@ -993,6 +995,7 @@ class AppSettings {
     bool? libraryArtistShowsSongs,
     String? defaultLibraryView,
     String? libraryQualityLabelMode,
+    bool? showAlbumTrackFormat,
     bool? swipeToQueue,
     String? librarySongTap,
     bool? askQualityBeforeDownload,
@@ -1211,6 +1214,7 @@ class AppSettings {
       defaultLibraryView: defaultLibraryView ?? this.defaultLibraryView,
       libraryQualityLabelMode:
           libraryQualityLabelMode ?? this.libraryQualityLabelMode,
+      showAlbumTrackFormat: showAlbumTrackFormat ?? this.showAlbumTrackFormat,
       swipeToQueue: swipeToQueue ?? this.swipeToQueue,
       librarySongTap: librarySongTap ?? this.librarySongTap,
       askQualityBeforeDownload:

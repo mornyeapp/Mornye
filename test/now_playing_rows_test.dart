@@ -717,7 +717,8 @@ void main() {
     Widget tile({required bool current}) => AlbumTrackTile(
       trackNumber: 1,
       trackName: 'Song',
-      subtitle: const Text('Artist'),
+      artist: 'Artist',
+      filePath: '/music/song.flac',
       isSelectionMode: false,
       isSelected: false,
       onToggleSelection: () {},

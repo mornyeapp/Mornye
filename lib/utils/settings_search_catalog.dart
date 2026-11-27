@@ -239,6 +239,11 @@ class SettingsSearchCatalog {
                'hi-res',
              ],
            ),
+           SettingsSearchEntry(
+             icon: Icons.audio_file_outlined,
+             title: l10n.albumTrackFormatSetting,
+             keywords: const ['album', 'format', 'flac', 'codec'],
+           ),
            if (!isDesktopPlatform && !isAndroidTv)
              SettingsSearchEntry(
                icon: Icons.queue_music,

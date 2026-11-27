@@ -95,10 +95,12 @@ void main() {
 
   for (final mornye in [false, true]) {
     for (final width in [600.0, 1100.0, 1800.0]) {
-      for (final album in [false, true]) {
+      for (final view in ['songs', 'catalog album', 'library album']) {
         testWidgets(
-          'desktop loading matches table at $width, Mornye=$mornye, album=$album',
+          'desktop loading matches the $view row geometry at $width, Mornye=$mornye',
           (tester) async {
+            final album = view != 'songs';
+            final showArtistLine = view == 'library album';
             final albumLayout = album && mornye;
             final textScale = width == 600 ? 2.0 : 1.0;
             await mount(
@@ -115,7 +117,7 @@ void main() {
                       ),
                       sliver: SliverTrackTable(
                         albumLayout: albumLayout,
-                        albumArtist: 'Artist',
+                        albumArtist: showArtistLine ? null : 'Artist',
                         rows: [
                           for (var index = 0; index < 2; index++)
                             TrackTableRow(
@@ -168,9 +170,10 @@ void main() {
               width: width,
               textScale: textScale,
               child: album
-                  ? const AlbumTrackListSkeleton(
+                  ? AlbumTrackListSkeleton(
                       itemCount: 2,
                       showCoverHeader: true,
+                      showArtistLine: showArtistLine,
                       showQuality: true,
                     )
                   : const TrackListSkeleton(

@@ -9,6 +9,7 @@ import 'package:mornye/theme/cover_palette.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/album_track_sort_provider.dart';
+import 'package:mornye/models/settings.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/widgets/album_track_sort_button.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
@@ -365,11 +366,14 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
             loading: _loadingTracks,
             enabled: isDesktopPlatform || widget.loadTracks != null,
             sliver: _loadingTracks
-                ? const SliverToBoxAdapter(
+                ? SliverToBoxAdapter(
                     child: RepaintBoundary(
                       child: AlbumTrackListSkeleton(
                         itemCount: 8,
-                        showQuality: true,
+                        showArtistLine: true,
+                        showQuality:
+                            qualityLabelMode !=
+                            AppSettings.libraryQualityLabelFileFormat,
                       ),
                     ),
                   )
@@ -883,65 +887,76 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
     BuildContext context,
     List<LocalLibraryItem> tracks,
   ) {
-    final mode = ref.watch(
-      settingsProvider.select((s) => s.libraryQualityLabelMode),
+    final (mode, showFormat) = ref.watch(
+      settingsProvider.select(
+        (s) => (s.libraryQualityLabelMode, s.showAlbumTrackFormat),
+      ),
     );
     final byId = {for (final track in tracks) track.id: track};
     return SliverPadding(
       padding: EdgeInsets.symmetric(horizontal: wideListInset(context)),
       sliver: SliverTrackTable(
-        rows: [
-          for (final track in tracks)
-            TrackTableRow(
-              id: track.id,
-              number: track.trackNumber,
-              title: track.trackName,
-              artist: track.artistName,
-              album: track.albumName,
-              quality: buildLibraryAudioQualityLabel(
-                mode: mode,
-                format: track.format,
-                filePath: track.filePath,
-                bitrateKbps: track.bitrate,
-                bitDepth: track.bitDepth,
-                sampleRate: track.sampleRate,
-              ),
-              duration: track.duration == null
-                  ? null
-                  : Duration(seconds: track.duration!),
-              playback: mediaItemPlaybackUiProvider(_playbackKey(track)),
-              trailing: Consumer(
-                builder: (context, ref, _) {
-                  final isCurrent = ref.watch(
-                    currentMediaItemProvider.select(
-                      (state) => _isCurrentTrack(state.value, track),
-                    ),
-                  );
-                  final isPlaying =
-                      isCurrent && ref.watch(playbackPlayingProvider);
-                  return AlbumTrackPlayButton(
-                    isPlaying: isPlaying,
-                    onPlay: isCurrent
-                        ? () => ref
-                              .read(musicPlayerControllerProvider)
-                              .togglePlayPause(isPlaying)
-                        : () => _openFile(track),
-                    dense: true,
-                  );
-                },
-              ),
-            ),
-        ],
-        columns: const [
+        rows: tracks
+            .map((track) {
+              final format = libraryTrackFileFormat(
+                track.format,
+                track.filePath,
+              );
+              return TrackTableRow(
+                id: track.id,
+                number: track.trackNumber,
+                title: track.trackName,
+                artist: track.artistName,
+                fileFormat: showFormat ? format : null,
+                album: track.albumName,
+                quality: albumTrackQuality(
+                  buildLibraryAudioQualityLabel(
+                    mode: mode,
+                    format: track.format,
+                    filePath: track.filePath,
+                    bitrateKbps: track.bitrate,
+                    bitDepth: track.bitDepth,
+                    sampleRate: track.sampleRate,
+                  ),
+                  format,
+                ),
+                duration: track.duration == null
+                    ? null
+                    : Duration(seconds: track.duration!),
+                playback: mediaItemPlaybackUiProvider(_playbackKey(track)),
+                trailing: Consumer(
+                  builder: (context, ref, _) {
+                    final isCurrent = ref.watch(
+                      currentMediaItemProvider.select(
+                        (state) => _isCurrentTrack(state.value, track),
+                      ),
+                    );
+                    final isPlaying =
+                        isCurrent && ref.watch(playbackPlayingProvider);
+                    return AlbumTrackPlayButton(
+                      isPlaying: isPlaying,
+                      onPlay: isCurrent
+                          ? () => ref
+                                .read(musicPlayerControllerProvider)
+                                .togglePlayPause(isPlaying)
+                          : () => _openFile(track),
+                      dense: true,
+                    );
+                  },
+                ),
+              );
+            })
+            .toList(growable: false),
+        columns: [
           TrackTableColumn.number,
           TrackTableColumn.title,
           TrackTableColumn.artist,
-          TrackTableColumn.quality,
+          if (mode != AppSettings.libraryQualityLabelFileFormat)
+            TrackTableColumn.quality,
           TrackTableColumn.duration,
         ],
         selectedIds: selectedIds,
         albumLayout: context.isMornye,
-        albumArtist: widget.artistName,
         onSelect: applyDesktopClick,
         onActivate: (id) {
           final track = byId[id];
@@ -1004,31 +1019,9 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
             isPlaying: isPlaying,
             trackNumber: track.trackNumber,
             trackName: track.trackName,
-            subtitle:
-                albumRowOmitsArtist(
-                  context,
-                  track.artistName,
-                  widget.artistName,
-                )
-                ? null
-                : Row(
-                    children: [
-                      Flexible(
-                        child: Text(
-                          track.artistName,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      if (track.format != null) ...[
-                        const Text(' • ', style: TextStyle(fontSize: 12)),
-                        Text(
-                          track.format!.toUpperCase(),
-                          style: const TextStyle(fontSize: 12),
-                        ),
-                      ],
-                    ],
-                  ),
+            artist: track.artistName,
+            filePath: track.filePath,
+            format: track.format,
             isSelectionMode: isSelectionMode,
             isSelected: selectedIds.contains(track.id),
             onToggleSelection: () => toggleSelection(track.id),

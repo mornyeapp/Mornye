@@ -13,6 +13,7 @@ import 'package:mornye/models/track.dart';
 import 'package:mornye/models/unified_library_item.dart';
 import 'package:mornye/models/album_track_order.dart';
 import 'package:mornye/providers/album_track_sort_provider.dart';
+import 'package:mornye/models/settings.dart';
 import 'package:mornye/widgets/album_track_sort_button.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
@@ -795,8 +796,10 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
     BuildContext context,
     List<DownloadHistoryItem> tracks,
   ) {
-    final mode = ref.watch(
-      settingsProvider.select((s) => s.libraryQualityLabelMode),
+    final (mode, showFormat) = ref.watch(
+      settingsProvider.select(
+        (s) => (s.libraryQualityLabelMode, s.showAlbumTrackFormat),
+      ),
     );
     final indexById = {
       for (var index = 0; index < tracks.length; index++)
@@ -805,50 +808,61 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
     return SliverPadding(
       padding: EdgeInsets.symmetric(horizontal: wideListInset(context)),
       sliver: SliverTrackTable(
-        rows: [
-          for (final track in tracks)
-            TrackTableRow(
-              id: track.id,
-              number: track.trackNumber,
-              title: track.trackName,
-              artist: track.artistName,
-              album: track.albumName,
-              quality: buildLibraryAudioQualityLabel(
-                mode: mode,
-                format: track.format,
-                filePath: track.filePath,
+        rows: tracks
+            .map((track) {
+              final format = libraryTrackFileFormat(
+                track.format,
+                track.filePath,
                 fileName: track.safFileName,
-                bitrateKbps: track.bitrate,
-                bitDepth: track.bitDepth,
-                sampleRate: track.sampleRate,
-                storedQuality: track.quality,
-              ),
-              duration: track.duration == null
-                  ? null
-                  : Duration(seconds: track.duration!),
-              playback: mediaItemPlaybackUiProvider(_playbackKey(track)),
-              trailing: _TrackPlaybackBuilder(
-                playbackKey: _playbackKey(track),
-                builder: (context, _, playback, toggle) => AlbumTrackPlayButton(
-                  isPlaying: playback.isPlaying,
-                  onPlay: playback.isCurrent
-                      ? toggle
-                      : () => _openFile(track, queueItems: tracks),
-                  dense: true,
+              );
+              return TrackTableRow(
+                id: track.id,
+                number: track.trackNumber,
+                title: track.trackName,
+                artist: track.artistName,
+                fileFormat: showFormat ? format : null,
+                album: track.albumName,
+                quality: albumTrackQuality(
+                  buildLibraryAudioQualityLabel(
+                    mode: mode,
+                    format: track.format,
+                    filePath: track.filePath,
+                    fileName: track.safFileName,
+                    bitrateKbps: track.bitrate,
+                    bitDepth: track.bitDepth,
+                    sampleRate: track.sampleRate,
+                    storedQuality: track.quality,
+                  ),
+                  format,
                 ),
-              ),
-            ),
-        ],
-        columns: const [
+                duration: track.duration == null
+                    ? null
+                    : Duration(seconds: track.duration!),
+                playback: mediaItemPlaybackUiProvider(_playbackKey(track)),
+                trailing: _TrackPlaybackBuilder(
+                  playbackKey: _playbackKey(track),
+                  builder: (context, _, playback, toggle) =>
+                      AlbumTrackPlayButton(
+                        isPlaying: playback.isPlaying,
+                        onPlay: playback.isCurrent
+                            ? toggle
+                            : () => _openFile(track, queueItems: tracks),
+                        dense: true,
+                      ),
+                ),
+              );
+            })
+            .toList(growable: false),
+        columns: [
           TrackTableColumn.number,
           TrackTableColumn.title,
           TrackTableColumn.artist,
-          TrackTableColumn.quality,
+          if (mode != AppSettings.libraryQualityLabelFileFormat)
+            TrackTableColumn.quality,
           TrackTableColumn.duration,
         ],
         selectedIds: selectedIds,
         albumLayout: context.isMornye,
-        albumArtist: widget.artistName,
         onSelect: applyDesktopClick,
         onActivate: (id) {
           final index = indexById[id];
@@ -895,10 +909,6 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
     List<DownloadHistoryItem> navigationItems,
     int navigationIndex,
   ) {
-    final subtitle =
-        albumRowOmitsArtist(context, track.artistName, widget.artistName)
-        ? null
-        : Text(track.artistName, maxLines: 1, overflow: TextOverflow.ellipsis);
     return slideSelectRow(
       track.id,
       _TrackPlaybackBuilder(
@@ -906,7 +916,10 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
         builder: (context, rowRef, playback, toggle) => AlbumTrackTile(
           trackNumber: track.trackNumber,
           trackName: track.trackName,
-          subtitle: subtitle,
+          artist: track.artistName,
+          filePath: track.filePath,
+          fileName: track.safFileName,
+          format: track.format,
           isSelectionMode: isSelectionMode,
           isSelected: selectedIds.contains(track.id),
           isCurrent: playback.isCurrent,

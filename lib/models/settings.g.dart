@@ -167,6 +167,7 @@ AppSettings _$AppSettingsFromJson(Map<String, dynamic> json) => AppSettings(
   libraryQualityLabelMode:
       json['libraryQualityLabelMode'] as String? ??
       AppSettings.libraryQualityLabelBitDepthOnly,
+  showAlbumTrackFormat: json['showAlbumTrackFormat'] as bool? ?? false,
   swipeToQueue: json['swipeToQueue'] as bool? ?? true,
   librarySongTap:
       json['librarySongTap'] as String? ?? AppSettings.librarySongTapDetails,
@@ -411,6 +412,7 @@ Map<String, dynamic> _$AppSettingsToJson(
   'libraryArtistShowsSongs': instance.libraryArtistShowsSongs,
   'defaultLibraryView': instance.defaultLibraryView,
   'libraryQualityLabelMode': instance.libraryQualityLabelMode,
+  'showAlbumTrackFormat': instance.showAlbumTrackFormat,
   'swipeToQueue': instance.swipeToQueue,
   'librarySongTap': instance.librarySongTap,
   'askQualityBeforeDownload': instance.askQualityBeforeDownload,

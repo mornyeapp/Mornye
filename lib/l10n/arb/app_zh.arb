@@ -1532,6 +1532,7 @@
   "@trackDiscNumber": {
     "description": "Metadata label - disc number"
   },
+  "albumTrackFormatSetting": "在专辑中显示文件格式",
   "trackDuration": "Duration",
   "@trackDuration": {
     "description": "Metadata label - track length"

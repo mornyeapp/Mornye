@@ -612,6 +612,14 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
                     settings.libraryQualityLabelMode,
                   ),
                 ),
+                SettingsSwitchItem(
+                  icon: Icons.audio_file_outlined,
+                  title: context.l10n.albumTrackFormatSetting,
+                  value: settings.showAlbumTrackFormat,
+                  onChanged: ref
+                      .read(settingsProvider.notifier)
+                      .setShowAlbumTrackFormat,
+                ),
                 if (queueSwipeOffered && settings.usesBuiltInPlayer)
                   SettingsSwitchItem(
                     icon: Icons.queue_music,

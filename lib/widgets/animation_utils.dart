@@ -447,6 +447,7 @@ class _MaterialTrackSkeleton extends StatelessWidget {
 class AlbumTrackListSkeleton extends StatelessWidget {
   final int itemCount;
   final bool showQuality;
+  final bool showArtistLine;
 
   /// Mornye only; Material loading screens show the real header.
   final bool showCoverHeader;
@@ -456,6 +457,7 @@ class AlbumTrackListSkeleton extends StatelessWidget {
     this.itemCount = 10,
     this.showCoverHeader = false,
     this.showQuality = false,
+    this.showArtistLine = false,
   });
 
   @override
@@ -464,6 +466,7 @@ class AlbumTrackListSkeleton extends StatelessWidget {
       return _DesktopTrackListSkeleton(
         itemCount: itemCount,
         albumLayout: context.isMornye,
+        showArtistLine: showArtistLine,
         showQuality: showQuality,
       );
     }
@@ -504,21 +507,27 @@ class _DesktopTrackListSkeleton extends StatelessWidget {
     required this.itemCount,
     this.showArtwork = false,
     this.albumLayout = false,
+    this.showArtistLine = false,
     this.showQuality = false,
   });
 
   final int itemCount;
   final bool showArtwork;
   final bool albumLayout;
+  final bool showArtistLine;
   final bool showQuality;
 
   @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
     final scaler = MediaQuery.textScalerOf(context);
-    final style = Theme.of(context).textTheme.bodyMedium;
+    final textTheme = Theme.of(context).textTheme;
     final lineHeight =
-        scaler.scale(style?.fontSize ?? 14) * (style?.height ?? 1.4);
+        scaler.scale(textTheme.bodyMedium?.fontSize ?? 14) *
+        (textTheme.bodyMedium?.height ?? 1.4);
+    final artistLineHeight =
+        scaler.scale(textTheme.bodySmall?.fontSize ?? 12) *
+        (textTheme.bodySmall?.height ?? 1.4);
     final columns = [
       TrackTableColumn.number,
       TrackTableColumn.title,
@@ -598,7 +607,17 @@ class _DesktopTrackListSkeleton extends StatelessWidget {
                   child: Row(
                     children: [
                       Expanded(
-                        child: SizedBox(height: lineHeight, child: bar(0.6)),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            SizedBox(height: lineHeight, child: bar(0.6)),
+                            if (showArtistLine)
+                              SizedBox(
+                                height: artistLineHeight,
+                                child: bar(0.4),
+                              ),
+                          ],
+                        ),
                       ),
                       const SizedBox(width: 12),
                       SizedBox(

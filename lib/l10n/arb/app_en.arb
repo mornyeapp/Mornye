@@ -3092,6 +3092,10 @@
   "@trackDiscNumber": {
     "description": "Metadata label - disc number"
   },
+  "albumTrackFormatSetting": "Show file format in albums",
+  "@albumTrackFormatSetting": {
+    "description": "Library setting for the format beside the artist on each album track"
+  },
   "trackDuration": "Duration",
   "@trackDuration": {
     "description": "Metadata label - track length"

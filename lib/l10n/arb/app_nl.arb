@@ -2158,6 +2158,7 @@
   "@trackDiscNumber": {
     "description": "Metadata label - disc number"
   },
+  "albumTrackFormatSetting": "Bestandsformaat in albums tonen",
   "trackDuration": "Duration",
   "@trackDuration": {
     "description": "Metadata label - track length"

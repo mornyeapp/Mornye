@@ -2158,6 +2158,7 @@
   "@trackDiscNumber": {
     "description": "Metadata label - disc number"
   },
+  "albumTrackFormatSetting": "アルバムにファイル形式を表示",
   "trackDuration": "再生時間",
   "@trackDuration": {
     "description": "Metadata label - track length"

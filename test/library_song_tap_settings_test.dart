@@ -38,6 +38,7 @@ Future<ProviderContainer> _pumpPage(
   WidgetTester tester, {
   bool mornye = false,
   AppSettings settings = const AppSettings(),
+  String target = _title,
 }) async {
   SharedPreferences.setMockInitialValues({});
   // A phone width, so both choices must share one row.
@@ -65,7 +66,7 @@ Future<ProviderContainer> _pumpPage(
   );
   await tester.pumpAndSettle();
   await tester.scrollUntilVisible(
-    find.text(_title),
+    find.text(target),
     200,
     scrollable: find.byType(Scrollable).first,
   );
@@ -81,6 +82,26 @@ void main() {
   tearDown(() => debugDesktopPlatformOverride = null);
 
   for (final mornye in [false, true]) {
+    testWidgets('the album file format switch saves its value ($mornye)', (
+      tester,
+    ) async {
+      const title = 'Show file format in albums';
+      final container = await _pumpPage(tester, mornye: mornye, target: title);
+      final row = find.byWidgetPredicate(
+        (w) => w is SettingsSwitchItem && w.title == title,
+      );
+      expect(tester.widget<SettingsSwitchItem>(row).value, isFalse);
+      await tester.tap(find.text(title));
+      await tester.pumpAndSettle();
+      expect(tester.widget<SettingsSwitchItem>(row).value, isTrue);
+      expect(container.read(settingsProvider).showAlbumTrackFormat, isTrue);
+      final prefs = await SharedPreferences.getInstance();
+      expect(
+        jsonDecode(prefs.getString('app_settings')!),
+        containsPair('showAlbumTrackFormat', true),
+      );
+    });
+
     testWidgets('a two-way choice that opens details by default ($mornye)', (
       tester,
     ) async {

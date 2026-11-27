@@ -3,6 +3,8 @@ import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/utils/audio_quality_badge_policy.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/queue_swipe.dart';
@@ -20,7 +22,10 @@ class AlbumTrackTile extends ConsumerWidget {
     super.key,
     required this.trackNumber,
     required this.trackName,
-    required this.subtitle,
+    required this.artist,
+    required this.filePath,
+    this.fileName,
+    this.format,
     required this.isSelectionMode,
     required this.isSelected,
     required this.onToggleSelection,
@@ -35,8 +40,10 @@ class AlbumTrackTile extends ConsumerWidget {
   final int? trackNumber;
   final String trackName;
 
-  /// Null for a row of one line. See [albumRowOmitsArtist].
-  final Widget? subtitle;
+  final String artist;
+  final String filePath;
+  final String? fileName;
+  final String? format;
   final bool isSelectionMode;
   final bool isSelected;
   final VoidCallback onToggleSelection;
@@ -55,6 +62,15 @@ class AlbumTrackTile extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final showFormat = ref.watch(
+      settingsProvider.select((s) => s.showAlbumTrackFormat),
+    );
+    final credit = albumTrackCredit(
+      artist,
+      showFormat
+          ? libraryTrackFileFormat(format, filePath, fileName: fileName)
+          : null,
+    );
     return TrackCard(
       style: collectionTrackCardStyle(context),
       queueSwipe: queueSwipe,
@@ -77,7 +93,9 @@ class AlbumTrackTile extends ConsumerWidget {
         ),
       ),
       title: trackName,
-      subtitle: subtitle,
+      subtitle: credit.isEmpty
+          ? null
+          : Text(credit, maxLines: 1, overflow: TextOverflow.ellipsis),
       trailing: SongRowButton(
         playButton: AlbumTrackPlayButton(isPlaying: isPlaying, onPlay: onPlay),
         onOpenDetails: onOpen,

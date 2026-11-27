@@ -7,6 +7,7 @@ import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/audio_quality_badge_policy.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/desktop/desktop_row_ink.dart';
@@ -27,6 +28,7 @@ class TrackTableRow {
     required this.title,
     this.number,
     this.artist,
+    this.fileFormat,
     this.album,
     this.quality,
     this.duration,
@@ -41,6 +43,9 @@ class TrackTableRow {
   final String title;
   final int? number;
   final String? artist;
+  final String? fileFormat;
+  String? get displayArtist =>
+      fileFormat == null ? artist : albumTrackCredit(artist ?? '', fileFormat);
   final String? album;
 
   /// Format or quality label, such as "FLAC 24-bit/96kHz".
@@ -194,7 +199,7 @@ class _SliverTrackTableState extends State<SliverTrackTable> {
         itemCount: rows.length,
         itemBuilder: (context, index) {
           final row = rows[index];
-          final artist = row.artist?.trim();
+          final artist = row.displayArtist?.trim();
           return _AlbumRowView(
             key: ValueKey(row.id),
             row: row,
@@ -774,7 +779,7 @@ class _TrackTableRowViewState extends State<_TrackTableRowView> {
           ],
         ],
       ),
-      TrackTableColumn.artist => plain(row.artist),
+      TrackTableColumn.artist => plain(row.displayArtist),
       TrackTableColumn.album => plain(row.album),
       TrackTableColumn.quality => plain(row.quality),
       TrackTableColumn.duration => plain(
