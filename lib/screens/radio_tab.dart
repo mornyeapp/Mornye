@@ -32,7 +32,8 @@ IconData radioTabPageIcon(RadioTabPage page, {required bool mornye}) =>
 final radioTabPage = ValueNotifier<RadioTabPage>(RadioTabPage.stations);
 
 /// Live radio, podcasts and audiobooks under one destination. Material
-/// switches them with primary tabs, Mornye with a segmented control.
+/// switches them with primary tabs, Mornye with a segmented control, and a
+/// sideways swipe changes the page in both.
 class RadioTab extends StatefulWidget {
   const RadioTab({super.key, this.pages});
 
@@ -48,6 +49,10 @@ class _RadioTabState extends State<RadioTab> with TickerProviderStateMixin {
   TabController? _controller;
   bool? _mornye;
 
+  /// The page nearest the middle of the screen. A swipe moves the segmented
+  /// control's selection as it passes halfway, before the page settles.
+  final _nearest = ValueNotifier<int>(radioTabPage.value.index);
+
   @override
   void initState() {
     super.initState();
@@ -61,13 +66,15 @@ class _RadioTabState extends State<RadioTab> with TickerProviderStateMixin {
     if (mornye == _mornye) return;
     _mornye = mornye;
     final stale = _controller;
-    _controller = TabController(
+    final controller = _controller = TabController(
       length: RadioTabPage.values.length,
       initialIndex: radioTabPage.value.index,
-      // A segmented control swaps its pages at once; Material tabs slide.
+      // A tapped segment swaps its page at once; Material tabs slide.
       animationDuration: mornye ? Duration.zero : null,
       vsync: this,
     )..addListener(_followController);
+    controller.animation!.addListener(_followSwipe);
+    _nearest.value = controller.index;
     if (stale != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) => stale.dispose());
     }
@@ -77,6 +84,7 @@ class _RadioTabState extends State<RadioTab> with TickerProviderStateMixin {
   void dispose() {
     radioTabPage.removeListener(_showRequestedPage);
     _controller?.dispose();
+    _nearest.dispose();
     super.dispose();
   }
 
@@ -85,6 +93,12 @@ class _RadioTabState extends State<RadioTab> with TickerProviderStateMixin {
     if (controller.indexIsChanging) return;
     radioTabPage.value = RadioTabPage.values[controller.index];
     if (_mornye ?? false) setState(() {});
+  }
+
+  void _followSwipe() {
+    final position = _controller?.animation?.value;
+    if (position == null) return;
+    _nearest.value = position.round().clamp(0, RadioTabPage.values.length - 1);
   }
 
   void _showRequestedPage() {
@@ -136,11 +150,15 @@ class _RadioTabState extends State<RadioTab> with TickerProviderStateMixin {
                   4,
                 ),
                 child: mornye
-                    ? MornyeSegmentedControl(
-                        labels: labels,
-                        selectedIndex: controller.index,
-                        onChanged: (index) =>
-                            radioTabPage.value = RadioTabPage.values[index],
+                    ? ValueListenableBuilder<int>(
+                        valueListenable: _nearest,
+                        builder: (context, nearest, _) =>
+                            MornyeSegmentedControl(
+                              labels: labels,
+                              selectedIndex: nearest,
+                              onChanged: (index) => radioTabPage.value =
+                                  RadioTabPage.values[index],
+                            ),
                       )
                     : TabBar(
                         controller: controller,
@@ -153,8 +171,10 @@ class _RadioTabState extends State<RadioTab> with TickerProviderStateMixin {
           ],
           body: TabBarView(
             controller: controller,
-            // A segmented control is the only way between Mornye's pages.
-            physics: mornye ? const NeverScrollableScrollPhysics() : null,
+            // On a desktop only the segmented control changes Mornye's page.
+            physics: mornye && isDesktopPlatform
+                ? const NeverScrollableScrollPhysics()
+                : null,
             // A page swapped in at once would show its loading rows for a
             // frame on every return, so Mornye keeps the pages it has shown.
             children: mornye

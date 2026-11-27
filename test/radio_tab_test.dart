@@ -5,6 +5,7 @@ import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/screens/radio_tab.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 
 /// A stand-in page that scrolls like the real ones.
@@ -102,9 +103,64 @@ void main() {
     });
   }
 
-  testWidgets('Mornye pages change only by the segmented control', (
+  testWidgets('Mornye pages follow a swipe, and the selection moves as the '
+      'page passes halfway', (tester) async {
+    await _pump(tester, mornye: true);
+    int selected() => tester
+        .widget<MornyeSegmentedControl>(find.byType(MornyeSegmentedControl))
+        .selectedIndex;
+    final finger = await tester.startGesture(
+      tester.getCenter(find.text('station 2')),
+    );
+    await finger.moveBy(const Offset(-40, 0));
+    await finger.moveBy(const Offset(-100, 0));
+    await tester.pump();
+    // Both pages show under the finger, the new one beside the old.
+    expect(find.text('station 2'), findsOneWidget);
+    expect(find.text('show 2'), findsOneWidget);
+    expect(selected(), 0);
+    await finger.moveBy(const Offset(-120, 0));
+    await tester.pump();
+    expect(selected(), 1);
+    expect(radioTabPage.value, RadioTabPage.stations);
+    await finger.up();
+    await tester.pumpAndSettle();
+    expect(find.text('station 2'), findsNothing);
+    expect(radioTabPage.value, RadioTabPage.podcasts);
+    expect(selected(), 1);
+
+    // The page swiped to scrolls with the header, as one opened by a tap.
+    await tester.drag(find.text('show 6'), const Offset(0, -600));
+    await tester.pumpAndSettle();
+    expect(find.text('show 0'), findsNothing);
+    await tester.fling(find.text('show 14'), const Offset(300, 0), 1000);
+    await tester.pumpAndSettle();
+    expect(find.text('station 2'), findsOneWidget);
+    expect(radioTabPage.value, RadioTabPage.stations);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a short Mornye swipe goes back to the page it left', (
     tester,
   ) async {
+    await _pump(tester, mornye: true);
+    await tester.drag(find.text('station 2'), const Offset(-120, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('station 2'), findsOneWidget);
+    expect(find.text('show 2'), findsNothing);
+    expect(radioTabPage.value, RadioTabPage.stations);
+    expect(
+      tester
+          .widget<MornyeSegmentedControl>(find.byType(MornyeSegmentedControl))
+          .selectedIndex,
+      0,
+    );
+  });
+
+  testWidgets('on a desktop, Mornye pages change only by the segmented '
+      'control', (tester) async {
+    debugDesktopPlatformOverride = true;
+    addTearDown(() => debugDesktopPlatformOverride = null);
     await _pump(tester, mornye: true);
     await tester.fling(find.text('station 2'), const Offset(-300, 0), 1000);
     await tester.pumpAndSettle();
