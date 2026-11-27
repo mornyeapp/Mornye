@@ -5,6 +5,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.IOException
 
 class Media3ContractTest {
     @Test
@@ -74,6 +75,25 @@ class Media3ContractTest {
         assertEquals("superseded", Media3Errors.SUPERSEDED)
         assertEquals("source_error", Media3Errors.SOURCE_ERROR)
         assertEquals("equalizer", Media3Errors.EQUALIZER)
+    }
+
+    @Test
+    fun diagnosticIncludesCauseLocationsWithoutSourceDetails() {
+        val cause = IOException("https://example.com/audio?token=secret").apply {
+            stackTrace = arrayOf(
+                StackTraceElement("example.Assertions", "check", "Assertions.java", 7),
+                StackTraceElement("example.DataSource", "open", "/private/audio.flac", 17),
+                StackTraceElement("example.Loader", "load", "Loader.java", 48),
+            )
+        }
+        val error = IllegalStateException("content://provider/private/audio", cause).apply {
+            stackTrace = arrayOf(StackTraceElement("example.Player", "prepare", "Player.java", -1))
+        }
+        assertEquals(
+            "java.lang.IllegalStateException at example.Player.prepare caused by java.io.IOException " +
+                "at example.Assertions.check:7 at example.DataSource.open:17",
+            Media3Errors.diagnostic(error),
+        )
     }
 
     private fun state(

@@ -11,7 +11,9 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -132,6 +134,61 @@ class ParametricEqualizerTest {
         assertEquals(0, input.position())
         dsp.configure(mapOf("enabled" to false))
         assertFalse(dsp.active)
+    }
+
+    @Test
+    fun elevenFiltersTakeEffectOnTheNextBufferWhenTheSinkNeedsARetry() {
+        val dsp = ParametricEqualizerDsp()
+        dsp.prepare(48000, 2)
+        val write = ParametricEqualizerWrite()
+        val input = floats(FloatArray(16) { 0.25f })
+        val encoding = C.ENCODING_PCM_FLOAT
+        val raw = write.bufferFor(input, dsp, encoding)
+        assertSame(input, raw)
+        raw.position(8)
+        write.forward(input, raw) { false }
+
+        dsp.configure(configuration(List(11) { filter("peak", 1000.0, 0.0, 1.0) }, -6.0206))
+        assertSame(raw, write.bufferFor(input, dsp, encoding))
+        raw.position(raw.limit())
+        write.forward(input, raw) { true }
+
+        // The codec reuses the same object for the next block, with an offset.
+        input.position(8)
+        val processed = write.bufferFor(input, dsp, encoding)
+        assertNotSame(input, processed)
+        assertEquals(8, input.position())
+        assertEquals(0.125f, processed.getFloat(0), 1e-5f)
+        assertEquals(0.25f, input.getFloat(8), 0f)
+        write.forward(input, processed) { false }
+        assertEquals(8, input.position())
+        assertThrows(IllegalStateException::class.java) {
+            write.forward(input, processed) {
+                it.position(16)
+                throw IllegalStateException("Write failed")
+            }
+        }
+        assertEquals(24, input.position())
+        dsp.disable()
+        assertSame(processed, write.bufferFor(input, dsp, encoding))
+        // DefaultAudioSink can drop the unconsumed tail when its output stalls.
+        write.forward(input, processed) { true }
+        assertEquals(24, input.position())
+        assertSame(input, write.bufferFor(input, dsp, encoding))
+    }
+
+    @Test
+    fun flushReleasesPendingCopyAndPartialFramesPassThroughUnread() {
+        val dsp = ParametricEqualizerDsp()
+        dsp.configure(configuration(emptyList()))
+        dsp.prepare(48000, 2)
+        val write = ParametricEqualizerWrite()
+        val input = floats(FloatArray(8) { 0.25f })
+        assertNotSame(input, write.bufferFor(input, dsp, C.ENCODING_PCM_FLOAT))
+        write.clear()
+        input.limit(input.limit() - 1)
+        assertSame(input, write.bufferFor(input, dsp, C.ENCODING_PCM_FLOAT))
+        assertEquals(0, input.position())
     }
 
     @Test

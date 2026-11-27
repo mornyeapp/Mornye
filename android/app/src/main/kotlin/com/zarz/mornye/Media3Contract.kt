@@ -56,6 +56,18 @@ internal object Media3Errors {
 
     fun sourceDetails(errorCode: String): Map<String, Any?> = mapOf("errorCode" to errorCode)
 
+    /** Exception messages and stack file names can contain paths or URLs. */
+    fun diagnostic(error: Throwable): String =
+        generateSequence(error) { it.cause }.take(4).joinToString(" caused by ") { cause ->
+            buildString {
+                append(cause.javaClass.name)
+                for (frame in cause.stackTrace.take(2)) {
+                    append(" at ${frame.className}.${frame.methodName}")
+                    if (frame.lineNumber > 0) append(":${frame.lineNumber}")
+                }
+            }
+        }
+
     /** A failure after `setSource` replied; [prepared] picks the message. */
     fun errorEvent(errorCode: String, prepared: Boolean): Map<String, Any?> = mapOf(
         "event" to "error",

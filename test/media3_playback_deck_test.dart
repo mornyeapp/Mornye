@@ -8,6 +8,7 @@ import 'package:mornye/services/media3_playback_deck.dart';
 import 'package:mornye/services/music_playback_deck.dart';
 import 'package:mornye/services/playback_deck.dart';
 import 'package:mornye/services/playback_equalizer.dart';
+import 'package:mornye/utils/logger.dart';
 
 const _channel = MethodChannel('com.zarz.mornye/media3_player');
 
@@ -244,6 +245,19 @@ void main() {
     await deck.setFileSource('/song.flac');
     await deck.resume();
 
+    const diagnostic =
+        'Playback failed: ERROR_CODE_DECODING_FAILED '
+        '(java.lang.IllegalStateException at example.Decoder.render:42)';
+    await native.emit('one', {
+      'event': 'trace',
+      'level': 'error',
+      'message': diagnostic,
+    });
+    final export = await LogBuffer().exportWithDeviceInfo();
+    expect(export, contains('[ERROR] [Media3Deck]'));
+    expect(export, contains(diagnostic));
+    expect(deck.state, PlaybackDeckState.playing);
+
     await native.emit('one', {
       'event': 'error',
       'message': 'Android could not play this audio.',
@@ -253,6 +267,11 @@ void main() {
     expect(
       errors.single,
       isA<Media3PlaybackException>()
+          .having(
+            (e) => e.message,
+            'message',
+            'Android could not play this audio.',
+          )
           .having((e) => e.errorCode, 'errorCode', 'ERROR_CODE_DECODING_FAILED')
           .having((e) => e.prepared, 'prepared', isTrue),
     );

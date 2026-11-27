@@ -322,8 +322,13 @@ class Media3PlaybackDeck implements PlaybackDeck, QueuedPlaybackDeck {
         if (_boostWanted != _boostAsked) _equalizerChanged();
         next.onStarted();
       case 'trace':
-        // The decoder and output the phone used; no path or title.
-        _log.i('Engine: ${event['message']}');
+        // Native diagnostics carry code locations and no source details.
+        final message = 'Engine: ${event['message']}';
+        if (event['level'] == 'error') {
+          _log.e(message);
+        } else {
+          _log.i(message);
+        }
       case 'completed':
         _next = null;
         _setState(PlaybackDeckState.completed);

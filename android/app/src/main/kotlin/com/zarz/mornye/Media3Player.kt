@@ -34,6 +34,7 @@ import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.source.MediaSource
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import java.io.IOException
 
 /**
  * Audio-only renderers for the media3 engine.
@@ -530,12 +531,11 @@ internal class Media3Player(
         val id = "media3-${++nextItem}"
         return try {
             val built = sources.build(kind, id) { error ->
-                val code = loadErrorCode(error)
-                handler.post { onLoadFailed(id, code) }
+                handler.post { onLoadFailed(id, error) }
             }
             Item(id, built.descriptor, volume) to built.source
         } catch (error: Exception) {
-            Log.w(TAG, "Could not open a ${kind.label} source: ${error.javaClass.simpleName}")
+            reportFailure("Could not open a ${kind.label} source", error)
             null
         }
     }
@@ -631,10 +631,11 @@ internal class Media3Player(
      * It leaves the media3 playlist at once, so the current item plays to
      * its end (and a short one starts at all); the end then reports it.
      */
-    private fun onLoadFailed(id: String, code: Int) {
+    private fun onLoadFailed(id: String, error: IOException) {
         val next = queue.next ?: return
         if (released || next.id != id || next.failedCode != null) return
-        Log.w(TAG, "Queued source failed: ${PlaybackException.getErrorCodeName(code)}")
+        val code = loadErrorCode(error)
+        reportFailure("Queued source failed: ${PlaybackException.getErrorCodeName(code)}", error)
         next.failedCode = code
         removeAfterCurrent()
     }
@@ -669,7 +670,7 @@ internal class Media3Player(
 
     override fun onPlayerError(error: PlaybackException) {
         val code = error.errorCodeName
-        Log.w(TAG, "Playback failed: $code")
+        reportFailure("Playback failed: $code", error)
         val waiting = pending
         if (waiting != null) {
             pending = null
@@ -682,6 +683,12 @@ internal class Media3Player(
         emit(Media3Errors.errorEvent(code, current?.prepared == true))
         current?.prepared = false
         exo.playWhenReady = false
+    }
+
+    private fun reportFailure(context: String, error: Throwable) {
+        val message = "$context (${Media3Errors.diagnostic(error)})"
+        Log.w(TAG, message)
+        if (!released) emit(mapOf("event" to "trace", "level" to "error", "message" to message))
     }
 
     override fun onEvents(player: Player, events: Player.Events) {

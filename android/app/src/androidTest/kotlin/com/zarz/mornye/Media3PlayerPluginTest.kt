@@ -1,8 +1,16 @@
 package com.zarz.mornye
 
+import android.os.Handler
 import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.util.Log
+import androidx.annotation.OptIn
+import androidx.media3.common.C
+import androidx.media3.common.Format
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.flutter.embedding.engine.plugins.FlutterPlugin.FlutterPluginBinding
@@ -15,6 +23,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.FutureTask
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import kotlin.math.PI
@@ -135,7 +144,7 @@ class Media3PlayerPluginTest {
     }
 
     /** Waits for an event; [match] filters its fields. Other events are skipped. */
-    private fun awaitEvent(name: String, player: String = "a", seconds: Long = 10, match: (Map<*, *>) -> Boolean = { true }): Map<*, *> {
+    private fun awaitEvent(name: String, player: String = "a", seconds: Long = 10, failOnError: Boolean = false, match: (Map<*, *>) -> Boolean = { true }): Map<*, *> {
         val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(seconds)
         while (true) {
             val remaining = deadline - System.nanoTime()
@@ -144,6 +153,9 @@ class Media3PlayerPluginTest {
             assertNotNull("Missing media3 event $name", polled)
             val (channel, event) = polled!!
             Log.i(TAG, "event $channel $event")
+            if (failOnError && channel == "$CHANNEL/events/$player" && event["event"] == "error") {
+                fail("Media3 playback failed while waiting for $name: $event")
+            }
             if (channel == "$CHANNEL/events/$player" && event["event"] == name && match(event)) return event
         }
     }
@@ -364,6 +376,130 @@ class Media3PlayerPluginTest {
         assertEquals(1000.0, (position() - again).toDouble(), 200.0)
         assertNull(call("setEqualizer", mapOf("configuration" to mapOf("enabled" to false))).success())
         assertEquals("invalid_argument", call("setPlaybackParameters", mapOf("speed" to 0.0)).failure().first)
+    }
+
+    @Test fun customParametricEqualizerPlaysWav() {
+        playWithCustomEqualizer(wav("custom-eq.wav", 2.0))
+    }
+
+    @Test fun enablingCustomEqualizerWhilePlayingKeepsTheSongPlaying() {
+        create()
+        val source = wav("live-eq.wav", 4.0)
+        call("setVolume", mapOf("volume" to 0.2)).success()
+        setSource(source)
+        call("play").success()
+        awaitEvent("state", failOnError = true) { it["state"] == "playing" }
+        Thread.sleep(250)
+        assertNull(call("setEqualizer", mapOf("configuration" to customEqualizer())).success())
+        awaitEvent("completed", seconds = 8, failOnError = true)
+        awaitEvent("state", failOnError = true) { it["state"] == "completed" }
+    }
+
+    @Test fun customParametricEqualizerPlaysFlac() {
+        val flac = File(files, "custom-eq.flac")
+        instrumentation.context.assets.open("gapless-a.flac").use { input ->
+            flac.outputStream().use { input.copyTo(it) }
+        }
+        playWithCustomEqualizer(flac)
+    }
+
+    private fun customEqualizer(): Map<String, Any?> {
+        val frequencies = listOf(32.0, 64.0, 125.0, 250.0, 500.0, 1000.0, 2000.0, 4000.0, 6000.0, 8000.0, 16000.0)
+        val gains = listOf(1.8, -0.6, 0.7, -1.3, 1.0, -1.6, 2.4, -0.9, 0.6, -1.2, 1.4)
+        val filters = frequencies.mapIndexed { i, frequency ->
+            val type = when (i) {
+                0 -> "lowshelf"
+                frequencies.lastIndex -> "highshelf"
+                else -> "peak"
+            }
+            mapOf("type" to type, "frequency" to frequency, "gain" to gains[i], "q" to 0.707)
+        }
+        return mapOf(
+            "enabled" to true, "inputGain" to -2.4, "filters" to filters,
+            "gains" to List(5) { 0.0 }, "frequencies" to listOf(60.0, 230.0, 910.0, 3600.0, 14000.0),
+        )
+    }
+
+    private fun playWithCustomEqualizer(source: File) {
+        assertTrue(create() > 0)
+        assertNull(call("setEqualizer", mapOf("configuration" to customEqualizer())).success())
+        call("setVolume", mapOf("volume" to 0.2)).success()
+        assertEquals(2000.0, requireNotNull(setSource(source)).toDouble(), 30.0)
+        call("play").success()
+        awaitEvent("state", failOnError = true) { it["state"] == "playing" }
+        val start = position()
+        Thread.sleep(400)
+        assertTrue("Playback position must advance with the custom EQ enabled", position() > start + 150)
+        awaitEvent("completed", seconds = 6, failOnError = true)
+        awaitEvent("state", failOnError = true) { it["state"] == "completed" }
+    }
+
+    @OptIn(UnstableApi::class)
+    @Test fun enablingCustomEqualizerDuringPartialPassthroughFinishesTheSameBuffer() {
+        val main = Handler(Looper.getMainLooper())
+        fun <T> onAudioThread(action: () -> T): T {
+            val task = FutureTask<T> { action() }
+            main.post(task)
+            return task.get(5, TimeUnit.SECONDS)
+        }
+        val rate = 48000
+        val frames = rate / 5
+        val pcm = ByteBuffer.allocateDirect(frames * 2 * 4).order(ByteOrder.LITTLE_ENDIAN)
+        repeat(frames) { frame ->
+            val sample = (0.02 * sin(2 * PI * 440 * frame / rate)).toFloat()
+            pcm.putFloat(sample).putFloat(sample)
+        }
+        pcm.flip()
+        val dsp = ParametricEqualizerDsp()
+        val sink = onAudioThread {
+            val real = DefaultAudioSink.Builder(context).setEnableFloatOutput(true).build()
+            ParametricEqualizerSink(real, dsp)
+        }
+        try {
+            onAudioThread {
+                sink.setListener(object : AudioSink.Listener {
+                    override fun onPositionDiscontinuity() {}
+                    override fun onUnderrun(bufferSize: Int, bufferSizeMs: Long, elapsedSinceLastFeedMs: Long) {}
+                    override fun onSkipSilenceEnabledChanged(skipSilenceEnabled: Boolean) {}
+                })
+                val format = Format.Builder().setSampleMimeType(MimeTypes.AUDIO_RAW)
+                    .setSampleRate(rate).setChannelCount(2).setPcmEncoding(C.ENCODING_PCM_FLOAT).build()
+                sink.configure(AudioSink.AudioSinkConfig.Builder(format).setPreferredBufferSizeOverride(32768).build())
+                sink.pause()
+            }
+            // A processor can take an entire packet while AudioTrack is full.
+            // A false return for the next packet requires retrying that object
+            // even when none of its bytes have been consumed yet.
+            val fillDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+            var ptsUs = 0L
+            var buffer = pcm.asReadOnlyBuffer().order(ByteOrder.LITTLE_ENDIAN)
+            while (onAudioThread { sink.handleBuffer(buffer, ptsUs, 1) }) {
+                assertFalse("Accepted packet still has PCM", buffer.hasRemaining())
+                ptsUs += frames * 1_000_000L / rate
+                assertTrue("Paused sink did not backpressure within four seconds of PCM",
+                    ptsUs < 4_000_000 && System.nanoTime() < fillDeadline)
+                buffer = pcm.asReadOnlyBuffer().order(ByteOrder.LITTLE_ENDIAN)
+            }
+            assertTrue("Backpressure must follow a real write", ptsUs > 0 || buffer.position() > 0)
+            assertTrue("Retry must still have PCM", buffer.hasRemaining())
+            Log.i(TAG, "Paused sink needs a retry at ${ptsUs}us, byte ${buffer.position()} of ${buffer.limit()}")
+            onAudioThread {
+                dsp.configure(customEqualizer())
+                sink.play()
+            }
+            val drainDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(8)
+            while (!onAudioThread { sink.handleBuffer(buffer, ptsUs, 1) }) {
+                assertTrue("EQ retry did not finish", System.nanoTime() < drainDeadline)
+                Thread.sleep(10)
+            }
+            assertEquals(buffer.limit(), buffer.position())
+            while (!onAudioThread { sink.playToEndOfStream(); sink.isEnded }) {
+                assertTrue("AudioTrack did not drain to the end", System.nanoTime() < drainDeadline)
+                Thread.sleep(10)
+            }
+        } finally {
+            onAudioThread { sink.release() }
+        }
     }
 
     @Test fun twentyFourBitFlacDecodes() {

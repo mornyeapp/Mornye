@@ -242,6 +242,7 @@ internal class ParametricEqualizerDsp {
             else -> return false
         }
         if (channels <= 0 || rate <= 0) return false
+        if (input.remaining() % (width * channels) != 0) return false
         if (current !== built) build(current)
         val channelCount = channels
         val frames = input.remaining() / (width * channelCount)
@@ -313,6 +314,51 @@ internal class ParametricEqualizerDsp {
     }
 }
 
+/** Keeps the same downstream buffer for every retry of a decoder buffer. */
+internal class ParametricEqualizerWrite {
+    private var source: ByteBuffer? = null
+    private var useProcessed = false
+    private var processed = ByteBuffer.allocateDirect(0)
+
+    fun bufferFor(input: ByteBuffer, dsp: ParametricEqualizerDsp, encoding: Int): ByteBuffer {
+        if (source === input) return if (useProcessed) processed else input
+        source = input
+        useProcessed = false
+        if (dsp.active && input.hasRemaining()) {
+            if (processed.capacity() < input.remaining()) {
+                processed = ByteBuffer.allocateDirect(input.remaining())
+            }
+            processed.clear()
+            processed.order(input.order())
+            val start = input.position()
+            if (dsp.process(input, processed, encoding)) {
+                processed.flip()
+                useProcessed = true
+            }
+            // Only the bytes accepted by the real sink count as handled.
+            input.position(start)
+        }
+        return if (useProcessed) processed else input
+    }
+
+    inline fun forward(input: ByteBuffer, selected: ByteBuffer, handle: (ByteBuffer) -> Boolean): Boolean {
+        var done = false
+        try {
+            done = handle(selected)
+            return done
+        } finally {
+            // A stalled sink may drop the tail, or throw after a partial write.
+            // Mirror its position even then, just as for a passthrough buffer.
+            if (selected !== input) input.position(input.limit() - selected.remaining())
+            if (done) clear()
+        }
+    }
+
+    fun clear() {
+        source = null
+    }
+}
+
 /**
  * Runs [dsp] over the PCM on its way into [sink]. It sits in front of the
  * sink, not in its processor chain, which `DefaultAudioSink` skips for the
@@ -328,9 +374,7 @@ internal class ParametricEqualizerSink(
 ) : ForwardingAudioSink(sink) {
     private var encoding = C.ENCODING_INVALID
 
-    /** The decoder's buffer a processed copy is still being written for. */
-    private var pending: ByteBuffer? = null
-    private var processed: ByteBuffer = ByteBuffer.allocateDirect(0)
+    private val write = ParametricEqualizerWrite()
 
     /** Whether the last buffer went through the filters; logged on change. */
     private var playing: Boolean? = null
@@ -344,46 +388,25 @@ internal class ParametricEqualizerSink(
     }
 
     override fun handleBuffer(buffer: ByteBuffer, presentationTimeUs: Long, encodedAccessUnitCount: Int): Boolean {
-        if (buffer !== pending) {
-            pending = null
-            if (!dsp.active || !buffer.hasRemaining()) {
-                return super.handleBuffer(buffer, presentationTimeUs, encodedAccessUnitCount)
-            }
-            // The decoder's buffer is not ours to write to.
-            if (processed.capacity() < buffer.remaining()) {
-                processed = ByteBuffer.allocateDirect(buffer.remaining())
-            }
-            processed.clear()
-            processed.order(buffer.order())
-            val start = buffer.position()
-            val played = dsp.process(buffer, processed, encoding) && !buffer.hasRemaining()
+        val output = write.bufferFor(buffer, dsp, encoding)
+        if (dsp.active && buffer.hasRemaining()) {
+            val played = output !== buffer
             if (played != playing) {
                 playing = played
                 Log.i(TAG, "Parametric equalizer ${if (played) "plays" else "cannot play"} PCM encoding $encoding")
             }
-            if (!played) {
-                // Off since the check, an encoding it cannot read, or a
-                // buffer that does not end on a frame: play it as it is.
-                buffer.position(start)
-                return super.handleBuffer(buffer, presentationTimeUs, encodedAccessUnitCount)
-            }
-            processed.flip()
-            pending = buffer
         }
-        // The sink asks for the same buffer until it has taken all of it.
-        val done = super.handleBuffer(processed, presentationTimeUs, encodedAccessUnitCount)
-        if (done) pending = null
-        return done
+        return write.forward(buffer, output) { super.handleBuffer(it, presentationTimeUs, encodedAccessUnitCount) }
     }
 
     override fun flush() {
-        pending = null
+        write.clear()
         dsp.reset()
         super.flush()
     }
 
     override fun reset() {
-        pending = null
+        write.clear()
         dsp.reset()
         super.reset()
     }
