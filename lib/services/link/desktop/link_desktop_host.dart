@@ -31,6 +31,8 @@ import 'package:mornye/services/link/link_host_router.dart';
 import 'package:mornye/services/link/link_lyrics_translations.dart';
 import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/services/link/link_transfers.dart';
+import 'package:mornye/services/link/sync/link_app_settings_sync.dart';
+import 'package:mornye/services/link/sync/link_profile_sync.dart';
 import 'package:mornye/services/link/sync/link_sound_sync_handlers.dart';
 import 'package:mornye/services/link/sync/link_sound_sync_protocol.dart';
 import 'package:mornye/services/link/sync/link_sync_handlers.dart';
@@ -712,6 +714,28 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
         if (!ref.mounted || !state.running || state.clients.isEmpty) return;
         unawaited(_send({'type': LinkSoundSyncMessages.preferencesChanged}));
       },
+    );
+    // A phone shares with phones that may be someone else's: their profile
+    // and app settings never replace this phone's.
+    if (_phone) return;
+    void Function() changed(String scope) => () {
+      if (!ref.mounted || !state.running || state.clients.isEmpty) return;
+      unawaited(
+        _send({
+          'type': LinkSoundSyncMessages.preferencesChanged,
+          'scope': scope,
+        }),
+      );
+    };
+    registerLinkProfileSyncHandlers(
+      router,
+      ref,
+      notifyPhones: changed(LinkSyncScopes.profile),
+    );
+    registerLinkAppSettingsSyncHandlers(
+      router,
+      ref,
+      notifyPhones: changed(LinkSyncScopes.app),
     );
   }
 

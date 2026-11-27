@@ -1,20 +1,18 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:mornye/providers/equalizer_provider.dart';
-import 'package:mornye/providers/settings_provider.dart';
-import 'package:mornye/providers/song_lyrics_offset_provider.dart';
 import 'package:mornye/services/link/link_host_router.dart';
 import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/services/link/sync/link_sound_sync_protocol.dart';
 import 'package:mornye/services/link/sync/link_sound_sync_runner.dart';
-import 'package:mornye/services/link/sync/link_sound_sync_store.dart';
 import 'package:mornye/utils/logger.dart';
 
 final _log = AppLogger('LinkSoundSyncHandlers');
 
-final _watching = Expando<bool>('linkSoundSyncHandlers');
-final _notifiers = Expando<void Function()>('linkSoundSyncNotify');
+final _watching = Expando<Set<String>>('linkPreferenceHandlers');
+final _notifiers = Expando<Map<String, void Function()>>(
+  'linkPreferenceNotify',
+);
 
 /// Registers `preferences` (sound settings sync) on the desktop's [router]
 /// and watches this desktop's own sound edits. [notifyPhones] sends
@@ -25,11 +23,27 @@ void registerLinkSoundSyncHandlers(
   LinkHostRouter router,
   Ref ref, {
   required void Function() notifyPhones,
+}) => registerLinkPreferenceHandlers(
+  router,
+  ref,
+  linkSoundSyncGroup,
+  notifyPhones: notifyPhones,
+);
+
+/// Registers the exchange of one synced [group] on the host's [router] and
+/// watches this device's own edits of it, as
+/// [registerLinkSoundSyncHandlers] does for the sound settings.
+void registerLinkPreferenceHandlers(
+  LinkHostRouter router,
+  Ref ref,
+  LinkSyncGroup group, {
+  required void Function() notifyPhones,
 }) {
-  _notifiers[ref] = notifyPhones;
-  router.register(LinkSoundSyncOps.preferences, (request) async {
+  final op = group.op;
+  (_notifiers[ref] ??= {})[op] = notifyPhones;
+  router.register(op, (request) async {
     if (request.method != 'POST') {
-      throw const LinkException('invalid', 'preferences takes POST');
+      throw LinkException('invalid', '$op takes POST');
     }
     final raw = request.args['items'];
     if (raw is! List) {
@@ -39,28 +53,37 @@ void registerLinkSoundSyncHandlers(
       throw const LinkException('invalid', 'Too many items in one request');
     }
     final device = request.args['device'];
-    final result = await ref
-        .read(linkSoundSyncProvider)
-        .exchange(
-          LinkSoundItem.listFromJson(
-            raw,
-            fallbackOrigin: device is String ? device : null,
-          ),
-        );
+    final theirs = LinkSoundItem.listFromJson(
+      raw,
+      fallbackOrigin: device is String ? device : null,
+    );
+    final carrier = switch (group.carrier) {
+      final provider? => ref.read(provider),
+      null => null,
+    };
+    var items = theirs;
+    var resend = false;
+    if (carrier != null) {
+      (items, resend) = await carrier.receive(request.args, theirs);
+    }
+    final result = await ref.read(group.sync).exchange(items);
     // Other phones catch up; the asking phone's extra exchange is a no-op.
-    if (result.applied > 0 || result.captured > 0) _notifiers[ref]?.call();
+    if (result.applied > 0 || result.captured > 0) _notifiers[ref]?[op]?.call();
     return {
       'device': result.device,
       'items': [for (final item in result.items) item.toJson()],
+      if (resend)
+        linkSyncResendField: true
+      else if (carrier != null)
+        ...await carrier.attach(result.items, theirs),
     };
   });
-  if (_watching[ref] != true) {
-    _watching[ref] = true;
-    _watchLocalChanges(ref);
-  }
+  final watching = _watching[ref] ??= {};
+  if (watching.add(op)) _watchLocalChanges(ref, group);
 }
 
-void _watchLocalChanges(Ref ref) {
+void _watchLocalChanges(Ref ref, LinkSyncGroup group) {
+  final op = group.op;
   Timer? timer;
   void changed() {
     timer?.cancel();
@@ -69,32 +92,24 @@ void _watchLocalChanges(Ref ref) {
       () async {
         if (!ref.mounted) return;
         try {
-          final captured = await ref.read(linkSoundSyncProvider).captureLocal();
-          if (captured > 0 && ref.mounted) _notifiers[ref]?.call();
+          final captured = await ref.read(group.sync).captureLocal();
+          if (captured > 0 && ref.mounted) _notifiers[ref]?[op]?.call();
         } on Object catch (error) {
-          _log.w('Could not check local sound settings: $error');
+          _log.w('Could not check local changes of $op: $error');
         }
       },
     );
   }
 
-  final presets = ref.listen(
-    equalizerProvider.select((state) => state.presets),
-    (_, _) => changed(),
-  );
-  final settings = ref.listen(
-    settingsProvider.select(
-      (settings) => linkSoundCanonical(linkSoundSettingValues(settings)),
-    ),
-    (_, _) => changed(),
-  );
-  final songs = ref.listen(songLyricsOffsetsProvider, (_, _) => changed());
+  final subscriptions = [
+    for (final edit in group.edits) ref.listen(edit, (_, _) => changed()),
+  ];
   ref.onDispose(() {
     timer?.cancel();
-    presets.close();
-    settings.close();
-    songs.close();
+    for (final subscription in subscriptions) {
+      subscription.close();
+    }
     // A rebuilt host registers again and watches anew.
-    _watching[ref] = null;
+    _watching[ref]?.remove(op);
   });
 }

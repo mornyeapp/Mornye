@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mornye/providers/equalizer_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
@@ -46,11 +47,16 @@ class LinkSoundSyncOption {
 /// Keeps [LinkSoundSyncOption] in shared preferences. Tests pass [initial],
 /// which skips reading it.
 class LinkSoundSyncOptionNotifier extends Notifier<LinkSoundSyncOption> {
-  LinkSoundSyncOptionNotifier({this.initial});
+  LinkSoundSyncOptionNotifier({this.initial, this.preference = enabledKey});
 
   static const enabledKey = 'link_phone_sync_sound';
+  static const profileKey = 'link_phone_sync_profile';
+  static const appKey = 'link_phone_sync_app';
 
   final LinkSoundSyncOption? initial;
+
+  /// The preference holding this switch; each synced group has its own.
+  final String preference;
 
   @override
   LinkSoundSyncOption build() {
@@ -63,9 +69,9 @@ class LinkSoundSyncOptionNotifier extends Notifier<LinkSoundSyncOption> {
     var enabled = false;
     try {
       enabled =
-          (await SharedPreferences.getInstance()).getBool(enabledKey) ?? false;
+          (await SharedPreferences.getInstance()).getBool(preference) ?? false;
     } on Object catch (error) {
-      _log.w('Could not read the sound sync choice: $error');
+      _log.w('Could not read the sync choice $preference: $error');
     }
     // A choice made meanwhile stands.
     if (ref.mounted && !state.loaded) {
@@ -79,11 +85,11 @@ class LinkSoundSyncOptionNotifier extends Notifier<LinkSoundSyncOption> {
     unawaited(() async {
       try {
         await (await SharedPreferences.getInstance()).setBool(
-          enabledKey,
+          preference,
           enabled,
         );
       } on Object catch (error) {
-        _log.w('Could not save the sound sync choice: $error');
+        _log.w('Could not save the sync choice $preference: $error');
       }
     }());
   }
@@ -94,15 +100,94 @@ final linkSoundSyncOptionProvider =
       LinkSoundSyncOptionNotifier.new,
     );
 
-/// Keeps the phone's saved sound settings equal to the linked computer's
-/// while "Sync sound settings" is on: when the switch turns on, on connect,
-/// when the computer sends `preferences.changed`, and after a local edit
-/// (debounced). Each run is one `POST preferences` exchange (see
-/// link_sound_sync_protocol.dart). A computer without the operation is left
-/// alone until the next connection.
+/// What a synced group moves beside its items, such as a picture too large
+/// to keep in them. The phone and the desktop use the same one.
+abstract interface class LinkSyncCarrier {
+  /// Before merging a peer's [items], which came in [message]. Returns the
+  /// items to merge and whether one was left out because what it needs did
+  /// not come along; the peer then sends again with [attach].
+  Future<(List<LinkSoundItem>, bool)> receive(
+    Map<dynamic, dynamic> message,
+    List<LinkSoundItem> items,
+  );
+
+  /// Fields to send beside this device's items [mine] to a peer that sent
+  /// [theirs], or that [asked] for them.
+  Future<Map<String, dynamic>> attach(
+    List<LinkSoundItem> mine,
+    List<LinkSoundItem> theirs, {
+    bool asked = false,
+  });
+}
+
+/// The reply field that asks the phone to send again with what its
+/// [LinkSyncCarrier.attach] gives.
+const linkSyncResendField = 'resend';
+
+/// One group of values Mornye Link keeps equal on two devices: where it is
+/// exchanged, the phone's switch for it and what counts as editing it.
+@immutable
+class LinkSyncGroup {
+  const LinkSyncGroup({
+    required this.op,
+    required this.label,
+    required this.option,
+    required this.sync,
+    required this.edits,
+    this.scope,
+    this.carrier,
+  });
+
+  /// The operation this group exchanges through.
+  final String op;
+
+  /// The `scope` of this group's `preferences.changed`; null for sound.
+  final String? scope;
+
+  /// What this group syncs, for the log.
+  final String label;
+
+  /// The phone's switch for this group.
+  final ProviderListenable<LinkSoundSyncOption> option;
+
+  /// This group's state on this device.
+  final ProviderListenable<LinkSoundSync> sync;
+
+  /// What changes when this device edits one of the group's values.
+  final List<ProviderListenable<Object?>> edits;
+
+  /// Moves what the group keeps outside its items, if anything.
+  final ProviderListenable<LinkSyncCarrier>? carrier;
+}
+
+/// The sound settings group ("Sync sound settings").
+final linkSoundSyncGroup = LinkSyncGroup(
+  op: LinkSoundSyncOps.preferences,
+  label: 'sound settings',
+  option: linkSoundSyncOptionProvider,
+  sync: linkSoundSyncProvider,
+  edits: [
+    equalizerProvider.select((state) => state.presets),
+    settingsProvider.select(
+      (settings) => linkSoundCanonical(linkSoundSettingValues(settings)),
+    ),
+    songLyricsOffsetsProvider,
+  ],
+);
+
+/// Keeps one group of the phone's values equal to the linked computer's
+/// while the group's switch is on: when the switch turns on, on connect,
+/// when the computer sends `preferences.changed` for the group, and after a
+/// local edit (debounced). Each run is one `POST` exchange of the group's
+/// operation (see link_sound_sync_protocol.dart). A computer without the
+/// operation is left alone until the next connection.
 ///
 /// App-lifetime on phones: the app root keeps it alive.
-class LinkSoundSyncRunner extends Notifier<void> {
+class LinkPreferenceSyncRunner extends Notifier<void> {
+  LinkPreferenceSyncRunner(this._group);
+
+  final LinkSyncGroup _group;
+
   LinkClientApi? _client;
   StreamSubscription<LinkConnectionState>? _states;
   StreamSubscription<Map<String, dynamic>>? _messages;
@@ -112,34 +197,24 @@ class LinkSoundSyncRunner extends Notifier<void> {
   bool? _pendingForce;
   bool _unsupported = false;
 
-  bool get _enabled => ref.read(linkSoundSyncOptionProvider).enabled;
+  bool get _enabled => ref.read(_group.option).enabled;
 
   @override
   void build() {
     ref.onDispose(_detach);
     ref.listen(linkActiveClientProvider, (_, client) => _attach(client));
-    ref.listen(linkSoundSyncOptionProvider.select((option) => option.enabled), (
-      _,
-      enabled,
-    ) {
-      if (enabled) {
+    ref.listen(_group.option, (previous, option) {
+      if (previous?.enabled == option.enabled) return;
+      if (option.enabled) {
         unawaited(_run(force: true));
       } else {
         _debounce?.cancel();
         _debouncedForce = false;
       }
     });
-    ref.listen(
-      equalizerProvider.select((state) => state.presets),
-      (_, _) => _localChanged(),
-    );
-    ref.listen(
-      settingsProvider.select(
-        (settings) => linkSoundCanonical(linkSoundSettingValues(settings)),
-      ),
-      (_, _) => _localChanged(),
-    );
-    ref.listen(songLyricsOffsetsProvider, (_, _) => _localChanged());
+    for (final edit in _group.edits) {
+      ref.listen(edit, (_, _) => _localChanged());
+    }
     _attach(ref.read(linkActiveClientProvider));
   }
 
@@ -160,7 +235,8 @@ class LinkSoundSyncRunner extends Notifier<void> {
       }
     });
     _messages = client.messages.listen((message) {
-      if (message['type'] == LinkSoundSyncMessages.preferencesChanged) {
+      if (message['type'] == LinkSoundSyncMessages.preferencesChanged &&
+          message['scope'] == _group.scope) {
         _schedule(
           ref.read(linkSoundSyncSettingsProvider).messageDebounce,
           force: true,
@@ -240,26 +316,41 @@ class LinkSoundSyncRunner extends Notifier<void> {
         client.connectionState != LinkConnectionState.connected) {
       return;
     }
-    final sync = ref.read(linkSoundSyncProvider);
+    final op = _group.op;
+    final label = _group.label;
+    final sync = ref.read(_group.sync);
+    final carrier = switch (_group.carrier) {
+      final provider? => ref.read(provider),
+      null => null,
+    };
     try {
       final mine = await sync.exchange(const []);
       if (!force && mine.captured == 0) return;
-      final reply = await client.post(LinkSoundSyncOps.preferences, {
+      final body = {
         'device': mine.device,
         'items': [for (final item in mine.items) item.toJson()],
-      });
+      };
+      var reply = await client.post(op, body);
+      if (carrier != null &&
+          reply is Map &&
+          reply[linkSyncResendField] == true) {
+        reply = await client.post(op, {
+          ...body,
+          ...await carrier.attach(mine.items, const [], asked: true),
+        });
+      }
       if (reply is! Map || reply['items'] is! List) {
         throw const LinkException('invalid', 'Malformed preferences reply');
       }
       final peer = reply['device'];
-      final applied = await sync.exchange(
-        LinkSoundItem.listFromJson(
-          reply['items'],
-          fallbackOrigin: peer is String ? peer : null,
-        ),
+      var items = LinkSoundItem.listFromJson(
+        reply['items'],
+        fallbackOrigin: peer is String ? peer : null,
       );
+      if (carrier != null) (items, _) = await carrier.receive(reply, items);
+      final applied = await sync.exchange(items);
       if (applied.applied > 0) {
-        _log.i('Applied ${applied.applied} sound settings from the computer');
+        _log.i('Applied ${applied.applied} $label from the computer');
       }
     } on LinkException catch (error) {
       if (error.code == 'not_found') {
@@ -267,11 +358,15 @@ class LinkSoundSyncRunner extends Notifier<void> {
         _unsupported = true;
         return;
       }
-      _log.w('Sound settings sync failed: $error');
+      _log.w('Sync of $label failed: $error');
     } on Object catch (error) {
-      _log.w('Sound settings sync failed: $error');
+      _log.w('Sync of $label failed: $error');
     }
   }
+}
+
+class LinkSoundSyncRunner extends LinkPreferenceSyncRunner {
+  LinkSoundSyncRunner() : super(linkSoundSyncGroup);
 }
 
 final linkSoundSyncRunnerProvider = NotifierProvider<LinkSoundSyncRunner, void>(

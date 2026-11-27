@@ -29,11 +29,19 @@ class UserProfileNotifier extends AsyncNotifier<UserProfile> {
     required String name,
     Uint8List? photo,
     bool removePhoto = false,
+    int? nameEditedMs,
+    int? photoEditedMs,
   }) async {
     await future;
     final profile = await ref
         .read(userProfileStoreProvider)
-        .save(name: name, photo: photo, removePhoto: removePhoto);
+        .save(
+          name: name,
+          photo: photo,
+          removePhoto: removePhoto,
+          nameEditedMs: nameEditedMs,
+          photoEditedMs: photoEditedMs,
+        );
     state = AsyncData(profile);
   }
 }

@@ -13,6 +13,8 @@ import 'package:mornye/services/link/desktop/link_desktop_host.dart';
 import 'package:mornye/services/link/features/link_phone_client.dart';
 import 'package:mornye/services/link/features/link_phone_options.dart';
 import 'package:mornye/services/link/link_client_api.dart';
+import 'package:mornye/services/link/sync/link_app_settings_sync.dart';
+import 'package:mornye/services/link/sync/link_profile_sync.dart';
 import 'package:mornye/services/link/sync/link_sound_sync_runner.dart';
 import 'package:mornye/services/local_network_access.dart';
 import 'package:mornye/theme/mornye_theme.dart';
@@ -320,6 +322,8 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
       settingsProvider.select((s) => s.linkHideDisconnectedSongs),
     );
     final soundSync = ref.watch(linkSoundSyncOptionProvider);
+    final profileSync = ref.watch(linkProfileSyncOptionProvider);
+    final settingsSync = ref.watch(linkAppSettingsSyncOptionProvider);
     // A shared phone finds itself on the network; leave it out.
     final ownServerId = ref.watch(
       linkDesktopHostProvider.select((host) => host.server?.serverId),
@@ -406,6 +410,28 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
                     onChanged: soundSync.loaded
                         ? ref
                               .read(linkSoundSyncOptionProvider.notifier)
+                              .setEnabled
+                        : null,
+                  ),
+                  SettingsSwitchItem(
+                    icon: Icons.account_circle_outlined,
+                    title: l10n.linkSyncProfileTitle,
+                    subtitle: l10n.linkSyncProfileSubtitle,
+                    value: profileSync.enabled,
+                    onChanged: profileSync.loaded
+                        ? ref
+                              .read(linkProfileSyncOptionProvider.notifier)
+                              .setEnabled
+                        : null,
+                  ),
+                  SettingsSwitchItem(
+                    icon: Icons.tune,
+                    title: l10n.linkSyncSettingsTitle,
+                    subtitle: l10n.linkSyncSettingsSubtitle,
+                    value: settingsSync.enabled,
+                    onChanged: settingsSync.loaded
+                        ? ref
+                              .read(linkAppSettingsSyncOptionProvider.notifier)
                               .setEnabled
                         : null,
                   ),

@@ -14006,6 +14006,22 @@
   "@linkSyncSoundSubtitle": {
     "description": "Subtitle of the Sync sound settings switch; names what is synced"
   },
+  "linkSyncProfileTitle": "Sync profile",
+  "@linkSyncProfileTitle": {
+    "description": "Mornye Link phone switch: the user's profile name and picture travel between this phone and the paired computer or phone"
+  },
+  "linkSyncProfileSubtitle": "Your name and picture stay the same on this phone and the other device",
+  "@linkSyncProfileSubtitle": {
+    "description": "Subtitle of the Sync profile switch; names what is synced"
+  },
+  "linkSyncSettingsTitle": "Sync settings",
+  "@linkSyncSettingsTitle": {
+    "description": "Mornye Link phone switch: some app settings travel between this phone and the paired computer or phone"
+  },
+  "linkSyncSettingsSubtitle": "App language, lyrics translation, skip buttons and autoplay stay the same on this phone and the other device. Settings about this device's screen, storage and sound output stay here",
+  "@linkSyncSettingsSubtitle": {
+    "description": "Subtitle of the Sync settings switch; names what is synced and what is not"
+  },
   "linkNearbySection": "On this network",
   "@linkNearbySection": {
     "description": "Section header for computers running Mornye found on the local network"

@@ -28,6 +28,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Skip Songs With the Headset Button**: On Android, press the button on wired earphones or a headset twice for the next song and three times for the previous one. One press still plays or pauses. Thanks @Mohitkadu16.
 - **Release Date Sort Keeps Albums Together**: Sorting songs by *Release Date* now lists each album whole and in track order, where same-day songs used to be mixed by title, and songs without a date come last. It works this way in the Library's Songs list and in search results, the Songs list shows the month and year above each group, and playlists, Liked Songs and the Wishlist gain a *Release Date* sort. Thanks @re-code-sh.
 - **Settings as a Sheet in Mornye**: On phones and tablets your profile picture opens Settings as a sheet over the page you were on.
+- **Mornye Link Syncs Your Profile and Settings**: The Link page on the phone has two more switches. *Sync profile* keeps your name and picture the same on the phone and the paired device. *Sync settings* does the same for the app language, lyrics translation and romanization choices, the skip buttons and autoplay. Both are off until you turn them on, and settings about a device's own screen, storage and sound output stay on that device.
 
 ### Improved
 

@@ -14,6 +14,8 @@ import 'package:mornye/services/link/client/link_client_controller.dart';
 import 'package:mornye/services/link/desktop/link_desktop_host.dart';
 import 'package:mornye/services/link/features/link_phone_features.dart';
 import 'package:mornye/services/link/link_source_presence.dart';
+import 'package:mornye/services/link/sync/link_app_settings_sync.dart';
+import 'package:mornye/services/link/sync/link_profile_sync.dart';
 import 'package:mornye/services/link/sync/link_sound_sync_runner.dart';
 import 'package:mornye/services/link/sync/link_sync_runner.dart';
 import 'package:mornye/theme/app_motion.dart';
@@ -287,6 +289,8 @@ class MornyeApp extends ConsumerWidget {
       ref.listen(linkClientControllerProvider, (_, _) {});
       ref.listen(linkSyncRunnerProvider, (_, _) {});
       ref.listen(linkSoundSyncRunnerProvider, (_, _) {});
+      ref.listen(linkProfileSyncRunnerProvider, (_, _) {});
+      ref.listen(linkAppSettingsSyncRunnerProvider, (_, _) {});
       ref.listen(linkPhoneFeaturesProvider, (_, _) {});
       ref.listen(linkTransferOfferNoticesProvider, (_, _) {});
       // Hides a computer's songs while it is not connected.
