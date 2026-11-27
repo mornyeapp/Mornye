@@ -749,8 +749,8 @@ int _positionOf(List<DesktopDestination> destinations, ShellTab tab) =>
     destinations.indexWhere((destination) => destination.tab == tab) + 1;
 
 /// Material 3 Expressive navigation rail for desktop windows: collapsed, or
-/// expanded to [desktopSidebarWidth] when [extended], with Settings anchored
-/// at the bottom. A menu button on top toggles it when [onToggleExtended] is
+/// expanded to [desktopSidebarWidth] when [extended], with the Store and
+/// Settings anchored at the bottom. A menu button on top toggles it when [onToggleExtended] is
 /// set. Expanded, the user's playlists follow the destinations when
 /// [onOpenLibraryLink] opens them.
 class DesktopNavigationRail extends StatelessWidget {
@@ -842,13 +842,16 @@ class DesktopNavigationRail extends StatelessWidget {
         ],
       );
     }
+    // The Store is set up once, so it waits at the bottom over Settings.
+    const pinned = [ShellTab.repository, ShellTab.settings];
     final primary = [
       for (final destination in destinations)
-        if (destination.tab != ShellTab.settings) destination,
+        if (!pinned.contains(destination.tab)) destination,
     ];
-    final settings = destinations
-        .where((destination) => destination.tab == ShellTab.settings)
-        .firstOrNull;
+    final bottom = [
+      for (final tab in pinned)
+        ...destinations.where((destination) => destination.tab == tab),
+    ];
     // Only reached with expressive motion on; reduced motion takes the
     // static rail above, so the fallback never animates.
     final motion = AppMotion.spatial(
@@ -941,10 +944,19 @@ class DesktopNavigationRail extends StatelessWidget {
                           ),
                         ),
                       ),
-                      if (settings != null)
+                      if (bottom.isNotEmpty)
                         Padding(
                           padding: const EdgeInsets.only(bottom: 16),
-                          child: item(settings),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              for (final (index, destination)
+                                  in bottom.indexed) ...[
+                                if (index > 0) SizedBox(height: gap),
+                                item(destination),
+                              ],
+                            ],
+                          ),
                         ),
                     ],
                   ),
@@ -1467,7 +1479,8 @@ class _RailDestinationState extends State<_RailDestination> {
 /// inset from the window edges, with the window controls and the sidebar
 /// button on top, then Search and the top-level destinations, the Library
 /// pages and the user's playlists under section headings, and the account
-/// row pinned at the bottom with Settings beside it. The panel takes a tint
+/// row pinned at the bottom with Settings beside it and the Store over it.
+/// The panel takes a tint
 /// from the page's artwork color when the page sets one. The sidebar
 /// button, View > Hide Sidebar and Control-Command-S hide it completely.
 ///
@@ -1544,14 +1557,10 @@ class DesktopSidebar extends ConsumerWidget {
       );
     }
 
-    // Search leads the list.
+    // Search leads the list. The Store is set up once, so it waits at the
+    // bottom with Settings.
     final topLevel = [
-      for (final tab in [
-        ShellTab.search,
-        ShellTab.home,
-        ShellTab.radio,
-        ShellTab.repository,
-      ])
+      for (final tab in [ShellTab.search, ShellTab.home, ShellTab.radio])
         ...destinations.where((destination) => destination.tab == tab),
       if (links.isEmpty)
         ...destinations.where(
@@ -1561,6 +1570,9 @@ class DesktopSidebar extends ConsumerWidget {
     final libraryPosition = _positionOf(destinations, ShellTab.library);
     final settings = destinations
         .where((destination) => destination.tab == ShellTab.settings)
+        .firstOrNull;
+    final store = destinations
+        .where((destination) => destination.tab == ShellTab.repository)
         .firstOrNull;
     final list = ValueListenableBuilder<String?>(
       valueListenable: desktopSidebarLink,
@@ -1659,6 +1671,7 @@ class DesktopSidebar extends ConsumerWidget {
                 Expanded(child: list),
                 if (settings != null)
                   _SidebarAccountRow(
+                    above: store == null ? null : destinationRow(store),
                     settings: settings,
                     settingsSelected: selected == ShellTab.settings,
                     settingsTooltip: desktopDestinationTooltip(
@@ -1808,6 +1821,7 @@ class _SidebarArtwork extends StatelessWidget {
 /// profile picture and name, which open the profile, then Settings.
 class _SidebarAccountRow extends ConsumerWidget {
   const _SidebarAccountRow({
+    this.above,
     required this.settings,
     required this.settingsSelected,
     required this.settingsTooltip,
@@ -1815,6 +1829,8 @@ class _SidebarAccountRow extends ConsumerWidget {
     required this.onOpenProfile,
   });
 
+  /// A destination row pinned over the account row, under the same hairline.
+  final Widget? above;
   final DesktopDestination settings;
   final bool settingsSelected;
   final String settingsTooltip;
@@ -1842,75 +1858,87 @@ class _SidebarAccountRow extends ConsumerWidget {
       ),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(10, 6, 10, 8),
-        child: Row(
-          children: [
-            Expanded(
-              child: Semantics(
-                button: true,
-                label: semanticLabel,
-                excludeSemantics: true,
-                child: InkWell(
-                  key: const ValueKey('desktop-sidebar-account'),
-                  borderRadius: radius,
-                  hoverColor: _SidebarRow.hoverFill(context),
-                  onTap: onOpenProfile,
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(minHeight: 40),
-                    child: Row(
-                      children: [
-                        const SizedBox(width: 8),
-                        SizedBox.square(
-                          dimension: 28,
-                          child: ProfileAvatar(
-                            name: name,
-                            photoPath: profile?.photoPath,
-                            size: 28,
+        child: _withAbove(
+          Row(
+            children: [
+              Expanded(
+                child: Semantics(
+                  button: true,
+                  label: semanticLabel,
+                  excludeSemantics: true,
+                  child: InkWell(
+                    key: const ValueKey('desktop-sidebar-account'),
+                    borderRadius: radius,
+                    hoverColor: _SidebarRow.hoverFill(context),
+                    onTap: onOpenProfile,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 40),
+                      child: Row(
+                        children: [
+                          const SizedBox(width: 8),
+                          SizedBox.square(
+                            dimension: 28,
+                            child: ProfileAvatar(
+                              name: name,
+                              photoPath: profile?.photoPath,
+                              size: 28,
+                            ),
                           ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            label,
-                            style: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(
-                                  color: colorScheme.onSurface,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              label,
+                              style: Theme.of(context).textTheme.bodySmall
+                                  ?.copyWith(
+                                    color: colorScheme.onSurface,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
-            Semantics(
-              selected: settingsSelected,
-              child: AppIconButton(
-                key: const ValueKey('desktop-sidebar-settings'),
-                tooltip: settingsTooltip,
-                isSelected: settingsSelected,
-                iconSize: 18,
-                color: settingsSelected
-                    ? colorScheme.primary
-                    : colorScheme.onSurfaceVariant,
-                // A fill marks Settings as open by more than its color.
-                style: settingsSelected
-                    ? IconButton.styleFrom(
-                        backgroundColor: _SidebarRow.selectionFill(context),
-                      )
-                    : null,
-                icon: AppIcon(
-                  settingsSelected ? settings.selectedIcon : settings.icon,
+              Semantics(
+                selected: settingsSelected,
+                child: AppIconButton(
+                  key: const ValueKey('desktop-sidebar-settings'),
+                  tooltip: settingsTooltip,
+                  isSelected: settingsSelected,
+                  iconSize: 18,
+                  color: settingsSelected
+                      ? colorScheme.primary
+                      : colorScheme.onSurfaceVariant,
+                  // A fill marks Settings as open by more than its color.
+                  style: settingsSelected
+                      ? IconButton.styleFrom(
+                          backgroundColor: _SidebarRow.selectionFill(context),
+                        )
+                      : null,
+                  icon: AppIcon(
+                    settingsSelected ? settings.selectedIcon : settings.icon,
+                  ),
+                  onPressed: onOpenSettings,
                 ),
-                onPressed: onOpenSettings,
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
+    );
+  }
+
+  Widget _withAbove(Widget account) {
+    final row = above;
+    if (row == null) return account;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [row, const SizedBox(height: 2), account],
     );
   }
 }

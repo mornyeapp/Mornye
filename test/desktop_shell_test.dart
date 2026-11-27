@@ -1001,13 +1001,16 @@ void main() {
       final settings = tester.getRect(find.text('settings'));
       final allPlaylists = tester.getRect(find.text('All Playlists'));
       final playlist = tester.getRect(find.text('Road trip'));
+      final store = tester.getRect(find.text('repository'));
       expect(find.text('Playlists'), findsOneWidget);
       expect(
         allPlaylists.top,
-        greaterThan(tester.getRect(find.text('repository')).bottom),
+        greaterThan(tester.getRect(find.text('search')).bottom),
       );
       expect(playlist.top, greaterThan(allPlaylists.bottom));
-      expect(settings.top, greaterThan(playlist.bottom));
+      // The Store waits at the bottom, over Settings.
+      expect(store.top, greaterThan(playlist.bottom));
+      expect(settings.top, greaterThan(store.bottom));
       // Rows start their icons at the destination icons and fill the rail.
       final row = tester.getRect(
         find.byKey(const ValueKey('desktop-rail-link:playlist:mix')),
@@ -1286,6 +1289,32 @@ void main() {
       expect(home.height, 32);
       // The sidebar runs to the window's edge, so its rows bring the inset.
       expect(home.left, 10);
+    });
+
+    testWidgets('the Store row sits at the bottom, over the account row', (
+      tester,
+    ) async {
+      await pumpShell(tester, mornye: true, width: 1400);
+
+      final store = tester.getRect(
+        find.ancestor(
+          of: find.text('repository'),
+          matching: find.byType(InkWell),
+        ),
+      );
+      final library = tester.getRect(find.text('library'));
+      final account = tester.getRect(
+        find.byKey(const ValueKey('desktop-sidebar-account')),
+      );
+      expect(store.height, 32);
+      expect(store.left, 10);
+      expect(store.top, greaterThan(library.bottom + 100));
+      expect(account.top, greaterThanOrEqualTo(store.bottom));
+      expect(account.top - store.bottom, lessThan(8));
+      // Its shortcut number does not move with it.
+      expect(findByTooltip('repository (Ctrl+3)'), findsOneWidget);
+      await tester.tap(find.text('repository'));
+      expect(selections, [ShellTab.repository]);
     });
 
     testWidgets('the sidebar is one piece with the window', (tester) async {
