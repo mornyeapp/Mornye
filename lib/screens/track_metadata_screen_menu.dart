@@ -410,6 +410,8 @@ extension _TrackMetadataMenu on _TrackMetadataScreenState {
       showMornyeContextMenu<void>(
         context: screenContext,
         anchor: anchor,
+        // The header's More button is a round glass button of its own.
+        roundControl: anchor != null,
         builder: buildMenu,
       );
       return;

@@ -559,6 +559,25 @@ void main() {
       bool clearGlass = false,
       bool reduceMotion = false,
     }) async {
+      Widget button(BuildContext context) => TextButton(
+        onPressed: () => showMornyeContextMenu<String>(
+          context: context,
+          roundControl: !plainControl,
+          builder: (menuContext) => MornyeContextMenu(
+            clearGlass: clearGlass,
+            groups: [
+              [
+                MornyeMenuAction(
+                  icon: CupertinoIcons.play,
+                  label: 'Play',
+                  onPressed: () => Navigator.of(menuContext).pop('Play'),
+                ),
+              ],
+            ],
+          ),
+        ),
+        child: const Text('Open'),
+      );
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
@@ -579,30 +598,10 @@ void main() {
             ),
             home: Scaffold(
               body: Center(
-                child: MornyeMenuReturn(
-                  child: Builder(
-                    builder: (context) => TextButton(
-                      onPressed: () => showMornyeContextMenu<String>(
-                        context: context,
-                        plainControl: plainControl,
-                        builder: (menuContext) => MornyeContextMenu(
-                          clearGlass: clearGlass,
-                          groups: [
-                            [
-                              MornyeMenuAction(
-                                icon: CupertinoIcons.play,
-                                label: 'Play',
-                                onPressed: () =>
-                                    Navigator.of(menuContext).pop('Play'),
-                              ),
-                            ],
-                          ],
-                        ),
-                      ),
-                      child: const Text('Open'),
-                    ),
-                  ),
-                ),
+                // A plain control is wrapped so the glass can press it back.
+                child: plainControl
+                    ? MornyeMenuReturn(child: Builder(builder: button))
+                    : Builder(builder: button),
               ),
             ),
           ),
@@ -666,7 +665,6 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 235));
       expect(glassHidden(tester), isFalse);
-      expect(controlScale(tester), 1);
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
     });

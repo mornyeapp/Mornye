@@ -14,6 +14,7 @@ import 'package:mornye/theme/material_expressive.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/mornye_icons.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
+import 'package:mornye/widgets/mornye_context_menu.dart';
 import 'package:mornye/widgets/mornye_glass_press.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
@@ -738,7 +739,14 @@ class MornyeActionCapsule extends ConsumerWidget {
           child: HeaderActionGroup(
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 2),
-              child: Row(mainAxisSize: MainAxisSize.min, children: children),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  // The capsule is not round, so a button's menu has no
+                  // round drop: it presses the glyph back instead.
+                  for (final child in children) MornyeMenuReturn(child: child),
+                ],
+              ),
             ),
           ),
         ),
@@ -1263,6 +1271,8 @@ class HeaderMoreButton extends StatelessWidget {
           contextMenuOriginOf(context) ??
           Offset.zero,
       origin: contextMenuOriginOf(context),
+      // Round while it stands alone; a capsule's buttons are marked plain.
+      roundControl: true,
       groups: groups(),
     ),
   );

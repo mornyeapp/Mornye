@@ -1700,7 +1700,6 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
     final action = await showMornyeContextMenu<String>(
       context: titleContext,
       preferAbove: true,
-      plainControl: true,
       maxWidth: 280,
       builder: (_) => MornyePlayerNavigationMenu(mediaItem: mediaItem),
     );
@@ -1780,7 +1779,6 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
             context: context,
             anchor: anchor,
             preferAbove: true,
-            plainControl: true,
             maxWidth: 280,
             builder: (_) => MornyePlayerActionsSheet(
               mediaItem: mediaItem,

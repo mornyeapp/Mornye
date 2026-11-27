@@ -7,6 +7,7 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/header_toolbar_actions.dart';
+import 'package:mornye/widgets/mornye_context_menu.dart';
 
 import 'support/tooltip_finder.dart';
 
@@ -102,4 +103,61 @@ void main() {
       expect(find.byType(MornyeActionCapsule), findsNothing);
     });
   }
+
+  group('a closing More menu in Mornye', () {
+    bool glassHidden(WidgetTester tester) => !tester
+        .widget<Visibility>(
+          find
+              .descendant(
+                of: find.byType(MornyeContextMenu),
+                matching: find.byType(Visibility),
+              )
+              .first,
+        )
+        .visible;
+
+    Future<void> startClosing(WidgetTester tester) async {
+      await tester.tap(findByTooltip('Show menu').first);
+      await tester.pumpAndSettle();
+      expect(find.byType(MornyeContextMenu), findsOneWidget);
+      await tester.tapAt(const Offset(8, 800));
+      await tester.pump();
+    }
+
+    testWidgets('leaves no round drop on a shared capsule', (tester) async {
+      await _pump(tester, mornye: true);
+      double moreScale() => tester
+          .widget<ScaleTransition>(
+            find
+                .descendant(
+                  of: find.byType(MornyeMenuReturn),
+                  matching: find.byType(ScaleTransition),
+                )
+                .last,
+          )
+          .scale
+          .value;
+      expect(moreScale(), 1);
+      await startClosing(tester);
+      await tester.pump(const Duration(milliseconds: 160));
+      await tester.pump(const Duration(milliseconds: 60));
+      // The glass presses the glyph back as it reaches it, then is gone.
+      expect(moreScale(), lessThan(0.95));
+      await tester.pump(const Duration(milliseconds: 15));
+      expect(glassHidden(tester), isTrue);
+      await tester.pumpAndSettle();
+      expect(moreScale(), 1);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('returns as a drop to a round button', (tester) async {
+      await _pump(tester, mornye: true, share: false);
+      expect(find.byType(MornyeMenuReturn), findsNothing);
+      await startClosing(tester);
+      await tester.pump(const Duration(milliseconds: 235));
+      expect(glassHidden(tester), isFalse);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    });
+  });
 }

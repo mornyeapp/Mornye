@@ -88,6 +88,8 @@ Future<bool> showHeaderMenu(
       contextMenuOriginOf(button) ??
       Offset.zero,
   origin: contextMenuOriginOf(button),
+  // Round while it stands alone; a capsule's buttons are marked plain.
+  roundControl: true,
   quickActions: quickActions,
   groups: groups,
 );

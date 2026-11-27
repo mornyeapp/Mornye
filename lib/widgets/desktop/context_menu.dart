@@ -57,12 +57,14 @@ const double _mornyeMenuWidth = 280;
 /// The Mornye menu opens out of [origin], the control that asked for it,
 /// or else out of [position]. It shows [quickActions] as a row of
 /// shortcuts above the groups; Material lists them as its first group.
+/// [roundControl] is as in [showMornyeContextMenu].
 Future<bool> showContextMenu(
   BuildContext context, {
   required Offset position,
   required List<List<ContextMenuAction>> groups,
   List<ContextMenuAction> quickActions = const [],
   Offset? origin,
+  bool roundControl = false,
 }) async {
   final mornye = context.isMornye;
   final visible = [
@@ -91,6 +93,7 @@ Future<bool> showContextMenu(
       anchor: Rect.fromLTWH(position.dx, position.dy - 8, _mornyeMenuWidth, 0),
       // That anchor is as wide as the menu, so its center is not the control.
       origin: origin ?? position,
+      roundControl: roundControl,
       maxWidth: _mornyeMenuWidth,
       builder: (menuContext) => MornyeContextMenu(
         dense: true,

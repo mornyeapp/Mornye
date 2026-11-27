@@ -19,6 +19,7 @@ void main() {
     WidgetTester tester,
     Rect anchor, {
     bool reduced = false,
+    bool round = true,
     GlobalKey? capture,
   }) async {
     tester.view.physicalSize = const Size(390, 844);
@@ -50,6 +51,7 @@ void main() {
                   onPressed: () => showMornyeContextMenu<void>(
                     context: context,
                     anchor: anchor,
+                    roundControl: round,
                     builder: (context) => MornyeContextMenu(
                       groups: [
                         [
@@ -211,6 +213,53 @@ void main() {
     await tester.pump();
     expect(visibleBounds(tester).width, mornyeMenuWidth);
     expect(panel(tester).glassProgress, 1);
+    await tester.tap(find.text('Play'));
+    await tester.pumpAndSettle();
+    expect(find.byType(MornyeContextMenu), findsNothing);
+  });
+
+  testWidgets('a menu with no round button to pour from grows from nothing', (
+    tester,
+  ) async {
+    const anchor = Rect.fromLTWH(325, 100, 44, 44);
+    await open(tester, anchor, round: false);
+    await tester.pump();
+    // Nothing is painted yet: no drop marks the control.
+    bool painted() => tester
+        .widget<Visibility>(
+          find
+              .descendant(
+                of: find.byType(MornyeContextMenu),
+                matching: find.byType(Visibility),
+              )
+              .first,
+        )
+        .visible;
+    expect(painted(), isFalse);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(painted(), isTrue);
+    final flying = visibleBounds(tester);
+    expect(flying.width, lessThan(mornyeMenuWidth));
+    // It pours down from the control toward the menu's place under it.
+    expect(flying.left, lessThanOrEqualTo(anchor.center.dx));
+    expect(flying.right, greaterThanOrEqualTo(anchor.center.dx));
+    expect(flying.top, greaterThanOrEqualTo(anchor.center.dy));
+    await tester.pumpAndSettle();
+    expect(visibleBounds(tester).width, closeTo(mornyeMenuWidth, 0.01));
+    await tester.tap(find.text('Play'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Reduce Motion shows that menu at once too', (tester) async {
+    await open(
+      tester,
+      const Rect.fromLTWH(325, 100, 44, 44),
+      reduced: true,
+      round: false,
+    );
+    await tester.pump();
+    expect(visibleBounds(tester).width, mornyeMenuWidth);
     await tester.tap(find.text('Play'));
     await tester.pumpAndSettle();
     expect(find.byType(MornyeContextMenu), findsNothing);

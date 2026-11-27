@@ -20,9 +20,10 @@ Rect? mornyeMenuAnchor(BuildContext context) {
   return box.localToGlobal(Offset.zero) & box.size;
 }
 
-/// A control with no shape of its own, such as bare icon glyphs, that a menu
-/// opens from. The menu's glass presses it back as it returns, and it springs
-/// to rest. Put it above the context given to [showMornyeContextMenu].
+/// A control with no round shape of its own that a menu opens from: a bare
+/// icon glyph, or a button sharing one glass capsule with others. The
+/// menu's glass presses it back as it returns, and it springs to rest. Put
+/// it above the context given to [showMornyeContextMenu].
 class MornyeMenuReturn extends StatefulWidget {
   const MornyeMenuReturn({super.key, required this.child});
 
@@ -74,11 +75,10 @@ class MornyeMenuReturnState extends State<MornyeMenuReturn>
       ScaleTransition(scale: _scale, child: widget.child);
 }
 
-/// [plainControl] is for a control with no shape of its own, such as the
-/// player's bare More glyph: the glass then grows from nothing and returns to
-/// nothing, where it otherwise starts and ends as a round drop the size of a
-/// toolbar button. A [MornyeMenuReturn] above [context] is pushed as the
-/// glass returns.
+/// The glass grows from nothing and returns to nothing. [roundControl] is
+/// for a round glass toolbar button standing alone: the glass then starts
+/// and ends as a round drop of that button's size. A [MornyeMenuReturn]
+/// above [context] is never round, and is pushed as the glass returns.
 ///
 /// [preview] is for a held item, usually a [MornyeMenuPreview]: a card lifts
 /// from the item to a place where the pair fits, and the menu opens under
@@ -91,7 +91,7 @@ Future<T?> showMornyeContextMenu<T>({
   Rect? anchor,
   Offset? origin,
   bool preferAbove = false,
-  bool plainControl = false,
+  bool roundControl = false,
   double maxWidth = mornyeMenuWidth,
   Widget? preview,
   ValueChanged<bool>? onLift,
@@ -100,9 +100,8 @@ Future<T?> showMornyeContextMenu<T>({
   final held = MediaQuery.sizeOf(context).height >= 520 ? preview : null;
   _PreviewLift? flight;
   final navigator = Navigator.of(context, rootNavigator: true);
-  final control = plainControl
-      ? context.findAncestorStateOfType<MornyeMenuReturnState>()
-      : null;
+  final control = context.findAncestorStateOfType<MornyeMenuReturnState>();
+  final plain = !roundControl || control != null;
   final themes = InheritedTheme.capture(from: context, to: navigator.context);
   final screenAnchor = anchor ?? mornyeMenuAnchor(context);
   // Interface size scales the overlay, so screen points must be mapped in.
@@ -207,7 +206,7 @@ Future<T?> showMornyeContextMenu<T>({
           child: _MenuFlight(
             animation: animation,
             anchor: flightOrigin,
-            dropSize: plainControl ? 0 : _toolbarDropSize,
+            dropSize: plain ? 0 : _toolbarDropSize,
             onReturn: control?.push,
             child: themes.wrap(Builder(builder: builder)),
           ),
@@ -447,9 +446,13 @@ class _LiquidMenuGlassState extends State<_LiquidMenuGlass> {
               animation.status == AnimationStatus.reverse,
           // With no drop the glass ends as nothing: laid out, not painted.
           // It keeps its size: a menu placed by its height must not move
-          // once the glass shows.
+          // once the glass shows. Before the first layout there is no size
+          // to go by, and with reduced motion no later frame, so the
+          // progress decides.
           child: Visibility(
-            visible: dropSize != 0 || shortest >= 1,
+            visible:
+                dropSize != 0 ||
+                (resting.isEmpty ? math.min(width, height) > 0 : shortest >= 1),
             maintainSize: true,
             maintainAnimation: true,
             maintainState: true,
