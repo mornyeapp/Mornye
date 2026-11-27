@@ -25,6 +25,19 @@ class _FailingCollections extends LibraryCollectionsNotifier {
       throw StateError('disk full');
 }
 
+class _RecordingCollections extends LibraryCollectionsNotifier {
+  static final created = <String>[];
+
+  @override
+  LibraryCollectionsState build() => LibraryCollectionsState(isLoaded: true);
+
+  @override
+  Future<String> createPlaylist(String name) async {
+    created.add(name);
+    throw StateError('stop here');
+  }
+}
+
 const _track = Track(
   id: 'song',
   name: 'Song',
@@ -38,6 +51,7 @@ Future<void> _open(
   required bool mornye,
   required Future<List<PlaylistPickerSummary>> Function() load,
   LibraryCollectionsNotifier Function()? collections,
+  String? prefill,
 }) async {
   final theme = mornye ? MornyeTheme.build(Brightness.dark) : AppTheme.light();
   await tester.pumpWidget(
@@ -58,8 +72,9 @@ Future<void> _open(
         home: Consumer(
           builder: (context, ref, _) => Scaffold(
             body: TextButton(
-              onPressed: () =>
-                  showAddTrackToPlaylistSheet(context, ref, _track),
+              onPressed: () => showAddTracksToPlaylistSheet(context, ref, [
+                _track,
+              ], playlistNamePrefill: prefill),
               child: const Text('Open'),
             ),
           ),
@@ -116,5 +131,60 @@ void main() {
       );
       expect(tester.takeException(), isNull);
     });
+
+    testWidgets('a new playlist starts with the given name, which can still '
+        'be changed ($mornye)', (tester) async {
+      _RecordingCollections.created.clear();
+      await _open(
+        tester,
+        mornye: mornye,
+        load: () async => const [],
+        collections: _RecordingCollections.new,
+        prefill: albumPlaylistName(album: 'Album', artist: 'Artist'),
+      );
+      await tester.tap(find.text('Create playlist').last);
+      await tester.pumpAndSettle();
+      final field = tester.widget<EditableText>(find.byType(EditableText));
+      expect(field.controller.text, 'Artist - Album');
+
+      await tester.enterText(
+        find.byType(EditableText),
+        'Artist - Album (live)',
+      );
+      await tester.tap(find.text('Create').last);
+      await tester.pumpAndSettle();
+      expect(_RecordingCollections.created, ['Artist - Album (live)']);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('without a name to start from the field is empty ($mornye)', (
+      tester,
+    ) async {
+      await _open(tester, mornye: mornye, load: () async => const []);
+      await tester.tap(find.text('Create playlist').last);
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<EditableText>(find.byType(EditableText)).controller.text,
+        isEmpty,
+      );
+      expect(tester.takeException(), isNull);
+    });
   }
+
+  test('an album\'s playlist name is its artist, then the album', () {
+    expect(
+      albumPlaylistName(album: 'Album', artist: 'Artist'),
+      'Artist - Album',
+    );
+    expect(
+      albumPlaylistName(album: ' Album ', artist: ' Artist '),
+      'Artist - Album',
+    );
+    // No artist: the album alone, with no dash left over.
+    expect(albumPlaylistName(album: 'Album'), 'Album');
+    expect(albumPlaylistName(album: 'Album', artist: '  '), 'Album');
+    // No album name: nothing to start from.
+    expect(albumPlaylistName(album: '', artist: 'Artist'), isNull);
+    expect(albumPlaylistName(album: '  '), isNull);
+  });
 }

@@ -445,6 +445,10 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
             ref,
             items: _albumItems(),
             onPlay: play ? _playAll : null,
+            playlistName: albumPlaylistName(
+              album: widget.albumName,
+              artist: widget.artistName,
+            ),
           ),
           hasCover: coverPath != null,
           hasMotion:
@@ -613,6 +617,10 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
               Navigator.of(context, rootNavigator: true).context,
               ref,
               [for (final item in _albumItems()) item.toTrack()],
+              playlistNamePrefill: albumPlaylistName(
+                album: widget.albumName,
+                artist: widget.artistName,
+              ),
             ),
           );
         },

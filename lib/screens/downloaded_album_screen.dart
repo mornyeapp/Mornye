@@ -540,6 +540,10 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
                       context,
                       ref,
                       items: albumItems(),
+                      playlistName: albumPlaylistName(
+                        album: widget.albumName,
+                        artist: widget.artistName,
+                      ),
                     ),
                     transfers,
                   ],
@@ -562,6 +566,10 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
                   for (final track in tracks)
                     UnifiedLibraryItem.fromDownloadHistory(track).toTrack(),
                 ],
+                playlistNamePrefill: albumPlaylistName(
+                  album: widget.albumName,
+                  artist: widget.artistName,
+                ),
               ),
             )
           : null,
@@ -572,6 +580,10 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
               ref,
               items: albumItems(),
               onPlay: () => _playAll(tracks),
+              playlistName: albumPlaylistName(
+                album: widget.albumName,
+                artist: widget.artistName,
+              ),
             ),
     );
   }

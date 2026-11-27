@@ -22,6 +22,16 @@ import 'package:mornye/widgets/mornye_chrome.dart';
 
 final _log = AppLogger('PlaylistPicker');
 
+/// "Artist - Album": the name a playlist made from a whole album starts
+/// with, which the listener can still change. The album alone when it has
+/// no artist; null, so the field stays empty, when it has no name.
+String? albumPlaylistName({required String album, String? artist}) {
+  final name = album.trim();
+  if (name.isEmpty) return null;
+  final by = artist?.trim() ?? '';
+  return by.isEmpty ? name : '$by - $name';
+}
+
 Future<void> showAddTrackToPlaylistSheet(
   BuildContext context,
   WidgetRef ref,

@@ -24,7 +24,8 @@ import 'package:mornye/widgets/network_upload_actions.dart';
 /// this computer" while a phone is connected. Actions that finish with the
 /// menu (play, queue, playlist, transfers, album, copy, details) call
 /// [onDone] to end the selection; the bulk actions keep it and end it
-/// themselves.
+/// themselves. A menu for a whole album passes [playlistName], which a
+/// playlist made from it starts with.
 List<List<ContextMenuAction>> libraryTrackMenuGroups(
   BuildContext context,
   WidgetRef ref, {
@@ -35,6 +36,7 @@ List<List<ContextMenuAction>> libraryTrackMenuGroups(
   VoidCallback? onReEnrich,
   VoidCallback? onConvert,
   VoidCallback? onDelete,
+  String? playlistName,
 }) {
   if (items.isEmpty) return const [];
   final l10n = context.l10n;
@@ -83,7 +85,12 @@ List<List<ContextMenuAction>> libraryTrackMenuGroups(
         onSelected: () {
           final tracks = [for (final item in items) item.toTrack()];
           onDone?.call();
-          showAddTracksToPlaylistSheet(root, ref, tracks);
+          showAddTracksToPlaylistSheet(
+            root,
+            ref,
+            tracks,
+            playlistNamePrefill: playlistName,
+          );
         },
       ),
     ],

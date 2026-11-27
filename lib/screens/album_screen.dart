@@ -704,8 +704,12 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
               downloadIcon: Icons.download,
               onDownloadAll: () => _downloadAll(context),
               addToPlaylistIcon: Icons.add,
-              onAddToPlaylist: () =>
-                  showAddTracksToPlaylistSheet(context, ref, tracks),
+              onAddToPlaylist: () => showAddTracksToPlaylistSheet(
+                context,
+                ref,
+                tracks,
+                playlistNamePrefill: _playlistName(tracks, artistName),
+              ),
             ),
       appBarTitle: isSelectionMode
           ? context.l10n.selectionSelected(selectedIds.length)
@@ -1011,6 +1015,13 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
       tracks.firstOrNull?.artistName ??
       '';
 
+  /// The name a playlist made from this whole album starts with.
+  String? _playlistName(List<Track> tracks, String? artistName) =>
+      albumPlaylistName(
+        album: widget.albumName,
+        artist: _albumArtists(tracks, artistName),
+      );
+
   void _shareAlbum(List<Track> tracks, String? artistName) => showSongShare(
     context,
     title: widget.albumName,
@@ -1070,7 +1081,12 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
             icon: Icons.playlist_add,
             label: l10n.collectionAddToPlaylist,
             onSelected: enabled
-                ? () => showAddTracksToPlaylistSheet(context, ref, tracks)
+                ? () => showAddTracksToPlaylistSheet(
+                    context,
+                    ref,
+                    tracks,
+                    playlistNamePrefill: _playlistName(tracks, artistName),
+                  )
                 : null,
           ),
         ],
