@@ -220,6 +220,7 @@ abstract final class MornyeMotion {
   static final SpringDescription _standardSpring = _spring(350);
   static final SpringDescription _slowSpring = _spring(500);
   static final SpringDescription _snappySpring = _spring(350, 0.15);
+  static final SpringDescription _carrySpring = _spring(480, 0.15);
   static final SpringDescription _landingSpring = _spring(500, 0.22);
   static final SpringDescription _glassPressSpring = _spring(300, 0.25);
   static final SpringDescription _glassMorphSpring = _spring(480, 0.22);
@@ -237,9 +238,14 @@ abstract final class MornyeMotion {
   static SpringDescription get slowSpring => MotionPace.spring(_slowSpring);
 
   /// A control with a physical feel that lands with a slight bounce, as the
-  /// system's `snappy` spring: a selection pill, a switch thumb. Not for a
-  /// surface whose size resizes other content.
+  /// system's `snappy` spring: a switch thumb. Not for a surface whose size
+  /// resizes other content.
   static SpringDescription get snappySpring => MotionPace.spring(_snappySpring);
+
+  /// A selection carried to another slot, in a tab bar or a segmented
+  /// control: the bounce of [snappySpring], slow enough to see the glass
+  /// travel.
+  static SpringDescription get carrySpring => MotionPace.spring(_carrySpring);
 
   /// A full-screen surface dragged shut: it lands with its weight, a few
   /// points past its resting place, and returns.

@@ -187,7 +187,7 @@ class _MornyeSelectionPillState extends State<MornyeSelectionPill>
     _landed = false;
     _slide.animateWith(
       SpringSimulation(
-        MornyeMotion.snappySpring,
+        MornyeMotion.carrySpring,
         _slide.value,
         target,
         velocity ?? _slide.velocity,
