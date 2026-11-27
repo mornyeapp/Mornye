@@ -25,6 +25,7 @@ import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/file_access.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
+import 'package:mornye/utils/reveal_in_file_manager.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
 import 'package:mornye/widgets/animation_utils.dart';
 import 'package:mornye/widgets/app_icon.dart';
@@ -39,6 +40,7 @@ import 'package:mornye/widgets/desktop/desktop_selection.dart';
 import 'package:mornye/widgets/desktop/detail_header.dart';
 import 'package:mornye/widgets/desktop/hover_play_button.dart';
 import 'package:mornye/widgets/desktop/library_track_menu.dart';
+import 'package:mornye/widgets/desktop/reveal_action.dart';
 import 'package:mornye/widgets/desktop/track_table.dart';
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/expressive_button.dart';
@@ -392,6 +394,7 @@ class _LibraryDirectoryViewState extends ConsumerState<LibraryDirectoryView>
               coverFile: folder.coverFile,
             ),
           ),
+          ?revealMenuAction(context, folder.path),
         ],
         ...groups,
       ],
@@ -583,10 +586,8 @@ class _LibraryDirectoryViewState extends ConsumerState<LibraryDirectoryView>
             ? null
             // Built inside the header, so Material reads its artwork scheme.
             : Builder(
-                builder: (header) => Text(
-                  folder.path,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
+                builder: (header) => _FolderPath(
+                  path: folder.path,
                   style: Theme.of(header).textTheme.titleMedium?.copyWith(
                     color: Theme.of(header).colorScheme.onSurfaceVariant,
                   ),
@@ -1015,6 +1016,45 @@ class _LibraryDirectoryViewState extends ConsumerState<LibraryDirectoryView>
           if (item == null) return;
           showSelectionMenu(id, () => _showSongMenu(item, position));
         },
+      ),
+    );
+  }
+}
+
+/// The desktop header's folder path. A click shows the folder in the file
+/// manager when it is on this computer; a server's path is plain text.
+class _FolderPath extends StatelessWidget {
+  const _FolderPath({required this.path, required this.style});
+
+  final String path;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Text(
+      path,
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+      style: style,
+    );
+    if (!canRevealInFileManager(path)) return text;
+    return Tooltip(
+      message: revealInFileManagerLabel(context.l10n),
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: GestureDetector(
+          key: const ValueKey('folder-path-reveal'),
+          behavior: HitTestBehavior.opaque,
+          onTap: () => revealWithFeedback(context, path),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(child: text),
+              const SizedBox(width: 6),
+              AppIcon(revealInFileManagerIcon, size: 16, color: style?.color),
+            ],
+          ),
+        ),
       ),
     );
   }

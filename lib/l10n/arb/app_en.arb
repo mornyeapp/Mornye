@@ -3008,6 +3008,18 @@
       }
     }
   },
+  "revealInFinder": "Show in Finder",
+  "@revealInFinder": {
+    "description": "macOS menu item: shows a song's file or a folder in Finder"
+  },
+  "revealInFileExplorer": "Show in File Explorer",
+  "@revealInFileExplorer": {
+    "description": "Windows menu item: shows a song's file or a folder in File Explorer"
+  },
+  "revealInFileManager": "Show in File Manager",
+  "@revealInFileManager": {
+    "description": "Linux menu item: opens the folder of a song's file, or a folder, in the file manager"
+  },
   "trackCopyFilePath": "Copy file path",
   "@trackCopyFilePath": {
     "description": "Action - copy file path"

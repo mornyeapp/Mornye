@@ -30,6 +30,8 @@ import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/app_progress_indicator.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
+import 'package:mornye/utils/reveal_in_file_manager.dart';
+import 'package:mornye/widgets/desktop/reveal_action.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/ios_library_folder_sheet.dart';

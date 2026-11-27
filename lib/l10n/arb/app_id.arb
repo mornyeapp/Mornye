@@ -2415,6 +2415,9 @@
       }
     }
   },
+  "revealInFinder": "Tampilkan di Finder",
+  "revealInFileExplorer": "Tampilkan di File Explorer",
+  "revealInFileManager": "Tampilkan di Pengelola File",
   "trackCopyFilePath": "Salin lokasi file",
   "@trackCopyFilePath": {
     "description": "Action - copy file path"

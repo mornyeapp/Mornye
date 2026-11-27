@@ -172,6 +172,8 @@ void main() {
         // Items that do not depend on the file being readable, since the
         // desktop backend library is absent under flutter test.
         expect(find.text('Copy file path'), findsOneWidget);
+        // A content URI is not a place the file manager can show.
+        expect(find.text('Show in File Manager'), findsNothing);
         expect(find.text('Go to Artist'), findsOneWidget);
         expect(find.text('Copy track and artist'), findsOneWidget);
         expect(find.text('Re-download'), findsOneWidget);

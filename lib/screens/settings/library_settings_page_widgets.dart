@@ -93,6 +93,12 @@ class _LibrarySourceSettingsItem extends StatelessWidget {
                   subtitle: Text(context.l10n.libraryUnreadableFilesAction),
                   onTap: () => Navigator.pop(context, 'failures'),
                 ),
+              if (canRevealInFileManager(source.path))
+                AppSheetOption(
+                  leading: const AppIcon(revealInFileManagerIcon),
+                  title: Text(revealInFileManagerLabel(context.l10n)),
+                  onTap: () => Navigator.pop(context, 'reveal'),
+                ),
               AppSheetOption(
                 leading: AppIcon(
                   Icons.delete_outline,
@@ -118,6 +124,8 @@ class _LibrarySourceSettingsItem extends StatelessWidget {
         onFullScan();
       case 'failures':
         await _showFailures(context, failures!);
+      case 'reveal':
+        await revealWithFeedback(context, source.path);
       case 'remove':
         onRemove();
     }

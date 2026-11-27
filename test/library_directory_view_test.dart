@@ -137,9 +137,8 @@ void main() {
     expect(find.text('$_root/Artist A/Album A'), findsOneWidget);
     expect(find.text('3 tracks'), findsOneWidget);
 
-    // A tap on a song queues the folder's songs from it, and its button
-    // opens the details instead; the CUE track needs splitting first, so it
-    // stays out of the queue.
+    // A tap on a song queues the folder's songs from it, the CUE track
+    // among them, and its button opens the details instead.
     final song = find.widgetWithText(TrackCard, 'Song a2');
     expect(
       find.descendant(of: song, matching: findByTooltip('Show details')),
@@ -147,7 +146,7 @@ void main() {
     );
     await tester.tap(song);
     await tester.pumpAndSettle();
-    expect(playback.queues.single, [_paths['a1'], _paths['a2']]);
+    expect(playback.queues.single, [_paths['a1'], _paths['a2'], _paths['cue']]);
     expect(playback.starts.single, 1);
   });
 
@@ -162,12 +161,13 @@ void main() {
       _paths['loose'],
       _paths['a1'],
       _paths['a2'],
+      _paths['cue'],
       _paths['b1'],
     ]);
     expect(playback.starts.single, 0);
   });
 
-  testWidgets('Play on a folder of CUE tracks alone says to split them', (
+  testWidgets('Play on a folder of CUE tracks alone plays them', (
     tester,
   ) async {
     final playback = await _pump(
@@ -177,13 +177,12 @@ void main() {
 
     await tester.tap(find.text('Play').first);
     await tester.pumpAndSettle();
-    expect(playback.queues, isEmpty);
-    // The words song details use for the same case, so they are translated.
+    expect(playback.queues.single, [_paths['cue']]);
     expect(
       find.text(
         'This track is part of a CUE sheet. Use Split into Tracks first.',
       ),
-      findsOneWidget,
+      findsNothing,
     );
   });
 
@@ -424,6 +423,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Open'), findsOneWidget);
     expect(find.text('Shuffle'), findsOneWidget);
+    // Tests run as the generic desktop, which names the file manager.
+    expect(find.text('Show in File Manager'), findsOneWidget);
     await tester.tapAt(Offset.zero);
     await tester.pumpAndSettle();
 
@@ -434,12 +435,15 @@ void main() {
 
     // An opened folder takes the album pages' header.
     expect(find.text('$_root/Artist A/Album A'), findsOneWidget);
+    // The path is the way to the folder in the file manager.
+    expect(find.byKey(const ValueKey('folder-path-reveal')), findsOneWidget);
+    expect(findByTooltip('Show in File Manager'), findsOneWidget);
     expect(find.text('3 tracks'), findsOneWidget);
     expect(findByTooltip('Add to playlist'), findsOneWidget);
     expect(find.text('Songs'), findsNothing);
     await tester.tap(find.text('Play'));
     await tester.pumpAndSettle();
-    expect(playback.queues.single, [_paths['a1'], _paths['a2']]);
+    expect(playback.queues.single, [_paths['a1'], _paths['a2'], _paths['cue']]);
     expect(playback.starts.single, 0);
   });
 

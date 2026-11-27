@@ -92,6 +92,8 @@ import 'package:mornye/widgets/album_detail_header.dart'
         HeaderCircleButton,
         HeaderFilledButton;
 import 'package:mornye/widgets/desktop/context_menu.dart';
+import 'package:mornye/utils/reveal_in_file_manager.dart';
+import 'package:mornye/widgets/desktop/reveal_action.dart';
 import 'package:mornye/widgets/desktop/detail_header.dart'
     show desktopDetailSubtitleStyle;
 import 'package:mornye/widgets/error_card.dart';

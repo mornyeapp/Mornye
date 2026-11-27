@@ -6,6 +6,7 @@ import 'package:mornye/models/unified_library_item.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/desktop/desktop_link_transfer_actions.dart';
+import 'package:mornye/widgets/desktop/reveal_action.dart';
 import 'package:mornye/widgets/hires_batch_check_sheet.dart';
 import 'package:mornye/widgets/library_selection_playback_actions.dart';
 import 'package:mornye/widgets/playlist_picker_sheet.dart';
@@ -138,6 +139,7 @@ List<List<ContextMenuAction>> libraryTrackMenuGroups(
             copyTrackText(root, trackAndArtistText(items.single.toTrack()));
           },
         ),
+        ?revealMenuAction(context, items.single.filePath, before: onDone),
       ],
     [
       if (onOpenDetails != null && count == 1)
