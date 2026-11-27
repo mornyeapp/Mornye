@@ -21,6 +21,13 @@ const _heldLensIndex = 1.24;
 const _heldLensFringe = 0.25;
 const _pillRadius = 32.0;
 
+/// How near its slot, in slots, a lens carried there is set down.
+const _landingDistance = 0.18;
+
+/// Lets a host test, which has no shader filters, run the held lens.
+@visibleForTesting
+bool? debugSelectionLensSupported;
+
 /// Selection with a transient lens over the fixed-size foreground while held.
 /// It refracts both the bar's backdrop and its icons, rendered only once.
 class MornyeSelectionPill extends StatefulWidget {
@@ -100,6 +107,12 @@ class _MornyeSelectionPillState extends State<MornyeSelectionPill>
   /// The finger's velocity, in alignment units a second, for the next move.
   double? _releaseVelocity;
   bool _slideShown = false;
+
+  /// False while the pill is on its way to another slot. The lens stays
+  /// lifted for the trip, so a new selection carries glass, not a flat pill.
+  bool _landed = true;
+  bool _lifted = false;
+  bool _lensEnabled = false;
   ui.FragmentProgram? _maskProgram;
   Widget? _items;
   int? _itemsSelected;
@@ -108,6 +121,7 @@ class _MornyeSelectionPillState extends State<MornyeSelectionPill>
   void initState() {
     super.initState();
     _slideTarget = _slide.value;
+    _slide.addListener(_slideMoved);
     _slideShown =
         widget.selectedIndex >= 0 &&
         widget.selectedIndex < widget.labels.length;
@@ -131,6 +145,27 @@ class _MornyeSelectionPillState extends State<MornyeSelectionPill>
     );
   }
 
+  /// Lifts or sets down the lens: up under a finger and while the pill
+  /// moves to another slot.
+  void _syncLift() {
+    final lifted = _lensEnabled && (_pressed || _dragging || !_landed);
+    if (lifted == _lifted) return;
+    _lifted = lifted;
+    _animatePress(lifted ? 1 : 0);
+  }
+
+  void _slideMoved() {
+    final target = _slideTarget;
+    final count = widget.labels.length;
+    if (!_landed && target != null) {
+      final slots = count <= 1
+          ? 0.0
+          : (_slide.value - target).abs() * (count - 1) / 2;
+      if (slots <= _landingDistance) _landed = true;
+    }
+    _syncLift();
+  }
+
   /// Sends the pill to [selected]'s slot unless a drag holds it. Runs during
   /// build, after the parent has applied a new selection, so a released pill
   /// never heads for the old slot first.
@@ -143,11 +178,13 @@ class _MornyeSelectionPillState extends State<MornyeSelectionPill>
     if (!shown || !_slideShown || MediaQuery.disableAnimationsOf(context)) {
       _slideShown = shown;
       _slideTarget = target;
+      _landed = true;
       if (_slide.value != target) _slide.value = target;
       return;
     }
     if (target == _slideTarget && velocity == null) return;
     _slideTarget = target;
+    _landed = false;
     _slide.animateWith(
       SpringSimulation(
         MornyeMotion.snappySpring,
@@ -251,9 +288,12 @@ class _MornyeSelectionPillState extends State<MornyeSelectionPill>
     final scheme = Theme.of(context).colorScheme;
     final lensEnabled =
         widget.liquidInteraction &&
-        ui.ImageFilter.isShaderFilterSupported &&
+        (debugSelectionLensSupported ??
+            ui.ImageFilter.isShaderFilterSupported) &&
         !MediaQuery.disableAnimationsOf(context) &&
         !(widget.contrastBlocked ?? MediaQuery.highContrastOf(context));
+    _lensEnabled = lensEnabled;
+    _syncLift();
     final outlines = MornyeTheme.glassOutlinesOf(context);
     final isDark = scheme.brightness == Brightness.dark;
     final resting =
@@ -280,28 +320,28 @@ class _MornyeSelectionPillState extends State<MornyeSelectionPill>
               ? count - visual - 1
               : visual;
         });
-        _animatePress(1);
+        _syncLift();
       },
       onPointerUp: (event) {
         if (event.pointer != _activePointer) return;
         _activePointer = null;
-        _animatePress(0);
         setState(() {
           _pressed = false;
           _pressedIndex = null;
           _dragging = false;
         });
+        _syncLift();
       },
       onPointerCancel: (event) {
         if (event.pointer != _activePointer) return;
         _activePointer = null;
-        _animatePress(0);
         setState(() {
           _dragCancelled = true;
           _pressed = false;
           _pressedIndex = null;
           _dragging = false;
         });
+        _syncLift();
       },
       child: Padding(
         padding: widget.padding,

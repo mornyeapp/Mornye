@@ -116,6 +116,137 @@ void main() {
       expect(quick, greaterThan(slow + 0.04));
     });
 
+    group('lens', () {
+      late double lift;
+
+      setUp(() => debugSelectionLensSupported = true);
+      tearDown(() => debugSelectionLensSupported = null);
+
+      Future<void> pumpLens(WidgetTester tester) async {
+        selected = 0;
+        lift = 0;
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: MornyeTheme.build(Brightness.light),
+            home: Center(
+              child: SizedBox(
+                width: 300,
+                height: 64,
+                child: StatefulBuilder(
+                  builder: (_, setState) {
+                    update = setState;
+                    return MornyeSelectionPill(
+                      labels: const ['A', 'B', 'C'],
+                      selectedIndex: selected,
+                      padding: EdgeInsets.zero,
+                      liquidInteraction: true,
+                      onChanged: (value) => update(() => selected = value),
+                      interactionBuilder: (_, progress, child) {
+                        lift = progress;
+                        return child;
+                      },
+                      itemBuilder: (_, index, _) =>
+                          Center(child: Text(['A', 'B', 'C'][index])),
+                    );
+                  },
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      testWidgets('a quick tap carries the lens to the new slot, then sets '
+          'it down', (tester) async {
+        await pumpLens(tester);
+        final gesture = await tester.startGesture(
+          tester.getCenter(find.text('C')),
+        );
+        await tester.pump(const Duration(milliseconds: 32));
+        await gesture.up();
+        await tester.pump();
+        final atRelease = lift;
+        expect(atRelease, lessThan(0.5));
+
+        // The finger is gone and the pill is on its way: the lens goes on
+        // rising instead of falling back.
+        var highest = lift;
+        var highestAt = pill(tester);
+        for (var frame = 0; frame < 12; frame++) {
+          await tester.pump(const Duration(milliseconds: 16));
+          if (lift > highest) {
+            highest = lift;
+            highestAt = pill(tester);
+          }
+        }
+        expect(highest, greaterThan(0.8));
+        expect(highest, greaterThan(atRelease + 0.3));
+        expect(highestAt, inExclusiveRange(-1.0, 1.0));
+
+        await tester.pumpAndSettle();
+        expect(selected, 2);
+        expect(pill(tester), 1);
+        expect(lift, 0);
+      });
+
+      testWidgets('a selection changed without a touch is carried too', (
+        tester,
+      ) async {
+        await pumpLens(tester);
+        update(() => selected = 2);
+        await tester.pump();
+        var highest = 0.0;
+        var highestAt = -1.0;
+        for (var frame = 0; frame < 14; frame++) {
+          await tester.pump(const Duration(milliseconds: 16));
+          if (lift > highest) {
+            highest = lift;
+            highestAt = pill(tester);
+          }
+        }
+        expect(highest, greaterThan(0.8));
+        expect(highestAt, inExclusiveRange(-1.0, 1.0));
+        await tester.pumpAndSettle();
+        expect(pill(tester), 1);
+        expect(lift, 0);
+      });
+
+      testWidgets('the lens is down once the pill is near its slot, and a '
+          'bounce does not lift it again', (tester) async {
+        await pumpLens(tester);
+        update(() => selected = 2);
+        await tester.pump();
+        var landed = false;
+        var previous = 0.0;
+        for (var frame = 0; frame < 80; frame++) {
+          await tester.pump(const Duration(milliseconds: 16));
+          if (!landed && lift < previous) landed = true;
+          // Once it starts down it only goes down.
+          if (landed) expect(lift, lessThanOrEqualTo(previous + 1e-9));
+          previous = lift;
+        }
+        expect(landed, isTrue);
+        expect(lift, 0);
+      });
+
+      testWidgets('a held finger keeps the lens after the pill arrives', (
+        tester,
+      ) async {
+        await pumpLens(tester);
+        final gesture = await tester.startGesture(
+          tester.getCenter(find.text('B')),
+        );
+        await tester.pumpAndSettle();
+        expect(pill(tester), 0);
+        expect(lift, 1);
+        await gesture.up();
+        await tester.pumpAndSettle();
+        expect(lift, 0);
+        expect(selected, 1);
+      });
+    });
+
     testWidgets('reduced motion moves the pill at once', (tester) async {
       await pumpPill(tester, reduced: true);
       update(() => selected = 2);

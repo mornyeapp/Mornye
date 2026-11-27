@@ -35,6 +35,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 ### Improved
 
 - **Playlist From an Album Has a Name Ready**: Choosing *Add to playlist*, then *Create playlist* on an album page now fills in the name as "Artist - Album". You can still change it before creating the playlist.
+- **Mornye Tab Bar Carries Its Glass**: In the Mornye style, changing tabs now lifts the selection into glass, moves it to the new tab and sets it down there. A quick tap used to slide a flat pill across. Segmented controls do the same.
 - **Tablets Use the Whole Screen**: Home, your Library, albums, playlists and Settings now run across a tablet's screen, where they used to sit in a narrow column in the middle with empty space on both sides. The player shows a larger cover on a tablet, and the Play button of an album no longer stretches from edge to edge.
 - **Flip and Fold Phones**: On a flip phone's cover screen the player now shows the song, the timeline and the play buttons at once, with a small cover beside the title, where they used to sit below the fold of the screen. Lyrics and the queue get the whole screen there, and page titles take one line. On a fold, rotation follows the screen in use: the cover screen stays upright like a phone, and the open screen turns like a tablet.
 - **Artist and Album Sorts Follow the Album**: Sorting songs by *Artist*, *Album* or *Year* now lists each album together and in track order, where its songs used to be listed by title. The same goes for the Artist sort in playlists, Liked Songs and the Wishlist. Thanks @ShormTy.
