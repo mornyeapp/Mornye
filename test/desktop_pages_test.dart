@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:audio_service/audio_service.dart';
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -252,6 +253,69 @@ void main() {
         expect(tester.widget<Opacity>(fade).opacity, 1);
         expect(tester.takeException(), isNull);
       });
+
+      testWidgets('shows a scrollbar and the wheel reaches the last category', (
+        tester,
+      ) async {
+        // A short window: the last categories start below the fold.
+        tester.view.physicalSize = const Size(1400, 480);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        await tester.pumpWidget(
+          app(
+            mornye: mornye,
+            home: Scaffold(
+              body: SettingsTab(
+                remoteConfigService: AppRemoteConfigService(
+                  client: MockClient((_) async => http.Response('{}', 200)),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final list = find.byKey(const ValueKey('settings-category-list'));
+        // Without a wheel, the bar is the only way down with a mouse.
+        expect(
+          find.descendant(of: list, matching: find.byType(Scrollbar)),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: find.byType(Navigator).last,
+            matching: find.byType(Scrollbar),
+          ),
+          findsWidgets,
+        );
+        final about = find.byKey(const ValueKey('settings-category:About'));
+        expect(about.hitTestable(), findsNothing);
+        final wheel = TestPointer(1, PointerDeviceKind.mouse);
+        await tester.sendEventToBinding(wheel.hover(tester.getCenter(list)));
+        for (var i = 0; i < 20 && about.hitTestable().evaluate().isEmpty; i++) {
+          await tester.sendEventToBinding(wheel.scroll(const Offset(0, 120)));
+          await tester.pumpAndSettle();
+        }
+        expect(about.hitTestable(), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+      testWidgets('the single list shows a scrollbar', (tester) async {
+        await setWindow(tester, 600);
+        await tester.pumpWidget(
+          app(
+            mornye: mornye,
+            home: Scaffold(
+              body: SettingsTab(
+                remoteConfigService: AppRemoteConfigService(
+                  client: MockClient((_) async => http.Response('{}', 200)),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byType(Scrollbar), findsWidgets);
+      }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
       testWidgets('keeps the single list in narrow panes', (tester) async {
         await setWindow(tester, 600);

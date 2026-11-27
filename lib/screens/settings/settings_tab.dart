@@ -53,7 +53,6 @@ import 'package:mornye/widgets/beta_badge.dart';
 import 'package:mornye/widgets/mornye_page_sheet.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/profile_avatar.dart';
-import 'package:mornye/widgets/no_scrollbars.dart';
 
 /// Whether Link is set up on this device: a device is paired, or this one
 /// is shared. With an external player the Link page is listed only then.
@@ -692,25 +691,24 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
     );
     ref.watch(settingsProvider.select((s) => s.showsRadioTab));
     if (!builtInPlayer) ref.watch(settingsLinkInUseProvider);
-    // Settings reads as chrome; its pages scroll without a bar.
-    if (!_supportsListDetail) return NoScrollbars(child: _buildList(context));
+    // Settings keeps the desktop scrollbar: without a wheel, a mouse has no
+    // other way to reach the lower categories and rows.
+    if (!_supportsListDetail) return _buildList(context);
     Widget? wide;
     bool? wideMornye;
-    return NoScrollbars(
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          if (constraints.maxWidth >= listDetailMinWidth) {
-            final mornye = context.isMornye;
-            if (wide == null || wideMornye != mornye) {
-              wideMornye = mornye;
-              wide = _buildListDetail(context);
-            }
-            return wide!;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth >= listDetailMinWidth) {
+          final mornye = context.isMornye;
+          if (wide == null || wideMornye != mornye) {
+            wideMornye = mornye;
+            wide = _buildListDetail(context);
           }
-          // Not cached: the list reads strings and insets from this context.
-          return _buildList(context);
-        },
-      ),
+          return wide!;
+        }
+        // Not cached: the list reads strings and insets from this context.
+        return _buildList(context);
+      },
     );
   }
 
