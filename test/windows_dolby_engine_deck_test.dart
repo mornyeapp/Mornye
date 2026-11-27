@@ -145,14 +145,35 @@ List<int> _box(String type, List<int> body) {
 }
 
 /// An MP4 file whose audio track uses [sampleEntry], with the media data
-/// ahead of the index as many encoders write it.
-List<int> _mp4(String sampleEntry) => [
+/// ahead of the index as many encoders write it. [tags] go into the file's
+/// metadata, beside the track.
+List<int> _mp4(String sampleEntry, {String tags = ''}) => [
   ..._box('ftyp', 'M4A \u0000\u0000\u0000\u0000'.codeUnits),
   ..._box('mdat', List.filled(4096, 0)),
-  ..._box(
-    'moov',
-    _box('trak', [...List.filled(32, 0), ...sampleEntry.codeUnits]),
-  ),
+  ..._box('moov', [
+    ..._box('mvhd', List.filled(100, 0)),
+    ..._box(
+      'udta',
+      _box('meta', [0, 0, 0, 0, ..._box('ilst', tags.codeUnits)]),
+    ),
+    ..._box('trak', [
+      ..._box('tkhd', List.filled(84, 0)),
+      ..._box(
+        'mdia',
+        _box(
+          'minf',
+          _box(
+            'stbl',
+            _box('stsd', [
+              // Version and flags, then one entry.
+              0, 0, 0, 0, 0, 0, 0, 1,
+              ..._box(sampleEntry, List.filled(28, 0)),
+            ]),
+          ),
+        ),
+      ),
+    ]),
+  ]),
 ];
 
 void main() {
@@ -180,6 +201,39 @@ void main() {
         await isDolbyAudioFile(write('lossless.m4a', _mp4('alac'))),
         isFalse,
       );
+    });
+
+    test('reads the track, not the tags or the cover', () async {
+      // The codec's name in a title or inside a cover is not a Dolby track.
+      expect(
+        await isDolbyAudioFile(
+          write('tagged.m4a', _mp4('mp4a', tags: 'Live ec-3 and ac-4 mix')),
+        ),
+        isFalse,
+      );
+      expect(
+        await isDolbyAudioFile(
+          write('tagged-atmos.m4a', _mp4('ec-3', tags: 'mp4a')),
+        ),
+        isTrue,
+      );
+      // A file cut short inside its index answers no and does not throw.
+      final whole = _mp4('ec-3');
+      expect(
+        await isDolbyAudioFile(
+          write('cut.m4a', whole.sublist(0, whole.length - 20)),
+        ),
+        isFalse,
+      );
+    });
+
+    test('a "#" in a file or folder name does not hide the song', () async {
+      Directory('${directory.path}/Vol. #2').createSync();
+      expect(
+        await isDolbyAudioFile(write('Vol. #2/Song #1.m4a', _mp4('ec-3'))),
+        isTrue,
+      );
+      expect(await isDolbyAudioFile('${directory.path}/Take #3.ec3'), isTrue);
     });
 
     test('finds Dolby codec IDs in Matroska files', () async {
@@ -304,6 +358,22 @@ void main() {
       await deck.setFileSource('/atmos.m4a');
       expect(windows, hasLength(1));
       expect(deck.activeDeck, same(mpv));
+    });
+
+    test('any other failure to open it also plays through libmpv', () async {
+      for (final (index, code) in ['failed', 'network', 'missing'].indexed) {
+        final song = '/atmos-$code.m4a';
+        windowsLoadError = PlatformException(code: code);
+        await deck.setFileSource(song);
+        expect(deck.activeDeck, same(mpv), reason: code);
+        expect(mpv.calls.last, 'file $song', reason: code);
+        expect(windows, hasLength(index + 1), reason: code);
+        expect(windows.last.disposed, isTrue, reason: code);
+      }
+      // The engine itself is still there for the next Dolby song.
+      windowsLoadError = null;
+      await deck.setFileSource('/atmos.m4a');
+      expect(deck.activeDeck, same(windows.last));
     });
 
     test('a missing Windows engine is not tried again', () async {

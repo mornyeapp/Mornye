@@ -34,7 +34,8 @@ using flutter::EncodableMap;
 using flutter::EncodableValue;
 
 constexpr wchar_t kWindowClass[] = L"MornyeDolbyMediaPlayers";
-constexpr UINT kEngineEventMessage = WM_APP + 0x4D44;
+// Inside the application range, which ends at 0xBFFF.
+constexpr UINT kEngineEventMessage = WM_APP + 0x0D44;
 constexpr char kChannel[] = "com.zarz.mornye/windows_media_player";
 
 static_assert(sizeof(LPARAM) == 8 && sizeof(WPARAM) == 8,
