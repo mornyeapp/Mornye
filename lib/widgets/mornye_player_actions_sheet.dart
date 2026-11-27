@@ -5,7 +5,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
-import 'package:mornye/theme/cover_palette.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/mornye_context_menu.dart';
 import 'package:mornye/widgets/player_kinds/player_kind_state.dart';
@@ -20,9 +19,9 @@ class MornyePlayerNavigationMenu extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return _MornyePlayerMenuSurface(
-      mediaItem: mediaItem,
       child: MornyeContextMenu(
         inheritSurface: true,
+        clearGlass: true,
         dense: true,
         groups: [
           [
@@ -162,9 +161,9 @@ class MornyePlayerActionsSheet extends ConsumerWidget {
       ];
     }
     return _MornyePlayerMenuSurface(
-      mediaItem: mediaItem,
       child: MornyeContextMenu(
         inheritSurface: true,
+        clearGlass: true,
         dense: true,
         groups: groups,
       ),
@@ -182,9 +181,9 @@ class MornyePlayerActionsSheet extends ConsumerWidget {
       ),
     );
     return _MornyePlayerMenuSurface(
-      mediaItem: mediaItem,
       child: MornyeContextMenu(
         inheritSurface: true,
+        clearGlass: true,
         dense: true,
         quickActions: [
           _action(
@@ -325,35 +324,17 @@ class MornyePlayerActionsSheet extends ConsumerWidget {
   );
 }
 
-/// Reuse the cached cover palette; no per-frame background capture is needed.
+/// The player is dark in both themes, and so are its menus. Their glass is
+/// clear (`clearGlass`): the page behind colours it, as it colours the rest
+/// of the player, instead of a tint taken from the cover's average.
 class _MornyePlayerMenuSurface extends StatelessWidget {
-  const _MornyePlayerMenuSurface({
-    required this.mediaItem,
-    required this.child,
-  });
+  const _MornyePlayerMenuSurface({required this.child});
 
-  final MediaItem mediaItem;
   final Widget child;
 
   @override
-  Widget build(BuildContext context) {
-    return CoverSourceColorBuilder(
-      imageSource: mediaItem.artUri?.toString(),
-      builder: (context, sourceColor) {
-        final dominant = HSLColor.fromColor(sourceColor ?? Colors.grey);
-        final surface = dominant
-            .withSaturation(dominant.saturation.clamp(0.0, 0.34))
-            .withLightness(0.28)
-            .toColor();
-        return Theme(
-          data: MornyeTheme.fromContext(
-            context,
-            brightness: Brightness.dark,
-            chromeSurface: surface,
-          ),
-          child: child,
-        );
-      },
-    );
-  }
+  Widget build(BuildContext context) => Theme(
+    data: MornyeTheme.fromContext(context, brightness: Brightness.dark),
+    child: child,
+  );
 }

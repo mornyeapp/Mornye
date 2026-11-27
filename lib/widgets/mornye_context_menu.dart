@@ -19,15 +19,78 @@ Rect? mornyeMenuAnchor(BuildContext context) {
   return box.localToGlobal(Offset.zero) & box.size;
 }
 
+/// A control with no shape of its own, such as bare icon glyphs, that a menu
+/// opens from. The menu's glass presses it back as it returns, and it springs
+/// to rest. Put it above the context given to [showMornyeContextMenu].
+class MornyeMenuReturn extends StatefulWidget {
+  const MornyeMenuReturn({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  State<MornyeMenuReturn> createState() => MornyeMenuReturnState();
+}
+
+class MornyeMenuReturnState extends State<MornyeMenuReturn>
+    with SingleTickerProviderStateMixin {
+  /// How small the control gets under the returning glass.
+  static const pressedScale = 0.78;
+
+  late final _controller = AnimationController(vsync: this);
+  late final _scale = TweenSequence<double>([
+    TweenSequenceItem(
+      tween: Tween(
+        begin: 1.0,
+        end: pressedScale,
+      ).chain(CurveTween(curve: Curves.easeOut)),
+      weight: 28,
+    ),
+    TweenSequenceItem(
+      tween: Tween(
+        begin: pressedScale,
+        end: 1.0,
+      ).chain(CurveTween(curve: Curves.easeOutBack)),
+      weight: 72,
+    ),
+  ]).animate(_controller);
+
+  /// Presses the control in and lets it spring back.
+  void push() {
+    if (!mounted || MediaQuery.disableAnimationsOf(context)) return;
+    _controller
+      ..duration = MotionPace.duration(const Duration(milliseconds: 420))
+      ..forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      ScaleTransition(scale: _scale, child: widget.child);
+}
+
+/// [plainControl] is for a control with no shape of its own, such as the
+/// player's bare More glyph: the glass then grows from nothing and returns to
+/// nothing, where it otherwise starts and ends as a round drop the size of a
+/// toolbar button. A [MornyeMenuReturn] above [context] is pushed as the
+/// glass returns.
 Future<T?> showMornyeContextMenu<T>({
   required BuildContext context,
   required WidgetBuilder builder,
   Rect? anchor,
   Offset? origin,
   bool preferAbove = false,
+  bool plainControl = false,
   double maxWidth = 320,
 }) {
   final navigator = Navigator.of(context, rootNavigator: true);
+  final control = plainControl
+      ? context.findAncestorStateOfType<MornyeMenuReturnState>()
+      : null;
   final themes = InheritedTheme.capture(from: context, to: navigator.context);
   final screenAnchor = anchor ?? mornyeMenuAnchor(context);
   // Interface size scales the overlay, so screen points must be mapped in.
@@ -74,6 +137,8 @@ Future<T?> showMornyeContextMenu<T>({
             child: _MenuFlight(
               animation: animation,
               anchor: flightOrigin,
+              dropSize: plainControl ? 0 : _toolbarDropSize,
+              onReturn: control?.push,
               child: themes.wrap(Builder(builder: builder)),
             ),
           ),
@@ -108,11 +173,19 @@ class _MenuRoute<T> extends RawDialogRoute<T> with OverlayUnderlayRoute<T> {
 /// How far along the opening rows start taking presses.
 const double _pressableFrom = 0.38;
 
+/// The drop a menu pours out of: the size of a round toolbar button.
+const double _toolbarDropSize = 44;
+
+/// How far into the closing the glass reaches its control.
+const double _returnsAt = 0.5;
+
 /// The route's progress, which the menu's glass follows.
 class _MenuFlight extends InheritedWidget {
   const _MenuFlight({
     required this.animation,
     required this.anchor,
+    required this.dropSize,
+    required this.onReturn,
     required super.child,
   });
 
@@ -121,12 +194,20 @@ class _MenuFlight extends InheritedWidget {
   /// Center of the control the menu pours out of, in global coordinates.
   final Offset? anchor;
 
+  /// Side of the round drop the glass starts and ends as; zero for none.
+  final double dropSize;
+
+  /// Called once as the closing glass reaches its control.
+  final VoidCallback? onReturn;
+
   static _MenuFlight? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<_MenuFlight>();
 
   @override
   bool updateShouldNotify(_MenuFlight oldWidget) =>
-      animation != oldWidget.animation || anchor != oldWidget.anchor;
+      animation != oldWidget.animation ||
+      anchor != oldWidget.anchor ||
+      dropSize != oldWidget.dropSize;
 }
 
 /// One axis of the Liquid Glass opening on [MornyeMotion.glassMorph],
@@ -169,18 +250,20 @@ class _LiquidMenuGlass extends StatefulWidget {
 }
 
 class _LiquidMenuGlassState extends State<_LiquidMenuGlass> {
-  static const double _dropSize = 44;
   static const double _restingRadius = 28;
 
   final _geometry = _MenuGeometry();
   double? _closingFrom;
   double _closingWidth = 1;
   double _closingHeight = 1;
+  bool _returned = false;
 
   @override
   void initState() {
     super.initState();
-    widget.flight.animation.addStatusListener(_onStatus);
+    widget.flight.animation
+      ..addStatusListener(_onStatus)
+      ..addListener(_onTick);
   }
 
   @override
@@ -188,13 +271,19 @@ class _LiquidMenuGlassState extends State<_LiquidMenuGlass> {
     super.didUpdateWidget(oldWidget);
     final animation = widget.flight.animation;
     if (animation == oldWidget.flight.animation) return;
-    oldWidget.flight.animation.removeStatusListener(_onStatus);
-    animation.addStatusListener(_onStatus);
+    oldWidget.flight.animation
+      ..removeStatusListener(_onStatus)
+      ..removeListener(_onTick);
+    animation
+      ..addStatusListener(_onStatus)
+      ..addListener(_onTick);
   }
 
   @override
   void dispose() {
-    widget.flight.animation.removeStatusListener(_onStatus);
+    widget.flight.animation
+      ..removeStatusListener(_onStatus)
+      ..removeListener(_onTick);
     super.dispose();
   }
 
@@ -207,9 +296,20 @@ class _LiquidMenuGlassState extends State<_LiquidMenuGlass> {
     _closingWidth = _pour(progress, _widthDelay);
   }
 
+  /// Tells the control once that the closing glass has reached it. A tick is
+  /// outside the build, so the control may start its own motion from here.
+  void _onTick() {
+    final from = _closingFrom;
+    if (_returned || from == null || from <= 0) return;
+    if (1 - widget.flight.animation.value / from < _returnsAt) return;
+    _returned = true;
+    widget.flight.onReturn?.call();
+  }
+
   @override
   Widget build(BuildContext context) {
     final animation = widget.flight.animation;
+    final dropSize = widget.flight.dropSize;
     final closeCurve = MornyeMotion.fast.curve;
     final fadeCurve = MornyeMotion.effectsFast.curve;
     return AnimatedBuilder(
@@ -236,8 +336,8 @@ class _LiquidMenuGlassState extends State<_LiquidMenuGlass> {
         }
         final resting = _geometry.resting;
         final shortest = math.min(
-          lerpDouble(_dropSize, resting.width, width)!,
-          lerpDouble(_dropSize, resting.height, height)!,
+          lerpDouble(dropSize, resting.width, width)!,
+          lerpDouble(dropSize, resting.height, height)!,
         );
         // A drop is round; the corners tighten as it spreads.
         final radius = math.min(
@@ -252,20 +352,24 @@ class _LiquidMenuGlassState extends State<_LiquidMenuGlass> {
           ignoring:
               animation.value < _pressableFrom ||
               animation.status == AnimationStatus.reverse,
-          child: _MenuFrame(
-            geometry: _geometry,
-            anchor: widget.flight.anchor,
-            width: width,
-            height: height,
-            dropSize: _dropSize,
-            child: widget.glass(
-              radius,
-              _MenuContent(
-                geometry: _geometry,
-                width: width,
-                height: height,
-                dropSize: _dropSize,
-                child: Opacity(opacity: fade, child: content),
+          // With no drop the glass ends as nothing: laid out, not painted.
+          child: Offstage(
+            offstage: dropSize == 0 && shortest < 1,
+            child: _MenuFrame(
+              geometry: _geometry,
+              anchor: widget.flight.anchor,
+              width: width,
+              height: height,
+              dropSize: dropSize,
+              child: widget.glass(
+                radius,
+                _MenuContent(
+                  geometry: _geometry,
+                  width: width,
+                  height: height,
+                  dropSize: dropSize,
+                  child: Opacity(opacity: fade, child: content),
+                ),
               ),
             ),
           ),
@@ -547,29 +651,42 @@ class _MenuLayout extends SingleChildLayoutDelegate {
 
 /// The material and rows stay mounted while the route moves the menu.
 class _MenuSurface extends StatelessWidget {
-  const _MenuSurface({required this.child});
+  const _MenuSurface({required this.clear, required this.child});
 
+  /// See [MornyeContextMenu.clearGlass].
+  final bool clear;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final dark = theme.brightness == Brightness.dark;
-    Widget glass(double radius, Widget child) => MornyeGlassPanel.overlay(
-      radius: radius,
-      smoothCorners: true,
-      highlightBorder: true,
-      highlightIntensity: 0.4,
-      tintColor: theme.extension<MornyeTheme>()?.chromeSurface != null
-          ? null
-          : dark
-          ? const Color(0xff414141)
-          : Colors.white,
-      tintOpacity: dark
-          ? 0.80 - 0.20 * (theme.extension<MornyeTheme>()?.glassClarity ?? 0)
-          : 0.80,
-      child: child,
-    );
+    Widget glass(double radius, Widget child) => clear
+        // The lens's own material: the page behind gives the colour.
+        ? MornyeGlassPanel(
+            radius: radius,
+            smoothCorners: true,
+            highlightBorder: true,
+            highlightIntensity: 0.4,
+            tintOpacity: 0.40,
+            child: child,
+          )
+        : MornyeGlassPanel.overlay(
+            radius: radius,
+            smoothCorners: true,
+            highlightBorder: true,
+            highlightIntensity: 0.4,
+            tintColor: theme.extension<MornyeTheme>()?.chromeSurface != null
+                ? null
+                : dark
+                ? const Color(0xff414141)
+                : Colors.white,
+            tintOpacity: dark
+                ? 0.80 -
+                      0.20 * (theme.extension<MornyeTheme>()?.glassClarity ?? 0)
+                : 0.80,
+            child: child,
+          );
     final flight = _MenuFlight.maybeOf(context);
     return flight == null
         ? glass(28, child)
@@ -607,12 +724,18 @@ class MornyeContextMenu extends StatelessWidget {
     this.quickActions = const [],
     required this.groups,
     this.inheritSurface = false,
+    this.clearGlass = false,
     this.dense = false,
   });
 
   final List<MornyeMenuAction> quickActions;
   final List<List<MornyeMenuAction>> groups;
   final bool inheritSurface;
+
+  /// Clear glass that takes its colour from the page behind it, for a menu
+  /// over artwork. Other menus keep a neutral tint, which reads the same on
+  /// every page.
+  final bool clearGlass;
   final bool dense;
 
   @override
@@ -667,6 +790,7 @@ class MornyeContextMenu extends StatelessWidget {
     return Theme(
       data: theme,
       child: _MenuSurface(
+        clear: clearGlass,
         child: LayoutBuilder(
           builder: (context, constraints) {
             // Let the entire menu scroll when pinning the shortcuts would

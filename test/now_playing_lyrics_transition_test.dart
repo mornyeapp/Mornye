@@ -3045,6 +3045,18 @@ void main() {
       expect(tester.getRect(panel).width, 280);
       expect(find.byType(BottomSheet), findsNothing);
       expect(Theme.of(tester.element(panel)).brightness, Brightness.dark);
+      // Clear glass: the page behind colours it, not the cover's average.
+      final glass = find.descendant(
+        of: panel,
+        matching: find.byType(MornyeGlassPanel),
+      );
+      expect(tester.widget<MornyeGlassPanel>(glass.first).strongTint, isFalse);
+      expect(
+        Theme.of(
+          tester.element(glass.first),
+        ).extension<MornyeTheme>()?.chromeSurface,
+        isNull,
+      );
       expect(
         tester.widget<Text>(find.text('Go to Album')).style?.color,
         Colors.white,

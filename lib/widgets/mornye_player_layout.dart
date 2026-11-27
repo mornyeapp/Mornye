@@ -713,23 +713,26 @@ class MornyePlayerLayout extends ConsumerWidget {
                   color: colorScheme.onSurface,
                 ),
               ),
-              Builder(
-                builder: (buttonContext) => SizedBox.square(
-                  dimension: _mornyeHeaderButtonSize,
-                  child: Transform.scale(
-                    scale: iconScale,
-                    filterQuality: transitioning ? FilterQuality.low : null,
-                    child: IconButton(
-                      tooltip: MaterialLocalizations.of(
-                        context,
-                      ).moreButtonTooltip,
-                      color: colorScheme.onSurface,
-                      iconSize: restingIconSize,
-                      icon: const Icon(CupertinoIcons.ellipsis),
-                      onPressed: () => onMoreActions(
-                        buttonContext,
-                        mediaItem,
-                        mornyeMenuAnchor(buttonContext),
+              // The closing menu presses the bare glyph back into place.
+              MornyeMenuReturn(
+                child: Builder(
+                  builder: (buttonContext) => SizedBox.square(
+                    dimension: _mornyeHeaderButtonSize,
+                    child: Transform.scale(
+                      scale: iconScale,
+                      filterQuality: transitioning ? FilterQuality.low : null,
+                      child: IconButton(
+                        tooltip: MaterialLocalizations.of(
+                          context,
+                        ).moreButtonTooltip,
+                        color: colorScheme.onSurface,
+                        iconSize: restingIconSize,
+                        icon: const Icon(CupertinoIcons.ellipsis),
+                        onPressed: () => onMoreActions(
+                          buttonContext,
+                          mediaItem,
+                          mornyeMenuAnchor(buttonContext),
+                        ),
                       ),
                     ),
                   ),
