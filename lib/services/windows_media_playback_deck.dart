@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -61,10 +62,12 @@ Future<WindowsDolbySupport?> windowsDolbySupport() async {
 }
 
 bool _watchingOutput = false;
+bool? _hardwareVolume;
 
-/// Windows: keeps [playbackOutputDevice] current, as the runner reports
-/// each change of the default output, and lets [playbackOutputDeviceQuery]
-/// ask for it. Once per process.
+/// Windows: keeps [playbackOutputDevice] and [playbackSoftwareOutputGain]
+/// current, as the runner reports each change of the default output and of
+/// its volume, and lets [playbackOutputDeviceQuery] ask for the device.
+/// Once per process.
 void watchWindowsOutputDevice() {
   if (_watchingOutput || defaultTargetPlatform != TargetPlatform.windows) {
     return;
@@ -81,33 +84,64 @@ void watchWindowsOutputDevice() {
           _log.i('The default output is now $id');
           playbackOutputDevice.value = id;
         }
+      case 'outputVolume':
+        _followOutputVolume(arguments);
     }
     return null;
   });
   unawaited(
-    currentWindowsOutputDevice().then((id) {
-      if (id != null && playbackOutputDevice.value.isEmpty) {
+    _readOutput().then((reply) {
+      if (reply == null) return;
+      final id = reply['deviceId'];
+      if (id is String && playbackOutputDevice.value.isEmpty) {
         playbackOutputDevice.value = id;
       }
+      _followOutputVolume(reply);
     }),
   );
 }
 
-/// Windows' id of the default output device now; null where it cannot
-/// tell.
-Future<String?> currentWindowsOutputDevice() async {
+/// The gain Windows would apply in software to the default output: its
+/// volume in decibels, 0 when muted, and 1 when the device sets its volume
+/// itself.
+void _followOutputVolume(Map<Object?, Object?> state) {
+  final decibels = state['volumeDb'];
+  if (decibels is! num) return;
+  final hardware = state['hardwareVolume'] == true;
+  if (hardware != _hardwareVolume) {
+    _hardwareVolume = hardware;
+    _log.i(
+      hardware
+          ? 'The output sets its volume itself'
+          : 'Windows sets this output\'s volume in software; exclusive mode '
+                'applies it in Mornye',
+    );
+  }
+  playbackSoftwareOutputGain.value = hardware
+      ? 1
+      : state['muted'] == true
+      ? 0
+      : math.pow(10, decibels / 20).toDouble().clamp(0.0, 1.0);
+}
+
+Future<Map<Object?, Object?>?> _readOutput() async {
   if (defaultTargetPlatform != TargetPlatform.windows) return null;
   try {
-    final reply = await WindowsMediaPlaybackDeck._channel
-        .invokeMapMethod<String, Object?>('getOutputDevice');
-    final id = reply?['deviceId'];
-    return id is String ? id : null;
+    return await WindowsMediaPlaybackDeck._channel
+        .invokeMapMethod<Object?, Object?>('getOutputDevice');
   } on MissingPluginException {
     return null;
   } on PlatformException catch (error) {
     _log.w('Default output unavailable: ${error.code}');
     return null;
   }
+}
+
+/// Windows' id of the default output device now; null where it cannot
+/// tell.
+Future<String?> currentWindowsOutputDevice() async {
+  final id = (await _readOutput())?['deviceId'];
+  return id is String ? id : null;
 }
 
 /// A Dolby song this PC has no decoder for: AC-4 without the decoder that

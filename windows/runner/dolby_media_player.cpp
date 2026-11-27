@@ -10,6 +10,8 @@
 #include <mfmediaengine.h>
 #include <mftransform.h>
 #include <mmdeviceapi.h>
+// After the Media Foundation headers, which some SDKs expect first.
+#include <endpointvolume.h>
 #include <oleauto.h>
 #include <spatialaudioclient.h>
 #include <wrl/client.h>
@@ -37,6 +39,7 @@ constexpr wchar_t kWindowClass[] = L"MornyeDolbyMediaPlayers";
 // Inside the application range, which ends at 0xBFFF.
 constexpr UINT kEngineEventMessage = WM_APP + 0x0D44;
 constexpr UINT kOutputChangedMessage = WM_APP + 0x0D45;
+constexpr UINT kOutputVolumeMessage = WM_APP + 0x0D46;
 constexpr char kChannel[] = "com.zarz.mornye/windows_media_player";
 
 static_assert(sizeof(LPARAM) == 8 && sizeof(WPARAM) == 8,
@@ -143,6 +146,46 @@ class OutputWatch : public IMMNotificationClient {
 
  private:
   virtual ~OutputWatch() = default;
+
+  LONG references_ = 1;
+  HWND window_;
+};
+
+// Receives volume changes of the default output on a system thread and
+// posts them to the players' message window.
+class VolumeWatch : public IAudioEndpointVolumeCallback {
+ public:
+  explicit VolumeWatch(HWND window) : window_(window) {}
+
+  STDMETHODIMP QueryInterface(REFIID riid, void** object) override {
+    if (object == nullptr) return E_POINTER;
+    if (riid == __uuidof(IUnknown) ||
+        riid == __uuidof(IAudioEndpointVolumeCallback)) {
+      *object = static_cast<IAudioEndpointVolumeCallback*>(this);
+      AddRef();
+      return S_OK;
+    }
+    *object = nullptr;
+    return E_NOINTERFACE;
+  }
+
+  STDMETHODIMP_(ULONG) AddRef() override {
+    return static_cast<ULONG>(InterlockedIncrement(&references_));
+  }
+
+  STDMETHODIMP_(ULONG) Release() override {
+    const LONG left = InterlockedDecrement(&references_);
+    if (left == 0) delete this;
+    return static_cast<ULONG>(left);
+  }
+
+  STDMETHODIMP OnNotify(PAUDIO_VOLUME_NOTIFICATION_DATA) override {
+    PostMessage(window_, kOutputVolumeMessage, 0, 0);
+    return S_OK;
+  }
+
+ private:
+  virtual ~VolumeWatch() = default;
 
   LONG references_ = 1;
   HWND window_;
@@ -356,6 +399,8 @@ DolbyMediaPlayers::DolbyMediaPlayers(flutter::BinaryMessenger* messenger)
       output_watch_.Reset();
     }
     output_id_ = DefaultOutputId(devices_.Get());
+    volume_watch_.Attach(new VolumeWatch(window_));
+    WatchOutputVolume();
   }
 
   channel_ = std::make_unique<flutter::MethodChannel<EncodableValue>>(
@@ -373,6 +418,11 @@ DolbyMediaPlayers::~DolbyMediaPlayers() {
     devices_->UnregisterEndpointNotificationCallback(output_watch_.Get());
   }
   output_watch_.Reset();
+  if (output_volume_ && volume_watch_) {
+    output_volume_->UnregisterControlChangeNotify(volume_watch_.Get());
+  }
+  output_volume_.Reset();
+  volume_watch_.Reset();
   devices_.Reset();
   while (!players_.empty()) Dispose(players_.begin()->first);
   if (window_ != nullptr) {
@@ -399,6 +449,10 @@ LRESULT CALLBACK DolbyMediaPlayers::WindowProc(HWND window, UINT message,
     if (self != nullptr) self->OnOutputChanged();
     return 0;
   }
+  if (message == kOutputVolumeMessage) {
+    if (self != nullptr) self->OnOutputVolume();
+    return 0;
+  }
   return DefWindowProc(window, message, wparam, lparam);
 }
 
@@ -410,6 +464,58 @@ void DolbyMediaPlayers::OnOutputChanged() {
   arguments[EncodableValue("deviceId")] = EncodableValue(id);
   channel_->InvokeMethod(
       "outputChanged", std::make_unique<EncodableValue>(std::move(arguments)));
+  WatchOutputVolume();
+  OnOutputVolume();
+}
+
+void DolbyMediaPlayers::WatchOutputVolume() {
+  if (output_volume_ && volume_watch_) {
+    output_volume_->UnregisterControlChangeNotify(volume_watch_.Get());
+  }
+  output_volume_.Reset();
+  if (!devices_ || !volume_watch_) return;
+  ComPtr<IMMDevice> device;
+  if (FAILED(devices_->GetDefaultAudioEndpoint(eRender, eMultimedia,
+                                               &device)) ||
+      FAILED(device->Activate(__uuidof(IAudioEndpointVolume),
+                              CLSCTX_INPROC_SERVER, nullptr,
+                              reinterpret_cast<void**>(
+                                  output_volume_.GetAddressOf())))) {
+    output_volume_.Reset();
+    return;
+  }
+  if (FAILED(output_volume_->RegisterControlChangeNotify(
+          volume_watch_.Get()))) {
+    // The state can still be read when Dart asks.
+  }
+}
+
+EncodableMap DolbyMediaPlayers::OutputVolume() {
+  EncodableMap state;
+  if (!output_volume_) return state;
+  float decibels = 0;
+  BOOL muted = FALSE;
+  DWORD hardware = 0;
+  if (FAILED(output_volume_->GetMasterVolumeLevel(&decibels)) ||
+      FAILED(output_volume_->GetMute(&muted))) {
+    return state;
+  }
+  if (FAILED(output_volume_->QueryHardwareSupport(&hardware))) hardware = 0;
+  state[EncodableValue("volumeDb")] =
+      EncodableValue(static_cast<double>(decibels));
+  state[EncodableValue("muted")] = EncodableValue(muted != FALSE);
+  // The device sets its volume itself, so it applies in exclusive mode too.
+  state[EncodableValue("hardwareVolume")] =
+      EncodableValue((hardware & ENDPOINT_HARDWARE_SUPPORT_VOLUME) != 0);
+  return state;
+}
+
+void DolbyMediaPlayers::OnOutputVolume() {
+  EncodableMap state = OutputVolume();
+  if (state.empty() || state == volume_sent_) return;
+  volume_sent_ = state;
+  channel_->InvokeMethod(
+      "outputVolume", std::make_unique<EncodableValue>(std::move(state)));
 }
 
 DolbyMediaPlayer* DolbyMediaPlayers::Find(const std::string& id) {
@@ -539,7 +645,7 @@ void DolbyMediaPlayers::HandleCall(
     return;
   }
   if (method == "getOutputDevice") {
-    EncodableMap reply;
+    EncodableMap reply = OutputVolume();
     reply[EncodableValue("deviceId")] =
         EncodableValue(DefaultOutputId(devices_.Get()));
     result->Success(EncodableValue(std::move(reply)));

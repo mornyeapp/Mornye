@@ -14,6 +14,9 @@
 #include <string>
 
 struct DolbyMediaPlayer;
+// From endpointvolume.h, which dolby_media_player.cpp includes.
+struct IAudioEndpointVolume;
+struct IAudioEndpointVolumeCallback;
 
 // Plays songs through the Media Foundation media engine, the engine behind
 // the Windows Media Player app, so Windows decodes Dolby audio itself
@@ -46,6 +49,12 @@ class DolbyMediaPlayers {
   // The default output changed: tells Dart.
   void OnOutputChanged();
 
+  // Follows the volume of the default output, which exclusive mode bypasses
+  // where Windows applies it in software, and tells Dart of each change.
+  void WatchOutputVolume();
+  void OnOutputVolume();
+  flutter::EncodableMap OutputVolume();
+
   DolbyMediaPlayer* Find(const std::string& id);
   DolbyMediaPlayer* FindSerial(uint64_t serial);
   void Create(
@@ -64,6 +73,10 @@ class DolbyMediaPlayers {
   Microsoft::WRL::ComPtr<IMMNotificationClient> output_watch_;
   // The default output as last told to Dart.
   std::string output_id_;
+  // The default output's volume control, and the state last told to Dart.
+  Microsoft::WRL::ComPtr<IAudioEndpointVolume> output_volume_;
+  Microsoft::WRL::ComPtr<IAudioEndpointVolumeCallback> volume_watch_;
+  flutter::EncodableMap volume_sent_;
   std::map<std::string, std::unique_ptr<DolbyMediaPlayer>> players_;
   uint64_t next_serial_ = 1;
 };

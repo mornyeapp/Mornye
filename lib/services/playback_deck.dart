@@ -151,6 +151,13 @@ final playbackOutputDevice = ValueNotifier<String>('');
 /// it at startup.
 Future<String?> Function() playbackOutputDeviceQuery = () async => null;
 
+/// Windows: the default output's volume as a gain (0 when muted) where
+/// Windows applies it in software. Exclusive mode bypasses that, so a deck
+/// that holds the device exclusively applies it itself. 1 where the device
+/// sets its volume itself, which applies in exclusive mode too, and where
+/// the platform does not report it.
+final playbackSoftwareOutputGain = ValueNotifier<double>(1);
+
 /// Whether [playbackExclusiveOutput] took the device for the current track.
 enum ExclusiveOutputStatus {
   /// Off, or no track has opened the output since it was turned on.

@@ -265,6 +265,7 @@ class MediaKitPlaybackDeck implements PlaybackDeck, QueuedPlaybackDeck {
     playbackSpeed.addListener(_equalizerChanged);
     playbackPitch.addListener(_equalizerChanged);
     playbackOutputVolume.addListener(_outputVolumeChanged);
+    playbackSoftwareOutputGain.addListener(_softwareOutputGainChanged);
     playbackExclusiveOutput.addListener(_exclusiveChanged);
     playbackExclusiveDevice.addListener(_exclusiveChanged);
     playbackOutputDevice.addListener(_outputDeviceChanged);
@@ -835,6 +836,8 @@ class MediaKitPlaybackDeck implements PlaybackDeck, QueuedPlaybackDeck {
     playbackExclusiveStatus.value = refused
         ? ExclusiveOutputStatus.unavailable
         : ExclusiveOutputStatus.pending;
+    await _modeVolumeChanged();
+    if (_disposed) return;
     await _engine.setProperty(target.name, target.value);
     if (!reload || _disposed || _state == PlaybackDeckState.stopped) return;
     await _engine.command(const ['ao-reload']);
@@ -863,6 +866,8 @@ class MediaKitPlaybackDeck implements PlaybackDeck, QueuedPlaybackDeck {
       _output = shared;
       _exclusive = false;
       playbackExclusiveStatus.value = ExclusiveOutputStatus.unavailable;
+      // Windows applies its volume to the shared output again.
+      await _modeVolumeChanged();
       if (_remembersRefusal) {
         _refusedOutput = playbackOutputDevice.value;
         // mpv follows a new default output at once, so the device that
@@ -893,12 +898,26 @@ class MediaKitPlaybackDeck implements PlaybackDeck, QueuedPlaybackDeck {
 
   // mpv's volume is cubic: 100 * cbrt(linear gain). The equalizer gain and a
   // normalization raise may add up to +12 dB, within the engine's volume-max.
+  // In exclusive mode the system volume applies here where Windows would
+  // apply it in software (see [playbackSoftwareOutputGain]).
   double get _mpvVolume {
     final linear =
         _gain.clamp(0.0, 4.0) *
         playbackOutputVolume.value *
-        math.pow(10, _chainGainDb / 20);
+        math.pow(10, _chainGainDb / 20) *
+        (_exclusive ? playbackSoftwareOutputGain.value.clamp(0.0, 1.0) : 1);
     return 100 * math.pow(linear.clamp(0.0, 4.0), 1 / 3).toDouble();
+  }
+
+  void _softwareOutputGainChanged() {
+    if (_exclusive) _outputVolumeChanged();
+  }
+
+  /// The output mode changed: the system volume moves between Windows and
+  /// this deck.
+  Future<void> _modeVolumeChanged() async {
+    if (_disposed || playbackSoftwareOutputGain.value == 1) return;
+    await _engine.setVolume(_mpvVolume);
   }
 
   @override
@@ -1222,6 +1241,7 @@ class MediaKitPlaybackDeck implements PlaybackDeck, QueuedPlaybackDeck {
     playbackSpeed.removeListener(_equalizerChanged);
     playbackPitch.removeListener(_equalizerChanged);
     playbackOutputVolume.removeListener(_outputVolumeChanged);
+    playbackSoftwareOutputGain.removeListener(_softwareOutputGainChanged);
     playbackExclusiveOutput.removeListener(_exclusiveChanged);
     playbackExclusiveDevice.removeListener(_exclusiveChanged);
     playbackOutputDevice.removeListener(_outputDeviceChanged);

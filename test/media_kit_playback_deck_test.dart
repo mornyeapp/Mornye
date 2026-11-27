@@ -811,6 +811,45 @@ void main() {
       expect(deck.state, PlaybackDeckState.playing);
     });
 
+    test('in exclusive mode the deck applies the Windows volume', () async {
+      addTearDown(() => playbackSoftwareOutputGain.value = 1);
+      playbackExclusiveOutput.value = true;
+      await deck.configureOutput();
+      await deck.setFileSource('/song.flac');
+      await deck.resume();
+      expect(engine.volume, closeTo(100, 0.001));
+      // Windows sets this output's volume in software: 1/8 is half on
+      // mpv's cubic scale.
+      playbackSoftwareOutputGain.value = 0.125;
+      await _settle();
+      expect(engine.volume, closeTo(50, 0.001));
+
+      // Shared, Windows applies it itself.
+      playbackExclusiveOutput.value = false;
+      await _settle();
+      expect(engine.volume, closeTo(100, 0.001));
+      playbackSoftwareOutputGain.value = 0.5;
+      await _settle();
+      expect(engine.volume, closeTo(100, 0.001));
+    });
+
+    test('a refused device gives the volume back to Windows', () async {
+      addTearDown(() => playbackSoftwareOutputGain.value = 1);
+      playbackSoftwareOutputGain.value = 0.125;
+      playbackExclusiveOutput.value = true;
+      await deck.configureOutput();
+      await deck.setFileSource('/song.flac');
+      await deck.resume();
+      expect(engine.volume, closeTo(50, 0.001));
+      engine.errorEvents.add((
+        prefix: 'cplayer',
+        text: 'Could not open/initialize audio device -> no sound.',
+      ));
+      await _settle();
+      expect(playbackExclusiveStatus.value, ExclusiveOutputStatus.unavailable);
+      expect(engine.volume, closeTo(100, 0.001));
+    });
+
     group('on Windows', () {
       setUp(() {
         debugDefaultTargetPlatformOverride = TargetPlatform.windows;
