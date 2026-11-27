@@ -282,6 +282,67 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('desktop keeps the search field in the toolbar, unfocused', (
+    tester,
+  ) async {
+    debugDesktopPlatformOverride = true;
+    addTearDown(() => debugDesktopPlatformOverride = null);
+    tester.view.physicalSize = const Size(1200, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final requests = <LibraryBrowseRequest>[];
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          settingsProvider.overrideWith(_Settings.new),
+          downloadHistoryProvider.overrideWith(_History.new),
+          libraryBrowsePageLoaderProvider.overrideWithValue((page) async {
+            requests.add(page.browse);
+            return LibraryBrowsePage([
+              if (page.browse.search.isEmpty) _album(0),
+            ]);
+          }),
+        ],
+        child: MaterialApp(
+          theme: MornyeTheme.build(Brightness.dark),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: MornyeLibraryScreen(
+              page: MornyeLibraryPage.albums,
+              onOpenSection: (_) {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final field = find.byKey(const ValueKey('library-toolbar-search'));
+    expect(field, findsOneWidget);
+    expect(find.byType(TextField), findsOneWidget);
+    expect(tester.getSize(field).height, AppSearchField.compactHeight);
+    // No button to press first, and no second field under the header.
+    expect(findByTooltip('Search your library'), findsNothing);
+    // Focus stays out of the field, so one-key shortcuts keep working.
+    expect(
+      tester.widget<EditableText>(find.byType(EditableText)).focusNode.hasFocus,
+      isFalse,
+    );
+
+    await tester.enterText(find.byType(TextField), 'My album');
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+    expect(requests.last.search, 'My album');
+    expect(find.text('Album 0'), findsNothing);
+    expect(field, findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), '');
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+    expect(find.text('Album 0'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   for (final brightness in Brightness.values) {
     testWidgets('Library separates browsing and downloads ($brightness)', (
       tester,

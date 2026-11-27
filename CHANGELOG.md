@@ -55,6 +55,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Next Song's Cover Ready in the Player**: While the player is open, the next song's cover and, in Mornye, its animated cover are now prepared during the current song. A song change no longer shows the still cover for a moment before the animated one starts.
 - **Mornye Look**: The selected tab sits in a dark well so it stands out over any page, Top Picks cards are a little smaller on a phone, and album rows by the album's own artist take one line.
 - **Search**: A feed or search that fails says so with *Retry*, a search with no matches says "No results", and filters search again after a two-letter search.
+- **Library Search on the Computer in Mornye**: The Library, Artists, Albums and Genres pages keep a search field in the toolbar, ready to type in, where a search button used to open one.
 - **Desktop**: Buttons name their keyboard shortcuts when you point at them, the *Downloads* panel says how many downloads failed, and *Window mode* marks the mode in use.
 
 ### Fixed

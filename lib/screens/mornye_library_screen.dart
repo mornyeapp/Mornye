@@ -87,6 +87,9 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
   bool _editing = false;
   Timer? _debounce;
   bool _showSearch = false;
+
+  /// The desktop toolbar's search field, as wide as a Mac toolbar's.
+  static const _toolbarSearchWidth = 220.0;
   String? _completeness;
   String _query = '';
   late String _sort;
@@ -618,11 +621,34 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
             : context.l10n.searchAlbums);
     final actions = <Widget>[
       if (_overview) const OpenAudioButton(),
-      IconButton(
-        tooltip: context.l10n.librarySearchHint,
-        icon: const Icon(Icons.search),
-        onPressed: _toggleSearch,
-      ),
+      // Desktop has the room for the field itself, ready to type in. It
+      // never takes focus on its own: Space must keep playing and pausing.
+      if (isDesktopPlatform)
+        Padding(
+          padding: const EdgeInsetsDirectional.only(start: 8, end: 4),
+          child: SizedBox(
+            width: _toolbarSearchWidth,
+            child: AppSearchField(
+              key: const ValueKey('library-toolbar-search'),
+              controller: _search,
+              compact: true,
+              hintText: context.l10n.librarySearchHint,
+              clearTooltip: context.l10n.dialogClear,
+              samplesBackdrop: false,
+              onChanged: _searchChanged,
+              onClear: () {
+                _search.clear();
+                _searchChanged('');
+              },
+            ),
+          ),
+        )
+      else
+        IconButton(
+          tooltip: context.l10n.librarySearchHint,
+          icon: const Icon(Icons.search),
+          onPressed: _toggleSearch,
+        ),
       if (_overview)
         Consumer(
           builder: (context, ref, _) {
