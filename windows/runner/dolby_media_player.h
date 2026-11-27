@@ -5,6 +5,8 @@
 #include <flutter/encodable_value.h>
 #include <flutter/method_channel.h>
 #include <windows.h>
+#include <mmdeviceapi.h>
+#include <wrl/client.h>
 
 #include <cstdint>
 #include <map>
@@ -41,6 +43,9 @@ class DolbyMediaPlayers {
   // Runs on the platform thread for an event the engine posted.
   void OnEngineEvent(uint64_t serial, LPARAM packed);
 
+  // The default output changed: tells Dart.
+  void OnOutputChanged();
+
   DolbyMediaPlayer* Find(const std::string& id);
   DolbyMediaPlayer* FindSerial(uint64_t serial);
   void Create(
@@ -54,6 +59,11 @@ class DolbyMediaPlayers {
   // and are posted here, so the channels are only used on this thread.
   HWND window_ = nullptr;
   bool media_foundation_ = false;
+  // Reports changes of the default output device to window_.
+  Microsoft::WRL::ComPtr<IMMDeviceEnumerator> devices_;
+  Microsoft::WRL::ComPtr<IMMNotificationClient> output_watch_;
+  // The default output as last told to Dart.
+  std::string output_id_;
   std::map<std::string, std::unique_ptr<DolbyMediaPlayer>> players_;
   uint64_t next_serial_ = 1;
 };

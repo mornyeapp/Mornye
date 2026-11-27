@@ -36,6 +36,7 @@ using flutter::EncodableValue;
 constexpr wchar_t kWindowClass[] = L"MornyeDolbyMediaPlayers";
 // Inside the application range, which ends at 0xBFFF.
 constexpr UINT kEngineEventMessage = WM_APP + 0x0D44;
+constexpr UINT kOutputChangedMessage = WM_APP + 0x0D45;
 constexpr char kChannel[] = "com.zarz.mornye/windows_media_player";
 
 static_assert(sizeof(LPARAM) == 8 && sizeof(WPARAM) == 8,
@@ -94,6 +95,86 @@ class EngineNotify : public IMFMediaEngineNotify {
   HWND window_;
   uint64_t serial_;
 };
+
+// Receives changes of the default output on a system thread and posts them
+// to the players' message window.
+class OutputWatch : public IMMNotificationClient {
+ public:
+  explicit OutputWatch(HWND window) : window_(window) {}
+
+  STDMETHODIMP QueryInterface(REFIID riid, void** object) override {
+    if (object == nullptr) return E_POINTER;
+    if (riid == __uuidof(IUnknown) ||
+        riid == __uuidof(IMMNotificationClient)) {
+      *object = static_cast<IMMNotificationClient*>(this);
+      AddRef();
+      return S_OK;
+    }
+    *object = nullptr;
+    return E_NOINTERFACE;
+  }
+
+  STDMETHODIMP_(ULONG) AddRef() override {
+    return static_cast<ULONG>(InterlockedIncrement(&references_));
+  }
+
+  STDMETHODIMP_(ULONG) Release() override {
+    const LONG left = InterlockedDecrement(&references_);
+    if (left == 0) delete this;
+    return static_cast<ULONG>(left);
+  }
+
+  // The engines play to the default output of the multimedia role (see
+  // Create), as libmpv does.
+  STDMETHODIMP OnDefaultDeviceChanged(EDataFlow flow, ERole role,
+                                      LPCWSTR) override {
+    if (flow == eRender && role == eMultimedia) {
+      PostMessage(window_, kOutputChangedMessage, 0, 0);
+    }
+    return S_OK;
+  }
+
+  STDMETHODIMP OnDeviceStateChanged(LPCWSTR, DWORD) override { return S_OK; }
+  STDMETHODIMP OnDeviceAdded(LPCWSTR) override { return S_OK; }
+  STDMETHODIMP OnDeviceRemoved(LPCWSTR) override { return S_OK; }
+  STDMETHODIMP OnPropertyValueChanged(LPCWSTR, const PROPERTYKEY) override {
+    return S_OK;
+  }
+
+ private:
+  virtual ~OutputWatch() = default;
+
+  LONG references_ = 1;
+  HWND window_;
+};
+
+std::string Narrow(const wchar_t* text) {
+  if (text == nullptr || *text == L'\0') return {};
+  const int length =
+      WideCharToMultiByte(CP_UTF8, 0, text, -1, nullptr, 0, nullptr, nullptr);
+  if (length <= 1) return {};
+  std::string result(static_cast<size_t>(length), '\0');
+  WideCharToMultiByte(CP_UTF8, 0, text, -1, result.data(), length, nullptr,
+                      nullptr);
+  result.resize(static_cast<size_t>(length - 1));
+  return result;
+}
+
+// Windows' id of the default output for the multimedia role, or empty
+// while there is none.
+std::string DefaultOutputId(IMMDeviceEnumerator* devices) {
+  if (devices == nullptr) return {};
+  ComPtr<IMMDevice> device;
+  if (FAILED(devices->GetDefaultAudioEndpoint(eRender, eMultimedia,
+                                              &device))) {
+    return {};
+  }
+  LPWSTR id = nullptr;
+  if (FAILED(device->GetId(&id))) return {};
+  std::string result = Narrow(id);
+  CoTaskMemFree(id);
+  return result;
+}
 
 const EncodableValue* Argument(const EncodableValue* arguments,
                                const char* key) {
@@ -265,6 +346,17 @@ DolbyMediaPlayers::DolbyMediaPlayers(flutter::BinaryMessenger* messenger)
   if (window_ != nullptr) {
     SetWindowLongPtr(window_, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(this));
   }
+  if (window_ != nullptr &&
+      SUCCEEDED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr,
+                                 CLSCTX_INPROC_SERVER,
+                                 IID_PPV_ARGS(&devices_)))) {
+    output_watch_.Attach(new OutputWatch(window_));
+    if (FAILED(devices_->RegisterEndpointNotificationCallback(
+            output_watch_.Get()))) {
+      output_watch_.Reset();
+    }
+    output_id_ = DefaultOutputId(devices_.Get());
+  }
 
   channel_ = std::make_unique<flutter::MethodChannel<EncodableValue>>(
       messenger_, kChannel, &flutter::StandardMethodCodec::GetInstance());
@@ -277,6 +369,11 @@ DolbyMediaPlayers::DolbyMediaPlayers(flutter::BinaryMessenger* messenger)
 
 DolbyMediaPlayers::~DolbyMediaPlayers() {
   channel_->SetMethodCallHandler(nullptr);
+  if (devices_ && output_watch_) {
+    devices_->UnregisterEndpointNotificationCallback(output_watch_.Get());
+  }
+  output_watch_.Reset();
+  devices_.Reset();
   while (!players_.empty()) Dispose(players_.begin()->first);
   if (window_ != nullptr) {
     SetWindowLongPtr(window_, GWLP_USERDATA, 0);
@@ -289,15 +386,30 @@ DolbyMediaPlayers::~DolbyMediaPlayers() {
 
 LRESULT CALLBACK DolbyMediaPlayers::WindowProc(HWND window, UINT message,
                                                WPARAM wparam, LPARAM lparam) {
+  auto* self =
+      reinterpret_cast<DolbyMediaPlayers*>(GetWindowLongPtr(window,
+                                                            GWLP_USERDATA));
   if (message == kEngineEventMessage) {
-    auto* self = reinterpret_cast<DolbyMediaPlayers*>(
-        GetWindowLongPtr(window, GWLP_USERDATA));
     if (self != nullptr) {
       self->OnEngineEvent(static_cast<uint64_t>(wparam), lparam);
     }
     return 0;
   }
+  if (message == kOutputChangedMessage) {
+    if (self != nullptr) self->OnOutputChanged();
+    return 0;
+  }
   return DefWindowProc(window, message, wparam, lparam);
+}
+
+void DolbyMediaPlayers::OnOutputChanged() {
+  const std::string id = DefaultOutputId(devices_.Get());
+  if (id == output_id_) return;
+  output_id_ = id;
+  EncodableMap arguments;
+  arguments[EncodableValue("deviceId")] = EncodableValue(id);
+  channel_->InvokeMethod(
+      "outputChanged", std::make_unique<EncodableValue>(std::move(arguments)));
 }
 
 DolbyMediaPlayer* DolbyMediaPlayers::Find(const std::string& id) {
@@ -423,6 +535,13 @@ void DolbyMediaPlayers::HandleCall(
         EncodableValue(available && HasAudioDecoder(kDolbyDigitalPlus));
     reply[EncodableValue("ac4")] = EncodableValue(ac4);
     reply[EncodableValue("spatialSound")] = EncodableValue(SpatialSoundOn());
+    result->Success(EncodableValue(std::move(reply)));
+    return;
+  }
+  if (method == "getOutputDevice") {
+    EncodableMap reply;
+    reply[EncodableValue("deviceId")] =
+        EncodableValue(DefaultOutputId(devices_.Get()));
     result->Success(EncodableValue(std::move(reply)));
     return;
   }

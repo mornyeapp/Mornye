@@ -140,6 +140,17 @@ final playbackSpatialAudio = ValueNotifier<bool>(true);
 /// name. Empty until one is known; the output stays shared meanwhile.
 final playbackExclusiveDevice = ValueNotifier<String>('');
 
+/// Windows: Windows' id of the default output device, where libmpv and the
+/// Windows Dolby engine play. It changes when, for example, Bluetooth
+/// headphones connect or disconnect. Empty where the platform does not
+/// report it.
+final playbackOutputDevice = ValueNotifier<String>('');
+
+/// Asks the platform for the default output device's id now, as
+/// [playbackOutputDevice] names it; null where it cannot tell. Windows sets
+/// it at startup.
+Future<String?> Function() playbackOutputDeviceQuery = () async => null;
+
 /// Whether [playbackExclusiveOutput] took the device for the current track.
 enum ExclusiveOutputStatus {
   /// Off, or no track has opened the output since it was turned on.

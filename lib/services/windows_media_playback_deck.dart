@@ -8,7 +8,8 @@ import 'package:mornye/services/playback_equalizer.dart';
 import 'package:mornye/services/switching_playback_deck.dart';
 import 'package:mornye/utils/logger.dart';
 
-export 'package:mornye/services/dolby_audio_file.dart' show isDolbyAudioFile;
+export 'package:mornye/services/dolby_audio_file.dart'
+    show DolbyCodec, dolbyCodecOf, isDolbyAudioFile;
 
 final _log = AppLogger('WindowsMediaDeck');
 
@@ -57,6 +58,68 @@ Future<WindowsDolbySupport?> windowsDolbySupport() async {
     _log.w('Dolby support unavailable: ${error.code}');
     return null;
   }
+}
+
+bool _watchingOutput = false;
+
+/// Windows: keeps [playbackOutputDevice] current, as the runner reports
+/// each change of the default output, and lets [playbackOutputDeviceQuery]
+/// ask for it. Once per process.
+void watchWindowsOutputDevice() {
+  if (_watchingOutput || defaultTargetPlatform != TargetPlatform.windows) {
+    return;
+  }
+  _watchingOutput = true;
+  playbackOutputDeviceQuery = currentWindowsOutputDevice;
+  WindowsMediaPlaybackDeck._channel.setMethodCallHandler((call) async {
+    final arguments = call.arguments;
+    if (arguments is! Map) return null;
+    switch (call.method) {
+      case 'outputChanged':
+        final id = arguments['deviceId'];
+        if (id is String) {
+          _log.i('The default output is now $id');
+          playbackOutputDevice.value = id;
+        }
+    }
+    return null;
+  });
+  unawaited(
+    currentWindowsOutputDevice().then((id) {
+      if (id != null && playbackOutputDevice.value.isEmpty) {
+        playbackOutputDevice.value = id;
+      }
+    }),
+  );
+}
+
+/// Windows' id of the default output device now; null where it cannot
+/// tell.
+Future<String?> currentWindowsOutputDevice() async {
+  if (defaultTargetPlatform != TargetPlatform.windows) return null;
+  try {
+    final reply = await WindowsMediaPlaybackDeck._channel
+        .invokeMapMethod<String, Object?>('getOutputDevice');
+    final id = reply?['deviceId'];
+    return id is String ? id : null;
+  } on MissingPluginException {
+    return null;
+  } on PlatformException catch (error) {
+    _log.w('Default output unavailable: ${error.code}');
+    return null;
+  }
+}
+
+/// A Dolby song this PC has no decoder for: AC-4 without the decoder that
+/// only some PC makers install. libmpv cannot decode AC-4 either, as FFmpeg
+/// has no AC-4 decoder.
+class DolbyDecoderMissing implements Exception {
+  const DolbyDecoderMissing();
+
+  @override
+  String toString() =>
+      'This PC has no Dolby AC-4 decoder, so it cannot play this song. '
+      'Only some PC makers install one with their Dolby software.';
 }
 
 /// A failure the Windows media engine reported after its source loaded.
@@ -468,20 +531,35 @@ class WindowsMediaPlaybackDeck implements PlaybackDeck {
 /// [isDolbyAudioFile]) moved to [WindowsMediaPlaybackDeck] so Windows keeps
 /// their Dolby Atmos. Each source picks its engine as it loads. Exclusive
 /// output keeps every song on libmpv, which owns the device then. A song
-/// Windows cannot open falls back to libmpv.
+/// goes to Windows only when this PC has the decoder for its format
+/// ([windowsDolbySupport]): E-AC-3 without one plays through libmpv,
+/// without Atmos, and AC-4 without one cannot play at all
+/// ([DolbyDecoderMissing]). A song Windows cannot open still falls back to
+/// libmpv.
 class WindowsDolbyEngineDeck extends SwitchingPlaybackDeck {
   WindowsDolbyEngineDeck({
     required PlaybackDeck mpv,
     required PlaybackDeck Function() createWindowsMedia,
-    Future<bool> Function(String path)? isDolby,
-  }) : _isDolby = isDolby ?? isDolbyAudioFile,
+    Future<DolbyCodec?> Function(String path)? dolbyCodec,
+    Future<WindowsDolbySupport?> Function()? loadSupport,
+  }) : _dolbyCodec = dolbyCodec ?? dolbyCodecOf,
+       _loadSupport = loadSupport ?? windowsDolbySupport,
        super(primary: mpv, createAlternate: createWindowsMedia);
 
-  final Future<bool> Function(String path) _isDolby;
+  final Future<DolbyCodec?> Function(String path) _dolbyCodec;
+  final Future<WindowsDolbySupport?> Function() _loadSupport;
 
-  /// What each source was found to hold; false also for a song Windows
-  /// refused, so it stays on libmpv.
+  /// This PC's Dolby decoders, asked once: they rarely change while the app
+  /// runs. Null where Windows does not tell, and every Dolby song is then
+  /// offered to Windows.
+  Future<WindowsDolbySupport?>? _support;
+
+  /// Whether each source plays through Windows: false for a song that is
+  /// not Dolby, one this PC has no decoder for, or one Windows refused.
   final _dolby = <String, bool>{};
+
+  /// AC-4 sources this PC has no decoder for.
+  final _undecodable = <String>{};
 
   /// The source loading now, for [alternateUnavailable].
   String? _loading;
@@ -489,11 +567,47 @@ class WindowsDolbyEngineDeck extends SwitchingPlaybackDeck {
   Future<bool> _classify(String location, {required bool network}) async {
     final known = _dolby[location];
     if (known != null) return known;
-    final dolby = network
-        ? hasRawDolbyExtension(location)
-        : await _isDolby(location);
-    if (_dolby.length >= 512) _dolby.clear();
-    return _dolby[location] = dolby;
+    final codec = network
+        ? dolbyCodecOfExtension(location)
+        : await _dolbyCodec(location);
+    var windows = codec != null;
+    if (codec != null) {
+      final support = await (_support ??= _askSupport());
+      if (support != null) {
+        windows = switch (codec) {
+          DolbyCodec.eac3 => support.dolbyDigitalPlus,
+          DolbyCodec.ac4 => support.ac4,
+        };
+        if (!windows) {
+          final ac4 = codec == DolbyCodec.ac4;
+          _log.w(
+            'This PC has no Windows decoder for ${codec.name}: '
+            '${ac4 ? 'the song cannot play' : 'playing it through libmpv'}',
+          );
+          if (ac4) _undecodable.add(location);
+        }
+      }
+    }
+    if (_dolby.length >= 512) {
+      _dolby.clear();
+      _undecodable.clear();
+    }
+    return _dolby[location] = windows;
+  }
+
+  Future<WindowsDolbySupport?> _askSupport() async {
+    try {
+      return await _loadSupport();
+    } catch (error) {
+      _log.w('Dolby decoders unknown: $error');
+      return null;
+    }
+  }
+
+  /// libmpv cannot decode AC-4, so a song this PC has no decoder for fails
+  /// at once with the reason rather than as an unknown error.
+  void _checkDecodable(String location) {
+    if (_undecodable.contains(location)) throw const DolbyDecoderMissing();
   }
 
   bool get _engineWanted =>
@@ -548,7 +662,10 @@ class WindowsDolbyEngineDeck extends SwitchingPlaybackDeck {
     int usbMaxSampleRate = 0,
     bool usbDitherHighPass = false,
   }) async {
-    if (_engineWanted) await _classify(path, network: false);
+    if (_engineWanted) {
+      await _classify(path, network: false);
+      _checkDecodable(path);
+    }
     _loading = path;
     return super.setFileSource(
       path,
@@ -565,7 +682,10 @@ class WindowsDolbyEngineDeck extends SwitchingPlaybackDeck {
 
   @override
   Future<void> setNetworkSource(String url, {bool arriving = false}) async {
-    if (_engineWanted) await _classify(url, network: true);
+    if (_engineWanted) {
+      await _classify(url, network: true);
+      _checkDecodable(url);
+    }
     _loading = url;
     return super.setNetworkSource(url, arriving: arriving);
   }
@@ -583,7 +703,10 @@ class WindowsDolbyEngineDeck extends SwitchingPlaybackDeck {
         'http',
         'https',
       }.contains(Uri.tryParse(source)?.scheme);
-      if (await _classify(source, network: network)) return false;
+      if (await _classify(source, network: network) ||
+          _undecodable.contains(source)) {
+        return false;
+      }
     }
     return super.queueNextSource(source, volume: volume, onStarted: onStarted);
   }
