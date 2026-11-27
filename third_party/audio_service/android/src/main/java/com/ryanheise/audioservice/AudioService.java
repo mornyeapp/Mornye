@@ -1146,8 +1146,18 @@ public class AudioService extends MediaBrowserServiceCompat {
                 case KeyEvent.KEYCODE_HEADSETHOOK:
                     if (isMultiPressHeadsetButton(event)) {
                         registerHeadsetClick();
-                    } else {
+                        break;
+                    }
+                    switch (MediaKeyCommand.of(event.getKeyCode())) {
+                    case play:
+                        onPlay();
+                        break;
+                    case pause:
+                        onPause();
+                        break;
+                    default:
                         listener.onClick(eventToButton(event));
+                        break;
                     }
                     break;
                 }
