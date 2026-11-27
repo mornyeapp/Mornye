@@ -1,6 +1,7 @@
 import 'package:mornye/models/library_database_models.dart';
 import 'package:mornye/services/sqlite_helpers.dart' as sqlite;
 import 'package:mornye/utils/audio_format_utils.dart';
+import 'package:mornye/utils/library_artist_name.dart';
 
 /// Maps scan/domain metadata to storage rows without opening a database.
 abstract final class LibraryRowMapper {
@@ -89,9 +90,9 @@ abstract final class LibraryRowMapper {
     );
     return {
       'track_name_norm': track,
-      'artist_name_norm': artist,
+      'artist_name_norm': libraryArtistKey(artistName),
       'album_name_norm': album,
-      'album_artist_norm': albumArtistValue,
+      'album_artist_norm': libraryAlbumArtistKey(albumArtist, artistName),
       'match_key': '$track|$artist',
       'album_key': '$album|$albumArtistValue',
     };
@@ -107,16 +108,12 @@ abstract final class LibraryRowMapper {
     required int? fileModTime,
     required String? scannedAt,
   }) => {
-    'search_text':
-        [
-              trackName,
-              artistName,
-              albumName,
-              (albumArtist ?? '').trim().isEmpty ? artistName : albumArtist,
-            ]
-            .map(sqlite.normalizeLookupText)
-            .where((value) => value.isNotEmpty)
-            .join(' '),
+    'search_text': libraryArtistSearchText(
+      trackName,
+      artistName,
+      albumName,
+      albumArtist,
+    ),
     'sort_genre': sqlite.normalizeLookupText(genre),
     'sort_release': releaseDate?.trim() ?? '',
     'sort_added':

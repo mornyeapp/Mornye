@@ -608,6 +608,7 @@ fn mapper_preserves_null_artist_flags_and_replaygain_contract() {
     assert_eq!(mapped["explicit"], 1);
     assert_eq!(mapped["has_replaygain"], 1);
     assert_eq!(mapped["audio_metadata_scan_version"], 0);
-    assert_eq!(mapped["album_artist_norm"], "");
+    assert_eq!(mapped["album_artist"], "");
+    assert_eq!(mapped["album_artist_norm"], "artist");
     assert_eq!(mapped["search_text"], "track full artist album artist");
 }

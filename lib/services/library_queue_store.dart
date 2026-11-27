@@ -5,6 +5,7 @@ import 'package:mornye/services/library_schema.dart';
 import 'package:mornye/services/library_file_sizes.dart';
 import 'package:mornye/services/sqlite_helpers.dart' as sqlite;
 import 'package:mornye/utils/library_format_filters.dart';
+import 'package:mornye/utils/library_artist_name.dart';
 
 String confirmedMissingLyricsSqlPredicate({
   required String hasLyricsExpr,
@@ -332,21 +333,21 @@ class LibraryQueueStore {
     final parts = <String>[
       '''
         SELECT sort_album_artist AS artist_key,
-          COALESCE(NULLIF(album_artist, ''), artist_name) AS artist_name,
+          ${sqlite.libraryArtistLabelSql('h')} AS artist_name,
           cover_url, NULL AS cover_path, file_path AS sample_file_path
-        FROM history_db.history
+        FROM history_db.history h
       ''',
       if (request.includeLocal)
         '''
           SELECT album_artist_norm AS artist_key,
-            COALESCE(NULLIF(album_artist, ''), artist_name) AS artist_name,
+            ${sqlite.libraryArtistLabelSql('l')} AS artist_name,
             NULL AS cover_url, cover_path, file_path AS sample_file_path
           FROM ${LibrarySchema.visibleView} l
           WHERE ${_notShadowedByHistory('l')}
         ''',
     ];
-    final search = sqlite.normalizeLookupText(request.searchQuery);
-    return _db.rawQuery(
+    final search = libraryArtistKey(request.searchQuery);
+    final rows = await _db.rawQuery(
       '''
       SELECT artist_key, MIN(artist_name) AS artist_name,
         MAX(NULLIF(cover_url, '')) AS cover_url,
@@ -365,6 +366,13 @@ class LibraryQueueStore {
         request.offset,
       ],
     );
+    return [
+      for (final row in rows)
+        {
+          ...row,
+          'artist_name': libraryArtistName(row['artist_name'] as String?),
+        },
+    ];
   }
 
   /// Genre tags across downloaded and scanned music, one row for each
@@ -936,7 +944,7 @@ class LibraryQueueStore {
     }
     if (request.albumArtist != null) {
       where.add('h.sort_album_artist = ?');
-      args.add(sqlite.normalizeLookupText(request.albumArtist));
+      args.add(libraryArtistKey(request.albumArtist));
     }
     if (request.genreTags case final tags?) {
       where.add(
@@ -945,7 +953,7 @@ class LibraryQueueStore {
       args.addAll(tags.map(sqlite.normalizeLookupText));
     }
     if (request.creditedArtist case final artist?) {
-      final key = sqlite.normalizeLookupText(artist);
+      final key = libraryArtistKey(artist);
       where.add(
         "(h.sort_album_artist = ? OR h.sort_artist LIKE ? ESCAPE '\\')",
       );
@@ -1013,7 +1021,7 @@ class LibraryQueueStore {
     }
     if (request.albumArtist != null) {
       where.add('l.album_artist_norm = ?');
-      args.add(sqlite.normalizeLookupText(request.albumArtist));
+      args.add(libraryArtistKey(request.albumArtist));
     }
     if (request.genreTags case final tags?) {
       where.add(
@@ -1022,7 +1030,7 @@ class LibraryQueueStore {
       args.addAll(tags.map(sqlite.normalizeLookupText));
     }
     if (request.creditedArtist case final artist?) {
-      final key = sqlite.normalizeLookupText(artist);
+      final key = libraryArtistKey(artist);
       where.add(
         "(l.album_artist_norm = ? OR l.artist_name_norm LIKE ? ESCAPE '\\')",
       );

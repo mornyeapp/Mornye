@@ -5,7 +5,7 @@ mod collections;
 mod legacy;
 
 use crate::native_library::path_keys::{build, dart_trim, dart_upper, regex_whitespace};
-use crate::native_library::{dart_date, normalized};
+use crate::native_library::{artist_key, artist_search_text, dart_date, normalized};
 use rusqlite::{Connection, OpenFlags, TransactionBehavior, params, params_from_iter};
 use serde_json::{Map, Value, json};
 use std::{
@@ -90,10 +90,11 @@ fn open(request: &Value, writable: bool) -> Result<Connection, String> {
     let version: i64 = db
         .pragma_query_value(None, "user_version", |row| row.get(0))
         .map_err(|e| err("History schema", e))?;
-    // v18 adds the independent offline copy's network origin.
-    if version != 18 && version != 17 && version != 16 {
+    // v18 adds the independent offline copy's network origin. v19 updates
+    // artist index values while keeping the same columns.
+    if version != 19 && !(16..=18).contains(&version) {
         return Err(format!(
-            "History schema v{version} is incompatible with native v16/v17/v18"
+            "History schema v{version} is incompatible with native v16 through v19"
         ));
     }
     db.execute_batch("PRAGMA recursive_triggers=ON; PRAGMA synchronous=NORMAL;")
@@ -220,12 +221,15 @@ fn encode(row: &Value) -> Result<Map<String, Value>, String> {
             .into(),
     );
     let track = normalized(text(row, "trackName")?);
-    let artist = normalized(text(row, "artistName")?);
+    let artist_name = text(row, "artistName")?;
+    let album_artist_name = text(row, "albumArtist")?;
+    let artist = normalized(artist_name);
     let album = normalized(text(row, "albumName")?);
-    let album_artist = if dart_trim(text(row, "albumArtist")?).is_empty() {
-        artist.clone()
+    let credit_key = artist_key(artist_name);
+    let (album_artist, owner_key) = if dart_trim(album_artist_name).is_empty() {
+        (artist.clone(), credit_key.clone())
     } else {
-        normalized(text(row, "albumArtist")?)
+        (normalized(album_artist_name), artist_key(album_artist_name))
     };
     let isrc = dart_upper(dart_trim(text(row, "isrc")?))
         .chars()
@@ -248,19 +252,18 @@ fn encode(row: &Value) -> Result<Map<String, Value>, String> {
     values.insert("album_key".into(), format!("{album}|{album_artist}").into());
     values.insert(
         "search_text".into(),
-        [&track, &artist, &album, &album_artist]
-            .into_iter()
-            .filter(|v| !v.is_empty())
-            .cloned()
-            .collect::<Vec<_>>()
-            .join(" ")
-            .into(),
+        artist_search_text(
+            [&track, &artist, &album, &album_artist],
+            &credit_key,
+            &owner_key,
+        )
+        .into(),
     );
     for (column, value) in [
         ("sort_track", track),
-        ("sort_artist", artist),
+        ("sort_artist", credit_key),
         ("sort_album", album),
-        ("sort_album_artist", album_artist),
+        ("sort_album_artist", owner_key),
         ("sort_genre", normalized(text(row, "genre")?)),
         (
             "sort_release",

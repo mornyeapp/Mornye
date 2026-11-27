@@ -8,13 +8,14 @@ import android.database.sqlite.SQLiteException
 import android.net.Uri
 import android.util.Log
 import java.io.File
+import java.text.Normalizer
 import java.util.Locale
 
 /** Background-safe history writes independent of audio finalization state. */
 internal object NativeHistoryStore {
     private const val TAG = "NativeFinalizer"
     // Keep this schema contract in sync with Dart HistoryDatabase before bumping either side.
-    const val HISTORY_SCHEMA_VERSION = 18
+    const val HISTORY_SCHEMA_VERSION = 19
 
     // One guarded native writer prevents interleaved transactions. Flutter/sqflite
     // uses its own WAL connection, so configure the busy timeout once per connection.
@@ -129,7 +130,11 @@ internal object NativeHistoryStore {
                     db.execSQL("CREATE TABLE IF NOT EXISTS history ($definitions)")
                     for (column in migratedHistoryColumns) ensureHistoryColumn(db, column)
                     ensureHistoryPathKeyTable(db)
-                    if (needsBackfill) backfillNormalizedHistoryColumns(db)
+                    if (needsBackfill) {
+                        backfillNormalizedHistoryColumns(db)
+                    } else if (currentVersion < 19) {
+                        backfillArtistKeys(db)
+                    }
                     if (needsPathBackfill) backfillHistoryPathKeys(db)
                     validateHistorySchema(db)
                     db.execSQL("CREATE INDEX IF NOT EXISTS idx_spotify_id ON history(spotify_id)")
@@ -333,9 +338,7 @@ internal object NativeHistoryStore {
                 putQueueSortHistoryColumns(
                     values,
                     trackName = trackName,
-                    artistName = artistName,
                     albumName = albumName,
-                    albumArtist = albumArtist,
                     genre = cursor.getNullableString(genreIndex),
                     releaseDate = cursor.getNullableString(releaseDateIndex),
                     downloadedAt = cursor.getNullableString(downloadedAtIndex),
@@ -352,6 +355,28 @@ internal object NativeHistoryStore {
             while (cursor.moveToNext()) {
                 if (idIndex >= 0) {
                     replaceHistoryPathKeys(db, cursor.getString(idIndex), cursor.getNullableString(pathIndex))
+                }
+            }
+        }
+    }
+
+    private fun backfillArtistKeys(db: SQLiteDatabase) {
+        db.rawQuery(
+            """SELECT id, track_name, artist_name, album_name, album_artist,
+                sort_artist, sort_album_artist, search_text FROM history ORDER BY rowid""",
+            null,
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                val values = ContentValues()
+                putArtistKeys(
+                    values, cursor.getString(1), cursor.getString(2),
+                    cursor.getString(3), cursor.getString(4),
+                )
+                if (values.getAsString("sort_artist") != cursor.getString(5) ||
+                    values.getAsString("sort_album_artist") != cursor.getString(6) ||
+                    values.getAsString("search_text") != cursor.getString(7)
+                ) {
+                    db.update("history", values, "id = ?", arrayOf(cursor.getString(0)))
                 }
             }
         }
@@ -386,9 +411,7 @@ internal object NativeHistoryStore {
         putQueueSortHistoryColumns(
             values,
             trackName = values.getAsString("track_name"),
-            artistName = values.getAsString("artist_name"),
             albumName = values.getAsString("album_name"),
-            albumArtist = values.getAsString("album_artist"),
             genre = values.getAsString("genre"),
             releaseDate = values.getAsString("release_date"),
             downloadedAt = values.getAsString("downloaded_at"),
@@ -398,20 +421,13 @@ internal object NativeHistoryStore {
     private fun putQueueSortHistoryColumns(
         values: ContentValues,
         trackName: String?,
-        artistName: String?,
         albumName: String?,
-        albumArtist: String?,
         genre: String?,
         releaseDate: String?,
         downloadedAt: String?,
     ) {
         values.put("sort_track", normalizeLookupText(trackName))
-        values.put("sort_artist", normalizeLookupText(artistName))
         values.put("sort_album", normalizeLookupText(albumName))
-        values.put(
-            "sort_album_artist",
-            normalizeLookupText(albumArtist?.takeIf { it.trim().isNotEmpty() } ?: artistName),
-        )
         values.put("sort_genre", normalizeLookupText(genre))
         values.put("sort_release", releaseDate?.trim().orEmpty())
         values.put("sort_added", parseHistoryTimestampMillis(downloadedAt))
@@ -445,19 +461,37 @@ internal object NativeHistoryStore {
         albumName: String?,
         albumArtist: String?,
     ) {
-        val track = normalizeLookupText(trackName)
-        val artist = normalizeLookupText(artistName)
         val album = normalizeLookupText(albumName)
         val resolvedAlbumArtist = normalizeLookupText(
             albumArtist?.takeIf { it.trim().isNotEmpty() } ?: artistName,
         )
         values.put("album_key", "$album|$resolvedAlbumArtist")
-        values.put(
-            "search_text",
-            listOf(track, artist, album, resolvedAlbumArtist)
-                .filter { it.isNotEmpty() }
-                .joinToString(" "),
-        )
+        putArtistKeys(values, trackName, artistName, albumName, albumArtist)
+    }
+
+    private val artistSpaces = Regex("[\\p{Z}\\u0009-\\u000D\\u0085\\uFEFF]+")
+
+    private fun artistKey(value: String?): String {
+        val name = Normalizer.normalize(artistSpaces.replace(value.orEmpty(), " ").trim(' '), Normalizer.Form.NFC)
+        // Dart's toLowerCase uses simple casing, including for dotted I and Greek sigma.
+        return buildString { name.codePoints().forEach { appendCodePoint(Character.toLowerCase(it)) } }
+    }
+
+    private fun putArtistKeys(
+        values: ContentValues,
+        track: String?,
+        artist: String?,
+        album: String?,
+        albumArtist: String?,
+    ) {
+        val credit = artistKey(artist)
+        val owner = artistKey(albumArtist).ifEmpty { credit }
+        values.put("sort_artist", credit)
+        values.put("sort_album_artist", owner)
+        val fields = listOf(track, artist, album, albumArtist?.takeIf { it.trim().isNotEmpty() } ?: artist)
+            .map(::normalizeLookupText).filter { it.isNotEmpty() }.toMutableList()
+        for (key in listOf(credit, owner)) if (key.isNotEmpty() && key !in fields) fields.add(key)
+        values.put("search_text", fields.joinToString(" "))
     }
 
     private fun cleanMetadataString(value: String?): String {

@@ -6,6 +6,7 @@ import 'package:path/path.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:mornye/services/library_shadow_sql.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/utils/library_artist_name.dart';
 import 'package:mornye/utils/logger.dart';
 import 'package:mornye/utils/path_match_keys.dart';
 import 'package:sqflite/sqflite.dart';
@@ -137,6 +138,13 @@ Future<Database> openAppDatabase(
 String normalizeLookupText(String? value) {
   return (value ?? '').trim().toLowerCase();
 }
+
+/// An empty or whitespace-only album artist uses the track credit. SQLite's
+/// one-argument TRIM only handles the ASCII space.
+String libraryArtistLabelSql(String alias) =>
+    "COALESCE(NULLIF(TRIM($alias.album_artist, char(9,10,11,12,13,32,133,160,"
+    "5760,8192,8193,8194,8195,8196,8197,8198,8199,8200,8201,8202,"
+    "8232,8233,8239,8287,12288,65279)), ''), $alias.artist_name)";
 
 /// The writer queue shared by every connection that write-locks history.db.
 const historyWriterQueue = 'history.db';
@@ -412,6 +420,53 @@ Future<void> backfillRows(
     batch.update(table, values(row), where: 'id = ?', whereArgs: [row['id']]);
   }
   await batch.commit(noResult: true);
+}
+
+/// Rebuild only changed artist indexes, in bounded pages within the upgrade
+/// transaction. File tags, album references and song match keys stay intact.
+Future<void> backfillLibraryArtistKeys(
+  Database db, {
+  required bool history,
+}) async {
+  final table = history ? 'history' : 'library';
+  final credit = history ? 'sort_artist' : 'artist_name_norm';
+  final owner = history ? 'sort_album_artist' : 'album_artist_norm';
+  int? lastRow;
+  while (true) {
+    final rows = await db.rawQuery(
+      'SELECT rowid AS seq, artist_name, album_artist, track_name, album_name, '
+      '$credit, $owner, search_text FROM $table '
+      '${lastRow == null ? '' : 'WHERE rowid > ?'} ORDER BY rowid LIMIT 500',
+      [?lastRow],
+    );
+    if (rows.isEmpty) return;
+    final batch = db.batch();
+    for (final row in rows) {
+      final artist = row['artist_name'] as String?;
+      final albumArtist = row['album_artist'] as String?;
+      final key = libraryArtistKey(artist);
+      final albumKey = libraryAlbumArtistKey(albumArtist, artist);
+      final search = libraryArtistSearchText(
+        row['track_name'] as String?,
+        artist,
+        row['album_name'] as String?,
+        albumArtist,
+      );
+      if (key == row[credit] &&
+          albumKey == row[owner] &&
+          search == row['search_text']) {
+        continue;
+      }
+      batch.update(
+        table,
+        {credit: key, owner: albumKey, 'search_text': search},
+        where: 'rowid = ?',
+        whereArgs: [row['seq']],
+      );
+    }
+    await batch.commit(noResult: true);
+    lastRow = rows.last['seq'] as int;
+  }
 }
 
 /// Loads rows whose [column] matches any of [rawValues] (chunked IN clauses)

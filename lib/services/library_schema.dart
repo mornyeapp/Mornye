@@ -13,7 +13,7 @@ final _log = AppLogger('LibraryDatabase');
 
 /// Schema lifecycle is independent of collection reads and scan transactions.
 abstract final class LibrarySchema {
-  static const version = 22;
+  static const version = 23;
   static const visibleView = 'library_visible';
   static const searchFtsTable = 'library_search_fts';
   static const lookupSummaryTable = 'library_lookup_summary';
@@ -212,6 +212,9 @@ abstract final class LibrarySchema {
     if (oldVersion < 22) {
       await sqlite.backfillPathKeys(db, 'library', 'library_path_keys');
       await _createVisibleView(db);
+    }
+    if (oldVersion < 23) {
+      await sqlite.backfillLibraryArtistKeys(db, history: false);
     }
   }
 

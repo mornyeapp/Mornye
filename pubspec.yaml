@@ -15,6 +15,7 @@ dependencies:
     sdk: flutter
   intl: ^0.20.3
   timezone: ^0.11.2
+  unorm_dart: ^0.3.4
 
   # State Management
   flutter_riverpod: ^3.5.0

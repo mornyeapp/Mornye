@@ -167,6 +167,9 @@ abstract final class HistorySchema {
       await addColumn('origin_file_path', 'TEXT');
       await _createOriginIndex(db);
     }
+    if (oldVersion < 19) {
+      await sqlite.backfillLibraryArtistKeys(db, history: true);
+    }
   }
 
   static Future<void> _createOriginIndex(DatabaseExecutor db) => db.execute(

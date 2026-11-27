@@ -140,7 +140,7 @@ class _LibraryTypoQuery {
         if (isCancelled?.call() == true) return [];
         final row = cursor.current;
         final text = kind == LibrarySearchKind.artists
-            ? row['title'] as String
+            ? row['id'] as String
             : "${row['title'] ?? ''} ${row['artist'] ?? ''} ${row['album_artist'] ?? ''}";
         final edits = _score(text, row['album'] as String?);
         if (edits == null) continue;

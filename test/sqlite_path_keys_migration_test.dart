@@ -195,7 +195,9 @@ void main() {
         source_id TEXT NOT NULL DEFAULT 'legacy', isrc TEXT,
         format TEXT, audio_metadata_scan_version INTEGER NOT NULL DEFAULT 0,
         match_key TEXT DEFAULT 'song|artist', album_key TEXT,
-        album_artist_norm TEXT
+        track_name TEXT, artist_name TEXT, album_name TEXT, album_artist TEXT,
+        artist_name_norm TEXT DEFAULT '', album_artist_norm TEXT DEFAULT '',
+        search_text TEXT DEFAULT ''
       )
     ''');
     await createPathKeyTable(db, 'library_path_keys');

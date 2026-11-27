@@ -14,8 +14,9 @@ use std::{
     path::Path,
     time::Duration,
 };
+use unicode_normalization::UnicodeNormalization;
 
-const SCHEMA_VERSION: i64 = 22;
+const SCHEMA_VERSION: i64 = 23;
 const SCAN_VERSION: i64 = 4;
 const BATCH_SIZE: usize = 300;
 const MAX_ROW_BYTES: usize = 16 * 1024 * 1024;
@@ -165,6 +166,25 @@ pub(crate) fn normalized(value: &str) -> String {
     path_keys::dart_lower(path_keys::dart_trim(value))
 }
 
+pub(crate) fn artist_key(value: &str) -> String {
+    let name = value
+        .split(path_keys::dart_whitespace)
+        .filter(|word| !word.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ");
+    path_keys::dart_lower(&name.nfc().collect::<String>())
+}
+
+pub(crate) fn artist_search_text<'a>(raw: [&'a str; 4], artist: &'a str, owner: &'a str) -> String {
+    let mut terms: Vec<_> = raw.into_iter().filter(|s| !s.is_empty()).collect();
+    for key in [artist, owner] {
+        if !key.is_empty() && !terms.contains(&key) {
+            terms.push(key);
+        }
+    }
+    terms.join(" ")
+}
+
 fn text<'a>(row: &'a Value, key: &str) -> Result<&'a str, String> {
     match &row[key] {
         Value::Null => Ok(""),
@@ -289,28 +309,27 @@ fn encode_sql_row(
         }
     }
     let track = normalized(text(row, "trackName")?);
-    let artist = normalized(text(row, "artistName")?);
+    let artist_name = text(row, "artistName")?;
+    let album_artist_name = text(row, "albumArtist")?;
+    let artist = normalized(artist_name);
     let album = normalized(text(row, "albumName")?);
     let album_artist = if row["albumArtist"].is_null() {
         artist.clone()
     } else {
-        normalized(text(row, "albumArtist")?)
+        normalized(album_artist_name)
     };
-    let search_album_artist = if path_keys::dart_trim(text(row, "albumArtist")?).is_empty() {
-        artist.as_str()
-    } else {
-        album_artist.as_str()
-    };
-    let search_text = [
-        track.as_str(),
-        artist.as_str(),
-        album.as_str(),
-        search_album_artist,
-    ]
-    .into_iter()
-    .filter(|value| !value.is_empty())
-    .collect::<Vec<_>>()
-    .join(" ");
+    let credit_key = artist_key(artist_name);
+    let (search_album_artist, owner_key) =
+        if album_artist.is_empty() || row["albumArtist"].is_null() {
+            (artist.as_str(), credit_key.clone())
+        } else {
+            (album_artist.as_str(), artist_key(album_artist_name))
+        };
+    let search_text = artist_search_text(
+        [&track, &artist, &album, search_album_artist],
+        &credit_key,
+        &owner_key,
+    );
     let match_key = format!("{track}|{artist}");
     let album_key = format!("{album}|{album_artist}");
     let sort_genre = normalized(text(row, "genre")?);
@@ -337,9 +356,9 @@ fn encode_sql_row(
             "has_replaygain" => SqlValue::Integer(has_replaygain_val),
             "audio_metadata_scan_version" => SqlValue::Integer(scan_version),
             "track_name_norm" => SqlValue::Text(track.clone()),
-            "artist_name_norm" => SqlValue::Text(artist.clone()),
+            "artist_name_norm" => SqlValue::Text(credit_key.clone()),
             "album_name_norm" => SqlValue::Text(album.clone()),
-            "album_artist_norm" => SqlValue::Text(album_artist.clone()),
+            "album_artist_norm" => SqlValue::Text(owner_key.clone()),
             "match_key" => SqlValue::Text(match_key.clone()),
             "album_key" => SqlValue::Text(album_key.clone()),
             "search_text" => SqlValue::Text(search_text.clone()),

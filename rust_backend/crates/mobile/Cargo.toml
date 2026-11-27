@@ -32,6 +32,7 @@ scraper.workspace = true
 url.workspace = true
 chrono.workspace = true
 regex.workspace = true
+unicode-normalization.workspace = true
 zip.workspace = true
 roxmltree.workspace = true
 rusqlite.workspace = true

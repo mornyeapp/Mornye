@@ -1,5 +1,6 @@
 import 'package:mornye/services/history_database.dart';
 import 'package:mornye/utils/audio_format_utils.dart';
+import 'package:mornye/utils/library_artist_name.dart';
 
 /// Maps history JSON to storage rows and back without opening a database.
 abstract final class HistoryRowMapper {
@@ -15,8 +16,6 @@ abstract final class HistoryRowMapper {
     required String? albumName,
     required String? albumArtist,
   }) {
-    final normalizedTrack = HistoryDatabase.normalizeLookupText(trackName);
-    final normalizedArtist = HistoryDatabase.normalizeLookupText(artistName);
     final normalizedAlbum = HistoryDatabase.normalizeLookupText(albumName);
     final normalizedAlbumArtist = HistoryDatabase.normalizeLookupText(
       (albumArtist ?? '').trim().isEmpty ? artistName : albumArtist,
@@ -26,12 +25,12 @@ abstract final class HistoryRowMapper {
       'isrc_norm': HistoryDatabase.normalizeIsrc(isrc),
       'match_key': HistoryDatabase.matchKeyFor(trackName, artistName),
       'album_key': '$normalizedAlbum|$normalizedAlbumArtist',
-      'search_text': [
-        normalizedTrack,
-        normalizedArtist,
-        normalizedAlbum,
-        normalizedAlbumArtist,
-      ].where((value) => value.isNotEmpty).join(' '),
+      'search_text': libraryArtistSearchText(
+        trackName,
+        artistName,
+        albumName,
+        albumArtist,
+      ),
     };
   }
 
@@ -49,11 +48,9 @@ abstract final class HistoryRowMapper {
         : DateTime.tryParse(downloadedAt?.toString() ?? '');
     return {
       'sort_track': HistoryDatabase.normalizeLookupText(trackName),
-      'sort_artist': HistoryDatabase.normalizeLookupText(artistName),
+      'sort_artist': libraryArtistKey(artistName),
       'sort_album': HistoryDatabase.normalizeLookupText(albumName),
-      'sort_album_artist': HistoryDatabase.normalizeLookupText(
-        (albumArtist ?? '').trim().isEmpty ? artistName : albumArtist,
-      ),
+      'sort_album_artist': libraryAlbumArtistKey(albumArtist, artistName),
       'sort_genre': HistoryDatabase.normalizeLookupText(genre),
       'sort_release': releaseDate?.trim() ?? '',
       'sort_added': parsedDownloadedAt?.millisecondsSinceEpoch ?? 0,

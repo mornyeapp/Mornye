@@ -1,5 +1,7 @@
 import 'package:sqflite/sqflite.dart';
 import 'package:mornye/services/library_shadow_sql.dart';
+import 'package:mornye/services/sqlite_helpers.dart' show libraryArtistLabelSql;
+import 'package:mornye/utils/library_artist_name.dart';
 
 part 'library_search_typos.dart';
 
@@ -115,16 +117,21 @@ class LibrarySearchHit {
   factory LibrarySearchHit.fromRow(
     LibrarySearchKind kind,
     Map<String, Object?> row,
-  ) => LibrarySearchHit(
-    kind: kind,
-    id: row['id'] as String,
-    title: row['title'] as String? ?? '',
-    artist: row['artist'] as String? ?? '',
-    source: row['source'] as String? ?? '',
-    cover: row['cover'] as String?,
-    samplePath: row['sample_path'] as String? ?? '',
-    trackCount: (row['track_count'] as num?)?.toInt() ?? 0,
-  );
+  ) {
+    final artist = row['artist'] as String? ?? '';
+    final isArtist = kind == LibrarySearchKind.artists;
+    final displayArtist = isArtist ? libraryArtistName(artist) : artist;
+    return LibrarySearchHit(
+      kind: kind,
+      id: row['id'] as String,
+      title: isArtist ? displayArtist : row['title'] as String? ?? '',
+      artist: displayArtist,
+      source: row['source'] as String? ?? '',
+      cover: row['cover'] as String?,
+      samplePath: row['sample_path'] as String? ?? '',
+      trackCount: (row['track_count'] as num?)?.toInt() ?? 0,
+    );
+  }
 }
 
 /// Runs bounded, ranked searches in SQLite instead of copying the Library into
@@ -155,7 +162,9 @@ class LibrarySearchStore {
     bool typosOnly = false,
     bool Function()? isCancelled,
   }) async {
-    final search = LibrarySearchQuery(query);
+    final search = LibrarySearchQuery(
+      kind == LibrarySearchKind.artists ? libraryArtistName(query) : query,
+    );
     if (search.terms.isEmpty || kind == LibrarySearchKind.playlists) return [];
     if (typosOnly && (!kind.supportsTypos || !search.allowsTypos)) return [];
     final typos = typosOnly ? _LibraryTypoQuery(search.text) : null;
@@ -168,6 +177,9 @@ class LibrarySearchStore {
       final artist = local ? 'album_artist_norm' : 'sort_album_artist';
       final album = local ? 'album_name_norm' : 'sort_album';
       final title = local ? 'track_name_norm' : 'sort_track';
+      final albumArtist = kind == LibrarySearchKind.artists
+          ? libraryArtistLabelSql(alias)
+          : "COALESCE(NULLIF($alias.album_artist, ''), $alias.artist_name)";
       final where = <String>[
         if (local) libraryNotShadowedSql('l', snapshot: shadowSnapshot),
       ];
@@ -197,7 +209,7 @@ class LibrarySearchStore {
       parts.add('''
         SELECT '$source' AS source, $alias.id, $alias.track_name AS title,
           $alias.artist_name AS artist, $alias.album_name AS album,
-          COALESCE(NULLIF($alias.album_artist, ''), $alias.artist_name) AS album_artist,
+          $albumArtist AS album_artist,
           $alias.album_key, $alias.$title AS title_key,
           $alias.$album AS album_sort, $alias.$artist AS artist_key,
           ${local ? '$alias.cover_path' : '$alias.cover_url'} AS cover,
