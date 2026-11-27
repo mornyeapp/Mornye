@@ -679,17 +679,25 @@ void main() {
       expect(title.top, greaterThanOrEqualTo(inset));
       expect(title.top, lessThan(inset + 12));
 
-      // Scrolled, it still collapses into the bar.
+      // Scrolled, it goes up with the page at the size it has.
+      controller.jumpTo(10);
+      await tester.pump();
+      final moved = tester.getRect(find.text('Home'));
+      expect(moved.top, moreOrLessEquals(title.top - 10, epsilon: 0.01));
+      expect(moved.size, title.size);
+      expect(
+        tester.widget<Text>(find.text('Home')).style?.fontSize,
+        MornyeTheme.tokens.headerExpandedTitleSize,
+      );
+      // Then it is gone, and only the status bar's band stays.
       controller.jumpTo(200);
       await tester.pump();
       expect(
-        tester.widget<Text>(find.text('Home')).style?.fontSize,
-        MornyeTheme.tokens.headerCollapsedTitleSize,
-      );
-      expect(
         tester.getRect(find.text('Home')).bottom,
-        lessThanOrEqualTo(inset + kToolbarHeight),
+        lessThanOrEqualTo(inset),
       );
+      expect(find.text('Home').hitTestable(), findsNothing);
+      expect(tester.getSize(find.byType(AppBar)).height, inset);
       controller.jumpTo(0);
 
       // Buttons in the toolbar row keep that row above the title.
@@ -761,16 +769,18 @@ void main() {
       await tester.tap(find.byKey(avatar));
       expect(taps, 1);
 
-      controller.jumpTo(AppTokens.standard.headerExpandedHeight);
+      // A Mornye tab's line leaves with the page, button and all.
+      final atRest = tester.getRect(find.byKey(avatar));
+      controller.jumpTo(8);
       await tester.pump();
       expectOnTitleLine();
-      final bar = tester.getRect(find.byKey(avatar));
-      expect(
-        bar.center.dy,
-        moreOrLessEquals(59 + kToolbarHeight / 2, epsilon: 2),
-      );
+      expect(tester.getRect(find.byKey(avatar)), atRest.translate(0, -8));
       await tester.tap(find.byKey(avatar));
       expect(taps, 2);
+
+      controller.jumpTo(AppTokens.standard.headerExpandedHeight);
+      await tester.pump();
+      expect(find.byKey(avatar).hitTestable(), findsNothing);
     });
 
     testWidgets(

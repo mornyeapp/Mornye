@@ -179,11 +179,15 @@ class AppSliverHeader extends StatelessWidget {
         ? math.max(shortened, AppTokens.standard.headerExpandedHeight)
         : shortened;
     final maxHeight = expandedHeight + (titleLed ? 0 : topPadding);
+    // That title is part of its page: it keeps its size and leaves with the
+    // page, and only the status bar's band stays.
+    final scrollsAway = titleLed && !isShortWindow(screenSize);
     final edgeInset = detailHeaderEdgeInset(context);
 
     return SliverAppBar(
       expandedHeight: maxHeight,
-      collapsedHeight: kToolbarHeight,
+      toolbarHeight: scrollsAway ? 0 : kToolbarHeight,
+      collapsedHeight: scrollsAway ? 0 : kToolbarHeight,
       floating: false,
       pinned: true,
       backgroundColor: colorScheme.surface,
@@ -237,7 +241,9 @@ class AppSliverHeader extends StatelessWidget {
           final currentExtent =
               settings?.currentExtent ?? constraints.maxHeight;
           final extentDelta = maxExtent - minExtent;
-          final expandRatio = extentDelta > 0
+          final expandRatio = scrollsAway
+              ? 1.0
+              : extentDelta > 0
               ? ((currentExtent - minExtent) / extentDelta).clamp(0.0, 1.0)
               : 0.0;
           final contentOffset = alignToContent
@@ -366,6 +372,10 @@ class AppSliverHeader extends StatelessWidget {
                     ),
                   ],
                 );
+          if (scrollsAway) {
+            // The line passes under the status bar, not across it.
+            return ClipRect(clipper: _BelowBand(minExtent), child: bar);
+          }
           if (context.isMornye) return bar;
           // Collapsed expressive bars sit on a container tone, like a
           // scrolled-under app bar, and fade back to the surface on expand.
@@ -381,4 +391,18 @@ class AppSliverHeader extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Everything under a band of [height] at the top.
+class _BelowBand extends CustomClipper<Rect> {
+  const _BelowBand(this.height);
+
+  final double height;
+
+  @override
+  Rect getClip(Size size) =>
+      Rect.fromLTRB(0, math.min(height, size.height), size.width, size.height);
+
+  @override
+  bool shouldReclip(_BelowBand oldClipper) => height != oldClipper.height;
 }
