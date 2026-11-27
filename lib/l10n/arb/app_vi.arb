@@ -863,6 +863,7 @@
   "@aboutSpecialThanks": {
     "description": "Section for special thanks"
   },
+  "aboutRadioBrowserDesc": "Danh bạ các đài phát thanh trực tiếp do cộng đồng duy trì.",
   "aboutLinks": "Liên kết",
   "@aboutLinks": {
     "description": "Section for external links"

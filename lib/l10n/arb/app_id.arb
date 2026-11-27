@@ -923,6 +923,7 @@
   "@aboutSpecialThanks": {
     "description": "Section for special thanks"
   },
+  "aboutRadioBrowserDesc": "Direktori stasiun radio siaran langsung yang dikelola komunitas.",
   "aboutLinks": "Link",
   "@aboutLinks": {
     "description": "Section for external links"

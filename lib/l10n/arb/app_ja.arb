@@ -863,6 +863,7 @@
   "@aboutSpecialThanks": {
     "description": "Section for special thanks"
   },
+  "aboutRadioBrowserDesc": "コミュニティが管理するラジオ放送局のディレクトリ。",
   "aboutLinks": "リンク",
   "@aboutLinks": {
     "description": "Section for external links"

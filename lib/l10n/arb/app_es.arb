@@ -255,6 +255,7 @@
   "@aboutSpecialThanks": {
     "description": "Section for special thanks"
   },
+  "aboutRadioBrowserDesc": "Directorio de emisoras de radio en directo mantenido por la comunidad.",
   "aboutLinks": "Links",
   "@aboutLinks": {
     "description": "Section for external links"

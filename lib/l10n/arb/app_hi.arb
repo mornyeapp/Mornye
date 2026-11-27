@@ -863,6 +863,7 @@
   "@aboutSpecialThanks": {
     "description": "Section for special thanks"
   },
+  "aboutRadioBrowserDesc": "लाइव रेडियो स्टेशनों की सूची, जिसे समुदाय अपडेट करता है।",
   "aboutLinks": "Links",
   "@aboutLinks": {
     "description": "Section for external links"

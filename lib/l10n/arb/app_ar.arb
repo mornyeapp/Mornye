@@ -863,6 +863,7 @@
   "@aboutSpecialThanks": {
     "description": "Section for special thanks"
   },
+  "aboutRadioBrowserDesc": "دليل لمحطات الراديو المباشرة يتولى المجتمع تحديثه.",
   "aboutLinks": "روابط",
   "@aboutLinks": {
     "description": "Section for external links"

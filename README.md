@@ -446,6 +446,7 @@ Interested in contributing? Check out the [Contributing Guide](CONTRIBUTING.md) 
   <a href="https://betterlyrics.org"><b>BetterLyrics</b></a> &nbsp;·&nbsp;
   <a href="https://developers.deezer.com"><b>Deezer</b></a> &nbsp;·&nbsp;
   <a href="https://musicbrainz.org"><b>MusicBrainz</b></a> &nbsp;·&nbsp;
+  <a href="https://www.radio-browser.info/"><b>Radio Browser</b></a> &nbsp;·&nbsp;
   <a href="https://song.link"><b>Song.link</b></a> &nbsp;·&nbsp;
   <a href="https://github.com/FlazeIGuess/unitune-api"><b>UniTune</b></a> &nbsp;·&nbsp;
   <a href="https://squigly.link"><b>Squigly</b></a>

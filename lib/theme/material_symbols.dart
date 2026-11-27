@@ -343,6 +343,7 @@ final Map<IconData, IconData> _outlinedSymbols = {
   Icons.preview_outlined: Symbols.preview_rounded,
   Icons.queue_music_outlined: Symbols.queue_music_rounded,
   Icons.radio_button_unchecked: Symbols.radio_button_unchecked_rounded,
+  Icons.radio_outlined: Symbols.radio_rounded,
   Icons.record_voice_over_outlined: Symbols.record_voice_over_rounded,
   Icons.remove_circle_outline: Symbols.remove_circle_rounded,
   Icons.report_gmailerrorred_outlined: Symbols.report_gmailerrorred_rounded,

@@ -863,6 +863,7 @@
   "@aboutSpecialThanks": {
     "description": "Section for special thanks"
   },
+  "aboutRadioBrowserDesc": "Каталог радиостанций с прямым эфиром, который поддерживает сообщество.",
   "aboutLinks": "Ссылки",
   "@aboutLinks": {
     "description": "Section for external links"

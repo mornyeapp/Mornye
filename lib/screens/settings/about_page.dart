@@ -106,6 +106,14 @@ class AboutPage extends StatelessWidget {
                   showDivider: true,
                 ),
                 _AboutSettingsItem(
+                  icon: Icons.radio_outlined,
+                  title: 'Radio Browser',
+                  subtitle: context.l10n.aboutRadioBrowserDesc,
+                  onTap: () =>
+                      _launchUrl(context, 'https://www.radio-browser.info/'),
+                  showDivider: true,
+                ),
+                _AboutSettingsItem(
                   icon: Icons.hub_outlined,
                   title: 'Squigly',
                   subtitle: context.l10n.aboutSquiglyDesc,

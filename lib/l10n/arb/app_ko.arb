@@ -863,6 +863,7 @@
   "@aboutSpecialThanks": {
     "description": "Section for special thanks"
   },
+  "aboutRadioBrowserDesc": "커뮤니티에서 관리하는 실시간 라디오 방송국 목록입니다.",
   "aboutLinks": "링크",
   "@aboutLinks": {
     "description": "Section for external links"

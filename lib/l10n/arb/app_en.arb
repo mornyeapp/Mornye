@@ -1458,6 +1458,10 @@
   "@aboutSpecialThanks": {
     "description": "Section for special thanks"
   },
+  "aboutRadioBrowserDesc": "Community-maintained directory of live radio stations.",
+  "@aboutRadioBrowserDesc": {
+    "description": "Credit for Radio Browser in the Special Thanks section of the About page"
+  },
   "aboutLinks": "Links",
   "@aboutLinks": {
     "description": "Section for external links"

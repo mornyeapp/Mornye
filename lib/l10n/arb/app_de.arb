@@ -863,6 +863,7 @@
   "@aboutSpecialThanks": {
     "description": "Section for special thanks"
   },
+  "aboutRadioBrowserDesc": "Von der Community gepflegtes Verzeichnis für Live-Radiosender.",
   "aboutLinks": "Links",
   "@aboutLinks": {
     "description": "Section for external links"

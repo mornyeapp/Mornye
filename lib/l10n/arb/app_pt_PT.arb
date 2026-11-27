@@ -863,6 +863,7 @@
   "@aboutSpecialThanks": {
     "description": "Section for special thanks"
   },
+  "aboutRadioBrowserDesc": "Diretório de estações de rádio em direto mantido pela comunidade.",
   "aboutLinks": "Links",
   "@aboutLinks": {
     "description": "Section for external links"

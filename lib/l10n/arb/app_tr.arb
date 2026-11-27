@@ -863,6 +863,7 @@
   "@aboutSpecialThanks": {
     "description": "Section for special thanks"
   },
+  "aboutRadioBrowserDesc": "Topluluğun güncel tuttuğu canlı radyo istasyonları rehberi.",
   "aboutLinks": "Linkler",
   "@aboutLinks": {
     "description": "Section for external links"
