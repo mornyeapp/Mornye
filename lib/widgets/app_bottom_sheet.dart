@@ -14,6 +14,7 @@ import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/mornye_page_sheet.dart';
+import 'package:mornye/widgets/output_waves_glyph.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/theme/mornye_icons.dart';
 
@@ -777,6 +778,13 @@ class AppSheetOption extends StatelessWidget {
       if (icon != null) {
         return Icon(
           mornyeIconFor(icon),
+          size: size,
+          color: enabled ? color ?? scheme.primary : theme.disabledColor,
+        );
+      }
+      // A drawn glyph takes the row's size and color as an icon does.
+      if (widget case OutputWavesGlyph(:final color)) {
+        return OutputWavesGlyph(
           size: size,
           color: enabled ? color ?? scheme.primary : theme.disabledColor,
         );

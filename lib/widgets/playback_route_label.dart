@@ -5,6 +5,7 @@ import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/services/cast_output.dart';
 import 'package:mornye/services/playback_automation.dart';
 import 'package:mornye/widgets/app_icon.dart';
+import 'package:mornye/widgets/audio_output_button.dart';
 
 /// The Bluetooth or AirPlay device music plays on, null on this phone's own
 /// speaker, on a wire and where the platform lists no devices.
@@ -55,16 +56,11 @@ class PlaybackRouteLabel extends ConsumerWidget {
           key: const ValueKey('playback-route'),
           mainAxisSize: MainAxisSize.min,
           children: [
-            AppIcon(
-              // The audio output button's own glyphs, which sits above.
-              casting
-                  ? Icons.cast_connected
-                  : defaultTargetPlatform == TargetPlatform.iOS
-                  ? Icons.airplay
-                  : Icons.speaker_group_outlined,
-              size: glyphSize,
-              color: color,
-            ),
+            // The audio output button's own glyphs, which sits above.
+            if (casting)
+              AppIcon(Icons.cast_connected, size: glyphSize, color: color)
+            else
+              systemOutputGlyph(context, size: glyphSize, color: color),
             SizedBox(width: glyphSize * 0.375),
             Flexible(
               child: Text(

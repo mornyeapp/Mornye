@@ -10,6 +10,7 @@ import 'package:mornye/services/cast_output.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/audio_output_button.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
+import 'package:mornye/widgets/output_waves_glyph.dart';
 
 import 'support/tooltip_finder.dart';
 
@@ -212,6 +213,57 @@ void main() {
     expect(visibility, [true, false]);
     expect(find.text('Unable to open audio output settings.'), findsOneWidget);
   }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
+  testWidgets('Android draws the pointer under rings in Mornye and the '
+      'speakers in Material, on the button and its sheet row', (tester) async {
+    for (final mornye in [false, true]) {
+      await tester.pumpWidget(
+        ProviderScope(
+          key: ValueKey(mornye),
+          child: app(
+            theme: mornye ? MornyeTheme.build(Brightness.light) : null,
+          ),
+        ),
+      );
+      final rings = find.byType(OutputWavesGlyph);
+      expect(rings, mornye ? findsOneWidget : findsNothing);
+      await tester.tap(findByTooltip('Audio Output'));
+      await tester.pumpAndSettle();
+      // The row keeps Android's own words.
+      expect(find.text('This device and Bluetooth'), findsOneWidget);
+      expect(rings, mornye ? findsNWidgets(2) : findsNothing);
+      if (mornye) {
+        // The row's glyph is the size and accent of the rows' other icons.
+        final row = tester.widget<OutputWavesGlyph>(rings.last);
+        final theme = Theme.of(tester.element(rings.last));
+        expect(row.size, 24);
+        expect(row.color, theme.colorScheme.primary);
+      }
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpAndSettle();
+    }
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
+  testWidgets('iOS draws the pointer under rings in both styles, never the '
+      'glyph with a screen', (tester) async {
+    for (final mornye in [false, true]) {
+      await tester.pumpWidget(
+        ProviderScope(
+          key: ValueKey(mornye),
+          child: app(
+            theme: mornye ? MornyeTheme.build(Brightness.light) : null,
+          ),
+        ),
+      );
+      expect(find.byType(OutputWavesGlyph), findsOneWidget);
+      await tester.tap(findByTooltip('Audio Output'));
+      await tester.pumpAndSettle();
+      expect(find.byType(OutputWavesGlyph), findsNWidgets(2));
+      expect(find.byIcon(Icons.airplay), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpAndSettle();
+    }
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
   testWidgets('a failed picker shows the Mornye message look', (tester) async {
     messenger.setMockMethodCallHandler(channel, (_) async => false);

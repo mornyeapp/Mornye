@@ -5,14 +5,24 @@ import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/services/cast_output.dart';
 import 'package:mornye/services/local_network_access.dart';
 import 'package:mornye/services/music_player_service.dart';
+import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/logger.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
+import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/cast_device_picker.dart';
 import 'package:mornye/widgets/expressive_icon_button.dart';
+import 'package:mornye/widgets/output_waves_glyph.dart';
 
 enum _OutputChoice { system, cast, otherCast, disconnect }
+
+/// The glyph for this device's own outputs: the pointer under rings on iOS
+/// and in the Mornye style, the speaker group in Material on Android.
+Widget systemOutputGlyph(BuildContext context, {double? size, Color? color}) =>
+    defaultTargetPlatform == TargetPlatform.iOS || context.isMornye
+    ? OutputWavesGlyph(size: size, color: color)
+    : AppIcon(Icons.speaker_group_outlined, size: size, color: color);
 
 /// One sheet for both kinds of output: the system's routes (Android's
 /// output switcher, or AirPlay and Bluetooth on iOS) and casting. Android
@@ -81,9 +91,7 @@ class _AudioOutputButtonState extends State<AudioOutputButton> {
                       title: Text(
                         _ios ? l10n.audioOutputAirPlay : l10n.audioOutputSystem,
                       ),
-                      leading: Icon(
-                        _ios ? Icons.airplay : Icons.speaker_group_outlined,
-                      ),
+                      leading: systemOutputGlyph(context),
                       onTap: () => Navigator.pop(context, _OutputChoice.system),
                     ),
                     AppSheetOption(
@@ -208,24 +216,22 @@ class _AudioOutputButtonState extends State<AudioOutputButton> {
 
   Widget _button(BuildContext context) {
     final icon = _output.connected
-        ? Icons.cast_connected
-        : _ios
-        ? Icons.airplay
-        : Icons.speaker_group_outlined;
+        ? const Icon(Icons.cast_connected)
+        : systemOutputGlyph(context);
     if (widget.backgroundColor case final background?) {
       return ExpressiveIconButton(
         tooltip: context.l10n.nowPlayingAudioOutput,
         width: widget.width,
         foregroundColor: widget.color,
         backgroundColor: background,
-        icon: Icon(icon),
+        icon: icon,
         onPressed: _showPicker,
       );
     }
     return AppIconButton(
       tooltip: context.l10n.nowPlayingAudioOutput,
       color: widget.color,
-      icon: Icon(icon),
+      icon: icon,
       onPressed: _showPicker,
     );
   }
