@@ -624,6 +624,18 @@ class LibraryDatabase {
     return rows.map(LibraryRowMapper.decode).toList(growable: false);
   }
 
+  /// The place each scanned song of an album holds and the totals its tags
+  /// give: `disc`, `track_number`, `total_tracks` and `total_discs`.
+  Future<List<Map<String, Object?>>> getAlbumSlotRows(String albumKey) async {
+    final db = await database;
+    return db.rawQuery(
+      'SELECT COALESCE(NULLIF(disc_number, 0), 1) AS disc, track_number, '
+      'total_tracks, total_discs FROM $visibleLibraryView '
+      'WHERE album_key = ? AND track_number > 0',
+      [albumKey],
+    );
+  }
+
   Future<List<Map<String, dynamic>>> getQueueLocalAlbumTracksByKey(
     String albumKey,
   ) async {

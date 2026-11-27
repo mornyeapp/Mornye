@@ -12652,6 +12652,60 @@
   "@homeUnfinishedAlbumsNone": {
     "description": "Empty state of the Incomplete albums page opened from Home, when every Library album has all its songs"
   },
+  "albumGapsDownload": "Download missing songs",
+  "@albumGapsDownload": {
+    "description": "Button and sheet title: finds the songs every incomplete Library album is missing and offers to download them"
+  },
+  "albumGapsSearching": "Looking up album {done} of {total}",
+  "@albumGapsSearching": {
+    "description": "Progress line while incomplete albums are looked up in the catalog one by one",
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "albumGapsFound": "{songs, plural, =1{1 missing song} other{{songs} missing songs}} in {albums, plural, =1{1 album} other{{albums} albums}}",
+  "@albumGapsFound": {
+    "description": "Result of the search for missing songs: how many songs were found, across how many albums",
+    "placeholders": {
+      "songs": {
+        "type": "int"
+      },
+      "albums": {
+        "type": "int"
+      }
+    }
+  },
+  "albumGapsUnmatched": "{count, plural, =1{1 album was not found in the edition you have} other{{count} albums were not found in the edition you have}}",
+  "@albumGapsUnmatched": {
+    "description": "Second result line: albums the catalog does not have with the same number of songs as the Library's copy, so nothing is downloaded for them",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "albumGapsNone": "No missing songs were found",
+  "@albumGapsNone": {
+    "description": "Result when the catalog had none of the missing songs"
+  },
+  "albumGapsNoCatalog": "Turn on an extension that can search albums first",
+  "@albumGapsNoCatalog": {
+    "description": "Shown instead of a search when no enabled extension can look albums up"
+  },
+  "albumGapsDownloadCount": "{count, plural, =1{Download 1 song} other{Download {count} songs}}",
+  "@albumGapsDownloadCount": {
+    "description": "Button that queues the missing songs that were found",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "weeklyReleasesNoFavoritesMessage": "New albums and singles from your favorite artists show up here. Tap the heart on an artist page to add one.",
   "@weeklyReleasesNoFavoritesMessage": {
     "description": "Message on the New releases page while the person has no favorite artists, under collectionFavoriteArtistsEmptyTitle"

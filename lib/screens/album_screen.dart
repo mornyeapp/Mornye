@@ -423,42 +423,12 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
     String? albumTypeFallback,
     int? totalTracksFallback,
   }) {
-    return Track(
-      id: data['spotify_id'] as String? ?? '',
-      name: data['name'] as String? ?? '',
-      artistName: data['artists'] as String? ?? '',
-      albumName: data['album_name'] as String? ?? '',
-      albumArtist: data['album_artist'] as String?,
-      artistId:
-          (data['artist_id'] ?? data['artistId'])?.toString() ?? _artistId,
-      albumId: data['album_id']?.toString() ?? widget.albumId,
-      coverUrl: normalizeCoverReference(data['images']?.toString()),
-      isrc: data['isrc'] as String?,
-      duration: ((data['duration_ms'] as int? ?? 0) / 1000).round(),
-      trackNumber: data['track_number'] as int?,
-      discNumber: data['disc_number'] as int?,
-      totalDiscs: data['total_discs'] as int?,
-      releaseDate: data['release_date'] as String?,
-      albumType:
-          normalizeOptionalString(data['album_type']?.toString()) ??
-          albumTypeFallback ??
-          _albumType,
-      totalTracks:
-          data['total_tracks'] as int? ??
-          totalTracksFallback ??
-          _albumTotalTracks,
-      composer: data['composer']?.toString(),
-      genre: data['genre']?.toString(),
-      label: data['label']?.toString(),
-      copyright: data['copyright']?.toString(),
-      comment: data['comment']?.toString(),
-      upc: normalizeOptionalString(
-        (data['upc'] ?? data['barcode'])?.toString(),
-      ),
-      audioQuality: data['audio_quality']?.toString(),
-      audioModes: data['audio_modes']?.toString(),
-      previewUrl: data['preview_url']?.toString(),
-      explicit: parseExplicitFlag(data['explicit']),
+    return albumTrackFromMetadata(
+      data,
+      albumId: widget.albumId,
+      artistId: _artistId,
+      albumType: albumTypeFallback ?? _albumType,
+      totalTracks: totalTracksFallback ?? _albumTotalTracks,
     );
   }
 

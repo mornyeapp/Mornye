@@ -390,6 +390,18 @@ class HistoryDatabase {
     return rows.map(_dbRowToJson).toList();
   }
 
+  /// The place each download of an album holds and the totals its tags
+  /// give: `disc`, `track_number`, `total_tracks` and `total_discs`.
+  Future<List<Map<String, Object?>>> getAlbumSlotRows(String albumKey) async {
+    final db = await database;
+    return db.rawQuery(
+      'SELECT COALESCE(NULLIF(disc_number, 0), 1) AS disc, track_number, '
+      'total_tracks, total_discs FROM history '
+      'WHERE album_key = ? AND track_number > 0',
+      [albumKey],
+    );
+  }
+
   Future<List<Map<String, dynamic>>> getAlbumTracks(
     String albumName,
     String artistName,

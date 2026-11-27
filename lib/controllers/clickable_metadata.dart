@@ -97,7 +97,6 @@ List<String> _metadataSearchProviderCandidates(
 /// The extensions a lookup by name asks, in order: the item's own provider,
 /// then the Metadata Priority list from the top, then the search provider
 /// and every other extension that can search.
-@visibleForTesting
 List<String> metadataLookupOrder({
   required ExtensionState extensionState,
   required List<String> allMetadataProviders,

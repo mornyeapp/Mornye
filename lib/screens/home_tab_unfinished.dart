@@ -40,6 +40,12 @@ class _HomeUnfinishedSection extends ConsumerWidget {
               showIconInMornye: true,
               title: l10n.homeUnfinishedAlbums(count),
               showDivider: index < rows.length - 1,
+              trailing: AppIconButton(
+                key: const ValueKey('home-unfinished-fill-albums'),
+                onPressed: () => showAlbumGapFill(context, ref),
+                icon: const AppIcon.adaptive(Icons.download),
+                tooltip: l10n.albumGapsDownload,
+              ),
               onTap: () => open(const _HomeIncompleteAlbumsPage()),
             ),
             HomeUnfinishedRow.recognized => SettingsItem(
@@ -145,7 +151,21 @@ class _HomeIncompleteAlbumsPage extends ConsumerWidget {
           },
           child: CustomScrollView(
             slivers: [
-              AppSliverHeader.page(title: l10n.libraryFilterIncompleteAlbums),
+              AppSliverHeader.page(
+                title: l10n.libraryFilterIncompleteAlbums,
+                actions: [
+                  if (entries.isNotEmpty)
+                    HeaderToolbarActions(
+                      actions: (context, ref) => [
+                        ContextMenuAction(
+                          icon: Icons.download,
+                          label: l10n.albumGapsDownload,
+                          onSelected: () => showAlbumGapFill(context, ref),
+                        ),
+                      ],
+                    ),
+                ],
+              ),
               const SliverToBoxAdapter(child: SizedBox(height: 8)),
               if (!albums.hasValue && !albums.isLoading && albums.hasError)
                 SliverPadding(

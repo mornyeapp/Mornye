@@ -15,6 +15,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 
 ### Added
 
+- **Download Missing Songs of Every Album**: The *albums are missing songs* row in *Finish your collection* on Home, and the *Incomplete albums* page it opens, gain a download button. It looks each incomplete album up with your search extensions, tells you how many missing songs it found, and queues them once you confirm. An album is only filled when the catalog has it with the same number of songs as your copy, so another edition never adds songs you did not ask for.
 - **Dolby Atmos on Windows**: Songs in Dolby Digital Plus (E-AC-3) and AC-4 now play through Windows' own Dolby decoders, so Dolby Atmos reaches the spatial sound format you chose in the Windows sound settings. A *Dolby Atmos through Windows* switch under Playback, Audio output shows what your PC supports. The equalizer, speed and pitch don't apply to these songs. Thanks @xCrypti.
 - **Moving Background in the Mornye Player**: A new *Moving background* switch in Playback settings lets the colours of the cover drift slowly behind the player, lyrics and queue. It is off by default, stands still while music is paused, and respects the system's reduced motion setting. Thanks @pedroandresecheverria.
 - **The Player Names Your Speaker**: With Bluetooth headphones, a wireless speaker, AirPlay or a TV you cast to, the player now says "Playing on" with the device's name in the line under its buttons, in both styles. On the phone's own speaker the line stays as it was. Thanks @pedroandresecheverria.

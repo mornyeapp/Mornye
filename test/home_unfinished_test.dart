@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:audio_service/audio_service.dart' show MediaItem;
@@ -11,6 +12,7 @@ import 'package:mornye/models/recognized_song.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/models/track.dart';
 import 'package:mornye/models/unified_library_item.dart';
+import 'package:mornye/providers/album_gap_fill_provider.dart';
 import 'package:mornye/providers/download_queue_provider.dart';
 import 'package:mornye/providers/explore_provider.dart';
 import 'package:mornye/providers/extension_provider.dart';
@@ -30,11 +32,13 @@ import 'package:mornye/screens/library_tracks_folder_screen.dart';
 import 'package:mornye/screens/music_recognition_screen.dart';
 import 'package:mornye/screens/queue_tab.dart';
 import 'package:mornye/services/album_completeness.dart';
+import 'package:mornye/services/album_gap_fill.dart';
 import 'package:mornye/services/music_recognition.dart';
 import 'package:mornye/services/music_recognition_library.dart';
 import 'package:mornye/services/weekly_releases.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/widgets/album_detail_header.dart';
 import 'package:mornye/widgets/error_card.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -323,6 +327,93 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('the $style Home row looks the missing songs up and hands '
+        'them to the download flow', (tester) async {
+      final answer = Completer<void>();
+      final harness = _Harness(
+        mornye: mornye,
+        incompleteAlbums: 3,
+        gapFinder: ({required onProgress, required cancelled}) async {
+          onProgress(1, 3);
+          await answer.future;
+          return AlbumGapFill(
+            tracks: [
+              _track,
+              _track.copyWith(id: 'example-provider:other'),
+            ],
+            albums: 1,
+            unmatched: 2,
+          );
+        },
+      );
+      await _open(tester, harness);
+
+      await tester.tap(
+        find.byKey(const ValueKey('home-unfinished-fill-albums')),
+      );
+      await _settle(tester);
+      expect(find.text('Looking up album 2 of 3'), findsOneWidget);
+      expect(find.text('Download 2 songs'), findsNothing);
+
+      answer.complete();
+      await _settle(tester);
+      expect(find.text('2 missing songs in 1 album'), findsOneWidget);
+      expect(
+        find.text('2 albums were not found in the edition you have'),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.text('Download 2 songs'));
+      await _settle(tester);
+      expect(find.text('2 missing songs in 1 album'), findsNothing);
+      // The harness has no extension to download with, and the flow says so.
+      expect(find.text('No extensions with download provider'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('the $style incomplete albums page offers the same search, '
+        'which says when it finds nothing or cannot look', (tester) async {
+      AlbumGapFill? found = const AlbumGapFill(unmatched: 1);
+      final harness = _Harness(
+        mornye: mornye,
+        incompleteAlbums: 1,
+        albums: [
+          const LibraryBrowseEntry(
+            source: 'downloaded',
+            key: 'album-key',
+            name: 'Gapped Album',
+            artist: 'Artist',
+            samplePath: '',
+            trackCount: 7,
+          ),
+        ],
+        gapFinder: ({required onProgress, required cancelled}) async => found,
+      );
+      await _open(tester, harness);
+      await tester.tap(find.text('1 album is missing songs'));
+      await _settle(tester);
+
+      await tester.tap(find.byType(HeaderCircleButton));
+      await _settle(tester);
+      expect(find.text('No missing songs were found'), findsOneWidget);
+      expect(
+        find.text('1 album was not found in the edition you have'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Download 0'), findsNothing);
+      await tester.tap(find.text('Done'));
+      await _settle(tester);
+
+      found = null;
+      await tester.tap(find.byType(HeaderCircleButton));
+      await _settle(tester);
+      expect(
+        find.text('Turn on an extension that can search albums first'),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('the $style Home keeps the rows readable on a wide pane', (
       tester,
     ) async {
@@ -374,6 +465,7 @@ class _Harness {
     this.albums = const [],
     this.turnedOn = true,
     this.albumsFail = false,
+    this.gapFinder,
   }) : collections = _Collections(wishlist),
        queue = _Queue(failed);
 
@@ -390,6 +482,9 @@ class _Harness {
   /// Whether the Library's album list fails to load.
   bool albumsFail;
 
+  /// Stands in for the catalog search for missing songs.
+  final AlbumGapFinder? gapFinder;
+
   Widget build() => ProviderScope(
     overrides: [
       homeNewReleasesProvider.overrideWith(
@@ -398,6 +493,10 @@ class _Harness {
       settingsProvider.overrideWith(
         () => FixedSettingsNotifier(
           AppSettings(
+            // The download flow answers at once, without a picker or a
+            // look into the databases.
+            askQualityBeforeDownload: false,
+            deduplicateDownloads: false,
             homeFeedProvider: AppSettings.homeFeedProviderOff,
             homeLayout: const HomeLayout().withVisible(
               HomeSection.unfinished,
@@ -431,6 +530,9 @@ class _Harness {
         (ref) async => incompleteAlbums,
       ),
       homeRecognizedMissingProvider.overrideWith((ref) async => recognized),
+      albumGapFinderProvider.overrideWithValue(
+        gapFinder ?? ({required onProgress, required cancelled}) async => null,
+      ),
       libraryBrowsePageLoaderProvider.overrideWithValue(
         (request) async => albumsFail
             ? throw StateError('Library unavailable')
