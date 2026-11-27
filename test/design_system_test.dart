@@ -588,6 +588,76 @@ void main() {
       );
     }
 
+    testWidgets('a Mornye tab root sets its title right under the status bar', (
+      tester,
+    ) async {
+      const inset = 30.0;
+      final controller = ScrollController();
+      addTearDown(controller.dispose);
+      await tester.binding.setSurfaceSize(const Size(430, 932));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      Future<Rect> titleRect({required bool mornye, List<Widget>? actions}) {
+        return tester
+            .pumpWidget(
+              MaterialApp(
+                theme: mornye
+                    ? MornyeTheme.build(Brightness.light)
+                    : AppTheme.light(),
+                home: MediaQuery(
+                  data: const MediaQueryData(
+                    size: Size(430, 932),
+                    padding: EdgeInsets.only(top: inset),
+                  ),
+                  child: Scaffold(
+                    body: CustomScrollView(
+                      controller: controller,
+                      slivers: [
+                        AppSliverHeader.tabRoot(
+                          title: 'Home',
+                          actions: actions,
+                        ),
+                        const SliverToBoxAdapter(child: SizedBox(height: 1200)),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            )
+            // A theme change is animated.
+            .then((_) => tester.pumpAndSettle())
+            .then((_) => tester.getRect(find.text('Home')));
+      }
+
+      final title = await titleRect(mornye: true);
+      expect(title.top, greaterThanOrEqualTo(inset));
+      expect(title.top, lessThan(inset + 12));
+
+      // Scrolled, it still collapses into the bar.
+      controller.jumpTo(200);
+      await tester.pump();
+      expect(
+        tester.widget<Text>(find.text('Home')).style?.fontSize,
+        MornyeTheme.tokens.headerCollapsedTitleSize,
+      );
+      expect(
+        tester.getRect(find.text('Home')).bottom,
+        lessThanOrEqualTo(inset + kToolbarHeight),
+      );
+      controller.jumpTo(0);
+
+      // Buttons in the toolbar row keep that row above the title.
+      final belowButtons = await titleRect(
+        mornye: true,
+        actions: [IconButton(onPressed: () {}, icon: const Icon(Icons.link))],
+      );
+      expect(belowButtons.top, greaterThan(inset + kToolbarHeight));
+
+      // Material keeps its tall expressive header.
+      final material = await titleRect(mornye: false);
+      expect(material.top, greaterThan(inset + kToolbarHeight));
+    });
+
     testWidgets('title trailing button stays on the title line', (
       tester,
     ) async {

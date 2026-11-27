@@ -9,6 +9,7 @@ import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/mornye_page_sheet.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/app_bar_layout.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 
 /// The collapsing header used by every top-level tab and every settings-style
 /// sub-page.
@@ -82,6 +83,9 @@ class AppSliverHeader extends StatelessWidget {
   /// Square slot for [titleTrailing]: a 44pt avatar in a 56pt touch target.
   static const double _titleTrailingExtent = 56;
 
+  /// Air between the status bar and a Mornye tab root's large title.
+  static const double _tabRootTopGap = 6;
+
   static final _titleLineHeightCache = <Object, double>{};
 
   /// Height of the title's line, which [titleTrailing] centers on. The title
@@ -149,12 +153,32 @@ class AppSliverHeader extends StatelessWidget {
     // A back button needs the full phone header: the shorter desktop and
     // landscape headers left the large title touching it. A short window,
     // as a flip phone's cover screen, keeps the title in the toolbar.
+    final expandedTitleStyle = TextStyle(
+      fontSize: tokens.headerExpandedTitleSize,
+      fontWeight: FontWeight.bold,
+      letterSpacing: context.isMornye ? -0.7 : null,
+      color: colorScheme.onSurface,
+    );
+    // A Mornye tab root on a phone has nothing in its toolbar row, so the
+    // large title starts right under the status bar, as on iOS.
+    final titleLed =
+        context.isMornye &&
+        !isDesktopPlatform &&
+        !_showLeading &&
+        (actions?.isEmpty ?? true);
     final expandedHeight = isShortWindow(screenSize)
         ? kToolbarHeight
+        : titleLed
+        ? math.max(
+            kToolbarHeight,
+            _tabRootTopGap +
+                _titleLineHeight(context, title, expandedTitleStyle) +
+                tokens.gapLg,
+          )
         : showLeading
         ? math.max(shortened, AppTokens.standard.headerExpandedHeight)
         : shortened;
-    final maxHeight = expandedHeight + topPadding;
+    final maxHeight = expandedHeight + (titleLed ? 0 : topPadding);
     final edgeInset = detailHeaderEdgeInset(context);
 
     return SliverAppBar(
@@ -231,12 +255,6 @@ class AppSliverHeader extends StatelessWidget {
               (tokens.headerExpandedTitleSize -
                       tokens.headerCollapsedTitleSize) *
                   expandRatio;
-          final expandedTitleStyle = TextStyle(
-            fontSize: tokens.headerExpandedTitleSize,
-            fontWeight: FontWeight.bold,
-            letterSpacing: context.isMornye ? -0.7 : null,
-            color: colorScheme.onSurface,
-          );
           final collapsedTitleStyle = TextStyle(
             fontSize: tokens.headerCollapsedTitleSize,
             fontWeight: FontWeight.bold,

@@ -150,6 +150,18 @@ class _RepoTabState extends ConsumerState<RepoTab> {
         ? _desktopGridColumns(MediaQuery.sizeOf(context).width - edge * 2)
         : 1;
 
+    final repositories = hasRegistryUrl
+        ? AppIconButton(
+            icon: Icon(context.isMornye ? CupertinoIcons.link : Icons.link),
+            tooltip: context.l10n.storeRepositoriesTitle,
+            onPressed: () => pushPage<void>(
+              context,
+              (context) => const RepositoriesScreen(),
+            ),
+          )
+        : null;
+    final onTitleLine = context.isMornye && !isDesktopPlatform;
+
     return Scaffold(
       body: AppRefreshIndicator(
         onRefresh: _refreshStore,
@@ -158,19 +170,10 @@ class _RepoTabState extends ConsumerState<RepoTab> {
             AppSliverHeader.tabRoot(
               alignToContent: true,
               title: context.l10n.storeTitle,
-              actions: [
-                if (hasRegistryUrl)
-                  AppIconButton(
-                    icon: Icon(
-                      context.isMornye ? CupertinoIcons.link : Icons.link,
-                    ),
-                    tooltip: context.l10n.storeRepositoriesTitle,
-                    onPressed: () => pushPage<void>(
-                      context,
-                      (context) => const RepositoriesScreen(),
-                    ),
-                  ),
-              ],
+              // On a Mornye phone the button ends the title's line, so the
+              // title needs no toolbar row above it.
+              titleTrailing: onTitleLine ? repositories : null,
+              actions: [if (!onTitleLine) ?repositories],
             ),
             AppRefreshIndicator.sliver(),
 
