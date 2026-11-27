@@ -175,6 +175,13 @@ void main() {
             findsOneWidget,
           );
           expect(ShellNavigationService.canNavigateBack, isFalse);
+          // Mornye ends Search's title line with the profile too.
+          if (tab == StartupTab.search) {
+            expect(
+              find.byType(HomeProfileButton).hitTestable(),
+              mornye ? findsOneWidget : findsNothing,
+            );
+          }
 
           final container = ProviderScope.containerOf(
             tester.element(find.byType(MainShell)),

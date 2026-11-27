@@ -1309,18 +1309,19 @@ class _HomeTabState extends ConsumerState<HomeTab>
       title: widget.mode == HomeTabMode.search
           ? context.l10n.mornyeSearch
           : greeting ?? context.l10n.homeTitle,
-      // Mornye always, Material while Settings has no tab. The desktop
+      // Mornye on Home and on Search, so the profile keeps its place from tab
+      // to tab; Material on Home while Settings has no tab. The desktop
       // sidebar's account row already opens the profile.
       titleTrailing:
-          _showsHome &&
-              !isDesktopPlatform &&
+          !isDesktopPlatform &&
               (context.isMornye ||
-                  !shellSettingsIsTab(
-                    mornye: false,
-                    showRadio: ref.watch(
-                      settingsProvider.select((s) => s.showsRadioTab),
-                    ),
-                  ))
+                  (_showsHome &&
+                      !shellSettingsIsTab(
+                        mornye: false,
+                        showRadio: ref.watch(
+                          settingsProvider.select((s) => s.showsRadioTab),
+                        ),
+                      )))
           ? const HomeProfileButton()
           : null,
     );

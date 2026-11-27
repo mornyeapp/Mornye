@@ -8,7 +8,10 @@ import 'package:mornye/widgets/app_refresh_indicator.dart';
 import 'package:mornye/widgets/extension_row.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/widgets/app_search_field.dart';
+import 'package:mornye/widgets/album_detail_header.dart'
+    show HeaderCircleButton;
 import 'package:mornye/widgets/app_sliver_header.dart';
+import 'package:mornye/widgets/profile_avatar.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/controllers/clickable_metadata.dart';
 import 'package:path_provider/path_provider.dart';
@@ -161,6 +164,27 @@ class _RepoTabState extends ConsumerState<RepoTab> {
           )
         : null;
     final onTitleLine = context.isMornye && !isDesktopPlatform;
+    // The profile ends the title's line on every Mornye tab, so it is found
+    // in the same place whichever tab is open.
+    final titleTrailing = !onTitleLine
+        ? null
+        : Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (hasRegistryUrl) ...[
+                HeaderCircleButton(
+                  icon: Icons.link,
+                  tooltip: context.l10n.storeRepositoriesTitle,
+                  onPressed: () => pushPage<void>(
+                    context,
+                    (context) => const RepositoriesScreen(),
+                  ),
+                ),
+                const SizedBox(width: 6),
+              ],
+              const HomeProfileButton(),
+            ],
+          );
 
     return Scaffold(
       body: AppRefreshIndicator(
@@ -170,9 +194,11 @@ class _RepoTabState extends ConsumerState<RepoTab> {
             AppSliverHeader.tabRoot(
               alignToContent: true,
               title: context.l10n.storeTitle,
-              // On a Mornye phone the button ends the title's line, so the
+              // On a Mornye phone the buttons end the title's line, so the
               // title needs no toolbar row above it.
-              titleTrailing: onTitleLine ? repositories : null,
+              titleTrailing: titleTrailing,
+              // A 48 pt button, a 6 pt gap and the 56 pt avatar.
+              titleTrailingWidth: onTitleLine && hasRegistryUrl ? 110 : null,
               actions: [if (!onTitleLine) ?repositories],
             ),
             AppRefreshIndicator.sliver(),

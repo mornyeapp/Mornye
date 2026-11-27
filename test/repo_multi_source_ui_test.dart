@@ -12,6 +12,7 @@ import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/extension_repo_card.dart';
 import 'package:mornye/widgets/extension_row.dart';
+import 'package:mornye/widgets/profile_avatar.dart';
 
 import 'support/tooltip_finder.dart';
 
@@ -468,6 +469,18 @@ void main() {
         if (mornye) {
           expect(find.byType(ExtensionRepoCard), findsNothing);
           expect(find.byType(OutlinedButton), findsNothing);
+        }
+        // Mornye ends the title's line with the profile, as on every tab,
+        // and the repositories button sits before it.
+        final profile = find.byType(HomeProfileButton);
+        expect(profile, mornye ? findsOneWidget : findsNothing);
+        if (mornye) {
+          final repositories = findByTooltip('Repositories');
+          expect(repositories, findsOneWidget);
+          expect(
+            tester.getCenter(repositories).dx,
+            lessThan(tester.getTopLeft(profile).dx),
+          );
         }
         await tester.pumpWidget(const SizedBox.shrink());
       });
