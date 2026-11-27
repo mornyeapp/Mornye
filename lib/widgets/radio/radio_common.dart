@@ -2,10 +2,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/radio_provider.dart';
 import 'package:mornye/theme/app_tokens.dart';
-import 'package:mornye/theme/mornye_icons.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/widgets/animation_utils.dart';
+import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/settings_group.dart';
@@ -44,10 +44,16 @@ class RadioSectionHeading extends StatelessWidget {
       title,
       maxLines: 2,
       overflow: TextOverflow.ellipsis,
-      style: theme.textTheme.titleLarge?.copyWith(
-        color: colors.onSurface,
-        fontWeight: FontWeight.bold,
-      ),
+      // Mornye sets these as Home sets its section titles.
+      style: mornye
+          ? theme.textTheme.titleMedium?.copyWith(
+              color: colors.onSurface,
+              fontWeight: FontWeight.w600,
+            )
+          : theme.textTheme.titleLarge?.copyWith(
+              color: colors.onSurface,
+              fontWeight: FontWeight.bold,
+            ),
     );
     final onShowAll = this.onShowAll;
     Widget lead = Semantics(header: true, child: heading);
@@ -71,9 +77,9 @@ class RadioSectionHeading extends StatelessWidget {
                 spacing: 4,
                 children: [
                   Flexible(child: heading),
-                  Icon(
-                    mornyeArrowForward,
-                    size: 17,
+                  AppIcon.adaptive(
+                    Icons.chevron_right,
+                    size: 15,
                     color: colors.onSurfaceVariant,
                   ),
                 ],

@@ -1,4 +1,5 @@
 import 'package:audio_service/audio_service.dart';
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -11,7 +12,9 @@ import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/browse_widgets.dart';
 import 'package:mornye/widgets/error_card.dart';
+import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/now_playing_indicator.dart';
+import 'package:mornye/widgets/radio/radio_common.dart';
 import 'package:mornye/widgets/radio/radio_services.dart';
 import 'package:mornye/widgets/radio/radio_station_cards.dart';
 import 'package:mornye/widgets/radio/radio_view.dart';
@@ -269,6 +272,43 @@ void main() {
             matching: find.text('Classical'),
           ),
           findsOneWidget,
+        );
+        // Mornye lists them as plain rows over hairlines, Material as tiles.
+        expect(
+          find.descendant(
+            of: find.byType(BrowseTileGrid),
+            matching: find.byType(Divider),
+          ),
+          mornye ? findsWidgets : findsNothing,
+        );
+      });
+
+      testWidgets('the country button ends the heading in Mornye and leads '
+          'the chips in Material', (tester) async {
+        await _pump(tester, mornye: mornye, radio: _Radio());
+        final button = find.byType(ExpressiveButton);
+        expect(
+          find.descendant(of: find.byType(ChoiceChipRow), matching: button),
+          mornye ? findsNothing : findsOneWidget,
+        );
+        final heading = find.ancestor(
+          of: find.text('Popular near you'),
+          matching: find.byType(RadioSectionHeading),
+        );
+        expect(
+          find.descendant(
+            of: heading,
+            matching: find.byIcon(CupertinoIcons.chevron_up_chevron_down),
+          ),
+          mornye ? findsOneWidget : findsNothing,
+        );
+        // A heading that opens a list is marked with a chevron in Mornye.
+        expect(
+          find.descendant(
+            of: heading,
+            matching: find.byIcon(CupertinoIcons.forward),
+          ),
+          mornye ? findsOneWidget : findsNothing,
         );
       });
 

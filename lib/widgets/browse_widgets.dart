@@ -94,6 +94,55 @@ class BrowseTileGrid extends StatelessWidget {
 
   static const _gap = 8.0;
 
+  /// The narrowest a Mornye column gets: two across a phone.
+  static const _plainColumnWidth = 150.0;
+  static const _plainColumnGap = 16.0;
+
+  /// Mornye lists what can be opened as plain rows in columns, each over a
+  /// hairline, where Material fills a tile. No chevron: in half a phone's
+  /// width it cut the longer names short.
+  Widget _plainRows(BuildContext context, double width) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final columns =
+        ((width + _plainColumnGap) / (_plainColumnWidth + _plainColumnGap))
+            .floor()
+            .clamp(2, 6);
+    return SliverGrid.builder(
+      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: columns,
+        crossAxisSpacing: _plainColumnGap,
+        // A 44pt row and its hairline.
+        mainAxisExtent: MediaQuery.textScalerOf(context).scale(22) + 23,
+      ),
+      itemCount: labels.length,
+      itemBuilder: (context, index) => Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          onTap: () => onOpen(index),
+          child: Column(
+            children: [
+              Expanded(
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Text(
+                    labels[index],
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodyLarge?.copyWith(
+                      color: colors.onSurface,
+                    ),
+                  ),
+                ),
+              ),
+              const Divider(height: 1),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -108,6 +157,7 @@ class BrowseTileGrid extends StatelessWidget {
       sliver: SliverLayoutInfoBuilder<double>(
         select: (constraints) => constraints.crossAxisExtent,
         builder: (context, width) {
+          if (mornye) return _plainRows(context, width);
           final columns = ((width + _gap) / (minTileWidth + _gap))
               .floor()
               .clamp(2, 8);

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,6 +11,7 @@ import 'package:mornye/providers/radio_provider.dart';
 import 'package:mornye/screens/radio/radio_browse_screen.dart';
 import 'package:mornye/screens/radio/radio_station_list_screen.dart';
 import 'package:mornye/theme/app_tokens.dart';
+import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
@@ -511,10 +513,42 @@ class _RadioViewState extends ConsumerState<RadioView> {
       body = radioStationSkeletonSliver(context, count: _popularCount);
     }
     final selected = _genreTags.indexOf(tag) + 1;
+    final mornye = context.isMornye;
+    final country = Semantics(
+      hint: l10n.radioChangeCountry,
+      child: ExpressiveButton(
+        text: true,
+        // Mornye's sits after the heading, where a glyph would crowd it.
+        icon: mornye ? null : const Icon(Icons.public),
+        onPressed: () => _chooseCountry(context, code),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ConstrainedBox(
+              // The heading's line has a little more room than the chip row.
+              constraints: BoxConstraints(maxWidth: mornye ? 136 : 112),
+              child: Text(
+                countryLabel,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            const SizedBox(width: 4),
+            if (mornye)
+              const Icon(CupertinoIcons.chevron_up_chevron_down, size: 14)
+            else
+              const AppIcon.adaptive(Icons.expand_more, size: 18),
+          ],
+        ),
+      ),
+    );
     return [
       SliverToBoxAdapter(
         child: RadioSectionHeading(
           title: title,
+          // Mornye ends the heading's line with the country, as a pull-down;
+          // Material leads the chip row with it.
+          trailing: mornye ? country : null,
           onShowAll: stations == null || stations.isEmpty
               ? null
               : () => pushPage<void>(
@@ -532,29 +566,7 @@ class _RadioViewState extends ConsumerState<RadioView> {
           child: ChoiceChipRow(
             inset: browseTileInset(context) + wideListInset(context),
             // The country comes first, then All and the genres.
-            leading: Semantics(
-              hint: l10n.radioChangeCountry,
-              child: ExpressiveButton(
-                text: true,
-                icon: const Icon(Icons.public),
-                onPressed: () => _chooseCountry(context, code),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 112),
-                      child: Text(
-                        countryLabel,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    const SizedBox(width: 4),
-                    const AppIcon.adaptive(Icons.expand_more, size: 18),
-                  ],
-                ),
-              ),
-            ),
+            leading: mornye ? null : country,
             labels: [
               l10n.historyFilterAll,
               for (final genre in _genreTags) radioTagLabel(genre),
@@ -653,25 +665,44 @@ class _RadioViewState extends ConsumerState<RadioView> {
                 count: entries.length,
                 child: TrackCard(
                   style: collectionTrackCardStyle(context),
-                  leading: ClipRRect(
-                    borderRadius: tokens.borderRadiusThumb,
-                    child: SizedBox.square(
-                      dimension: tokens.coverCompact,
-                      child: ColoredBox(
-                        color: colors.secondaryContainer,
-                        child: Center(
-                          child: AppIcon.adaptive(
-                            entry.icon,
-                            size: 22,
-                            color: colors.onSecondaryContainer,
+                  // Mornye shows the bare glyph in the accent, as its
+                  // Library rows do; Material sets it on a filled square.
+                  leading: context.isMornye
+                      ? SizedBox.square(
+                          dimension: tokens.coverCompact,
+                          child: Center(
+                            child: AppIcon.adaptive(
+                              entry.icon,
+                              size: 24,
+                              color: colors.primary,
+                            ),
+                          ),
+                        )
+                      : ClipRRect(
+                          borderRadius: tokens.borderRadiusThumb,
+                          child: SizedBox.square(
+                            dimension: tokens.coverCompact,
+                            child: ColoredBox(
+                              color: colors.secondaryContainer,
+                              child: Center(
+                                child: AppIcon.adaptive(
+                                  entry.icon,
+                                  size: 22,
+                                  color: colors.onSecondaryContainer,
+                                ),
+                              ),
+                            ),
                           ),
                         ),
-                      ),
-                    ),
-                  ),
                   leadingWidth: tokens.coverCompact,
                   title: entry.label,
-                  trailing: const AppIcon.adaptive(Icons.chevron_right),
+                  trailing: context.isMornye
+                      ? AppIcon.adaptive(
+                          Icons.chevron_right,
+                          size: 14,
+                          color: colors.onSurfaceVariant,
+                        )
+                      : const AppIcon.adaptive(Icons.chevron_right),
                   onTap: entry.open,
                 ),
               ),
