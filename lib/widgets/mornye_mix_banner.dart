@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
@@ -7,7 +8,8 @@ import 'package:mornye/utils/desktop_platform.dart';
 const mornyeLockupAsset =
     'assets/brand/logo/png/mornye-lockup-horizontal-white@1x.png';
 
-/// The colors of one banner: the wash, and the two blooms that move across it.
+/// The colors of one banner: the two tones of its folds, the light they
+/// catch and their shade.
 class _BannerPalette {
   const _BannerPalette(this.start, this.end, this.glow, this.depth);
 
@@ -123,8 +125,8 @@ class MornyeMixBanner extends StatelessWidget {
   final String subtitle;
   final double width;
 
-  /// A looping phase in `[0, 1)` the field flows through: its blooms wander
-  /// and its wash leans. Without one the field is still.
+  /// A looping phase in `[0, 1)` the field flows through: its folds travel
+  /// and curl. Without one the field is still.
   final ValueListenable<double>? drift;
 
   static const aspectRatio = 3 / 4;
@@ -147,9 +149,7 @@ class MornyeMixBanner extends StatelessWidget {
               // A layer of its own: the drift repaints the field, not the
               // text over it.
               Positioned.fill(
-                child: RepaintBoundary(
-                  child: CustomPaint(painter: _BannerPainter(seed, drift)),
-                ),
+                child: MornyeBannerField(seed: seed, drift: drift),
               ),
               PositionedDirectional(
                 top: 16,
@@ -230,31 +230,85 @@ Color mornyeBannerFieldColor(int seed) {
   return Color.lerp(palette.start, palette.end, 0.5)!;
 }
 
-/// A banner's color field alone, for a card that draws its own art over it.
-/// It flows through [drift] as [MornyeMixBanner]'s does.
-class MornyeBannerField extends StatelessWidget {
+const _silkAsset = 'assets/shaders/mornye_banner_silk.frag';
+Future<ui.FragmentProgram?>? _silkLoad;
+ui.FragmentProgram? _silkProgram;
+
+Future<ui.FragmentProgram?> _loadSilk() => _silkLoad ??= () async {
+  try {
+    return _silkProgram = await ui.FragmentProgram.fromAsset(_silkAsset);
+  } catch (error) {
+    debugPrint('Mornye banner field unavailable: $error');
+    return null;
+  }
+}();
+
+/// Loads what draws the banners' fields. Called ahead of the first banner,
+/// none shows its plain wash for a frame.
+Future<void> warmMornyeBannerField() => _loadSilk();
+
+/// A banner's color field alone, for a card that draws its own art over it:
+/// soft folds of the palette, like silk. It flows through [drift] as
+/// [MornyeMixBanner]'s does.
+class MornyeBannerField extends StatefulWidget {
   const MornyeBannerField({super.key, required this.seed, this.drift});
 
   final int seed;
   final ValueListenable<double>? drift;
 
   @override
-  Widget build(BuildContext context) =>
-      RepaintBoundary(child: CustomPaint(painter: _BannerPainter(seed, drift)));
+  State<MornyeBannerField> createState() => _MornyeBannerFieldState();
+}
+
+class _MornyeBannerFieldState extends State<MornyeBannerField> {
+  ui.FragmentShader? _silk;
+
+  @override
+  void initState() {
+    super.initState();
+    final program = _silkProgram;
+    if (program != null) {
+      _silk = program.fragmentShader();
+    } else {
+      _awaitSilk();
+    }
+  }
+
+  Future<void> _awaitSilk() async {
+    final program = await _loadSilk();
+    if (program == null || !mounted) return;
+    setState(() => _silk = program.fragmentShader());
+  }
+
+  @override
+  void dispose() {
+    _silk?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => RepaintBoundary(
+    child: CustomPaint(
+      painter: _BannerPainter(widget.seed, widget.drift, _silk),
+    ),
+  );
 }
 
 class _BannerPainter extends CustomPainter {
-  const _BannerPainter(this.seed, this.phase) : super(repaint: phase);
+  const _BannerPainter(this.seed, this.phase, this.silk)
+    : super(repaint: silk == null ? null : phase);
 
   final int seed;
   final ValueListenable<double>? phase;
 
-  /// A value that swings between [low] and [high], [turns] times so far,
-  /// from [rest]: where it is when the loop starts.
-  static double _swing(double low, double high, double rest, double turns) {
-    final middle = (low + high) / 2, reach = (high - low) / 2;
-    final start = math.asin(((rest - middle) / reach).clamp(-1.0, 1.0));
-    return middle + reach * math.sin(start + 2 * math.pi * turns);
+  /// Draws the folds. Without it the field is its plain wash, and still.
+  final ui.FragmentShader? silk;
+
+  static void _setColor(ui.FragmentShader shader, int slot, Color color) {
+    shader
+      ..setFloat(slot, color.r)
+      ..setFloat(slot + 1, color.g)
+      ..setFloat(slot + 2, color.b);
   }
 
   static final _paint = Paint();
@@ -271,70 +325,30 @@ class _BannerPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final palette = _palettes[seed % _palettes.length];
     final rect = Offset.zero & size;
-    // Every swing starts where the still banner has it, so a field at rest
-    // is the banner as drawn still.
-    final loop = phase?.value ?? 0;
-    final way = (seed >> 3).isEven ? 1.0 : -1.0;
-    final breath = math.sin(2 * math.pi * loop);
-    final pulse = math.sin(4 * math.pi * loop);
-    _paint.shader = LinearGradient(
-      begin: Alignment.topLeft,
-      end: Alignment.bottomRight,
-      colors: [palette.start, palette.end],
-      transform: GradientRotation(way * 0.9 * breath),
-    ).createShader(rect);
+    final silk = this.silk;
+    if (silk == null) {
+      _paint.shader = LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [palette.start, palette.end],
+      ).createShader(rect);
+    } else {
+      // The seed's upper bits lay the folds, apart from the palette's
+      // choice. A field at rest is the loop's start.
+      silk
+        ..setFloat(0, size.width)
+        ..setFloat(1, phase?.value ?? 0)
+        ..setFloat(2, (seed >> 3).isEven ? 1 : -1)
+        ..setFloat(3, ((seed >> 8) & 0xff) / 255)
+        ..setFloat(4, ((seed >> 16) & 0xff) / 255);
+      _setColor(silk, 5, palette.start);
+      _setColor(silk, 8, palette.end);
+      _setColor(silk, 11, palette.glow);
+      _setColor(silk, 14, palette.depth);
+      _paint.shader = silk;
+    }
     canvas.drawRect(rect, _paint);
-    // The seed's upper bits place the blooms, apart from the palette's choice.
-    final drift = ((seed >> 8) & 0xff) / 255;
-    final lean = ((seed >> 16) & 0xff) / 255;
-    void bloom(Offset center, double radius, Color color, double strength) {
-      final circle = Rect.fromCircle(center: center, radius: radius);
-      _paint.shader = RadialGradient(
-        colors: [
-          color.withValues(alpha: strength),
-          color.withValues(alpha: strength * 0.62),
-          color.withValues(alpha: 0),
-        ],
-        stops: const [0, 0.52, 1],
-      ).createShader(circle);
-      canvas.drawRect(rect, _paint);
-    }
-
-    // The light bloom keeps to the top, clear of the white title.
-    bloom(
-      Offset(
-        size.width * _swing(0.15, 0.95, 0.55 + 0.4 * drift, way * 2 * loop),
-        size.height * _swing(0.06, 0.52, 0.12 + 0.28 * lean, way * 3 * loop),
-      ),
-      size.width * 0.86 * (1 + 0.2 * pulse),
-      palette.glow,
-      0.9,
-    );
-    bloom(
-      Offset(
-        size.width * _swing(0.0, 0.95, 0.05 + 0.4 * lean, -way * 2 * loop),
-        size.height * _swing(0.44, 1.0, 0.82 + 0.14 * drift, -way * 3 * loop),
-      ),
-      size.width * 0.96 * (1 - 0.18 * pulse),
-      palette.depth,
-      0.82,
-    );
-    // A third field crosses the other two mid-loop, so their shapes fold
-    // into each other. It is absent where the loop starts and ends.
-    final crossing = math.sin(math.pi * loop);
-    if (crossing > 0) {
-      final turn = 2 * math.pi * (way * loop + drift);
-      bloom(
-        Offset(
-          size.width * (0.5 + 0.42 * math.cos(turn)),
-          size.height * (0.46 + 0.3 * math.sin(turn)),
-        ),
-        size.width * 0.7,
-        Color.lerp(palette.glow, palette.depth, 0.35)!,
-        0.6 * crossing * crossing,
-      );
-    }
-    // Keeps the small caption legible on the brightest blooms.
+    // Keeps the small caption legible on the lightest folds.
     final caption = Rect.fromLTRB(
       0,
       size.height * 0.68,
@@ -347,5 +361,7 @@ class _BannerPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_BannerPainter oldDelegate) =>
-      oldDelegate.seed != seed || oldDelegate.phase != phase;
+      oldDelegate.seed != seed ||
+      oldDelegate.phase != phase ||
+      oldDelegate.silk != silk;
 }

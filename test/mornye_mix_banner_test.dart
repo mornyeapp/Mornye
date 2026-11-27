@@ -85,6 +85,28 @@ void main() {
     expect(await _field(tester), isNot(still));
   });
 
+  testWidgets('the field ends its loop where it began', (tester) async {
+    final drift = ValueNotifier<double>(0);
+    addTearDown(drift.dispose);
+    await tester.pumpWidget(_banner(drift: drift));
+    await tester.pump(const Duration(seconds: 1));
+    final start = await _field(tester);
+
+    // Folds of two tones, not one flat color.
+    final reds = {for (var i = 0; i < start.length; i += 4) start[i]};
+    expect(reds.length, greaterThan(40));
+
+    drift.value = 1;
+    await tester.pump();
+    final end = await _field(tester);
+    var furthest = 0;
+    for (var i = 0; i < start.length; i++) {
+      final gap = (start[i] - end[i]).abs();
+      if (gap > furthest) furthest = gap;
+    }
+    expect(furthest, lessThanOrEqualTo(2));
+  });
+
   testWidgets('without a drift the field is still', (tester) async {
     await tester.pumpWidget(_banner());
     await tester.pump(const Duration(seconds: 1));

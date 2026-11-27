@@ -554,6 +554,8 @@ class _HomeSections extends ConsumerWidget {
           : const <WeeklyRelease>[];
       final readsTopPicks = mornye && reads(HomeSection.topPicks);
       if (readsTopPicks) {
+        // Ready before the shelf's first frame.
+        warmMornyeBannerField();
         loads.addAll([
           homeTopPicksProvider,
           if (showPlayer) libraryMixesProvider,

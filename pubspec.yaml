@@ -197,6 +197,7 @@ flutter:
   generate: false
 
   shaders:
+    - assets/shaders/mornye_banner_silk.frag
     - assets/shaders/mornye_selection_mask.frag
 
   assets:
