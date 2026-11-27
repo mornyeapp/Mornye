@@ -1040,6 +1040,12 @@ class MusicPlayerHandler extends BaseAudioHandler
       _subscriptions.add(
         session.becomingNoisyEventStream.listen((_) {
           if (_cast.active) return;
+          // Direct USB took the DAC from Android, which some phones report
+          // as an unplug. A DAC that really left stops its own output.
+          if (_holdsUsbDac) {
+            _log.i('Becoming noisy ignored: Direct USB holds the DAC');
+            return;
+          }
           // Headphones unplugged / output route lost.
           final wasPlaying =
               _player.state == PlaybackDeckState.playing ||

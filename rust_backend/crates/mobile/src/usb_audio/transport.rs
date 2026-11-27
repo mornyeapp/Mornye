@@ -3,6 +3,7 @@
 use super::{
     UsbHardwareVolume, UsbOutputFormat,
     descriptors::{self, Alternate, Endpoint, PacketClock},
+    losses::{self, Losses, Outcome},
     volume::{self, Volume},
 };
 use libusb1_sys as usb;
@@ -22,6 +23,7 @@ struct State {
     frames: u64,
     flush: u64,
     flushed: u64,
+    lost: u64,
     error: Option<String>,
     volume: UsbHardwareVolume,
     volume_requests: VecDeque<VolumeRequest>,
@@ -182,6 +184,9 @@ impl Output {
         }
         Ok(s.frames)
     }
+    pub fn lost_transfers(&self) -> u64 {
+        self.shared.0.lock().unwrap().lost
+    }
     pub fn close(&self) {
         {
             let mut s = self.shared.0.lock().unwrap();
@@ -298,6 +303,17 @@ impl Slot {
                         && ((*self.transfer).endpoint & 0x80 != 0
                             || packet.actual_length == packet.length)
                 })
+        }
+    }
+    /// How a finished audio transfer went, packet by packet.
+    fn outcome(&self) -> Outcome {
+        unsafe {
+            let transfer = &*self.transfer;
+            let packets = (0..transfer.num_iso_packets as usize).map(|i| {
+                let packet = &*transfer.iso_packet_desc.as_ptr().add(i);
+                (packet.status, packet.actual_length == packet.length)
+            });
+            losses::outcome(transfer.status, packets)
         }
     }
     fn actual(&self) -> usize {
@@ -587,6 +603,7 @@ impl Session {
         let mut marker = 0x05;
         let mut last_feedback = Instant::now();
         let mut started = false;
+        let mut losses = Losses::default();
         loop {
             self.events()?;
             let mut s = shared.0.lock().unwrap();
@@ -629,6 +646,7 @@ impl Session {
                 clock = PacketClock::new(self.format.sample_rate, self.interval);
                 marker = 0x05;
                 started = false;
+                losses.sent();
                 shared.1.notify_all();
             }
             if !s.playing {
@@ -662,8 +680,17 @@ impl Session {
                     continue;
                 }
                 if slot.submitted {
-                    if !slot.success() {
-                        return Err("USB audio transfer failed".into());
+                    // A packet the host skipped is a short gap; only a DAC
+                    // that left, or one that takes nothing, ends the output.
+                    match slot.outcome() {
+                        Outcome::Sent => losses.sent(),
+                        Outcome::Gone => return Err("USB device disconnected".into()),
+                        Outcome::Lost => {
+                            s.lost += 1;
+                            if losses.lost(Instant::now()) {
+                                return Err("USB audio transfer failed".into());
+                            }
+                        }
                     }
                     s.frames += slot.music_frames;
                     slot.music_frames = 0;

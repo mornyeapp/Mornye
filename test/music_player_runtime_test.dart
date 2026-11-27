@@ -3264,6 +3264,23 @@ void main() {
       });
     });
 
+    test('an unplug report keeps playing while Direct USB holds the DAC, '
+        'and pauses any other output', () async {
+      final session = _Session();
+      final (handler, deck) = await playing(session, () async => false);
+      // Taking the DAC from Android can itself raise the report.
+      session.noisy.add(null);
+      await _settle();
+      expect(deck.state, PlaybackDeckState.playing);
+      expect(handler.playbackState.value.playing, isTrue);
+
+      usbAudioStatus.value = const UsbAudioStatus(reason: 'unsupported');
+      session.noisy.add(null);
+      await _settle();
+      expect(deck.state, PlaybackDeckState.paused);
+      expect(handler.playbackState.value.playing, isFalse);
+    });
+
     test('a call that starts a second later pauses and resumes', () async {
       final time = VirtualTime();
       await time.run(() async {

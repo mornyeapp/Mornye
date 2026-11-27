@@ -14,6 +14,7 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
 import com.mornye.backend.UsbDirectOutput
 import com.mornye.backend.UsbOutputFormat
 import com.mornye.backend.UsbHardwareVolume
@@ -50,6 +51,9 @@ internal class UsbDirectPlayback(private val context: Context, private val emit:
     private var baseUs = 0L
     private var durationUs = 0L
     private var writtenFrames = 0L
+    // Transfers the host skipped, last told to the app log, and when it was read.
+    private var reportedLost = 0L
+    private var lostReadAt = 0L
     private var pausedPositionUs = 0L
     private var needsSeek = false
     private var allowFixedVolume = false
@@ -329,6 +333,7 @@ internal class UsbDirectPlayback(private val context: Context, private val emit:
                 // The first refusal names the format the song asked for.
                 val audio = opened ?: throw requireNotNull(refused)
                 output = audio
+                reportedLost = 0
                 format = audio.format()
                 val outputRate = audio.format().sampleRate
                 if (!isDsd) playedRates[rate] = outputRate.toInt()
@@ -474,7 +479,9 @@ internal class UsbDirectPlayback(private val context: Context, private val emit:
             if (!playing) return
             try {
                 fill()
-                val frames = requireNotNull(output).frames().toLong()
+                val audio = requireNotNull(output)
+                val frames = audio.frames().toLong()
+                reportLost(audio)
                 if (ended && pending == null && frames >= writtenFrames) {
                     pause()
                     emit(mapOf("token" to token, "event" to "complete"))
@@ -494,6 +501,17 @@ internal class UsbDirectPlayback(private val context: Context, private val emit:
                     .joinToString(": "), reason)
             }
         }
+    }
+
+    // Short gaps the output played through, for a tester's exported log.
+    private fun reportLost(audio: UsbDirectOutput) {
+        val now = SystemClock.elapsedRealtime()
+        if (now - lostReadAt < 2000) return
+        lostReadAt = now
+        val lost = audio.lostTransfers().toLong()
+        if (lost == reportedLost) return
+        reportedLost = lost
+        emit(mapOf("token" to token, "event" to "dropouts", "count" to lost))
     }
 
     private fun positionUs(): Long {

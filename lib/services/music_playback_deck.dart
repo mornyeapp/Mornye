@@ -875,6 +875,12 @@ class AudioplayersPlaybackDeck implements PlaybackDeck {
         usbAudioStatus.value = event['reason'] == 'decode_failed'
             ? const UsbAudioStatus(reason: 'decode_failed')
             : const UsbAudioStatus(reason: 'route_changed');
+      case 'dropouts':
+        // Short gaps the output played through, for the same log.
+        _log.w(
+          'Native output: ${event['count']} USB transfers lost so far, '
+          'each a short gap',
+        );
       case 'complete':
         _timer?.cancel();
         _setState(PlaybackDeckState.completed);

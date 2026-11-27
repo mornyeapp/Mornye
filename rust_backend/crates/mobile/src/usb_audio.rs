@@ -6,6 +6,8 @@
 mod descriptors;
 #[cfg(any(test, target_os = "android"))]
 mod framing;
+#[cfg(any(test, target_os = "android"))]
+mod losses;
 mod resample;
 #[cfg(target_os = "android")]
 #[allow(unsafe_code)] // libusb ownership is confined to this worker module.
@@ -133,6 +135,15 @@ impl UsbDirectOutput {
     pub fn frames(&self) -> Result<u64, UsbAudioError> {
         #[cfg(target_os = "android")]
         return self.output.frames().map_err(Into::into);
+        #[cfg(not(target_os = "android"))]
+        unreachable!("Android-only constructor")
+    }
+
+    /// Counts transfers the host skipped or failed in part since opening,
+    /// each heard as a short gap.
+    pub fn lost_transfers(&self) -> u64 {
+        #[cfg(target_os = "android")]
+        return self.output.lost_transfers();
         #[cfg(not(target_os = "android"))]
         unreachable!("Android-only constructor")
     }

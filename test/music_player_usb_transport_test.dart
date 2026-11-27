@@ -590,6 +590,17 @@ void main() {
       expect(usbAudioStatus.value.reason, 'decode_failed');
     });
 
+    test('lost transfers are short gaps, so the song keeps playing', () async {
+      await deck.setFileSource('/one.flac', preferBitPerfect: true);
+      await deck.resume();
+      final status = usbAudioStatus.value;
+      await event('dropouts');
+      await pumpEventQueue();
+      expect(deck.state, PlaybackDeckState.playing);
+      expect(deck.needsSourceReload, isFalse);
+      expect(usbAudioStatus.value, same(status));
+    });
+
     test('unverified route falls back before starting USB audio', () async {
       failResume = true;
       await deck.setFileSource('/one.flac', preferBitPerfect: true);

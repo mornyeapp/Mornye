@@ -17,6 +17,10 @@ opt-in under Settings > Playback > Hi-res and bit-perfect audio.
   multiple configurations fail closed. Endpoint capacities bound packet sizes.
 - Fractional rates and 10.14/16.16 feedback determine packet lengths. Completed
   data frames advance position; silence inserted during an underrun does not.
+- A transfer with a packet the host skipped or failed is a short gap, as in
+  the kernel's own driver: it is counted (`lost_transfers`) and the output
+  goes on. The output ends when the device reports it left, or when no
+  transfer got through for one second.
 - Every native transfer is cancelled and acknowledged before its memory is
   freed. The worker joins before Android closes the original USB descriptor.
   Interfaces are released and the kernel driver reattached automatically.

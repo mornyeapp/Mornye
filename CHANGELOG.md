@@ -62,6 +62,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 
 ### Fixed
 
+- **Direct USB Paused by Itself**: With the *Direct USB* driver, one USB packet the phone failed to send stopped the song, on some phones a second after it started. The song now plays through such a short gap and stops only when the DAC is unplugged or takes nothing for a whole second. Android reporting "headphones unplugged" also no longer pauses a DAC that Direct USB is still playing on.
 - **"Not Found on Any Service" After One Service**: A failed download said *Song not found on any service* even when only one download extension had been asked, for example with Auto Fallback off. It now names that extension, so you know the others were never tried.
 - **Bluetooth Play Button Did Not Resume**: On some Android phones a Bluetooth headset or speaker could pause the music but not start it again, and you had to open the app. Play and pause commands from Bluetooth now do exactly what they say, even when the phone sends one twice.
 - **Lyrics Behind the Song on the New Playback Engine**: With *New playback engine* on, Android lyrics ran 0.1 to 0.3 seconds behind the music, and up to 0.6 at moments. The engine reported where the song was the last time it woke up, not where it is now. Lyrics, the seek bar and AutoMix now follow the sound.
