@@ -269,11 +269,12 @@ class _RepoTabState extends ConsumerState<RepoTab> {
                   Builder(
                     builder: (context) {
                       final buttonWidth = _storeButtonWidth(context);
+                      // Plain rows on the page, as a store lists what it
+                      // offers; their text starts at the page's edge.
                       return SliverToBoxAdapter(
-                        child: ExtensionRepoCard(
-                          margin: EdgeInsets.symmetric(
-                            horizontal: edge,
-                            vertical: 4,
+                        child: Padding(
+                          padding: EdgeInsets.symmetric(
+                            horizontal: edge - context.tokens.gapLg,
                           ),
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
@@ -738,12 +739,8 @@ class _CategoryChip extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     if (context.isMornye) {
-      return MornyeFilterChip(
-        label: label,
-        selected: isSelected,
-        icon: mornyeIconFor(icon),
-        onTap: onTap,
-      );
+      // Label only, as the filter rows of the other Mornye pages.
+      return MornyeFilterChip(label: label, selected: isSelected, onTap: onTap);
     }
     return AppChoiceChip(
       label: Text(label),
@@ -837,8 +834,13 @@ class _RepoListSkeleton extends StatelessWidget {
         ),
     ];
     if (context.isMornye) {
-      return ExtensionRepoCard(
-        margin: EdgeInsets.fromLTRB(edge, 12, edge, 4),
+      return Padding(
+        padding: EdgeInsets.fromLTRB(
+          edge - tokens.gapLg,
+          12,
+          edge - tokens.gapLg,
+          4,
+        ),
         child: Column(mainAxisSize: MainAxisSize.min, children: rows),
       );
     }
@@ -969,19 +971,21 @@ class _ExtensionItem extends StatelessWidget {
       title: Row(
         children: [
           Expanded(child: Text(extension.displayName)),
-          Container(
-            padding: tokens.badgePadding,
-            decoration: BoxDecoration(
-              color: colorScheme.surfaceContainerHighest,
-              borderRadius: tokens.borderRadiusBadge,
-            ),
-            child: Text(
-              'v${extension.version}',
-              style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                color: colorScheme.onSurfaceVariant,
+          // Mornye sets the version under the row's button.
+          if (!context.isMornye)
+            Container(
+              padding: tokens.badgePadding,
+              decoration: BoxDecoration(
+                color: colorScheme.surfaceContainerHighest,
+                borderRadius: tokens.borderRadiusBadge,
+              ),
+              child: Text(
+                'v${extension.version}',
+                style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                ),
               ),
             ),
-          ),
         ],
       ),
       subtitle: _withRepository(
@@ -1049,53 +1053,64 @@ class _ExtensionItem extends StatelessWidget {
                     : context.l10n.storeInstall,
               ),
             )
-          : extension.hasUpdate
-          ? FilledButton.tonal(
-              onPressed: onUpdate,
-              style: FilledButton.styleFrom(
-                shape: context.isMornye ? const StadiumBorder() : null,
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                minimumSize: Size(0, context.tokens.minTouchTarget),
+          : _mornyeAction(context),
+    );
+  }
+
+  /// Mornye's end of a row: a small capsule that installs or updates, or a
+  /// quiet Installed, and the version as a caption under it.
+  Widget _mornyeAction(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final l10n = context.l10n;
+    final settled = extension.isInstalled && !extension.hasUpdate;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (settled)
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                CupertinoIcons.check_mark,
+                size: 13,
+                color: colorScheme.onSurfaceVariant,
               ),
-              child: Text(context.l10n.storeUpdate),
-            )
-          : extension.isInstalled
-          ? OutlinedButton(
-              onPressed: null,
-              style: OutlinedButton.styleFrom(
-                shape: context.isMornye ? const StadiumBorder() : null,
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                minimumSize: Size(0, context.tokens.minTouchTarget),
+              SizedBox(width: context.tokens.gapXs),
+              Text(
+                l10n.storeInstalled,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                ),
               ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    context.isMornye ? CupertinoIcons.check_mark : Icons.check,
-                    size: 16,
-                    color: colorScheme.outline,
-                  ),
-                  SizedBox(width: tokens.gapXs),
-                  Text(
-                    context.l10n.storeInstalled,
-                    style: TextStyle(color: colorScheme.outline),
-                  ),
-                ],
+            ],
+          )
+        else
+          FilledButton(
+            onPressed: extension.hasUpdate ? onUpdate : onInstall,
+            style: FilledButton.styleFrom(
+              shape: const StadiumBorder(),
+              backgroundColor: MornyeTheme.controlFill(context),
+              foregroundColor: colorScheme.primary,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              minimumSize: const Size(72, 30),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              textStyle: theme.textTheme.titleSmall?.copyWith(
+                fontWeight: FontWeight.w700,
               ),
-            )
-          : FilledButton(
-              onPressed: onInstall,
-              style: FilledButton.styleFrom(
-                shape: context.isMornye ? const StadiumBorder() : null,
-                backgroundColor: context.isMornye
-                    ? colorScheme.primary.withValues(alpha: 0.12)
-                    : null,
-                foregroundColor: context.isMornye ? colorScheme.primary : null,
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                minimumSize: Size(0, context.tokens.minTouchTarget),
-              ),
-              child: Text(context.l10n.storeInstall),
             ),
+            child: Text(
+              extension.hasUpdate ? l10n.storeUpdate : l10n.storeInstall,
+            ),
+          ),
+        const SizedBox(height: 3),
+        Text(
+          'v${extension.version}',
+          style: theme.textTheme.labelSmall?.copyWith(
+            color: colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ],
     );
   }
 }

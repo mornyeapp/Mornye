@@ -10,6 +10,8 @@ import 'package:mornye/screens/repo/repositories_screen.dart';
 import 'package:mornye/screens/repo_tab.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/widgets/extension_repo_card.dart';
+import 'package:mornye/widgets/extension_row.dart';
 
 import 'support/tooltip_finder.dart';
 
@@ -449,6 +451,24 @@ void main() {
           find.text('Example One'),
           urls.length > 1 ? findsOne : findsNothing,
         );
+        // The row says its version and that it is installed in both
+        // styles; Mornye lists it on the page, with no card or outline.
+        final row = find.ancestor(
+          of: find.text('Example extension'),
+          matching: find.byType(ExtensionRow),
+        );
+        expect(
+          find.descendant(of: row, matching: find.text('v1.0.0')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: row, matching: find.text('Installed')),
+          findsOneWidget,
+        );
+        if (mornye) {
+          expect(find.byType(ExtensionRepoCard), findsNothing);
+          expect(find.byType(OutlinedButton), findsNothing);
+        }
         await tester.pumpWidget(const SizedBox.shrink());
       });
     }
