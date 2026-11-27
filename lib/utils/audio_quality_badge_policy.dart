@@ -61,6 +61,13 @@ String? simpleAudioQualityLabel({String? format, int? bitDepth}) {
   return depth >= 24 ? simpleQualityHiRes : simpleQualityLossless;
 }
 
+/// The Mornye player's wording of [simpleAudioQualityLabel]: its Hi-Res tier
+/// is lossless too, and says so.
+String? playerQualityBadgeLabel(String? simpleLabel) =>
+    simpleLabel == simpleQualityHiRes
+    ? '$simpleQualityHiRes $simpleQualityLossless'
+    : simpleLabel;
+
 String? _libraryFileFormatLabel(String? format) {
   final rawFormat = normalizeOptionalString(format);
   if (rawFormat == null) return null;

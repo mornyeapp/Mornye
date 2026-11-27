@@ -257,6 +257,12 @@ void main() {
       expect(shouldHighlightAudioQualityBadge('Hi-Res'), isTrue);
       expect(shouldHighlightAudioQualityBadge('Lossless'), isFalse);
       expect(formatLibraryGridAudioQualityLabel('Hi-Res'), 'Hi-Res');
+      // The Mornye player says that its Hi-Res tier is lossless too.
+      expect(playerQualityBadgeLabel('Hi-Res'), 'Hi-Res Lossless');
+      expect(playerQualityBadgeLabel('Lossless'), 'Lossless');
+      expect(playerQualityBadgeLabel('Dolby'), 'Dolby');
+      expect(playerQualityBadgeLabel('MP3'), 'MP3');
+      expect(playerQualityBadgeLabel(null), isNull);
     });
 
     test('shows only bit depth when requested', () {

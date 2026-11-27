@@ -13,6 +13,7 @@ import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/material_expressive.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/audio_quality_badge_policy.dart';
 import 'package:mornye/utils/playback_seek_preview.dart';
 import 'package:mornye/utils/string_utils.dart';
 import 'package:mornye/widgets/app_icon.dart';
@@ -795,27 +796,36 @@ class _QualityBadge extends ConsumerWidget {
   }
 
   Widget _buildBadge(BuildContext context, {required bool simple}) {
-    final text = simple ? metadata.simpleQualityLabel : metadata.qualityLabel;
-    if (text == null || text.isEmpty) return const SizedBox.shrink();
     final mornye = context.isMornye;
-    final radius = BorderRadius.circular(20);
+    // Mornye names a lossless tier in a small plate (Lossless, Hi-Res
+    // Lossless); its bit depth and sample rate are one tap away in the Audio
+    // info sheet. Any other format keeps its figures.
+    final word = metadata.simpleQualityLabel;
+    final tier = word == simpleQualityLossless || word == simpleQualityHiRes;
+    final text = mornye && tier
+        ? playerQualityBadgeLabel(word)
+        : simple
+        ? word
+        : metadata.qualityLabel;
+    if (text == null || text.isEmpty) return const SizedBox.shrink();
+    final radius = BorderRadius.circular(mornye ? 6 : 20);
     final badge = Container(
       padding: EdgeInsets.symmetric(
         horizontal: mornye ? 8 : 10,
-        vertical: mornye ? 2 : 5,
+        vertical: mornye ? 3 : 5,
       ),
-      decoration: mornye
-          ? null
-          : BoxDecoration(
-              color: colorScheme.surfaceContainerHigh,
-              borderRadius: radius,
-            ),
+      decoration: BoxDecoration(
+        color: mornye
+            ? colorScheme.onSurface.withValues(alpha: 0.10)
+            : colorScheme.surfaceContainerHigh,
+        borderRadius: radius,
+      ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           AppIcon.adaptive(
             Icons.graphic_eq,
-            size: mornye ? 12 : 14,
+            size: mornye ? 13 : 14,
             color: colorScheme.onSurfaceVariant,
           ),
           SizedBox(width: mornye ? 5 : 6),
@@ -825,7 +835,8 @@ class _QualityBadge extends ConsumerWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                fontSize: mornye ? 11 : 12,
+                fontSize: 12,
+                fontWeight: mornye ? FontWeight.w500 : null,
                 color: colorScheme.onSurfaceVariant,
                 letterSpacing: 0.2,
               ),

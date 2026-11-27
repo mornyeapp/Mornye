@@ -72,6 +72,42 @@ void main() {
   }
 
   const opus = {'format': 'opus', 'sample_rate': 48000, 'bitrate': 375};
+  const cd = {'format': 'flac', 'bit_depth': 16, 'sample_rate': 44100};
+  const hiRes = {'format': 'flac', 'bit_depth': 24, 'sample_rate': 96000};
+
+  testWidgets('Mornye names a lossless tier in a plate, whatever the label '
+      'mode', (tester) async {
+    for (final (file, label) in const [
+      (cd, 'Lossless'),
+      (hiRes, 'Hi-Res Lossless'),
+    ]) {
+      await pumpControls(
+        tester,
+        file: file,
+        mode: AppSettings.libraryQualityLabelBitDepthOnly,
+        mornye: true,
+      );
+      expect(find.text(label), findsOneWidget, reason: '$file');
+      expect(find.textContaining('kHz'), findsNothing);
+      final plate = tester.widget<Container>(
+        find.ancestor(of: find.text(label), matching: find.byType(Container)),
+      );
+      final decoration = plate.decoration! as BoxDecoration;
+      expect(decoration.color!.a, closeTo(0.10, 0.01));
+      expect(decoration.borderRadius, BorderRadius.circular(6));
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
+  testWidgets('Material keeps a lossless song\'s figures', (tester) async {
+    await pumpControls(
+      tester,
+      file: hiRes,
+      mode: AppSettings.libraryQualityLabelBitDepthOnly,
+      mornye: false,
+    );
+    expect(find.text('FLAC  ·  24-bit  ·  96 kHz'), findsOneWidget);
+  });
 
   for (final mornye in [false, true]) {
     testWidgets('the format line keeps its figures (Mornye: $mornye)', (
@@ -89,10 +125,10 @@ void main() {
     testWidgets('the Simple label mode shortens it (Mornye: $mornye)', (
       tester,
     ) async {
-      for (final (file, label) in const [
+      for (final (file, label) in [
         (opus, 'OPUS'),
-        ({'format': 'flac', 'bit_depth': 16, 'sample_rate': 44100}, 'Lossless'),
-        ({'format': 'flac', 'bit_depth': 24, 'sample_rate': 96000}, 'Hi-Res'),
+        (cd, 'Lossless'),
+        (hiRes, mornye ? 'Hi-Res Lossless' : 'Hi-Res'),
         ({'format': 'm4a', 'audio_codec': 'eac3', 'bitrate': 768}, 'Dolby'),
       ]) {
         await pumpControls(
