@@ -54,6 +54,28 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('a page whose mini player dips is live for the rest of the '
+      'move', (tester) async {
+    addTearDown(() => NowPlayingRoute.landingDip.value = 0);
+    await tester.pumpWidget(
+      const PlayerUnderlay(child: ColoredBox(color: Colors.blue)),
+    );
+    NowPlayingRoute.moving.value = true;
+    await tester.pump();
+    expect(picture(tester).allowSnapshotting, isTrue);
+
+    NowPlayingRoute.landingDip.value = 4;
+    expect(picture(tester).allowSnapshotting, isFalse);
+    NowPlayingRoute.landingDip.value = 0;
+    await tester.pump();
+    expect(picture(tester).allowSnapshotting, isFalse);
+
+    NowPlayingRoute.moving.value = false;
+    NowPlayingRoute.moving.value = true;
+    expect(picture(tester).allowSnapshotting, isTrue);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('a touched page is live for the rest of the move', (
     tester,
   ) async {

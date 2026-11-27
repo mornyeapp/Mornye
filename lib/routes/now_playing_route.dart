@@ -1,5 +1,8 @@
+import 'dart:async' show scheduleMicrotask;
+
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/physics.dart' show SpringSimulation, Tolerance;
+import 'package:flutter/physics.dart'
+    show Simulation, SpringSimulation, Tolerance;
 import 'package:flutter/services.dart' show PredictiveBackEvent;
 import 'package:material_3_expressive/material_3_expressive.dart'
     show M3EMotion;
@@ -154,6 +157,10 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
   /// hides its own until that cover lands.
   static final ValueNotifier<bool> coverLanding = ValueNotifier(false);
 
+  /// How far, in points, a player dragged shut has carried the mini player
+  /// past its resting place. The bar draws itself that much lower.
+  static final ValueNotifier<double> landingDip = ValueNotifier(0);
+
   /// The mini player's bounds while the player grows out of them.
   ({Rect surface, Rect artwork})? _openFrom;
   Size? _openSize;
@@ -179,6 +186,13 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
   Rect? _dismissStart;
   Size? _dismissSize;
   double _dismissStartValue = 1;
+
+  /// How far down the surface's top edge travels to the mini player.
+  double _dismissTravel = 0;
+
+  /// A drag closed the player, which then lands with a bounce.
+  bool _draggedShut = false;
+  _LandingSimulation? _landing;
 
   /// How far open the surface was when its dismissal began.
   double _dismissOpen = 1;
@@ -282,9 +296,11 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
         _openLinear = false;
         _openFromProgress = 0;
         coverLanding.value = false;
+        _endLanding();
         _endShrink();
       }
     });
+    controller!.addListener(_followLanding);
     if (morph != null) {
       WidgetsBinding.instance.addObserver(
         _backGesture = _PlayerBackGesture(this),
@@ -322,12 +338,28 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
     // A route removed while it moves never reports that it stopped.
     moving.value = false;
     coverLanding.value = false;
+    // The bar rebuilds for this, which a tree being taken down forbids.
+    if (_landing != null) scheduleMicrotask(_endLanding);
     _endShrink();
     super.dispose();
   }
 
   void _endShrink() {
     if (identical(_shrinking, this)) _shrinking = null;
+  }
+
+  /// Lowers the mini player by as far as the closing spring has passed it.
+  void _followLanding() {
+    final landing = _landing;
+    if (landing == null) return;
+    final dip = landing.past / _dismissStartValue * _dismissTravel;
+    landingDip.value = dip > 0 ? dip : 0;
+  }
+
+  void _endLanding() {
+    if (_landing == null) return;
+    _landing = null;
+    landingDip.value = 0;
   }
 
   @override
@@ -367,6 +399,9 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
   /// Settled once within a fraction of a pixel per screen, as [SpringCurve]
   /// judges the app's other springs.
   static const _exitTolerance = Tolerance(distance: 0.002, velocity: 0.02);
+
+  /// Finer, as the mini player itself rides the end of a landing.
+  static const _landingTolerance = Tolerance(distance: 0.0005, velocity: 0.005);
 
   /// Full-screen slides run directly on a spring simulation in both styles
   /// (Mornye's slow spring or Material's critically damped full-screen spring),
@@ -420,6 +455,19 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
       return _usesSpringSlide ? _spring(spring, 1, velocity) : null;
     }
     if (context != null && context.isMornye) {
+      // A player dragged shut lands on the mini player with its weight.
+      if (_draggedShut && _dismissTarget != null) {
+        return _landing = _LandingSimulation(
+          SpringSimulation(
+            MornyeMotion.landingSpring,
+            controller!.value,
+            0,
+            velocity,
+            tolerance: _landingTolerance,
+            snapToEnd: true,
+          ),
+        );
+      }
       return _spring(spring, 0, velocity);
     }
     final shrinks =
@@ -445,6 +493,7 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
     if (!isActive) return;
     _dragGeneration++;
     _releaseVelocity = 0;
+    _draggedShut = false;
     // A drag takes over a cancelled back gesture still settling open.
     if (isCurrent) _clearDismiss();
     if (_openFrom != null) {
@@ -478,6 +527,7 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
     _releaseVelocity = -velocity;
     // Only the player itself is popped, never a route above or below it.
     if (isCurrent && (velocity > 1.0 || (velocity >= 0 && value < 0.7))) {
+      _draggedShut = true;
       navigator?.pop();
     } else {
       _settleOpen();
@@ -604,6 +654,7 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
       );
     }
     _dismissSize = size;
+    _dismissTravel = target.surface.top - _dismissStart!.top;
     _dismissTarget = target;
     _dismissArtwork = readArtwork?.call();
     coverLanding.value = _dismissArtwork != null;
@@ -973,6 +1024,30 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
         ? Positioned.fill(child: surface)
         : Positioned.fromRect(rect: bounds, child: surface);
   }
+}
+
+/// A closing spring that remembers how far it is past its end, which the
+/// route's controller clamps away.
+class _LandingSimulation extends Simulation {
+  _LandingSimulation(this._spring) : super(tolerance: _spring.tolerance);
+
+  final SpringSimulation _spring;
+
+  /// How far past closed, in the controller's units.
+  double past = 0;
+
+  @override
+  double x(double time) {
+    final x = _spring.x(time);
+    past = x < 0 ? -x : 0;
+    return x;
+  }
+
+  @override
+  double dx(double time) => _spring.dx(time);
+
+  @override
+  bool isDone(double time) => _spring.isDone(time);
 }
 
 class _HeldAfterPop extends Animatable<double> {

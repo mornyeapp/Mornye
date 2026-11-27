@@ -88,7 +88,8 @@ mixin OverlayUnderlayRoute<T> on TransitionRoute<T> {
 class _PlayerUnderlayState extends State<PlayerUnderlay> {
   final _picture = SnapshotController();
 
-  // The page was touched during this move and is painted live until it ends.
+  // The page was touched, or moved itself, during this move and is painted
+  // live until it ends.
   bool _touched = false;
 
   @override
@@ -96,6 +97,7 @@ class _PlayerUnderlayState extends State<PlayerUnderlay> {
     super.initState();
     NowPlayingRoute.moving.addListener(_follow);
     NowPlayingRoute.coverLanding.addListener(_retake);
+    NowPlayingRoute.landingDip.addListener(_dip);
     PlayerUnderlay._overlayMotions.addListener(_follow);
     MotionHeaderBanner.activeVideoCount.addListener(_follow);
     _follow();
@@ -111,6 +113,7 @@ class _PlayerUnderlayState extends State<PlayerUnderlay> {
   void dispose() {
     NowPlayingRoute.moving.removeListener(_follow);
     NowPlayingRoute.coverLanding.removeListener(_retake);
+    NowPlayingRoute.landingDip.removeListener(_dip);
     PlayerUnderlay._overlayMotions.removeListener(_follow);
     MotionHeaderBanner.activeVideoCount.removeListener(_follow);
     _picture.dispose();
@@ -129,6 +132,13 @@ class _PlayerUnderlayState extends State<PlayerUnderlay> {
 
   // The mini player hides or shows its cover under the picture.
   void _retake() => _picture.clear();
+
+  // A landing player moves the mini player, which a picture would hold still.
+  void _dip() {
+    if (_touched || NowPlayingRoute.landingDip.value == 0) return;
+    _touched = true;
+    _follow();
+  }
 
   // A closing player lets touches through to this page. A scrolled list
   // under a still picture would look stuck until the player is gone.

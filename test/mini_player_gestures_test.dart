@@ -425,6 +425,22 @@ void main() {
       expect(coverOpacity(), 1);
     });
 
+    testWidgets('${configuration.name}: a player that lands past the bar '
+        '${configuration.mornye ? 'lowers it' : 'leaves it in place'}', (
+      tester,
+    ) async {
+      addTearDown(() => NowPlayingRoute.landingDip.value = 0);
+      await pumpPlayer(tester);
+      double top() => tester.getTopLeft(find.text('Song')).dy;
+      final rest = top();
+      NowPlayingRoute.landingDip.value = 7;
+      await tester.pump();
+      expect(top() - rest, configuration.mornye ? 7 : 0);
+      NowPlayingRoute.landingDip.value = 0;
+      await tester.pump();
+      expect(top(), rest);
+    });
+
     testWidgets('${configuration.name}: a new song fades the lines through', (
       tester,
     ) async {

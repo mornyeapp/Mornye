@@ -220,6 +220,7 @@ abstract final class MornyeMotion {
   static final SpringDescription _standardSpring = _spring(350);
   static final SpringDescription _slowSpring = _spring(500);
   static final SpringDescription _snappySpring = _spring(350, 0.15);
+  static final SpringDescription _landingSpring = _spring(500, 0.22);
   static final SpringDescription _glassPressSpring = _spring(300, 0.25);
   static final SpringDescription _glassMorphSpring = _spring(480, 0.22);
   static final SpringDescription _effectsFastSpring = _spring(150);
@@ -239,6 +240,11 @@ abstract final class MornyeMotion {
   /// system's `snappy` spring: a selection pill, a switch thumb. Not for a
   /// surface whose size resizes other content.
   static SpringDescription get snappySpring => MotionPace.spring(_snappySpring);
+
+  /// A full-screen surface dragged shut: it lands with its weight, a few
+  /// points past its resting place, and returns.
+  static SpringDescription get landingSpring =>
+      MotionPace.spring(_landingSpring);
 
   /// Tactile Liquid Glass press and release: responsive swell with crisp
   /// elastic rebound, sitting between Apple's `snappy` and `bouncy` presets.

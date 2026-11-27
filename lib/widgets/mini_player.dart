@@ -174,11 +174,15 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
       context,
       rootNavigator: true,
     ).overlay?.context.findRenderObject();
+    // Where the bar is drawn this frame, also before its dip is laid out.
     return MatrixUtils.transformRect(
       box.getTransformTo(overlay),
       Offset.zero & box.size,
-    );
+    ).translate(0, NowPlayingRoute.landingDip.value - _drawnDip);
   }
+
+  /// The landing dip the bar was last built with.
+  double _drawnDip = 0;
 
   /// Upward travel of the current vertical drag, in logical pixels.
   double _dragUp = 0;
@@ -999,12 +1003,23 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
                 // Motion covers belong to songs' albums.
                 if (kind.isSong)
                   _MiniPlayerMotionArtworkPrewarmer(mediaItem: mediaItem),
-                MornyeGlassPress(
-                  radius: 32,
-                  child: MornyeGlass.navigation(
-                    tintOpacity: MornyeTheme.chromeOpacity(context),
-                    blurEnabled: ref.watch(mornyeBlurEnabledProvider),
-                    child: swipeable,
+                // A player dragged shut lands on the bar, which gives a little.
+                ValueListenableBuilder<double>(
+                  valueListenable: NowPlayingRoute.landingDip,
+                  builder: (context, dip, child) {
+                    _drawnDip = dip;
+                    return Transform.translate(
+                      offset: Offset(0, dip),
+                      child: child,
+                    );
+                  },
+                  child: MornyeGlassPress(
+                    radius: 32,
+                    child: MornyeGlass.navigation(
+                      tintOpacity: MornyeTheme.chromeOpacity(context),
+                      blurEnabled: ref.watch(mornyeBlurEnabledProvider),
+                      child: swipeable,
+                    ),
                   ),
                 ),
               ],
