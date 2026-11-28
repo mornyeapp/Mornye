@@ -9,7 +9,7 @@ void main() {
 
   const channel = MethodChannel('com.zarz.mornye/windows_media_player');
 
-  test('follows the default output and its software volume', () async {
+  test('follows the default output and its volume', () async {
     debugDefaultTargetPlatformOverride = TargetPlatform.windows;
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
@@ -60,13 +60,33 @@ void main() {
     });
     expect(playbackSoftwareOutputGain.value, 0);
 
-    // A device that sets its volume itself needs nothing from Mornye.
+    // A hardware volume may lower an exclusive stream as well (a headphone
+    // jack) or not at all (some laptop speakers), so half its level in
+    // decibels applies there: never silent where the device lowers it too.
     await send('outputVolume', {
       'volumeDb': -20.0,
+      'volumeScalar': 0.3,
+      'muted': false,
+      'hardwareVolume': true,
+    });
+    expect(playbackSoftwareOutputGain.value, closeTo(0.3162, 0.001));
+
+    await send('outputVolume', {
+      'volumeDb': 0.0,
+      'volumeScalar': 1.0,
       'muted': false,
       'hardwareVolume': true,
     });
     expect(playbackSoftwareOutputGain.value, 1);
+
+    // At 0 % the output is silent, whatever level the device keeps for it.
+    await send('outputVolume', {
+      'volumeDb': -65.25,
+      'volumeScalar': 0.0,
+      'muted': false,
+      'hardwareVolume': true,
+    });
+    expect(playbackSoftwareOutputGain.value, 0);
 
     await send('outputChanged', {'deviceId': 'bluetooth'});
     expect(playbackOutputDevice.value, 'bluetooth');

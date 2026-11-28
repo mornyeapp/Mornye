@@ -101,27 +101,34 @@ void watchWindowsOutputDevice() {
   );
 }
 
-/// The gain Windows would apply in software to the default output: its
-/// volume in decibels, 0 when muted, and 1 when the device sets its volume
-/// itself.
+/// The gain of the default output's volume, 0 when muted or at 0 %. Where
+/// the device reports a software volume, Windows would apply its level in
+/// decibels in the mixer, so the gain is that level. Where it reports a
+/// hardware volume, the device may apply it to an exclusive stream as well
+/// or not at all: laptop speakers can report one and still play at full
+/// volume whatever the slider says, while a headphone jack can lower the
+/// stream itself, and the full level on top left the bottom of the slider
+/// silent. There the gain is half the level in decibels, so either way the
+/// song plays within half the level of what Windows would play.
 void _followOutputVolume(Map<Object?, Object?> state) {
   final decibels = state['volumeDb'];
   if (decibels is! num) return;
   final hardware = state['hardwareVolume'] == true;
   if (hardware != _hardwareVolume) {
     _hardwareVolume = hardware;
+    final kind = hardware ? 'hardware' : 'software';
+    final share = hardware ? 'half of the' : 'the';
     _log.i(
-      hardware
-          ? 'The output sets its volume itself'
-          : 'Windows sets this output\'s volume in software; exclusive mode '
-                'applies it in Mornye',
+      'The output reports a $kind volume; exclusive mode applies $share '
+      'Windows volume in Mornye',
     );
   }
-  playbackSoftwareOutputGain.value = hardware
-      ? 1
-      : state['muted'] == true
+  final slider = state['volumeScalar'];
+  final silent = state['muted'] == true || (slider is num && slider <= 0);
+  final level = hardware ? decibels / 2 : decibels;
+  playbackSoftwareOutputGain.value = silent
       ? 0
-      : math.pow(10, decibels / 20).toDouble().clamp(0.0, 1.0);
+      : math.pow(10, level / 20).toDouble().clamp(0.0, 1.0);
 }
 
 Future<Map<Object?, Object?>?> _readOutput() async {

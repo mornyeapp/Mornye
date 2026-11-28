@@ -494,17 +494,24 @@ EncodableMap DolbyMediaPlayers::OutputVolume() {
   EncodableMap state;
   if (!output_volume_) return state;
   float decibels = 0;
+  float slider = 1;
   BOOL muted = FALSE;
   DWORD hardware = 0;
   if (FAILED(output_volume_->GetMasterVolumeLevel(&decibels)) ||
       FAILED(output_volume_->GetMute(&muted))) {
     return state;
   }
+  if (FAILED(output_volume_->GetMasterVolumeLevelScalar(&slider))) slider = 1;
   if (FAILED(output_volume_->QueryHardwareSupport(&hardware))) hardware = 0;
   state[EncodableValue("volumeDb")] =
       EncodableValue(static_cast<double>(decibels));
+  // The slider's position from 0 to 1. At 0 the output is silent, whatever
+  // level in decibels the device keeps for it.
+  state[EncodableValue("volumeScalar")] =
+      EncodableValue(static_cast<double>(slider));
   state[EncodableValue("muted")] = EncodableValue(muted != FALSE);
-  // The device sets its volume itself, so it applies in exclusive mode too.
+  // The device says it sets its volume itself. Some apply it to an exclusive
+  // stream too; others, like some laptop speakers, do not.
   state[EncodableValue("hardwareVolume")] =
       EncodableValue((hardware & ENDPOINT_HARDWARE_SUPPORT_VOLUME) != 0);
   return state;
