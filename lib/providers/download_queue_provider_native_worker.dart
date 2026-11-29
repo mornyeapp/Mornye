@@ -1256,7 +1256,13 @@ extension _DownloadQueueNativeWorker on DownloadQueueNotifier {
             );
             continue;
           }
-          _recordFailedDownload(itemId, error: errorMsg, errorType: errorType);
+          _recordFailedDownload(
+            itemId,
+            error: errorMsg,
+            errorType: errorType,
+            providersTried: readPositiveInt(resultMap?['providers_tried']),
+            service: resultMap?['service']?.toString(),
+          );
         }
       }
     }

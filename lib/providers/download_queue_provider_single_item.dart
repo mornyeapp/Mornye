@@ -1805,22 +1805,12 @@ class _DownloadRun {
       'Download failed: $errorMsg (type: $errorTypeStr, '
       'providers tried: ${failure.providersTried ?? 'unknown'})',
     );
-    // "On any service" is only true when more than one was asked.
-    final onlyProvider =
-        errorType == DownloadErrorType.notFound && failure.providersTried == 1
-        ? n.ref
-              .read(extensionProvider)
-              .extensions
-              .where((extension) => extension.id == failure.service)
-              .firstOrNull
-              ?.displayName
-        : null;
     n._recordFailedDownload(
       item.id,
-      error: onlyProvider == null || onlyProvider.trim().isEmpty
-          ? errorMsg
-          : notFoundOnProvider(onlyProvider.trim()),
+      error: errorMsg,
       errorType: errorType,
+      providersTried: failure.providersTried,
+      service: failure.service,
     );
 
     try {

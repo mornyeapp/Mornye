@@ -25,7 +25,7 @@ use mornye_core::tags::{embed_flac_metadata, extract_cover};
 use mornye_providers::resolver::Check;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::io::{Read, Write};
 use std::path::Path;
 use std::sync::{Arc, mpsc};
@@ -246,11 +246,10 @@ impl Backend {
         let mut source_availability = None;
         if !request.source.is_empty()
             && selected != request.source
-            && self
-                .download_manifest(&request.source)
-                .is_ok_and(|m| m.has_type("download_provider"))
+            && let Ok(manifest) = self.download_manifest(&request.source)
+            && manifest.has_type("download_provider")
         {
-            let availability = self.download_availability(&request.source, &request, lease.clone());
+            let availability = self.download_availability(&manifest, &request, lease.clone());
             check()?;
             if let Ok(availability) = availability
                 && availability["skip_fallback"] == true
@@ -264,8 +263,7 @@ impl Backend {
         }
 
         let mut last = None;
-        // Providers that were really asked, not the ones skipped on the way.
-        let mut tried = 0usize;
+        let mut tried = BTreeSet::new();
         let mut attempts = VecDeque::new();
         if !request.source.is_empty() && selected == request.source {
             attempts.push_back((request.source.clone(), true));
@@ -289,7 +287,6 @@ impl Backend {
             };
             check()?;
             if id.is_empty()
-                || (!direct && id == request.source && request.source != selected)
                 || (!direct
                     && id != selected
                     && !self
@@ -304,7 +301,7 @@ impl Backend {
             if !manifest.has_type("download_provider") {
                 continue;
             }
-            tried += 1;
+            tried.insert(manifest.name.clone());
             let account_mode = self
                 .account_download_enabled(&id)
                 .map_err(|error| error.to_string())?;
@@ -316,7 +313,7 @@ impl Backend {
                 let available = self.preflight_download(&id, lease.clone()).map_err(|error| error.to_string())
                     .and_then(|verification| {
                         if verification { Err(format!("verification_required: extension '{id}' needs signed-session verification")) }
-                        else { self.download_availability(&id, &request, lease.clone()) }
+                        else { self.download_availability(&manifest, &request, lease.clone()) }
                     });
                 check()?;
                 match available {
@@ -324,7 +321,7 @@ impl Backend {
                     Err(error) => {
                         let response = failure(&id, &error, "", 0);
                         if account_mode {
-                            return Ok(asked(response, tried));
+                            return Ok(asked(response, tried.len()));
                         }
                         if response["error_type"] == "verification_required" {
                             self.cache_prepared(&key, &request, true);
@@ -343,7 +340,7 @@ impl Backend {
             let stop = availability["skip_fallback"] == true || account_mode;
             if availability["available"] != true {
                 if stop {
-                    return Ok(asked(stopped(&id, &availability, ""), tried));
+                    return Ok(asked(stopped(&id, &availability, ""), tried.len()));
                 }
                 let reason = text(&availability, "reason").trim();
                 last = Some(failure(
@@ -360,7 +357,7 @@ impl Backend {
                 ));
                 continue;
             }
-            let track_id = if direct {
+            let track_id = if id == request.source {
                 preferred_track_id(&request, &manifest, text(&availability, "track_id"))
             } else {
                 text(&availability, "track_id").to_owned()
@@ -388,7 +385,7 @@ impl Backend {
             {
                 return Ok(asked(
                     failure(&id, &format!("Download failed: {message}"), kind, retry),
-                    tried,
+                    tried.len(),
                 ));
             }
             if kind == "verification_required" {
@@ -409,31 +406,29 @@ impl Backend {
                 ));
             }
             if stop {
-                return Ok(asked(stopped(&id, &availability, message), tried));
+                return Ok(asked(stopped(&id, &availability, message), tried.len()));
             }
             if direct && manifest.stops_provider_fallback() {
                 return Ok(asked(
                     failure(&id, &format!("Download failed: {message}"), kind, retry),
-                    tried,
+                    tried.len(),
                 ));
             }
             last = Some(response);
         }
         check()?;
         Ok(match last {
-            Some(last) => asked(
-                failure(
-                    text(&last, "service"),
-                    &format!("All providers failed. Last error: {}", text(&last, "error")),
-                    if text(&last, "error_type") == "unknown" {
-                        "not_found"
-                    } else {
-                        text(&last, "error_type")
-                    },
-                    last["retry_after_seconds"].as_i64().unwrap_or_default(),
-                ),
-                tried,
-            ),
+            Some(mut last) => {
+                if tried.len() > 1 {
+                    last["error"] =
+                        format!("All providers failed. Last error: {}", text(&last, "error"))
+                            .into();
+                }
+                if last["error_type"] == "unknown" {
+                    last["error_type"] = "not_found".into();
+                }
+                asked(last, tried.len())
+            }
             None => failure(
                 "",
                 "No extension download providers available",
@@ -471,7 +466,7 @@ impl Backend {
         let availability = if direct {
             json!({"available":true})
         } else {
-            let result = self.download_availability(selected, request, lease.clone());
+            let result = self.download_availability(&manifest, request, lease.clone());
             lease.check_active().map_err(|error| error.to_string())?;
             match result {
                 Ok(value) => value,
@@ -558,10 +553,16 @@ impl Backend {
 
     fn download_availability(
         &self,
-        id: &str,
+        manifest: &ExtensionManifest,
         request: &DownloadRequest,
         lease: Arc<RequestLease>,
     ) -> Result<Value, String> {
+        let id = manifest.name.as_str();
+        let mut track = host_track(request);
+        if id == request.source && id != request.service {
+            // The queued provider_track_id belongs to the selected download provider.
+            track["id"] = preferred_track_id(request, manifest, "").into();
+        }
         let input = ProviderAvailabilityRequest {
             isrc: request.isrc.clone(),
             track_name: request.track_name.clone(),
@@ -572,7 +573,7 @@ impl Backend {
             qobuz_id: request.qobuz_id.clone(),
             duration_ms: request.duration_ms as isize,
             item_id: request.item_id.clone(),
-            track: host_track(request).as_object().cloned(),
+            track: track.as_object().cloned(),
         };
         let result = self
             .check_availability_with_lease(id, input, 30_000, Some(lease))

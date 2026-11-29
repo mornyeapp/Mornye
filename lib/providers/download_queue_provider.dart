@@ -980,7 +980,24 @@ class DownloadQueueNotifier extends Notifier<DownloadQueueState> {
     String id, {
     required String error,
     required DownloadErrorType errorType,
+    int? providersTried,
+    String? service,
   }) {
+    final providerId = service?.trim() ?? '';
+    if (errorType == DownloadErrorType.notFound &&
+        providersTried == 1 &&
+        providerId.isNotEmpty) {
+      final name = ref
+          .read(extensionProvider)
+          .extensions
+          .where((extension) => extension.id == providerId)
+          .firstOrNull
+          ?.displayName
+          .trim();
+      error = notFoundOnProvider(
+        name == null || name.isEmpty ? providerId : name,
+      );
+    }
     updateItemStatus(
       id,
       DownloadStatus.failed,
