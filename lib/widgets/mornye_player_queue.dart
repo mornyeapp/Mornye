@@ -22,6 +22,7 @@ class MornyePlayerQueue extends ConsumerStatefulWidget {
     required this.colorScheme,
     this.foreground = Colors.white,
     this.panel = false,
+    this.modeLabels = false,
   });
 
   final ColorScheme colorScheme;
@@ -33,6 +34,10 @@ class MornyePlayerQueue extends ConsumerStatefulWidget {
   /// Drawn in the desktop side panel: slimmer mode buttons, a one-line
   /// heading and a hairline under it, as in a native music library app.
   final bool panel;
+
+  /// With [panel]: the wide panel of the desktop Now Playing, whose 33 pt
+  /// mode buttons name their mode beside the glyph.
+  final bool modeLabels;
 
   @override
   ConsumerState<MornyePlayerQueue> createState() => _MornyePlayerQueueState();
@@ -169,16 +174,39 @@ class _MornyePlayerQueueState extends ConsumerState<MornyePlayerQueue> {
         child: FilledButton(
           style: FilledButton.styleFrom(
             backgroundColor: fg.withValues(alpha: selected ? 0.82 : 0.12),
-            foregroundColor: selected ? onFg : fg,
-            minimumSize: Size(0, panelLook ? 30 : 36),
+            // The panel dims an off mode's glyph and name.
+            foregroundColor: selected
+                ? onFg
+                : fg.withValues(alpha: panelLook ? 0.45 : 1),
+            minimumSize: Size(
+              0,
+              panelLook ? (widget.modeLabels ? 33 : 30) : 36,
+            ),
             // The panel's buttons keep their 30pt over the compact density.
             visualDensity: panelLook ? VisualDensity.standard : null,
             padding: const EdgeInsets.symmetric(horizontal: 12),
             shape: const StadiumBorder(),
-            textStyle: Theme.of(context).textTheme.bodyMedium,
+            textStyle: Theme.of(
+              context,
+            ).textTheme.bodyMedium?.copyWith(fontSize: 12),
           ),
           onPressed: onPressed,
-          child: Icon(icon, semanticLabel: label, size: 20),
+          child: widget.modeLabels
+              ? Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(icon, size: 16),
+                    const SizedBox(width: 4),
+                    Flexible(
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                )
+              : Icon(icon, semanticLabel: label, size: 20),
         ),
       ),
     );

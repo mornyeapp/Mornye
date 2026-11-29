@@ -37,6 +37,15 @@ import 'package:mornye/widgets/player_timeline_pill.dart';
 
 const _mornyeTimelinePadding = 28.0;
 
+/// Shuffle and repeat in the desktop player, drawn as large as the
+/// reference app's.
+const _desktopModeIconSize = 24.0;
+
+/// Mornye's times drop to the plate's text line, except beside the
+/// desktop's plain label.
+Widget _mornyeClock(Widget time, {required bool plain}) =>
+    plain ? time : MornyeTimelineText(child: time);
+
 class PlayerPlaybackControls extends ConsumerWidget {
   final String mediaId;
   final Duration duration;
@@ -101,9 +110,10 @@ class PlayerPlaybackControls extends ConsumerWidget {
         : compact
         ? (isPlaying ? 44.0 : 40.0)
         : (isPlaying ? 60.0 : 54.0);
-    final timeStyle = Theme.of(
-      context,
-    ).textTheme.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant);
+    final timeStyle = Theme.of(context).textTheme.bodySmall?.copyWith(
+      fontSize: desktopMornye ? 10 : null,
+      color: colorScheme.onSurfaceVariant,
+    );
     // Time runs left to right in every language: the timeline and the
     // transport keep their order in right-to-left layouts, as Material and
     // Apple's guidelines ask for media controls.
@@ -207,8 +217,9 @@ class PlayerPlaybackControls extends ConsumerWidget {
                                       : CrossAxisAlignment.center,
                                   children: [
                                     if (mornye)
-                                      MornyeTimelineText(
-                                        child: MornyePlaybackTime(
+                                      _mornyeClock(
+                                        plain: desktopMornye,
+                                        MornyePlaybackTime(
                                           key: ValueKey('elapsed:$mediaId'),
                                           seconds: elapsedSeconds,
                                           style: timeStyle,
@@ -224,8 +235,9 @@ class PlayerPlaybackControls extends ConsumerWidget {
                                       ),
                                     Expanded(child: Center(child: quality)),
                                     if (mornye)
-                                      MornyeTimelineText(
-                                        child: MornyePlaybackTime(
+                                      _mornyeClock(
+                                        plain: desktopMornye,
+                                        MornyePlaybackTime(
                                           key: ValueKey('remaining:$mediaId'),
                                           // Subtract whole seconds so both labels roll together,
                                           // even when the track duration includes milliseconds.
@@ -270,6 +282,7 @@ class PlayerPlaybackControls extends ConsumerWidget {
                                   child: _QualityBadge(
                                     metadata: metadata,
                                     colorScheme: colorScheme,
+                                    plain: desktopMornye,
                                   ),
                                 ),
                                 PlaybackTempoBadge(colorScheme: colorScheme),
@@ -290,9 +303,88 @@ class PlayerPlaybackControls extends ConsumerWidget {
               ),
             ),
           SizedBox(
-            height: compact ? 8 : transportTopPadding + (mornye ? 0 : 8),
+            height: desktopMornye
+                ? 0
+                : compact
+                ? 8
+                : transportTopPadding + (mornye ? 0 : 8),
           ),
-          if (!mornye && materialExpressiveEnabled(context))
+          // The reference app sets previous and next 87 pt either side of
+          // play, whatever the timeline's width, with the modes' glyphs
+          // 5 pt inside its ends.
+          if (desktopMornye && showModes && !spoken)
+            // The buttons' glyphs hang from their top padding, so the row
+            // moves up rather than shrinking.
+            Transform.translate(
+              offset: const Offset(0, -3.5),
+              child: SizedBox(
+                height: 37,
+                child: Stack(
+                  alignment: Alignment.center,
+                  clipBehavior: Clip.none,
+                  children: [
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: Transform.translate(
+                        offset: const Offset(-7, 0),
+                        child: PlayerPlaybackModeButton(
+                          mode: PlayerPlaybackMode.shuffle,
+                          colorScheme: colorScheme,
+                          mornyeIconSize: _desktopModeIconSize,
+                          dimWhenOff: true,
+                        ),
+                      ),
+                    ),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: Transform.translate(
+                        offset: const Offset(6.5, 0),
+                        child: PlayerPlaybackModeButton(
+                          mode: PlayerPlaybackMode.repeat,
+                          colorScheme: colorScheme,
+                          mornyeIconSize: _desktopModeIconSize,
+                          dimWhenOff: true,
+                        ),
+                      ),
+                    ),
+                    Transform.translate(
+                      offset: const Offset(-87, 0),
+                      child: MornyePlaybackButton(
+                        icon: CupertinoIcons.backward_fill,
+                        color: colorScheme.onSurface,
+                        iconSize: skipSize,
+                        tooltip: previousTooltip,
+                        onPressed: controller.previous,
+                      ),
+                    ),
+                    MornyePlaybackButton(
+                      icon: isPlaying
+                          ? CupertinoIcons.pause_fill
+                          : CupertinoIcons.play_fill,
+                      tooltip: isPlaying
+                          ? context.l10n.actionPause
+                          : context.l10n.tooltipPlay,
+                      color: colorScheme.onSurface,
+                      iconSize: playPauseSize,
+                      padding: EdgeInsets.all((44 - playPauseSize) / 2),
+                      loading: isLoading,
+                      onPressed: () => controller.togglePlayPause(isPlaying),
+                    ),
+                    Transform.translate(
+                      offset: const Offset(87, 0),
+                      child: MornyePlaybackButton(
+                        icon: CupertinoIcons.forward_fill,
+                        color: colorScheme.onSurface,
+                        iconSize: skipSize,
+                        tooltip: nextTooltip,
+                        onPressed: controller.next,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          else if (!mornye && materialExpressiveEnabled(context))
             Padding(
               padding: EdgeInsets.symmetric(horizontal: edgeAligned ? 0 : 16),
               child: ExpressivePlaybackTransport(
@@ -594,6 +686,8 @@ class PlayerPlaybackModeButton extends ConsumerWidget {
     this.secondary = false,
     this.size = 48,
     this.iconSize = 24,
+    this.mornyeIconSize = 20,
+    this.dimWhenOff = false,
     this.enabled = true,
   });
 
@@ -604,6 +698,13 @@ class PlayerPlaybackModeButton extends ConsumerWidget {
   /// Material only: the button's height and width.
   final double size;
   final double iconSize;
+
+  /// The glyph's size in Mornye, which keeps the plain icon button.
+  final double mornyeIconSize;
+
+  /// Mornye only: an off mode draws at 55%, as the reference app's desktop
+  /// player draws it.
+  final bool dimWhenOff;
   final bool enabled;
 
   @override
@@ -621,9 +722,11 @@ class PlayerPlaybackModeButton extends ConsumerWidget {
         toggled: selected,
         child: AppIconButton(
           tooltip: tooltip,
-          iconSize: 20,
+          iconSize: mornyeIconSize,
           isSelected: selected,
-          color: colorScheme.onSurface,
+          color: dimWhenOff && !selected
+              ? colorScheme.onSurface.withValues(alpha: 0.55)
+              : colorScheme.onSurface,
           style: selected
               ? IconButton.styleFrom(
                   backgroundColor: colorScheme.onSurface.withValues(
@@ -804,7 +907,14 @@ class _QualityBadge extends ConsumerWidget {
   final PlayerMetadataController metadata;
   final ColorScheme colorScheme;
 
-  const _QualityBadge({required this.metadata, required this.colorScheme});
+  /// The desktop player's plain 10 pt label, with no plate behind it.
+  final bool plain;
+
+  const _QualityBadge({
+    required this.metadata,
+    required this.colorScheme,
+    this.plain = false,
+  });
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -837,11 +947,21 @@ class _QualityBadge extends ConsumerWidget {
     final radius = BorderRadius.circular(mornye ? 6 : 20);
     final badge = Container(
       padding: EdgeInsets.symmetric(
-        horizontal: mornye ? 8 : 10,
-        vertical: mornye ? 3 : 5,
+        horizontal: plain
+            ? 4
+            : mornye
+            ? 8
+            : 10,
+        vertical: plain
+            ? 0
+            : mornye
+            ? 3
+            : 5,
       ),
       decoration: BoxDecoration(
-        color: mornye
+        color: plain
+            ? null
+            : mornye
             ? colorScheme.onSurface.withValues(alpha: 0.10)
             : colorScheme.surfaceContainerHigh,
         borderRadius: radius,
@@ -850,7 +970,10 @@ class _QualityBadge extends ConsumerWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (mornye && tier)
-            LosslessMark(size: 11, color: colorScheme.onSurfaceVariant)
+            LosslessMark(
+              size: plain ? 10 : 11,
+              color: colorScheme.onSurfaceVariant,
+            )
           else
             AppIcon.adaptive(
               Icons.graphic_eq,
@@ -864,7 +987,7 @@ class _QualityBadge extends ConsumerWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                fontSize: 12,
+                fontSize: plain ? 10 : 12,
                 fontWeight: mornye ? FontWeight.w500 : null,
                 color: colorScheme.onSurfaceVariant,
                 letterSpacing: 0.2,
@@ -893,7 +1016,8 @@ class _QualityBadge extends ConsumerWidget {
                 listen: false,
               ).read(linkSourceNamesProvider),
             ),
-            child: PlayerTimelinePillBox(child: badge),
+            // A pointer needs no 44 pt band; the plain label stays on its line.
+            child: plain ? badge : PlayerTimelinePillBox(child: badge),
           ),
         ),
       ),

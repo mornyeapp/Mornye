@@ -376,14 +376,28 @@ void main() {
       desktopNowPlayingOpen.value = true;
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
-      expect(nowPlayingOpacity(tester), greaterThan(0));
-      expect(nowPlayingOpacity(tester), lessThan(1));
-      expect(nowPlayingRise(tester), mornye ? 0 : greaterThan(0));
+      if (mornye) {
+        // Opaque, and still low in the window a fifth of the way in.
+        expect(
+          find.byKey(const ValueKey('desktop-now-playing-fade')),
+          findsNothing,
+        );
+        expect(nowPlayingRise(tester), inExclusiveRange(600, 800));
+      } else {
+        expect(nowPlayingOpacity(tester), greaterThan(0));
+        expect(nowPlayingOpacity(tester), lessThan(1));
+        expect(nowPlayingRise(tester), greaterThan(0));
+      }
       // The shell keeps painting under the entrance.
       expect(find.text('content'), findsOneWidget);
 
+      if (mornye) {
+        // Half way in time is half way up, eased over 300 ms.
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(nowPlayingRise(tester), closeTo(400, 1));
+      }
       await tester.pumpAndSettle();
-      expect(nowPlayingOpacity(tester), 1);
+      if (!mornye) expect(nowPlayingOpacity(tester), 1);
       expect(nowPlayingRise(tester), 0);
       expect(find.text('content'), findsNothing);
 
@@ -391,9 +405,16 @@ void main() {
       await tester.pump();
       expect(find.text('content'), findsOneWidget);
       await tester.pump(const Duration(milliseconds: 80));
-      expect(nowPlayingOpacity(tester), lessThan(1));
-      // The exit is shorter than the entrance.
-      await tester.pump(const Duration(milliseconds: 130));
+      if (mornye) {
+        expect(nowPlayingRise(tester), inExclusiveRange(0, 400));
+        await tester.pump(const Duration(milliseconds: 200));
+        expect(find.byKey(const ValueKey('desktop-now-playing')), findsOne);
+        await tester.pump(const Duration(milliseconds: 30));
+      } else {
+        expect(nowPlayingOpacity(tester), lessThan(1));
+        // The exit is shorter than the entrance.
+        await tester.pump(const Duration(milliseconds: 130));
+      }
       expect(find.byKey(const ValueKey('desktop-now-playing')), findsNothing);
       expect(tester.takeException(), isNull);
     });
@@ -411,14 +432,19 @@ void main() {
       desktopNowPlayingOpen.value = true;
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 60));
-      final opacity = nowPlayingOpacity(tester);
+      final opacity = mornye ? 1.0 : nowPlayingOpacity(tester);
       final rise = nowPlayingRise(tester);
       expect(dismissDesktopPlayerLayer(1400), isTrue);
       await tester.pump();
-      expect(nowPlayingOpacity(tester), closeTo(opacity, 0.01));
+      if (!mornye) expect(nowPlayingOpacity(tester), closeTo(opacity, 0.01));
       expect(nowPlayingRise(tester), rise);
       await tester.pump(const Duration(milliseconds: 16));
-      expect(nowPlayingOpacity(tester), lessThan(opacity));
+      if (mornye) {
+        // It turns back down from where it was.
+        expect(nowPlayingRise(tester), greaterThan(rise));
+      } else {
+        expect(nowPlayingOpacity(tester), lessThan(opacity));
+      }
 
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('desktop-now-playing')), findsNothing);

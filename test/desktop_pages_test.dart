@@ -549,8 +549,15 @@ void main() {
           ),
         );
         final timeline = tester.getRect(find.byType(PlaybackSeekSlider));
-        expect(timeline.left, cover.left);
-        expect(timeline.right, cover.right);
+        if (mornye) {
+          // A 28% column; paused, the cover steps back to 73% of it.
+          expect(timeline.width, closeTo(1400 * 0.28, 0.01));
+          expect(cover.center.dx, closeTo(timeline.center.dx, 0.01));
+          expect(cover.width, closeTo(timeline.width * 0.73, 0.01));
+        } else {
+          expect(timeline.left, cover.left);
+          expect(timeline.right, cover.right);
+        }
       });
 
       testWidgets('full screen opens lyrics in Now Playing', (tester) async {

@@ -355,8 +355,9 @@ class DesktopShellLayout extends ConsumerWidget {
 
 /// Opens and closes the full-window Now Playing over [shell]. Material fades
 /// it in on the effects spring while it rises 24dp on the slow spatial
-/// spring, which is critically damped; Mornye dissolves it. Both exit with a
-/// shorter eased fade. The shell keeps painting until the entrance ends and
+/// spring, which is critically damped, and exits with a shorter eased fade.
+/// Mornye slides it, opaque, up from the window's bottom and back down, as
+/// the reference app does. The shell keeps painting until the entrance ends and
 /// Now Playing stays mounted until the exit ends, so either can reverse
 /// midway (Esc during the entrance). Reduced motion swaps at once.
 class _NowPlayingTransition extends StatefulWidget {
@@ -404,12 +405,24 @@ class _NowPlayingTransitionState extends State<_NowPlayingTransition>
   double _exitOffset = 0;
   Curve _exitCurve = Easing.standardAccelerate;
 
+  bool _slides = false;
+
   @override
   void didUpdateWidget(_NowPlayingTransition oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.open == oldWidget.open) return;
     if (MediaQuery.disableAnimationsOf(context)) {
       _controller.value = widget.open ? 1 : 0;
+      return;
+    }
+    // Mornye slides the whole player up from the window's bottom and back
+    // down, eased over 300 ms both ways, from where it is.
+    _slides = context.isMornye;
+    if (_slides) {
+      final slide = MotionPace.duration(const Duration(milliseconds: 300));
+      _controller.duration = slide;
+      _controller.reverseDuration = slide;
+      widget.open ? _controller.forward() : _controller.reverse();
       return;
     }
     if (widget.open) {
@@ -478,6 +491,29 @@ class _NowPlayingTransitionState extends State<_NowPlayingTransition>
             : _entranceOpacity(t);
         final offset = exiting ? _exitOffset : _entranceOffset(t);
         final covered = widget.open && _controller.isCompleted;
+        if (_slides) {
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              Visibility(
+                visible: !covered,
+                maintainState: true,
+                child: shellChild,
+              ),
+              if (widget.open || !_controller.isDismissed)
+                IgnorePointer(
+                  ignoring: exiting,
+                  child: ExcludeFocus(
+                    excluding: exiting,
+                    child: FractionalTranslation(
+                      translation: Offset(0, 1 - Curves.easeInOut.transform(t)),
+                      child: cachedNowPlaying,
+                    ),
+                  ),
+                ),
+            ],
+          );
+        }
         return Stack(
           fit: StackFit.expand,
           children: [

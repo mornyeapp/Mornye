@@ -23,10 +23,18 @@ export 'package:mornye/providers/system_volume_provider.dart';
 /// Mornye draws its glass slider between speaker glyphs; Material draws the
 /// expressive slider between volume icons.
 class PlayerVolumeControl extends ConsumerStatefulWidget {
-  const PlayerVolumeControl({super.key, this.foreground = Colors.white});
+  const PlayerVolumeControl({
+    super.key,
+    this.foreground = Colors.white,
+    this.compact = false,
+  });
 
   /// Mornye only: the tint of the slider and glyphs over the player artwork.
   final Color foreground;
+
+  /// Mornye only: the desktop player's small capsule, with the slider and
+  /// one loud speaker glyph after it.
+  final bool compact;
 
   @override
   ConsumerState<PlayerVolumeControl> createState() =>
@@ -171,17 +179,21 @@ class _PlayerVolumeControlState extends ConsumerState<PlayerVolumeControl> {
               _request((value - 0.05).clamp(0, 1));
             },
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 28),
+        padding: widget.compact
+            ? const EdgeInsetsDirectional.fromSTEB(6, 0, 8, 0)
+            : const EdgeInsets.symmetric(horizontal: 28),
         child: !context.isMornye
             ? _materialSlider(context, value, enabled: volume != null)
             : Row(
                 children: [
-                  Icon(
-                    CupertinoIcons.speaker_fill,
-                    size: 16,
-                    color: widget.foreground.withValues(alpha: 0.54),
-                  ),
-                  const SizedBox(width: 10),
+                  if (!widget.compact) ...[
+                    Icon(
+                      CupertinoIcons.speaker_fill,
+                      size: 16,
+                      color: widget.foreground.withValues(alpha: 0.54),
+                    ),
+                    const SizedBox(width: 10),
+                  ],
                   Expanded(
                     child: LayoutBuilder(
                       builder: (context, constraints) => IgnorePointer(
@@ -210,8 +222,10 @@ class _PlayerVolumeControlState extends ConsumerState<PlayerVolumeControl> {
                   const SizedBox(width: 10),
                   Icon(
                     CupertinoIcons.speaker_3_fill,
-                    size: 16,
-                    color: widget.foreground.withValues(alpha: 0.54),
+                    size: widget.compact ? 18 : 16,
+                    color: widget.foreground.withValues(
+                      alpha: widget.compact ? 0.9 : 0.54,
+                    ),
                   ),
                 ],
               ),

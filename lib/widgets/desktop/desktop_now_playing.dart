@@ -5,6 +5,7 @@ import 'dart:ui' show lerpDouble;
 import 'package:audio_service/audio_service.dart';
 import 'package:cupertino_ui/cupertino_ui.dart'
     show CupertinoButton, CupertinoIcons;
+import 'package:flutter/physics.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/controllers/clickable_metadata.dart' show pushPage;
@@ -25,6 +26,8 @@ import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/desktop/desktop_commands.dart';
 import 'package:mornye/widgets/desktop/desktop_inspector.dart';
+import 'package:mornye/widgets/desktop/desktop_player_bar.dart'
+    show toggleDesktopMiniPlayer;
 import 'package:mornye/widgets/desktop/desktop_window.dart';
 import 'package:mornye/widgets/lyrics_options_button.dart';
 import 'package:mornye/widgets/material_player_backdrop.dart';
@@ -114,6 +117,17 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
   static double _controlsTop(BuildContext context) =>
       (desktopTitleBarHeightFor(context) - 36) / 2;
 
+  static Widget _closeButton(BuildContext context, bool mornye) => _RoundButton(
+    key: const ValueKey('desktop-now-playing-close'),
+    tooltip: desktopTooltip(
+      context,
+      MaterialLocalizations.of(context).closeButtonTooltip,
+      DesktopCommand.dismiss,
+    ),
+    icon: mornye ? CupertinoIcons.xmark : Icons.close,
+    onPressed: closeDesktopNowPlaying,
+  );
+
   @override
   Widget build(BuildContext context) {
     final mediaItem = ref.watch(currentMediaItemProvider).value;
@@ -179,34 +193,47 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
               builder: (context, fullScreen, button) => PositionedDirectional(
                 top: _controlsTop(context),
                 start: desktopTitleBarInContentFor(context) && !fullScreen
-                    ? desktopWindowControlsWidthFor(context) + 12
+                    ? desktopWindowControlsWidthFor(context) +
+                          (mornye ? 23 : 12)
                     : 20,
                 child: button!,
               ),
-              child: _RoundButton(
-                key: const ValueKey('desktop-now-playing-close'),
-                tooltip: desktopTooltip(
-                  context,
-                  MaterialLocalizations.of(context).closeButtonTooltip,
-                  DesktopCommand.dismiss,
-                ),
-                icon: mornye ? CupertinoIcons.xmark : Icons.close,
-                onPressed: closeDesktopNowPlaying,
-              ),
+              child: mornye
+                  // As in the reference app, the mini player sits beside
+                  // close in one capsule.
+                  ? _Capsule(
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _closeButton(context, mornye),
+                          _RoundButton(
+                            tooltip: desktopTooltip(
+                              context,
+                              context.l10n.desktopMenuMiniPlayer,
+                              DesktopCommand.miniPlayer,
+                            ),
+                            icon: CupertinoIcons.rectangle_on_rectangle,
+                            onPressed: toggleDesktopMiniPlayer,
+                          ),
+                        ],
+                      ),
+                    )
+                  : _closeButton(context, mornye),
             ),
             PositionedDirectional(
               top: _controlsTop(context),
-              end: 20,
-              width: 260,
+              end: mornye ? 8.5 : 20,
+              width: mornye ? 179 : 260,
               child: _Capsule(
                 child: PlayerVolumeControl(
                   foreground: mornye ? Colors.white : colorScheme.onSurface,
+                  compact: mornye,
                 ),
               ),
             ),
             PositionedDirectional(
-              bottom: 20,
-              end: 20,
+              bottom: mornye ? 12 : 20,
+              end: mornye ? 10 : 20,
               child: ValueListenableBuilder<DesktopInspectorPanel?>(
                 valueListenable: desktopInspectorPanel,
                 builder: (context, panel, _) => _Capsule(
@@ -262,7 +289,7 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
                                 DesktopInspectorPanel.lyrics,
                               ),
                             ),
-                            const SizedBox(width: 4),
+                            SizedBox(width: mornye ? 1.5 : 4),
                           ],
                           upNext!,
                         ],
@@ -381,12 +408,17 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
   ) {
     final width = constraints.maxWidth;
     final size = progress.clamp(0.0, 1.0);
-    final columnWidth = lerpDouble(
-      _columnWidthFor(constraints, _largestColumnWidth),
-      _columnWidthFor(constraints, math.min(440.0, width * 0.34)),
-      size,
-    )!;
-    final leading = width * 5 / 11;
+    final mornye = context.isMornye;
+    // Mornye keeps the reference app's column: 28% of the window, at least
+    // 360, beside a panel that takes the trailing half.
+    final columnWidth = mornye
+        ? math.max(360.0, width * 0.28)
+        : lerpDouble(
+            _columnWidthFor(constraints, _largestColumnWidth),
+            _columnWidthFor(constraints, math.min(440.0, width * 0.34)),
+            size,
+          )!;
+    final leading = mornye ? width / 2 : width * 5 / 11;
     final centerX = lerpDouble(width / 2, leading / 2, progress)!;
     final rtl = Directionality.of(context) == TextDirection.rtl;
     // Whole device pixels, so the fading lyrics never land between pixels
@@ -504,7 +536,19 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
                       key: const ValueKey('desktop-now-playing-upNext'),
                       child: NoScrollbars(
                         child: context.isMornye
-                            ? MornyePlayerQueue(colorScheme: colorScheme)
+                            // The reference app's mode buttons start 89.5
+                            // pt down, 70 pt in from the window's end.
+                            ? Padding(
+                                padding: const EdgeInsetsDirectional.only(
+                                  top: 17.5,
+                                  end: 12,
+                                ),
+                                child: MornyePlayerQueue(
+                                  colorScheme: colorScheme,
+                                  panel: true,
+                                  modeLabels: true,
+                                ),
+                              )
                             : DesktopMaterialQueue(colorScheme: colorScheme),
                       ),
                     )
@@ -536,7 +580,6 @@ class _PlayerColumn extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final mornye = context.isMornye;
-    final textTheme = Theme.of(context).textTheme;
     final corners = BorderRadius.circular(mornye ? 12 : 28);
     final artwork = PlayerArtwork(
       artUri: mediaItem.artUri?.toString(),
@@ -545,129 +588,200 @@ class _PlayerColumn extends StatelessWidget {
       cacheWidth: (decodeSize * MediaQuery.devicePixelRatioOf(context)).round(),
       crossfade: playerTrackChangeMotion(context),
     );
+    final cover = DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: corners,
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x40000000),
+            blurRadius: 28,
+            offset: Offset(0, 16),
+          ),
+        ],
+      ),
+      child: mornye
+          ? ClipRSuperellipse(borderRadius: corners, child: artwork)
+          : ClipRRect(borderRadius: corners, child: artwork),
+    );
+    final details = _details(context);
+    Widget column(Widget cover) => Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [cover, ...details],
+    );
+    if (!mornye) return column(AspectRatio(aspectRatio: 1, child: cover));
+    final scaled = _MornyeCoverScale(child: cover);
+    // A short window shrinks the cover, not the column, keeping room for
+    // the title and transport below. The rest is built once, outside.
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final side = math.max(
+          120.0,
+          math.min(constraints.maxWidth, constraints.maxHeight - 296),
+        );
+        return column(
+          Center(
+            child: SizedBox.square(dimension: side, child: scaled),
+          ),
+        );
+      },
+    );
+  }
+
+  /// The title row and transport under the cover.
+  List<Widget> _details(BuildContext context) {
+    final mornye = context.isMornye;
+    final textTheme = Theme.of(context).textTheme;
     final kind = mediaKindOf(mediaItem);
     final subtitle = [
       mediaItem.artist,
       mediaItem.album,
     ].whereType<String>().where((part) => part.trim().isNotEmpty).join(' · ');
-    final subtitleStyle = (mornye ? textTheme.bodyMedium : textTheme.titleSmall)
-        ?.copyWith(color: colorScheme.onSurfaceVariant);
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        // As wide as the column, which the panel motion resizes.
-        AspectRatio(
-          aspectRatio: 1,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              borderRadius: corners,
-              boxShadow: const [
-                BoxShadow(
-                  color: Color(0x40000000),
-                  blurRadius: 28,
-                  offset: Offset(0, 16),
-                ),
-              ],
-            ),
-            child: mornye
-                ? ClipRSuperellipse(borderRadius: corners, child: artwork)
-                : ClipRRect(borderRadius: corners, child: artwork),
-          ),
-        ),
-        const SizedBox(height: 28),
-        Row(
-          children: [
-            Expanded(
-              child: PlayerTrackCrossfade(
-                trackKey: mediaItem.id,
-                alignment: AlignmentDirectional.topStart,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    PlayerMetadataTitle(
-                      mediaItem: mediaItem,
-                      metadata: metadata,
-                      style:
-                          (mornye
-                                  ? textTheme.titleMedium
-                                  : textTheme.titleLarge)
-                              ?.copyWith(
-                                fontWeight: FontWeight.w600,
-                                color: colorScheme.onSurface,
-                              ),
+    final subtitleStyle =
+        (mornye
+                ? textTheme.bodyMedium?.copyWith(fontSize: 13)
+                : textTheme.titleSmall)
+            ?.copyWith(color: colorScheme.onSurfaceVariant);
+    return [
+      SizedBox(height: mornye ? 19 : 28),
+      Row(
+        children: [
+          Expanded(
+            child: PlayerTrackCrossfade(
+              trackKey: mediaItem.id,
+              alignment: AlignmentDirectional.topStart,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  PlayerMetadataTitle(
+                    mediaItem: mediaItem,
+                    metadata: metadata,
+                    style:
+                        (mornye
+                                ? textTheme.titleMedium?.copyWith(fontSize: 15)
+                                : textTheme.titleLarge)
+                            ?.copyWith(
+                              fontWeight: FontWeight.w600,
+                              color: colorScheme.onSurface,
+                            ),
+                    maxLines: 1,
+                  ),
+                  if (!kind.isSong)
+                    PlayerKindSubtitle(item: mediaItem, style: subtitleStyle)
+                  else if (subtitle.isNotEmpty)
+                    Text(
+                      subtitle,
                       maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: subtitleStyle,
                     ),
-                    if (!kind.isSong)
-                      PlayerKindSubtitle(item: mediaItem, style: subtitleStyle)
-                    else if (subtitle.isNotEmpty)
-                      Text(
-                        subtitle,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: subtitleStyle,
-                      ),
-                    PlaybackSourceLabel(
-                      item: mediaItem,
-                      color: colorScheme.onSurfaceVariant,
-                    ),
-                    // The chapter list opens in the side panel.
-                    PlayerSpokenDetails(
-                      kind: kind,
-                      color: colorScheme.onSurfaceVariant,
-                      onChaptersTap: () {
-                        if (desktopInspectorPanel.value !=
-                            DesktopInspectorPanel.lyrics) {
-                          toggleDesktopInspector(DesktopInspectorPanel.lyrics);
-                        }
-                      },
-                    ),
-                  ],
-                ),
+                  PlaybackSourceLabel(
+                    item: mediaItem,
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                  // The chapter list opens in the side panel.
+                  PlayerSpokenDetails(
+                    kind: kind,
+                    color: colorScheme.onSurfaceVariant,
+                    onChaptersTap: () {
+                      if (desktopInspectorPanel.value !=
+                          DesktopInspectorPanel.lyrics) {
+                        toggleDesktopInspector(DesktopInspectorPanel.lyrics);
+                      }
+                    },
+                  ),
+                ],
               ),
             ),
-            if (mornye) ...[
-              // Talk has no star to give.
-              if (!kind.isSpoken) ...[
-                const SizedBox(width: 8),
-                _ActionDisc(
-                  child: PlayerFavoriteSlot(
-                    mediaItem: mediaItem,
-                    color: colorScheme.onSurface,
-                    iconSize: _actionIconSize,
-                    padding: _actionPadding,
-                  ),
-                ),
-              ],
+          ),
+          if (mornye) ...[
+            // Talk has no star to give.
+            if (!kind.isSpoken) ...[
               const SizedBox(width: 8),
               _ActionDisc(
-                child: _PlayerMoreButton(
+                child: PlayerFavoriteSlot(
                   mediaItem: mediaItem,
-                  metadata: metadata,
-                  colorScheme: colorScheme,
+                  color: colorScheme.onSurface,
+                  iconSize: _actionIconSize,
+                  padding: _actionPadding,
                 ),
               ),
             ],
+            const SizedBox(width: 8),
+            _ActionDisc(
+              child: _PlayerMoreButton(
+                mediaItem: mediaItem,
+                metadata: metadata,
+                colorScheme: colorScheme,
+              ),
+            ),
           ],
-        ),
-        PlayerPlaybackControls(
-          key: ValueKey(mediaItem.id),
-          mediaId: mediaItem.id,
-          duration: mediaItem.duration ?? Duration.zero,
-          seekPreview: seekPreview,
-          colorScheme: colorScheme,
-          metadata: metadata,
-          compact: true,
-          edgeAligned: true,
-          kind: kind,
-        ),
-      ],
-    );
+        ],
+      ),
+      PlayerPlaybackControls(
+        key: ValueKey(mediaItem.id),
+        mediaId: mediaItem.id,
+        duration: mediaItem.duration ?? Duration.zero,
+        seekPreview: seekPreview,
+        colorScheme: colorScheme,
+        metadata: metadata,
+        compact: true,
+        edgeAligned: true,
+        kind: kind,
+      ),
+    ];
   }
 }
 
-const _actionIconSize = 16.0;
-const _actionPadding = EdgeInsets.all(8);
+const _actionIconSize = 14.0;
+const _actionPadding = EdgeInsets.all(6);
+
+/// Mornye's cover steps back while paused, as the reference app's does,
+/// and springs on from where it is when playback flips.
+class _MornyeCoverScale extends ConsumerStatefulWidget {
+  const _MornyeCoverScale({required this.child});
+
+  final Widget child;
+
+  @override
+  ConsumerState<_MornyeCoverScale> createState() => _MornyeCoverScaleState();
+}
+
+class _MornyeCoverScaleState extends ConsumerState<_MornyeCoverScale>
+    with SingleTickerProviderStateMixin {
+  static const _pausedScale = 0.73;
+
+  late final AnimationController _scale = AnimationController.unbounded(
+    vsync: this,
+    value: ref.read(playbackPlayingProvider) ? 1 : _pausedScale,
+  );
+
+  @override
+  void dispose() {
+    _scale.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    ref.listen<bool>(playbackPlayingProvider, (_, playing) {
+      final target = playing ? 1.0 : _pausedScale;
+      if (MediaQuery.disableAnimationsOf(context)) {
+        _scale.value = target;
+        return;
+      }
+      _scale.animateWith(
+        SpringSimulation(
+          MornyeMotion.slowSpring,
+          _scale.value,
+          target,
+          _scale.velocity,
+        ),
+      );
+    });
+    return ScaleTransition(scale: _scale, child: widget.child);
+  }
+}
 
 /// The translucent disc behind the Favorite and More buttons.
 class _ActionDisc extends StatelessWidget {
@@ -677,7 +791,7 @@ class _ActionDisc extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SizedBox.square(
-    dimension: 32,
+    dimension: 26,
     child: ClipOval(
       child: ColoredBox(
         color: Colors.white.withValues(alpha: 0.14),
@@ -925,12 +1039,30 @@ class _Capsule extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final fill = context.isMornye
+    final mornye = context.isMornye;
+    final fill = mornye
         ? Colors.white.withValues(alpha: 0.12)
         : scheme.surfaceContainerHigh.withValues(alpha: 0.72);
+    // Mornye's capsule is 35 pt tall with a light rim, its buttons plain
+    // glyphs 35 pt apart.
     return DecoratedBox(
-      decoration: ShapeDecoration(color: fill, shape: const StadiumBorder()),
-      child: Padding(padding: const EdgeInsets.all(4), child: child),
+      decoration: ShapeDecoration(
+        color: fill,
+        shape: StadiumBorder(
+          side: mornye
+              ? BorderSide(
+                  color: Colors.white.withValues(alpha: 0.18),
+                  width: 0.5,
+                )
+              : BorderSide.none,
+        ),
+      ),
+      child: Padding(
+        padding: mornye
+            ? const EdgeInsets.symmetric(horizontal: 2.5)
+            : const EdgeInsets.all(4),
+        child: child,
+      ),
     );
   }
 }
@@ -960,12 +1092,10 @@ class _RoundButton extends StatelessWidget {
           button: true,
           selected: selected,
           child: CupertinoButton(
-            minimumSize: const Size.square(36),
+            minimumSize: const Size.square(35),
             padding: EdgeInsets.zero,
-            borderRadius: BorderRadius.circular(18),
-            color: selected
-                ? Colors.white.withValues(alpha: 0.9)
-                : Colors.white.withValues(alpha: 0.12),
+            borderRadius: BorderRadius.circular(17.5),
+            color: selected ? Colors.white.withValues(alpha: 0.9) : null,
             onPressed: onPressed,
             child: AppIcon(
               icon,

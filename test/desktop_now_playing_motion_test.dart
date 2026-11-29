@@ -18,6 +18,7 @@ import 'package:mornye/utils/lyrics_parser.dart';
 import 'package:mornye/widgets/desktop/desktop_inspector.dart';
 import 'package:mornye/widgets/desktop/desktop_now_playing.dart';
 import 'package:mornye/widgets/mornye_player_queue.dart';
+import 'package:mornye/widgets/playback_seek_slider.dart';
 import 'package:mornye/widgets/player_artwork.dart';
 import 'package:mornye/widgets/player_lyrics_section.dart';
 import 'package:mornye/widgets/player_playback_controls.dart';
@@ -69,6 +70,7 @@ void main() {
     WidgetTester tester,
     Stream<MediaItem?> items, {
     bool mornye = false,
+    Stream<PlaybackState>? playback,
   }) async {
     tester.view.physicalSize = const Size(1520, 1000);
     tester.view.devicePixelRatio = 1;
@@ -79,9 +81,11 @@ void main() {
         overrides: [
           currentMediaItemProvider.overrideWithBuild((ref, notifier) => items),
           playbackStateProvider.overrideWith(
-            (ref) => Stream.value(
-              PlaybackState(processingState: AudioProcessingState.ready),
-            ),
+            (ref) =>
+                playback ??
+                Stream.value(
+                  PlaybackState(processingState: AudioProcessingState.ready),
+                ),
           ),
           playQueueProvider.overrideWith(
             (ref) => Stream.value([_track('a', _coverA)]),
@@ -110,6 +114,52 @@ void main() {
 
   Widget controls(WidgetTester tester) =>
       tester.widget(find.byType(PlayerPlaybackControls));
+
+  testWidgets('Mornye steps the cover back while paused and springs it out '
+      'on play', (tester) async {
+    final items = StreamController<MediaItem?>();
+    addTearDown(items.close);
+    items.add(_track('a', _coverA));
+    final playback = StreamController<PlaybackState>();
+    addTearDown(playback.close);
+    playback.add(PlaybackState(processingState: AudioProcessingState.ready));
+    await pumpPage(
+      tester,
+      items.stream,
+      mornye: true,
+      playback: playback.stream,
+    );
+    double cover() => tester
+        .getRect(
+          find.byWidgetPredicate(
+            (widget) => widget is PlayerArtwork && widget.iconSize == 96,
+          ),
+        )
+        .width;
+    // A 1520 pt window gives a 28% column, which the timeline spans.
+    final column = tester.getSize(find.byType(PlaybackSeekSlider)).width;
+    expect(column, closeTo(1520 * 0.28, 0.01));
+    expect(cover(), closeTo(column * 0.73, 0.01));
+
+    playback.add(
+      PlaybackState(processingState: AudioProcessingState.ready, playing: true),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    // Quick at first, still on its way a tenth of a second in.
+    expect(cover(), inExclusiveRange(column * 0.80, column * 0.97));
+    await tester.pump(const Duration(milliseconds: 700));
+    expect(cover(), closeTo(column, 0.5));
+
+    // Paused again mid-flight, it turns back from where it is.
+    playback.add(PlaybackState(processingState: AudioProcessingState.ready));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(cover(), lessThan(column));
+    expect(cover(), greaterThan(column * 0.95));
+    await tester.pump(const Duration(milliseconds: 800));
+    expect(cover(), closeTo(column * 0.73, 0.5));
+  });
 
   testWidgets('a Material skip swaps the scheme once and moves only the '
       'page background', (tester) async {
