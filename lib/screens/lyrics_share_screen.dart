@@ -339,6 +339,7 @@ class _LyricsShareScreenState extends State<LyricsShareScreen> {
       _cardKey,
       pixelRatio: _style.shape.pixelRatio,
       fileName: 'mornye_lyrics.png',
+      opaque: true,
     );
     if (file == null) throw StateError('Card could not be captured');
     return file;

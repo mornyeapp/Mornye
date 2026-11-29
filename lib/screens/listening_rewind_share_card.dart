@@ -272,6 +272,7 @@ class _RewindShareSheetState extends State<_RewindShareSheet> {
         _cardKey,
         pixelRatio: _shareCardPixelRatio,
         fileName: 'mornye_rewind_card.png',
+        opaque: true,
       );
       if (file == null) throw StateError('Card could not be captured');
       await SharePlus.instance.share(

@@ -359,6 +359,7 @@ class _ProfileShareScreenState extends State<ProfileShareScreen> {
       _cardKey,
       pixelRatio: _style.shape.pixelRatio,
       fileName: 'mornye_profile.png',
+      opaque: true,
     );
     if (file == null) throw StateError('Card could not be captured');
     return file;
