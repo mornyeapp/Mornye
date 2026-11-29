@@ -33,6 +33,7 @@ import 'package:mornye/widgets/playback_tempo_sheet.dart';
 import 'package:mornye/widgets/playback_time_builder.dart';
 import 'package:mornye/widgets/player_kinds/player_kind_state.dart';
 import 'package:mornye/widgets/player_kinds/player_kind_widgets.dart';
+import 'package:mornye/widgets/player_timeline_pill.dart';
 
 const _mornyeTimelinePadding = 28.0;
 
@@ -179,59 +180,75 @@ class PlayerPlaybackControls extends ConsumerWidget {
                             ),
                           ),
                           if (!mornye) const SizedBox(height: 8),
-                          Padding(
-                            padding: EdgeInsets.symmetric(
-                              horizontal: edgeAligned
-                                  ? 0
-                                  : mornye
-                                  ? MornyePlayerSlider.horizontalInset
-                                  : 12,
+                          // Mornye sets the times and the pill between them
+                          // close under the track, inside its touch band.
+                          Transform.translate(
+                            offset: Offset(
+                              0,
+                              mornye ? -mornyeTimelineLineLift : 0,
                             ),
-                            child: PlaybackTimeBuilder(
-                              key: ValueKey(mediaId),
-                              position: position,
-                              duration: duration,
-                              playback: playback,
-                              preview: preview,
-                              builder: (context, elapsedSeconds) => Row(
-                                children: [
-                                  if (mornye)
-                                    MornyePlaybackTime(
-                                      key: ValueKey('elapsed:$mediaId'),
-                                      seconds: elapsedSeconds,
-                                      style: timeStyle,
-                                      hours: spoken,
-                                    )
-                                  else
-                                    Text(
-                                      spoken
-                                          ? formatPlayerClock(elapsedSeconds)
-                                          : formatClock(elapsedSeconds),
-                                      style: timeStyle,
-                                    ),
-                                  Expanded(child: Center(child: quality)),
-                                  if (mornye)
-                                    MornyePlaybackTime(
-                                      key: ValueKey('remaining:$mediaId'),
-                                      // Subtract whole seconds so both labels roll together,
-                                      // even when the track duration includes milliseconds.
-                                      seconds:
-                                          (duration.inSeconds - elapsedSeconds)
-                                              .clamp(0, duration.inSeconds),
-                                      remaining: true,
-                                      style: timeStyle,
-                                      hours: spoken,
-                                    )
-                                  else
-                                    Text(
-                                      spoken
-                                          ? formatPlayerClock(
-                                              duration.inSeconds,
-                                            )
-                                          : formatClock(duration.inSeconds),
-                                      style: timeStyle,
-                                    ),
-                                ],
+                            child: Padding(
+                              padding: EdgeInsets.symmetric(
+                                horizontal: edgeAligned
+                                    ? 0
+                                    : mornye
+                                    ? MornyePlayerSlider.horizontalInset
+                                    : 12,
+                              ),
+                              child: PlaybackTimeBuilder(
+                                key: ValueKey(mediaId),
+                                position: position,
+                                duration: duration,
+                                playback: playback,
+                                preview: preview,
+                                builder: (context, elapsedSeconds) => Row(
+                                  crossAxisAlignment: mornye
+                                      ? CrossAxisAlignment.start
+                                      : CrossAxisAlignment.center,
+                                  children: [
+                                    if (mornye)
+                                      MornyeTimelineText(
+                                        child: MornyePlaybackTime(
+                                          key: ValueKey('elapsed:$mediaId'),
+                                          seconds: elapsedSeconds,
+                                          style: timeStyle,
+                                          hours: spoken,
+                                        ),
+                                      )
+                                    else
+                                      Text(
+                                        spoken
+                                            ? formatPlayerClock(elapsedSeconds)
+                                            : formatClock(elapsedSeconds),
+                                        style: timeStyle,
+                                      ),
+                                    Expanded(child: Center(child: quality)),
+                                    if (mornye)
+                                      MornyeTimelineText(
+                                        child: MornyePlaybackTime(
+                                          key: ValueKey('remaining:$mediaId'),
+                                          // Subtract whole seconds so both labels roll together,
+                                          // even when the track duration includes milliseconds.
+                                          seconds:
+                                              (duration.inSeconds -
+                                                      elapsedSeconds)
+                                                  .clamp(0, duration.inSeconds),
+                                          remaining: true,
+                                          style: timeStyle,
+                                          hours: spoken,
+                                        ),
+                                      )
+                                    else
+                                      Text(
+                                        spoken
+                                            ? formatPlayerClock(
+                                                duration.inSeconds,
+                                              )
+                                            : formatClock(duration.inSeconds),
+                                        style: timeStyle,
+                                      ),
+                                  ],
+                                ),
                               ),
                             ),
                           ),
@@ -258,7 +275,15 @@ class PlayerPlaybackControls extends ConsumerWidget {
                                 PlaybackTempoBadge(colorScheme: colorScheme),
                               ],
                             ),
-                            const AutoMixStatusBadge(),
+                            // Mornye's pills sit at the top of their touch
+                            // target: the status goes right under them.
+                            Transform.translate(
+                              offset: Offset(
+                                0,
+                                mornye ? mornyeTimelineLineHeight - 44 : 0,
+                              ),
+                              child: const AutoMixStatusBadge(),
+                            ),
                           ],
                         ),
                 ),
@@ -868,13 +893,7 @@ class _QualityBadge extends ConsumerWidget {
                 listen: false,
               ).read(linkSourceNamesProvider),
             ),
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                minHeight: mornye ? 44 : 48,
-                minWidth: mornye ? 44 : 48,
-              ),
-              child: Center(widthFactor: 1, child: badge),
-            ),
+            child: PlayerTimelinePillBox(child: badge),
           ),
         ),
       ),

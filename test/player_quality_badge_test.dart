@@ -15,6 +15,8 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/lyrics_parser.dart';
 import 'package:mornye/utils/playback_seek_preview.dart';
 import 'package:mornye/widgets/lossless_mark.dart';
+import 'package:mornye/widgets/mornye_playback_time.dart';
+import 'package:mornye/widgets/mornye_player_slider.dart';
 import 'package:mornye/widgets/player_playback_controls.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -140,6 +142,65 @@ void main() {
     });
     expect(picture.width / picture.height, closeTo(LosslessMark.aspect, 0.01));
     picture.dispose();
+  });
+
+  testWidgets('Mornye sets the times and the plate close under the track', (
+    tester,
+  ) async {
+    await pumpControls(
+      tester,
+      file: cd,
+      mode: AppSettings.libraryQualityLabelBitDepthOnly,
+      mornye: true,
+    );
+    final track = tester.getRect(find.byType(MornyePlayerSlider)).center.dy;
+    final plate = tester.getRect(
+      find.ancestor(
+        of: find.text('Lossless'),
+        matching: find.byType(Container),
+      ),
+    );
+    // About 21 points from the middle of the track to the middle of the line.
+    expect(plate.center.dy - track, closeTo(21.5, 1));
+    // The times stand on the plate's line.
+    for (final time in tester.widgetList(find.byType(MornyePlaybackTime))) {
+      expect(
+        tester.getRect(find.byWidget(time)).center.dy,
+        closeTo(plate.center.dy, 0.5),
+      );
+    }
+    // The plate's touch target reaches down from it, never up over the track.
+    final target = tester.getRect(
+      find.ancestor(of: find.text('Lossless'), matching: find.byType(InkWell)),
+    );
+    expect(target.top, plate.top);
+    expect(target.height, 44);
+    expect(target.top - track, greaterThan(6));
+
+    await tester.tapAt(plate.center);
+    await tester.pumpAndSettle();
+    expect(find.text('Audio info'), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Material centers its pill between the times', (tester) async {
+    await pumpControls(
+      tester,
+      file: cd,
+      mode: AppSettings.libraryQualityLabelBitDepthOnly,
+      mornye: false,
+    );
+    final pill = find.ancestor(
+      of: find.textContaining('FLAC'),
+      matching: find.byType(InkWell),
+    );
+    final target = tester.getRect(pill);
+    expect(target.height, 48);
+    expect(
+      tester.getRect(find.textContaining('FLAC')).center.dy,
+      closeTo(target.center.dy, 0.5),
+    );
+    expect(tester.getRect(find.text('0:00')).center.dy, target.center.dy);
   });
 
   testWidgets('Material keeps a lossless song\'s figures', (tester) async {

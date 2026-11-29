@@ -13,6 +13,7 @@ import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_slider.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/player_kinds/player_kind_state.dart';
+import 'package:mornye/widgets/player_timeline_pill.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/slider_value_header.dart';
 
@@ -506,13 +507,7 @@ class PlaybackTempoBadge extends ConsumerWidget {
             child: InkWell(
               borderRadius: radius,
               onTap: () => showPlaybackTempoSheet(context),
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  minHeight: mornye ? 44 : 48,
-                  minWidth: mornye ? 44 : 48,
-                ),
-                child: Center(widthFactor: 1, child: pill),
-              ),
+              child: PlayerTimelinePillBox(child: pill),
             ),
           ),
         ),

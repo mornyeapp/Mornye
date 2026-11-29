@@ -16,6 +16,7 @@ import 'package:mornye/widgets/player_kinds/player_chapters_sheet.dart';
 import 'package:mornye/widgets/player_kinds/player_kind_actions.dart';
 import 'package:mornye/widgets/player_kinds/player_kind_state.dart';
 import 'package:mornye/widgets/player_kinds/player_sleep_timer.dart';
+import 'package:mornye/widgets/player_timeline_pill.dart';
 
 /// The seconds the skip buttons of a spoken item jump, from the settings.
 ({int back, int forward}) watchSkipSeconds(WidgetRef ref) => ref.watch(
@@ -243,13 +244,7 @@ class PlayerSpeedChip extends ConsumerWidget {
           child: InkWell(
             borderRadius: radius,
             onTap: () => showPlaybackTempoSheet(context),
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                minHeight: mornye ? 44 : 48,
-                minWidth: mornye ? 44 : 48,
-              ),
-              child: Center(widthFactor: 1, child: pill),
-            ),
+            child: PlayerTimelinePillBox(child: pill),
           ),
         ),
       ),
