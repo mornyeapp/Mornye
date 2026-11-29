@@ -351,7 +351,7 @@ class NetworkLibraryScanner {
             if (cached != null) {
               encodedRow = '${jsonEncode(cached)}\n';
               reused++;
-            } else {
+            } else if (result.tags?['isVideo'] != true) {
               final tags = result.tags!;
               if (tags['error'] != null ||
                   tags['metadataFromFilename'] == true) {

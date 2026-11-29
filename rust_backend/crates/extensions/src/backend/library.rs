@@ -150,6 +150,12 @@ impl Backend {
             .or_else(|| {
                 // Embedded artwork always wins over a folder image.
                 let image = folder_image?;
+                if metadata
+                    .as_ref()
+                    .is_some_and(|tags| tags["isVideo"] == true)
+                {
+                    return None;
+                }
                 let song = if cache_key.is_empty() {
                     path
                 } else {
@@ -174,6 +180,9 @@ impl Backend {
                 None => library_metadata(path, hint, scan_time, mod_time),
             },
         };
+        if result["isVideo"] == true {
+            return Ok(result);
+        }
         if let Some(cover) = cover.filter(|cover| !cover.is_empty()) {
             result["coverPath"] = cover.into();
         }

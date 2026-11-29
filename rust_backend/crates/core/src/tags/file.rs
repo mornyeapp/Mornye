@@ -97,6 +97,9 @@ fn read_metadata(
     result.insert("format".into(), format.into());
     result.insert("audio_codec".into(), codec.into());
     result.insert("duration".into(), 0.into());
+    if format == "m4a" && crate::media::mp4::has_video_track(file).unwrap_or(false) {
+        result.insert("isVideo".into(), true.into());
+    }
     let quality = if let Some(quality) = parsed_quality {
         Ok(quality)
     } else {

@@ -458,7 +458,7 @@ class _TrackMetadataScreenState extends ConsumerState<TrackMetadataScreen>
           sourcePath != cleanFilePath) {
         return;
       }
-      if (metadata['error'] != null) {
+      if (metadata['error'] != null || metadata['isVideo'] == true) {
         return;
       }
 
@@ -479,11 +479,7 @@ class _TrackMetadataScreenState extends ConsumerState<TrackMetadataScreen>
       final formatChanged =
           resolvedFormat != null &&
           resolvedFormat != normalizeAudioFormatValue(storedFormat);
-      // Lossless files carry an average bitrate too (computed by the backend
-      // from file size / duration) — useful for spotting fake 24-bit rips.
-      final resolvedBitrate = _readPlausibleBitrateKbps(
-        metadata['bitrate'] ?? metadata['bit_rate'],
-      );
+      final resolvedBitrate = audioMetadataBitrateKbps(metadata);
       final resolvedDuration = readPositiveInt(metadata['duration']);
       final resolvedAlbum = metadata['album']?.toString();
       final resolvedCover = normalizeOptionalString(

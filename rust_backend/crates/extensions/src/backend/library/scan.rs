@@ -710,7 +710,11 @@ impl Backend {
                 if failure.is_none() {
                     let emit = check().and_then(|()| {
                         if let Ok(value) = result {
-                            if ordered {
+                            if value["isVideo"] == true {
+                                if existing.is_some_and(|rows| rows.contains_key(path)) {
+                                    deleted.push(path.to_owned());
+                                }
+                            } else if ordered {
                                 results.insert(index, vec![value]);
                             } else {
                                 sink(value)?;
@@ -747,6 +751,7 @@ impl Backend {
         progress.is_complete = true;
         progress.progress_pct = 100.0;
         drop(progress);
+        deleted.sort_unstable();
         Ok(ScanSummary {
             deleted,
             skipped,
@@ -1644,6 +1649,49 @@ mod tests {
                 .resolve_cue_audio(&cue, "album.flac", "", None, &|| Ok(()))
                 .is_err()
         );
+    }
+
+    #[test]
+    fn scans_omit_camera_mp4_and_remove_its_old_library_row() {
+        fn atom(kind: &[u8; 4], payload: &[u8]) -> Vec<u8> {
+            [
+                &((payload.len() + 8) as u32).to_be_bytes()[..],
+                kind,
+                payload,
+            ]
+            .concat()
+        }
+        let root = tempfile::tempdir().unwrap();
+        let library = fs::canonicalize(root.path()).unwrap().join("music");
+        fs::create_dir(&library).unwrap();
+        let camera = library.join("20261127_121421.mp4");
+        let handler = atom(b"hdlr", b"\0\0\0\0\0\0\0\0vide");
+        let mp4 = [
+            atom(b"ftyp", b"isom\0\0\0\0"),
+            atom(b"moov", &atom(b"trak", &atom(b"mdia", &handler))),
+        ]
+        .concat();
+        fs::write(&camera, &mp4).unwrap();
+        let song = library.join("song.flac");
+        fs::write(&song, flac_with_picture(&artwork(5, 16))).unwrap();
+        let backend = backend(root.path(), &library);
+        let folder = library.to_string_lossy();
+        let output = library.join("scan.ndjson");
+        assert_eq!(
+            backend
+                .scan_library_folder_to_ndjson_file(&folder, &output.to_string_lossy(), &|| Ok(()))
+                .unwrap(),
+            1
+        );
+        let row: Value = serde_json::from_str(&fs::read_to_string(output).unwrap()).unwrap();
+        assert_eq!(row["filePath"], song.to_string_lossy().as_ref());
+        let snapshot = json!({camera.to_string_lossy(): -1});
+        let delta = backend
+            .scan_library_folder_incremental(&folder, &snapshot.to_string(), &|| Ok(()))
+            .unwrap();
+        assert_eq!(delta["deletedPaths"], json!([camera.to_string_lossy()]));
+        assert_eq!(delta["scanned"].as_array().unwrap().len(), 1);
+        assert_eq!(fs::read(camera).unwrap(), mp4);
     }
 
     #[test]

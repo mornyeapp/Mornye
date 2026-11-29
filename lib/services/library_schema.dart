@@ -13,7 +13,7 @@ final _log = AppLogger('LibraryDatabase');
 
 /// Schema lifecycle is independent of collection reads and scan transactions.
 abstract final class LibrarySchema {
-  static const version = 23;
+  static const version = 24;
   static const visibleView = 'library_visible';
   static const searchFtsTable = 'library_search_fts';
   static const lookupSummaryTable = 'library_lookup_summary';
@@ -215,6 +215,21 @@ abstract final class LibrarySchema {
     }
     if (oldVersion < 23) {
       await sqlite.backfillLibraryArtistKeys(db, history: false);
+    }
+    if (oldVersion < 24) {
+      // Recheck MP4 tracks once, including SAF rows with opaque document IDs.
+      // The scan decides whether to keep each row from the file's tracks.
+      await db.rawUpdate(
+        'UPDATE library SET audio_metadata_scan_version = MIN(audio_metadata_scan_version, ?), '
+        'network_file_version = NULL '
+        "WHERE LOWER(format) IN ('mp4', 'm4a', 'aac', 'alac', 'ac3', 'eac3', 'ac4') "
+        "OR LOWER(file_path) LIKE '%.mp4' OR LOWER(file_path) LIKE '%.m4a' "
+        "OR LOWER(file_path) LIKE '%.aac' "
+        "OR (file_path LIKE 'content://%' AND LOWER(format) IN ('flac', 'opus') "
+        "AND LOWER(file_path) NOT LIKE '%.flac' AND LOWER(file_path) NOT LIKE '%.ogg' "
+        "AND LOWER(file_path) NOT LIKE '%.opus')",
+        [libraryLyricsMetadataScanVersion],
+      );
     }
   }
 

@@ -146,6 +146,13 @@ fn read(
     let mut result = library_metadata(path, hint, scan_time, mod_time);
     let extension = library_extension(path, hint);
     let format = read_container_format(file, &extension)?;
+    // A malformed container keeps the existing tag and filename recovery paths.
+    // ObservedReader still propagates I/O failures and cancellation.
+    if matches!(format, "mp4" | "m4a" | "aac")
+        && crate::media::mp4::has_video_track(file).unwrap_or(false)
+    {
+        return Ok(json!({"isVideo": true}));
+    }
     let mut parsed_quality = None;
     let metadata = read_tags_with_quality(
         file,

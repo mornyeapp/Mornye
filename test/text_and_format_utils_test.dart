@@ -7,6 +7,18 @@ import 'package:mornye/utils/path_match_keys.dart';
 import 'package:mornye/utils/string_utils.dart';
 
 void main() {
+  test('file bitrate uses the unit supplied by each reader', () {
+    expect(audioMetadataBitrateKbps({'bitrate': 119}), 119);
+    expect(audioMetadataBitrateKbps({'bit_rate': '119055'}), 119);
+    expect(audioMetadataBitrateKbps({'bitrate': 12000}), 12000);
+    expect(audioMetadataBitrateKbps({'bitrate': 0, 'bit_rate': 119055}), 119);
+    expect(audioMetadataBitrateKbps({'bit_rate': 119}), isNull);
+    expect(
+      estimateAverageBitrateKbps(fileSizeBytes: 1500000, durationSeconds: 1),
+      12000,
+    );
+  });
+
   // Cover sizes in the tag editor use this, so a large cover reads in MB.
   test('formatBytes picks the unit by size', () {
     expect(formatBytes(512), '512 B');

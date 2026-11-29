@@ -74,6 +74,15 @@ int? readPositiveBitrateKbps(dynamic value) {
   return kbps >= 16 ? kbps : null;
 }
 
+/// Native file metadata reports bitrate in kbps. FFprobe's bit_rate is in bps.
+int? audioMetadataBitrateKbps(Map<String, dynamic> metadata) {
+  final native = readPositiveInt(metadata['bitrate']);
+  if (native != null && native >= 16) return native;
+  final bps = readPositiveInt(metadata['bit_rate']);
+  final kbps = bps == null ? null : (bps / 1000).round();
+  return kbps != null && kbps >= 16 ? kbps : null;
+}
+
 /// Estimates average stream bitrate without decoding audio. Older SAF-backed
 /// Library rows can therefore be updated with a cheap size query instead of
 /// copying the complete audio file into app cache.
@@ -87,9 +96,8 @@ int? estimateAverageBitrateKbps({
       durationSeconds <= 0) {
     return null;
   }
-  return readPositiveBitrateKbps(
-    (fileSizeBytes * 8 / durationSeconds / 1000).round(),
-  );
+  final kbps = (fileSizeBytes * 8 / durationSeconds / 1000).round();
+  return kbps >= 16 ? kbps : null;
 }
 
 String? audioFormatForPath(String? filePath, {String? fileName}) {
