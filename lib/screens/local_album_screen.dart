@@ -69,6 +69,7 @@ import 'package:mornye/widgets/mornye_artist_header.dart';
 import 'package:mornye/widgets/motion_header_banner.dart';
 import 'package:mornye/widgets/queue_swipe.dart';
 import 'package:mornye/widgets/track_card.dart';
+import 'package:mornye/widgets/track_detail_actions.dart';
 
 class LocalAlbumScreen extends ConsumerStatefulWidget {
   final String albumName;
@@ -386,6 +387,10 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
                   )
                 : _buildTrackList(context, colorScheme, tracks),
           ),
+          if (!_loadingTracks && isDesktopPlatform && context.isMornye)
+            buildTrackListFooter(context, colorScheme, [
+              for (final item in _albumItems()) item.toTrack(),
+            ], albumLayout: true),
           if (!_loadingTracks && !showsSelectionBar)
             CollectionSuggestionsSliver(
               collectionKey:
@@ -779,6 +784,14 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
 
   Widget _buildLocalHeaderMeta(BuildContext context, String qualityLabelMode) {
     final tracks = _sortedTracksCache;
+    // Mornye desktop lists the counts under the songs instead.
+    if (isDesktopPlatform && context.isMornye) {
+      return libraryAlbumDetailsMeta(
+        genre: tracks.map((t) => t.genre).nonNulls.firstOrNull,
+        releaseDate: tracks.map((t) => t.releaseDate).nonNulls.firstOrNull,
+        quality: _getCommonQuality(qualityLabelMode),
+      );
+    }
     final totalSeconds = tracks.fold<int>(
       0,
       (sum, t) => sum + ((t.duration ?? 0) > 0 ? t.duration! : 0),
@@ -888,8 +901,9 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
     );
   }
 
-  /// The desktop song table: a click plays, right-click opens the
-  /// selection's actions.
+  /// The desktop song table: a click plays (in Mornye a click marks the row
+  /// and a double click plays it), right-click opens the selection's
+  /// actions.
   Widget _buildDesktopTable(
     BuildContext context,
     List<LocalLibraryItem> tracks,
@@ -917,6 +931,7 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
               return TrackTableRow(
                 id: track.id,
                 number: track.trackNumber,
+                disc: track.discNumber,
                 title: track.trackName,
                 artist: track.artistName,
                 fileFormat: showFormat ? format : null,
@@ -970,6 +985,7 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
         ],
         selectedIds: selectedIds,
         albumLayout: context.isMornye,
+        albumArtist: widget.artistName,
         onSelect: applyDesktopClick,
         onActivate: (id) {
           final track = byId[id];

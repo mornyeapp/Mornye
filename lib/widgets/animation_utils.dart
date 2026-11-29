@@ -530,9 +530,15 @@ class _DesktopTrackListSkeleton extends StatelessWidget {
     final lineHeight =
         scaler.scale(textTheme.bodyMedium?.fontSize ?? 14) *
         (textTheme.bodyMedium?.height ?? 1.4);
+    // Album rows set their titles at 13 pt; text lines lay out at whole
+    // points.
+    final albumLineHeight =
+        (scaler.scale(13) * (textTheme.bodyMedium?.height ?? 1.4))
+            .roundToDouble();
     final artistLineHeight =
-        scaler.scale(textTheme.bodySmall?.fontSize ?? 12) *
-        (textTheme.bodySmall?.height ?? 1.4);
+        (scaler.scale(textTheme.bodySmall?.fontSize ?? 12) *
+                (textTheme.bodySmall?.height ?? 1.4))
+            .roundToDouble();
     final columns = [
       TrackTableColumn.number,
       TrackTableColumn.title,
@@ -583,7 +589,12 @@ class _DesktopTrackListSkeleton extends StatelessWidget {
       if (albumLayout) {
         return Padding(
           key: ValueKey('track-table-skeleton-row-$index'),
-          padding: EdgeInsetsDirectional.only(start: tokens.gapXs),
+          padding: const EdgeInsetsDirectional.only(
+            start: TrackTableLayout.albumListInset,
+            end:
+                TrackTableLayout.albumListInset +
+                TrackTableLayout.albumSeparatorEnd,
+          ),
           child: Row(
             children: [
               SizedBox(
@@ -596,16 +607,14 @@ class _DesktopTrackListSkeleton extends StatelessWidget {
                   constraints: const BoxConstraints(
                     minHeight: TrackTableLayout.albumRowHeight,
                   ),
-                  decoration: index == itemCount - 1
+                  // Drawn over the row, as the loaded separator takes no
+                  // height of its own.
+                  foregroundDecoration: index == itemCount - 1
                       ? null
                       : BoxDecoration(
                           border: Border(
-                            bottom: BorderSide(
-                              color: Theme.of(context)
-                                  .colorScheme
-                                  .outlineVariant
-                                  .withValues(alpha: 0.6),
-                              width: 0.5,
+                            bottom: albumSeparatorSide(
+                              Theme.of(context).colorScheme,
                             ),
                           ),
                         ),
@@ -615,7 +624,7 @@ class _DesktopTrackListSkeleton extends StatelessWidget {
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            SizedBox(height: lineHeight, child: bar(0.6)),
+                            SizedBox(height: albumLineHeight, child: bar(0.6)),
                             if (showArtistLine)
                               SizedBox(
                                 height: artistLineHeight,
@@ -631,7 +640,13 @@ class _DesktopTrackListSkeleton extends StatelessWidget {
                           child: bar(1, end: true),
                         ),
                       ],
-                      SizedBox(width: 8 + 32 + tokens.gapXs),
+                      const SizedBox(
+                        width:
+                            8 +
+                            TrackTableLayout.albumMore +
+                            TrackTableLayout.albumMoreEnd -
+                            TrackTableLayout.albumSeparatorEnd,
+                      ),
                     ],
                   ),
                 ),

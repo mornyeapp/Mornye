@@ -11,10 +11,12 @@ import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/local_library_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/logger.dart';
 import 'package:mornye/utils/string_utils.dart';
 import 'package:mornye/widgets/download_service_picker.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
+import 'package:mornye/widgets/desktop/track_table.dart';
 import 'package:mornye/widgets/view_queue_snackbar_action.dart';
 
 /// Shared single-track "add to queue" flow for detail screens: shows the
@@ -343,12 +345,14 @@ String formatReleaseDate(String date) {
 
 /// Shared release-date/track-count/duration footer for album/playlist detail
 /// screens. Set [excludeEpochReleaseDate] to hide a `1970-...` placeholder
-/// release date (playlists can carry one; albums never do).
+/// release date (playlists can carry one; albums never do). Set
+/// [albumLayout] under a [SliverTrackTable.albumLayout] list.
 Widget buildTrackListFooter(
   BuildContext context,
   ColorScheme colorScheme,
   List<Track> tracks, {
   bool excludeEpochReleaseDate = false,
+  bool albumLayout = false,
 }) {
   if (tracks.isEmpty) {
     return const SliverToBoxAdapter(child: SizedBox.shrink());
@@ -376,11 +380,16 @@ Widget buildTrackListFooter(
         : countText,
   );
 
-  // Lines up with the track list, which centers on tablets.
-  final inset = wideListInset(context);
+  // Lines up with the track list, which centers on tablets, and on desktop
+  // with the album layout's disc headings.
+  final inset =
+      wideListInset(context) +
+      (isDesktopPlatform && albumLayout
+          ? TrackTableLayout.albumListInset + 14
+          : 20);
   return SliverToBoxAdapter(
     child: Padding(
-      padding: EdgeInsets.fromLTRB(20 + inset, 8, 20 + inset, 8),
+      padding: EdgeInsets.fromLTRB(inset, 8, inset, 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

@@ -40,6 +40,8 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/desktop/hover_play_button.dart';
+import 'package:mornye/widgets/desktop/track_table.dart'
+    show albumRowSelectionColor;
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/home_pin_action.dart';
@@ -1100,11 +1102,7 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
                           right: 10,
                           child: DecoratedBox(
                             decoration: BoxDecoration(
-                              color: Color.lerp(
-                                colors.primary,
-                                Colors.black,
-                                0.25,
-                              ),
+                              color: albumRowSelectionColor(colors),
                               borderRadius: BorderRadius.circular(7),
                             ),
                           ),

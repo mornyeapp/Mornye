@@ -707,26 +707,36 @@ class _AlbumHeaderBodyState extends State<_AlbumHeaderBody> {
 /// Marks header buttons grouped in one glass capsule, where they drop their
 /// own glass circle.
 class HeaderActionGroup extends InheritedWidget {
-  const HeaderActionGroup({super.key, required super.child});
+  const HeaderActionGroup({super.key, this.extent, required super.child});
+
+  /// The capsule's height when it is not the default, which its buttons
+  /// take as theirs.
+  final double? extent;
 
   static bool of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<HeaderActionGroup>() != null;
 
+  static double? extentOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<HeaderActionGroup>()?.extent;
+
   @override
-  bool updateShouldNotify(HeaderActionGroup oldWidget) => false;
+  bool updateShouldNotify(HeaderActionGroup oldWidget) =>
+      extent != oldWidget.extent;
 }
 
 /// Mornye page actions grouped in one glass capsule.
 class MornyeActionCapsule extends ConsumerWidget {
-  const MornyeActionCapsule({super.key, required this.children});
+  const MornyeActionCapsule({super.key, this.extent, required this.children});
 
+  /// The capsule's height; null keeps 44, level with the round back button.
+  final double? extent;
   final List<Widget> children;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final dark = Theme.of(context).brightness == Brightness.dark;
     // Level with the round back button beside it.
-    const radius = 22.0;
+    final radius = (extent ?? 44) / 2;
     return Center(
       widthFactor: 1,
       child: MornyeGlassPress(
@@ -737,6 +747,7 @@ class MornyeActionCapsule extends ConsumerWidget {
           tintOpacity: dark ? 0.45 : 0.55,
           blurEnabled: ref.watch(mornyeBlurEnabledProvider),
           child: HeaderActionGroup(
+            extent: extent,
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 2),
               child: Row(
@@ -968,22 +979,16 @@ class AlbumPlayActions extends StatelessWidget {
   }
 
   /// Shuffle, Play and "+" at their own widths along the artwork's bottom
-  /// edge: round gray buttons around the Play capsule in Mornye, a filled
-  /// Play button with tonal icon buttons in Material.
+  /// edge: shuffle, the high-contrast Play capsule, then download and "+" as
+  /// round buttons in Mornye; a filled Play button with tonal icon buttons
+  /// in Material.
   Widget _buildDesktop(BuildContext context, ColorScheme scheme) {
     final addLabel = context.l10n.collectionAddToPlaylist;
     if (context.isMornye) {
       return Row(
         mainAxisSize: MainAxisSize.min,
-        spacing: 10,
+        spacing: 12,
         children: [
-          if (onDownload != null)
-            HeaderCircleButton(
-              icon: Icons.download_for_offline_outlined,
-              tooltip: context.l10n.offlineSave,
-              tonal: true,
-              onPressed: onDownload,
-            ),
           if (showShuffle)
             HeaderCircleButton(
               icon: CupertinoIcons.shuffle,
@@ -997,7 +1002,15 @@ class AlbumPlayActions extends StatelessWidget {
                 : CupertinoIcons.play_fill,
             label: playLabel,
             onPressed: onPlay,
+            prominent: true,
           ),
+          if (onDownload != null)
+            HeaderCircleButton(
+              icon: Icons.download_for_offline_outlined,
+              tooltip: context.l10n.offlineSave,
+              tonal: true,
+              onPressed: onDownload,
+            ),
           if (onAddToPlaylist != null)
             HeaderCircleButton(
               icon: CupertinoIcons.add,
@@ -1144,13 +1157,20 @@ class HeaderCircleButton extends ConsumerWidget {
         ? 18.0
         : this.iconSize;
     if (context.isMornye && HeaderActionGroup.of(context)) {
+      // A shorter capsule sizes its buttons and glyphs to match.
+      final extent = HeaderActionGroup.extentOf(context);
       return IconButton(
         onPressed: onPressed,
         tooltip: tooltip,
-        icon: AppIcon(mornyeIconFor(icon), size: iconSize),
+        icon: AppIcon(
+          mornyeIconFor(icon),
+          size: extent != null && this.iconSize == 22 ? 18 : iconSize,
+        ),
         style: IconButton.styleFrom(
           // Pointer controls use a compact width within the shared capsule.
-          minimumSize: desktop
+          minimumSize: extent != null
+              ? Size.square(extent)
+              : desktop
               ? Size(42, buttonSize ?? 44)
               : Size.square(buttonSize ?? 44),
           padding: desktop ? EdgeInsets.zero : null,
@@ -1161,6 +1181,24 @@ class HeaderCircleButton extends ConsumerWidget {
     }
     if (context.isMornye) {
       if (tonal) {
+        final dark = scheme.brightness == Brightness.dark;
+        final button = CupertinoButton(
+          padding: EdgeInsets.zero,
+          minimumSize: Size.square(buttonSize ?? 44),
+          borderRadius: BorderRadius.circular((buttonSize ?? 48) / 2),
+          // Desktop circles are a little brighter, with a monochrome glyph.
+          color: scheme.onSurface.withValues(
+            alpha: dark ? (desktop ? 0.12 : 0.10) : 0.06,
+          ),
+          onPressed: onPressed,
+          child: AppIcon(
+            mornyeIconFor(icon),
+            size: iconSize,
+            color: onPressed == null
+                ? scheme.onSurfaceVariant
+                : iconColor ?? (desktop ? scheme.onSurface : scheme.primary),
+          ),
+        );
         return Tooltip(
           message: tooltip,
           child: SizedBox.square(
@@ -1168,22 +1206,22 @@ class HeaderCircleButton extends ConsumerWidget {
             child: MornyeGlassPress(
               radius: (buttonSize ?? 44) / 2,
               enabled: onPressed != null,
-              child: CupertinoButton(
-                padding: EdgeInsets.zero,
-                minimumSize: Size.square(buttonSize ?? 44),
-                borderRadius: BorderRadius.circular((buttonSize ?? 48) / 2),
-                color: scheme.onSurface.withValues(
-                  alpha: scheme.brightness == Brightness.dark ? 0.10 : 0.06,
-                ),
-                onPressed: onPressed,
-                child: AppIcon(
-                  mornyeIconFor(icon),
-                  size: iconSize,
-                  color: onPressed == null
-                      ? scheme.onSurfaceVariant
-                      : iconColor ?? scheme.primary,
-                ),
-              ),
+              child: desktop
+                  ? DecoratedBox(
+                      position: DecorationPosition.foreground,
+                      decoration: ShapeDecoration(
+                        shape: CircleBorder(
+                          side: BorderSide(
+                            color: Colors.black.withValues(
+                              alpha: dark ? 0.35 : 0.08,
+                            ),
+                            width: 0.5,
+                          ),
+                        ),
+                      ),
+                      child: button,
+                    )
+                  : button,
             ),
           ),
         );
@@ -1294,11 +1332,15 @@ class _MornyeHeaderButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = HeaderPalette.of(context);
-    // Desktop action pills use a compact, neutral fill.
+    // Desktop action pills are compact: the prominent one inverts the page
+    // (white with black content on a dark page), the rest a neutral fill.
     final desktop = isDesktopPlatform;
     final filled = prominent && !desktop;
+    final inverse = prominent && desktop;
     final foreground = onPressed == null
         ? scheme.onSurfaceVariant
+        : inverse
+        ? scheme.surface
         : filled
         ? scheme.onPrimary
         : scheme.primary;
@@ -1315,7 +1357,9 @@ class _MornyeHeaderButton extends StatelessWidget {
               : const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           minimumSize: desktop ? const Size(130, 36) : null,
           borderRadius: BorderRadius.circular(desktop ? 18 : 28),
-          color: filled
+          color: inverse
+              ? scheme.onSurface
+              : filled
               ? scheme.primary
               : scheme.onSurface.withValues(
                   alpha: scheme.brightness == Brightness.dark ? 0.10 : 0.06,
@@ -1325,7 +1369,11 @@ class _MornyeHeaderButton extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.center,
             mainAxisSize: MainAxisSize.min,
             children: [
-              AppIcon(icon, size: desktop ? 16 : 20, color: foreground),
+              AppIcon(
+                icon,
+                size: desktop ? (inverse ? 14 : 16) : 20,
+                color: foreground,
+              ),
               SizedBox(width: desktop ? 6 : 8),
               Flexible(
                 child: Text(
@@ -1334,7 +1382,7 @@ class _MornyeHeaderButton extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: desktop ? 15 : 17,
-                    fontWeight: FontWeight.w600,
+                    fontWeight: inverse ? FontWeight.w700 : FontWeight.w600,
                     color: foreground,
                   ),
                 ),
@@ -1357,20 +1405,45 @@ class HeaderMetaRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = HeaderPalette.of(context);
+    // Mornye desktop joins its details with a middle dot.
+    final dot = isDesktopPlatform && context.isMornye;
     // No dot is left hanging where the details break onto a second line.
     return SeparatedWrap(
       center: !isDesktopPlatform,
       runSpacing: 4,
       separator: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 6),
+        padding: EdgeInsets.symmetric(horizontal: dot ? 4 : 6),
         child: Text(
-          '•',
-          style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12),
+          dot ? '·' : '•',
+          style: TextStyle(
+            color: scheme.onSurfaceVariant,
+            fontSize: dot ? 13 : 12,
+            fontWeight: dot ? FontWeight.w600 : null,
+          ),
         ),
       ),
       items: items,
     );
   }
+}
+
+/// The details of a Library album on a Mornye desktop header: genre, release
+/// year and quality, whichever are known.
+HeaderMetaRow libraryAlbumDetailsMeta({
+  String? genre,
+  String? releaseDate,
+  String? quality,
+}) {
+  final year = RegExp(r'\d{4}').firstMatch(releaseDate ?? '')?.group(0);
+  return HeaderMetaRow(
+    items: [
+      if (genre != null && genre.trim().isNotEmpty)
+        HeaderMetaItem(genre.trim()),
+      if (year != null) HeaderMetaItem(year),
+      if (quality != null && quality.isNotEmpty)
+        HeaderMetaItem(quality, icon: Icons.graphic_eq),
+    ],
+  );
 }
 
 /// Single meta label (optional leading icon) for [HeaderMetaRow].
@@ -1388,7 +1461,7 @@ class HeaderMetaItem extends StatelessWidget {
       color: context.isMornye || desktop
           ? scheme.onSurfaceVariant
           : scheme.onSurface,
-      fontSize: desktop && context.isMornye ? 12 : 13,
+      fontSize: 13,
       fontWeight: desktop ? FontWeight.w600 : FontWeight.w500,
     );
     if (icon == null) return Text(label, style: textStyle);

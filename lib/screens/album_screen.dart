@@ -754,7 +754,12 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
     BuildContext context,
     ColorScheme colorScheme,
     List<Track> tracks,
-  ) => buildTrackListFooter(context, colorScheme, tracks);
+  ) => buildTrackListFooter(
+    context,
+    colorScheme,
+    tracks,
+    albumLayout: context.isMornye,
+  );
 
   Widget _buildTrackList(
     BuildContext context,

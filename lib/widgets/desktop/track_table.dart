@@ -37,12 +37,16 @@ class TrackTableRow {
     this.titleTrailing,
     this.trailing,
     this.playback,
+    this.disc,
   });
 
   /// Selection id, unique within the table.
   final String id;
   final String title;
   final int? number;
+
+  /// The disc number, for the album layout's disc headings.
+  final int? disc;
   final String? artist;
   final String? fileFormat;
   String? get displayArtist =>
@@ -105,8 +109,10 @@ class SliverTrackTable extends StatefulWidget {
   /// The compact album layout: no column headers, the number,
   /// title and duration with a "More" button, the artist under the title only
   /// when it differs from [albumArtist], separators from the title column,
-  /// and a play glyph in place of the number under the pointer. [columns],
-  /// sorting and the rows' trailing widgets do not apply.
+  /// and a play glyph in place of the number under the pointer. A click
+  /// marks one row and a double click plays it; Cmd/Ctrl and Shift still
+  /// select. Disc headings appear when the rows hold more than one disc.
+  /// [columns], sorting and the rows' trailing widgets do not apply.
   final bool albumLayout;
 
   /// The album's artist, which album rows leave out.
@@ -157,6 +163,13 @@ class _SliverTrackTableState extends State<SliverTrackTable> {
   List<String> _orderedIds = const [];
   bool _hasTrailing = false;
 
+  // Album layout: row indexes, with a disc heading (disc set) before each
+  // disc's run when the rows hold several discs in disc order.
+  List<({int row, int? disc})> _albumEntries = const [];
+
+  // The album row a plain click marked while nothing is selected.
+  String? _markedId;
+
   TrackTableSort? get _sort => widget.onSort == null ? _localSort : widget.sort;
 
   void _sortBy(TrackTableColumn column) {
@@ -188,21 +201,85 @@ class _SliverTrackTableState extends State<SliverTrackTable> {
         : [for (final i in _sortOrder(rows, sort)) rows[i]];
     _orderedIds = [for (final row in _rows) row.id];
     _hasTrailing = _rows.any((row) => row.trailing != null);
+    _albumEntries = _discEntries(_rows);
   }
 
-  @override
-  Widget build(BuildContext context) {
-    _updateRows();
-    final rows = _rows;
-    final sort = _sort;
+  static List<({int row, int? disc})> _discEntries(List<TrackTableRow> rows) {
+    final discs = [
+      for (final row in rows) (row.disc ?? 1) < 1 ? 1 : row.disc ?? 1,
+    ];
+    var headed = discs.toSet().length > 1;
+    for (var i = 1; headed && i < discs.length; i++) {
+      if (discs[i] < discs[i - 1]) headed = false;
+    }
+    return [
+      for (var i = 0; i < rows.length; i++) ...[
+        if (headed && (i == 0 || discs[i] != discs[i - 1]))
+          (row: i, disc: discs[i]),
+        (row: i, disc: null),
+      ],
+    ];
+  }
+
+  bool _albumRowSelected(String id) => widget.selectedIds.isEmpty
+      ? id == _markedId
+      : widget.selectedIds.contains(id);
+
+  void _markAlbumRow(String id) {
+    if (_markedId == id) return;
+    setState(() => _markedId = id);
+    DesktopListScope.markActivation(context, _activateMarkedRow);
+  }
+
+  /// Enter plays the marked row while nothing is selected.
+  bool _activateMarkedRow() {
+    final id = _markedId;
+    if (!mounted || id == null || widget.selectedIds.isNotEmpty) return false;
+    if (!_orderedIds.contains(id)) return false;
+    widget.onActivate(id);
+    return true;
+  }
+
+  void _clickAlbumRow(String id) {
     final orderedIds = _orderedIds;
-    final hasTrailing = _hasTrailing;
-    if (widget.albumLayout) {
-      final albumArtist = widget.albumArtist?.trim().toLowerCase();
-      return SliverList.builder(
-        itemCount: rows.length,
+    handleDesktopRowMarkClick(
+      id,
+      select: (kind) {
+        // A modifier click grows the selection from the marked row.
+        final marked = _markedId;
+        if (marked != null && widget.selectedIds.isEmpty) {
+          widget.onSelect(marked, DesktopClick.replace, orderedIds);
+        }
+        widget.onSelect(id, kind, orderedIds);
+      },
+      mark: () {
+        if (widget.selectedIds.isNotEmpty) {
+          widget.onSelect(id, DesktopClick.replace, orderedIds);
+        } else {
+          _markAlbumRow(id);
+        }
+      },
+      activate: () => widget.onActivate(id),
+    );
+  }
+
+  Widget _buildAlbumList() {
+    final rows = _rows;
+    final entries = _albumEntries;
+    final albumArtist = widget.albumArtist?.trim().toLowerCase();
+    final onContextMenu = widget.onContextMenu;
+    return SliverPadding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: TrackTableLayout.albumListInset,
+      ),
+      sliver: SliverList.builder(
+        itemCount: entries.length,
         itemBuilder: (context, index) {
-          final row = rows[index];
+          final entry = entries[index];
+          if (entry.disc case final disc?) {
+            return _AlbumDiscHeading(key: ValueKey('disc-$disc'), disc: disc);
+          }
+          final row = rows[entry.row];
           final artist = row.displayArtist?.trim();
           return _AlbumRowView(
             key: ValueKey(row.id),
@@ -213,21 +290,31 @@ class _SliverTrackTableState extends State<SliverTrackTable> {
                     artist.toLowerCase() == albumArtist
                 ? null
                 : artist,
-            last: index == rows.length - 1,
-            selected: widget.selectedIds.contains(row.id),
-            onTap: () => handleDesktopRowClick(
-              row.id,
-              select: (kind) => widget.onSelect(row.id, kind, orderedIds),
-              activate: () => widget.onActivate(row.id),
-            ),
+            last:
+                index == entries.length - 1 || entries[index + 1].disc != null,
+            selected: _albumRowSelected(row.id),
+            onTap: () => _clickAlbumRow(row.id),
             onPlay: () => widget.onActivate(row.id),
-            onContextMenu: widget.onContextMenu == null
+            onContextMenu: onContextMenu == null
                 ? null
-                : (position) => widget.onContextMenu!(row.id, position),
+                : (position) {
+                    _markAlbumRow(row.id);
+                    onContextMenu(row.id, position);
+                  },
           );
         },
-      );
-    }
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    _updateRows();
+    final rows = _rows;
+    final sort = _sort;
+    final orderedIds = _orderedIds;
+    final hasTrailing = _hasTrailing;
+    if (widget.albumLayout) return _buildAlbumList();
     Widget rowList(IndexedWidgetBuilder builder) {
       if (widget.uniformRowHeight &&
           rows.isNotEmpty &&
@@ -427,8 +514,15 @@ class TrackTableLayout {
   static const double trailing = 52;
   static const double gap = 12;
   static const double albumRowHeight = 46;
-  static const double albumNumber = 32;
-  static const double albumTitleGap = 14;
+  static const double albumNumber = 26;
+  static const double albumTitleGap = 18;
+
+  // The album list's side margin in the pane, the More button's width and
+  // its distance from the list's end, and where the separators stop.
+  static const double albumListInset = 40;
+  static const double albumMore = 32;
+  static const double albumMoreEnd = 10;
+  static const double albumSeparatorEnd = 5;
 
   // Pointer rows: 40pt for Mornye, and the M3 compact list density for Material
   // instead of the 48dp touch row.
@@ -964,24 +1058,24 @@ class _AlbumRowView extends StatefulWidget {
 
 class _AlbumRowViewState extends State<_AlbumRowView> {
   final _hovered = ValueNotifier<bool>(false);
-  final _focused = ValueNotifier<bool>(false);
-  late final _activeChanges = Listenable.merge([_hovered, _focused]);
 
   @override
   void dispose() {
     _hovered.dispose();
-    _focused.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final row = widget.row;
+    final selected = widget.selected;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final tokens = context.tokens;
-    final secondary = theme.textTheme.bodyMedium?.copyWith(
-      color: scheme.onSurfaceVariant,
+    // A marked or selected row is filled, so its text turns white.
+    final Color? content = selected ? Colors.white : null;
+    final body = theme.textTheme.bodyMedium?.copyWith(fontSize: 13);
+    final secondary = body?.copyWith(
+      color: content ?? scheme.onSurfaceVariant,
       fontFeatures: const [FontFeature.tabularFigures()],
     );
     final l10n = MaterialLocalizations.of(context);
@@ -996,57 +1090,47 @@ class _AlbumRowViewState extends State<_AlbumRowView> {
       child: ValueListenableBuilder<bool>(
         valueListenable: _hovered,
         child: numberText,
-        builder: (context, hovered, text) => hovered
-            ? IconButton(
-                tooltip: context.l10n.tooltipPlay,
-                onPressed: widget.onPlay,
-                padding: EdgeInsets.zero,
-                style: IconButton.styleFrom(
-                  minimumSize: const Size.square(28),
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                ),
-                icon: AppIcon.adaptive(
-                  Icons.play_arrow_rounded,
-                  size: 16,
-                  color: scheme.primary,
+        builder: (context, hovered, text) => hovered || selected
+            ? Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: IconButton(
+                  tooltip: context.l10n.tooltipPlay,
+                  onPressed: widget.onPlay,
+                  padding: EdgeInsets.zero,
+                  style: IconButton.styleFrom(
+                    minimumSize: const Size.square(
+                      TrackTableLayout.albumNumber,
+                    ),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    alignment: AlignmentDirectional.centerEnd,
+                  ),
+                  icon: AppIcon.adaptive(
+                    Icons.play_arrow_rounded,
+                    size: 16,
+                    color: content ?? scheme.primary,
+                  ),
                 ),
               )
             : text!,
       ),
     );
     final more = onContextMenu == null
-        ? const SizedBox(width: 32)
-        : Focus(
-            canRequestFocus: false,
-            skipTraversal: true,
-            onFocusChange: (focused) => _focused.value = focused,
-            child: ListenableBuilder(
-              listenable: _activeChanges,
-              child: Builder(
-                builder: (buttonContext) => IconButton(
-                  tooltip: l10n.showMenuTooltip,
-                  padding: EdgeInsets.zero,
-                  style: IconButton.styleFrom(
-                    minimumSize: const Size.square(32),
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  ),
-                  icon: AppIcon.adaptive(
-                    Icons.more_horiz,
-                    size: 20,
-                    color: scheme.primary,
-                  ),
-                  onPressed: () => onContextMenu(
-                    contextMenuPositionBelow(buttonContext) ?? Offset.zero,
-                  ),
-                ),
+        ? const SizedBox(width: TrackTableLayout.albumMore)
+        : Builder(
+            builder: (buttonContext) => IconButton(
+              tooltip: l10n.showMenuTooltip,
+              padding: EdgeInsets.zero,
+              style: IconButton.styleFrom(
+                minimumSize: const Size.square(TrackTableLayout.albumMore),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               ),
-              builder: (context, button) => AnimatedOpacity(
-                opacity: _hovered.value || widget.selected || _focused.value
-                    ? 1
-                    : 0,
-                duration: _rowActionFade(context).duration,
-                curve: _rowActionFade(context).curve,
-                child: button,
+              icon: AppIcon.adaptive(
+                Icons.more_horiz,
+                size: 20,
+                color: content ?? scheme.onSurface,
+              ),
+              onPressed: () => onContextMenu(
+                contextMenuPositionBelow(buttonContext) ?? Offset.zero,
               ),
             ),
           );
@@ -1061,9 +1145,7 @@ class _AlbumRowViewState extends State<_AlbumRowView> {
                 row.title,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  fontWeight: FontWeight.w500,
-                ),
+                style: body?.copyWith(color: content),
               ),
             ),
             if (row.titleTrailing != null) ...[
@@ -1078,90 +1160,113 @@ class _AlbumRowViewState extends State<_AlbumRowView> {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: theme.textTheme.bodySmall?.copyWith(
-              color: scheme.onSurfaceVariant,
+              color: content?.withValues(alpha: 0.8) ?? scheme.onSurfaceVariant,
             ),
           ),
       ],
     );
-    final selectedFill = context.isMornye
-        ? scheme.primary.withValues(alpha: 0.16)
-        : scheme.secondaryContainer;
-    final hoverFill = scheme.onSurface.withValues(alpha: 0.05);
-    final press = desktopRowInk(
-      context,
-      content: widget.selected ? scheme.onSecondaryContainer : null,
-    );
     return Semantics(
-      selected: widget.selected,
+      selected: selected,
       label: [row.title, ?widget.artist].join(', '),
       child: DesktopContextMenuRegion(
         onContextMenu: onContextMenu,
-        child: ValueListenableBuilder<bool>(
-          valueListenable: _hovered,
-          builder: (context, hovered, child) => Material(
-            color: widget.selected
-                ? selectedFill
-                : hovered
-                ? hoverFill
-                : Colors.transparent,
-            borderRadius: BorderRadius.circular(6),
-            clipBehavior: Clip.antiAlias,
-            child: child,
-          ),
+        // No hover or press fill: a click marks the row instead.
+        child: Material(
+          color: selected ? albumRowSelectionColor(scheme) : Colors.transparent,
+          borderRadius: BorderRadius.circular(8),
+          clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: widget.onTap,
             onHover: (hovered) => _hovered.value = hovered,
             hoverColor: Colors.transparent,
-            splashFactory: press.splashFactory,
-            highlightColor: press.highlightColor,
+            highlightColor: Colors.transparent,
+            splashFactory: NoSplash.splashFactory,
             child: ConstrainedBox(
               constraints: const BoxConstraints(
                 minHeight: TrackTableLayout.albumRowHeight,
               ),
-              child: Padding(
-                padding: EdgeInsetsDirectional.only(start: tokens.gapXs),
-                child: Row(
-                  children: [
-                    number,
-                    const SizedBox(width: TrackTableLayout.albumTitleGap),
-                    // Align the separator with the title column.
-                    Expanded(
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          border: widget.last
-                              ? null
-                              : Border(
-                                  bottom: BorderSide(
-                                    color: scheme.outlineVariant.withValues(
-                                      alpha: 0.6,
-                                    ),
-                                    width: 0.5,
-                                  ),
-                                ),
+              child: Row(
+                children: [
+                  number,
+                  const SizedBox(width: TrackTableLayout.albumTitleGap),
+                  // Align the separator with the title column.
+                  Expanded(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        border: widget.last || selected
+                            ? null
+                            : Border(bottom: albumSeparatorSide(scheme)),
+                      ),
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(
+                          minHeight: TrackTableLayout.albumRowHeight,
                         ),
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(
-                            minHeight: TrackTableLayout.albumRowHeight,
-                          ),
-                          child: Row(
-                            children: [
-                              Expanded(child: title),
-                              if (row.displayDuration case final label?) ...[
-                                const SizedBox(width: 12),
-                                Text(label, style: secondary),
-                              ],
-                              const SizedBox(width: 8),
-                              more,
-                              SizedBox(width: tokens.gapXs),
+                        child: Row(
+                          children: [
+                            Expanded(child: title),
+                            if (row.displayDuration case final label?) ...[
+                              const SizedBox(width: 12),
+                              Text(label, style: secondary),
                             ],
-                          ),
+                            const SizedBox(width: 8),
+                            more,
+                            const SizedBox(
+                              width:
+                                  TrackTableLayout.albumMoreEnd -
+                                  TrackTableLayout.albumSeparatorEnd,
+                            ),
+                          ],
                         ),
                       ),
                     ),
-                  ],
-                ),
+                  ),
+                  const SizedBox(width: TrackTableLayout.albumSeparatorEnd),
+                ],
               ),
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The fill of a marked album row: the accent darkened by a quarter, under
+/// white text.
+Color albumRowSelectionColor(ColorScheme scheme) =>
+    Color.lerp(scheme.primary, Colors.black, 0.25)!;
+
+/// The hairline between album rows and under a disc heading.
+BorderSide albumSeparatorSide(ColorScheme scheme) =>
+    BorderSide(color: scheme.onSurface.withValues(alpha: 0.16), width: 0.5);
+
+/// "Disc N" over a disc's run of album rows, with a hairline under it.
+class _AlbumDiscHeading extends StatelessWidget {
+  const _AlbumDiscHeading({super.key, required this.disc});
+
+  final int disc;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(start: 14),
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 38),
+        padding: const EdgeInsetsDirectional.only(top: 14, bottom: 6),
+        alignment: AlignmentDirectional.topStart,
+        decoration: BoxDecoration(
+          border: Border(bottom: albumSeparatorSide(scheme)),
+        ),
+        child: Text(
+          context.l10n.downloadedAlbumDiscHeader(disc),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: theme.textTheme.labelSmall?.copyWith(
+            fontSize: 11,
+            fontWeight: FontWeight.w600,
+            color: scheme.onSurfaceVariant,
           ),
         ),
       ),

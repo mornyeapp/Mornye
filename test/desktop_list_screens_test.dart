@@ -223,10 +223,12 @@ void main() {
       expect(find.byType(SelectionBottomBar), findsNothing);
       expect(find.text('Play next'), findsNothing);
 
-      // A click plays the row, as a tap does on a phone, and the second
-      // click of a double click does not play it again.
+      // Material plays on a click, as a tap does on a phone, and the second
+      // click of a double click does not play it again. Mornye album rows
+      // mark on the first click and play on the second.
       await _click(tester, find.text('Alpha'));
       await tester.pump();
+      expect(playback.started, mornye ? isEmpty : ['2']);
       await _click(tester, find.text('Alpha'));
       await tester.pumpAndSettle();
       expect(playback.started, ['2']);
@@ -309,20 +311,22 @@ void main() {
       final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
       addTearDown(mouse.removePointer);
       if (mornye) {
-        // Album rows of Apple Music: 46pt, no column headers, the number
-        // turns into a play button under the pointer and "More" shows.
+        // Compact album rows: 46pt, no column headers, "More" always shown,
+        // and the number turns into a play button under the pointer.
         expect(find.text('#'), findsNothing);
         expect(tester.getSize(row).height, 46);
-        final more = find.descendant(
-          of: row,
-          matching: find.byType(AnimatedOpacity),
+        expect(
+          find.descendant(
+            of: row,
+            matching: findByTooltip(
+              const DefaultMaterialLocalizations().showMenuTooltip,
+            ),
+          ),
+          findsOne,
         );
-        double opacity() => tester.widget<AnimatedOpacity>(more).opacity;
-        expect(opacity(), 0);
         expect(find.descendant(of: row, matching: find.text('2')), findsOne);
         await mouse.addPointer(location: tester.getCenter(find.text('Alpha')));
         await tester.pumpAndSettle();
-        expect(opacity(), 1);
         expect(
           find.descendant(of: row, matching: find.text('2')),
           findsNothing,

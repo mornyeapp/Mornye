@@ -124,6 +124,7 @@ class _TrackListTableState extends ConsumerState<TrackListTable> {
         TrackTableRow(
           id: ids[i],
           number: showArtwork ? i + 1 : tracks[i].trackNumber,
+          disc: tracks[i].discNumber,
           title: tracks[i].name,
           artist: tracks[i].artistName,
           album: tracks[i].albumName,

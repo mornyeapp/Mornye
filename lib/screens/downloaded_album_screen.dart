@@ -62,6 +62,7 @@ import 'package:mornye/widgets/motion_header_banner.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/queue_swipe.dart';
 import 'package:mornye/widgets/track_card.dart';
+import 'package:mornye/widgets/track_detail_actions.dart';
 
 class DownloadedAlbumScreen extends ConsumerStatefulWidget {
   final String albumName;
@@ -344,6 +345,11 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
         appBar: _buildAppBar(context, colorScheme, tracks, qualityLabelMode),
         slivers: [
           _buildTrackList(context, colorScheme, order),
+          if (isDesktopPlatform && context.isMornye)
+            buildTrackListFooter(context, colorScheme, [
+              for (final item in tracks)
+                UnifiedLibraryItem.fromDownloadHistory(item).toTrack(),
+            ], albumLayout: true),
           if (!showsSelectionBar)
             CollectionSuggestionsSliver(
               collectionKey:
@@ -636,6 +642,14 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
     List<DownloadHistoryItem> tracks,
     String? commonQuality,
   ) {
+    // Mornye desktop lists the counts under the songs instead.
+    if (isDesktopPlatform && context.isMornye) {
+      return libraryAlbumDetailsMeta(
+        genre: tracks.map((t) => t.genre).nonNulls.firstOrNull,
+        releaseDate: tracks.map((t) => t.releaseDate).nonNulls.firstOrNull,
+        quality: commonQuality,
+      );
+    }
     final totalSeconds = tracks.fold<int>(
       0,
       (sum, t) => sum + ((t.duration ?? 0) > 0 ? t.duration! : 0),
@@ -791,8 +805,9 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
     );
   }
 
-  /// The desktop song table: a click plays, right-click opens the
-  /// selection's actions.
+  /// The desktop song table: a click plays (in Mornye a click marks the row
+  /// and a double click plays it), right-click opens the selection's
+  /// actions.
   Widget _buildDesktopTable(
     BuildContext context,
     List<DownloadHistoryItem> tracks,
@@ -824,6 +839,7 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
               return TrackTableRow(
                 id: track.id,
                 number: track.trackNumber,
+                disc: track.discNumber,
                 title: track.trackName,
                 artist: track.artistName,
                 fileFormat: showFormat ? format : null,
@@ -870,6 +886,7 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
         ],
         selectedIds: selectedIds,
         albumLayout: context.isMornye,
+        albumArtist: widget.artistName,
         onSelect: applyDesktopClick,
         onActivate: (id) {
           final index = indexById[id];

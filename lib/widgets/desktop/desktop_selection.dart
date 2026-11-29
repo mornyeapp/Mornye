@@ -122,6 +122,26 @@ DesktopClick? handleDesktopRowClick(
   return kind;
 }
 
+/// Applies a desktop click on a row that is marked before it plays: a plain
+/// click runs [mark], the second click of a double click runs [activate],
+/// and Cmd/Ctrl-click or Shift-click runs [select] with the click kind.
+void handleDesktopRowMarkClick(
+  Object target, {
+  required ValueChanged<DesktopClick> select,
+  required VoidCallback mark,
+  required VoidCallback activate,
+}) {
+  final kind = desktopClickKind();
+  if (kind != DesktopClick.replace) {
+    DesktopDoubleClick.reset();
+    select(kind);
+  } else if (DesktopDoubleClick.register(target)) {
+    activate();
+  } else {
+    mark();
+  }
+}
+
 /// An item that can open its context menu from the keyboard.
 abstract interface class DesktopContextMenuTarget {
   bool get mounted;
@@ -169,6 +189,13 @@ class DesktopListScope extends StatefulWidget {
         target;
   }
 
+  /// Lets [handler] answer Enter before [onActivate], for a list that marks
+  /// a row without selecting it. It returns whether it played a row.
+  static void markActivation(BuildContext context, bool Function() handler) {
+    context.findAncestorStateOfType<_DesktopListScopeState>()?._activate =
+        handler;
+  }
+
   @override
   State<DesktopListScope> createState() => _DesktopListScopeState();
 }
@@ -176,6 +203,7 @@ class DesktopListScope extends StatefulWidget {
 class _DesktopListScopeState extends State<DesktopListScope> {
   final _node = FocusScopeNode(debugLabel: 'DesktopListScope');
   DesktopContextMenuTarget? _current;
+  bool Function()? _activate;
 
   @override
   void dispose() {
@@ -227,11 +255,13 @@ class _DesktopListScopeState extends State<DesktopListScope> {
       return KeyEventResult.handled;
     }
     final onActivate = widget.onActivate;
-    if ((key == LogicalKeyboardKey.enter ||
-            key == LogicalKeyboardKey.numpadEnter) &&
-        onActivate != null) {
-      onActivate();
-      return KeyEventResult.handled;
+    if (key == LogicalKeyboardKey.enter ||
+        key == LogicalKeyboardKey.numpadEnter) {
+      if (_activate?.call() ?? false) return KeyEventResult.handled;
+      if (onActivate != null) {
+        onActivate();
+        return KeyEventResult.handled;
+      }
     }
     return KeyEventResult.ignored;
   }
