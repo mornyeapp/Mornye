@@ -197,8 +197,12 @@ class MornyeGlass extends ConsumerWidget {
   // clarity setting falls below its default.
   static const _tintedLensBlur = 6.0;
 
-  // How much of the material's frost the clearest setting drops.
-  static const _thinnedShare = 0.5;
+  // The clearest setting drops the material's frost. This plain blur stands
+  // in for it, so text passing under a bar does not print through its labels.
+  static const _clearLensBlur = 3.0;
+
+  // How much of the material's own color the clearest setting keeps.
+  static const _clearVeil = 0.6;
 
   // A colored tint is a meaning, such as a state, and stays at every clarity.
   // A neutral one is only density, which the material sets by itself.
@@ -337,7 +341,7 @@ class MornyeGlass extends ConsumerWidget {
     final tinted = ((rest - clarity) / (rest - 0.2)).clamp(0.0, 1.0);
     final thinned = ((clarity - rest) / (1 - rest)).clamp(0.0, 1.0);
     final ownMaterial = useLens && !strongTint && !_isColored(tintColor);
-    final density = ownMaterial ? 1 - _thinnedShare * thinned : 1.0;
+    final cleared = ownMaterial ? thinned : 0.0;
     final fill = Color.lerp(
       scheme.surfaceContainerHigh,
       ownMaterial ? Color.lerp(material.glassColor, tint, tinted) : tint,
@@ -380,8 +384,11 @@ class MornyeGlass extends ConsumerWidget {
         ? MornyeLiquidBackdrop(
             borderRadius: shape,
             tint: ownMaterial && tinted == 0 && reveal == 1 ? null : fill,
-            blurSigma: lerpDouble(material.blur, _tintedLensBlur, tinted),
-            density: density,
+            blurSigma: tinted > 0
+                ? lerpDouble(material.blur, _tintedLensBlur, tinted)
+                : lerpDouble(material.blur, _clearLensBlur, cleared),
+            density: 1 - cleared,
+            veil: lerpDouble(1, _clearVeil, cleared)!,
             refractionDepth: refractionDepth * reveal,
             smoothCorners: squircle,
             highlightIntensity: highlightIntensity * reveal,

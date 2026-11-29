@@ -36,6 +36,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 
 ### Improved
 
+- **Clear Glass in Mornye**: If you like see-through glass more than the frosted look, move *Glass clarity* in *Settings > Appearance* to *Clear*. That end used to keep half of the frost. Now the tab bar, the Mini Player and the buttons lose it step by step and are clear glass at the end, with what is behind them only lightly softened. Menus and sheets stay dense, because they hold text.
 - **Preview Songs You Have Not Downloaded in a Playlist**: In your own playlists and the Wishlist, a song with no file now has the preview button at the end of its row, when its service gave a preview. It used to show only in online playlists and on a computer.
 - **Suggestions Follow Your Metadata Priority**: The songs suggested under an album or playlist now come from the service highest in *Metadata Priority* that can suggest similar songs. The app used to pick the service most of the songs came from.
 - **Playlist From an Album Has a Name Ready**: Choosing *Add to playlist*, then *Create playlist* on an album page now fills in the name as "Artist - Album". You can still change it before creating the playlist.

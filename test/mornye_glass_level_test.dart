@@ -808,12 +808,21 @@ void main() {
         expect(tinted.frost, material.frost);
         expect(tinted.bodyMode, GlassBodyMode.clear);
 
-        final thinned = await lensAt(1);
-        // The color is what keeps labels readable, so only the frost thins.
-        expect(thinned.glassColor, material.glassColor);
-        expect(thinned.frost, lessThan(material.frost));
-        expect(thinned.blur, material.blur);
+        // Above the default the frost thins on the way to clear glass.
+        final thinned = await lensAt(0.9);
+        expect(thinned.frost, inExclusiveRange(0, material.frost));
         expect(thinned.bodyMode, material.bodyMode);
+
+        // The clearest setting has no frost: a plain blur stands in for it
+        // and the material's color thins. The body that pulls a bright
+        // backdrop down under white labels stays.
+        final clear = await lensAt(1);
+        expect(clear.frost, 0);
+        expect(clear.blur, greaterThan(material.blur));
+        expect(clear.glassColor.a, lessThan(material.glassColor.a));
+        expect(clear.glassColor.a, greaterThan(0));
+        expect(clear.bodyMode, material.bodyMode);
+        expect(clear.bodyShade, material.bodyShade);
 
         // A neutral tint is only density, which the material sets itself. A
         // colored one is a meaning, such as a state, and stays.

@@ -14,6 +14,7 @@ class MornyeLiquidBackdrop extends StatelessWidget {
     this.tint,
     this.blurSigma,
     this.density = 1,
+    this.veil = 1,
     this.interaction = false,
     this.progress = 1,
     this.refractionDepth = 0.30,
@@ -49,8 +50,11 @@ class MornyeLiquidBackdrop extends StatelessWidget {
   final double? blurSigma;
 
   /// How much of the material's frost stays: 1 is the material as calibrated,
-  /// less is clearer glass. Its color stays, which keeps labels readable.
+  /// less is clearer glass and 0 is glass with no frost at all.
   final double density;
+
+  /// How much of the material's own color stays when there is no [tint].
+  final double veil;
   final Widget child;
 
   /// A lens held over other glass, such as a selection under a finger. It
@@ -84,7 +88,11 @@ class MornyeLiquidBackdrop extends StatelessWidget {
         final radius = borderRadius.topLeft.x * scale;
         final settings = base.copyWith(
           visibility: effect,
-          glassColor: tint,
+          glassColor:
+              tint ??
+              (veil < 1
+                  ? base.glassColor.withValues(alpha: base.glassColor.a * veil)
+                  : null),
           // The adaptive body keeps the backdrop's brightness under a
           // tint, which would undo the dimming that keeps labels readable.
           bodyMode: tint == null ? base.bodyMode : GlassBodyMode.clear,
