@@ -637,11 +637,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(playback.started, [2]);
 
-      // A double click.
-      for (var click = 0; click < 2; click++) {
-        await tester.tap(find.text('First'), kind: PointerDeviceKind.mouse);
-        await tester.pump(const Duration(milliseconds: 60));
-      }
+      // The first click starts playback. A quick second click keeps it going.
+      await tester.tap(find.text('First'), kind: PointerDeviceKind.mouse);
+      await tester.pump(const Duration(milliseconds: 60));
+      expect(playback.started, [2, 0]);
+      await tester.tap(find.text('First'), kind: PointerDeviceKind.mouse);
       await tester.pumpAndSettle();
       expect(playback.started, [2, 0]);
 
