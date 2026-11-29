@@ -100,8 +100,12 @@ abstract final class FFmpegDecryption {
           ? '-f mov '
           : outputPath.toLowerCase().endsWith('.flac')
           ? '-f flac '
+          : outputPath.toLowerCase().endsWith('.m4a')
+          // FFmpeg infers the iPod muxer from .m4a. Its codec list rejects
+          // E-AC-3, which the standard ISO MP4 muxer can copy unchanged.
+          ? '-f mp4 '
           : '';
-      return '-v error -decryption_key "$key" -f $demuxer -i "$inputPath" $map-c copy $muxer"$outputPath" -y';
+      return '-v error -xerror -abort_on empty_output -decryption_key "$key" -f $demuxer -i "$inputPath" $map-c copy $muxer"$outputPath" -y';
     }
 
     final candidates = _keyCandidates(decryptionKey);

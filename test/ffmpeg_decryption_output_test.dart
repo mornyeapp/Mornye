@@ -27,6 +27,71 @@ void main() {
     return FFmpegResult(success: true, returnCode: 0, output: '');
   }
 
+  // Four frames of synthetic six-channel tones per file, encrypted by Shaka
+  // Packager. These hashes cover the original compressed packets.
+  for (final (codec, expected) in [
+    ('ac3', 'ff67a9131ec27f467657db33732c646456353bf72de702890ed36a446b97b690'),
+    (
+      'eac3',
+      '120941dfd03fc56eb48be6322eb4cf61473af29278acdd9c50cdab51ab878b69',
+    ),
+  ]) {
+    test('encrypted $codec 5.1 copies byte-for-byte directly to M4A', () async {
+      try {
+        await Process.run('ffmpeg', ['-version']);
+        await Process.run('ffprobe', ['-version']);
+      } on ProcessException {
+        markTestSkipped('Requires ffmpeg and ffprobe');
+        return;
+      }
+      final protected = '${directory.path}/encrypted.m4a';
+      final config = descriptor('.m4a');
+      Future<String> ffmpeg(List<String> args) async {
+        final result = await Process.run('ffmpeg', ['-v', 'error', ...args]);
+        expect(result.exitCode, 0, reason: result.stderr.toString());
+        return result.stdout.toString();
+      }
+
+      await File('test/fixtures/surround-$codec-cenc.mp4').copy(protected);
+      var attempts = 0;
+      final output = await FFmpegDecryption.decrypt(
+        inputPath: protected,
+        descriptor: config,
+        execute: (command) async {
+          attempts++;
+          await ffmpeg(FFmpegKitConfig.parseArguments(command));
+          return FFmpegResult(success: true, returnCode: 0, output: '');
+        },
+      );
+      expect(attempts, 1);
+      expect(output, protected);
+      Future<String> hash(String path) => ffmpeg([
+        '-i',
+        path,
+        '-map',
+        '0:a:0',
+        '-c',
+        'copy',
+        '-f',
+        'hash',
+        '-',
+      ]);
+      expect((await hash(protected)).trim(), 'SHA256=$expected');
+      final info = await Process.run('ffprobe', [
+        '-v',
+        'error',
+        '-select_streams',
+        'a:0',
+        '-show_entries',
+        'stream=channels',
+        '-of',
+        'default=nk=1:nw=1',
+        protected,
+      ]);
+      expect(info.stdout.toString().trim().split('\n').first, '6');
+    });
+  }
+
   for (final name in [
     'Song.flac',
     'Song.m4a',
