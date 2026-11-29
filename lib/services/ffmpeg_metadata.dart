@@ -372,10 +372,10 @@ abstract final class FFmpegMetadata {
     Future<FFmpegResult> run(List<String> arguments) =>
         FFmpegExecution.arguments(arguments, execute: execute);
     var result = await run(buildArgs(false));
-    // MOV supports some codecs MP4 rejects (for example AC-4). Other
-    // failures must retain their original error instead of trying MOV,
-    // which cannot carry FLAC even with experimental compliance enabled.
+    // The MOV muxer drops the Dolby dac4 box. If the native AC-4 tag
+    // writer failed, leave the original intact for a later edit.
     if (!result.success &&
+        !result.output.contains('codec ac4 ') &&
         result.output.contains('codec not currently supported in container')) {
       _log.w(
         'M4A embed codec rejected by MP4, retrying with mov muxer: '

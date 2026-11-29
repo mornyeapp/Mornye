@@ -5,6 +5,8 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/services/backend/ffi_backend_transport.dart';
 import 'package:mornye/services/backend/rust_ffi_backend.dart';
+import 'package:mornye/services/ffmpeg_decryption.dart';
+import 'package:mornye/services/ffmpeg_models.dart';
 import 'package:mornye/services/lyrics_ai_client.dart';
 import 'package:mornye/services/native_file_hash.dart';
 import 'package:mornye/services/platform_bridge.dart';
@@ -36,6 +38,47 @@ void main() {
 
   group('actual Rust backend migration', () {
     late Directory root;
+
+    // An externally supplied AC-4 fixture avoids redistributing Dolby's
+    // reference audio. The clear reference and its encrypted copy must match.
+    final encrypted = Platform.environment['MORNYE_TEST_AC4_ENCRYPTED'];
+    final clear = Platform.environment['MORNYE_TEST_AC4_CLEAR'];
+    final key = Platform.environment['MORNYE_TEST_AC4_KEY'];
+    test('AC-4 goes directly from encrypted packets to ISO MP4', () async {
+      final input = await File(encrypted!).copy('${root.path}/protected.mp4');
+      final result = await FFmpegDecryption.decrypt(
+        inputPath: input.path,
+        descriptor: DownloadDecryptionDescriptor(
+          strategy: 'ffmpeg.mov_key',
+          key: key!,
+        ),
+        // A direct AC-4 copy must never enter the legacy muxer attempts.
+        execute: (_) => throw StateError('unexpected container fallback'),
+      );
+      expect(result, input.path);
+      final data = await input.readAsBytes();
+      expect(ascii.decode(data.sublist(4, 12)), 'ftypmp42');
+      expect(latin1.decode(data), contains('dac4'));
+      Future<String> packetHash(String path) async {
+        final hash = await Process.run('ffmpeg', [
+          '-v',
+          'error',
+          '-i',
+          path,
+          '-map',
+          '0:a:0',
+          '-c',
+          'copy',
+          '-f',
+          'hash',
+          '-',
+        ]);
+        expect(hash.exitCode, 0, reason: hash.stderr.toString());
+        return hash.stdout.toString().trim();
+      }
+
+      expect(await packetHash(result!), await packetHash(clear!));
+    }, skip: encrypted == null || clear == null || key == null);
 
     setUpAll(() async {
       root = await Directory.systemTemp.createTemp('mornye-migration-ffi-');

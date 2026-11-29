@@ -60,6 +60,11 @@ fn execute(
 ) -> Result<Value, String> {
     let operation = string(request, "operation")?;
     match operation {
+        "mux_ac4_mp4" => {
+            crate::native_ac4_mp4::mux(string(request, "directory")?, bytes, check)
+                .map_err(|error| error.to_string())?;
+            Ok(json!({"written": true}))
+        }
         "hash_file" => Ok(json!({"sha256": hash_file(string(request, "path")?, check)?})),
         "directory_stats" => crate::native_directory_stats::execute(request, check),
         "validate_custom_font" => crate::native_font::execute(bytes, check),

@@ -14,6 +14,7 @@ default = ["uniffi"]
 uniffi = ["dep:uniffi", "dep:mornye-cast", "dep:mornye-link"]
 
 [dependencies]
+containr = { version = "=0.1.1", features = ["mp4"] }
 mornye-cast = { workspace = true, optional = true }
 mornye-core.workspace = true
 mornye-link = { path = "../link", default-features = false, optional = true }

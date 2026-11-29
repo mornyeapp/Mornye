@@ -21,6 +21,7 @@ mod logging;
 mod lyrics;
 mod manager;
 mod metadata;
+mod native_ac4_mp4;
 mod native_autoplay_taste;
 mod native_backup;
 mod native_cache;
