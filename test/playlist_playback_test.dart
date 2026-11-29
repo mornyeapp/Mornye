@@ -26,6 +26,7 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
 import 'package:mornye/widgets/animation_utils.dart';
 import 'package:mornye/widgets/error_card.dart';
+import 'package:mornye/widgets/preview_button.dart';
 import 'package:mornye/widgets/song_row_tap.dart';
 import 'package:mornye/widgets/track_card.dart';
 import 'package:mornye/widgets/selection_action_button.dart';
@@ -151,6 +152,40 @@ class _Collections extends LibraryCollectionsNotifier {
 
   @override
   Future<void> ensurePlaylistLoaded(String playlistId) async {}
+}
+
+/// Two songs with no file: only the first carries a preview link.
+class _PreviewCollections extends _Collections {
+  @override
+  LibraryCollectionsState build() => LibraryCollectionsState(
+    isLoaded: true,
+    playlists: [
+      UserPlaylistCollection(
+        id: 'playlist',
+        name: 'Playlist',
+        createdAt: DateTime(2026),
+        updatedAt: DateTime(2026),
+        tracks: [
+          for (final (name, link) in [
+            ('Sampled', 'https://example.test/sample.m4a'),
+            ('Silent', null),
+          ])
+            CollectionTrackEntry(
+              key: name,
+              track: Track(
+                id: name,
+                name: name,
+                artistName: 'Artist',
+                albumName: 'Album',
+                duration: 180,
+                previewUrl: link,
+              ),
+              addedAt: DateTime(2026),
+            ),
+        ],
+      ),
+    ],
+  );
 }
 
 class _LocalCollections extends _Collections {
@@ -1114,6 +1149,57 @@ void main() {
         'Last',
       ]);
       expect(player.index, inInclusiveRange(0, 2));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a playlist song with no file offers its preview ($mornye)', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(360, 780);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            settingsProvider.overrideWith(_Settings.new),
+            musicPlayerControllerProvider.overrideWithValue(_Player()),
+            playbackProvider.overrideWith(() => _Playback()..paths.clear()),
+            libraryCollectionsProvider.overrideWith(_PreviewCollections.new),
+            localLibraryProvider.overrideWith(_Library.new),
+            downloadHistoryProvider.overrideWith(_History.new),
+            localLibraryCoverProvider.overrideWith(
+              (ref, request) async => null,
+            ),
+            localLibraryFirstCoverProvider.overrideWith(
+              (ref, request) async => null,
+            ),
+          ],
+          child: MaterialApp(
+            theme: mornye
+                ? MornyeTheme.build(Brightness.dark)
+                : AppTheme.light(),
+            localizationsDelegates: appLocalizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const Scaffold(
+              body: LibraryTracksFolderScreen(
+                mode: LibraryTracksFolderMode.playlist,
+                playlistId: 'playlist',
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Silent'));
+      await tester.pumpAndSettle();
+      // Only the song that carries a preview link gets the button.
+      final button = find.byType(PreviewButton);
+      expect(button, findsOneWidget);
+      expect(
+        tester.getCenter(button).dy,
+        closeTo(tester.getCenter(find.text('Sampled')).dy, 24),
+      );
+      expect(findByTooltip('Play preview'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 

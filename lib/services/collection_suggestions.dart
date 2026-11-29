@@ -41,8 +41,9 @@ const collectionSuggestionCount = 10;
 const collectionSuggestionSeedCount = 3;
 
 /// The extension to ask for suggestions like [seeds]: an enabled one with
-/// `relatedTracks`, preferring the one most seeds came from (it can use
-/// their IDs instead of looking them up), then the metadata provider order.
+/// `relatedTracks`, the earliest in the metadata provider order, as the
+/// person ranked them. Among those the order does not rank, the one most
+/// seeds came from (it can use their IDs instead of looking them up).
 /// Without one, the first enabled metadata provider searches by artist.
 CollectionSuggestionSource? collectionSuggestionSource(
   ExtensionState state,
@@ -59,10 +60,11 @@ CollectionSuggestionSource? collectionSuggestionSource(
 
   final related = enabled.where((e) => e.hasRelatedTracks).toList()
     ..sort((a, b) {
+      final byRank = rank(a).compareTo(rank(b));
+      if (byRank != 0) return byRank;
       int from(Extension extension) =>
           seeds.where((seed) => seed.source == extension.id).length;
-      final bySeeds = from(b).compareTo(from(a));
-      return bySeeds != 0 ? bySeeds : rank(a).compareTo(rank(b));
+      return from(b).compareTo(from(a));
     });
   final search = enabled.where((e) => e.hasMetadataProvider).toList()
     ..sort((a, b) => rank(a).compareTo(rank(b)));

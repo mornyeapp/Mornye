@@ -66,6 +66,7 @@ import 'package:mornye/widgets/link/link_actions.dart';
 import 'package:mornye/widgets/link/link_keep_actions.dart';
 import 'package:mornye/widgets/network_offline_actions.dart';
 import 'package:mornye/widgets/playlist_picker_sheet.dart';
+import 'package:mornye/widgets/preview_button.dart';
 import 'package:mornye/widgets/collection_suggestions_section.dart';
 import 'package:mornye/widgets/animation_utils.dart';
 import 'package:mornye/widgets/track_detail_actions.dart';
@@ -1602,6 +1603,9 @@ class _CollectionTrackTile extends ConsumerWidget {
                       );
               },
             )
+          // A song with no file yet can still be sampled.
+          : track.hasPreview
+          ? PreviewButton(track: track)
           : null,
       onTap: isSelectionMode
           ? onTap

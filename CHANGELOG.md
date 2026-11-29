@@ -35,6 +35,8 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 
 ### Improved
 
+- **Preview Songs You Have Not Downloaded in a Playlist**: In your own playlists and the Wishlist, a song with no file now has the preview button at the end of its row, when its service gave a preview. It used to show only in online playlists and on a computer.
+- **Suggestions Follow Your Metadata Priority**: The songs suggested under an album or playlist now come from the service highest in *Metadata Priority* that can suggest similar songs. The app used to pick the service most of the songs came from.
 - **Playlist From an Album Has a Name Ready**: Choosing *Add to playlist*, then *Create playlist* on an album page now fills in the name as "Artist - Album". You can still change it before creating the playlist.
 - **Mornye Tab Bar Carries Its Glass**: In the Mornye style, changing tabs now lifts the selection into glass, moves it to the new tab and sets it down there. A quick tap used to slide a flat pill across. Segmented controls do the same.
 - **Profile on Every Mornye Tab**: The profile picture now ends the title's line on *Repo* and *Search* too, so it is in the same place whichever tab is open.
