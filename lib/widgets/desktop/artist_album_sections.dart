@@ -1,0 +1,469 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/models/unified_library_item.dart';
+import 'package:mornye/providers/library_browse_provider.dart';
+import 'package:mornye/screens/mornye_library_screen.dart'
+    show LibraryBrowseArtwork;
+import 'package:mornye/services/library_database.dart';
+import 'package:mornye/widgets/app_icon.dart';
+import 'package:mornye/widgets/desktop/track_table.dart' show TrackTableLayout;
+
+/// One album on a desktop artist page: the artist's songs on it in disc and
+/// track order, and what its heading shows.
+class ArtistAlbumSection {
+  const ArtistAlbumSection({
+    required this.album,
+    required this.items,
+    required this.latest,
+    this.genre,
+    this.year,
+  });
+
+  /// The album as the Library's album grid lists it, for its cover and page.
+  final LibraryBrowseEntry album;
+  final List<UnifiedLibraryItem> items;
+
+  /// When the album's newest song came into the Library.
+  final DateTime latest;
+  final String? genre;
+  final int? year;
+
+  /// "Genre · Year", whichever are known.
+  String get details => [?genre, ?year?.toString()].join(' · ');
+}
+
+/// [songs] grouped by album, ordered by the Library's album [sort] mode.
+/// Sizes are not known per song, so the size orders fall back to titles.
+List<ArtistAlbumSection> artistAlbumSections(
+  List<UnifiedLibraryItem> songs, {
+  required String sort,
+}) {
+  final groups = <String, List<UnifiedLibraryItem>>{};
+  for (final song in songs) {
+    groups.putIfAbsent(_albumKey(song), () => []).add(song);
+  }
+  final sections = [
+    for (final MapEntry(:key, :value) in groups.entries) _section(key, value),
+  ];
+  int byTitle(ArtistAlbumSection a, ArtistAlbumSection b) =>
+      a.album.name.toLowerCase().compareTo(b.album.name.toLowerCase());
+  int byYear(ArtistAlbumSection a, ArtistAlbumSection b, bool ascending) {
+    final (ay, by) = (a.year, b.year);
+    if (ay == by) return byTitle(a, b);
+    if (ay == null) return 1;
+    if (by == null) return -1;
+    return ascending ? ay.compareTo(by) : by.compareTo(ay);
+  }
+
+  sections.sort(switch (sort) {
+    'latest' => (a, b) => b.latest.compareTo(a.latest),
+    'year-asc' => (a, b) => byYear(a, b, true),
+    'year-desc' => (a, b) => byYear(a, b, false),
+    _ => byTitle,
+  });
+  return sections;
+}
+
+/// The album a song belongs to, as the Library's album keys group them.
+String _albumKey(UnifiedLibraryItem song) {
+  if (song.localItem case final local?) return 'local:${local.albumKey}';
+  final owner = song.historyItem?.albumArtist ?? song.artistName;
+  return 'downloaded:${LibraryDatabase.normalizeLookupText(song.albumName)}'
+      '|${LibraryDatabase.normalizeLookupText(owner)}';
+}
+
+ArtistAlbumSection _section(String key, List<UnifiedLibraryItem> songs) {
+  int? disc(UnifiedLibraryItem song) =>
+      song.localItem?.discNumber ?? song.historyItem?.discNumber;
+  int? track(UnifiedLibraryItem song) =>
+      song.localItem?.trackNumber ?? song.historyItem?.trackNumber;
+  final items = [...songs]
+    ..sort((a, b) {
+      final byDisc = (disc(a) ?? 1).compareTo(disc(b) ?? 1);
+      if (byDisc != 0) return byDisc;
+      final byTrack = (track(a) ?? 1 << 20).compareTo(track(b) ?? 1 << 20);
+      if (byTrack != 0) return byTrack;
+      return a.trackName.toLowerCase().compareTo(b.trackName.toLowerCase());
+    });
+  final first = items.first;
+  final local = first.localItem;
+  final albumArtist =
+      (local?.albumArtist ?? first.historyItem?.albumArtist)?.trim() ?? '';
+  String? firstOf(String? Function(UnifiedLibraryItem song) value) {
+    for (final song in items) {
+      final text = value(song)?.trim();
+      if (text != null && text.isNotEmpty) return text;
+    }
+    return null;
+  }
+
+  final yearMatch = RegExp(r'\d{4}').firstMatch(
+    firstOf(
+          (song) =>
+              song.localItem?.releaseDate ?? song.historyItem?.releaseDate,
+        ) ??
+        '',
+  );
+  final year = yearMatch == null ? null : int.parse(yearMatch.group(0)!);
+  return ArtistAlbumSection(
+    album: LibraryBrowseEntry(
+      source: local != null ? 'local' : 'downloaded',
+      key: local?.albumKey ?? key.substring(key.indexOf(':') + 1),
+      name: first.albumName,
+      artist: albumArtist.isNotEmpty ? albumArtist : first.artistName,
+      cover: firstOf((song) => song.localCoverPath ?? song.coverUrl),
+      samplePath: first.filePath,
+      trackCount: items.length,
+      year: year,
+    ),
+    items: items,
+    latest: items
+        .map((song) => song.addedAt)
+        .reduce((a, b) => a.isAfter(b) ? a : b),
+    genre: firstOf((song) => song.localItem?.genre ?? song.historyItem?.genre),
+    year: year,
+  );
+}
+
+/// Geometry of the desktop artist page beside the artist list, measured on
+/// the reference app in points from the pane's edges.
+abstract final class DesktopArtistLayout {
+  // The name and its hairline start 40 in; the glyph buttons end 32 and
+  // the hairline 30 before the pane's end.
+  static const double headerStart = 40;
+  static const double buttonsEnd = 32;
+  static const double headerLineEnd = 30;
+
+  // From the toolbar down: the name's line, the hairline under it, the
+  // song count's line and the first album.
+  static const double nameTop = 24;
+  static const double nameSize = 26;
+  static const double nameLine = 31;
+  static const double nameToLine = 9;
+  static const double lineToCount = 8;
+  static const double smallSize = 11;
+  static const double smallLine = 13;
+  static const double countToAlbums = 38;
+
+  // An album: the cover, then its title, details and songs from 300 in,
+  // the songs ending 60 before the pane's end.
+  static const double coverStart = 30;
+  static const double cover = 240;
+  static const double coverRadius = 6;
+  static const double textStart = 300;
+  static const double listEnd = 60;
+  static const double titleSize = 17;
+  static const double titleLine = 20;
+  static const double titleToDetails = 16;
+  static const double detailsToLine = 21;
+  static const double albumGap = 40;
+
+  // The songs' rows reach this far before [textStart], so a marked row's
+  // fill starts there.
+  static const double rowLead = TrackTableLayout.albumCompactGutter;
+
+  static const double button = 25;
+  static const double buttonGap = 11;
+}
+
+/// The hairline under the artist's name and over an album's songs.
+Color desktopArtistLineColor(ColorScheme scheme) =>
+    scheme.onSurface.withValues(alpha: 0.13);
+
+/// A glyph on a faint round fill, as beside the artist's name and an
+/// album's title.
+class DesktopArtistGlyphButton extends StatelessWidget {
+  const DesktopArtistGlyphButton({
+    super.key,
+    required this.icon,
+    required this.tooltip,
+    required this.onPressed,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return IconButton(
+      tooltip: tooltip,
+      onPressed: onPressed,
+      icon: AppIcon.adaptive(icon),
+      style:
+          IconButton.styleFrom(
+            fixedSize: const Size.square(DesktopArtistLayout.button),
+            minimumSize: const Size.square(DesktopArtistLayout.button),
+            padding: EdgeInsets.zero,
+            iconSize: 15,
+            foregroundColor: scheme.onSurface,
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            splashFactory: NoSplash.splashFactory,
+            animationDuration: Duration.zero,
+          ).copyWith(
+            // A gray 45 disc on the gray 35 page; hover lifts it a step.
+            overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+            backgroundColor: WidgetStateProperty.resolveWith(
+              (states) => scheme.onSurface.withValues(
+                alpha:
+                    states.contains(WidgetState.hovered) ||
+                        states.contains(WidgetState.pressed)
+                    ? 0.1
+                    : 0.045,
+              ),
+            ),
+          ),
+    );
+  }
+}
+
+/// [buttons] in a row, [DesktopArtistLayout.buttonGap] apart.
+Widget _buttonRow(List<Widget> buttons) => Row(
+  mainAxisSize: MainAxisSize.min,
+  children: [
+    for (final (index, button) in buttons.indexed) ...[
+      if (index > 0) const SizedBox(width: DesktopArtistLayout.buttonGap),
+      button,
+    ],
+  ],
+);
+
+/// The artist's name with [buttons] at the end of its line, a hairline, and
+/// [count] under it.
+class DesktopArtistHeader extends StatelessWidget {
+  const DesktopArtistHeader({
+    super.key,
+    required this.name,
+    required this.count,
+    required this.buttons,
+  });
+
+  final String name;
+
+  /// Such as "12 tracks"; null while the songs load.
+  final String? count;
+  final List<Widget> buttons;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(
+        top: DesktopArtistLayout.nameTop,
+        bottom: DesktopArtistLayout.countToAlbums,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsetsDirectional.only(
+              start: DesktopArtistLayout.headerStart,
+              end: DesktopArtistLayout.buttonsEnd,
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Semantics(
+                    header: true,
+                    child: Text(
+                      name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.headlineSmall?.copyWith(
+                        fontSize: DesktopArtistLayout.nameSize,
+                        height:
+                            DesktopArtistLayout.nameLine /
+                            DesktopArtistLayout.nameSize,
+                        fontWeight: FontWeight.w700,
+                        color: scheme.onSurface,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 16),
+                // Sets the discs' centers 1.5pt under the name line's middle.
+                Padding(
+                  padding: const EdgeInsets.only(top: 3),
+                  child: _buttonRow(buttons),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: DesktopArtistLayout.nameToLine),
+          Padding(
+            padding: const EdgeInsetsDirectional.only(
+              start: DesktopArtistLayout.headerStart,
+              end: DesktopArtistLayout.headerLineEnd,
+            ),
+            child: SizedBox(
+              height: 1,
+              child: ColoredBox(color: desktopArtistLineColor(scheme)),
+            ),
+          ),
+          const SizedBox(height: DesktopArtistLayout.lineToCount),
+          Padding(
+            padding: const EdgeInsetsDirectional.only(
+              start: DesktopArtistLayout.headerStart,
+            ),
+            child: Text(
+              count ?? '',
+              maxLines: 1,
+              style: desktopArtistSmallStyle(theme),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The song count and an album's genre and year: 11pt in the secondary
+/// color.
+TextStyle? desktopArtistSmallStyle(ThemeData theme) =>
+    theme.textTheme.bodySmall?.copyWith(
+      fontSize: DesktopArtistLayout.smallSize,
+      height: DesktopArtistLayout.smallLine / DesktopArtistLayout.smallSize,
+      fontWeight: FontWeight.w500,
+      color: theme.colorScheme.onSurfaceVariant,
+    );
+
+/// One album of the artist page as a sliver: the cover at the start, its
+/// title, details and [buttons] beside it, then [songs] (a sliver) under a
+/// hairline. A click on the cover or the title runs [onOpen].
+class DesktopArtistAlbumSection extends StatelessWidget {
+  const DesktopArtistAlbumSection({
+    super.key,
+    required this.section,
+    required this.songs,
+    required this.buttons,
+    required this.onOpen,
+  });
+
+  final ArtistAlbumSection section;
+  final Widget songs;
+  final List<Widget> buttons;
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final album = section.album;
+    final cacheWidth =
+        (DesktopArtistLayout.cover * MediaQuery.devicePixelRatioOf(context))
+            .round();
+    Widget opens(Widget child) => MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(onTap: onOpen, child: child),
+    );
+    final cover = Semantics(
+      button: true,
+      label: context.l10n.a11yOpenAlbum(album.name),
+      child: opens(
+        ClipRRect(
+          borderRadius: BorderRadius.circular(DesktopArtistLayout.coverRadius),
+          child: SizedBox.square(
+            dimension: DesktopArtistLayout.cover,
+            child: LibraryBrowseArtwork(entry: album, cacheWidth: cacheWidth),
+          ),
+        ),
+      ),
+    );
+    final heading = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsetsDirectional.only(
+            start: DesktopArtistLayout.rowLead,
+            end: DesktopArtistLayout.buttonsEnd,
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    opens(
+                      Text(
+                        album.name,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontSize: DesktopArtistLayout.titleSize,
+                          height:
+                              DesktopArtistLayout.titleLine /
+                              DesktopArtistLayout.titleSize,
+                          fontWeight: FontWeight.w700,
+                          color: scheme.onSurface,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: DesktopArtistLayout.titleToDetails),
+                    Text(
+                      section.details,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: desktopArtistSmallStyle(theme),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 16),
+              _buttonRow(buttons),
+            ],
+          ),
+        ),
+        const SizedBox(height: DesktopArtistLayout.detailsToLine),
+        // The first row starts right under the hairline.
+        Padding(
+          padding: const EdgeInsetsDirectional.only(
+            start: DesktopArtistLayout.rowLead,
+            end: DesktopArtistLayout.listEnd,
+          ),
+          child: SizedBox(
+            height: 1,
+            child: ColoredBox(color: desktopArtistLineColor(scheme)),
+          ),
+        ),
+      ],
+    );
+    return SliverPadding(
+      padding: const EdgeInsets.only(bottom: DesktopArtistLayout.albumGap),
+      sliver: SliverCrossAxisGroup(
+        slivers: [
+          SliverConstrainedCrossAxis(
+            maxExtent:
+                DesktopArtistLayout.textStart - DesktopArtistLayout.rowLead,
+            sliver: SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsetsDirectional.only(
+                  start: DesktopArtistLayout.coverStart,
+                ),
+                child: Align(
+                  alignment: AlignmentDirectional.topStart,
+                  child: cover,
+                ),
+              ),
+            ),
+          ),
+          SliverCrossAxisExpanded(
+            flex: 1,
+            sliver: SliverMainAxisGroup(
+              slivers: [
+                SliverToBoxAdapter(child: heading),
+                SliverPadding(
+                  padding: const EdgeInsetsDirectional.only(
+                    end: DesktopArtistLayout.listEnd,
+                  ),
+                  sliver: songs,
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

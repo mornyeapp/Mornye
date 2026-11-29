@@ -15,6 +15,7 @@ import 'package:mornye/providers/library_browse_provider.dart';
 import 'package:mornye/providers/library_genres_provider.dart';
 import 'package:mornye/providers/library_mixes_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
+import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/services/batch_track_actions.dart';
 import 'package:mornye/services/library_mixes.dart';
 import 'package:mornye/services/local_track_redownload_service.dart';
@@ -26,9 +27,13 @@ import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/file_access.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
+import 'package:mornye/widgets/album_related_shelves.dart'
+    show openLibraryAlbum;
 import 'package:mornye/widgets/animation_utils.dart';
+import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/collection_scaffold.dart';
+import 'package:mornye/widgets/desktop/artist_album_sections.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/desktop/desktop_selection.dart';
 import 'package:mornye/widgets/desktop/detail_header.dart';
@@ -113,7 +118,10 @@ class LibraryMixScreen extends ConsumerStatefulWidget {
   const LibraryMixScreen({super.key, required LibraryMixView this.view})
     : genre = null,
       artist = null,
-      toolbar = null;
+      toolbar = null,
+      albumSections = false,
+      toolbarSearch = null,
+      artistActions = const [];
 
   /// The songs of [genre], by title.
   const LibraryMixScreen.genre({
@@ -121,14 +129,20 @@ class LibraryMixScreen extends ConsumerStatefulWidget {
     required LibraryBrowseEntry this.genre,
   }) : view = null,
        artist = null,
-       toolbar = null;
+       toolbar = null,
+       albumSections = false,
+       toolbarSearch = null,
+       artistActions = const [];
 
   /// The songs of the Library artist named [artist], by title, with
-  /// [toolbar] above them.
+  /// [toolbar] above them; or by album with [albumSections].
   const LibraryMixScreen.artist({
     super.key,
     required String this.artist,
     this.toolbar,
+    this.albumSections = false,
+    this.toolbarSearch,
+    this.artistActions = const [],
   }) : view = null,
        genre = null;
 
@@ -136,6 +150,16 @@ class LibraryMixScreen extends ConsumerStatefulWidget {
   final LibraryBrowseEntry? genre;
   final String? artist;
   final Widget? toolbar;
+
+  /// Mornye desktop beside the artist list: the artist's name over each
+  /// album's cover and songs, as a desktop music library app lays it out.
+  final bool albumSections;
+
+  /// Ends the [albumSections] toolbar, such as the artist list's field.
+  final Widget? toolbarSearch;
+
+  /// Rows that end the [albumSections] header's More menu.
+  final List<ContextMenuAction> artistActions;
 
   @override
   ConsumerState<LibraryMixScreen> createState() => _LibraryMixScreenState();
@@ -158,6 +182,24 @@ class _LibraryMixScreenState extends ConsumerState<LibraryMixScreen>
   /// A genre's or an artist's songs as they load; null for a mix.
   AsyncValue<List<UnifiedLibraryItem>>? _genreSongs;
   List<UnifiedLibraryItem>? _loadedGenreSongs;
+
+  /// The songs in the order shown, which playback follows.
+  List<UnifiedLibraryItem> _shown = const [];
+
+  /// The [LibraryMixScreen.albumSections] albums, kept while the songs and
+  /// the sort stay the same.
+  List<ArtistAlbumSection> _sections = const [];
+  List<UnifiedLibraryItem>? _sectionedItems;
+  String? _sectionSort;
+
+  /// The row a click marked, shared by every album's songs.
+  final _markedRow = ValueNotifier<String?>(null);
+
+  @override
+  void dispose() {
+    _markedRow.dispose();
+    super.dispose();
+  }
 
   List<UnifiedLibraryItem> get _selectedItems => [
     for (final item in _items)
@@ -191,7 +233,8 @@ class _LibraryMixScreenState extends ConsumerState<LibraryMixScreen>
         _items = items;
       }
     }
-    if (context.isMornye) {
+    // The album layout keeps the page's own gray, as the album grid did.
+    if (context.isMornye && !widget.albumSections) {
       return MornyeArtistSurface(
         imageSource: _paletteSource,
         neutralActions: true,
@@ -202,7 +245,21 @@ class _LibraryMixScreenState extends ConsumerState<LibraryMixScreen>
   }
 
   Widget _buildPage(BuildContext context) {
-    final ids = [for (final item in _items) item.id];
+    final sectioned = widget.albumSections;
+    if (sectioned) {
+      final sort = ref.watch(
+        settingsProvider.select((s) => s.libraryAlbumSortMode),
+      );
+      if (!identical(_items, _sectionedItems) || sort != _sectionSort) {
+        _sectionedItems = _items;
+        _sectionSort = sort;
+        _sections = artistAlbumSections(_items, sort: sort);
+      }
+      _shown = [for (final section in _sections) ...section.items];
+    } else {
+      _shown = _items;
+    }
+    final ids = [for (final item in _shown) item.id];
     slideSelectIds = ids;
     pruneSelection(ids.toSet());
     return DesktopListScope(
@@ -217,8 +274,11 @@ class _LibraryMixScreenState extends ConsumerState<LibraryMixScreen>
         scrollController: scrollController,
         isSelectionMode: showsSelectionBar,
         onExitSelectionMode: exitSelectionMode,
-        appBar: _buildHeader(context),
+        appBar: sectioned
+            ? _buildSectionsToolbar(context)
+            : _buildHeader(context),
         slivers: [
+          if (sectioned) SliverToBoxAdapter(child: _buildArtistHeader(context)),
           if (widget.toolbar case final toolbar?)
             SliverToBoxAdapter(child: toolbar),
           if (_genreSongs case final songs? when !songs.hasValue)
@@ -246,6 +306,9 @@ class _LibraryMixScreenState extends ConsumerState<LibraryMixScreen>
                 title: context.l10n.libraryMixEmpty,
               ),
             )
+          else if (sectioned)
+            for (final section in _sections)
+              _buildAlbumSection(context, section, ids)
           else if (isDesktopPlatform)
             _buildDesktopTable(context, ids)
           else
@@ -446,29 +509,231 @@ class _LibraryMixScreenState extends ConsumerState<LibraryMixScreen>
                 );
               },
             ),
-      moreMenu: () {
-        final groups = libraryTrackMenuGroups(
-          context,
-          ref,
-          items: _items,
-          onPlay: () => _play(0),
-        );
-        final pin = switch (widget) {
-          LibraryMixScreen(:final genre?) => homePinOfBrowseEntry(
-            genre,
-            HomePinKind.genre,
+      moreMenu: () => _moreMenuGroups(context),
+    );
+  }
+
+  /// The header's More menu: the Library song actions for every song, with
+  /// the Home pin.
+  List<List<ContextMenuAction>> _moreMenuGroups(BuildContext context) {
+    final groups = libraryTrackMenuGroups(
+      context,
+      ref,
+      items: _items,
+      onPlay: () => _play(0),
+    );
+    final pin = switch (widget) {
+      LibraryMixScreen(:final genre?) => homePinOfBrowseEntry(
+        genre,
+        HomePinKind.genre,
+      ),
+      LibraryMixScreen(:final artist?) => HomePin.artist(
+        name: artist,
+        cover: _paletteSource,
+      ),
+      _ => null,
+    };
+    if (pin != null && groups.isNotEmpty) {
+      groups.first.add(homePinMenuAction(context, ref, pin));
+    }
+    return groups;
+  }
+
+  /// The [LibraryMixScreen.albumSections] toolbar: no title, the album sort
+  /// and the [LibraryMixScreen.toolbarSearch] field.
+  Widget _buildSectionsToolbar(BuildContext context) => AppSliverHeader.page(
+    title: '',
+    actions: [
+      Builder(
+        builder: (buttonContext) => IconButton(
+          tooltip: context.l10n.searchSortTitle,
+          icon: const Icon(Icons.sort),
+          onPressed: () => _chooseSectionSort(buttonContext),
+        ),
+      ),
+      ?widget.toolbarSearch,
+    ],
+  );
+
+  /// Orders the albums as the Library's album grid can, sharing its choice.
+  void _chooseSectionSort(BuildContext buttonContext) {
+    final l10n = context.l10n;
+    final position = contextMenuPositionBelow(buttonContext);
+    if (position == null) return;
+    final current = ref.read(settingsProvider).libraryAlbumSortMode;
+    showContextMenu(
+      buttonContext,
+      position: position,
+      groups: [
+        [
+          for (final (mode, label, icon) in [
+            ('a-z', l10n.searchSortTitleAZ, Icons.sort_by_alpha),
+            ('latest', l10n.libraryRecentlyAdded, Icons.schedule),
+            ('year-asc', l10n.libraryFilterSortYearAsc, Icons.event_outlined),
+            ('year-desc', l10n.libraryFilterSortYearDesc, Icons.event_outlined),
+          ])
+            ContextMenuAction(
+              icon: icon,
+              label: label,
+              checked: mode == current,
+              onSelected: () => ref
+                  .read(settingsProvider.notifier)
+                  .setLibraryAlbumSortMode(mode),
+            ),
+        ],
+      ],
+    );
+  }
+
+  /// The artist's name with Play, Shuffle and More, and the song count.
+  Widget _buildArtistHeader(BuildContext context) {
+    final l10n = context.l10n;
+    final loaded = _loadedGenreSongs != null;
+    final empty = loaded && _items.isEmpty;
+    return DesktopArtistHeader(
+      name: _title(l10n),
+      count: loaded && !empty
+          ? l10n.libraryArtistAlbumsAndSongs(_sections.length, _items.length)
+          : null,
+      buttons: [
+        DesktopArtistGlyphButton(
+          icon: Icons.play_arrow_rounded,
+          tooltip: l10n.tooltipPlay,
+          onPressed: empty || !loaded ? null : () => _play(0),
+        ),
+        if (ref.watch(playerUiEnabledProvider))
+          DesktopArtistGlyphButton(
+            icon: Icons.shuffle,
+            tooltip: l10n.actionShuffle,
+            onPressed: empty || !loaded ? null : _shuffle,
           ),
-          LibraryMixScreen(:final artist?) => HomePin.artist(
-            name: artist,
-            cover: _paletteSource,
+        Builder(
+          builder: (buttonContext) => DesktopArtistGlyphButton(
+            icon: Icons.more_horiz,
+            tooltip: MaterialLocalizations.of(context).showMenuTooltip,
+            onPressed: () {
+              final position = contextMenuPositionBelow(buttonContext);
+              if (position == null) return;
+              showContextMenu(
+                context,
+                position: position,
+                groups: [..._moreMenuGroups(context), widget.artistActions],
+              );
+            },
           ),
-          _ => null,
-        };
-        if (pin != null && groups.isNotEmpty) {
-          groups.first.add(homePinMenuAction(context, ref, pin));
-        }
-        return groups;
-      },
+        ),
+      ],
+    );
+  }
+
+  /// One album: its cover and heading over the artist's songs on it, in the
+  /// album page's rows. A click marks a song, a double click plays the
+  /// artist's songs from it in the order shown.
+  Widget _buildAlbumSection(
+    BuildContext context,
+    ArtistAlbumSection section,
+    List<String> ids,
+  ) {
+    final byId = {for (final item in section.items) item.id: item};
+    final album = section.album;
+    return DesktopArtistAlbumSection(
+      key: ValueKey('artist-album:${album.source}:${album.key}'),
+      section: section,
+      onOpen: () => openLibraryAlbum(context, album),
+      buttons: [
+        Builder(
+          builder: (buttonContext) => DesktopArtistGlyphButton(
+            icon: Icons.more_horiz,
+            tooltip: MaterialLocalizations.of(context).showMenuTooltip,
+            onPressed: () {
+              final position = contextMenuPositionBelow(buttonContext);
+              if (position == null) return;
+              final groups = libraryTrackMenuGroups(
+                context,
+                ref,
+                items: section.items,
+                onPlay: () => _play(ids.indexOf(section.items.first.id)),
+                playlistName: album.name,
+              );
+              if (groups.isNotEmpty) {
+                groups.first.add(
+                  homePinMenuAction(
+                    context,
+                    ref,
+                    homePinOfBrowseEntry(album, HomePinKind.album),
+                  ),
+                );
+              }
+              showContextMenu(
+                context,
+                position: position,
+                groups: [
+                  [
+                    ContextMenuAction(
+                      icon: Icons.open_in_new,
+                      label: context.l10n.desktopMenuOpen,
+                      onSelected: () => openLibraryAlbum(context, album),
+                    ),
+                  ],
+                  ...groups,
+                ],
+              );
+            },
+          ),
+        ),
+      ],
+      songs: SliverTrackTable(
+        rows: [
+          for (final item in section.items)
+            TrackTableRow(
+              id: item.id,
+              number:
+                  item.localItem?.trackNumber ?? item.historyItem?.trackNumber,
+              disc: item.localItem?.discNumber ?? item.historyItem?.discNumber,
+              title: item.trackName,
+              artist: item.artistName,
+              duration: switch (_durationSeconds(item)) {
+                final seconds? when seconds > 0 => Duration(seconds: seconds),
+                _ => null,
+              },
+              playback: mediaItemPlaybackUiProvider(_rowKey(item)),
+            ),
+        ],
+        columns: const [
+          TrackTableColumn.number,
+          TrackTableColumn.title,
+          TrackTableColumn.duration,
+        ],
+        selectedIds: selectedIds,
+        albumLayout: true,
+        albumCompact: true,
+        // A song shows its artist only when it credits others too.
+        albumArtist: widget.artist,
+        markedRow: _markedRow,
+        onSelect: applyDesktopClick,
+        onActivate: (id) => _play(ids.indexOf(id)),
+        onContextMenu: (id, position) {
+          final item = byId[id];
+          if (item == null) return;
+          showSelectionMenu(
+            id,
+            () => showContextMenu(
+              context,
+              position: position,
+              groups: libraryTrackMenuGroups(
+                context,
+                ref,
+                items: _selectedItems,
+                onPlay: () => _play(ids.indexOf(id)),
+                onDone: exitSelectionMode,
+                onReEnrich: _reEnrichSelected,
+                onConvert: () => _convertSelected(this.context),
+                onDelete: _deleteSelected,
+              ),
+            ),
+          );
+        },
+      ),
     );
   }
 
@@ -604,13 +869,14 @@ class _LibraryMixScreenState extends ConsumerState<LibraryMixScreen>
       item.historyItem?.duration ?? item.localItem?.duration;
 
   /// The mix's songs whose files can still play, each with its position in
-  /// the mix.
+  /// the mix as shown.
   Future<List<(int, PlayableMedia)>> _playable() async {
+    final shown = _shown;
     final present = await Future.wait([
-      for (final item in _items) fileExists(item.filePath),
+      for (final item in shown) fileExists(item.filePath),
     ]);
     return [
-      for (final (index, item) in _items.indexed)
+      for (final (index, item) in shown.indexed)
         if (present[index])
           if (item.localItem case final local?)
             (index, playableFromLocal(local))

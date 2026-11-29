@@ -9990,6 +9990,18 @@
   "@libraryArtistPage": {
     "description": "Button on a Library artist's albums that opens the full artist page"
   },
+  "libraryArtistAlbumsAndSongs": "{albumCount, plural, =1{1 album} other{{albumCount} albums}}, {count, plural, =1{1 song} other{{count} songs}}",
+  "@libraryArtistAlbumsAndSongs": {
+    "description": "Under a Library artist's name on a computer: how many of their albums and songs are in the Library",
+    "placeholders": {
+      "albumCount": {
+        "type": "int"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "albumSortSongs": "Sort Songs",
   "@albumSortSongs": {
     "description": "Tooltip of the album header button that orders the album's songs"
