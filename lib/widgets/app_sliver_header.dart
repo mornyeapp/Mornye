@@ -166,15 +166,15 @@ class AppSliverHeader extends StatelessWidget {
         !isDesktopPlatform &&
         !_showLeading &&
         (actions?.isEmpty ?? true);
+    late final lineHeight = _titleLineHeight(
+      context,
+      title,
+      expandedTitleStyle,
+    );
     final expandedHeight = isShortWindow(screenSize)
         ? kToolbarHeight
         : titleLed
-        ? math.max(
-            kToolbarHeight,
-            _tabRootTopGap +
-                _titleLineHeight(context, title, expandedTitleStyle) +
-                tokens.gapLg,
-          )
+        ? math.max(kToolbarHeight, _tabRootTopGap + lineHeight + tokens.gapLg)
         : showLeading
         ? math.max(shortened, AppTokens.standard.headerExpandedHeight)
         : shortened;
@@ -183,11 +183,74 @@ class AppSliverHeader extends StatelessWidget {
     // page, and only the status bar's band stays.
     final scrollsAway = titleLed && !isShortWindow(screenSize);
     final edgeInset = detailHeaderEdgeInset(context);
+    final contentOffset = alignToContent
+        ? contentInset ?? wideListInset(context)
+        : 0.0;
+    final contentMargin = _contentMargin + contentOffset;
+    final trailingInset = edgeInset + contentOffset;
+    final titleEnd = titleTrailing == null
+        ? tokens.gapLg
+        : trailingInset +
+              (titleTrailingWidth ?? _titleTrailingExtent) +
+              tokens.gapSm;
 
+    Widget trailingButton(double scale) => PositionedDirectional(
+      end: trailingInset,
+      bottom: tokens.gapLg + (lineHeight * scale - _titleTrailingExtent) / 2,
+      width: titleTrailingWidth ?? _titleTrailingExtent,
+      height: _titleTrailingExtent,
+      child: Align(
+        alignment: titleTrailingWidth == null
+            ? Alignment.center
+            : AlignmentDirectional.centerEnd,
+        child: titleTrailing,
+      ),
+    );
+    if (scrollsAway) {
+      return SliverAppBar(
+        expandedHeight: maxHeight,
+        toolbarHeight: 0,
+        collapsedHeight: 0,
+        pinned: true,
+        backgroundColor: colorScheme.surface,
+        surfaceTintColor: Colors.transparent,
+        automaticallyImplyLeading: false,
+        flexibleSpace: ClipRect(
+          clipper: _BelowBand(MediaQuery.paddingOf(context).top),
+          child: Stack(
+            children: [
+              PositionedDirectional(
+                start: contentMargin,
+                end: titleEnd,
+                bottom: tokens.gapLg,
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Semantics(
+                    header: true,
+                    namesRoute: switch (Theme.of(context).platform) {
+                      TargetPlatform.iOS || TargetPlatform.macOS => false,
+                      _ => true,
+                    },
+                    child: Text(
+                      title,
+                      style: Theme.of(
+                        context,
+                      ).textTheme.titleLarge!.merge(expandedTitleStyle),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ),
+              ),
+              if (titleTrailing != null) trailingButton(1),
+            ],
+          ),
+        ),
+      );
+    }
     return SliverAppBar(
       expandedHeight: maxHeight,
-      toolbarHeight: scrollsAway ? 0 : kToolbarHeight,
-      collapsedHeight: scrollsAway ? 0 : kToolbarHeight,
+      collapsedHeight: kToolbarHeight,
       floating: false,
       pinned: true,
       backgroundColor: colorScheme.surface,
@@ -241,16 +304,9 @@ class AppSliverHeader extends StatelessWidget {
           final currentExtent =
               settings?.currentExtent ?? constraints.maxHeight;
           final extentDelta = maxExtent - minExtent;
-          final expandRatio = scrollsAway
-              ? 1.0
-              : extentDelta > 0
+          final expandRatio = extentDelta > 0
               ? ((currentExtent - minExtent) / extentDelta).clamp(0.0, 1.0)
               : 0.0;
-          final contentOffset = alignToContent
-              ? contentInset ?? wideListInset(context)
-              : 0.0;
-          final contentMargin = _contentMargin + contentOffset;
-          final trailingInset = edgeInset + contentOffset;
           final leftPadding = showLeading
               ? (_leadingClearance + edgeInset) -
                     (((_leadingClearance + edgeInset) - contentMargin) *
@@ -331,11 +387,7 @@ class AppSliverHeader extends StatelessWidget {
             titlePadding: EdgeInsetsDirectional.only(
               start: leftPadding,
               // A long greeting ellipsizes before it reaches the avatar.
-              end: titleTrailing == null
-                  ? tokens.gapLg
-                  : trailingInset +
-                        (titleTrailingWidth ?? _titleTrailingExtent) +
-                        tokens.gapSm,
+              end: titleEnd,
               bottom: tokens.gapLg,
             ),
             title: Semantics(header: true, child: titleWidget),
@@ -346,36 +398,9 @@ class AppSliverHeader extends StatelessWidget {
                   fit: StackFit.expand,
                   children: [
                     flexibleBar,
-                    PositionedDirectional(
-                      end: trailingInset,
-                      bottom:
-                          tokens.gapLg +
-                          (_titleLineHeight(
-                                        context,
-                                        title,
-                                        expandedTitleStyle,
-                                      ) *
-                                      (fontSize /
-                                          tokens.headerExpandedTitleSize) -
-                                  _titleTrailingExtent) /
-                              2,
-                      child: SizedBox(
-                        width: titleTrailingWidth ?? _titleTrailingExtent,
-                        height: _titleTrailingExtent,
-                        child: Align(
-                          alignment: titleTrailingWidth == null
-                              ? Alignment.center
-                              : AlignmentDirectional.centerEnd,
-                          child: titleTrailing,
-                        ),
-                      ),
-                    ),
+                    trailingButton(fontSize / tokens.headerExpandedTitleSize),
                   ],
                 );
-          if (scrollsAway) {
-            // The line passes under the status bar, not across it.
-            return ClipRect(clipper: _BelowBand(minExtent), child: bar);
-          }
           if (context.isMornye) return bar;
           // Collapsed expressive bars sit on a container tone, like a
           // scrolled-under app bar, and fade back to the surface on expand.

@@ -680,11 +680,13 @@ void main() {
       expect(title.top, lessThan(inset + 12));
 
       // Scrolled, it goes up with the page at the size it has.
+      final titleWidget = tester.widget<Text>(find.text('Home'));
       controller.jumpTo(10);
       await tester.pump();
       final moved = tester.getRect(find.text('Home'));
       expect(moved.top, moreOrLessEquals(title.top - 10, epsilon: 0.01));
       expect(moved.size, title.size);
+      expect(tester.widget<Text>(find.text('Home')), same(titleWidget));
       expect(
         tester.widget<Text>(find.text('Home')).style?.fontSize,
         MornyeTheme.tokens.headerExpandedTitleSize,
