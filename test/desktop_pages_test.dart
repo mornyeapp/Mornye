@@ -404,9 +404,7 @@ void main() {
         await tester.pumpAndSettle();
       }
 
-      testWidgets('sits beside the content at 1400, or floats in Mornye', (
-        tester,
-      ) async {
+      testWidgets('sits beside the content at 1400', (tester) async {
         await pumpShell(tester, 1400);
         final lyrics = find.byKey(const ValueKey('desktop-inspector-lyrics'));
         expect(lyrics, findsNothing);
@@ -416,7 +414,7 @@ void main() {
         expect(lyrics, findsOneWidget);
         expect(
           tester.getSize(lyrics).width,
-          mornye ? mornyeGlassInspectorWidth : desktopInspectorWidth,
+          mornye ? mornyeInspectorWidth : desktopInspectorWidth,
         );
         final content = tester.getRect(
           find.ancestor(
@@ -424,30 +422,21 @@ void main() {
             matching: find.byType(Center),
           ),
         );
-        if (mornye) {
-          // The glass runs the window's height over a pane that stays put.
-          expect(content.right, 1400);
-          expect(tester.getRect(lyrics).height, 800);
-        } else {
-          expect(content.right, tester.getRect(lyrics).left);
-        }
+        expect(content.right, tester.getRect(lyrics).left);
+        // Mornye's side panel runs the window's height.
+        if (mornye) expect(tester.getRect(lyrics).height, 800);
 
         await pressShortcut(tester, LogicalKeyboardKey.keyU);
         expect(lyrics, findsNothing);
         final upNext = find.byKey(const ValueKey('desktop-inspector-upNext'));
         expect(upNext, findsOneWidget);
-        // Escape closes a floating inspector and leaves one beside the
-        // content open.
+        // Escape leaves an inspector beside the content open.
         await tester.sendKeyEvent(LogicalKeyboardKey.escape);
         await tester.pumpAndSettle();
-        expect(upNext, mornye ? findsNothing : findsOneWidget);
+        expect(upNext, findsOneWidget);
 
-        if (!mornye) {
-          await tester.tap(
-            find.byKey(const ValueKey('desktop-player-up-next')),
-          );
-          await tester.pumpAndSettle();
-        }
+        await tester.tap(find.byKey(const ValueKey('desktop-player-up-next')));
+        await tester.pumpAndSettle();
         expect(desktopInspectorPanel.value, isNull);
         expect(tester.takeException(), isNull);
       });
@@ -461,7 +450,7 @@ void main() {
           await pumpShell(tester, 1400);
           await pressShortcut(tester, LogicalKeyboardKey.keyU);
           final upNext = find.byKey(const ValueKey('desktop-inspector-upNext'));
-          expect(tester.getSize(upNext).width, desktopInspectorWidth);
+          expect(tester.getSize(upNext).width, mornyeInspectorWidth);
           expect(tester.getRect(upNext).height, 800);
           expect(tester.takeException(), isNull);
         });

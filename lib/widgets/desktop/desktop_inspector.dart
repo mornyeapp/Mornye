@@ -12,16 +12,18 @@ import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/lyrics_translation_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/runtime_profile_provider.dart';
+import 'package:mornye/services/shell_navigation_service.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/playback_seek_preview.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
+import 'package:mornye/widgets/desktop/desktop_navigation.dart'
+    show DesktopSidebar;
 import 'package:mornye/widgets/desktop/desktop_window.dart'
-    show desktopWindowFullScreen;
+    show desktopTitleBarHeight, desktopWindowFullScreen;
 import 'package:mornye/widgets/lyrics_options_button.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
-import 'package:mornye/widgets/mornye_player_background.dart';
 import 'package:mornye/widgets/mornye_player_queue.dart';
 import 'package:mornye/widgets/player_lyrics_section.dart';
 import 'package:mornye/widgets/player_queue_sheet.dart';
@@ -34,6 +36,10 @@ const double desktopInspectorWidth = 340;
 
 /// Width of Mornye's floating glass inspector.
 const double mornyeGlassInspectorWidth = 260;
+
+/// Width of Mornye's inspector beside the content, a side panel in the
+/// sidebar's material.
+const double mornyeInspectorWidth = 258;
 
 /// Window width from which the inspector sits beside the content pane.
 /// Narrower windows show it as a panel over the content.
@@ -87,37 +93,27 @@ void closeDesktopNowPlaying() {
 }
 
 /// Whether the inspector floats over the content in a window [windowWidth]
-/// wide. Mornye's floats at any width until the window goes full screen.
-bool desktopInspectorOverlays(double windowWidth, {required bool mornye}) =>
-    desktopInspectorOverlaysWhen(
-      besideFits: windowWidth >= desktopInspectorBesideBreakpoint,
-      mornye: mornye,
-    );
-
-/// [desktopInspectorOverlays] for a window known only by whether it is at
-/// least [desktopInspectorBesideBreakpoint] wide ([besideFits]).
-bool desktopInspectorOverlaysWhen({
-  required bool besideFits,
-  required bool mornye,
-}) => !besideFits || (mornye && !desktopWindowFullScreen.value);
+/// wide, which is narrower than [desktopInspectorBesideBreakpoint].
+bool desktopInspectorOverlays(double windowWidth) =>
+    windowWidth < desktopInspectorBesideBreakpoint;
 
 /// Whether Escape or Back has a player layer to close in a window
 /// [windowWidth] wide.
-bool canDismissDesktopPlayerLayer(double windowWidth, {required bool mornye}) =>
+bool canDismissDesktopPlayerLayer(double windowWidth) =>
     desktopNowPlayingOpen.value ||
     (desktopInspectorPanel.value != null &&
-        desktopInspectorOverlays(windowWidth, mornye: mornye));
+        desktopInspectorOverlays(windowWidth));
 
 /// Closes the top player layer: Now Playing, which covers the window, then
 /// the inspector while it floats over the content. Returns whether a layer
 /// closed.
-bool dismissDesktopPlayerLayer(double windowWidth, {required bool mornye}) {
+bool dismissDesktopPlayerLayer(double windowWidth) {
   if (desktopNowPlayingOpen.value) {
     closeDesktopNowPlaying();
     return true;
   }
   if (desktopInspectorPanel.value != null &&
-      desktopInspectorOverlays(windowWidth, mornye: mornye)) {
+      desktopInspectorOverlays(windowWidth)) {
     desktopInspectorPanel.value = null;
     return true;
   }
@@ -157,13 +153,8 @@ class DesktopInspector extends ConsumerWidget {
     final mornye = context.isMornye;
     final glass = mornye && overlay;
     final l10n = context.l10n;
-    final (:hasTrack, :artUri) = ref.watch(
-      currentMediaItemProvider.select(
-        (s) => (
-          hasTrack: s.value != null,
-          artUri: mornye && !overlay ? s.value?.artUri : null,
-        ),
-      ),
+    final hasTrack = ref.watch(
+      currentMediaItemProvider.select((s) => s.value != null),
     );
     final title = switch (panel) {
       DesktopInspectorPanel.lyrics => l10n.nowPlayingTabLyrics,
@@ -220,13 +211,20 @@ class DesktopInspector extends ConsumerWidget {
           ),
           DesktopInspectorPanel.upNext =>
             mornye
-                ? MornyePlayerQueue(colorScheme: colorScheme)
+                ? MornyePlayerQueue(
+                    colorScheme: colorScheme,
+                    foreground: colorScheme.onSurface,
+                  )
                 : DesktopMaterialQueue(colorScheme: colorScheme),
         };
       }
-      // The player capsule's toggles close the glass panel.
-      if (glass) {
-        return Padding(padding: const EdgeInsets.only(top: 12), child: body);
+      // The player capsule's toggles close Mornye's panel, which has no
+      // header. Beside the content it starts under the title bar row.
+      if (mornye) {
+        return Padding(
+          padding: EdgeInsets.only(top: glass ? 12 : desktopTitleBarHeight),
+          child: body,
+        );
       }
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -238,35 +236,38 @@ class DesktopInspector extends ConsumerWidget {
     }
 
     final Widget panelSurface;
-    if (mornye) {
-      // Lyrics and Up Next keep the player's dark artwork backdrop, as the
-      // full player draws them in white over it.
-      final theme = MornyeTheme.fromContext(
-        context,
-        brightness: Brightness.dark,
-      );
+    final mornyeContent = Material(
+      type: MaterialType.transparency,
+      child: Builder(builder: content),
+    );
+    if (glass) {
+      // The floating glass keeps the full player's dark look, which draws
+      // lyrics and Up Next in white.
       final blur = ref.watch(mornyeBlurEnabledProvider);
-      final overlayContent = Material(
-        type: MaterialType.transparency,
-        child: Builder(builder: content),
-      );
       panelSurface = Theme(
-        data: theme,
-        child: overlay
-            ? MornyeGlassPanel.overlay(
-                radius: 0,
-                blurEnabled: blur,
-                tintColor: const Color(0xff363636),
-                tintOpacity: blur ? 0.74 : 0.97,
-                child: overlayContent,
-              )
-            : Stack(
-                fit: StackFit.expand,
-                children: [
-                  MornyePlayerBackground(artUri: artUri),
-                  overlayContent,
-                ],
-              ),
+        data: MornyeTheme.fromContext(context, brightness: Brightness.dark),
+        child: MornyeGlassPanel.overlay(
+          radius: 0,
+          blurEnabled: blur,
+          tintColor: const Color(0xff363636),
+          tintOpacity: blur ? 0.74 : 0.97,
+          child: mornyeContent,
+        ),
+      );
+    } else if (mornye) {
+      // Beside the content it is a side panel in the sidebar's material,
+      // tinted with it.
+      panelSurface = ValueListenableBuilder<Color?>(
+        valueListenable: ShellNavigationService.chromeSurface,
+        builder: (context, tint, child) => TweenAnimationBuilder<Color?>(
+          tween: ColorTween(end: DesktopSidebar.panelColor(context, tint)),
+          duration: DesktopSidebar.tintCrossFade(context).duration,
+          curve: DesktopSidebar.tintCrossFade(context).curve,
+          child: child,
+          builder: (context, color, child) =>
+              ColoredBox(color: color!, child: child),
+        ),
+        child: mornyeContent,
       );
     } else {
       final colorScheme = Theme.of(context).colorScheme;
@@ -287,7 +288,11 @@ class DesktopInspector extends ConsumerWidget {
       label: title,
       child: Container(
         key: ValueKey('desktop-inspector-${panel.name}'),
-        width: glass ? mornyeGlassInspectorWidth : desktopInspectorWidth,
+        width: glass
+            ? mornyeGlassInspectorWidth
+            : mornye
+            ? mornyeInspectorWidth
+            : desktopInspectorWidth,
         clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(
           border: overlay && !mornye

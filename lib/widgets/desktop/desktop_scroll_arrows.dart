@@ -153,7 +153,7 @@ class _DesktopScrollArrowsState extends State<DesktopScrollArrows> {
     final box = context.findRenderObject();
     if (box is! RenderBox || !box.hasSize) return 0;
     final windowWidth = MediaQuery.sizeOf(context).width;
-    if (!desktopInspectorOverlays(windowWidth, mornye: true)) return 0;
+    if (!desktopInspectorOverlays(windowWidth)) return 0;
     if (Directionality.of(context) == TextDirection.rtl) {
       final shelfStart = box.localToGlobal(Offset.zero).dx;
       return math.max(0, mornyeGlassInspectorWidth - shelfStart);

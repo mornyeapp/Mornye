@@ -641,10 +641,7 @@ class _DesktopContentArea extends StatelessWidget {
       listenable: _chromeListenable,
       builder: (context, _) {
         final panel = showPlayer ? desktopInspectorPanel.value : null;
-        final overlayInspector = desktopInspectorOverlaysWhen(
-          besideFits: inspectorFitsBeside,
-          mornye: mornye,
-        );
+        final overlayInspector = !inspectorFitsBeside;
         Widget buildContent(bool beside) {
           final motion = desktopInspectorMotion(context);
           final stack = Stack(
@@ -1517,6 +1514,10 @@ class DesktopSidebar extends ConsumerWidget {
 
   /// The panel fill: a step off the page background, tinted by the page's
   /// artwork color ([ShellNavigationService.chromeSurface]) when it has one.
+  /// How the panel's tint follows a page's backdrop.
+  static AppMotionSpec tintCrossFade(BuildContext context) =>
+      _SidebarBackdrop.crossFade(context);
+
   static Color panelColor(BuildContext context, Color? tint) {
     final scheme = Theme.of(context).colorScheme;
     final dark = scheme.brightness == Brightness.dark;

@@ -17,9 +17,17 @@ import 'package:mornye/widgets/scaled_drag_proxy.dart';
 
 /// Upcoming tracks share the player's artwork backdrop and transport controls.
 class MornyePlayerQueue extends ConsumerStatefulWidget {
-  const MornyePlayerQueue({super.key, required this.colorScheme});
+  const MornyePlayerQueue({
+    super.key,
+    required this.colorScheme,
+    this.foreground = Colors.white,
+  });
 
   final ColorScheme colorScheme;
+
+  /// Text and glyphs: white over the player's artwork, the theme's text
+  /// color on a plain panel.
+  final Color foreground;
 
   @override
   ConsumerState<MornyePlayerQueue> createState() => _MornyePlayerQueueState();
@@ -102,6 +110,11 @@ class _MornyePlayerQueueState extends ConsumerState<MornyePlayerQueue> {
     final songs = ref.watch(playerMediaKindProvider).isSong;
     final swipeToPlayNext = queueEntrySwipeEnabled(ref);
     final type = Theme.of(context).textTheme;
+    final fg = widget.foreground;
+    // Content on a selected mode button, which is filled with [fg].
+    final onFg = ThemeData.estimateBrightnessForColor(fg) == Brightness.light
+        ? Colors.black
+        : Colors.white;
     final repeatLabel = switch (playback.repeat) {
       AudioServiceRepeatMode.one => context.l10n.nowPlayingRepeatOne,
       AudioServiceRepeatMode.none => context.l10n.nowPlayingRepeatOff,
@@ -120,10 +133,8 @@ class _MornyePlayerQueueState extends ConsumerState<MornyePlayerQueue> {
           message: label,
           child: FilledButton(
             style: FilledButton.styleFrom(
-              backgroundColor: Colors.white.withValues(
-                alpha: selected ? 0.3 : 0.12,
-              ),
-              foregroundColor: Colors.white,
+              backgroundColor: fg.withValues(alpha: selected ? 0.3 : 0.12),
+              foregroundColor: fg,
               minimumSize: const Size(0, 44),
               padding: const EdgeInsets.symmetric(horizontal: 8),
               shape: const StadiumBorder(),
@@ -151,10 +162,8 @@ class _MornyePlayerQueueState extends ConsumerState<MornyePlayerQueue> {
         button: true,
         child: FilledButton(
           style: FilledButton.styleFrom(
-            backgroundColor: Colors.white.withValues(
-              alpha: selected ? 0.82 : 0.12,
-            ),
-            foregroundColor: selected ? Colors.black : Colors.white,
+            backgroundColor: fg.withValues(alpha: selected ? 0.82 : 0.12),
+            foregroundColor: selected ? onFg : fg,
             minimumSize: const Size(0, 36),
             padding: const EdgeInsets.symmetric(horizontal: 12),
             shape: const StadiumBorder(),
@@ -269,9 +278,7 @@ class _MornyePlayerQueueState extends ConsumerState<MornyePlayerQueue> {
                           children: [
                             Text(
                               context.l10n.mornyeContinuePlaying,
-                              style: type.titleLarge?.copyWith(
-                                color: Colors.white,
-                              ),
+                              style: type.titleLarge?.copyWith(color: fg),
                             ),
                             if (songs &&
                                 autoplay &&
@@ -279,7 +286,7 @@ class _MornyePlayerQueueState extends ConsumerState<MornyePlayerQueue> {
                               Text(
                                 context.l10n.autoplayFromLibrary,
                                 style: type.bodySmall?.copyWith(
-                                  color: Colors.white70,
+                                  color: fg.withValues(alpha: 0.7),
                                 ),
                               ),
                           ],
@@ -290,8 +297,8 @@ class _MornyePlayerQueueState extends ConsumerState<MornyePlayerQueue> {
                           tooltip: context.l10n.queueSaveAsPlaylist,
                           style: IconButton.styleFrom(
                             minimumSize: const Size.square(44),
-                            foregroundColor: Colors.white,
-                            disabledForegroundColor: Colors.white38,
+                            foregroundColor: fg,
+                            disabledForegroundColor: fg.withValues(alpha: 0.38),
                           ),
                           icon: const Icon(
                             CupertinoIcons.text_badge_plus,
@@ -311,8 +318,8 @@ class _MornyePlayerQueueState extends ConsumerState<MornyePlayerQueue> {
                           isSelected: locked,
                           style: IconButton.styleFrom(
                             minimumSize: const Size.square(44),
-                            foregroundColor: Colors.white,
-                            backgroundColor: Colors.white.withValues(
+                            foregroundColor: fg,
+                            backgroundColor: fg.withValues(
                               alpha: locked ? 0.3 : 0,
                             ),
                           ),
@@ -342,7 +349,9 @@ class _MornyePlayerQueueState extends ConsumerState<MornyePlayerQueue> {
                 queue.isEmpty
                     ? context.l10n.nowPlayingQueueEmpty
                     : context.l10n.nowPlayingNothingQueuedAfter,
-                style: type.bodyMedium?.copyWith(color: Colors.white70),
+                style: type.bodyMedium?.copyWith(
+                  color: fg.withValues(alpha: 0.7),
+                ),
               ),
             ),
           )
@@ -402,25 +411,27 @@ class _MornyePlayerQueueState extends ConsumerState<MornyePlayerQueue> {
                       item.title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: type.bodyLarge?.copyWith(color: Colors.white),
+                      style: type.bodyLarge?.copyWith(color: fg),
                     ),
                     subtitle: Text(
                       playerQueueSubtitle(context.l10n, ref, item),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: type.bodySmall?.copyWith(color: Colors.white70),
+                      style: type.bodySmall?.copyWith(
+                        color: fg.withValues(alpha: 0.7),
+                      ),
                     ),
                     trailing: locked
                         ? null
                         : ReorderableDragStartListener(
                             index: index,
-                            child: const ColoredBox(
+                            child: ColoredBox(
                               color: Colors.transparent,
                               child: SizedBox.square(
                                 dimension: 44,
                                 child: Icon(
                                   CupertinoIcons.line_horizontal_3,
-                                  color: Colors.white38,
+                                  color: fg.withValues(alpha: 0.38),
                                 ),
                               ),
                             ),

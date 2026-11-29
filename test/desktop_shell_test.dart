@@ -413,7 +413,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 60));
       final opacity = nowPlayingOpacity(tester);
       final rise = nowPlayingRise(tester);
-      expect(dismissDesktopPlayerLayer(1400, mornye: mornye), isTrue);
+      expect(dismissDesktopPlayerLayer(1400), isTrue);
       await tester.pump();
       expect(nowPlayingOpacity(tester), closeTo(opacity, 0.01));
       expect(nowPlayingRise(tester), rise);
