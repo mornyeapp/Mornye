@@ -6,6 +6,8 @@ import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
+import 'package:mornye/widgets/desktop/desktop_window.dart'
+    show desktopWindowActive;
 import 'package:mornye/widgets/mornye_page_sheet.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/app_bar_layout.dart';
@@ -482,7 +484,12 @@ class _MornyeDesktopToolbar extends StatelessWidget {
   final bool band;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ValueListenableBuilder<bool>(
+    valueListenable: desktopWindowActive,
+    builder: (context, active, _) => _build(context, active),
+  );
+
+  Widget _build(BuildContext context, bool active) {
     final colorScheme = Theme.of(context).colorScheme;
     return SliverAppBar(
       pinned: true,
@@ -524,7 +531,9 @@ class _MornyeDesktopToolbar extends StatelessWidget {
             fontFamily: Theme.of(context).textTheme.bodyMedium?.fontFamily,
             fontSize: 13,
             fontWeight: FontWeight.w600,
-            color: colorScheme.onSurfaceVariant,
+            color: colorScheme.onSurfaceVariant.withValues(
+              alpha: active ? 1 : 0.5,
+            ),
           ),
         ),
       ),
@@ -534,7 +543,7 @@ class _MornyeDesktopToolbar extends StatelessWidget {
           : [
               IconButtonTheme(
                 data: IconButtonThemeData(
-                  style: MornyeToolbarDisc.style(colorScheme),
+                  style: MornyeToolbarDisc.style(colorScheme, active: active),
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
@@ -562,16 +571,19 @@ class MornyeToolbarDisc extends StatelessWidget {
 
   static const double size = 37;
 
-  /// The disc's look, for icon buttons placed in the toolbar.
-  static ButtonStyle style(ColorScheme colorScheme) {
+  /// The disc's look, for icon buttons placed in the toolbar. An inactive
+  /// window ([active] false) flattens the fill and grays the glyph.
+  static ButtonStyle style(ColorScheme colorScheme, {bool active = true}) {
     final dark = colorScheme.brightness == Brightness.dark;
-    final rest = dark ? 0.1 : 0.05;
+    final rest = (dark ? 0.1 : 0.05) * (active ? 1 : 0.7);
     return IconButton.styleFrom(
       fixedSize: const Size.square(size),
       minimumSize: const Size.square(size),
       padding: EdgeInsets.zero,
       iconSize: 17,
-      foregroundColor: colorScheme.onSurface,
+      foregroundColor: colorScheme.onSurface.withValues(
+        alpha: active ? 1 : 0.26,
+      ),
       splashFactory: NoSplash.splashFactory,
       animationDuration: Duration.zero,
       shape: CircleBorder(
@@ -601,11 +613,14 @@ class MornyeToolbarDisc extends StatelessWidget {
   final VoidCallback onPressed;
 
   @override
-  Widget build(BuildContext context) => IconButton(
-    tooltip: tooltip,
-    style: style(Theme.of(context).colorScheme),
-    icon: AppIcon.adaptive(icon),
-    onPressed: onPressed,
+  Widget build(BuildContext context) => ValueListenableBuilder<bool>(
+    valueListenable: desktopWindowActive,
+    builder: (context, active, _) => IconButton(
+      tooltip: tooltip,
+      style: style(Theme.of(context).colorScheme, active: active),
+      icon: AppIcon.adaptive(icon),
+      onPressed: onPressed,
+    ),
   );
 }
 

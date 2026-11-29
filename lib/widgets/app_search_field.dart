@@ -7,7 +7,7 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/desktop/desktop_window.dart'
-    show DesktopNoWindowDrag;
+    show DesktopNoWindowDrag, desktopWindowActive;
 import 'package:mornye/widgets/mornye_chrome.dart';
 
 /// The standard search field used by top-level app surfaces.
@@ -248,17 +248,24 @@ class _CompactFieldFrameState extends State<_CompactFieldFrame>
               child: child,
             );
           },
-          child: DecoratedBox(
-            decoration: ShapeDecoration(
-              color: colorScheme.onSurface.withValues(alpha: dark ? 0.1 : 0.05),
-              shape: StadiumBorder(
-                side: BorderSide(
-                  color: Colors.black.withValues(alpha: dark ? 0.6 : 0.1),
-                  width: 0.5,
+          // An inactive window flattens the fill, as it does the discs.
+          child: ValueListenableBuilder<bool>(
+            valueListenable: desktopWindowActive,
+            child: widget.child,
+            builder: (context, active, child) => DecoratedBox(
+              decoration: ShapeDecoration(
+                color: colorScheme.onSurface.withValues(
+                  alpha: (dark ? 0.1 : 0.05) * (active ? 1 : 0.6),
+                ),
+                shape: StadiumBorder(
+                  side: BorderSide(
+                    color: Colors.black.withValues(alpha: dark ? 0.6 : 0.1),
+                    width: 0.5,
+                  ),
                 ),
               ),
+              child: child,
             ),
-            child: widget.child,
           ),
         ),
       ),

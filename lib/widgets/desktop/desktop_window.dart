@@ -226,6 +226,19 @@ Future<bool> openDesktopMiniPlayerWindow(Size size) async {
 /// Returns the window from the mini player to its full size and place.
 Future<void> closeDesktopMiniPlayerWindow() => _invokeWindow('closeMiniPlayer');
 
+/// Whether the app is the active one. Like a native window's, Mornye's
+/// desktop chrome dims while another app is in front.
+ValueListenable<bool> get desktopWindowActive {
+  _windowActivity ??= AppLifecycleListener(
+    onStateChange: (state) => _windowActive.value =
+        !isDesktopPlatform || state == AppLifecycleState.resumed,
+  );
+  return _windowActive;
+}
+
+final _windowActive = ValueNotifier<bool>(true);
+AppLifecycleListener? _windowActivity;
+
 Future<void> _invokeWindow(String method, [Object? arguments]) async {
   try {
     await _windowChannel.invokeMethod<void>(method, arguments);

@@ -1977,13 +1977,25 @@ class _SidebarSectionHeader extends StatelessWidget {
     padding: const EdgeInsetsDirectional.fromSTEB(6, 13.5, 10, 1.5),
     child: Semantics(
       header: true,
-      child: Text(
-        label,
-        style: Theme.of(
-          context,
-        ).textTheme.labelSmall?.copyWith(fontWeight: FontWeight.w600),
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
+      child: ValueListenableBuilder<bool>(
+        valueListenable: desktopWindowActive,
+        builder: (context, active, _) {
+          final style = Theme.of(context).textTheme.labelSmall;
+          return Text(
+            label,
+            style: style?.copyWith(
+              fontWeight: FontWeight.w600,
+              // An inactive window dims the panel's text.
+              color: active
+                  ? null
+                  : style.color?.withValues(
+                      alpha: (style.color?.a ?? 1) * 0.65,
+                    ),
+            ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          );
+        },
       ),
     ),
   );
@@ -2010,10 +2022,12 @@ class _SidebarRow extends StatelessWidget {
   static const double radius = 8;
 
   /// The selected row's fill.
-  static Color selectionFill(BuildContext context) {
+  static Color selectionFill(BuildContext context, {bool active = true}) {
     final scheme = Theme.of(context).colorScheme;
     return scheme.onSurface.withValues(
-      alpha: scheme.brightness == Brightness.dark ? 0.12 : 0.08,
+      alpha:
+          (scheme.brightness == Brightness.dark ? 0.12 : 0.08) *
+          (active ? 1 : 0.5),
     );
   }
 
@@ -2045,41 +2059,55 @@ class _SidebarRow extends StatelessWidget {
           hoverColor: Colors.transparent,
           highlightColor: Colors.transparent,
           onTap: onTap,
-          child: Ink(
-            decoration: BoxDecoration(
-              color: selected ? selectionFill(context) : null,
-              borderRadius: borderRadius,
-            ),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: height),
-              child: Row(
-                children: [
-                  // Icon centered at 37pt and label at 56pt from the panel edge.
-                  const SizedBox(width: 18),
-                  AppIcon(icon, size: 18, color: colorScheme.primary),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      label,
-                      style: textTheme.bodySmall?.copyWith(
-                        color: colorScheme.onSurface,
-                        fontWeight: selected
-                            ? FontWeight.w600
-                            : FontWeight.w400,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+          // An inactive window grays the icons, dims the labels and halves
+          // the selection, as a native source list does.
+          child: ValueListenableBuilder<bool>(
+            valueListenable: desktopWindowActive,
+            builder: (context, active, _) => Ink(
+              decoration: BoxDecoration(
+                color: selected ? selectionFill(context, active: active) : null,
+                borderRadius: borderRadius,
+              ),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: height),
+                child: Row(
+                  children: [
+                    // Icon centered at 37pt and label at 56pt from the panel
+                    // edge.
+                    const SizedBox(width: 18),
+                    AppIcon(
+                      icon,
+                      size: 18,
+                      color: active
+                          ? colorScheme.primary
+                          : colorScheme.onSurface.withValues(alpha: 0.18),
                     ),
-                  ),
-                  if (badge != null)
-                    Text(
-                      badge,
-                      style: textTheme.labelSmall?.copyWith(
-                        fontFeatures: const [FontFeature.tabularFigures()],
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        label,
+                        style: textTheme.bodySmall?.copyWith(
+                          color: colorScheme.onSurface.withValues(
+                            alpha: active ? 1 : 0.5,
+                          ),
+                          fontWeight: selected
+                              ? FontWeight.w600
+                              : FontWeight.w400,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
                     ),
-                  const SizedBox(width: 10),
-                ],
+                    if (badge != null)
+                      Text(
+                        badge,
+                        style: textTheme.labelSmall?.copyWith(
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    const SizedBox(width: 10),
+                  ],
+                ),
               ),
             ),
           ),
