@@ -232,7 +232,8 @@ build_deb() {
       cat "$WORK_DIR/shlibdeps.log" >&2
     fi
   fi
-  depends="${depends:-$fallback_depends}"
+  # media_kit loads libmpv through FFI, so dpkg-shlibdeps cannot see it.
+  depends="${depends:-$fallback_depends}, libmpv2 | libmpv1"
 
   local installed_size
   installed_size="$(du -sk --exclude=DEBIAN "$root" | cut -f1)"
