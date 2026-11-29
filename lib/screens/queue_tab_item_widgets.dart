@@ -1024,7 +1024,11 @@ extension _QueueTabItemWidgets on _QueueTabState {
       'album-desc' => (column: TrackTableColumn.album, ascending: false),
       _ => null,
     };
-    final inset = EdgeInsets.symmetric(horizontal: wideListInset(context));
+    // The striped table spans the pane, as a native table does.
+    final striped = _songsTableLayout(context, filterMode);
+    final inset = EdgeInsets.symmetric(
+      horizontal: striped ? 0 : wideListInset(context),
+    );
     return SliverMainAxisGroup(
       slivers: [
         if (leadCount > 0)
@@ -1040,30 +1044,40 @@ extension _QueueTabItemWidgets on _QueueTabState {
           sliver: SliverTrackTable(
             rows: table.rows,
             uniformRowHeight: true,
-            columns: const [
-              TrackTableColumn.title,
-              TrackTableColumn.artist,
-              TrackTableColumn.album,
-              TrackTableColumn.quality,
-              TrackTableColumn.duration,
-            ],
+            libraryLayout: striped,
+            // The striped table shows quality last, as nothing else on the
+            // page does.
+            columns: striped
+                ? const [
+                    TrackTableColumn.title,
+                    TrackTableColumn.duration,
+                    TrackTableColumn.artist,
+                    TrackTableColumn.album,
+                    TrackTableColumn.genre,
+                    TrackTableColumn.favorite,
+                    TrackTableColumn.quality,
+                  ]
+                : const [
+                    TrackTableColumn.title,
+                    TrackTableColumn.artist,
+                    TrackTableColumn.album,
+                    TrackTableColumn.quality,
+                    TrackTableColumn.duration,
+                  ],
             selectedIds: _selectedIds,
             onSelect: _applyDesktopClick,
-            // A click does what a tap does on a phone: by the Library song
-            // tap setting, plays as the row's button does or opens the
-            // details.
+            // A click does what a tap does on a phone, by the song tap
+            // setting; the striped table plays on a double click or Enter.
             onActivate: (id) {
               final item = byId[id];
               if (item == null) return;
-              songRowTap(
+              void play() => _LibraryPlaybackButton.run(
                 ref,
-                openDetails: openAction(item),
-                play: () => _LibraryPlaybackButton.run(
-                  ref,
-                  _libraryPlaybackKey(item),
-                  () => _playLibraryItem(item, items),
-                ),
-              )();
+                _libraryPlaybackKey(item),
+                () => _playLibraryItem(item, items),
+              );
+              if (striped) return play();
+              songRowTap(ref, openDetails: openAction(item), play: play)();
             },
             onContextMenu: (id, position) {
               final item = byId[id];
@@ -1164,6 +1178,13 @@ extension _QueueTabItemWidgets on _QueueTabState {
               ),
             ),
             playback: mediaItemPlaybackUiProvider(_libraryPlaybackKey(item)),
+            genre: item.historyItem?.genre ?? item.localItem?.genre,
+            favorite: libraryCollectionsProvider.select(
+              (state) => state.containsLovedKey(item.collectionKey),
+            ),
+            onToggleFavorite: () => ref
+                .read(libraryCollectionsProvider.notifier)
+                .toggleLoved(item.toTrack()),
           );
       rows.add(row);
       rowByItem[item] = row;

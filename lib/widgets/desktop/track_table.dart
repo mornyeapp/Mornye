@@ -1,4 +1,7 @@
-import 'package:flutter/foundation.dart' show listEquals, setEquals;
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart'
+    show ValueListenable, listEquals, setEquals;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
@@ -14,8 +17,18 @@ import 'package:mornye/widgets/desktop/desktop_row_ink.dart';
 import 'package:mornye/widgets/desktop/desktop_selection.dart';
 import 'package:mornye/widgets/now_playing_indicator.dart';
 
-/// A column of a [SliverTrackTable], in display order.
-enum TrackTableColumn { number, title, artist, album, quality, duration }
+/// A column of a [SliverTrackTable], in display order. Genre and favorite
+/// belong to the library layout.
+enum TrackTableColumn {
+  number,
+  title,
+  artist,
+  album,
+  genre,
+  favorite,
+  quality,
+  duration,
+}
 
 /// The column a [SliverTrackTable] is sorted by, and its direction.
 typedef TrackTableSort = ({TrackTableColumn column, bool ascending});
@@ -38,6 +51,9 @@ class TrackTableRow {
     this.trailing,
     this.playback,
     this.disc,
+    this.genre,
+    this.favorite,
+    this.onToggleFavorite,
   });
 
   /// Selection id, unique within the table.
@@ -75,6 +91,14 @@ class TrackTableRow {
   /// [catalogTrackPlaybackUiProvider] for a catalog track. With one, a
   /// Material row marks itself while it is the current track.
   final ProviderListenable<MediaPlaybackUi>? playback;
+
+  final String? genre;
+
+  /// Whether the song is a favorite, for the library layout's star.
+  final ProviderListenable<bool>? favorite;
+
+  /// Adds the song to the favorites or takes it out, from the star.
+  final VoidCallback? onToggleFavorite;
 }
 
 /// Desktop song list: a header of sortable columns over one row per song.
@@ -104,6 +128,7 @@ class SliverTrackTable extends StatefulWidget {
     this.albumLayout = false,
     this.albumArtist,
     this.uniformRowHeight = false,
+    this.libraryLayout = false,
   });
 
   /// The compact album layout: no column headers, the number,
@@ -117,6 +142,10 @@ class SliverTrackTable extends StatefulWidget {
 
   /// The album's artist, which album rows leave out.
   final String? albumArtist;
+
+  /// A desktop music library app's striped song list of fixed-width
+  /// [columns]; rows are marked and played as in [albumLayout].
+  final bool libraryLayout;
 
   /// Uses the first column row as the extent for every row. Callers opt in
   /// only when artwork, badges and actions have uniform height. Album rows
@@ -167,7 +196,7 @@ class _SliverTrackTableState extends State<SliverTrackTable> {
   // disc's run when the rows hold several discs in disc order.
   List<({int row, int? disc})> _albumEntries = const [];
 
-  // The album row a plain click marked while nothing is selected.
+  // The album or library row a plain click marked while nothing is selected.
   String? _markedId;
 
   TrackTableSort? get _sort => widget.onSort == null ? _localSort : widget.sort;
@@ -268,6 +297,7 @@ class _SliverTrackTableState extends State<SliverTrackTable> {
     final entries = _albumEntries;
     final albumArtist = widget.albumArtist?.trim().toLowerCase();
     final onContextMenu = widget.onContextMenu;
+    final focus = DesktopListScope.focusOf(context);
     return SliverPadding(
       padding: const EdgeInsets.symmetric(
         horizontal: TrackTableLayout.albumListInset,
@@ -293,6 +323,7 @@ class _SliverTrackTableState extends State<SliverTrackTable> {
             last:
                 index == entries.length - 1 || entries[index + 1].disc != null,
             selected: _albumRowSelected(row.id),
+            focus: focus,
             onTap: () => _clickAlbumRow(row.id),
             onPlay: () => widget.onActivate(row.id),
             onContextMenu: onContextMenu == null
@@ -307,6 +338,70 @@ class _SliverTrackTableState extends State<SliverTrackTable> {
     );
   }
 
+  Widget _buildLibraryTable() {
+    final rows = _rows;
+    final sort = _sort;
+    final columns = widget.columns;
+    final onContextMenu = widget.onContextMenu;
+    final focus = DesktopListScope.focusOf(context);
+    final rowHeight = TrackTableLayout.libraryRowHeightFor(context);
+    return SliverLayoutBuilder(
+      builder: (context, constraints) {
+        final extent = constraints.crossAxisExtent;
+        final widths = TrackTableLayout.libraryWidths(columns, extent);
+        return SliverMainAxisGroup(
+          slivers: [
+            SliverPersistentHeader(
+              pinned: true,
+              delegate: _HeaderDelegate(
+                height: TrackTableLayout.libraryHeaderHeightFor(context),
+                columns: columns,
+                sortColumn: sort?.column,
+                ascending: sort?.ascending ?? true,
+                sortableColumns: widget.sortableColumns,
+                hasTrailing: false,
+                crossAxisExtent: extent,
+                child: _LibraryHeader(
+                  columns: columns,
+                  widths: widths,
+                  extent: extent,
+                  sortColumn: sort?.column,
+                  ascending: sort?.ascending ?? true,
+                  sortableColumns: widget.sortableColumns,
+                  onSort: _sortBy,
+                ),
+              ),
+            ),
+            SliverFixedExtentList.builder(
+              itemExtent: rowHeight,
+              itemCount: rows.length,
+              itemBuilder: (context, index) {
+                final row = rows[index];
+                return _LibraryRowView(
+                  key: ValueKey(row.id),
+                  row: row,
+                  index: index,
+                  columns: columns,
+                  widths: widths,
+                  extent: extent,
+                  selected: _albumRowSelected(row.id),
+                  focus: focus,
+                  onTap: () => _clickAlbumRow(row.id),
+                  onContextMenu: onContextMenu == null
+                      ? null
+                      : (position) {
+                          _markAlbumRow(row.id);
+                          onContextMenu(row.id, position);
+                        },
+                );
+              },
+            ),
+          ],
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     _updateRows();
@@ -315,6 +410,7 @@ class _SliverTrackTableState extends State<SliverTrackTable> {
     final orderedIds = _orderedIds;
     final hasTrailing = _hasTrailing;
     if (widget.albumLayout) return _buildAlbumList();
+    if (widget.libraryLayout) return _buildLibraryTable();
     Widget rowList(IndexedWidgetBuilder builder) {
       if (widget.uniformRowHeight &&
           rows.isNotEmpty &&
@@ -440,6 +536,9 @@ Comparable<Object?>? _sortKey(TrackTableRow row, TrackTableColumn column) {
     TrackTableColumn.title => text(row.title),
     TrackTableColumn.artist => text(row.artist),
     TrackTableColumn.album => text(row.album),
+    TrackTableColumn.genre => text(row.genre),
+    // The favorite state lives in a provider the rows only watch.
+    TrackTableColumn.favorite => null,
     TrackTableColumn.duration => row.duration?.inMilliseconds,
     TrackTableColumn.quality => switch (row.quality) {
       null || '' => null,
@@ -524,6 +623,15 @@ class TrackTableLayout {
   static const double albumMoreEnd = 10;
   static const double albumSeparatorEnd = 5;
 
+  // The library layout: the gutter for the current song's glyph, the
+  // narrowest text column, text and end insets, and the More button.
+  static const double libraryGutter = 25;
+  static const double libraryMinTextWidth = 48;
+  static const double libraryTextStart = 5;
+  static const double libraryChevronEnd = 4;
+  static const double libraryDurationEnd = 6;
+  static const double libraryMore = 24;
+
   // Pointer rows: 40pt for Mornye, and the M3 compact list density for Material
   // instead of the 48dp touch row.
   static double rowMinHeightFor(BuildContext context) =>
@@ -532,9 +640,56 @@ class TrackTableLayout {
   static double headerHeightFor(BuildContext context) =>
       MediaQuery.textScalerOf(context).scale(20) + 16;
 
+  /// The library layout's 22pt rows and 23pt header (a 22pt fill over its
+  /// 1pt line), taller only for larger text.
+  static double libraryRowHeightFor(BuildContext context) =>
+      MediaQuery.textScalerOf(context).scale(13) + 9;
+
+  static double libraryHeaderHeightFor(BuildContext context) =>
+      MediaQuery.textScalerOf(context).scale(12) + 11;
+
+  /// A library layout column's width, as in the reference app.
+  static double libraryWidth(TrackTableColumn column) => switch (column) {
+    TrackTableColumn.number => 30,
+    TrackTableColumn.title => 200,
+    TrackTableColumn.duration => 59,
+    TrackTableColumn.artist || TrackTableColumn.album => 125,
+    TrackTableColumn.genre => 80,
+    TrackTableColumn.favorite => 27,
+    TrackTableColumn.quality => 70,
+  };
+
+  /// The widths of [columns] in a pane [extent] wide. A pane too narrow
+  /// for all of them narrows the title, artist and album columns first.
+  static List<double> libraryWidths(
+    List<TrackTableColumn> columns,
+    double extent,
+  ) {
+    final widths = [for (final column in columns) libraryWidth(column)];
+    final excess =
+        libraryGutter + widths.fold(0.0, (sum, width) => sum + width) - extent;
+    if (excess <= 0) return widths;
+    bool narrows(TrackTableColumn column) =>
+        column == TrackTableColumn.title ||
+        column == TrackTableColumn.artist ||
+        column == TrackTableColumn.album;
+    var room = 0.0;
+    for (final (index, column) in columns.indexed) {
+      if (narrows(column)) room += widths[index] - libraryMinTextWidth;
+    }
+    if (room <= 0) return widths;
+    final share = math.min(excess, room) / room;
+    for (final (index, column) in columns.indexed) {
+      if (!narrows(column)) continue;
+      widths[index] -= (widths[index] - libraryMinTextWidth) * share;
+    }
+    return widths;
+  }
+
   static int flex(TrackTableColumn column) => switch (column) {
     TrackTableColumn.title => 5,
     TrackTableColumn.artist || TrackTableColumn.album => 3,
+    TrackTableColumn.genre => 2,
     _ => 0,
   };
 
@@ -542,6 +697,7 @@ class TrackTableLayout {
     TrackTableColumn.number => number,
     TrackTableColumn.quality => quality,
     TrackTableColumn.duration => duration,
+    TrackTableColumn.favorite => libraryWidth(column),
     _ => null,
   };
 
@@ -577,6 +733,7 @@ class _HeaderDelegate extends SliverPersistentHeaderDelegate {
     required this.sortableColumns,
     required this.hasTrailing,
     required this.child,
+    this.crossAxisExtent = 0,
   });
 
   final double height;
@@ -586,6 +743,9 @@ class _HeaderDelegate extends SliverPersistentHeaderDelegate {
   final Set<TrackTableColumn>? sortableColumns;
   final bool hasTrailing;
   final Widget child;
+
+  /// The pane width the library layout's column widths came from.
+  final double crossAxisExtent;
 
   @override
   double get minExtent => height;
@@ -606,6 +766,7 @@ class _HeaderDelegate extends SliverPersistentHeaderDelegate {
       sortColumn != oldDelegate.sortColumn ||
       ascending != oldDelegate.ascending ||
       hasTrailing != oldDelegate.hasTrailing ||
+      crossAxisExtent != oldDelegate.crossAxisExtent ||
       !listEquals(columns, oldDelegate.columns) ||
       !setEquals(sortableColumns, oldDelegate.sortableColumns);
 }
@@ -627,13 +788,15 @@ class _TrackTableHeader extends StatelessWidget {
   final bool hasTrailing;
   final ValueChanged<TrackTableColumn> onSort;
 
-  String _label(BuildContext context, TrackTableColumn column) {
+  static String _label(BuildContext context, TrackTableColumn column) {
     final l10n = context.l10n;
     return switch (column) {
       TrackTableColumn.number => l10n.trackTrackNumber,
       TrackTableColumn.title => l10n.editMetadataFieldTitle,
       TrackTableColumn.artist => l10n.trackArtist,
       TrackTableColumn.album => l10n.trackAlbum,
+      TrackTableColumn.genre => l10n.trackGenre,
+      TrackTableColumn.favorite => l10n.collectionLoved,
       TrackTableColumn.quality => l10n.audioInfoQuality,
       TrackTableColumn.duration => l10n.trackDuration,
     };
@@ -879,6 +1042,8 @@ class _TrackTableRowViewState extends State<_TrackTableRowView> {
       ),
       TrackTableColumn.artist => plain(row.displayArtist),
       TrackTableColumn.album => plain(row.album),
+      TrackTableColumn.genre => plain(row.genre),
+      TrackTableColumn.favorite => const SizedBox.shrink(),
       TrackTableColumn.quality => plain(row.quality),
       TrackTableColumn.duration => plain(row.displayDuration, end: true),
     };
@@ -1037,6 +1202,7 @@ class _AlbumRowView extends StatefulWidget {
     required this.artist,
     required this.last,
     required this.selected,
+    required this.focus,
     required this.onTap,
     required this.onPlay,
     required this.onContextMenu,
@@ -1048,6 +1214,9 @@ class _AlbumRowView extends StatefulWidget {
   final String? artist;
   final bool last;
   final bool selected;
+
+  /// Whether the list has keyboard focus; see [DesktopListScope.focusOf].
+  final ValueListenable<bool>? focus;
   final VoidCallback onTap;
   final VoidCallback onPlay;
   final ValueChanged<Offset>? onContextMenu;
@@ -1066,13 +1235,20 @@ class _AlbumRowViewState extends State<_AlbumRowView> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => _selectionFocusBuilder(
+    selected: widget.selected,
+    focus: widget.focus,
+    builder: _buildRow,
+  );
+
+  Widget _buildRow(BuildContext context, bool focused) {
     final row = widget.row;
     final selected = widget.selected;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    // A marked or selected row is filled, so its text turns white.
-    final Color? content = selected ? Colors.white : null;
+    // A marked or selected row is filled, so its text turns white; the gray
+    // fill of an unfocused list keeps the text's own colors.
+    final Color? content = selected && focused ? Colors.white : null;
     final body = theme.textTheme.bodyMedium?.copyWith(fontSize: 13);
     final secondary = body?.copyWith(
       color: content ?? scheme.onSurfaceVariant,
@@ -1172,7 +1348,9 @@ class _AlbumRowViewState extends State<_AlbumRowView> {
         onContextMenu: onContextMenu,
         // No hover or press fill: a click marks the row instead.
         child: Material(
-          color: selected ? albumRowSelectionColor(scheme) : Colors.transparent,
+          color: selected
+              ? desktopRowSelectionColor(scheme, focused: focused)
+              : Colors.transparent,
           borderRadius: BorderRadius.circular(8),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
@@ -1231,10 +1409,38 @@ class _AlbumRowViewState extends State<_AlbumRowView> {
   }
 }
 
-/// The fill of a marked album row: the accent darkened by a quarter, under
-/// white text.
-Color albumRowSelectionColor(ColorScheme scheme) =>
-    Color.lerp(scheme.primary, Colors.black, 0.25)!;
+/// The fill of a marked album row under white text: the accent deepened as
+/// the reference app's selection is (blue 10,132,255 gives 0,90,208).
+Color albumRowSelectionColor(ColorScheme scheme) {
+  final accent = HSLColor.fromColor(scheme.primary);
+  return accent
+      .withHue((accent.hue + 4) % 360)
+      .withLightness(accent.lightness * 0.785)
+      .toColor();
+}
+
+/// The fill of a marked album or library row: the accent while its list
+/// has keyboard focus, else a neutral gray.
+Color desktopRowSelectionColor(ColorScheme scheme, {required bool focused}) =>
+    focused
+    ? albumRowSelectionColor(scheme)
+    : Color.alphaBlend(
+        scheme.onSurface.withValues(alpha: 0.18),
+        scheme.surface,
+      );
+
+final ValueListenable<bool> _alwaysFocused = ValueNotifier(true);
+
+/// Builds a row with whether its list has keyboard focus, which only a
+/// [selected] row follows; the tree stays the same, so hover survives.
+Widget _selectionFocusBuilder({
+  required bool selected,
+  required ValueListenable<bool>? focus,
+  required Widget Function(BuildContext context, bool focused) builder,
+}) => ValueListenableBuilder<bool>(
+  valueListenable: selected ? focus ?? _alwaysFocused : _alwaysFocused,
+  builder: (context, focused, _) => builder(context, focused),
+);
 
 /// The hairline between album rows and under a disc heading.
 BorderSide albumSeparatorSide(ColorScheme scheme) =>
@@ -1272,4 +1478,436 @@ class _AlbumDiscHeading extends StatelessWidget {
       ),
     );
   }
+}
+
+// The library layout's tones over the page: the header's fill, its lines
+// and the fill of every other row.
+Color _libraryHeaderColor(ColorScheme scheme) =>
+    Color.alphaBlend(scheme.onSurface.withValues(alpha: 0.025), scheme.surface);
+
+Color _libraryLineColor(ColorScheme scheme) =>
+    Color.alphaBlend(scheme.onSurface.withValues(alpha: 0.12), scheme.surface);
+
+Color _libraryStripeColor(ColorScheme scheme) =>
+    scheme.onSurface.withValues(alpha: 0.05);
+
+/// The favorite star's yellow in a desktop music library app.
+const _libraryStarColor = Color(0xFFF8D848);
+
+/// Lays a library line's [cells] out from the start; a pane narrower than
+/// them clips the end.
+Widget _libraryLine(List<Widget> cells, {required bool clip}) {
+  final line = OverflowBox(
+    alignment: AlignmentDirectional.centerStart,
+    minWidth: 0,
+    maxWidth: double.infinity,
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: cells,
+    ),
+  );
+  return clip ? ClipRect(child: line) : line;
+}
+
+bool _libraryOverflows(List<double> widths, double extent) =>
+    TrackTableLayout.libraryGutter +
+        widths.fold(0.0, (sum, width) => sum + width) >
+    extent;
+
+/// The library layout's 23pt header: 12pt labels between 1pt dividers on a
+/// fill a step off the page, the sorted label bold with a chevron.
+class _LibraryHeader extends StatelessWidget {
+  const _LibraryHeader({
+    required this.columns,
+    required this.widths,
+    required this.extent,
+    required this.sortColumn,
+    required this.ascending,
+    required this.sortableColumns,
+    required this.onSort,
+  });
+
+  final List<TrackTableColumn> columns;
+  final List<double> widths;
+  final double extent;
+  final TrackTableColumn? sortColumn;
+  final bool ascending;
+  final Set<TrackTableColumn>? sortableColumns;
+  final ValueChanged<TrackTableColumn> onSort;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final line = _libraryLineColor(scheme);
+    final style = theme.textTheme.bodySmall?.copyWith(
+      fontSize: 12,
+      fontWeight: FontWeight.w400,
+      color: scheme.onSurfaceVariant,
+    );
+    // Each column ends in a divider that stops short of the edges.
+    Widget divided(double width, Widget child) => SizedBox(
+      width: width,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          child,
+          PositionedDirectional(
+            end: 0,
+            top: 2,
+            bottom: 3,
+            width: 1,
+            child: ColoredBox(color: line),
+          ),
+        ],
+      ),
+    );
+    Widget cell(TrackTableColumn column) {
+      final label = _TrackTableHeader._label(context, column);
+      final sorted = sortColumn == column;
+      final sortable = sortableColumns?.contains(column) ?? true;
+      final end = column == TrackTableColumn.duration;
+      final Widget content;
+      if (column == TrackTableColumn.favorite) {
+        content = Center(
+          child: AppIcon.adaptive(
+            Icons.star_border,
+            size: 13,
+            color: scheme.onSurfaceVariant,
+          ),
+        );
+      } else {
+        final chevron = AppIcon.adaptive(
+          ascending ? Icons.keyboard_arrow_up : Icons.keyboard_arrow_down,
+          size: 11,
+          color: scheme.onSurfaceVariant,
+        );
+        content = Padding(
+          padding: EdgeInsetsDirectional.only(
+            start: TrackTableLayout.libraryTextStart,
+            end: end
+                ? TrackTableLayout.libraryDurationEnd
+                : TrackTableLayout.libraryChevronEnd,
+          ),
+          child: Row(
+            children: [
+              if (sorted && end) ...[chevron, const SizedBox(width: 4)],
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  softWrap: false,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: end ? TextAlign.end : TextAlign.start,
+                  style: sorted
+                      ? style?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: scheme.onSurface,
+                        )
+                      : style,
+                ),
+              ),
+              if (sorted && !end) ...[const SizedBox(width: 4), chevron],
+            ],
+          ),
+        );
+      }
+      return Semantics(
+        button: sortable,
+        label: sorted
+            ? (ascending
+                  ? context.l10n.desktopTableSortedAscending(label)
+                  : context.l10n.desktopTableSortedDescending(label))
+            : label,
+        onTap: sortable ? () => onSort(column) : null,
+        excludeSemantics: true,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: sortable ? () => onSort(column) : null,
+          child: content,
+        ),
+      );
+    }
+
+    return ColoredBox(
+      color: _libraryHeaderColor(scheme),
+      child: DecoratedBox(
+        position: DecorationPosition.foreground,
+        decoration: BoxDecoration(
+          border: Border(bottom: BorderSide(color: line)),
+        ),
+        child: _libraryLine(clip: _libraryOverflows(widths, extent), [
+          divided(TrackTableLayout.libraryGutter, const SizedBox.shrink()),
+          for (final (index, column) in columns.indexed)
+            divided(widths[index], cell(column)),
+        ]),
+      ),
+    );
+  }
+}
+
+/// One song of a [SliverTrackTable.libraryLayout] list: a striped 22pt row
+/// with no hover fill, filled across the pane while marked.
+class _LibraryRowView extends StatefulWidget {
+  const _LibraryRowView({
+    super.key,
+    required this.row,
+    required this.index,
+    required this.columns,
+    required this.widths,
+    required this.extent,
+    required this.selected,
+    required this.focus,
+    required this.onTap,
+    required this.onContextMenu,
+  });
+
+  final TrackTableRow row;
+
+  /// The row's place in the list, which sets its stripe.
+  final int index;
+  final List<TrackTableColumn> columns;
+  final List<double> widths;
+  final double extent;
+  final bool selected;
+  final ValueListenable<bool>? focus;
+  final VoidCallback onTap;
+  final ValueChanged<Offset>? onContextMenu;
+
+  @override
+  State<_LibraryRowView> createState() => _LibraryRowViewState();
+}
+
+class _LibraryRowViewState extends State<_LibraryRowView> {
+  // Hover only shows the favorite star, so it rebuilds only that.
+  final _hovered = ValueNotifier<bool>(false);
+
+  @override
+  void dispose() {
+    _hovered.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => _selectionFocusBuilder(
+    selected: widget.selected,
+    focus: widget.focus,
+    builder: _buildRow,
+  );
+
+  Widget _buildRow(BuildContext context, bool focused) {
+    final row = widget.row;
+    final selected = widget.selected;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final Color? content = selected && focused ? Colors.white : null;
+    final text = theme.textTheme.bodyMedium?.copyWith(
+      fontSize: 13,
+      fontWeight: FontWeight.w400,
+      color: content ?? scheme.onSurface,
+    );
+    final onContextMenu = widget.onContextMenu;
+
+    Widget plain(String? value, {bool end = false}) => Padding(
+      padding: EdgeInsetsDirectional.only(
+        start: end ? 0 : TrackTableLayout.libraryTextStart,
+        end: end ? TrackTableLayout.libraryDurationEnd : 4,
+      ),
+      child: Align(
+        alignment: end
+            ? AlignmentDirectional.centerEnd
+            : AlignmentDirectional.centerStart,
+        child: Text(
+          value ?? '',
+          maxLines: 1,
+          softWrap: false,
+          overflow: TextOverflow.ellipsis,
+          style: end
+              ? text?.copyWith(
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                )
+              : text,
+        ),
+      ),
+    );
+
+    final more = onContextMenu == null
+        ? const SizedBox(width: TrackTableLayout.libraryMore)
+        : Builder(
+            builder: (buttonContext) => IconButton(
+              tooltip: MaterialLocalizations.of(context).showMenuTooltip,
+              padding: EdgeInsets.zero,
+              style: IconButton.styleFrom(
+                fixedSize: const Size(TrackTableLayout.libraryMore, 20),
+                minimumSize: const Size(TrackTableLayout.libraryMore, 20),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              icon: AppIcon.adaptive(
+                Icons.more_horiz,
+                size: 18,
+                color: content ?? scheme.primary,
+              ),
+              onPressed: () => onContextMenu(
+                contextMenuPositionBelow(buttonContext) ?? Offset.zero,
+              ),
+            ),
+          );
+
+    Widget favorite() {
+      final l10n = context.l10n;
+      Widget star(bool on) => ValueListenableBuilder<bool>(
+        valueListenable: _hovered,
+        builder: (context, hovered, _) {
+          // An empty star shows under the pointer and on the marked row.
+          if (!on && !hovered && !selected) return const SizedBox.shrink();
+          final icon = Center(
+            child: AppIcon.adaptive(
+              on ? Icons.star : Icons.star_border,
+              size: 13,
+              color: content ?? _libraryStarColor,
+            ),
+          );
+          final toggle = row.onToggleFavorite;
+          if (toggle == null) return icon;
+          return Tooltip(
+            message: on
+                ? l10n.trackOptionRemoveFromLoved
+                : l10n.trackOptionAddToLoved,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: toggle,
+              child: icon,
+            ),
+          );
+        },
+      );
+      final favorite = row.favorite;
+      if (favorite == null) return star(false);
+      return Consumer(builder: (context, ref, _) => star(ref.watch(favorite)));
+    }
+
+    Widget cell(TrackTableColumn column) => switch (column) {
+      TrackTableColumn.number => plain(row.number?.toString(), end: true),
+      TrackTableColumn.title => Row(
+        children: [
+          Expanded(child: plain(row.title)),
+          more,
+        ],
+      ),
+      TrackTableColumn.artist => plain(row.displayArtist),
+      TrackTableColumn.album => plain(row.album),
+      TrackTableColumn.genre => plain(row.genre),
+      TrackTableColumn.favorite => favorite(),
+      TrackTableColumn.quality => plain(row.quality),
+      TrackTableColumn.duration => plain(row.displayDuration, end: true),
+    };
+
+    // The current song's glyph fills the leading gutter.
+    final rowPlayback = row.playback;
+    final gutter = rowPlayback == null
+        ? const SizedBox.shrink()
+        : Consumer(
+            builder: (context, ref, _) {
+              final playback = ref.watch(rowPlayback);
+              if (!playback.isCurrent) return const SizedBox.shrink();
+              return Center(
+                child: NowPlayingIndicator(
+                  playing: playback.isPlaying,
+                  color: content ?? scheme.primary,
+                  size: 11,
+                ),
+              );
+            },
+          );
+
+    return Semantics(
+      selected: selected,
+      label: [row.title, ?row.artist].join(', '),
+      child: DesktopContextMenuRegion(
+        onContextMenu: onContextMenu,
+        child: ColoredBox(
+          color: selected
+              ? desktopRowSelectionColor(scheme, focused: focused)
+              : widget.index.isOdd
+              ? _libraryStripeColor(scheme)
+              : Colors.transparent,
+          // No hover or press fill: a click marks the row instead.
+          child: InkWell(
+            onTap: widget.onTap,
+            onHover: (hovered) => _hovered.value = hovered,
+            hoverColor: Colors.transparent,
+            highlightColor: Colors.transparent,
+            splashFactory: NoSplash.splashFactory,
+            child: _libraryLine(
+              clip: _libraryOverflows(widget.widths, widget.extent),
+              [
+                SizedBox(width: TrackTableLayout.libraryGutter, child: gutter),
+                for (final (index, column) in widget.columns.indexed)
+                  SizedBox(width: widget.widths[index], child: cell(column)),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Continues a library layout table's stripes after [rowCount] rows to the
+/// pane's end. Place it last; it is at least [minExtent] tall.
+class SliverTrackTableFill extends StatelessWidget {
+  const SliverTrackTableFill({
+    super.key,
+    required this.rowCount,
+    this.minExtent = 0,
+  });
+
+  final int rowCount;
+  final double minExtent;
+
+  @override
+  Widget build(BuildContext context) => SliverFillRemaining(
+    hasScrollBody: false,
+    child: ConstrainedBox(
+      constraints: BoxConstraints(minHeight: minExtent),
+      child: CustomPaint(
+        painter: _StripesPainter(
+          firstRow: rowCount,
+          rowHeight: TrackTableLayout.libraryRowHeightFor(context),
+          color: _libraryStripeColor(Theme.of(context).colorScheme),
+        ),
+      ),
+    ),
+  );
+}
+
+class _StripesPainter extends CustomPainter {
+  const _StripesPainter({
+    required this.firstRow,
+    required this.rowHeight,
+    required this.color,
+  });
+
+  final int firstRow;
+  final double rowHeight;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()..color = color;
+    var top = 0.0;
+    for (var row = firstRow; top < size.height; row++) {
+      if (row.isOdd) {
+        canvas.drawRect(Rect.fromLTWH(0, top, size.width, rowHeight), paint);
+      }
+      top += rowHeight;
+    }
+  }
+
+  @override
+  bool shouldRepaint(_StripesPainter oldDelegate) =>
+      firstRow != oldDelegate.firstRow ||
+      rowHeight != oldDelegate.rowHeight ||
+      color != oldDelegate.color;
 }

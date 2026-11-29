@@ -39,6 +39,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
 
 import 'support/page_back.dart';
+import 'support/tooltip_finder.dart';
 
 class _Settings extends SettingsNotifier {
   _Settings(this.initial);
@@ -289,6 +290,22 @@ void main() {
   AppLocalizations l10nOf(WidgetTester tester) =>
       AppLocalizations.of(tester.element(find.byType(QueueTab)));
 
+  /// What opens the sort choices: Material's Sort tool, Mornye's Filters
+  /// button, which on a computer is the toolbar's Filters disc.
+  Finder sortMenuButton(
+    WidgetTester tester, {
+    required bool desktop,
+    required bool mornye,
+  }) {
+    final l10n = l10nOf(tester);
+    if (desktop && mornye) {
+      return findByTooltip(l10n.libraryFilterTitle).hitTestable();
+    }
+    return find
+        .text(mornye ? l10n.libraryFilterTitle : l10n.libraryFilterSortLatest)
+        .hitTestable();
+  }
+
   Finder toolButton(String? tooltip, {String? label}) => find
       .byWidgetPredicate(
         (widget) =>
@@ -447,11 +464,7 @@ void main() {
         await pumpLibrary(tester, desktop: desktop, mornye: mornye);
         final l10n = l10nOf(tester);
         await tester.tap(
-          find
-              .text(
-                mornye ? l10n.libraryFilterTitle : l10n.libraryFilterSortLatest,
-              )
-              .hitTestable(),
+          sortMenuButton(tester, desktop: desktop, mornye: mornye),
         );
         for (var i = 0; i < 10; i++) {
           await tester.pump(const Duration(milliseconds: 50));
@@ -504,11 +517,7 @@ void main() {
           findsNothing,
         );
         await tester.tap(
-          find
-              .text(
-                mornye ? l10n.libraryFilterTitle : l10n.libraryFilterSortLatest,
-              )
-              .hitTestable(),
+          sortMenuButton(tester, desktop: desktop, mornye: mornye),
         );
         for (var i = 0; i < 10; i++) {
           await tester.pump(const Duration(milliseconds: 50));
@@ -632,13 +641,7 @@ void main() {
               : l10n.libraryFilterSortYearAsc;
           final mode = newest ? 'year-desc' : 'year-asc';
           await tester.tap(
-            find
-                .text(
-                  mornye
-                      ? l10n.libraryFilterTitle
-                      : l10n.libraryFilterSortLatest,
-                )
-                .hitTestable(),
+            sortMenuButton(tester, desktop: desktop, mornye: mornye),
           );
           for (var i = 0; i < 10; i++) {
             await tester.pump(const Duration(milliseconds: 50));

@@ -241,6 +241,31 @@ void main() {
     },
   );
 
+  testWidgets('the mark turns gray in an inactive window', (tester) async {
+    await _pumpAlbum(tester);
+    final scheme = Theme.of(tester.element(find.text('Alpha'))).colorScheme;
+    await _click(tester, find.text('Bravo'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<Material>(_rowFill('Bravo')).color,
+      albumRowSelectionColor(scheme),
+    );
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<Material>(_rowFill('Bravo')).color,
+      desktopRowSelectionColor(scheme, focused: false),
+    );
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<Material>(_rowFill('Bravo')).color,
+      albumRowSelectionColor(scheme),
+    );
+  });
+
   testWidgets('an album of two discs heads each disc', (tester) async {
     await _pumpAlbum(tester, twoDiscs: true);
     expect(find.text('Disc 1'), findsOneWidget);

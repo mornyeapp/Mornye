@@ -577,6 +577,89 @@ class _QueueTabState extends ConsumerState<QueueTab> {
     },
   );
 
+  /// Mornye on a computer lists Songs in a desktop music library app's
+  /// striped table, with the page's tools in the toolbar.
+  bool _songsTableLayout(BuildContext context, String filterMode) =>
+      context.isMornye &&
+      isDesktopPlatform &&
+      widget.librarySection != null &&
+      (filterMode == 'all' || filterMode == 'singles');
+
+  /// The Songs table's toolbar: More with Shuffle and Create playlist, then
+  /// Filters and the library search field.
+  List<Widget> _buildSongsTableToolbar(
+    BuildContext context, {
+    required List<UnifiedLibraryItem> songs,
+    required int totalTrackCount,
+    required bool showSearchField,
+  }) {
+    final l10n = context.l10n;
+    final filterCount = _activeFilterCount;
+    // As on the other Songs layouts: another app takes one song at a time.
+    final shuffle =
+        widget.librarySection == 'all' && ref.watch(playerUiEnabledProvider);
+    return [
+      Builder(
+        builder: (buttonContext) => IconButton(
+          tooltip: MaterialLocalizations.of(context).moreButtonTooltip,
+          icon: const AppIcon.adaptive(Icons.more_horiz),
+          onPressed: () => showContextMenu(
+            buttonContext,
+            position: contextMenuPositionBelow(buttonContext) ?? Offset.zero,
+            groups: [
+              [
+                if (shuffle)
+                  ContextMenuAction(
+                    icon: Icons.shuffle,
+                    label: l10n.actionShuffle,
+                    onSelected: songs.isEmpty || _isSelectionMode
+                        ? null
+                        : () => _shuffleLibrarySongs(
+                            songs,
+                            complete: songs.length >= totalTrackCount,
+                          ),
+                  ),
+                ContextMenuAction(
+                  icon: Icons.add,
+                  label: l10n.collectionCreatePlaylist,
+                  onSelected: () => _showCreatePlaylistDialog(context),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+      IconButton(
+        tooltip: l10n.libraryFilterTitle,
+        icon: Badge(
+          isLabelVisible: filterCount > 0,
+          label: Text('$filterCount'),
+          child: const AppIcon.adaptive(Icons.filter_list),
+        ),
+        onPressed: () => _showFilterSheet(context),
+      ),
+      // Ready to type in, as on Albums, but it never takes focus by itself.
+      if (showSearchField)
+        SizedBox(
+          width: 220,
+          child: AppSearchField(
+            key: const ValueKey('songs-toolbar-search'),
+            controller: _searchController,
+            focusNode: _searchFocusNode,
+            compact: true,
+            hintText: l10n.librarySearchHint,
+            clearTooltip: l10n.dialogClear,
+            samplesBackdrop: false,
+            onChanged: _onSearchChanged,
+            onClear: () {
+              _clearSearch();
+              FocusScope.of(context).unfocus();
+            },
+          ),
+        ),
+    ];
+  }
+
   void _resetLibraryPaging() {
     _pageRefresh++;
     _pager.resetPaging();
@@ -1118,6 +1201,7 @@ class _QueueTabState extends ConsumerState<QueueTab> {
         hasCollections ||
         hasActiveSearch;
     final showSearchField = shouldShowLibraryControls || hasQueueItems;
+    final songsTable = _songsTableLayout(context, historyFilterMode);
     final listInset = wideListInset(context);
     if (!searchingLibrary) {
       _scheduleBlankLibraryRepair(
@@ -1181,6 +1265,18 @@ class _QueueTabState extends ConsumerState<QueueTab> {
                       const OpenAudioButton(),
                     ],
                   )
+                else if (songsTable)
+                  AppSliverHeader.page(
+                    title: context.l10n.searchSongs,
+                    actions: _buildSongsTableToolbar(
+                      context,
+                      songs: selectionItems,
+                      totalTrackCount: getFilterData(
+                        historyFilterMode,
+                      ).totalTrackCount,
+                      showSearchField: showSearchField,
+                    ),
+                  )
                 else
                   AppSliverHeader.page(
                     title: widget.librarySection == 'playlists'
@@ -1189,7 +1285,7 @@ class _QueueTabState extends ConsumerState<QueueTab> {
                     actions: [if (showSearchField) _buildSearchAction()],
                   ),
 
-                if (showSearchField)
+                if (showSearchField && !songsTable)
                   SliverToBoxAdapter(
                     key: _searchFieldKey,
                     child: Padding(
