@@ -232,7 +232,7 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
               ),
             ),
             PositionedDirectional(
-              bottom: mornye ? 12 : 20,
+              bottom: mornye ? 11 : 20,
               end: mornye ? 10 : 20,
               child: ValueListenableBuilder<DesktopInspectorPanel?>(
                 valueListenable: desktopInspectorPanel,
@@ -1044,30 +1044,80 @@ class _Capsule extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final mornye = context.isMornye;
     final fill = mornye
-        ? Colors.white.withValues(alpha: 0.12)
+        ? Colors.white.withValues(alpha: 0.14)
         : scheme.surfaceContainerHigh.withValues(alpha: 0.72);
-    // Mornye's capsule is 35 pt tall with a light rim, its buttons plain
+    // Mornye's capsule is 36 pt tall with a glass rim, its buttons plain
     // glyphs 35 pt apart.
-    return DecoratedBox(
-      decoration: ShapeDecoration(
-        color: fill,
-        shape: StadiumBorder(
-          side: mornye
-              ? BorderSide(
-                  color: Colors.white.withValues(alpha: 0.18),
-                  width: 0.5,
-                )
-              : BorderSide.none,
-        ),
-      ),
+    final capsule = DecoratedBox(
+      decoration: ShapeDecoration(color: fill, shape: const StadiumBorder()),
       child: Padding(
         padding: mornye
-            ? const EdgeInsets.symmetric(horizontal: 2.5)
+            ? const EdgeInsets.symmetric(horizontal: 2.5, vertical: 0.5)
             : const EdgeInsets.all(4),
         child: child,
       ),
     );
+    return mornye
+        ? CustomPaint(
+            foregroundPainter: const _GlassRimPainter(),
+            child: capsule,
+          )
+        : capsule;
   }
+}
+
+/// The reference app's glass capsule edge: a bright hairline along the top
+/// and bottom with a soft glow inside it, and a dark one down the sides.
+class _GlassRimPainter extends CustomPainter {
+  const _GlassRimPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    LinearGradient vertical(List<Color> colors, List<double> stops) =>
+        LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: colors,
+          stops: stops,
+        );
+    const light = Color(0xd4ffffff);
+    const dark = Color(0x9c000000);
+    const clear = Color(0x00ffffff);
+    final radius = Radius.circular(rect.height / 2);
+    // The inside brightens toward both edges, then a glow under the rim.
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(rect, radius),
+      Paint()
+        ..shader = vertical(
+          const [Color(0x1affffff), clear, clear, Color(0x1fffffff)],
+          const [0, 0.25, 0.75, 1],
+        ).createShader(rect),
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(rect.deflate(0.75), radius),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 0.5
+        ..shader = vertical(
+          const [Color(0x73ffffff), clear, clear, Color(0x73ffffff)],
+          const [0, 0.1, 0.9, 1],
+        ).createShader(rect),
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(rect.deflate(0.25), radius),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 0.5
+        ..shader = vertical(
+          const [light, dark, dark, light],
+          const [0.02, 0.3, 0.7, 0.98],
+        ).createShader(rect),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_GlassRimPainter oldDelegate) => false;
 }
 
 /// A round icon button over the artwork backdrop; [selected] fills it.

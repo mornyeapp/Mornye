@@ -78,6 +78,45 @@ void main() {
     expect(calls, isEmpty);
   });
 
+  testWidgets('the compact Mornye capsule fits 35 pt and draws a knob', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          systemVolumeProvider.overrideWith((ref) => Stream.value(1.0)),
+        ],
+        child: MaterialApp(
+          theme: MornyeTheme.build(Brightness.dark),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: 174,
+                child: PlayerVolumeControl(compact: true),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final slider = find.byType(Slider);
+    expect(tester.getSize(slider), const Size(114.5, 35));
+    final theme = SliderTheme.of(tester.element(slider));
+    expect(theme.thumbShape?.getPreferredSize(true, false), const Size(24, 13));
+    expect(theme.trackHeight, 6);
+    // At full volume the knob's end meets the track's end.
+    final track = theme.trackShape!.getPreferredRect(
+      parentBox: tester.renderObject<RenderBox>(slider),
+      sliderTheme: theme,
+    );
+    expect(track.left, 12);
+    expect(track.right, 114.5 - 12);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('Slow volume writes coalesce and cannot reset an active drag', (
     tester,
   ) async {

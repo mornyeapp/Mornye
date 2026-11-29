@@ -179,8 +179,9 @@ class _PlayerVolumeControlState extends ConsumerState<PlayerVolumeControl> {
               _request((value - 0.05).clamp(0, 1));
             },
       child: Padding(
+        // The compact track starts 12 pt in; the speaker ends 12.5 pt in.
         padding: widget.compact
-            ? const EdgeInsetsDirectional.fromSTEB(6, 0, 8, 0)
+            ? const EdgeInsetsDirectional.fromSTEB(12, 0, 12.5, 0)
             : const EdgeInsets.symmetric(horizontal: 28),
         child: !context.isMornye
             ? _materialSlider(context, value, enabled: volume != null)
@@ -200,10 +201,17 @@ class _PlayerVolumeControlState extends ConsumerState<PlayerVolumeControl> {
                         ignoring: volume == null,
                         child: Opacity(
                           opacity: volume == null ? 0.4 : 1,
+                          // Compact: the capsule's 35 pt, a 6 pt track and a
+                          // 24 by 13 pt white knob, as the reference app's.
                           child: MornyePlayerSlider(
                             value: value,
+                            height: widget.compact ? 35 : 44,
+                            inset: widget.compact
+                                ? 0
+                                : MornyePlayerSlider.horizontalInset,
+                            knob: widget.compact ? const Size(24, 13) : null,
                             activeColor: widget.foreground.withValues(
-                              alpha: 0.70,
+                              alpha: widget.compact ? 0.85 : 0.70,
                             ),
                             inactiveColor: widget.foreground.withValues(
                               alpha: 0.12,
@@ -219,10 +227,10 @@ class _PlayerVolumeControlState extends ConsumerState<PlayerVolumeControl> {
                       ),
                     ),
                   ),
-                  const SizedBox(width: 10),
+                  SizedBox(width: widget.compact ? 13 : 10),
                   Icon(
                     CupertinoIcons.speaker_3_fill,
-                    size: widget.compact ? 18 : 16,
+                    size: widget.compact ? 22 : 16,
                     color: widget.foreground.withValues(
                       alpha: widget.compact ? 0.9 : 0.54,
                     ),
