@@ -110,9 +110,12 @@ class PlayerPlaybackControls extends ConsumerWidget {
         : compact
         ? (isPlaying ? 44.0 : 40.0)
         : (isPlaying ? 60.0 : 54.0);
+    // The desktop times are faint, white at 31% in the reference app.
     final timeStyle = Theme.of(context).textTheme.bodySmall?.copyWith(
       fontSize: desktopMornye ? 10 : null,
-      color: colorScheme.onSurfaceVariant,
+      color: desktopMornye
+          ? colorScheme.onSurface.withValues(alpha: 0.31)
+          : colorScheme.onSurfaceVariant,
     );
     // Time runs left to right in every language: the timeline and the
     // transport keep their order in right-to-left layouts, as Material and

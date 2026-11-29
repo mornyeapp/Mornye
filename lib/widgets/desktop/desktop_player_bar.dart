@@ -92,7 +92,7 @@ class DesktopPlayerBar extends ConsumerWidget {
     if (!ref.watch(playerUiEnabledProvider)) return const SizedBox.shrink();
     final mediaItem = ref.watch(currentMediaItemProvider).value;
     return context.isMornye
-        ? _MornyePlayerBar(mediaItem: mediaItem)
+        ? _OpaqueLabels(child: _MornyePlayerBar(mediaItem: mediaItem))
         // The bar takes the track's artwork scheme; the downloads popover
         // it hosts keeps the app scheme. Only the fill fades: moving the
         // whole scheme rebuilt the bar on every frame of a song change.
@@ -105,6 +105,32 @@ class DesktopPlayerBar extends ConsumerWidget {
               appTheme: Theme.of(context),
             ),
           );
+  }
+}
+
+/// Fully white labels on the glass capsule, where the page's are 85%: the
+/// reference app's capsule text and glyphs measure 255.
+class _OpaqueLabels extends StatelessWidget {
+  const _OpaqueLabels({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final label = theme.colorScheme.onSurface;
+    if (label.a == 1) return child;
+    final opaque = label.withValues(alpha: 1);
+    return Theme(
+      data: theme.copyWith(
+        colorScheme: theme.colorScheme.copyWith(onSurface: opaque),
+        textTheme: theme.textTheme.apply(
+          bodyColor: opaque,
+          displayColor: opaque,
+        ),
+      ),
+      child: child,
+    );
   }
 }
 
@@ -1034,10 +1060,8 @@ class _MornyeLcdLines extends ConsumerWidget {
               maxCycles: 2,
               child: Text(
                 subtitle,
-                // Keep the subtitle legible over the capsule's glass.
-                style: style?.copyWith(
-                  color: colorScheme.onSurface.withValues(alpha: 0.78),
-                ),
+                // As white as the title, as the reference app's measures.
+                style: style?.copyWith(color: colorScheme.onSurface),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),

@@ -637,11 +637,14 @@ class _PlayerColumn extends StatelessWidget {
       mediaItem.artist,
       mediaItem.album,
     ].whereType<String>().where((part) => part.trim().isNotEmpty).join(' · ');
-    final subtitleStyle =
-        (mornye
-                ? textTheme.bodyMedium?.copyWith(fontSize: 13)
-                : textTheme.titleSmall)
-            ?.copyWith(color: colorScheme.onSurfaceVariant);
+    // Mornye's title is fully white and its subtitle white at 56%, as the
+    // reference app's measure over the artwork.
+    final subtitleStyle = mornye
+        ? textTheme.bodyMedium?.copyWith(
+            fontSize: 13,
+            color: colorScheme.onSurface.withValues(alpha: 0.56),
+          )
+        : textTheme.titleSmall?.copyWith(color: colorScheme.onSurfaceVariant);
     return [
       SizedBox(height: mornye ? 19 : 28),
       Row(
@@ -662,7 +665,7 @@ class _PlayerColumn extends StatelessWidget {
                                 : textTheme.titleLarge)
                             ?.copyWith(
                               fontWeight: FontWeight.w600,
-                              color: colorScheme.onSurface,
+                              color: colorScheme.onSurface.withValues(alpha: 1),
                             ),
                     maxLines: 1,
                   ),

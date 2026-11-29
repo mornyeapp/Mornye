@@ -156,8 +156,9 @@ void main() {
         .ancestor(of: find.text('Play'), matching: find.byType(CupertinoButton))
         .first;
     final playButton = tester.widget<CupertinoButton>(play);
-    expect(playButton.color, scheme.onSurface);
-    expect(scheme.onSurface, Colors.white);
+    // Labels are white at 85% there; the pill is brighter, at 95%.
+    expect(scheme.onSurface, const Color(0xd9ffffff));
+    expect(playButton.color, Colors.white.withValues(alpha: 0.95));
     expect(tester.widget<Text>(find.text('Play')).style?.color, scheme.surface);
     expect(tester.getSize(play), const Size(130, 36));
     expect(tester.getCenter(play).dy, 322 - 18);

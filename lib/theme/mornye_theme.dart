@@ -262,6 +262,9 @@ class MornyeTheme extends ThemeExtension<MornyeTheme> {
     // Dark desktop windows use the reference app's graphite, not black, so
     // grouped surfaces step lighter than the page instead of darker.
     final desktopDark = dark && isDesktopPlatform;
+    // There, text and glyphs take the system label color, white at 85%
+    // (221 on the page); the sidebar's rows stay fully white.
+    final label = desktopDark ? const Color(0xd9ffffff) : foreground;
     final surface = desktopDark
         ? const Color(0xff232323)
         : dark
@@ -291,7 +294,7 @@ class MornyeTheme extends ThemeExtension<MornyeTheme> {
           secondaryContainer: grouped,
           onSecondaryContainer: foreground,
           surface: surface,
-          onSurface: foreground,
+          onSurface: label,
           surfaceContainerLowest: surface,
           surfaceContainerLow: grouped,
           surfaceContainer: grouped,
@@ -320,14 +323,14 @@ class MornyeTheme extends ThemeExtension<MornyeTheme> {
     final type = CupertinoThemeData(brightness: brightness).textTheme;
     final text = type.textStyle.copyWith(
       inherit: true,
-      color: foreground,
+      color: label,
       fontFamily:
           fontFamily ??
           (apple || useSystemFont ? type.textStyle.fontFamily : 'Inter'),
     );
     final display = type.navLargeTitleTextStyle.copyWith(
       inherit: true,
-      color: foreground,
+      color: label,
       fontFamily:
           fontFamily ??
           (apple || useSystemFont

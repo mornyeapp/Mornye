@@ -1357,8 +1357,10 @@ class _MornyeHeaderButton extends StatelessWidget {
               : const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           minimumSize: desktop ? const Size(130, 36) : null,
           borderRadius: BorderRadius.circular(desktop ? 18 : 28),
+          // The inverse pill is 95% opaque: 243 on the reference app's dark
+          // page, brighter than its 85% labels.
           color: inverse
-              ? scheme.onSurface
+              ? scheme.onSurface.withValues(alpha: 0.95)
               : filled
               ? scheme.primary
               : scheme.onSurface.withValues(
