@@ -13,12 +13,16 @@ class TvTapTarget extends StatelessWidget {
     required this.child,
     this.onTap,
     this.onLongPress,
+    this.onLongPressUp,
     this.behavior,
   });
 
   final Widget child;
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
+
+  /// The release of a held press, which then does not count as a tap.
+  final VoidCallback? onLongPressUp;
   final HitTestBehavior? behavior;
 
   @override
@@ -28,6 +32,7 @@ class TvTapTarget extends StatelessWidget {
     child: GestureDetector(
       onTap: onTap,
       onLongPress: onLongPress,
+      onLongPressUp: onLongPressUp,
       behavior: behavior,
       child: child,
     ),

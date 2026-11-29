@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -15,6 +16,7 @@ import 'package:mornye/services/album_completeness.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_search_field.dart';
+import 'package:mornye/widgets/desktop/hover_play_button.dart';
 import 'package:mornye/widgets/library_search_results.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -340,6 +342,70 @@ void main() {
     await tester.pump(const Duration(milliseconds: 350));
     await tester.pumpAndSettle();
     expect(find.text('Album 0'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('desktop rings a held cover on release, not on press', (
+    tester,
+  ) async {
+    debugDesktopPlatformOverride = true;
+    addTearDown(() => debugDesktopPlatformOverride = null);
+    tester.view.physicalSize = const Size(1200, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          settingsProvider.overrideWith(_Settings.new),
+          downloadHistoryProvider.overrideWith(_History.new),
+          libraryBrowsePageLoaderProvider.overrideWithValue(
+            (page) async => LibraryBrowsePage([_album(0), _album(1)]),
+          ),
+        ],
+        child: MaterialApp(
+          theme: MornyeTheme.build(Brightness.dark),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: MornyeLibraryScreen(
+              page: MornyeLibraryPage.albums,
+              onOpenSection: (_) {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final ring = find.byWidgetPredicate(
+      (widget) =>
+          widget is DecoratedBox &&
+          widget.decoration is BoxDecoration &&
+          (widget.decoration as BoxDecoration).border is Border &&
+          ((widget.decoration as BoxDecoration).border! as Border).top.width ==
+              4,
+    );
+    final cover = tester.getCenter(find.byType(LibraryBrowseArtwork).first);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(mouse.removePointer);
+    await mouse.moveTo(cover);
+    await tester.pump();
+    // Hovering adds nothing over the cover.
+    expect(find.byType(DesktopHoverPlayButton), findsNothing);
+
+    await mouse.down(cover);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(ring, findsNothing);
+    await tester.pump(kLongPressTimeout);
+    expect(ring, findsNothing);
+    await mouse.up();
+    await tester.pumpAndSettle();
+    expect(ring, findsOneWidget);
+    // A held press does not open the album.
+    expect(find.text('Album 0').hitTestable(), findsOneWidget);
+
+    await tester.tapAt(const Offset(1100, 800), kind: PointerDeviceKind.mouse);
+    await tester.pumpAndSettle();
+    expect(ring, findsNothing);
     expect(tester.takeException(), isNull);
   });
 
