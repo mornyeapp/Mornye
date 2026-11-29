@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/app_switch.dart';
+import 'package:mornye/widgets/mornye_liquid_backdrop.dart';
 import 'package:mornye/widgets/mornye_selection_pill.dart';
 
 /// The Mornye controls a finger moves keep the finger's velocity when let
@@ -46,18 +47,16 @@ void main() {
 
     /// The resting pill's directional alignment: -1, 0 and 1 for the slots.
     double pill(WidgetTester tester) {
-      final align = tester.widget<Align>(
-        find
-            .descendant(
-              of: find.byType(MornyeSelectionPill),
-              matching: find.byWidgetPredicate(
-                (widget) =>
-                    widget is Align && widget.alignment is AlignmentDirectional,
-              ),
-            )
-            .first,
+      final control = find.byType(MornyeSelectionPill);
+      final fill = find.descendant(
+        of: control,
+        matching: find.byType(DecoratedBox),
       );
-      return (align.alignment as AlignmentDirectional).start;
+      final travel =
+          tester.getSize(control).width - tester.getSize(fill.first).width;
+      return 2 *
+          (tester.getCenter(fill.first).dx - tester.getCenter(control).dx) /
+          travel;
     }
 
     testWidgets('a new selection mid-move goes on from the pill velocity', (
@@ -122,7 +121,7 @@ void main() {
       setUp(() => debugSelectionLensSupported = true);
       tearDown(() => debugSelectionLensSupported = null);
 
-      Future<void> pumpLens(WidgetTester tester) async {
+      Future<void> pumpLens(WidgetTester tester, {bool masked = false}) async {
         selected = 0;
         lift = 0;
         await tester.pumpWidget(
@@ -140,6 +139,7 @@ void main() {
                       selectedIndex: selected,
                       padding: EdgeInsets.zero,
                       liquidInteraction: true,
+                      selectionColor: masked ? Colors.blue : null,
                       onChanged: (value) => update(() => selected = value),
                       interactionBuilder: (_, progress, child) {
                         lift = progress;
@@ -210,6 +210,28 @@ void main() {
         await tester.pumpAndSettle();
         expect(pill(tester), 1);
         expect(lift, 0);
+      });
+
+      testWidgets('sliding a fully lifted lens reuses its glass', (
+        tester,
+      ) async {
+        await pumpLens(tester, masked: true);
+        final gesture = await tester.startGesture(
+          tester.getCenter(find.text('A')),
+        );
+        await gesture.moveBy(const Offset(30, 0));
+        await tester.pumpAndSettle();
+        final lens = find.byWidgetPredicate(
+          (widget) => widget is MornyeLiquidBackdrop && widget.interaction,
+        );
+        final glass = tester.widget<MornyeLiquidBackdrop>(lens);
+        final before = tester.getCenter(lens);
+        await gesture.moveBy(const Offset(100, 0));
+        await tester.pump();
+        expect(tester.getCenter(lens).dx, closeTo(before.dx + 100, 0.01));
+        expect(tester.widget<MornyeLiquidBackdrop>(lens), same(glass));
+        await gesture.up();
+        await tester.pumpAndSettle();
       });
 
       testWidgets('the lens is down once the pill is near its slot, and a '

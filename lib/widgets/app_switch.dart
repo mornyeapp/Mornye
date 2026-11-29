@@ -108,7 +108,6 @@ class _MornyeSwitchState extends State<_MornyeSwitch>
   late final AnimationController _press = AnimationController.unbounded(
     vsync: this,
   );
-  late final Listenable _thumbChanges = Listenable.merge([_thumb, _press]);
 
   @override
   void didUpdateWidget(_MornyeSwitch oldWidget) {
@@ -169,9 +168,11 @@ class _MornyeSwitchState extends State<_MornyeSwitch>
   }
 
   void _place(double position) {
+    final wasOn = (_dragPosition ?? (widget.value ? 1.0 : 0.0)) >= 0.5;
     _dragPosition = position;
     _thumbTarget = null;
     _thumb.value = position;
+    if ((position >= 0.5) != wasOn) setState(() {});
   }
 
   @override
@@ -263,24 +264,28 @@ class _MornyeSwitchState extends State<_MornyeSwitch>
         borderRadius: BorderRadius.circular(14),
       ),
       child: AnimatedBuilder(
-        animation: _thumbChanges,
+        animation: _thumb,
         // The thumb stays inside the track when the spring runs past a side.
-        builder: (context, child) {
-          final held = lens ? _press.value.clamp(0.0, 1.0) : 0.0;
-          return Align(
-            alignment: AlignmentDirectional(
-              -1 + _thumb.value.clamp(0.0, 1.0) * 2,
-              0,
+        builder: (context, child) => Align(
+          alignment: AlignmentDirectional(
+            -1 + _thumb.value.clamp(0.0, 1.0) * 2,
+            0,
+          ),
+          child: child,
+        ),
+        child: AnimatedBuilder(
+          animation: _press,
+          builder: (context, child) {
+            final held = lens ? _press.value.clamp(0.0, 1.0) : 0.0;
+            return held > 0 ? _heldThumb(held) : child!;
+          },
+          child: Container(
+            width: 37,
+            height: 24,
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(12),
             ),
-            child: held > 0 ? _heldThumb(held) : child,
-          );
-        },
-        child: Container(
-          width: 37,
-          height: 24,
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(12),
           ),
         ),
       ),
@@ -320,7 +325,7 @@ class _MornyeSwitchState extends State<_MornyeSwitch>
                   onHorizontalDragStart: enabled
                       ? (_) {
                           if (lens) _hold(true);
-                          setState(() => _place(_thumb.value.clamp(0.0, 1.0)));
+                          _place(_thumb.value.clamp(0.0, 1.0));
                         }
                       : null,
                   onHorizontalDragUpdate: enabled
@@ -329,12 +334,10 @@ class _MornyeSwitchState extends State<_MornyeSwitch>
                               Directionality.of(context) == TextDirection.rtl
                               ? -1.0
                               : 1.0;
-                          setState(
-                            () => _place(
-                              ((_dragPosition ?? (value ? 1 : 0)) +
-                                      event.delta.dx * direction / _travel)
-                                  .clamp(0.0, 1.0),
-                            ),
+                          _place(
+                            ((_dragPosition ?? (value ? 1 : 0)) +
+                                    event.delta.dx * direction / _travel)
+                                .clamp(0.0, 1.0),
                           );
                         }
                       : null,

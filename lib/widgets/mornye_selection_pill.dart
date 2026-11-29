@@ -200,6 +200,32 @@ class _MornyeSelectionPillState extends State<MornyeSelectionPill>
   /// at the ends of the bar rather than running past them.
   double get _shownAlignment => _slide.value.clamp(-1.0, 1.0);
 
+  /// The slot stays the same size. A slide moves its painted contents while
+  /// the separate press spring changes their shape and glass settings.
+  Widget _movingSlot(int count, Widget child) {
+    final direction = Directionality.of(context) == TextDirection.rtl ? -1 : 1;
+    return Positioned.fill(
+      child: IgnorePointer(
+        child: FractionallySizedBox(
+          alignment: AlignmentDirectional.centerStart,
+          widthFactor: 1 / count,
+          heightFactor: 1,
+          child: AnimatedBuilder(
+            animation: _slide,
+            child: child,
+            builder: (_, child) => FractionalTranslation(
+              translation: Offset(
+                direction * (_shownAlignment + 1) * (count - 1) / 2,
+                0,
+              ),
+              child: child,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Future<void> _loadMaskProgram() async {
     try {
       final program =
@@ -261,7 +287,10 @@ class _MornyeSelectionPillState extends State<MornyeSelectionPill>
     final alignment = Directionality.of(context) == TextDirection.rtl
         ? -position
         : position;
-    final needsRebuild = _dragIndex != logical || !_dragging;
+    // A masked row already paints the selection at the finger. Only an
+    // item builder that receives the preview selection needs a new row.
+    final needsRebuild =
+        !_dragging || (widget.selectionColor == null && _dragIndex != logical);
     _dragIndex = logical;
     _dragging = true;
     _slideTarget = null;
@@ -374,58 +403,46 @@ class _MornyeSelectionPillState extends State<MornyeSelectionPill>
               clipBehavior: Clip.none,
               children: [
                 if (selected >= 0 && selected < count)
-                  Positioned.fill(
-                    child: IgnorePointer(
-                      child: AnimatedBuilder(
-                        animation: _visualChanges,
-                        builder: (context, _) {
-                          final pressProgress = lensEnabled
-                              ? _press.value.clamp(0.0, 1.0)
-                              : 0.0;
-                          final restingOpacity = 1 - pressProgress;
-                          return Align(
-                            alignment: AlignmentDirectional(_shownAlignment, 0),
-                            child: FractionallySizedBox(
-                              widthFactor: 1 / count,
-                              heightFactor: 1,
-                              // Share the lens outline while fading into it. A
-                              // fixed resting pill leaves a second capsule
-                              // inside the held glass, especially on release.
-                              child: Transform.scale(
-                                scaleX: 1 + _heldWidthGrowth * pressProgress,
-                                scaleY: 1 + _heldHeightGrowth * pressProgress,
-                                child: DecoratedBox(
-                                  decoration: BoxDecoration(
-                                    color: resting.withValues(
-                                      alpha: resting.a * restingOpacity,
-                                    ),
-                                    borderRadius: BorderRadius.circular(
-                                      _pillRadius,
-                                    ),
-                                    border: outlines
-                                        ? Border.all(
-                                            color: scheme.onSurface.withValues(
-                                              alpha: 0.05 * restingOpacity,
-                                            ),
-                                            width: 0.5,
-                                          )
-                                        : null,
-                                    boxShadow: [
-                                      BoxShadow(
-                                        color: Colors.black.withValues(
-                                          alpha: 0.08 * restingOpacity,
-                                        ),
-                                        blurRadius: 1,
-                                        offset: const Offset(0, 0.5),
-                                      ),
-                                    ],
-                                  ),
-                                ),
+                  _movingSlot(
+                    count,
+                    AnimatedBuilder(
+                      animation: _press,
+                      builder: (context, _) {
+                        final pressProgress = lensEnabled
+                            ? _press.value.clamp(0.0, 1.0)
+                            : 0.0;
+                        final restingOpacity = 1 - pressProgress;
+                        // Keep the fading fill on the same outline as the glass.
+                        return Transform.scale(
+                          scaleX: 1 + _heldWidthGrowth * pressProgress,
+                          scaleY: 1 + _heldHeightGrowth * pressProgress,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: resting.withValues(
+                                alpha: resting.a * restingOpacity,
                               ),
+                              borderRadius: BorderRadius.circular(_pillRadius),
+                              border: outlines
+                                  ? Border.all(
+                                      color: scheme.onSurface.withValues(
+                                        alpha: 0.05 * restingOpacity,
+                                      ),
+                                      width: 0.5,
+                                    )
+                                  : null,
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Colors.black.withValues(
+                                    alpha: 0.08 * restingOpacity,
+                                  ),
+                                  blurRadius: 1,
+                                  offset: const Offset(0, 0.5),
+                                ),
+                              ],
                             ),
-                          );
-                        },
-                      ),
+                          ),
+                        );
+                      },
                     ),
                   ),
                 _foreground(
@@ -526,43 +543,35 @@ class _MornyeSelectionPillState extends State<MornyeSelectionPill>
     );
   }
 
-  Widget _interactionLens(int count) => Positioned.fill(
-    child: IgnorePointer(
-      child: AnimatedBuilder(
-        animation: _visualChanges,
-        builder: (context, _) {
-          final progress = _press.value.clamp(0.0, 1.0);
-          if (progress <= 0) return const SizedBox.shrink();
-          return Align(
-            alignment: AlignmentDirectional(_shownAlignment, 0),
-            child: FractionallySizedBox(
-              widthFactor: 1 / count,
-              heightFactor: 1,
-              child: Transform.scale(
-                scaleX: 1 + _heldWidthGrowth * progress,
-                scaleY: 1 + _heldHeightGrowth * progress,
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(_pillRadius),
-                  // The held lens lies over its bar's glass and reads it.
-                  child: GlassBackdropGroup(
-                    enabled: false,
-                    child: MornyeLiquidBackdrop(
-                      borderRadius: BorderRadius.circular(_pillRadius),
-                      interaction: true,
-                      progress: progress,
-                      // A deep bend with colour at its fold, as held glass has.
-                      refractionDepth: _heldLensDepth,
-                      refractiveIndex: _heldLensIndex,
-                      chromaticAberration: _heldLensFringe,
-                      child: const SizedBox.expand(),
-                    ),
-                  ),
-                ),
+  Widget _interactionLens(int count) => _movingSlot(
+    count,
+    AnimatedBuilder(
+      animation: _press,
+      builder: (context, _) {
+        final progress = _press.value.clamp(0.0, 1.0);
+        if (progress <= 0) return const SizedBox.shrink();
+        return Transform.scale(
+          scaleX: 1 + _heldWidthGrowth * progress,
+          scaleY: 1 + _heldHeightGrowth * progress,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(_pillRadius),
+            // The held lens lies over its bar's glass and reads it.
+            child: GlassBackdropGroup(
+              enabled: false,
+              child: MornyeLiquidBackdrop(
+                borderRadius: BorderRadius.circular(_pillRadius),
+                interaction: true,
+                progress: progress,
+                // A deep bend with colour at its fold, as held glass has.
+                refractionDepth: _heldLensDepth,
+                refractiveIndex: _heldLensIndex,
+                chromaticAberration: _heldLensFringe,
+                child: const SizedBox.expand(),
               ),
             ),
-          );
-        },
-      ),
+          ),
+        );
+      },
     ),
   );
 }
@@ -627,10 +636,7 @@ class _MornyeSelectionForegroundState extends State<MornyeSelectionForeground> {
           width: width * scaleX,
           height: rowHeight * scaleY,
         );
-        local = Rect.fromPoints(
-          box.globalToLocal(row.localToGlobal(lens.topLeft)),
-          box.globalToLocal(row.localToGlobal(lens.bottomRight)),
-        );
+        local = MatrixUtils.transformRect(row.getTransformTo(box), lens);
         // Keep generous AA room, including inverse foreground scaling.
         final padX = 2 * math.max(1.0, local.width / width);
         final padY = 2 * math.max(1.0, local.height / rowHeight);

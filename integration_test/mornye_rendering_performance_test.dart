@@ -232,7 +232,15 @@ class _Fixture {
         yield _item(false);
         yield* media.stream;
       }),
-      playbackStateProvider.overrideWith((ref) => const Stream.empty()),
+      playbackStateProvider.overrideWith((ref) {
+        final track = ref.watch(currentMediaItemProvider).value;
+        return Stream.value(
+          PlaybackState(
+            processingState: AudioProcessingState.ready,
+            playing: track?.id == 'benchmark-marquee',
+          ),
+        );
+      }),
       musicPlayerControllerProvider.overrideWithValue(MusicPlayerController()),
       lowEndDeviceProvider.overrideWithValue(false),
       backdropBlurEnabledProvider.overrideWithValue(true),

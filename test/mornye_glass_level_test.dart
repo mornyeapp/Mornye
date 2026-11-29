@@ -620,8 +620,10 @@ void main() {
       final changes = await pumpSwitch(tester);
       final center = tester.getCenter(find.byType(AppSwitch));
       final gesture = await tester.startGesture(center);
-      await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
+      expect(lens, findsNothing);
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pumpAndSettle();
       final start = tester.getCenter(lens).dx;
       for (var step = 0; step < 10; step++) {
         await gesture.moveBy(const Offset(5, 0));
@@ -630,6 +632,11 @@ void main() {
       // The whole 22 dp travel, under the finger.
       final scale = AdaptiveUiScale.of(tester.element(find.byType(AppSwitch)));
       expect(tester.getCenter(lens).dx, closeTo(start + 22 * scale, 0.01));
+      await tester.pumpAndSettle();
+      final glass = tester.widget<AdaptiveGlass>(lens);
+      await gesture.moveBy(const Offset(-3, 0));
+      await tester.pump();
+      expect(tester.widget<AdaptiveGlass>(lens), same(glass));
       expect(changes, isEmpty);
       await gesture.up();
       await tester.pumpAndSettle();
@@ -645,8 +652,8 @@ void main() {
       final gesture = await tester.startGesture(
         tester.getCenter(find.byType(AppSwitch)),
       );
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pumpAndSettle();
       expect(lens, findsOneWidget);
       // The list wins the pointer while the finger stays down.
       for (var step = 0; step < 6; step++) {
