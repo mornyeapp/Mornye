@@ -45,6 +45,11 @@ class _LogScreenState extends State<LogScreen> {
   int? _logUpdateFrame;
   int _scrollGeneration = 0;
 
+  /// Whether the reader scrolled away from the newest row: more than
+  /// [_readingFrom] of the list is below the screen.
+  bool _reading = false;
+  static const double _readingFrom = 24;
+
   final List<String> _levels = ['ALL', 'DEBUG', 'INFO', 'WARN', 'ERROR'];
 
   @override
@@ -86,17 +91,27 @@ class _LogScreenState extends State<LogScreen> {
         }
       }
       setState(() {});
-      if (_autoScroll && _scrollController.hasClients) {
+      if (_autoScroll && !_reading && _scrollController.hasClients) {
         _scrollToLatest(++_scrollGeneration);
       }
     });
   }
 
   void _onScroll() {
-    if (_scrollController.position.userScrollDirection !=
-        ScrollDirection.idle) {
-      _scrollGeneration++;
-    }
+    final position = _scrollController.position;
+    if (position.userScrollDirection == ScrollDirection.idle) return;
+    _scrollGeneration++;
+    // A reader who scrolled away from the newest row is left there; the
+    // page follows again once they are back at it.
+    _reading = position.extentAfter > _readingFrom;
+  }
+
+  /// Turning it on takes the reader back to the newest row at once.
+  void _toggleAutoScroll() {
+    setState(() => _autoScroll = !_autoScroll);
+    if (!_autoScroll) return;
+    _reading = false;
+    if (_scrollController.hasClients) _scrollToLatest(++_scrollGeneration);
   }
 
   Future<void> _scrollToLatest(int generation) async {
@@ -106,6 +121,7 @@ class _LogScreenState extends State<LogScreen> {
     while (mounted &&
         generation == _scrollGeneration &&
         _autoScroll &&
+        !_reading &&
         !_selectionMode &&
         _scrollController.hasClients) {
       final position = _scrollController.position;
@@ -371,8 +387,7 @@ class _LogScreenState extends State<LogScreen> {
                           tooltip: _autoScroll
                               ? context.l10n.logAutoScrollOn
                               : context.l10n.logAutoScrollOff,
-                          onPressed: () =>
-                              setState(() => _autoScroll = !_autoScroll),
+                          onPressed: _toggleAutoScroll,
                         ),
                         AppIconButton(
                           icon: const AppIcon(Icons.copy),

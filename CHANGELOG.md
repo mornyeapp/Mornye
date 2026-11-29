@@ -78,6 +78,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 
 ### Fixed
 
+- **Logs Pulled You Back to the Newest Line**: On the Logs page, every new line scrolled the list back to the bottom, so reading an older line meant holding a finger on the screen. The list now stays where you scrolled it and follows new lines again once you are back at the bottom, or when you turn *Auto-scroll* on.
 - **Direct USB Paused by Itself**: With the *Direct USB* driver, one USB packet the phone failed to send stopped the song, on some phones a second after it started. The song now plays through such a short gap and stops only when the DAC is unplugged or takes nothing for a whole second. Android reporting "headphones unplugged" also no longer pauses a DAC that Direct USB is still playing on.
 - **"Not Found on Any Service" After One Service**: A failed download said *Song not found on any service* even when only one download extension had been asked, for example with Auto Fallback off. It now names that extension, so you know the others were never tried.
 - **Share Cards With a Broken Corner**: On some Android phones a saved lyrics, profile or Rewind card came out with empty and scrambled blocks in its top corner. The app now checks the picture before it is saved or shared and draws it again when part of it is missing. If it still comes back broken, the app says the card could not be saved instead of saving it broken.
