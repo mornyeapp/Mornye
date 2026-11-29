@@ -64,6 +64,7 @@ import 'package:mornye/widgets/expressive_navigation_bar.dart';
 import 'package:mornye/widgets/mornye_bottom_bar.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
+import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/material_expressive.dart';
@@ -1042,7 +1043,7 @@ class _MainShellState extends ConsumerState<MainShell>
             PageRouteBuilder<void>(
               transitionDuration: Duration.zero,
               reverseTransitionDuration: Duration.zero,
-              pageBuilder: (_, _, _) => page,
+              pageBuilder: (_, _, _) => SidebarRootPage(child: page),
             ),
           ),
         );

@@ -46,9 +46,17 @@ extension _HomeTabRecentUI on _HomeTabState {
     final uniqueItems = view.uniqueItems;
     final hasHiddenDownloads = view.hasHiddenDownloads;
 
+    // Mornye desktop sets the heading on Home's section margin and size.
+    final desktopMornye = context.isMornye && isDesktopPlatform;
+    final side = desktopMornye ? 24.0 : 16.0;
     return Padding(
       padding:
-          EdgeInsets.fromLTRB(16, 8, 16, uniqueItems.isEmpty ? 8 : 0) +
+          EdgeInsets.fromLTRB(
+            side,
+            desktopMornye ? 13 : 8,
+            side,
+            uniqueItems.isEmpty ? 8 : 0,
+          ) +
           EdgeInsets.symmetric(horizontal: homeContentInset(context)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -61,9 +69,14 @@ extension _HomeTabRecentUI on _HomeTabState {
                 child: _recentAccessAsCards
                     ? Text(
                         context.l10n.searchRecentlySearched,
-                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
+                        style: desktopMornye
+                            ? Theme.of(context).textTheme.titleMedium?.copyWith(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w600,
+                              )
+                            : Theme.of(context).textTheme.titleLarge?.copyWith(
+                                fontWeight: FontWeight.w700,
+                              ),
                       )
                     : Text(
                         context.l10n.homeRecent,

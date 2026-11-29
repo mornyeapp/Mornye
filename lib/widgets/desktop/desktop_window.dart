@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io' show Platform;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -269,7 +270,8 @@ class _DesktopWindowDragAreaState extends State<DesktopWindowDragArea> {
 
   void _onPointerDown(PointerDownEvent event) {
     if (event.kind != PointerDeviceKind.mouse ||
-        event.buttons != kPrimaryMouseButton) {
+        event.buttons != kPrimaryMouseButton ||
+        DesktopNoWindowDrag.covers(event.position, event.viewId)) {
       return;
     }
     final lastDown = _lastDown;
@@ -293,9 +295,17 @@ class _DesktopWindowDragAreaState extends State<DesktopWindowDragArea> {
     if (!desktopTitleBarInContentFor(context) && !widget.frameless) {
       return child ?? const SizedBox.shrink();
     }
-    Widget area = GestureDetector(
+    Widget area = RawGestureDetector(
       behavior: HitTestBehavior.translucent,
-      onPanStart: (_) => unawaited(_invokeWindow('startDrag')),
+      gestures: {
+        _WindowPanRecognizer:
+            GestureRecognizerFactoryWithHandlers<_WindowPanRecognizer>(
+              () => _WindowPanRecognizer(debugOwner: this),
+              (recognizer) =>
+                  recognizer.onStart = (_) =>
+                      unawaited(_invokeWindow('startDrag')),
+            ),
+      },
       child: child,
     );
     if (widget.zoomOnDoubleClick) {
@@ -307,4 +317,79 @@ class _DesktopWindowDragAreaState extends State<DesktopWindowDragArea> {
     }
     return area;
   }
+}
+
+/// A window drag that leaves a press on a [DesktopNoWindowDrag] to the
+/// widget under it.
+class _WindowPanRecognizer extends PanGestureRecognizer {
+  _WindowPanRecognizer({super.debugOwner});
+
+  @override
+  bool isPointerAllowed(PointerEvent event) =>
+      !DesktopNoWindowDrag.covers(event.position, event.viewId) &&
+      super.isPointerAllowed(event);
+}
+
+/// Keeps drags that start on [child] for it, inside a title bar row whose
+/// drags move the window: a text field selects text there, as a native
+/// toolbar field does.
+class DesktopNoWindowDrag extends StatefulWidget {
+  const DesktopNoWindowDrag({super.key, required this.child});
+
+  final Widget child;
+
+  static final _shown = <_DesktopNoWindowDragState>{};
+  static final _hovered = <_DesktopNoWindowDragState>{};
+
+  /// macOS moves the window for a press in its own title bar strip before
+  /// Flutter sees it, so the runner turns that off while one is hovered.
+  static void _hover(_DesktopNoWindowDragState state, bool hovered) {
+    final wasBlocking = _hovered.isNotEmpty;
+    hovered ? _hovered.add(state) : _hovered.remove(state);
+    if (_hovered.isNotEmpty == wasBlocking ||
+        defaultTargetPlatform != TargetPlatform.macOS) {
+      return;
+    }
+    // Drags come back once no region is hovered.
+    unawaited(_invokeWindow('setWindowDragsEnabled', wasBlocking));
+  }
+
+  /// Whether a press at [position], in global coordinates, lands on one of
+  /// them. A hit test leaves out hidden pages that are still laid out.
+  static bool covers(Offset position, int viewId) {
+    if (_shown.isEmpty) return false;
+    final boxes = {
+      for (final state in _shown) state.context.findRenderObject(),
+    };
+    final result = HitTestResult();
+    WidgetsBinding.instance.hitTestInView(result, position, viewId);
+    return result.path.any((entry) => boxes.contains(entry.target));
+  }
+
+  @override
+  State<DesktopNoWindowDrag> createState() => _DesktopNoWindowDragState();
+}
+
+class _DesktopNoWindowDragState extends State<DesktopNoWindowDrag> {
+  @override
+  void initState() {
+    super.initState();
+    DesktopNoWindowDrag._shown.add(this);
+  }
+
+  @override
+  void dispose() {
+    DesktopNoWindowDrag._shown.remove(this);
+    // A region removed under the pointer gets no exit.
+    DesktopNoWindowDrag._hover(this, false);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => MouseRegion(
+    opaque: false,
+    onEnter: (_) => DesktopNoWindowDrag._hover(this, true),
+    onExit: (_) => DesktopNoWindowDrag._hover(this, false),
+    child: widget.child,
+  );
 }

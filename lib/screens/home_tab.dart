@@ -1230,24 +1230,29 @@ class _HomeTabState extends ConsumerState<HomeTab>
         onChanged: (index) => _setSearchScope(library: index == 1),
       ),
     );
-    // AppKit reserves the top row for window gestures even where the native
-    // title bar is transparent. Keep the pinned search controls below it.
-    final titleBarInset = desktopTitleBarInContentFor(context)
+    // Mornye sets the controls in the 52pt toolbar row, as the reference app
+    // does. Material keeps them below the window's title bar row.
+    final mornye = context.isMornye;
+    final titleBarInset = !mornye && desktopTitleBarInContentFor(context)
         ? desktopTitleBarHeightFor(context)
         : 0.0;
+    final side = mornye ? 8.0 : 24.0;
     return SliverAppBar(
       pinned: true,
       automaticallyImplyLeading: false,
-      toolbarHeight: titleBarInset + 60,
+      toolbarHeight: mornye ? 52 : titleBarInset + 60,
       backgroundColor: Theme.of(context).colorScheme.surface,
       surfaceTintColor: Colors.transparent,
       titleSpacing: 0,
       title: LayoutBuilder(
         builder: (context, constraints) {
-          final width = constraints.maxWidth - 2 * 24;
-          final centeredField = math.min(480.0, width - 2 * (scopeWidth + gap));
+          final width = constraints.maxWidth - 2 * side;
+          final centeredField = math.min(
+            mornye ? 462.0 : 480.0,
+            width - 2 * (scopeWidth + gap),
+          );
           return Padding(
-            padding: EdgeInsets.fromLTRB(24, titleBarInset, 24, 0),
+            padding: EdgeInsets.fromLTRB(side, titleBarInset, side, 0),
             child: centeredField >= 280
                 ? Stack(
                     alignment: Alignment.center,

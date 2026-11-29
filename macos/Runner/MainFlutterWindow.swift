@@ -252,6 +252,11 @@ class MainFlutterWindow: NSWindow {
           self.performDrag(with: event)
         }
         result(nil)
+      case "setWindowDragsEnabled":
+        // Off while the pointer is on a toolbar field in the title bar row:
+        // AppKit would move the window for a drag that starts there.
+        self.isMovable = call.arguments as? Bool ?? true
+        result(nil)
       case "titleBarDoubleClick":
         self.performTitleBarDoubleClick()
         result(nil)

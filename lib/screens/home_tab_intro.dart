@@ -827,13 +827,15 @@ class _HomeSections extends ConsumerWidget {
       if (mornye) return allHidden;
     }
 
+    // Mornye desktop spaces its sections as the reference app does.
+    final desktopMornye = mornye && isDesktopPlatform;
     return Padding(
-      padding: const EdgeInsets.only(top: 8, bottom: 24),
+      padding: EdgeInsets.only(top: desktopMornye ? 2 : 8, bottom: 24),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           for (final (index, section) in sections.indexed) ...[
-            if (index > 0) const SizedBox(height: 28),
+            if (index > 0) SizedBox(height: desktopMornye ? 23 : 28),
             section,
           ],
           ?nothingYet,
@@ -1395,16 +1397,8 @@ class _HomeShelfSize extends StatelessWidget {
       return builder(context, _homeShelfCoverSizeOf(context));
     }
     if (!isDesktopPlatform) return builder(context, 160);
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final content = constraints.maxWidth - 2 * inset;
-        final perPane = (content + _homeMornyeShelfGap) / 6.1;
-        return builder(
-          context,
-          (perPane - _homeMornyeShelfGap).clamp(130.0, 280.0),
-        );
-      },
-    );
+    // Desktop shelves keep the reference app's 200pt covers.
+    return builder(context, 200);
   }
 }
 
@@ -2494,7 +2488,10 @@ class _HomeTopPicksShelfState extends State<_HomeTopPicksShelf> {
       builder: (context, constraints) {
         final inset = widget.inset;
         final content = constraints.maxWidth - 2 * inset;
-        final width = isDesktopPlatform
+        // Mornye desktop cards keep the reference app's 272pt width.
+        final width = isDesktopPlatform && context.isMornye
+            ? math.min(272.0, content)
+            : isDesktopPlatform
             ? ((content + _gap) / 4.6 - _gap).clamp(180.0, 320.0)
             // A phone shows one card and a good part of the next.
             : math.min(constraints.maxWidth * 0.61, 280.0);

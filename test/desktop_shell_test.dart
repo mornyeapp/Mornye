@@ -1200,9 +1200,9 @@ void main() {
       expect(player.width, inInclusiveRange(650, 750));
       // Pages scroll under it, so the pane reaches the window bottom.
       expect(pane.bottom, 800);
-      expect(DesktopPlayerBar.floatingWidth(700), 520);
+      expect(DesktopPlayerBar.floatingWidth(700), 676);
       expect(DesktopPlayerBar.floatingWidth(500), 476);
-      expect(DesktopPlayerBar.floatingWidth(2000), 900);
+      expect(DesktopPlayerBar.floatingWidth(2000), 697);
     });
 
     testWidgets(

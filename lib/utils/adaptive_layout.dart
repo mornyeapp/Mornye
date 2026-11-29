@@ -218,9 +218,11 @@ double wideListInset(BuildContext context, {double? contentMaxWidth}) =>
 /// The Home tab's extra side inset. Material desktop runs Home across the
 /// whole pane, as M3 panes do, with the 24dp margin of expanded and larger
 /// windows (the 16dp phone edge plus 8), so its cover shelves reach the
-/// edge; elsewhere Home centers with [wideListInset].
-double homeContentInset(BuildContext context) =>
-    isDesktopPlatform && !context.isMornye ? 8 : wideListInset(context);
+/// edge; elsewhere Home centers with [wideListInset]. Mornye desktop adds 10
+/// for the reference app's 34pt page margin.
+double homeContentInset(BuildContext context) => isDesktopPlatform
+    ? (context.isMornye ? wideListInset(context) + 10 : 8)
+    : wideListInset(context);
 
 const double desktopContentMaxWidth = 1600;
 

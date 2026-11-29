@@ -259,8 +259,19 @@ class MornyeTheme extends ThemeExtension<MornyeTheme> {
     final dark = brightness == Brightness.dark;
     final accent = accentColor(selectedAccent, brightness);
     final foreground = dark ? Colors.white : Colors.black;
-    final surface = dark ? Colors.black : Colors.white;
-    final grouped = dark ? const Color(0xff1c1c1e) : const Color(0xfff2f2f7);
+    // Dark desktop windows use the reference app's graphite, not black, so
+    // grouped surfaces step lighter than the page instead of darker.
+    final desktopDark = dark && isDesktopPlatform;
+    final surface = desktopDark
+        ? const Color(0xff232323)
+        : dark
+        ? Colors.black
+        : Colors.white;
+    final grouped = desktopDark
+        ? const Color(0xff2c2c2c)
+        : dark
+        ? const Color(0xff1c1c1e)
+        : const Color(0xfff2f2f7);
     final secondary = dark ? const Color(0xff98989f) : const Color(0xff6c6c70);
     final scheme =
         ColorScheme.fromSeed(
@@ -284,8 +295,14 @@ class MornyeTheme extends ThemeExtension<MornyeTheme> {
           surfaceContainerLowest: surface,
           surfaceContainerLow: grouped,
           surfaceContainer: grouped,
-          surfaceContainerHigh: dark ? const Color(0xff2c2c2e) : grouped,
-          surfaceContainerHighest: dark
+          surfaceContainerHigh: desktopDark
+              ? const Color(0xff363636)
+              : dark
+              ? const Color(0xff2c2c2e)
+              : grouped,
+          surfaceContainerHighest: desktopDark
+              ? const Color(0xff404040)
+              : dark
               ? const Color(0xff3a3a3c)
               : const Color(0xffe5e5ea),
           onSurfaceVariant: secondary,

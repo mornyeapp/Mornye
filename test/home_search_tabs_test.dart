@@ -630,16 +630,15 @@ void main() {
         mode: HomeTabMode.search,
         feedDisabled: true,
       );
-      final toolbar = tester.getRect(find.byType(AppSearchField));
-      if (titleBarInContent) {
-        expect(toolbar.top, greaterThanOrEqualTo(desktopTitleBarHeight));
-        expect(
-          tester.getTopLeft(find.byKey(const ValueKey('search-scope'))).dy,
-          greaterThanOrEqualTo(desktopTitleBarHeight),
-        );
-      } else {
-        expect(toolbar.center.dy, 30);
-      }
+      // The controls share the 52pt title bar row with the window controls.
+      expect(
+        tester.getRect(find.byType(AppSearchField)).center.dy,
+        desktopTitleBarHeight / 2,
+      );
+      expect(
+        tester.getCenter(find.byKey(const ValueKey('search-scope'))).dy,
+        desktopTitleBarHeight / 2,
+      );
       final field = find.byType(EditableText);
       const query = 'two words';
       await tester.enterText(field, query);

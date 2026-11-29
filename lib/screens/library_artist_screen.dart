@@ -13,9 +13,21 @@ import 'package:mornye/widgets/library_view_toggle.dart';
 /// A Library artist: their albums, or every song of theirs, whichever view
 /// was chosen last on an artist.
 class LibraryArtistScreen extends ConsumerWidget {
-  const LibraryArtistScreen({super.key, required this.artist});
+  const LibraryArtistScreen({
+    super.key,
+    required this.artist,
+    this.embedded = false,
+    this.toolbarSearch,
+  });
 
   final String artist;
+
+  /// Shown beside the desktop artist list rather than as its own page.
+  final bool embedded;
+
+  /// The artist list's search field, at the end of an [embedded] page's
+  /// toolbar.
+  final Widget? toolbarSearch;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -43,6 +55,8 @@ class LibraryArtistScreen extends ConsumerWidget {
                 page: MornyeLibraryPage.albums,
                 artist: artist,
                 toolbar: toolbar,
+                embedded: embedded,
+                toolbarSearch: toolbarSearch,
                 onOpenSection: (_) {},
               ),
             ),

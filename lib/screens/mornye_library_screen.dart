@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/gestures.dart' show kPrimaryButton;
 import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -57,6 +58,8 @@ class MornyeLibraryScreen extends ConsumerStatefulWidget {
     this.page = MornyeLibraryPage.overview,
     this.artist,
     this.toolbar,
+    this.embedded = false,
+    this.toolbarSearch,
   });
 
   final ValueChanged<String> onOpenSection;
@@ -65,6 +68,13 @@ class MornyeLibraryScreen extends ConsumerStatefulWidget {
 
   /// Shown above the albums of [artist] in place of the Artist Page link.
   final Widget? toolbar;
+
+  /// The detail pane beside the desktop artist list: its toolbar has no
+  /// search field and no band.
+  final bool embedded;
+
+  /// The artist list's field, which ends an [embedded] pane's toolbar.
+  final Widget? toolbarSearch;
 
   @override
   ConsumerState<MornyeLibraryScreen> createState() =>
@@ -96,6 +106,28 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
   List<LibraryBrowseEntry> _rows = const [];
   bool _loading = true;
   bool _hasMore = false;
+
+  /// The desktop album a press selected, ringed in the accent color.
+  String? _selectedAlbum;
+
+  /// Desktop shows Artists as a list beside the chosen artist's page, as
+  /// the reference app does.
+  bool get _artistSplit =>
+      _artists && isDesktopPlatform && widget.artist == null;
+
+  /// Width of the split's artist list.
+  static const _artistListWidth = 300.0;
+
+  /// The artist a click chose in the split list.
+  String? _selectedArtist;
+
+  /// Keeps the split's field, and its focus, when the detail pane changes
+  /// artist under it.
+  final _splitSearchKey = GlobalKey();
+
+  /// The artist the split's detail pane shows: the chosen one, else the
+  /// first.
+  String? get _shownArtist => _selectedArtist ?? _rows.firstOrNull?.artist;
 
   bool get _overview => widget.page == MornyeLibraryPage.overview;
   bool get _artists => widget.page == MornyeLibraryPage.artists;
@@ -598,7 +630,7 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
     Widget rest(Widget sliver) => _phoneOverview
         ? SliverFadeTransition(opacity: _restShown, sliver: sliver)
         : sliver;
-    final listInset = wideListInset(context);
+    final listInset = _artistSplit ? 0.0 : wideListInset(context);
     final result = searchingLibrary
         ? const AsyncData(LibraryBrowseState([], hasMore: false))
         : _genres
@@ -623,9 +655,14 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
       if (_overview) const OpenAudioButton(),
       // Desktop has the room for the field itself, ready to type in. It
       // never takes focus on its own: Space must keep playing and pausing.
-      if (isDesktopPlatform)
+      // The artist split hands its field to the detail pane's toolbar.
+      if (isDesktopPlatform && (widget.embedded || _artistSplit))
+        ...[]
+      else if (isDesktopPlatform)
         Padding(
-          padding: const EdgeInsetsDirectional.only(start: 8, end: 4),
+          padding: _overview
+              ? const EdgeInsetsDirectional.only(start: 8, end: 4)
+              : EdgeInsets.zero,
           child: SizedBox(
             width: _toolbarSearchWidth,
             child: AppSearchField(
@@ -688,6 +725,12 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
         ),
       ],
     ];
+    // The desktop toolbar ends with its search field.
+    if (isDesktopPlatform && !_overview && !widget.embedded && !_artistSplit) {
+      actions.add(actions.removeAt(0));
+    }
+    final toolbarSearch = widget.toolbarSearch;
+    if (toolbarSearch != null) actions.add(toolbarSearch);
     final searchField = Padding(
       padding: EdgeInsets.fromLTRB(24 + listInset, 8, 24 + listInset, 16),
       child: AppSearchField(
@@ -735,7 +778,11 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
               alignToContent: true,
             )
           else
-            AppSliverHeader.page(title: title, actions: actions),
+            AppSliverHeader.page(
+              title: title,
+              actions: actions,
+              desktopBand: !_artists && !_genres && !widget.embedded,
+            ),
           AppRefreshIndicator.sliver(enabled: !searchingLibrary && !_editing),
           if (_showSearch)
             SliverToBoxAdapter(
@@ -927,11 +974,29 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
                             (_) => LibraryMixScreen.genre(genre: entry),
                           )
                         : _openArtist(entry.artist);
+                    final desktop = isDesktopPlatform;
                     final artwork = SizedBox.square(
-                      dimension: 56,
+                      dimension: desktop ? 36 : 56,
                       child: LibraryBrowseArtwork(entry: entry),
                     );
-                    return Column(
+                    final leading = _genres
+                        ? ClipRRect(
+                            borderRadius: BorderRadius.circular(
+                              desktop ? 6 : 8,
+                            ),
+                            child: artwork,
+                          )
+                        : ClipOval(child: artwork);
+                    final name = _genres ? entry.name : entry.artist;
+                    // The split list marks its shown artist in the accent,
+                    // over the hairlines on both sides.
+                    final shown = _shownArtist;
+                    final selected = _artistSplit && entry.artist == shown;
+                    final beforeSelected =
+                        _artistSplit &&
+                        index + 1 < _rows.length &&
+                        _rows[index + 1].artist == shown;
+                    final rowColumn = Column(
                       children: [
                         DesktopContextMenuRegion(
                           touch: true,
@@ -958,30 +1023,93 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
                               ],
                             ],
                           ),
-                          child: ListTile(
-                            contentPadding: EdgeInsets.symmetric(
-                              horizontal: 24 + listInset,
-                              vertical: 8,
-                            ),
-                            leading: _genres
-                                ? ClipRRect(
-                                    borderRadius: BorderRadius.circular(8),
-                                    child: artwork,
-                                  )
-                                : ClipOval(child: artwork),
-                            title: Text(_genres ? entry.name : entry.artist),
-                            subtitle: Text(
-                              context.l10n.queueTrackCount(entry.trackCount),
-                            ),
-                            trailing: const Icon(Icons.chevron_right),
-                            onTap: open,
-                          ),
+                          child: desktop
+                              // The reference app's source rows: 54pt, a
+                              // name only, no hover or press fill.
+                              ? InkWell(
+                                  onTap: _artistSplit
+                                      ? () => setState(
+                                          () => _selectedArtist = entry.artist,
+                                        )
+                                      : open,
+                                  hoverColor: Colors.transparent,
+                                  highlightColor: Colors.transparent,
+                                  splashFactory: NoSplash.splashFactory,
+                                  child: SizedBox(
+                                    height: 53,
+                                    child: Row(
+                                      children: [
+                                        SizedBox(width: 19 + listInset),
+                                        leading,
+                                        const SizedBox(width: 9),
+                                        Expanded(
+                                          child: Text(
+                                            name,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .bodyMedium
+                                                ?.copyWith(
+                                                  fontSize: 13,
+                                                  color: selected
+                                                      ? Colors.white
+                                                      : colors.onSurface,
+                                                ),
+                                          ),
+                                        ),
+                                        SizedBox(width: 19 + listInset),
+                                      ],
+                                    ),
+                                  ),
+                                )
+                              : ListTile(
+                                  contentPadding: EdgeInsets.symmetric(
+                                    horizontal: 24 + listInset,
+                                    vertical: 8,
+                                  ),
+                                  leading: leading,
+                                  title: Text(name),
+                                  subtitle: Text(
+                                    context.l10n.queueTrackCount(
+                                      entry.trackCount,
+                                    ),
+                                  ),
+                                  trailing: const Icon(Icons.chevron_right),
+                                  onTap: open,
+                                ),
                         ),
                         Divider(
                           height: 1,
-                          indent: 96 + listInset,
-                          endIndent: 24 + listInset,
+                          thickness: desktop ? 1 : null,
+                          color: selected || beforeSelected
+                              ? Colors.transparent
+                              : desktop
+                              ? colors.onSurface.withValues(alpha: 0.13)
+                              : null,
+                          indent: (desktop ? 64 : 96) + listInset,
+                          endIndent: (desktop ? 19 : 24) + listInset,
                         ),
+                      ],
+                    );
+                    if (!selected) return rowColumn;
+                    return Stack(
+                      children: [
+                        Positioned.fill(
+                          left: 10,
+                          right: 10,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: Color.lerp(
+                                colors.primary,
+                                Colors.black,
+                                0.25,
+                              ),
+                              borderRadius: BorderRadius.circular(7),
+                            ),
+                          ),
+                        ),
+                        rowColumn,
                       ],
                     );
                   },
@@ -989,26 +1117,42 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
               else
                 rest(
                   SliverPadding(
-                    padding: EdgeInsets.symmetric(horizontal: 24 + listInset),
+                    // Desktop covers start 30pt under the toolbar band.
+                    padding: isDesktopPlatform
+                        ? EdgeInsets.fromLTRB(
+                            35 + listInset,
+                            30,
+                            35 + listInset,
+                            0,
+                          )
+                        : EdgeInsets.symmetric(horizontal: 24 + listInset),
                     sliver: SliverLayoutInfoBuilder(
                       select: (constraints) => constraints.crossAxisExtent,
                       builder: (context, crossAxisExtent) {
                         // ~160dp covers: two on phones, more columns rather
-                        // than giant covers on tablets.
-                        final columns = (crossAxisExtent / 160).floor().clamp(
-                          2,
-                          8,
-                        );
+                        // than giant covers on tablets. Desktop windows
+                        // take ~200pt covers 21pt apart, as the reference
+                        // app does, with two caption lines for the title.
+                        final desktop = isDesktopPlatform;
+                        final spacing = desktop ? 21.0 : 20.0;
+                        final columns = desktop
+                            ? ((crossAxisExtent + spacing) / 221).floor().clamp(
+                                2,
+                                12,
+                              )
+                            : (crossAxisExtent / 160).floor().clamp(2, 8);
                         final width =
-                            (crossAxisExtent - 20 * (columns - 1)) / columns;
-                        final textHeight =
-                            MediaQuery.textScalerOf(context).scale(16) * 3.2 +
-                            24;
+                            (crossAxisExtent - spacing * (columns - 1)) /
+                            columns;
+                        final scaler = MediaQuery.textScalerOf(context);
+                        final textHeight = desktop
+                            ? scaler.scale(16) * 3 + 9
+                            : scaler.scale(16) * 3.2 + 24;
                         return SliverGrid.builder(
                           gridDelegate:
                               SliverGridDelegateWithFixedCrossAxisCount(
                                 crossAxisCount: columns,
-                                crossAxisSpacing: 20,
+                                crossAxisSpacing: spacing,
                                 mainAxisSpacing: 16,
                                 mainAxisExtent: width + textHeight,
                               ),
@@ -1063,6 +1207,48 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
         ],
       ),
     );
+    if (_artistSplit) {
+      final shown = _shownArtist;
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(width: _artistListWidth, child: scrollView),
+          VerticalDivider(
+            width: 1,
+            thickness: 1,
+            color: colors.onSurface.withValues(alpha: 0.13),
+          ),
+          Expanded(
+            child: shown == null
+                ? const SizedBox.shrink()
+                : SidebarRootPage(
+                    child: LibraryArtistScreen(
+                      key: ValueKey(shown),
+                      artist: shown,
+                      embedded: true,
+                      toolbarSearch: SizedBox(
+                        key: _splitSearchKey,
+                        width: _toolbarSearchWidth,
+                        child: AppSearchField(
+                          key: const ValueKey('library-toolbar-search'),
+                          controller: _search,
+                          compact: true,
+                          hintText: context.l10n.librarySearchHint,
+                          clearTooltip: context.l10n.dialogClear,
+                          samplesBackdrop: false,
+                          onChanged: _searchChanged,
+                          onClear: () {
+                            _search.clear();
+                            _searchChanged('');
+                          },
+                        ),
+                      ),
+                    ),
+                  ),
+          ),
+        ],
+      );
+    }
     if (!_phoneOverview) return scrollView;
     // Back while editing leaves editing, which has already saved.
     return PopScope(
@@ -1153,11 +1339,22 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
   }
 
   Widget _buildAlbumTile(LibraryBrowseEntry entry, ColorScheme colors) {
-    return Semantics(
+    // On desktop a press rings the cover at once and a held press does not
+    // open the album; a click opens it.
+    final desktop = isDesktopPlatform;
+    final selected = desktop && _selectedAlbum == entry.key;
+    final tile = Semantics(
       button: true,
+      selected: selected,
       child: TvTapTarget(
         behavior: HitTestBehavior.opaque,
-        onTap: () => _openAlbum(entry),
+        onTap: () async {
+          await _openAlbum(entry);
+          if (mounted && _selectedAlbum != null) {
+            setState(() => _selectedAlbum = null);
+          }
+        },
+        onLongPress: desktop ? () {} : null,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -1170,6 +1367,15 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
                     borderRadius: BorderRadius.circular(8),
                     child: LibraryBrowseArtwork(entry: entry),
                   ),
+                  if (selected)
+                    IgnorePointer(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          border: Border.all(color: colors.primary, width: 4),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                      ),
+                    ),
                   if (entry.completeness != null)
                     PositionedDirectional(
                       end: 8,
@@ -1183,22 +1389,36 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
                 ],
               ),
             ),
-            const SizedBox(height: 8),
+            SizedBox(height: desktop ? 5 : 8),
             Text(
               entry.name,
-              maxLines: 1,
+              maxLines: desktop ? 2 : 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 16),
+              style: desktop
+                  ? const TextStyle(fontSize: 13, fontWeight: FontWeight.w500)
+                  : const TextStyle(fontSize: 16),
             ),
             Text(
               entry.artist,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 14, color: colors.onSurfaceVariant),
+              style: TextStyle(
+                fontSize: desktop ? 13 : 14,
+                color: colors.onSurfaceVariant,
+              ),
             ),
           ],
         ),
       ),
+    );
+    if (!desktop) return tile;
+    return Listener(
+      onPointerDown: (event) {
+        if (event.buttons == kPrimaryButton && _selectedAlbum != entry.key) {
+          setState(() => _selectedAlbum = entry.key);
+        }
+      },
+      child: tile,
     );
   }
 }

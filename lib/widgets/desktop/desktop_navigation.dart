@@ -1498,7 +1498,7 @@ class DesktopSidebar extends ConsumerWidget {
   });
 
   /// Width of the panel.
-  static const double width = 226;
+  static const double width = 208;
 
   final List<DesktopDestination> destinations;
   final ShellTab? selected;
@@ -1520,7 +1520,7 @@ class DesktopSidebar extends ConsumerWidget {
   static Color panelColor(BuildContext context, Color? tint) {
     final scheme = Theme.of(context).colorScheme;
     final dark = scheme.brightness == Brightness.dark;
-    final base = dark ? const Color(0xff1e1e20) : const Color(0xffefeff3);
+    final base = dark ? const Color(0xff282828) : const Color(0xffefeff3);
     if (tint == null) return base;
     return Color.lerp(base, tint, dark ? 0.32 : 0.18)!;
   }
@@ -1857,7 +1857,7 @@ class _SidebarAccountRow extends ConsumerWidget {
         ),
       ),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(10, 6, 10, 8),
+        padding: const EdgeInsets.fromLTRB(10, 5, 10, 12),
         child: _withAbove(
           Row(
             children: [
@@ -1869,7 +1869,8 @@ class _SidebarAccountRow extends ConsumerWidget {
                   child: InkWell(
                     key: const ValueKey('desktop-sidebar-account'),
                     borderRadius: radius,
-                    hoverColor: _SidebarRow.hoverFill(context),
+                    hoverColor: Colors.transparent,
+                    highlightColor: Colors.transparent,
                     onTap: onOpenProfile,
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(minHeight: 40),
@@ -1884,7 +1885,7 @@ class _SidebarAccountRow extends ConsumerWidget {
                               size: 28,
                             ),
                           ),
-                          const SizedBox(width: 10),
+                          const SizedBox(width: 6),
                           Expanded(
                             child: Text(
                               label,
@@ -1972,7 +1973,7 @@ class _SidebarSectionHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsetsDirectional.fromSTEB(14, 16, 10, 4),
+    padding: const EdgeInsetsDirectional.fromSTEB(6, 13.5, 10, 1.5),
     child: Semantics(
       header: true,
       child: Text(
@@ -2015,10 +2016,6 @@ class _SidebarRow extends StatelessWidget {
     );
   }
 
-  /// A hovered row's fill, lighter than the selection.
-  static Color hoverFill(BuildContext context) =>
-      Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.05);
-
   final IconData icon;
   final String label;
   final bool selected;
@@ -2040,9 +2037,12 @@ class _SidebarRow extends StatelessWidget {
         selected: selected,
         label: badge == null ? label : '$label, $badge',
         excludeSemantics: true,
+        // Source list rows show no hover or press fill; the selection moves
+        // on release, in one frame.
         child: InkWell(
           borderRadius: borderRadius,
-          hoverColor: hoverFill(context),
+          hoverColor: Colors.transparent,
+          highlightColor: Colors.transparent,
           onTap: onTap,
           child: Ink(
             decoration: BoxDecoration(
@@ -2053,10 +2053,10 @@ class _SidebarRow extends StatelessWidget {
               constraints: const BoxConstraints(minHeight: height),
               child: Row(
                 children: [
-                  // Icon at 20pt and label at 56pt from the panel edge.
-                  const SizedBox(width: 14),
-                  AppIcon(icon, size: 18, color: colorScheme.primary),
+                  // Icon centered at 37pt and label at 56pt from the panel edge.
                   const SizedBox(width: 18),
+                  AppIcon(icon, size: 18, color: colorScheme.primary),
+                  const SizedBox(width: 10),
                   Expanded(
                     child: Text(
                       label,

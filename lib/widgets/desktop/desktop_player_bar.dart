@@ -73,22 +73,19 @@ class DesktopPlayerBar extends ConsumerWidget {
   static const double materialHeight = 80;
 
   /// Height of the Mornye capsule.
-  static const double mornyeHeight = 56;
+  static const double mornyeHeight = 54;
 
   /// Space between the Mornye capsule and the bottom of the window.
-  static const double floatingMargin = 10;
+  static const double floatingMargin = 19;
 
   /// Bottom padding the content pane gives its pages, so their last rows
   /// scroll clear of the floating capsule with a margin above it.
   static const double floatingInset = mornyeHeight + floatingMargin + 12;
 
-  /// Width of the Mornye capsule in a content pane [paneWidth] wide: about
-  /// 70% of it, from 520 to 900 and never closer than 12 to
-  /// the pane's sides.
-  static double floatingWidth(double paneWidth) => math.min(
-    (paneWidth * 0.7).clamp(520.0, 900.0),
-    math.max(0.0, paneWidth - 24),
-  );
+  /// Width of the Mornye capsule in a content pane [paneWidth] wide: a fixed
+  /// 697, as the reference app's, never closer than 12 to the pane's sides.
+  static double floatingWidth(double paneWidth) =>
+      math.min(697.0, math.max(0.0, paneWidth - 24));
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -266,16 +263,17 @@ class _MornyePlayerBar extends StatelessWidget {
         highlightBorder: true,
         child: IconButtonTheme(
           data: IconButtonThemeData(
+            // Trailing buttons sit 37pt apart, as in the reference app.
             style: IconButton.styleFrom(
-              minimumSize: const Size.square(32),
-              fixedSize: const Size.square(32),
+              minimumSize: const Size(37, 32),
+              fixedSize: const Size(37, 32),
               padding: EdgeInsets.zero,
               iconSize: 19,
               visualDensity: VisualDensity.compact,
             ),
           ),
           child: Padding(
-            padding: const EdgeInsetsDirectional.fromSTEB(8, 4, 8, 4),
+            padding: const EdgeInsetsDirectional.fromSTEB(9, 4, 8, 4),
             child: Row(
               children: [
                 _KindStepButton(
@@ -365,15 +363,16 @@ class _MornyeModeButton extends ConsumerWidget {
       child: AppIconButton(
         key: ValueKey('desktop-player-${mode.name}'),
         tooltip: tooltip,
-        iconSize: 15,
+        iconSize: 12.5,
         isSelected: selected,
         color: selected ? colorScheme.primary : colorScheme.onSurfaceVariant,
-        // A fill marks the active mode by more than its color.
-        style: selected
-            ? IconButton.styleFrom(
-                backgroundColor: MornyeTheme.controlFill(context),
-              )
-            : null,
+        // Narrow 24pt targets, as the reference app's; a fill marks the
+        // active mode by more than its color.
+        style: IconButton.styleFrom(
+          fixedSize: const Size(24, 32),
+          minimumSize: const Size(24, 32),
+          backgroundColor: selected ? MornyeTheme.controlFill(context) : null,
+        ),
         icon: AppIcon(icon),
         onPressed: enabled ? onPressed : null,
       ),
@@ -559,44 +558,65 @@ class _Transport extends ConsumerWidget {
         : controller.next;
 
     if (context.isMornye) {
-      return Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          MornyePlaybackButton(
-            icon: skip != null
-                ? SkipSecondsIcon.cupertinoGlyph(skip.back, forward: false)
-                : CupertinoIcons.backward_fill,
-            tooltip: previousTooltip,
-            color: colorScheme.onSurface,
-            iconSize: 18,
-            padding: const EdgeInsets.all(7),
-            pointerPress: true,
-            onPressed: onPrevious,
+      // The transport sizes its own buttons, not the capsule's 37pt ones.
+      return IconButtonTheme(
+        data: IconButtonThemeData(
+          style: IconButton.styleFrom(
+            minimumSize: Size.zero,
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            visualDensity: VisualDensity.compact,
           ),
-          MornyePlaybackButton(
-            icon: isPlaying
-                ? CupertinoIcons.pause_fill
-                : CupertinoIcons.play_fill,
-            tooltip: playTooltip,
-            color: colorScheme.onSurface,
-            iconSize: 22,
-            padding: const EdgeInsets.all(5),
-            loading: isLoading,
-            pointerPress: true,
-            onPressed: onPlayPause,
-          ),
-          MornyePlaybackButton(
-            icon: skip != null
-                ? SkipSecondsIcon.cupertinoGlyph(skip.forward, forward: true)
-                : CupertinoIcons.forward_fill,
-            tooltip: nextTooltip,
-            color: colorScheme.onSurface,
-            iconSize: 18,
-            padding: const EdgeInsets.all(7),
-            pointerPress: true,
-            onPressed: onNext,
-          ),
-        ],
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            MornyePlaybackButton(
+              icon: skip != null
+                  ? SkipSecondsIcon.cupertinoGlyph(skip.back, forward: false)
+                  : CupertinoIcons.backward_fill,
+              tooltip: previousTooltip,
+              color: colorScheme.onSurface,
+              // Glyphs and spacing of the reference app's capsule: 30pt skip
+              // and 36pt play targets.
+              iconSize: 20.5,
+              padding: const EdgeInsets.symmetric(
+                horizontal: 4.75,
+                vertical: 5.75,
+              ),
+              pointerPress: true,
+              onPressed: onPrevious,
+            ),
+            MornyePlaybackButton(
+              icon: isPlaying
+                  ? CupertinoIcons.pause_fill
+                  : CupertinoIcons.play_fill,
+              tooltip: playTooltip,
+              color: colorScheme.onSurface,
+              iconSize: 25.5,
+              padding: const EdgeInsets.symmetric(
+                horizontal: 5.25,
+                vertical: 3.25,
+              ),
+              loading: isLoading,
+              pointerPress: true,
+              onPressed: onPlayPause,
+            ),
+            MornyePlaybackButton(
+              icon: skip != null
+                  ? SkipSecondsIcon.cupertinoGlyph(skip.forward, forward: true)
+                  : CupertinoIcons.forward_fill,
+              tooltip: nextTooltip,
+              color: colorScheme.onSurface,
+              iconSize: 20.5,
+              padding: const EdgeInsets.symmetric(
+                horizontal: 4.75,
+                vertical: 5.75,
+              ),
+              pointerPress: true,
+              onPressed: onNext,
+            ),
+          ],
+        ),
       );
     }
     final previousIcon = skip == null
