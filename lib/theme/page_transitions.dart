@@ -69,8 +69,8 @@ const PageTransitionsTheme materialPageTransitionsTheme = PageTransitionsTheme(
   },
 );
 
-/// Mornye pushes the iOS way on every platform. Desktops drop the edge
-/// back-drag, which would otherwise start under a mouse.
+/// Mornye pushes the iOS way on phones and tablets, and changes pages the
+/// way a native desktop app does on a computer.
 const PageTransitionsTheme mornyePageTransitionsTheme = PageTransitionsTheme(
   builders: <TargetPlatform, PageTransitionsBuilder>{
     TargetPlatform.android: ReducedMotionPageTransitionsBuilder(
@@ -80,13 +80,13 @@ const PageTransitionsTheme mornyePageTransitionsTheme = PageTransitionsTheme(
       CupertinoPageTransitionsBuilder(),
     ),
     TargetPlatform.macOS: ReducedMotionPageTransitionsBuilder(
-      DesktopCupertinoPageTransitionsBuilder(),
+      MornyeDesktopPageTransitionsBuilder(),
     ),
     TargetPlatform.windows: ReducedMotionPageTransitionsBuilder(
-      DesktopCupertinoPageTransitionsBuilder(),
+      MornyeDesktopPageTransitionsBuilder(),
     ),
     TargetPlatform.linux: ReducedMotionPageTransitionsBuilder(
-      DesktopCupertinoPageTransitionsBuilder(),
+      MornyeDesktopPageTransitionsBuilder(),
     ),
   },
 );
@@ -157,20 +157,18 @@ class ReducedMotionPageTransitionsBuilder extends PageTransitionsBuilder {
   }
 }
 
-/// The iOS push without its edge back-drag. Flutter's drag recognizer
-/// accepts every pointer kind, so on a desktop a mouse press in the
-/// leftmost 20dp of a page would drag it away. Desktops go back with the
-/// toolbar button, Esc and the Back shortcut instead.
-class DesktopCupertinoPageTransitionsBuilder extends PageTransitionsBuilder {
-  const DesktopCupertinoPageTransitionsBuilder();
+/// Mornye's desktop page change, as a native music library app makes it: a
+/// pushed page shows on the next frame, and a popped one fades out over the
+/// page below in 250 ms. There is no edge back-drag, which a mouse press
+/// would start; desktops go back with the toolbar button, Esc and Back.
+class MornyeDesktopPageTransitionsBuilder extends PageTransitionsBuilder {
+  const MornyeDesktopPageTransitionsBuilder();
 
   @override
-  Duration get transitionDuration =>
-      CupertinoRouteTransitionMixin.kTransitionDuration;
+  Duration get transitionDuration => Duration.zero;
 
   @override
-  DelegatedTransitionBuilder? get delegatedTransition =>
-      CupertinoPageTransition.delegatedTransition;
+  Duration get reverseTransitionDuration => const Duration(milliseconds: 250);
 
   @override
   Widget buildTransitions<T>(
@@ -179,23 +177,11 @@ class DesktopCupertinoPageTransitionsBuilder extends PageTransitionsBuilder {
     Animation<double> animation,
     Animation<double> secondaryAnimation,
     Widget child,
-  ) {
-    final linear = route.popGestureInProgress;
-    if (route.fullscreenDialog) {
-      return CupertinoFullscreenDialogTransition(
-        primaryRouteAnimation: animation,
-        secondaryRouteAnimation: secondaryAnimation,
-        linearTransition: linear,
-        child: child,
-      );
-    }
-    return CupertinoPageTransition(
-      primaryRouteAnimation: animation,
-      secondaryRouteAnimation: secondaryAnimation,
-      linearTransition: linear,
-      child: child,
-    );
-  }
+  ) => FadeTransition(
+    // Flipped: the pop runs the animation backward, quick at first.
+    opacity: animation.drive(CurveTween(curve: Curves.ease.flipped)),
+    child: child,
+  );
 }
 
 /// The opacity of the arriving phone page: it follows the page's own way in,

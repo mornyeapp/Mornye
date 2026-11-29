@@ -108,7 +108,7 @@ void main() {
           platform == TargetPlatform.linux;
       if (desktop) {
         expect(materialBuilder, isA<DesktopPageTransitionsBuilder>());
-        expect(mornyeBuilder, isA<DesktopCupertinoPageTransitionsBuilder>());
+        expect(mornyeBuilder, isA<MornyeDesktopPageTransitionsBuilder>());
       } else {
         expect(mornyeBuilder, isA<CupertinoPageTransitionsBuilder>());
       }
@@ -250,20 +250,23 @@ void main() {
       expect(find.text('home'), findsOneWidget);
     });
 
-    testWidgets('Mornye ${platform.name} push uses the Cupertino transition '
-        'and ignores a mouse drag from the edge', (tester) async {
+    testWidgets('Mornye ${platform.name} shows a pushed page at once, fades '
+        'a popped one and ignores a mouse drag from the edge', (tester) async {
       await _pumpApp(tester, mornye.copyWith(platform: platform));
       _push('page');
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 50));
+      // At rest on the first frame, with nothing sliding.
+      expect(tester.getTopLeft(find.byType(Scaffold).last).dx, 0);
+      expect(_opacityAbove(tester, 'page'), 1);
       expect(
         find.ancestor(
           of: find.text('page'),
           matching: find.byType(CupertinoPageTransition),
         ),
-        findsOneWidget,
+        findsNothing,
       );
-      await tester.pumpAndSettle();
+      await tester.pump();
+      expect(tester.binding.hasScheduledFrame, isFalse);
 
       final gesture = await tester.startGesture(
         const Offset(5, 300),
@@ -274,6 +277,18 @@ void main() {
       await gesture.up();
       await tester.pumpAndSettle();
       expect(find.text('page'), findsOneWidget);
+
+      // A pop fades the page out over the page below, which stays put.
+      _navigatorKey.currentState!.pop();
+      await tester.pump();
+      // Half the 250 ms in, most of the way out.
+      await _frames(tester, 8);
+      expect(_opacityAbove(tester, 'page'), inExclusiveRange(0.1, 0.3));
+      expect(tester.getTopLeft(find.byType(Scaffold).last).dx, 0);
+      expect(tester.getTopLeft(find.byType(Scaffold).first).dx, 0);
+      await _frames(tester, 8);
+      await tester.pump();
+      expect(find.text('page'), findsNothing);
     });
   }
 
