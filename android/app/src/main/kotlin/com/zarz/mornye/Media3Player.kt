@@ -21,13 +21,16 @@ import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionParameters.AudioOffloadPreferences
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.decoder.ffmpeg.FfmpegAudioRenderer
 import androidx.media3.exoplayer.DecoderReuseEvaluation
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.RenderersFactory
+import androidx.media3.exoplayer.Renderer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.audio.AudioRendererEventListener
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
+import androidx.media3.exoplayer.audio.ForwardingAudioSink
 import androidx.media3.exoplayer.audio.MediaCodecAudioRenderer
 import androidx.media3.exoplayer.mediacodec.MediaCodecInfo
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
@@ -61,13 +64,33 @@ internal fun media3AudioRenderers(
     clock: Media3PositionClock,
     skipSilence: () -> Boolean,
 ) = RenderersFactory { handler, _, audioListener, _, _ ->
-    val sink = DefaultAudioSink.Builder(context)
-        .setEnableFloatOutput(true)
-        .setEnableAudioOutputPlaybackParameters(true)
-        .setAudioTrackBufferSizeProvider(cappedSpeedBufferSize)
-        .build()
-    arrayOf(
-        Media3AudioRenderer(context, handler, audioListener, ParametricEqualizerSink(sink, parametric), clock, skipSilence),
+    fun sink() = ParametricEqualizerSink(
+        DefaultAudioSink.Builder(context)
+            .setEnableFloatOutput(true)
+            .setEnableAudioOutputPlaybackParameters(true)
+            .setAudioTrackBufferSizeProvider(cappedSpeedBufferSize)
+            .build(),
+        parametric,
+    )
+    val softwareSink = object : ForwardingAudioSink(sink()) {
+        override fun getFormatSupport(format: Format): Int {
+            if (skipSilence() && format.pcmEncoding == C.ENCODING_PCM_FLOAT) {
+                return AudioSink.SINK_FORMAT_UNSUPPORTED
+            }
+            return super.getFormatSupport(format)
+        }
+
+        override fun getCurrentPositionUs(sourceEnded: Boolean): Long {
+            val position = super.getCurrentPositionUs(sourceEnded)
+            if (position != AudioSink.CURRENT_POSITION_NOT_SET) clock.readAtMs = SystemClock.elapsedRealtime()
+            return position
+        }
+    }
+    arrayOf<Renderer>(
+        Media3AudioRenderer(context, handler, audioListener, sink(), clock, skipSilence),
+        // Give the device decoder and encoded passthrough first choice. The
+        // software renderer decodes directly from the extractor's packets.
+        FfmpegAudioRenderer(handler, audioListener, softwareSink),
     )
 }
 
@@ -312,7 +335,8 @@ internal class Media3Player(
             val encoding = audioTrackConfig.encoding
             trace(
                 "output ${Media3Decoding.encodingName(pcmBits(encoding), encoding == C.ENCODING_PCM_FLOAT)} " +
-                    "${audioTrackConfig.sampleRate} Hz, buffer ${audioTrackConfig.bufferSize} bytes",
+                    "${audioTrackConfig.sampleRate} Hz, ${Integer.bitCount(audioTrackConfig.channelConfig)} ch, " +
+                    "buffer ${audioTrackConfig.bufferSize} bytes",
             )
         }
 

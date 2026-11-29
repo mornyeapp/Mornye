@@ -31,7 +31,7 @@ void main() {
   });
 
   test('Ogg and Opus wait for AVPlayer; native formats need nothing', () {
-    for (final name in ['a.ogg', 'a.oga', 'a.opus']) {
+    for (final name in ['a.ogg', 'a.oga', 'a.opus', 'a.ac3', 'a.eac3']) {
       expect(avPlayerFormat(name: name)?.never, isFalse, reason: name);
     }
     for (final (name, codec) in [
@@ -41,8 +41,6 @@ void main() {
       ('a.mp3', null),
       ('a.wav', null),
       ('a.aiff', null),
-      ('a.ac3', null),
-      ('a.eac3', null),
       ('dir.ape/song', null),
       ('noext', null),
     ]) {

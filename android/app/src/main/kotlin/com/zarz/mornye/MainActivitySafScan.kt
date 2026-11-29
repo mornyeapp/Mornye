@@ -124,6 +124,7 @@ internal fun MainActivity.loadExistingFilesFromSnapshot(snapshotPath: String): M
     // CUE files are handled separately.
     private val libraryScanAudioExtensions = setOf(
         ".flac", ".m4a", ".mp4", ".aac", ".mp3", ".opus", ".ogg",
+        ".ac3", ".ec3", ".eac3", ".ac4",
         ".ape", ".wv", ".mpc", ".wav", ".aiff", ".aif", ".dsf", ".dff"
     )
 

@@ -34,6 +34,8 @@ import 'package:mornye/services/cast_playback_deck.dart'
     show CastUnsupportedMedia;
 import 'package:mornye/services/cover_store.dart';
 import 'package:mornye/services/music_player_runtime.dart';
+import 'package:mornye/services/media3_playback_deck.dart'
+    show Media3EngineDeck;
 import 'package:mornye/services/music_playback_deck.dart';
 import 'package:mornye/services/network_playback_cache.dart';
 import 'package:mornye/services/network_storage_service.dart'
@@ -2547,6 +2549,9 @@ class MusicPlayerHandler extends BaseAudioHandler
     PlaybackClip? clip,
   }) async {
     final file = audio ?? media;
+    if (_player case final Media3EngineDeck deck) {
+      deck.rememberDolbyFormat(path, file.format);
+    }
     if (_player case final ClipPlaybackDeck deck) deck.clip = clip;
     // AudioPlayer.play combines prepare/seek/resume without a cancellation
     // boundary. A late prepare from an old request could resume the wrong

@@ -3,11 +3,13 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:mornye/services/dolby_audio_file.dart';
 import 'package:mornye/services/music_playback_deck.dart';
 import 'package:mornye/services/playback_deck.dart';
 import 'package:mornye/services/playback_equalizer.dart';
 import 'package:mornye/services/streaming/stream_relay.dart';
 import 'package:mornye/services/switching_playback_deck.dart';
+import 'package:mornye/utils/audio_format_utils.dart';
 import 'package:mornye/utils/logger.dart';
 
 final _log = AppLogger('Media3Deck');
@@ -754,6 +756,34 @@ class Media3EngineDeck extends SwitchingPlaybackDeck {
     required PlaybackDeck Function() createMedia3,
   }) : super(primary: audioplayers, createAlternate: createMedia3);
 
+  final _dolbyHints = <String>{};
+  final _dolbySources = Expando<bool>();
+
+  /// A stream gateway URL and an Android file descriptor can both lose the
+  /// extension of the song. Use the library codec when it identifies Dolby.
+  void rememberDolbyFormat(String location, String? codec) {
+    final format = normalizeAudioFormatValue(codec);
+    if (const {'ac3', 'eac3', 'ac4'}.contains(format)) {
+      if (_dolbyHints.length >= 128) _dolbyHints.clear();
+      _dolbyHints.add(location);
+    } else {
+      _dolbyHints.remove(location);
+    }
+  }
+
+  @override
+  Future<void> inspectSource(DeckSource source) async {
+    // A descriptor number can be reused for a different song on its next load.
+    if (_dolbyHints.remove(source.location)) {
+      _dolbySources[source] = true;
+      return;
+    }
+    if (playbackMedia3Engine.value || source.needsNativeOutput) return;
+    _dolbySources[source] = source.network
+        ? hasRawDolbyExtension(source.location, includeAc3: true)
+        : await isDolbyAudioFile(source.location, includeAc3: true);
+  }
+
   @override
   String get switchName => 'media3 engine';
 
@@ -766,7 +796,9 @@ class Media3EngineDeck extends SwitchingPlaybackDeck {
   @override
   bool wantsAlternate(DeckSource? source) =>
       (playbackMedia3Engine.value ||
-          (source != null && StreamRelay.isLiveAddress(source.location))) &&
+          (source != null &&
+              ((_dolbySources[source] ?? false) ||
+                  StreamRelay.isLiveAddress(source.location)))) &&
       Media3PlaybackDeck.isAvailable &&
       !(source?.needsNativeOutput ?? false) &&
       (source == null || media3CanFetch(source.location));
@@ -780,6 +812,9 @@ class Media3EngineDeck extends SwitchingPlaybackDeck {
     required void Function() onStarted,
   }) async {
     if (!media3CanFetch(source)) return false;
+    final next = DeckSource.queued(source);
+    await inspectSource(next);
+    if (!wantsAlternate(next)) return false;
     return super.queueNextSource(source, volume: volume, onStarted: onStarted);
   }
 

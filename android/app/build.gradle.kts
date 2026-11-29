@@ -43,6 +43,7 @@ if (keystorePropertiesFile.exists()) {
 }
 
 val rustBackendDir = rootProject.file("../rust_backend")
+val dolbyDecoderDir = layout.buildDirectory.dir("generated/dolbyDecoder")
 val rustAndroidAbis = providers.environmentVariable("MORNYE_RUST_ANDROID_ABIS")
     .orElse("arm64-v8a,armeabi-v7a")
     .get()
@@ -115,6 +116,8 @@ android {
     }
 
     sourceSets.getByName("main") {
+        java.srcDir(dolbyDecoderDir.get().dir("java").asFile)
+        jniLibs.srcDir(dolbyDecoderDir.get().dir("jni").asFile)
         java.srcDir("src/rust/kotlin")
         java.srcDir(rustBackendDir.resolve("target/bindings/kotlin"))
         jniLibs.srcDir(rustBackendDir.resolve("target/android/jniLibs"))
@@ -239,13 +242,26 @@ val buildRustBackend = tasks.register<Exec>("buildRustBackend") {
     outputs.dir(rustBackendDir.resolve("target/bindings/kotlin"))
     outputs.dir(rustBackendDir.resolve("target/android/jniLibs"))
 }
-tasks.named("preBuild").configure { dependsOn(buildRustBackend) }
+val buildDolbyDecoder = tasks.register<Exec>("buildDolbyDecoder") {
+    val script = rootProject.file("../scripts/build_android_dolby.sh")
+    val media3 = rootProject.extra["media3Version"].toString()
+    val ndk = android.sdkDirectory.resolve("ndk/${android.ndkVersion}")
+    commandLine(listOf("bash", script.absolutePath, dolbyDecoderDir.get().asFile.absolutePath,
+        ndk.absolutePath, media3) + rustAndroidAbis)
+    inputs.files(script, rootProject.file("../scripts/media3_ac4.patch"))
+    inputs.property("media3", media3)
+    inputs.property("abis", rustAndroidAbis)
+    inputs.property("ndkVersion", android.ndkVersion.orEmpty())
+    outputs.dirs(dolbyDecoderDir.map { it.dir("java") }, dolbyDecoderDir.map { it.dir("jni") })
+}
+tasks.named("preBuild").configure { dependsOn(buildRustBackend, buildDolbyDecoder) }
 
 flutter {
     source = "../.."
 }
 
 dependencies {
+    compileOnly("org.checkerframework:checker-qual:3.43.0")
     val discordSdk = file("../../third_party/mornye_discord/sdk/discord_partner_sdk.aar")
     if (discordSdkEnabled && discordSdk.exists()) {
         implementation(files(discordSdk))

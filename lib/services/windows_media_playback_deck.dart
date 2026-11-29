@@ -1,12 +1,14 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:mornye/services/dolby_audio_file.dart';
 import 'package:mornye/services/playback_deck.dart';
 import 'package:mornye/services/playback_equalizer.dart';
 import 'package:mornye/services/switching_playback_deck.dart';
 import 'package:mornye/utils/logger.dart';
+
+export 'package:mornye/services/dolby_audio_file.dart' show isDolbyAudioFile;
 
 final _log = AppLogger('WindowsMediaDeck');
 
@@ -68,127 +70,6 @@ class WindowsMediaPlaybackException implements Exception {
   String toString() =>
       'WindowsMediaPlaybackException: $message'
       '${errorCode == null ? '' : ' ($errorCode)'}';
-}
-
-const _rawDolbyExtensions = {'ec3', 'eac3', 'ac4'};
-const _isoBmffExtensions = {'m4a', 'mp4', 'm4b', 'mov'};
-const _matroskaExtensions = {'mkv', 'mka'};
-
-String _extensionOf(String location) {
-  // Only a link is read as one: in a file's path "#" and "?" are part of
-  // the name, and a drive letter is not a scheme.
-  final uri = Uri.tryParse(location);
-  final link = uri != null && const {'http', 'https'}.contains(uri.scheme);
-  final path = link ? uri.path : location;
-  final name = path.split(RegExp(r'[\\/]')).last;
-  final dot = name.lastIndexOf('.');
-  return dot <= 0 ? '' : name.substring(dot + 1).toLowerCase();
-}
-
-/// One box of an MP4 file: its type and where its body starts and ends.
-typedef _Mp4Box = ({String type, int start, int end});
-
-/// The boxes between [start] and [end] of [input], by their headers alone.
-/// A box that claims to run past [end] ends the list.
-Future<List<_Mp4Box>> _mp4Boxes(
-  RandomAccessFile input,
-  int start,
-  int end,
-) async {
-  final boxes = <_Mp4Box>[];
-  var offset = start;
-  while (boxes.length < 256 && offset + 8 <= end) {
-    await input.setPosition(offset);
-    final header = await input.read(16);
-    if (header.length < 8) break;
-    var size = header.take(4).fold(0, (value, byte) => value << 8 | byte);
-    var headerSize = 8;
-    if (size == 1 && header.length == 16) {
-      size = header.skip(8).fold(0, (value, byte) => value << 8 | byte);
-      headerSize = 16;
-    } else if (size == 0) {
-      size = end - offset;
-    }
-    if (size < headerSize || offset + size > end) break;
-    boxes.add((
-      type: String.fromCharCodes(header.sublist(4, 8)),
-      start: offset + headerSize,
-      end: offset + size,
-    ));
-    offset += size;
-  }
-  return boxes;
-}
-
-/// Whether a track of the MP4 file [input] has a sample entry in [codecs].
-/// It follows moov, trak, mdia, minf, stbl to stsd and reads the entries'
-/// types there, so tags and an embedded cover are never searched.
-Future<bool> _mp4HasCodec(
-  RandomAccessFile input,
-  int length,
-  Set<String> codecs,
-) async {
-  var level = [(type: '', start: 0, end: length)];
-  for (final type in ['moov', 'trak', 'mdia', 'minf', 'stbl', 'stsd']) {
-    final next = <_Mp4Box>[];
-    for (final box in level) {
-      final children = await _mp4Boxes(input, box.start, box.end);
-      next.addAll(children.where((child) => child.type == type));
-    }
-    if (next.isEmpty) return false;
-    level = next;
-  }
-  for (final stsd in level) {
-    // Version and flags, then the entry count, come before the entries.
-    final entries = await _mp4Boxes(input, stsd.start + 8, stsd.end);
-    if (entries.any((entry) => codecs.contains(entry.type))) return true;
-  }
-  return false;
-}
-
-bool _contains(Uint8List bytes, List<int> pattern) {
-  final last = bytes.length - pattern.length;
-  outer:
-  for (var i = 0; i <= last; i++) {
-    for (var j = 0; j < pattern.length; j++) {
-      if (bytes[i + j] != pattern[j]) continue outer;
-    }
-    return true;
-  }
-  return false;
-}
-
-/// Whether [path] holds Dolby Digital Plus (E-AC-3, the format of Dolby
-/// Atmos music) or AC-4 audio. MP4 files are recognized by a track's sample
-/// entry (`ec-3`, `ac-4`), wherever the `moov` box sits; Matroska files by
-/// their codec ID near the start. Any read failure answers false, which
-/// keeps the song on libmpv.
-@visibleForTesting
-Future<bool> isDolbyAudioFile(String path) async {
-  final extension = _extensionOf(path);
-  if (_rawDolbyExtensions.contains(extension)) return true;
-  final iso = _isoBmffExtensions.contains(extension);
-  final matroska = _matroskaExtensions.contains(extension);
-  if (!iso && !matroska) return false;
-  RandomAccessFile? input;
-  try {
-    input = await File(path).open();
-    if (matroska) {
-      final head = await input.read(1 << 20);
-      return _contains(head, 'A_EAC3'.codeUnits) ||
-          _contains(head, 'A_AC4'.codeUnits);
-    }
-    // Awaited here: the file closes when this function leaves.
-    return await _mp4HasCodec(input, await input.length(), const {
-      'ec-3',
-      'ac-4',
-    });
-  } catch (error) {
-    _log.w('Could not check the audio format: $error');
-    return false;
-  } finally {
-    await input?.close();
-  }
 }
 
 PlaybackDeckState? _eventState(Object? state) => switch (state) {
@@ -609,7 +490,7 @@ class WindowsDolbyEngineDeck extends SwitchingPlaybackDeck {
     final known = _dolby[location];
     if (known != null) return known;
     final dolby = network
-        ? _rawDolbyExtensions.contains(_extensionOf(location))
+        ? hasRawDolbyExtension(location)
         : await _isDolby(location);
     if (_dolby.length >= 512) _dolby.clear();
     return _dolby[location] = dolby;

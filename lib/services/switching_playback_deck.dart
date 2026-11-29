@@ -142,6 +142,10 @@ abstract class SwitchingPlaybackDeck
   @protected
   bool get routesEachSource;
 
+  /// Inspects a source before selecting its engine, if the deck needs it.
+  @protected
+  FutureOr<void> inspectSource(DeckSource source) {}
+
   /// Whether [error], from loading a source on the alternate deck, means
   /// its engine is missing; the source then loads on the primary deck.
   @protected
@@ -263,6 +267,8 @@ abstract class SwitchingPlaybackDeck
     if (!routesEachSource) return source.loadOn(_active);
     final revision = ++_loadRevision;
     bool stale() => _disposed || revision != _loadRevision;
+    await inspectSource(source);
+    if (stale()) return;
     final previous = _active;
     try {
       if (_pendingSwitches > 0 ||

@@ -69,3 +69,7 @@
 # Flutter invokes the generated registrant by name. Individual plugins are
 # referenced by this class and retain their own consumer rules.
 -keep class io.flutter.plugins.GeneratedPluginRegistrant { *; }
+
+# The Media3 FFmpeg JNI registers these classes and looks up growOutputBuffer.
+-keep,includedescriptorclasses class androidx.media3.decoder.ffmpeg.FfmpegAudioDecoder { *; }
+-keep class androidx.media3.decoder.ffmpeg.FfmpegLibrary { *; }

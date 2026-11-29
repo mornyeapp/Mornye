@@ -14,6 +14,11 @@ final _log = AppLogger('AVPlayerFormats');
 typedef AvPlayerFormat = ({String label, bool never, bool lossy});
 
 const _formats = <String, AvPlayerFormat>{
+  'ac3': (label: 'AC-3', never: false, lossy: true),
+  'ac-3': (label: 'AC-3', never: false, lossy: true),
+  'eac3': (label: 'E-AC-3', never: false, lossy: true),
+  'ec3': (label: 'E-AC-3', never: false, lossy: true),
+  'ec-3': (label: 'E-AC-3', never: false, lossy: true),
   'ape': (label: 'APE', never: true, lossy: false),
   'wv': (label: 'WavPack', never: true, lossy: false),
   'wavpack': (label: 'WavPack', never: true, lossy: false),
@@ -53,6 +58,7 @@ AvPlayerFormat? avPlayerFormat({String? name, String? codec}) {
   var key = codec?.trim().toLowerCase() ?? '';
   // FFmpeg names DSD decoders by bit order, such as dsd_lsbf_planar.
   if (key.startsWith('dsd_')) key = 'dsd';
+  if (key == 'e-ac-3' || key == 'ec_3' || key == 'eac3-joc') key = 'eac3';
   final byCodec = _formats[key];
   if (byCodec != null) return byCodec;
   return _formats[fileExtension(name)];

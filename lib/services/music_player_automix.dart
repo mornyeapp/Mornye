@@ -235,6 +235,9 @@ class _MusicAutoMix {
         'music-mix-$generation-${DateTime.now().microsecondsSinceEpoch}',
       );
       handler._listenToPlayer(deck);
+      if (deck is Media3EngineDeck) {
+        deck.rememberDolbyFormat(nextPath, next.format);
+      }
       await deck.configureOutput();
       await deck.setVolume(0);
       if (!_current(generation)) return;

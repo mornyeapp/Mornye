@@ -158,7 +158,7 @@ void main() {
     Media3PlaybackDeck.debugResetAvailability();
   });
 
-  test('while off every source plays through audioplayers', () async {
+  test('while off ordinary sources play through audioplayers', () async {
     await deck.configureOutput();
     await deck.setFileSource('/song.flac');
     await deck.resume();
@@ -173,6 +173,27 @@ void main() {
     expect(deck.activeDeck, same(audioplayers));
     expect(deck.canQueueNextSource, isFalse);
   });
+
+  test(
+    'Dolby uses media3 with its setting off, then yields to ordinary audio',
+    () async {
+      for (final path in ['/track.ac3', '/track.ec3', '/track.ac4']) {
+        await deck.setFileSource(path);
+        expect(deck.activeDeck, same(media3.last));
+      }
+      const stream = 'https://example.com/stream/123';
+      deck.rememberDolbyFormat(stream, 'ec-3');
+      await deck.setNetworkSource(stream);
+      expect(deck.activeDeck, same(media3.last));
+      deck.rememberDolbyFormat(stream, 'aac');
+      await deck.setNetworkSource(stream);
+      expect(deck.activeDeck, same(audioplayers));
+      await deck.setFileSource('/normal.flac');
+      expect(deck.activeDeck, same(audioplayers));
+      await deck.setFileSource('/track.ac4', preferBitPerfect: true);
+      expect(deck.activeDeck, same(audioplayers));
+    },
+  );
 
   test('reports what the deck playing now does with speed and pitch', () async {
     var notices = 0;

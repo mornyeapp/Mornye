@@ -9,6 +9,7 @@ import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.decoder.ffmpeg.FfmpegLibrary
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -50,6 +51,7 @@ class Media3PlayerPluginTest {
         val handlers = ConcurrentHashMap<String, BinaryMessenger.BinaryMessageHandler>()
         val events = LinkedBlockingQueue<Pair<String, Map<*, *>>>()
         @Volatile var offMain = false
+        @Volatile var outputTrace = ""
 
         override fun setMessageHandler(channel: String, handler: BinaryMessenger.BinaryMessageHandler?) {
             if (Looper.myLooper() != Looper.getMainLooper()) offMain = true
@@ -62,7 +64,11 @@ class Media3PlayerPluginTest {
             val value = runCatching {
                 StandardMethodCodec.INSTANCE.decodeEnvelope(message.duplicate().apply { flip() })
             }.getOrNull()
-            if (value is Map<*, *>) events.add(channel to value)
+            if (value is Map<*, *>) {
+                val trace = value["message"] as? String
+                if (trace?.startsWith("output ") == true && trace.contains(" Hz,")) outputTrace = trace
+                events.add(channel to value)
+            }
         }
 
         override fun send(channel: String, message: ByteBuffer?, callback: BinaryMessenger.BinaryReply?) {
@@ -229,6 +235,34 @@ class Media3PlayerPluginTest {
         call("clearSource").success()
         assertNull(call("getDuration").success())
         assertFalse(messenger.offMain)
+    }
+
+    @Test fun bundledDolbyDecoderPlaysOriginalFile() {
+        assertTrue(FfmpegLibrary.supportsFormat(MimeTypes.AUDIO_E_AC3_JOC))
+        assertTrue(FfmpegLibrary.supportsFormat(MimeTypes.AUDIO_AC3))
+        assertTrue(FfmpegLibrary.supportsFormat(MimeTypes.AUDIO_AC4))
+        val arguments = InstrumentationRegistry.getArguments()
+        val sample = arguments.getString("dolbySample")
+        val file = if (sample != null) File(context.cacheDir, sample) else {
+            val encoded = File(files, "surround.m4a")
+            val result = NativeDownloadFinalizer.runFFmpegArguments(arrayOf(
+                "-v", "error", "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000",
+                "-t", "2", "-ac", "6", "-c:a", "eac3", "-f", "mp4", "-y", encoded.path,
+            ))
+            assertTrue(result.second, result.first)
+            encoded
+        }
+        create()
+        setSource(file)
+        call("play").success()
+        awaitState("playing")
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+        while (position() <= 200 && System.nanoTime() < deadline) Thread.sleep(50)
+        assertTrue("Dolby playback position must advance", position() > 200)
+        awaitEvent("completed", seconds = 30, failOnError = true)
+        arguments.getString("expectedOutputChannels")?.let { count ->
+            assertTrue(messenger.outputTrace, messenger.outputTrace.contains(", $count ch,"))
+        }
     }
 
     @Test fun descriptorLeasePlaysAndSeeksWithoutReopeningThePath() {

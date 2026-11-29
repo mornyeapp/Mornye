@@ -151,7 +151,7 @@ String? normalizeAudioFormatValue(String? value) {
     'wav' || 'wave' => 'wav',
     'aiff' || 'aif' || 'aifc' => 'aiff',
     'aac' || 'mp4a' => 'aac',
-    'eac3' || 'ec_3' => 'eac3',
+    'eac3' || 'ec3' || 'ec_3' || 'e_ac_3' || 'eac3_joc' => 'eac3',
     'ac3' || 'ac_3' => 'ac3',
     'ac4' || 'ac_4' => 'ac4',
     'mp3' => 'mp3',
