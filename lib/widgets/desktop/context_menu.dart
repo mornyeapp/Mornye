@@ -13,6 +13,7 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_menu_button.dart';
+import 'package:mornye/widgets/desktop/compact_menu.dart';
 import 'package:mornye/widgets/desktop/desktop_selection.dart';
 import 'package:mornye/widgets/mornye_context_menu.dart';
 
@@ -57,7 +58,9 @@ const double _mornyeMenuWidth = 280;
 /// The Mornye menu opens out of [origin], the control that asked for it,
 /// or else out of [position]. It shows [quickActions] as a row of
 /// shortcuts above the groups; Material lists them as its first group.
-/// [roundControl] is as in [showMornyeContextMenu].
+/// [roundControl] is as in [showMornyeContextMenu]. On desktop Mornye opens
+/// the compact [CompactMenu] at [position] instead, with [quickActions] as
+/// its first group.
 Future<bool> showContextMenu(
   BuildContext context, {
   required Offset position,
@@ -86,26 +89,40 @@ Future<bool> showContextMenu(
               ? null
               : () => Navigator.pop(menuContext, action),
         );
-    final chosen = await showMornyeContextMenu<ContextMenuAction>(
-      context: context,
-      // The layout aligns the menu's trailing edge with the anchor's, so a
-      // menu-wide anchor puts its leading edge at the pointer.
-      anchor: Rect.fromLTWH(position.dx, position.dy - 8, _mornyeMenuWidth, 0),
-      // That anchor is as wide as the menu, so its center is not the control.
-      origin: origin ?? position,
-      roundControl: roundControl,
-      maxWidth: _mornyeMenuWidth,
-      builder: (menuContext) => MornyeContextMenu(
-        dense: true,
-        quickActions: [
-          for (final action in quickActions) row(menuContext, action),
-        ],
-        groups: [
-          for (final group in visible)
-            [for (final action in group) row(menuContext, action)],
-        ],
-      ),
+    Widget menu(BuildContext menuContext) => MornyeContextMenu(
+      dense: true,
+      quickActions: [
+        for (final action in quickActions) row(menuContext, action),
+      ],
+      groups: [
+        for (final group in visible)
+          [for (final action in group) row(menuContext, action)],
+      ],
     );
+    final chosen = isDesktopPlatform
+        // The compact desktop menu opens with its corner at the pointer.
+        ? await showCompactMenu<ContextMenuAction>(
+            context: context,
+            anchor: position & Size.zero,
+            builder: menu,
+          )
+        : await showMornyeContextMenu<ContextMenuAction>(
+            context: context,
+            // The layout aligns the menu's trailing edge with the anchor's,
+            // so a menu-wide anchor puts its leading edge at the pointer.
+            anchor: Rect.fromLTWH(
+              position.dx,
+              position.dy - 8,
+              _mornyeMenuWidth,
+              0,
+            ),
+            // That anchor is as wide as the menu, so its center is not the
+            // control.
+            origin: origin ?? position,
+            roundControl: roundControl,
+            maxWidth: _mornyeMenuWidth,
+            builder: menu,
+          );
     chosen?.onSelected?.call();
     return chosen != null;
   }

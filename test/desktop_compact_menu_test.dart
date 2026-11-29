@@ -1,0 +1,361 @@
+import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/app_menu_button.dart';
+import 'package:mornye/widgets/desktop/compact_menu.dart';
+import 'package:mornye/widgets/desktop/context_menu.dart';
+
+void main() {
+  setUp(() => debugDesktopPlatformOverride = true);
+  tearDown(() => debugDesktopPlatformOverride = null);
+
+  final menu = find.byType(CompactMenu);
+
+  /// Opens a menu at [position] with a quick action, a group with a
+  /// disabled row and a destructive group.
+  Future<List<String>> openMenu(
+    WidgetTester tester, {
+    Offset position = const Offset(100, 100),
+    String playLabel = 'Play',
+    List<bool>? results,
+    VoidCallback? onPlay,
+  }) async {
+    tester.view.physicalSize = const Size(800, 600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final chosen = <String>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: MornyeTheme.build(Brightness.dark),
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () async {
+                final picked = await showContextMenu(
+                  context,
+                  position: position,
+                  quickActions: [
+                    ContextMenuAction(
+                      icon: Icons.download,
+                      label: 'Download',
+                      onSelected: () => chosen.add('Download'),
+                    ),
+                  ],
+                  groups: [
+                    [
+                      ContextMenuAction(
+                        icon: Icons.play_arrow,
+                        label: playLabel,
+                        onSelected: () {
+                          chosen.add('Play');
+                          onPlay?.call();
+                        },
+                      ),
+                      const ContextMenuAction(
+                        icon: Icons.shuffle,
+                        label: 'Shuffle',
+                        onSelected: null,
+                      ),
+                      ContextMenuAction(
+                        icon: Icons.favorite,
+                        label: 'Favorite',
+                        checked: true,
+                        onSelected: () => chosen.add('Favorite'),
+                      ),
+                    ],
+                    [
+                      ContextMenuAction(
+                        icon: Icons.delete,
+                        label: 'Remove',
+                        destructive: true,
+                        onSelected: () => chosen.add('Remove'),
+                      ),
+                    ],
+                  ],
+                );
+                results?.add(picked);
+              },
+              child: const Text('Open'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open'));
+    // One frame: the menu must be complete without settling.
+    await tester.pump();
+    return chosen;
+  }
+
+  Rect rowOf(WidgetTester tester, String label) => tester.getRect(
+    find
+        .ancestor(of: find.text(label), matching: find.byType(GestureDetector))
+        .first,
+  );
+
+  Color? colorOf(WidgetTester tester, String label) =>
+      tester.widget<Text>(find.text(label)).style?.color;
+
+  bool highlighted(WidgetTester tester, String label) =>
+      colorOf(tester, label) == Colors.white;
+
+  testWidgets('opens fully drawn on its first frame, corner at the pointer', (
+    tester,
+  ) async {
+    await openMenu(tester);
+    expect(menu, findsOneWidget);
+    final panel = tester.getRect(menu);
+    expect(panel.topLeft, const Offset(100, 100));
+    expect(panel.width, compactMenuMinWidth);
+    expect(rowOf(tester, 'Download').top, panel.top + 5);
+    expect(rowOf(tester, 'Remove').bottom, panel.bottom - 5);
+    for (final label in ['Download', 'Play', 'Shuffle', 'Remove']) {
+      expect(rowOf(tester, label).height, compactMenuRowHeight);
+    }
+  });
+
+  testWidgets('rows place the icon and text at the measured insets', (
+    tester,
+  ) async {
+    await openMenu(tester);
+    final panel = tester.getRect(menu);
+    final text = tester.getRect(find.text('Play'));
+    expect(text.left - panel.left, 39.5);
+    final icon = tester.getRect(
+      find.descendant(
+        of: find.ancestor(of: find.text('Play'), matching: find.byType(Row)),
+        matching: find.byType(Icon),
+      ),
+    );
+    expect(icon.left - panel.left, 16.5);
+    final style = tester.widget<Text>(find.text('Play')).style!;
+    expect(style.fontSize, 13);
+    expect(style.fontWeight, FontWeight.w400);
+    final family = MornyeTheme.build(
+      Brightness.dark,
+    ).textTheme.bodyLarge?.fontFamily;
+    expect(style.fontFamily, family);
+    // Destructive rows keep the normal text color; disabled rows fade.
+    expect(colorOf(tester, 'Remove'), colorOf(tester, 'Play'));
+    expect(colorOf(tester, 'Shuffle'), Colors.white.withValues(alpha: 0.25));
+  });
+
+  testWidgets('quick actions are the first group, set apart by a separator', (
+    tester,
+  ) async {
+    await openMenu(tester);
+    final download = rowOf(tester, 'Download');
+    final play = rowOf(tester, 'Play');
+    expect(download.bottom, lessThanOrEqualTo(play.top));
+    expect(play.top - download.bottom, compactMenuSeparatorHeight);
+    expect(
+      rowOf(tester, 'Remove').top - rowOf(tester, 'Favorite').bottom,
+      compactMenuSeparatorHeight,
+    );
+  });
+
+  testWidgets('a checked action shows a checkmark in its icon slot', (
+    tester,
+  ) async {
+    await openMenu(tester);
+    final icons = tester.widgetList<Icon>(
+      find.descendant(
+        of: find.ancestor(
+          of: find.text('Favorite'),
+          matching: find.byType(Row),
+        ),
+        matching: find.byType(Icon),
+      ),
+    );
+    expect(icons.map((icon) => icon.icon), [CupertinoIcons.checkmark]);
+  });
+
+  testWidgets('Escape closes the menu in one frame', (tester) async {
+    final results = <bool>[];
+    final chosen = await openMenu(tester, results: results);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+    expect(menu, findsNothing);
+    await tester.pump();
+    expect(results, [false]);
+    expect(chosen, isEmpty);
+  });
+
+  testWidgets('a click outside closes the menu', (tester) async {
+    final results = <bool>[];
+    await openMenu(tester, results: results);
+    await tester.tapAt(const Offset(700, 500));
+    await tester.pump();
+    expect(menu, findsNothing);
+    await tester.pump();
+    expect(results, [false]);
+  });
+
+  testWidgets('the highlight follows the pointer and the arrow keys', (
+    tester,
+  ) async {
+    await openMenu(tester);
+    expect(highlighted(tester, 'Download'), isFalse);
+    expect(highlighted(tester, 'Play'), isFalse);
+
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(mouse.removePointer);
+    await mouse.addPointer(location: const Offset(700, 500));
+    await mouse.moveTo(tester.getCenter(find.text('Play')));
+    await tester.pump();
+    expect(highlighted(tester, 'Play'), isTrue);
+    final accent = MornyeTheme.build(Brightness.dark).colorScheme.primary;
+    final fill = find.descendant(
+      of: menu,
+      matching: find.byWidgetPredicate(
+        (widget) =>
+            widget is DecoratedBox &&
+            widget.decoration is BoxDecoration &&
+            (widget.decoration as BoxDecoration).color == accent,
+      ),
+    );
+    expect(fill, findsOneWidget);
+    final highlight = tester.getRect(fill);
+    final panel = tester.getRect(menu);
+    expect(highlight.left - panel.left, 5);
+    expect(panel.right - highlight.right, 5);
+    expect(highlight.height, 22);
+
+    // A disabled row takes no highlight.
+    await mouse.moveTo(tester.getCenter(find.text('Shuffle')));
+    await tester.pump();
+    expect(highlighted(tester, 'Shuffle'), isFalse);
+    expect(highlighted(tester, 'Play'), isFalse);
+
+    await mouse.moveTo(tester.getCenter(find.text('Play')));
+    await tester.pump();
+    // Down skips the disabled row.
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pump();
+    expect(highlighted(tester, 'Favorite'), isTrue);
+    expect(highlighted(tester, 'Play'), isFalse);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+    await tester.pump();
+    expect(highlighted(tester, 'Play'), isTrue);
+
+    await mouse.moveTo(const Offset(700, 500));
+    await tester.pump();
+    expect(highlighted(tester, 'Play'), isFalse);
+  });
+
+  testWidgets('Enter chooses the row the arrow keys reached', (tester) async {
+    final chosen = await openMenu(tester);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pump();
+    expect(highlighted(tester, 'Play'), isTrue);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    await tester.pump();
+    expect(menu, findsNothing);
+    expect(chosen, ['Play']);
+  });
+
+  testWidgets('the chosen action runs after the menu is gone', (tester) async {
+    bool? menuShown;
+    final results = <bool>[];
+    final chosen = await openMenu(
+      tester,
+      results: results,
+      onPlay: () => menuShown = menu.evaluate().isNotEmpty,
+    );
+    await tester.tap(find.text('Play'));
+    await tester.pump();
+    await tester.pump();
+    expect(chosen, ['Play']);
+    expect(menuShown, isFalse);
+    expect(results, [true]);
+  });
+
+  testWidgets('a disabled row does not close the menu', (tester) async {
+    final chosen = await openMenu(tester);
+    await tester.tap(find.text('Shuffle'));
+    await tester.pump();
+    expect(menu, findsOneWidget);
+    expect(chosen, isEmpty);
+  });
+
+  testWidgets('the menu widens to its longest label up to its cap', (
+    tester,
+  ) async {
+    await openMenu(tester, playLabel: 'Play this album from the first song');
+    final width = tester.getSize(menu).width;
+    expect(width, greaterThan(compactMenuMinWidth));
+    expect(width, lessThanOrEqualTo(compactMenuMaxWidth));
+    final text = tester.getRect(
+      find.text('Play this album from the first song'),
+    );
+    expect(tester.getRect(menu).right - text.right, greaterThanOrEqualTo(16));
+
+    await tester.tapAt(const Offset(700, 500));
+    await tester.pump();
+    await openMenu(tester, playLabel: 'Play ${'and keep playing ' * 8}');
+    expect(tester.getSize(menu).width, compactMenuMaxWidth);
+  });
+
+  testWidgets('near the window edges the menu flips to stay inside', (
+    tester,
+  ) async {
+    await openMenu(tester, position: const Offset(780, 590));
+    final panel = tester.getRect(menu);
+    expect(panel.right, 780);
+    expect(panel.bottom, 590);
+    expect(panel.left, greaterThanOrEqualTo(4));
+    expect(panel.top, greaterThanOrEqualTo(4));
+  });
+
+  testWidgets('a More button opens the compact menu under itself', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(800, 600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final picked = <String>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: MornyeTheme.build(Brightness.light),
+        home: Scaffold(
+          body: Align(
+            alignment: Alignment.topLeft,
+            child: Padding(
+              padding: const EdgeInsets.all(40),
+              child: AppMenuButton<String>(
+                icon: const Icon(Icons.more_horiz),
+                items: const [
+                  AppMenuItem(value: 'a', label: 'Sort by title'),
+                  AppMenuItem(value: 'b', label: 'Sort by artist'),
+                ],
+                onSelected: picked.add,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    final button = tester.getRect(find.byType(AppMenuButton<String>));
+    await tester.tap(find.byType(AppMenuButton<String>));
+    await tester.pump();
+    final panel = tester.getRect(menu);
+    expect(panel.left, button.left);
+    expect(panel.top, greaterThanOrEqualTo(button.bottom));
+    expect(panel.top - button.bottom, lessThanOrEqualTo(4));
+    expect(
+      colorOf(tester, 'Sort by title'),
+      Colors.black.withValues(alpha: 0.85),
+    );
+    await tester.tap(find.text('Sort by artist'));
+    await tester.pump();
+    await tester.pump();
+    expect(menu, findsNothing);
+    expect(picked, ['b']);
+  });
+}
