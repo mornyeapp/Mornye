@@ -353,6 +353,40 @@ void main() {
       expect(DecorativePhase.debugClockRunning, isFalse);
     });
 
+    testWidgets('the clock rests on albums and resumes when a banner returns', (
+      tester,
+    ) async {
+      await _open(tester, _home());
+      final shelf = _shelf();
+      final position = tester.state<ScrollableState>(shelf).position;
+      final drift = tester
+          .widget<MornyeMixBanner>(find.byType(MornyeMixBanner).first)
+          .drift!;
+      final banner = find.ancestor(
+        of: find.text('Feed q'),
+        matching: find.byType(MornyeMixBanner),
+      );
+      await tester.scrollUntilVisible(banner, 120, scrollable: shelf);
+      await tester.pump();
+      final card = tester.renderObject<RenderBox>(banner);
+      final viewport = tester.renderObject<RenderBox>(shelf);
+      final end =
+          position.pixels +
+          card.localToGlobal(Offset(card.size.width, 0), ancestor: viewport).dx;
+      position.jumpTo(end);
+      await tester.pump();
+      expect(DecorativePhase.debugClockRunning, isFalse);
+      final stopped = drift.value;
+      await tester.pump(const Duration(seconds: 1));
+      expect(drift.value, stopped);
+      // Even one visible pixel brings the field back to life.
+      position.jumpTo(end - 1);
+      await tester.pump();
+      expect(DecorativePhase.debugClockRunning, isTrue);
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(drift.value, isNot(stopped));
+    });
+
     testWidgets('stand still on a slow device', (tester) async {
       await _open(tester, _home(lowEnd: true));
 

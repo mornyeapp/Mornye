@@ -2254,6 +2254,8 @@ class _HomeTopPicksShelfState extends State<_HomeTopPicksShelf> {
   final _drift = DecorativePhase(const Duration(seconds: 22));
   bool _motion = false;
   bool _onScreen = true;
+  bool _bannerInView = false;
+  double _shelfOffset = 0;
 
   // A tab switch or a motion setting only starts or stops the drift; the
   // shelf is made from the widget alone and keeps its cards.
@@ -2272,18 +2274,13 @@ class _HomeTopPicksShelfState extends State<_HomeTopPicksShelf> {
   @override
   void didUpdateWidget(_HomeTopPicksShelf oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.drift != widget.drift || oldWidget.picks != widget.picks) {
-      _syncDrift();
-    }
+    if (oldWidget.drift != widget.drift) _syncDrift();
   }
 
   /// The fields stand still on another tab, under reduced motion, while the
-  /// page has scrolled the shelf away and on a shelf of albums only.
+  /// page has scrolled the shelf away or only album covers are in view.
   void _syncDrift() {
-    final banners = widget.picks.any(
-      (pick) => pick is _MixPick || pick is _PlaylistPick,
-    );
-    if (widget.drift && _motion && _onScreen && banners) {
+    if (widget.drift && _motion && _onScreen && _bannerInView) {
       _drift.start();
     } else {
       _drift.stop();
@@ -2501,17 +2498,50 @@ class _HomeTopPicksShelfState extends State<_HomeTopPicksShelf> {
             ? ((content + _gap) / 4.6 - _gap).clamp(180.0, 320.0)
             // A phone shows one card and a good part of the next.
             : math.min(constraints.maxWidth * 0.61, 280.0);
+        // ListView keeps neighboring cards in its cache. Start the clock
+        // only when some part of an animated card is actually visible.
+        void updateBanners(double offset) {
+          _shelfOffset = offset;
+          final start = offset - inset;
+          final stride = width + _gap;
+          final first = ((start + _gap) / stride).floor().clamp(
+            0,
+            seedOf.length,
+          );
+          final end = ((start + constraints.maxWidth) / stride).ceil().clamp(
+            first,
+            seedOf.length,
+          );
+          final visible = seedOf
+              .getRange(first, end)
+              .any((seed) => seed != null);
+          if (_bannerInView == visible) return;
+          _bannerInView = visible;
+          _syncDrift();
+        }
+
+        updateBanners(_shelfOffset);
         return SizedBox(
           height: width / MornyeMixBanner.aspectRatio,
-          child: DesktopScrollArrows(
-            builder: (context, controller) => ListView.separated(
-              controller: controller,
-              scrollDirection: Axis.horizontal,
-              padding: EdgeInsets.symmetric(horizontal: inset),
-              itemCount: order.length,
-              separatorBuilder: (_, _) => const SizedBox(width: _gap),
-              itemBuilder: (context, index) =>
-                  _pick(context, order[index], seedOf[index], width),
+          child: NotificationListener<Notification>(
+            onNotification: (notification) {
+              switch (notification) {
+                case ScrollUpdateNotification(depth: 0, :final metrics):
+                case ScrollMetricsNotification(depth: 0, :final metrics):
+                  updateBanners(metrics.pixels);
+              }
+              return false;
+            },
+            child: DesktopScrollArrows(
+              builder: (context, controller) => ListView.separated(
+                controller: controller,
+                scrollDirection: Axis.horizontal,
+                padding: EdgeInsets.symmetric(horizontal: inset),
+                itemCount: order.length,
+                separatorBuilder: (_, _) => const SizedBox(width: _gap),
+                itemBuilder: (context, index) =>
+                    _pick(context, order[index], seedOf[index], width),
+              ),
             ),
           ),
         );
