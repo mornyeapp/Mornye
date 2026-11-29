@@ -264,6 +264,9 @@ class _QueueTabState extends ConsumerState<QueueTab> {
   /// offers a Search action that brings it back.
   final ValueNotifier<bool> _searchFieldHidden = ValueNotifier(false);
   bool _searchFieldCheckScheduled = false;
+
+  /// Counts page refreshes, so a newer one or a reset drops an older read.
+  int _pageRefresh = 0;
   String _searchQuery = '';
   Timer? _searchDebounce;
   final CompletionBridgeTracker _completionBridgeTracker =
@@ -574,7 +577,65 @@ class _QueueTabState extends ConsumerState<QueueTab> {
     },
   );
 
-  void _resetLibraryPaging() => _pager.resetPaging();
+  void _resetLibraryPaging() {
+    _pageRefresh++;
+    _pager.resetPaging();
+  }
+
+  _QueueLibraryPageRequest _pageRequestAt(
+    String filterMode,
+    int offset, {
+    required bool localLibraryEnabled,
+    QueueLibraryDbCursor? cursor,
+  }) => _QueueLibraryPageRequest(
+    filterMode: filterMode,
+    limit: _libraryPageSize,
+    offset: offset,
+    searchQuery: _searchQuery,
+    filterSource: _filterSource,
+    filterQuality: _filterQuality,
+    filterFormat: _filterFormat,
+    filterMetadata: _filterMetadata,
+    sortMode: _sortMode,
+    localLibraryEnabled: localLibraryEnabled,
+    cursor: cursor,
+  );
+
+  /// Reads every page of a list loaded past its first page again after the
+  /// Library changed, so the list keeps its rows and its place.
+  Future<void> _refreshLoadedPages() async {
+    final refresh = ++_pageRefresh;
+    final localLibraryEnabled = ref.read(settingsProvider).localLibraryEnabled;
+    try {
+      for (final loaded in _pager.pagedOffsets.entries) {
+        final pages = <(_QueueLibraryPageRequest, _QueueLibraryPageData)>[];
+        QueueLibraryDbCursor? cursor;
+        for (
+          var offset = 0;
+          offset <= loaded.value;
+          offset += _libraryPageSize
+        ) {
+          final request = _pageRequestAt(
+            loaded.key,
+            offset,
+            localLibraryEnabled: localLibraryEnabled,
+            cursor: cursor,
+          );
+          final page = await _readQueueLibraryPage(request);
+          if (!mounted || refresh != _pageRefresh) return;
+          pages.add((request, page));
+          if (page.isEmpty) break;
+          cursor = page.nextCursor;
+        }
+        _pager.replaceLoadedPages(loaded.key, pages);
+      }
+    } catch (_) {
+      // The first page reloads by itself; the list starts over from it.
+      if (!mounted || refresh != _pageRefresh) return;
+      _pager.resetOffsets();
+    }
+    if (mounted) setState(() {});
+  }
 
   void _scheduleBlankLibraryRepair({
     required bool hasQueueItems,
@@ -781,8 +842,7 @@ class _QueueTabState extends ConsumerState<QueueTab> {
         // The family provider already reruns for the new revision. Retain its
         // last successful page while SQLite is loading so metadata backfills
         // and download completions cannot flash the Library as empty.
-        _pager.resetOffsets();
-        if (mounted) setState(() {});
+        unawaited(_refreshLoadedPages());
       },
     );
     if (localLibraryEnabled) {
@@ -791,8 +851,7 @@ class _QueueTabState extends ConsumerState<QueueTab> {
         (previous, next) {
           if (previous == null || previous == next) return;
           // Keep stale rows visible until the refreshed query replaces them.
-          _pager.resetOffsets();
-          if (mounted) setState(() {});
+          unawaited(_refreshLoadedPages());
         },
       );
     }
@@ -938,16 +997,9 @@ class _QueueTabState extends ConsumerState<QueueTab> {
 
     _QueueLibraryPageRequest pageRequest(String filterMode) {
       final offset = _pager.pageOffsetFor(filterMode);
-      final baseRequest = _QueueLibraryPageRequest(
-        filterMode: filterMode,
-        limit: _libraryPageSize,
-        offset: offset,
-        searchQuery: _searchQuery,
-        filterSource: _filterSource,
-        filterQuality: _filterQuality,
-        filterFormat: _filterFormat,
-        filterMetadata: _filterMetadata,
-        sortMode: _sortMode,
+      final baseRequest = _pageRequestAt(
+        filterMode,
+        offset,
         localLibraryEnabled: localLibraryEnabled,
       );
       if (offset == 0) return baseRequest;
@@ -955,17 +1007,10 @@ class _QueueTabState extends ConsumerState<QueueTab> {
         baseRequest,
         offset - _libraryPageSize,
       );
-      return _QueueLibraryPageRequest(
-        filterMode: baseRequest.filterMode,
-        limit: baseRequest.limit,
-        offset: baseRequest.offset,
-        searchQuery: baseRequest.searchQuery,
-        filterSource: baseRequest.filterSource,
-        filterQuality: baseRequest.filterQuality,
-        filterFormat: baseRequest.filterFormat,
-        filterMetadata: baseRequest.filterMetadata,
-        sortMode: baseRequest.sortMode,
-        localLibraryEnabled: baseRequest.localLibraryEnabled,
+      return _pageRequestAt(
+        filterMode,
+        offset,
+        localLibraryEnabled: localLibraryEnabled,
         cursor: previousPage?.nextCursor,
       );
     }

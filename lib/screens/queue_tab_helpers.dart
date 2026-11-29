@@ -374,84 +374,89 @@ final _queueLibraryPageProvider = FutureProvider.autoDispose
           localLibraryProvider.select((state) => state.loadedIndexVersion),
         );
       }
-      // Playlists render from libraryCollectionsProvider, not the DB.
-      if (request.filterMode == 'playlists') {
-        return const _QueueLibraryPageData();
-      }
-      final dbQuery = request.toDbQuery();
-      if (request.filterMode == 'albums') {
-        final page = await LibraryDatabase.instance.getQueueAlbumPageResult(
-          dbQuery,
-        );
-        final rows = page.rows;
-        final groupedAlbums = <_GroupedAlbum>[];
-        final groupedLocalAlbums = <_GroupedLocalAlbum>[];
-        final orderedAlbums = <_LibraryAlbumGroup>[];
-        for (final row in rows) {
-          final source = row['queue_source'] as String? ?? '';
-          final latestMillis = (row['sort_added'] as num?)?.toInt() ?? 0;
-          final latest = DateTime.fromMillisecondsSinceEpoch(latestMillis);
-          if (source == 'local') {
-            final album = _GroupedLocalAlbum(
-              albumKey: row['album_key'] as String? ?? '',
-              albumName: row['album_name'] as String? ?? '',
-              artistName: row['artist_name'] as String? ?? '',
-              coverPath: row['cover_path'] as String?,
-              sampleFilePath: row['sample_file_path'] as String? ?? '',
-              tracks: const [],
-              trackCount: (row['track_count'] as num?)?.toInt() ?? 0,
-              completeness: AlbumCompleteness.fromRow(row),
-              latestScanned: latest,
-            );
-            groupedLocalAlbums.add(album);
-            orderedAlbums.add(album);
-          } else if (source == 'downloaded') {
-            final album = _GroupedAlbum(
-              albumName: row['album_name'] as String? ?? '',
-              artistName: row['artist_name'] as String? ?? '',
-              coverUrl: row['cover_url'] as String?,
-              sampleFilePath: row['sample_file_path'] as String? ?? '',
-              tracks: const [],
-              trackCount: (row['track_count'] as num?)?.toInt() ?? 0,
-              completeness: AlbumCompleteness.fromRow(row),
-              latestDownload: latest,
-            );
-            groupedAlbums.add(album);
-            orderedAlbums.add(album);
-          }
-        }
-        return _QueueLibraryPageData(
-          groupedAlbums: groupedAlbums,
-          groupedLocalAlbums: groupedLocalAlbums,
-          orderedAlbums: orderedAlbums,
-          nextCursor: page.nextCursor,
-        );
-      }
-
-      final page = await LibraryDatabase.instance.getQueueTrackPageResult(
-        dbQuery,
-      );
-      final rows = page.rows;
-      final items = <UnifiedLibraryItem>[];
-      final historyItems = <DownloadHistoryItem>[];
-      final localItems = <LocalLibraryItem>[];
-      for (final row in rows) {
-        final source = row['source'] as String? ?? '';
-        final itemJson = Map<String, dynamic>.from(row['item'] as Map);
-        if (source == 'local') {
-          final item = LocalLibraryItem.fromJson(itemJson);
-          localItems.add(item);
-          items.add(UnifiedLibraryItem.fromLocalLibrary(item));
-        } else if (source == 'downloaded') {
-          final item = DownloadHistoryItem.fromJson(itemJson);
-          historyItems.add(item);
-          items.add(UnifiedLibraryItem.fromDownloadHistory(item));
-        }
-      }
-      return _QueueLibraryPageData(
-        items: items,
-        historyItems: historyItems,
-        localItems: localItems,
-        nextCursor: page.nextCursor,
-      );
+      return _readQueueLibraryPage(request);
     });
+
+/// One page of Library rows, read from the database.
+Future<_QueueLibraryPageData> _readQueueLibraryPage(
+  _QueueLibraryPageRequest request,
+) async {
+  // Playlists render from libraryCollectionsProvider, not the DB.
+  if (request.filterMode == 'playlists') {
+    return const _QueueLibraryPageData();
+  }
+  final dbQuery = request.toDbQuery();
+  if (request.filterMode == 'albums') {
+    final page = await LibraryDatabase.instance.getQueueAlbumPageResult(
+      dbQuery,
+    );
+    final rows = page.rows;
+    final groupedAlbums = <_GroupedAlbum>[];
+    final groupedLocalAlbums = <_GroupedLocalAlbum>[];
+    final orderedAlbums = <_LibraryAlbumGroup>[];
+    for (final row in rows) {
+      final source = row['queue_source'] as String? ?? '';
+      final latestMillis = (row['sort_added'] as num?)?.toInt() ?? 0;
+      final latest = DateTime.fromMillisecondsSinceEpoch(latestMillis);
+      if (source == 'local') {
+        final album = _GroupedLocalAlbum(
+          albumKey: row['album_key'] as String? ?? '',
+          albumName: row['album_name'] as String? ?? '',
+          artistName: row['artist_name'] as String? ?? '',
+          coverPath: row['cover_path'] as String?,
+          sampleFilePath: row['sample_file_path'] as String? ?? '',
+          tracks: const [],
+          trackCount: (row['track_count'] as num?)?.toInt() ?? 0,
+          completeness: AlbumCompleteness.fromRow(row),
+          latestScanned: latest,
+        );
+        groupedLocalAlbums.add(album);
+        orderedAlbums.add(album);
+      } else if (source == 'downloaded') {
+        final album = _GroupedAlbum(
+          albumName: row['album_name'] as String? ?? '',
+          artistName: row['artist_name'] as String? ?? '',
+          coverUrl: row['cover_url'] as String?,
+          sampleFilePath: row['sample_file_path'] as String? ?? '',
+          tracks: const [],
+          trackCount: (row['track_count'] as num?)?.toInt() ?? 0,
+          completeness: AlbumCompleteness.fromRow(row),
+          latestDownload: latest,
+        );
+        groupedAlbums.add(album);
+        orderedAlbums.add(album);
+      }
+    }
+    return _QueueLibraryPageData(
+      groupedAlbums: groupedAlbums,
+      groupedLocalAlbums: groupedLocalAlbums,
+      orderedAlbums: orderedAlbums,
+      nextCursor: page.nextCursor,
+    );
+  }
+
+  final page = await LibraryDatabase.instance.getQueueTrackPageResult(dbQuery);
+  final rows = page.rows;
+  final items = <UnifiedLibraryItem>[];
+  final historyItems = <DownloadHistoryItem>[];
+  final localItems = <LocalLibraryItem>[];
+  for (final row in rows) {
+    final source = row['source'] as String? ?? '';
+    final itemJson = Map<String, dynamic>.from(row['item'] as Map);
+    if (source == 'local') {
+      final item = LocalLibraryItem.fromJson(itemJson);
+      localItems.add(item);
+      items.add(UnifiedLibraryItem.fromLocalLibrary(item));
+    } else if (source == 'downloaded') {
+      final item = DownloadHistoryItem.fromJson(itemJson);
+      historyItems.add(item);
+      items.add(UnifiedLibraryItem.fromDownloadHistory(item));
+    }
+  }
+  return _QueueLibraryPageData(
+    items: items,
+    historyItems: historyItems,
+    localItems: localItems,
+    nextCursor: page.nextCursor,
+  );
+}

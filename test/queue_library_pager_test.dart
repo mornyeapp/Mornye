@@ -1,3 +1,4 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/controllers/queue_library_pager.dart';
@@ -108,6 +109,79 @@ void main() {
     );
     expect(reloaded.rows, ['a', 'b']);
     expect(combines, count + 1);
+  });
+
+  // Scrolls [mode] to its end, which asks for one more page.
+  Future<void> reachEnd(WidgetTester tester, String mode) async {
+    await tester.pumpWidget(const SizedBox());
+    pager.handleScrollNotification(
+      notification: ScrollEndNotification(
+        metrics: FixedScrollMetrics(
+          minScrollExtent: 0,
+          maxScrollExtent: 100,
+          pixels: 100,
+          viewportDimension: 50,
+          axisDirection: AxisDirection.down,
+          devicePixelRatio: 1,
+        ),
+        context: tester.element(find.byType(SizedBox)),
+      ),
+      filterMode: mode,
+      hasMoreLibrary: true,
+      isPageLoading: false,
+      setState: (change) => change(),
+    );
+  }
+
+  testWidgets('a refresh swaps every loaded page in and keeps the offset', (
+    tester,
+  ) async {
+    pager.resolvePageData(
+      const AsyncData(_Page(['a', 'b'])),
+      const _Request(0),
+    );
+    await reachEnd(tester, 'all');
+    pager.resolvePageData(
+      const AsyncData(_Page(['c', 'd'])),
+      const _Request(2),
+    );
+    expect(pager.pagedOffsets, {'all': 2});
+
+    pager.replaceLoadedPages('all', const [
+      (_Request(0), _Page(['a', 'B'])),
+      (_Request(2), _Page(['c', 'D'])),
+    ]);
+
+    expect(pager.pageOffsetFor('all'), 2);
+    expect(pager.resolvePageData(null, const _Request(2)).rows, [
+      'a',
+      'B',
+      'c',
+      'D',
+    ]);
+  });
+
+  testWidgets('a refresh that finds the list shorter ends it there', (
+    tester,
+  ) async {
+    pager.resolvePageData(
+      const AsyncData(_Page(['a', 'b'])),
+      const _Request(0),
+    );
+    await reachEnd(tester, 'all');
+    pager.resolvePageData(
+      const AsyncData(_Page(['c', 'd'])),
+      const _Request(2),
+    );
+
+    pager.replaceLoadedPages('all', const [
+      (_Request(0), _Page(['a'])),
+      (_Request(2), _Page([])),
+    ]);
+
+    expect(pager.pagedOffsets, isEmpty);
+    expect(pager.pageOffsetFor('all'), 0);
+    expect(pager.resolvePageData(null, const _Request(0)).rows, ['a']);
   });
 
   test('the fallback still covers an empty combined page', () {

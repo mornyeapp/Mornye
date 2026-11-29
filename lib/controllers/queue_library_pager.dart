@@ -56,6 +56,32 @@ class QueueLibraryPager<
     _combined.clear();
   }
 
+  /// The last page offset of every filter mode loaded past its first page.
+  Map<String, int> get pagedOffsets => {
+    for (final entry in _pageOffsetByFilter.entries)
+      if (entry.value > 0) entry.key: entry.value,
+  };
+
+  /// Swaps a fresh read of [filterMode]'s loaded pages in, first page first.
+  /// A page past the first that came back empty ends the list before it.
+  void replaceLoadedPages(String filterMode, List<(R, P)> pages) {
+    for (final (request, page) in pages) {
+      final ended = page.isEmpty && request.offset > 0;
+      _pageDataCache.removeWhere(
+        (cached, _) =>
+            cached.hasSamePageScope(request) &&
+            (ended
+                ? cached.offset >= request.offset
+                : cached.offset == request.offset),
+      );
+      if (ended) {
+        _pageOffsetByFilter[filterMode] = request.offset - pageSize;
+        return;
+      }
+      _pageDataCache[request] = page;
+    }
+  }
+
   void _loadMore({
     required String filterMode,
     required bool hasMoreLibrary,
