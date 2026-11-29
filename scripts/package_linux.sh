@@ -1,17 +1,18 @@
 #!/usr/bin/env bash
-# Package a Flutter Linux release bundle as an AppImage or a Debian package.
+# Package a Flutter Linux release bundle for desktop distribution.
 #
 # Usage:
 #   bash scripts/package_linux.sh appimage <bundle-dir> <version> <output.AppImage>
 #   bash scripts/package_linux.sh deb <bundle-dir> <version> <output.deb>
+#   bash scripts/package_linux.sh flatpak <bundle-dir> <version> <output.flatpak>
 #
 # <bundle-dir> is build/linux/<x64|arm64>/release/bundle. <version> is the
 # release tag (for example v5.3.0 or v5.3.0-beta.1). The package architecture
 # follows the host (`uname -m`); set MORNYE_PACKAGE_ARCH to x86_64 or aarch64
 # to override it.
 #
-# Both formats install the bundle under usr/lib/mornye with usr/bin/mornye
-# pointing at it, plus linux/packaging: the desktop entry (which registers
+# All formats install lib/mornye with bin/mornye pointing at the runner,
+# plus the files from linux/packaging: the desktop entry (which registers
 # x-scheme-handler/mornye), the AppStream metainfo and hicolor icons.
 #
 # The AppImage is built with a pinned appimagetool and type2 runtime that are
@@ -44,7 +45,7 @@ runtime_sha256() {
 }
 
 usage() {
-  echo "Usage: bash scripts/package_linux.sh <appimage|deb> <bundle-dir> <version> <output>" >&2
+  echo "Usage: bash scripts/package_linux.sh <appimage|deb|flatpak> <bundle-dir> <version> <output>" >&2
   exit 1
 }
 
@@ -55,7 +56,7 @@ RELEASE_VERSION="$3"
 OUTPUT="$4"
 
 case "$FORMAT" in
-  appimage|deb) ;;
+  appimage|deb|flatpak) ;;
   *) usage ;;
 esac
 
@@ -86,23 +87,23 @@ sha256_of() {
   sha256sum "$1" | cut -d' ' -f1
 }
 
-# Copies the bundle and the desktop integration files into <root>/usr.
+# Copies the bundle and the desktop integration files under a single prefix.
 install_tree() {
-  local root="$1"
-  local share="$root/usr/share"
+  local prefix="$1"
+  local share="$prefix/share"
   local release_date
   release_date="$(date -u +%Y-%m-%d)"
 
-  mkdir -p "$root/usr/lib/$BINARY_NAME" "$root/usr/bin"
-  cp -a "$BUNDLE_DIR/." "$root/usr/lib/$BINARY_NAME/"
-  ln -s "../lib/$BINARY_NAME/$BINARY_NAME" "$root/usr/bin/$BINARY_NAME"
+  mkdir -p "$prefix/lib/$BINARY_NAME" "$prefix/bin"
+  cp -a "$BUNDLE_DIR/." "$prefix/lib/$BINARY_NAME/"
+  ln -s "../lib/$BINARY_NAME/$BINARY_NAME" "$prefix/bin/$BINARY_NAME"
 
   # Strip local symbols from the Linux runner, Rust backend, and native plugin
   # shared libraries. Skip libapp.so and libflutter_linux_gtk.so because
   # Flutter's AOT snapshot lookup relies on their exported ELF symbols.
   if command -v strip >/dev/null 2>&1; then
-    strip --strip-unneeded "$root/usr/lib/$BINARY_NAME/$BINARY_NAME" 2>/dev/null || true
-    for lib in "$root/usr/lib/$BINARY_NAME/lib"/*.so; do
+    strip --strip-unneeded "$prefix/lib/$BINARY_NAME/$BINARY_NAME" 2>/dev/null || true
+    for lib in "$prefix/lib/$BINARY_NAME/lib"/*.so; do
       [[ -f "$lib" && ! -L "$lib" ]] || continue
       case "$(basename "$lib")" in
         libapp.so|libflutter_linux_gtk.so) continue ;;
@@ -153,7 +154,7 @@ fetch_tool() {
 
 build_appimage() {
   local appdir="$WORK_DIR/AppDir"
-  install_tree "$appdir"
+  install_tree "$appdir/usr"
 
   cat > "$appdir/AppRun" <<'APPRUN'
 #!/bin/sh
@@ -198,7 +199,7 @@ APPRUN
 
 build_deb() {
   local root="$WORK_DIR/deb"
-  install_tree "$root"
+  install_tree "$root/usr"
   chmod -R u+rwX,go+rX,go-w "$root"
 
   local deb_version="${UPSTREAM_VERSION//-/\~}"
@@ -261,8 +262,22 @@ CONTROL
   dpkg-deb --info "$OUTPUT"
 }
 
+build_flatpak() {
+  # Flatpak exports the desktop entry and icons from /app/share to the host.
+  install_tree "$WORK_DIR/tree"
+  cp "$PACKAGING_DIR/$APP_ID.yml" "$WORK_DIR/"
+  flatpak-builder --user --install-deps-from=flathub --arch="$ARCH" --repo="$WORK_DIR/repo" \
+    --state-dir="$PROJECT_DIR/build/flatpak-builder" \
+    "$WORK_DIR/app" "$WORK_DIR/$APP_ID.yml"
+  mkdir -p "$(dirname "$OUTPUT")"
+  flatpak build-bundle --arch="$ARCH" \
+    --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
+    "$WORK_DIR/repo" "$OUTPUT" "$APP_ID" stable
+}
+
 case "$FORMAT" in
   appimage) build_appimage ;;
   deb) build_deb ;;
+  flatpak) build_flatpak ;;
 esac
 echo "Created $OUTPUT"

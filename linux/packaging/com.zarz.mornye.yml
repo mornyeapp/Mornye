@@ -1,0 +1,74 @@
+id: com.zarz.mornye
+default-branch: stable
+runtime: org.gnome.Platform
+runtime-version: '51'
+sdk: org.gnome.Sdk
+command: mornye
+finish-args:
+  - --share=network
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --socket=pulseaudio
+  - --device=dri
+  - --filesystem=xdg-music:create
+  - --filesystem=xdg-download
+  - --filesystem=xdg-run/discord-ipc-0
+  - --filesystem=xdg-run/app/com.discordapp.Discord/discord-ipc-0
+  - --talk-name=org.freedesktop.Notifications
+  - --talk-name=org.freedesktop.secrets
+  - --own-name=org.mpris.MediaPlayer2.mornye
+  - --own-name=org.mpris.MediaPlayer2.mornye.*
+
+modules:
+  # media_kit opens libmpv at runtime. Host libraries are outside the sandbox.
+  - name: libass
+    config-opts: [--disable-static]
+    post-install:
+      - install -Dm644 COPYING /app/share/licenses/libass/COPYING
+    sources:
+      - type: archive
+        url: https://github.com/libass/libass/releases/download/0.17.5/libass-0.17.5.tar.xz
+        sha256: 2dca25c0e0c837ddf00b52011b3f82cac1e4ddd3ad018227806b0c2288864acc
+
+  - name: libplacebo
+    buildsystem: meson
+    config-opts: [--libdir=lib, -Ddemos=false]
+    post-install:
+      - install -Dm644 "$FLATPAK_BUILDER_BUILDDIR/LICENSE" /app/share/licenses/libplacebo/LICENSE
+    sources:
+      - type: git
+        url: https://github.com/haasn/libplacebo.git
+        tag: v7.387.0
+        commit: 275f7dea27924cdd34ab2e6c20e448b6bc4fab65
+
+  - name: libmpv
+    buildsystem: meson
+    config-opts:
+      - --libdir=lib
+      - -Dlibmpv=true
+      - -Dcplayer=false
+      - -Dgpl=false
+      - -Dpulse=enabled
+      - -Dbuild-date=false
+    post-install:
+      - cd "$FLATPAK_BUILDER_BUILDDIR" && install -Dm644 -t /app/share/licenses/mpv Copyright LICENSE.LGPL LICENSE.GPL
+    sources:
+      - type: archive
+        url: https://github.com/mpv-player/mpv/archive/v0.42.0.tar.gz
+        sha256: bcfebbfa2b65a6d88dc97ea18117831072373e38b5785a2afb874ed4df5070dd
+
+  - name: mornye
+    buildsystem: simple
+    build-options:
+      no-debuginfo: true
+    build-commands:
+      - cp -a bin lib share /app/
+    sources:
+      - type: dir
+        path: tree
+
+cleanup:
+  - /include
+  - /lib/pkgconfig
+  - /share/man
