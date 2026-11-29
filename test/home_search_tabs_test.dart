@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/gestures.dart'
+    show PointerDeviceKind, kDoubleTapTimeout;
 import 'package:flutter/services.dart' show SystemChannels;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -25,6 +27,7 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/widgets/animation_utils.dart';
 import 'package:mornye/widgets/app_search_field.dart';
+import 'package:mornye/widgets/desktop/desktop_window.dart';
 import 'package:mornye/widgets/lazy_tab_view.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/mornye_context_menu.dart';
@@ -570,6 +573,95 @@ void main() {
         expect(tester.takeException(), isNull);
       },
     );
+  }
+
+  for (final mornye in [false, true]) {
+    testWidgets('desktop Search keeps typing after clearing the query '
+        '(Mornye: $mornye)', (tester) async {
+      debugDesktopPlatformOverride = true;
+      addTearDown(() => debugDesktopPlatformOverride = null);
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await _pumpStartupHome(
+        tester,
+        _StartupExtensions(),
+        _StartupExplore(),
+        mode: HomeTabMode.search,
+        mornye: mornye,
+        feedDisabled: true,
+      );
+      final field = find.byType(EditableText);
+      await tester.enterText(field, 'a');
+      await tester.pump();
+      final editor = tester.widget<EditableText>(field);
+      tester.testTextInput.enterText('');
+      await tester.pump();
+      expect(editor.focusNode.hasPrimaryFocus, isTrue);
+      tester.testTextInput.enterText('b');
+      await tester.pump();
+      expect(editor.controller.text, 'b');
+      await tester.tap(findByTooltip('Clear'));
+      await tester.pump();
+      expect(editor.controller.text, isEmpty);
+      expect(editor.focusNode.hasPrimaryFocus, isTrue);
+      tester.testTextInput.enterText('c');
+      await tester.pump();
+      expect(editor.controller.text, 'c');
+    });
+  }
+
+  for (final titleBarInContent in [true, false]) {
+    testWidgets('Mornye search toolbar supports mouse selection '
+        '(native title bar: $titleBarInContent)', (tester) async {
+      debugDesktopPlatformOverride = true;
+      debugDesktopTitleBarInContentOverride = titleBarInContent;
+      addTearDown(() {
+        debugDesktopPlatformOverride = null;
+        debugDesktopTitleBarInContentOverride = null;
+      });
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await _pumpStartupHome(
+        tester,
+        _StartupExtensions(),
+        _StartupExplore(),
+        mode: HomeTabMode.search,
+        feedDisabled: true,
+      );
+      final toolbar = tester.getRect(find.byType(AppSearchField));
+      if (titleBarInContent) {
+        expect(toolbar.top, greaterThanOrEqualTo(desktopTitleBarHeight));
+        expect(
+          tester.getTopLeft(find.byKey(const ValueKey('search-scope'))).dy,
+          greaterThanOrEqualTo(desktopTitleBarHeight),
+        );
+      } else {
+        expect(toolbar.center.dy, 30);
+      }
+      final field = find.byType(EditableText);
+      const query = 'two words';
+      await tester.enterText(field, query);
+      await tester.pump();
+      final controller = tester.widget<EditableText>(field).controller;
+      final start = tester.getRect(field).centerLeft + const Offset(6, 0);
+      for (var click = 0; click < 3; click++) {
+        await tester.tapAt(start, kind: PointerDeviceKind.mouse);
+        await tester.pump(const Duration(milliseconds: 60));
+      }
+      expect(controller.selection.textInside(query), query);
+      await tester.pump(kDoubleTapTimeout);
+      await tester.dragFrom(
+        start,
+        const Offset(32, 0),
+        kind: PointerDeviceKind.mouse,
+      );
+      expect(
+        controller.selection.textInside(query).length,
+        inInclusiveRange(1, query.length - 1),
+      );
+    }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
   }
 
   testWidgets('Material desktop Search runs across a full screen window', (

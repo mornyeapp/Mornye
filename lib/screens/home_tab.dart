@@ -121,6 +121,8 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/widgets/desktop/desktop_commands.dart'
     show openDesktopNowPlaying;
+import 'package:mornye/widgets/desktop/desktop_window.dart'
+    show desktopTitleBarHeightFor, desktopTitleBarInContentFor;
 import 'package:mornye/utils/file_access.dart';
 import 'package:mornye/utils/home_greeting.dart';
 import 'package:mornye/screens/playlist_screen.dart';
@@ -561,9 +563,9 @@ class _HomeTabState extends ConsumerState<HomeTab>
 
   void _onSearchChanged() {
     final text = _urlController.text.trim();
-    // Focusing an empty field also changes its selection. Only a text edit
-    // should reset results and dismiss focus, not that cursor notification.
+    // A selection change alone should keep the current results.
     if (text == _lastSearchText) return;
+    final wasEmpty = _lastSearchText.isEmpty;
     _lastSearchText = text;
 
     ref.read(trackProvider.notifier).setSearchText(text.isNotEmpty);
@@ -579,6 +581,9 @@ class _HomeTabState extends ConsumerState<HomeTab>
       }
       return;
     }
+
+    // The first character replaces the empty field's actions with Clear.
+    if (wasEmpty) setState(() {});
 
     if (_searchingLibrary) {
       _libraryQueryDebounce?.cancel();
@@ -714,8 +719,9 @@ class _HomeTabState extends ConsumerState<HomeTab>
     }
   }
 
-  Future<void> _clearAndRefresh() async {
+  void _clearAndRefresh() {
     _resetSearchSurface();
+    if (isDesktopPlatform) _searchFocusNode.requestFocus();
   }
 
   void _resetSearchSurface({bool clearText = true}) {
@@ -726,7 +732,7 @@ class _HomeTabState extends ConsumerState<HomeTab>
       _searchGeneration++;
       _lastSearchQuery = null;
       _activeSearchInput = null;
-      FocusManager.instance.primaryFocus?.unfocus();
+      if (!isDesktopPlatform) FocusManager.instance.primaryFocus?.unfocus();
       if (clearText && _urlController.text.isNotEmpty) {
         _urlController.clear();
       }
@@ -1224,10 +1230,15 @@ class _HomeTabState extends ConsumerState<HomeTab>
         onChanged: (index) => _setSearchScope(library: index == 1),
       ),
     );
+    // AppKit reserves the top row for window gestures even where the native
+    // title bar is transparent. Keep the pinned search controls below it.
+    final titleBarInset = desktopTitleBarInContentFor(context)
+        ? desktopTitleBarHeightFor(context)
+        : 0.0;
     return SliverAppBar(
       pinned: true,
       automaticallyImplyLeading: false,
-      toolbarHeight: 60,
+      toolbarHeight: titleBarInset + 60,
       backgroundColor: Theme.of(context).colorScheme.surface,
       surfaceTintColor: Colors.transparent,
       titleSpacing: 0,
@@ -1236,7 +1247,7 @@ class _HomeTabState extends ConsumerState<HomeTab>
           final width = constraints.maxWidth - 2 * 24;
           final centeredField = math.min(480.0, width - 2 * (scopeWidth + gap));
           return Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 24),
+            padding: EdgeInsets.fromLTRB(24, titleBarInset, 24, 0),
             child: centeredField >= 280
                 ? Stack(
                     alignment: Alignment.center,
