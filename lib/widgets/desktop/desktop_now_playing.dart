@@ -299,12 +299,10 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
   ) {
     if (panel != null) _lastPanel = panel;
     final reduce = MediaQuery.disableAnimationsOf(context);
-    // Opening follows the inspector's spring; closing matches its exit
-    // (Apple's fast critically damped spring in Mornye, M3 accelerate in Material).
-    final motion = panel != null
+    // Opening follows the inspector's motion; closing matches its exit
+    // (the same timed curve in Mornye, M3 accelerate in Material).
+    final motion = panel != null || context.isMornye
         ? desktopInspectorMotion(context)
-        : context.isMornye
-        ? MornyeMotion.fast
         : AppMotionSpec(
             MotionPace.duration(const Duration(milliseconds: 220)),
             Easing.standardAccelerate,

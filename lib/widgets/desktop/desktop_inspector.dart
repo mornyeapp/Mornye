@@ -214,15 +214,22 @@ class DesktopInspector extends ConsumerWidget {
                 ? MornyePlayerQueue(
                     colorScheme: colorScheme,
                     foreground: colorScheme.onSurface,
+                    panel: !glass,
                   )
                 : DesktopMaterialQueue(colorScheme: colorScheme),
         };
       }
       // The player capsule's toggles close Mornye's panel, which has no
-      // header. Beside the content it starts under the title bar row.
+      // header. Beside the content, Up Next sets its mode buttons in the
+      // title bar row and lyrics start under it.
       if (mornye) {
+        final top = glass
+            ? 12.0
+            : panel == DesktopInspectorPanel.upNext && hasTrack
+            ? 8.0
+            : desktopTitleBarHeight;
         return Padding(
-          padding: EdgeInsets.only(top: glass ? 12 : desktopTitleBarHeight),
+          padding: EdgeInsets.only(top: top),
           child: body,
         );
       }
@@ -324,18 +331,22 @@ class DesktopInspector extends ConsumerWidget {
   }
 }
 
-/// Motion for opening the inspector: the default spatial spring of the
-/// style, Material's expressive one or Mornye's standard one.
-AppMotionSpec desktopInspectorMotion(BuildContext context) => AppMotion.spatial(
-  context,
-  const AppMotionSpec(Duration(milliseconds: 300), Curves.easeOutCubic),
-);
+/// Motion for opening the inspector: Material's expressive spatial spring,
+/// or for Mornye a native split view's 250 ms ease in and out, both ways.
+AppMotionSpec desktopInspectorMotion(BuildContext context) => context.isMornye
+    ? AppMotionSpec(
+        MotionPace.duration(const Duration(milliseconds: 250)),
+        Curves.easeInOut,
+      )
+    : AppMotion.spatial(
+        context,
+        const AppMotionSpec(Duration(milliseconds: 300), Curves.easeOutCubic),
+      );
 
-/// [desktopInspectorMotion]'s spring, for an opening that goes on from the
-/// pane's own velocity.
-SpringDescription _inspectorSpring(BuildContext context) => context.isMornye
-    ? MornyeMotion.standardSpring
-    : MotionPace.spring(M3EMotion.expressiveSpatialDefault.toDescription());
+/// Material's [desktopInspectorMotion] spring, for an opening that goes on
+/// from the pane's own velocity.
+SpringDescription _inspectorSpring() =>
+    MotionPace.spring(M3EMotion.expressiveSpatialDefault.toDescription());
 
 /// Opens and closes [panel] with motion, keeping the last panel on screen
 /// while it leaves. Beside the content the pane grows from the trailing
@@ -392,15 +403,25 @@ class _DesktopInspectorTransitionState extends State<DesktopInspectorTransition>
       return;
     }
     final reduce = MediaQuery.disableAnimationsOf(context);
+    // Mornye's pane takes its timed curve for the share of the way left.
+    final mornye = desktopInspectorMotion(context);
+    Duration mornyeTime(double distance) =>
+        mornye.duration * distance.clamp(0.0, 1.0);
     if (panel != null) {
       _shown = panel;
       if (reduce) {
         _controller.value = 1;
+      } else if (context.isMornye) {
+        _controller.animateTo(
+          1,
+          duration: mornyeTime(1 - _controller.value),
+          curve: mornye.curve,
+        );
       } else {
         // A pane closing when it opens again turns on its own velocity.
         _controller.animateWith(
           SpringSimulation(
-            _inspectorSpring(context),
+            _inspectorSpring(),
             _controller.value,
             1,
             _controller.velocity,
@@ -419,17 +440,11 @@ class _DesktopInspectorTransitionState extends State<DesktopInspectorTransition>
         _controller.value = 0;
         finish();
       } else if (context.isMornye) {
-        // Mornye retreats on Apple's critically damped fast spring from the
-        // panel's current velocity, with no bounce back into the content.
         _controller
-            .animateWith(
-              SpringSimulation(
-                MornyeMotion.fastSpring,
-                _controller.value,
-                0,
-                _controller.velocity,
-                snapToEnd: true,
-              ),
+            .animateBack(
+              0,
+              duration: mornyeTime(_controller.value),
+              curve: mornye.curve,
             )
             .whenCompleteOrCancel(finish);
       } else {

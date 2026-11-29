@@ -21,6 +21,7 @@ class MornyePlayerQueue extends ConsumerStatefulWidget {
     super.key,
     required this.colorScheme,
     this.foreground = Colors.white,
+    this.panel = false,
   });
 
   final ColorScheme colorScheme;
@@ -28,6 +29,10 @@ class MornyePlayerQueue extends ConsumerStatefulWidget {
   /// Text and glyphs: white over the player's artwork, the theme's text
   /// color on a plain panel.
   final Color foreground;
+
+  /// Drawn in the desktop side panel: slimmer mode buttons, a one-line
+  /// heading and a hairline under it, as in a native music library app.
+  final bool panel;
 
   @override
   ConsumerState<MornyePlayerQueue> createState() => _MornyePlayerQueueState();
@@ -111,6 +116,7 @@ class _MornyePlayerQueueState extends ConsumerState<MornyePlayerQueue> {
     final swipeToPlayNext = queueEntrySwipeEnabled(ref);
     final type = Theme.of(context).textTheme;
     final fg = widget.foreground;
+    final panelLook = widget.panel;
     // Content on a selected mode button, which is filled with [fg].
     final onFg = ThemeData.estimateBrightnessForColor(fg) == Brightness.light
         ? Colors.black
@@ -164,7 +170,9 @@ class _MornyePlayerQueueState extends ConsumerState<MornyePlayerQueue> {
           style: FilledButton.styleFrom(
             backgroundColor: fg.withValues(alpha: selected ? 0.82 : 0.12),
             foregroundColor: selected ? onFg : fg,
-            minimumSize: const Size(0, 36),
+            minimumSize: Size(0, panelLook ? 30 : 36),
+            // The panel's buttons keep their 30pt over the compact density.
+            visualDensity: panelLook ? VisualDensity.standard : null,
             padding: const EdgeInsets.symmetric(horizontal: 12),
             shape: const StadiumBorder(),
             textStyle: Theme.of(context).textTheme.bodyMedium,
@@ -179,8 +187,14 @@ class _MornyePlayerQueueState extends ConsumerState<MornyePlayerQueue> {
       key: const PageStorageKey('mornye-player-queue'),
       slivers: [
         SliverPadding(
+          // The panel insets its rows itself, so its hairline runs edge to
+          // edge.
           padding: EdgeInsets.symmetric(
-            horizontal: isDesktopPlatform ? 16 : 28,
+            horizontal: panelLook
+                ? 0
+                : isDesktopPlatform
+                ? 16
+                : 28,
           ),
           sliver: SliverToBoxAdapter(
             child: Column(
@@ -188,32 +202,37 @@ class _MornyePlayerQueueState extends ConsumerState<MornyePlayerQueue> {
               children: [
                 // Shuffle, repeat, autoplay and AutoMix are for songs.
                 if (songs && isDesktopPlatform)
-                  Row(
-                    children: [
-                      desktopModeButton(
-                        icon: CupertinoIcons.infinite,
-                        label: context.l10n.queueAutoplay,
-                        stateLabel: autoplay
-                            ? context.l10n.autoplayOn
-                            : context.l10n.autoplayOff,
-                        selected: autoplay,
-                        onPressed: () => ref
-                            .read(settingsProvider.notifier)
-                            .setAutoplay(!autoplay),
-                      ),
-                      const SizedBox(width: 12),
-                      desktopModeButton(
-                        icon: CupertinoIcons.arrow_merge,
-                        label: context.l10n.queueAutoMix,
-                        stateLabel: autoMix
-                            ? context.l10n.autoMixOn
-                            : context.l10n.autoMixOff,
-                        selected: autoMix,
-                        onPressed: () => ref
-                            .read(settingsProvider.notifier)
-                            .setAutoMix(!autoMix),
-                      ),
-                    ],
+                  Padding(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: panelLook ? 10 : 0,
+                    ),
+                    child: Row(
+                      children: [
+                        desktopModeButton(
+                          icon: CupertinoIcons.infinite,
+                          label: context.l10n.queueAutoplay,
+                          stateLabel: autoplay
+                              ? context.l10n.autoplayOn
+                              : context.l10n.autoplayOff,
+                          selected: autoplay,
+                          onPressed: () => ref
+                              .read(settingsProvider.notifier)
+                              .setAutoplay(!autoplay),
+                        ),
+                        SizedBox(width: panelLook ? 8 : 12),
+                        desktopModeButton(
+                          icon: CupertinoIcons.arrow_merge,
+                          label: context.l10n.queueAutoMix,
+                          stateLabel: autoMix
+                              ? context.l10n.autoMixOn
+                              : context.l10n.autoMixOff,
+                          selected: autoMix,
+                          onPressed: () => ref
+                              .read(settingsProvider.notifier)
+                              .setAutoMix(!autoMix),
+                        ),
+                      ],
+                    ),
                   )
                 else if (songs)
                   Row(
@@ -269,7 +288,9 @@ class _MornyePlayerQueueState extends ConsumerState<MornyePlayerQueue> {
                     ],
                   ),
                 Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  padding: panelLook
+                      ? const EdgeInsetsDirectional.fromSTEB(15.5, 14, 8, 2)
+                      : const EdgeInsets.symmetric(vertical: 12),
                   child: Row(
                     children: [
                       Expanded(
@@ -278,7 +299,18 @@ class _MornyePlayerQueueState extends ConsumerState<MornyePlayerQueue> {
                           children: [
                             Text(
                               context.l10n.mornyeContinuePlaying,
-                              style: type.titleLarge?.copyWith(color: fg),
+                              maxLines: panelLook ? 1 : null,
+                              overflow: panelLook
+                                  ? TextOverflow.ellipsis
+                                  : null,
+                              style: panelLook
+                                  ? type.titleLarge?.copyWith(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w700,
+                                      height: 1.3,
+                                      color: fg,
+                                    )
+                                  : type.titleLarge?.copyWith(color: fg),
                             ),
                             if (songs &&
                                 autoplay &&
@@ -296,13 +328,15 @@ class _MornyePlayerQueueState extends ConsumerState<MornyePlayerQueue> {
                         IconButton(
                           tooltip: context.l10n.queueSaveAsPlaylist,
                           style: IconButton.styleFrom(
-                            minimumSize: const Size.square(44),
+                            minimumSize: Size.square(panelLook ? 28 : 44),
+                            fixedSize: panelLook ? const Size.square(28) : null,
+                            padding: panelLook ? EdgeInsets.zero : null,
                             foregroundColor: fg,
                             disabledForegroundColor: fg.withValues(alpha: 0.38),
                           ),
-                          icon: const Icon(
+                          icon: Icon(
                             CupertinoIcons.text_badge_plus,
-                            size: 20,
+                            size: panelLook ? 17 : 20,
                           ),
                           onPressed: queue.isEmpty
                               ? null
@@ -317,7 +351,9 @@ class _MornyePlayerQueueState extends ConsumerState<MornyePlayerQueue> {
                               : context.l10n.queueLock,
                           isSelected: locked,
                           style: IconButton.styleFrom(
-                            minimumSize: const Size.square(44),
+                            minimumSize: Size.square(panelLook ? 28 : 44),
+                            fixedSize: panelLook ? const Size.square(28) : null,
+                            padding: panelLook ? EdgeInsets.zero : null,
                             foregroundColor: fg,
                             backgroundColor: fg.withValues(
                               alpha: locked ? 0.3 : 0,
@@ -327,7 +363,7 @@ class _MornyePlayerQueueState extends ConsumerState<MornyePlayerQueue> {
                             locked
                                 ? CupertinoIcons.lock_fill
                                 : CupertinoIcons.lock_open,
-                            size: 20,
+                            size: panelLook ? 17 : 20,
                           ),
                           onPressed: () => ref
                               .read(settingsProvider.notifier)
@@ -337,6 +373,12 @@ class _MornyePlayerQueueState extends ConsumerState<MornyePlayerQueue> {
                     ],
                   ),
                 ),
+                if (panelLook)
+                  Divider(
+                    height: 1,
+                    thickness: 1,
+                    color: fg.withValues(alpha: 0.15),
+                  ),
               ],
             ),
           ),

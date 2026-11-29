@@ -123,4 +123,55 @@ void main() {
       expect(contentWidths.last, 1000 - desktopInspectorWidth);
     });
   }
+
+  testWidgets('Mornye moves the pane in 250 ms, easing in and out both ways', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1000, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    late StateSetter rebuild;
+    DesktopInspectorPanel? panel;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: MornyeTheme.build(Brightness.dark),
+        home: StatefulBuilder(
+          builder: (context, setState) {
+            rebuild = setState;
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Expanded(child: SizedBox.expand()),
+                DesktopInspectorTransition(
+                  panel: panel,
+                  builder: (context, panel) =>
+                      const SizedBox(width: mornyeInspectorWidth),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+    double width() =>
+        tester.getSize(find.byType(DesktopInspectorTransition)).width;
+
+    rebuild(() => panel = DesktopInspectorPanel.upNext);
+    await tester.pump();
+    // Slow to start, halfway at half time, slow to land.
+    await tester.pump(const Duration(milliseconds: 25));
+    expect(width(), lessThan(mornyeInspectorWidth * 0.05));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(width(), closeTo(mornyeInspectorWidth / 2, 1));
+    await tester.pump(const Duration(milliseconds: 125));
+    expect(width(), mornyeInspectorWidth);
+
+    rebuild(() => panel = null);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 125));
+    expect(width(), closeTo(mornyeInspectorWidth / 2, 1));
+    await tester.pump(const Duration(milliseconds: 125));
+    await tester.pump();
+    expect(width(), 0);
+  });
 }
