@@ -1822,8 +1822,11 @@ class _MornyeVolumeState extends ConsumerState<_MornyeVolume>
           icon: cast.connected ? mornyeIconFor(Icons.cast_connected) : icon,
           // The level's glyph changes as the volume moves, with no bounce.
           animateSwap: false,
-          // Unlike the other buttons, the speaker greys while held.
+          // Unlike the other buttons, the speaker greys while held, and a
+          // quick click still darkens its disc fully before it leaves fast.
           pressDim: 0.22,
+          pressCompletes: true,
+          pressRelease: const Duration(milliseconds: 120),
           // Measured: the reference's speaker is 23pt wide and 15.5 tall,
           // its ink a little left of and above the button's center.
           iconSize: 23,
@@ -1858,6 +1861,8 @@ class _CapsuleButton extends StatelessWidget {
     this.pressDim = 0,
     this.iconSize = 19,
     this.glyphOffset = Offset.zero,
+    this.pressCompletes = false,
+    this.pressRelease,
   });
 
   final IconData icon;
@@ -1868,6 +1873,8 @@ class _CapsuleButton extends StatelessWidget {
   final double pressDim;
   final double iconSize;
   final Offset glyphOffset;
+  final bool pressCompletes;
+  final Duration? pressRelease;
 
   @override
   Widget build(BuildContext context) => MornyePlaybackButton(
@@ -1881,6 +1888,8 @@ class _CapsuleButton extends StatelessWidget {
     animateSwap: animateSwap,
     pressDim: pressDim,
     glyphOffset: glyphOffset,
+    pressCompletes: pressCompletes,
+    pressRelease: pressRelease,
     onPressed: onPressed,
   );
 }

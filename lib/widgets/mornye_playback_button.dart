@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:flutter/gestures.dart'
     show PointerDeviceKind, kPrimaryMouseButton, kTouchSlop;
@@ -11,6 +13,9 @@ const _pressTolerance = Tolerance(distance: 0.01, velocity: 0.5);
 
 /// The capsule's dark disc darkens over 230 ms while held, as measured.
 const _discIn = Duration(milliseconds: 230);
+
+/// How long a [MornyePlaybackButton.pressDim] glyph stays grey from a press.
+const _dimTime = Duration(milliseconds: 500);
 
 /// A swapped glyph grows back on this spring, fitted to the reference app.
 final _replaceSpring = SpringDescription.withDurationAndBounce(
@@ -43,6 +48,8 @@ class MornyePlaybackButton extends StatefulWidget {
     this.glyphOffset = Offset.zero,
     this.animateSwap = true,
     this.pressDim = 0,
+    this.pressCompletes = false,
+    this.pressRelease,
   });
 
   final IconData icon;
@@ -74,8 +81,16 @@ class MornyePlaybackButton extends StatefulWidget {
   /// False swaps a [pointerPress] glyph at once, for a level such as volume.
   final bool animateSwap;
 
-  /// How far a [pointerPress] glyph fades while held, from 0 to 1.
+  /// How far a [pointerPress] glyph fades from a press, from 0 to 1.
   final double pressDim;
+
+  /// A quick click still darkens the [pointerPress] disc fully before it
+  /// leaves.
+  final bool pressCompletes;
+
+  /// How long a [pointerPress] disc takes to leave; null leaves sooner the
+  /// lighter it is.
+  final Duration? pressRelease;
 
   @override
   State<MornyePlaybackButton> createState() => _MornyePlaybackButtonState();
@@ -100,6 +115,10 @@ class _MornyePlaybackButtonState extends State<MornyePlaybackButton>
   /// A skip pressed during an advance runs one more once it ends, so the
   /// glyph never jumps back to its start.
   bool _skipAgain = false;
+
+  /// The share of [pressDim] the glyph shows now.
+  double _dim = 0;
+  Timer? _dimTimer;
 
   /// A capsule press dragged off the button: its click is cancelled, but the
   /// reference app still acts on the release.
@@ -164,11 +183,19 @@ class _MornyePlaybackButtonState extends State<MornyePlaybackButton>
 
   void _pressOut() {
     if (widget.pointerPress) {
+      // The status listener leaves once the darkening disc is full.
+      if (widget.pressCompletes &&
+          _press.isAnimating &&
+          _press.status == AnimationStatus.forward) {
+        return;
+      }
       // A lighter disc leaves sooner: 220 ms from full, 150 from a third.
       final ms = 120 + 100 * _press.value;
       _press.animateBack(
         0,
-        duration: MotionPace.duration(Duration(milliseconds: ms.round())),
+        duration: MotionPace.duration(
+          widget.pressRelease ?? Duration(milliseconds: ms.round()),
+        ),
       );
       return;
     }
@@ -193,7 +220,9 @@ class _MornyePlaybackButtonState extends State<MornyePlaybackButton>
   }
 
   void _updatePress() {
-    if (_states.value.contains(WidgetState.pressed)) {
+    final pressed = _states.value.contains(WidgetState.pressed);
+    if (widget.pointerPress && widget.pressDim > 0) _updateDim(pressed);
+    if (pressed) {
       _pressIn();
     } else if (_press.isCompleted ||
         (widget.pointerPress && _press.value > 0)) {
@@ -201,6 +230,22 @@ class _MornyePlaybackButtonState extends State<MornyePlaybackButton>
     }
     // A quick touch tap still finishes its fade-in before fading back out;
     // the capsule's disc leaves from wherever it is.
+  }
+
+  /// Measured on the reference's speaker: the glyph greys at once for half
+  /// a second from the press, then nearly clears while still held.
+  void _updateDim(bool pressed) {
+    if (pressed && _dim < 1) {
+      _dimTimer?.cancel();
+      _dimTimer = Timer(MotionPace.duration(_dimTime), () {
+        if (!mounted) return;
+        final held = _states.value.contains(WidgetState.pressed);
+        setState(() => _dim = held ? 0.25 : 0);
+      });
+      setState(() => _dim = 1);
+    } else if (!pressed && !(_dimTimer?.isActive ?? false) && _dim > 0) {
+      setState(() => _dim = 0);
+    }
   }
 
   void _pointerPressed(bool reduceMotion) {
@@ -216,6 +261,7 @@ class _MornyePlaybackButtonState extends State<MornyePlaybackButton>
 
   @override
   void dispose() {
+    _dimTimer?.cancel();
     _states.removeListener(_updatePress);
     _states.dispose();
     _press.dispose();
@@ -291,10 +337,7 @@ class _MornyePlaybackButtonState extends State<MornyePlaybackButton>
           child: child,
         );
         if (widget.pressDim == 0) return transformed;
-        return Opacity(
-          opacity: 1 - widget.pressDim * _press.value,
-          child: transformed,
-        );
+        return Opacity(opacity: 1 - widget.pressDim * _dim, child: transformed);
       },
     );
   }

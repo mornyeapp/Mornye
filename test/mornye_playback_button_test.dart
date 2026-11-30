@@ -49,6 +49,8 @@ void main() {
     Offset glyphOffset = Offset.zero,
     bool animateSwap = true,
     double pressDim = 0,
+    bool pressCompletes = false,
+    Duration? pressRelease,
   }) {
     final style = IconButton.styleFrom(
       minimumSize: const Size.square(32),
@@ -75,6 +77,8 @@ void main() {
                 glyphOffset: glyphOffset,
                 animateSwap: animateSwap,
                 pressDim: pressDim,
+                pressCompletes: pressCompletes,
+                pressRelease: pressRelease,
                 onPressed: onPressed ?? () {},
               ),
             ),
@@ -267,7 +271,9 @@ void main() {
     expect(find.byIcon(CupertinoIcons.speaker_3_fill), findsOne);
   });
 
-  testWidgets('a capsule glyph can grey while held', (tester) async {
+  testWidgets('a capsule glyph greys from a press for half a second', (
+    tester,
+  ) async {
     await pumpCapsuleButton(
       tester,
       icon: CupertinoIcons.speaker_3_fill,
@@ -279,16 +285,58 @@ void main() {
       of: find.byIcon(CupertinoIcons.speaker_3_fill),
       matching: find.byType(Opacity),
     );
-    expect(tester.widget<Opacity>(glyph.first).opacity, 1);
+    double opacity() => tester.widget<Opacity>(glyph.first).opacity;
+    expect(opacity(), 1);
+    final center = tester.getCenter(find.byType(MornyePlaybackButton));
+    var press = await tester.startGesture(
+      center,
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.pump();
+    expect(opacity(), closeTo(0.78, 0.001), reason: 'greys at once');
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(opacity(), closeTo(0.945, 0.001), reason: 'nearly clear, held');
+    await press.up();
+    await tester.pump();
+    expect(opacity(), 1);
+
+    // A quick click stays grey until the half second is up.
+    press = await tester.startGesture(center, kind: PointerDeviceKind.mouse);
+    await tester.pump(const Duration(milliseconds: 80));
+    await press.up();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(opacity(), closeTo(0.78, 0.001));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(opacity(), 1);
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('a capsule press can darken fully past a quick click', (
+    tester,
+  ) async {
+    await pumpCapsuleButton(
+      tester,
+      icon: CupertinoIcons.speaker_3_fill,
+      animateSwap: false,
+      pressCompletes: true,
+      pressRelease: const Duration(milliseconds: 120),
+    );
     final press = await tester.startGesture(
       tester.getCenter(find.byType(MornyePlaybackButton)),
       kind: PointerDeviceKind.mouse,
     );
-    await tester.pumpAndSettle();
-    expect(tester.widget<Opacity>(glyph.first).opacity, closeTo(0.78, 0.001));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 80));
     await press.up();
-    await tester.pumpAndSettle();
-    expect(tester.widget<Opacity>(glyph.first).opacity, 1);
+    await tester.pump();
+    final released = discShade(tester);
+    expect(released, lessThan(0.49));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(discShade(tester), greaterThan(released), reason: 'still darkens');
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(discShade(tester), closeTo(0.49, 0.001), reason: 'full');
+    await tester.pump(const Duration(milliseconds: 130));
+    expect(discShade(tester), 0, reason: 'gone 120ms later');
   });
 
   testWidgets('the capsule button names itself without a tooltip', (
