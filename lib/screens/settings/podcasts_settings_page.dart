@@ -9,12 +9,14 @@ import 'package:mornye/providers/podcast_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/audiobooks/audiobooks_screen.dart';
 import 'package:mornye/screens/podcasts/podcasts_screen.dart';
+import 'package:mornye/screens/radio_tab.dart';
 import 'package:mornye/services/shell_navigation_service.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/utils/string_utils.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
+import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_group.dart';
 
 /// Asks for the notification permission; true once notices may show.
@@ -52,6 +54,27 @@ class PodcastsSettingsPage extends ConsumerWidget {
         content: Text(context.l10n.setupNotificationSkipped),
       );
     }
+  }
+
+  /// Opens a content page. The desktop settings form leaves Settings for
+  /// Radio's [page] in the main window instead, while Radio is shown.
+  void _openContent(
+    BuildContext context,
+    WidgetRef ref,
+    RadioTabPage page,
+    WidgetBuilder builder,
+  ) {
+    if (MornyeSettingsForm.of(context) &&
+        ref.read(settingsProvider).showsRadioTab) {
+      radioTabPage.value = page;
+      if (ShellNavigationService.requestTab(ShellTab.radio)) {
+        ShellNavigationService.radioTabNavigatorKey.currentState?.popUntil(
+          (route) => route.isFirst,
+        );
+        return;
+      }
+    }
+    pushPage<void>(context, builder);
   }
 
   @override
@@ -128,8 +151,12 @@ class PodcastsSettingsPage extends ConsumerWidget {
                     formatBytes(bytes),
                   ),
                 },
-                onTap: () =>
-                    pushPage<void>(context, (_) => const PodcastsScreen()),
+                onTap: () => _openContent(
+                  context,
+                  ref,
+                  RadioTabPage.podcasts,
+                  (_) => const PodcastsScreen(),
+                ),
                 showDivider: false,
               ),
             ],
@@ -141,8 +168,12 @@ class PodcastsSettingsPage extends ConsumerWidget {
                 icon: Icons.folder_outlined,
                 title: l10n.settingsAudiobookFolders,
                 subtitle: l10n.settingsAudiobookFoldersSubtitle,
-                onTap: () =>
-                    pushPage<void>(context, (_) => const AudiobooksScreen()),
+                onTap: () => _openContent(
+                  context,
+                  ref,
+                  RadioTabPage.audiobooks,
+                  (_) => const AudiobooksScreen(),
+                ),
                 showDivider: false,
               ),
             ],

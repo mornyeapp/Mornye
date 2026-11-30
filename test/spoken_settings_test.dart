@@ -11,11 +11,14 @@ import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/audiobooks/audiobooks_screen.dart';
 import 'package:mornye/screens/podcasts/podcasts_screen.dart';
 import 'package:mornye/screens/settings/playback_settings_page.dart';
+import 'package:mornye/screens/radio_tab.dart';
 import 'package:mornye/screens/settings/podcasts_settings_page.dart';
+import 'package:mornye/services/shell_navigation_service.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/settings_search_catalog.dart';
+import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_group.dart';
 
 class _Library extends LocalLibraryNotifier {
@@ -200,6 +203,36 @@ void main() {
     await _tap(tester, 'Audiobook folders');
     expect(find.byType(AudiobooksScreen), findsOneWidget);
   });
+
+  for (final (row, page) in [
+    ('Episode downloads', RadioTabPage.podcasts),
+    ('Audiobook folders', RadioTabPage.audiobooks),
+  ]) {
+    testWidgets('the desktop form opens $row in Radio', (tester) async {
+      final owner = Object();
+      final tabs = <ShellTab>[];
+      ShellNavigationService.registerTabSelectionHandler(
+        owner: owner,
+        handler: tabs.add,
+      );
+      addTearDown(() {
+        ShellNavigationService.unregisterTabSelectionHandler(owner);
+        radioTabPage.value = RadioTabPage.stations;
+      });
+      await _pump(
+        tester,
+        const Scaffold(body: MornyeSettingsForm(child: PodcastsSettingsPage())),
+        mornye: true,
+        settings: const AppSettings(showRadioTab: true),
+      );
+      await _tap(tester, row);
+      expect(tabs, [ShellTab.radio]);
+      expect(radioTabPage.value, page);
+      expect(find.byType(PodcastsScreen), findsNothing);
+      expect(find.byType(AudiobooksScreen), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   for (final mornye in [false, true]) {
     testWidgets('Playback sets the skips and the resume rewind '
