@@ -1297,6 +1297,16 @@ void main() {
 
         expect(tester.widget<AnimatedOpacity>(overlay).opacity, 1);
         expect(tester.widget<AnimatedScale>(scale).scale, 1.1);
+        // The arrows point up right and down left, as the reference's.
+        final flip = tester.widget<Transform>(
+          find
+              .ancestor(
+                of: find.byIcon(CupertinoIcons.arrow_up_left_arrow_down_right),
+                matching: find.byType(Transform),
+              )
+              .first,
+        );
+        expect(flip.transform.storage[0], -1);
       },
     );
 

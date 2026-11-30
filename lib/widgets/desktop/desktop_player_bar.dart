@@ -1198,10 +1198,18 @@ class _MornyeLcdArtworkState extends State<_MornyeLcdArtwork> {
                       context.tokens.radiusThumb - 4,
                     ),
                   ),
-                  child: const Icon(
-                    CupertinoIcons.arrow_up_left_arrow_down_right,
-                    size: 14,
-                    color: Colors.white,
+                  // Measured: the reference's arrows point up right and down
+                  // left over 17pt; mirrored, as the font has no such glyph.
+                  child: Transform.translate(
+                    offset: const Offset(0.25, 0.5),
+                    child: Transform.flip(
+                      flipX: true,
+                      child: const Icon(
+                        CupertinoIcons.arrow_up_left_arrow_down_right,
+                        size: 18.5,
+                        color: Colors.white,
+                      ),
+                    ),
                   ),
                 ),
               ),
