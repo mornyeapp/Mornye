@@ -11,6 +11,7 @@ import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/app_switch.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
+import 'package:mornye/widgets/settings_form.dart';
 
 class _Extensions extends ExtensionNotifier {
   @override
@@ -101,4 +102,54 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('the desktop form lists sources as numbered checkboxes', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(1100, 2000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          initialSettingsProvider.overrideWithValue(
+            const AppSettings(lyricsProviders: ['lrclib', 'genius']),
+          ),
+          extensionProvider.overrideWith(_Extensions.new),
+        ],
+        child: MaterialApp(
+          theme: MornyeTheme.build(Brightness.dark),
+          locale: const Locale('en'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const MornyeSettingsForm(child: LyricsProviderPriorityPage()),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(AppSwitch), findsNothing);
+    expect(find.byType(SettingsFormCheckRow), findsWidgets);
+    // The enabled sources are numbered in their order.
+    expect(
+      tester.getCenter(find.text('1')).dy,
+      lessThan(tester.getCenter(find.text('2')).dy),
+    );
+    expect(find.byType(SettingsFormPushButton), findsNothing);
+
+    await tester.tap(find.text('Kugou'));
+    await tester.pumpAndSettle();
+    expect(find.text('3'), findsOneWidget);
+    await tester.tap(find.widgetWithText(SettingsFormPushButton, 'Save'));
+    await tester.pumpAndSettle();
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(LyricsProviderPriorityPage)),
+    );
+    expect(container.read(settingsProvider).lyricsProviders, [
+      'lrclib',
+      'genius',
+      'kugou',
+    ]);
+  });
 }

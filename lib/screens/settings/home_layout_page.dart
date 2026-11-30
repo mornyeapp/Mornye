@@ -15,7 +15,6 @@ import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/app_switch.dart';
 import 'package:mornye/widgets/reorderable_priority_item.dart';
-import 'package:mornye/widgets/scaled_drag_proxy.dart';
 import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_group.dart';
 
@@ -95,7 +94,7 @@ class HomeLayoutPage extends ConsumerWidget {
     final side = wideListInset(context);
     final form = MornyeSettingsForm.of(context);
     final list = SliverReorderableList(
-      proxyDecorator: form ? _formDragProxy : ScaledDragProxy.plain,
+      proxyDecorator: priorityDragProxy(context),
       itemCount: sections.length,
       onReorderItem: (from, to) => _reorder(ref, available, from, to),
       itemBuilder: (context, index) {
@@ -193,17 +192,6 @@ class HomeLayoutPage extends ConsumerWidget {
   }
 }
 
-/// The form's dragged row: lifted on a rounded fill, not scaled.
-Widget _formDragProxy(Widget child, int index, Animation<double> animation) =>
-    Builder(
-      builder: (context) => Material(
-        color: Theme.of(context).colorScheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(6),
-        elevation: 3,
-        child: child,
-      ),
-    );
-
 /// A section as one row of the connected list: its switch, and a handle to
 /// drag it by. A long press anywhere on the row drags it too. In the
 /// desktop form it is a checkbox row with a small handle.
@@ -237,7 +225,10 @@ class _SectionRow extends StatelessWidget {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     if (form) {
+      // The handle sits on the title's line, as in the priority lists.
       return Row(
+        crossAxisAlignment: CrossAxisAlignment.baseline,
+        textBaseline: TextBaseline.alphabetic,
         children: [
           Expanded(
             child: SettingsFormCheckRow(
