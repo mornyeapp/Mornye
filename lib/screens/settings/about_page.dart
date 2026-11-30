@@ -8,6 +8,7 @@ import 'package:mornye/theme/mornye_icons.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
+import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
@@ -401,51 +402,55 @@ class _ContributorItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    void open() => _launchUrl(context, 'https://github.com/$githubUsername');
+    Widget avatar(double size) {
+      final fallback = Container(
+        width: size,
+        height: size,
+        color: colorScheme.surfaceContainerHighest,
+        child: AppIcon(
+          Icons.person,
+          color: colorScheme.onSurfaceVariant,
+          size: size / 2,
+        ),
+      );
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(size * 0.3),
+        child: CachedNetworkImage(
+          imageUrl: 'https://github.com/$githubUsername.png',
+          width: size,
+          height: size,
+          fit: BoxFit.cover,
+          memCacheWidth: 120,
+          memCacheHeight: 120,
+          cacheManager: CoverCacheManager.instance,
+          placeholder: (context, url) => fallback,
+          errorWidget: (context, url, error) => fallback,
+        ),
+      );
+    }
+
+    if (MornyeSettingsForm.of(context)) {
+      return _FormLinkRow(
+        leading: avatar(24),
+        title: name,
+        subtitle: description,
+        onTap: open,
+      );
+    }
 
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         InkWell(
-          onTap: () =>
-              _launchUrl(context, 'https://github.com/$githubUsername'),
+          onTap: open,
           splashColor: colorScheme.primary.withValues(alpha: 0.12),
           highlightColor: colorScheme.primary.withValues(alpha: 0.08),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
             child: Row(
               children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
-                  child: CachedNetworkImage(
-                    imageUrl: 'https://github.com/$githubUsername.png',
-                    width: 40,
-                    height: 40,
-                    fit: BoxFit.cover,
-                    memCacheWidth: 120,
-                    memCacheHeight: 120,
-                    cacheManager: CoverCacheManager.instance,
-                    placeholder: (context, url) => Container(
-                      width: 40,
-                      height: 40,
-                      color: colorScheme.surfaceContainerHighest,
-                      child: AppIcon(
-                        Icons.person,
-                        color: colorScheme.onSurfaceVariant,
-                        size: 20,
-                      ),
-                    ),
-                    errorWidget: (context, url, error) => Container(
-                      width: 40,
-                      height: 40,
-                      color: colorScheme.surfaceContainerHighest,
-                      child: AppIcon(
-                        Icons.person,
-                        color: colorScheme.onSurfaceVariant,
-                        size: 20,
-                      ),
-                    ),
-                  ),
-                ),
+                avatar(40),
                 const SizedBox(width: 16),
                 Expanded(
                   child: Column(
@@ -566,6 +571,25 @@ class _TranslatorsSection extends StatelessWidget {
           )
         : colorScheme.surfaceContainerHighest;
 
+    // The desktop form sets the names on its control column, without a card.
+    if (MornyeSettingsForm.of(context)) {
+      return SettingsFormGroup(
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 5),
+            child: Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final translator in _translators)
+                  _TranslatorChip(translator: translator),
+              ],
+            ),
+          ),
+        ],
+      );
+    }
+
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Container(
@@ -660,6 +684,22 @@ class _AboutSettingsItem extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
 
+    if (MornyeSettingsForm.of(context)) {
+      return SettingsSearchTarget(
+        label: title,
+        child: _FormLinkRow(
+          leading: AppIcon(
+            context.adaptiveIcon(icon),
+            color: colorScheme.primary,
+            size: 18,
+          ),
+          title: title,
+          subtitle: subtitle,
+          onTap: onTap,
+        ),
+      );
+    }
+
     final content = Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -719,5 +759,68 @@ class _AboutSettingsItem extends StatelessWidget {
       ],
     );
     return SettingsSearchTarget(label: title, child: content);
+  }
+}
+
+/// A link row in the desktop Settings form: a small picture or glyph, the
+/// title over its note and a small chevron, on the control column.
+class _FormLinkRow extends StatelessWidget {
+  const _FormLinkRow({
+    required this.leading,
+    required this.title,
+    this.subtitle,
+    this.onTap,
+  });
+
+  final Widget leading;
+  final String title;
+  final String? subtitle;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final subtitle = this.subtitle;
+    return Semantics(
+      button: onTap != null,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(6),
+        hoverColor: colors.onSurface.withValues(alpha: 0.05),
+        highlightColor: colors.onSurface.withValues(alpha: 0.08),
+        splashFactory: NoSplash.splashFactory,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 5),
+          child: Row(
+            children: [
+              SizedBox.square(dimension: 24, child: Center(child: leading)),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title, style: theme.textTheme.bodyLarge),
+                    if (subtitle != null)
+                      Text(
+                        subtitle,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              if (onTap != null)
+                AppIcon(
+                  Icons.chevron_right,
+                  size: 14,
+                  color: colors.onSurfaceVariant,
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }
