@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/app_localizations.dart';
+import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_action_button.dart';
@@ -503,6 +506,45 @@ void main() {
       findsNothing,
     );
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a dialog opened from the form keeps the window theme', (
+    tester,
+  ) async {
+    late BuildContext inside;
+    await pump(
+      tester,
+      Builder(
+        builder: (context) {
+          inside = context;
+          return const SizedBox.expand();
+        },
+      ),
+    );
+    final outside = Theme.of(tester.element(find.byType(Scaffold)));
+    expect(inside.tokens.rowPaddingH, 0);
+
+    late BuildContext dialog;
+    unawaited(
+      showDialog<void>(
+        context: inside,
+        builder: (context) {
+          dialog = context;
+          return const SizedBox();
+        },
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(MornyeSettingsForm.of(dialog), isFalse);
+    expect(
+      dialog.tokens.rowPaddingH,
+      outside.extension<AppTokens>()!.rowPaddingH,
+    );
+    expect(
+      Theme.of(dialog).textTheme.bodyLarge?.fontSize,
+      outside.textTheme.bodyLarge?.fontSize,
+    );
   });
 
   testWidgets('a setting picked from a sheet is a pop-up row', (tester) async {

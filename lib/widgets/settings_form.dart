@@ -59,14 +59,23 @@ class MornyeSettingsForm extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return _FormScope(
-      child: Theme(data: _themes[theme] ??= _theme(theme), child: child),
+    return Theme(
+      data: _themes[theme] ??= _theme(theme),
+      child: _FormScope(outside: theme, child: child),
     );
   }
 }
 
-class _FormScope extends InheritedWidget {
-  const _FormScope({required super.child});
+/// Marks the form. Sheets and dialogs capture the themes they open from;
+/// as the nearest one, this hands them the theme from outside the form.
+class _FormScope extends InheritedTheme {
+  const _FormScope({required this.outside, required super.child});
+
+  final ThemeData outside;
+
+  @override
+  Widget wrap(BuildContext context, Widget child) =>
+      Theme(data: outside, child: child);
 
   @override
   bool updateShouldNotify(_FormScope oldWidget) => false;
