@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -797,11 +798,19 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
         label: profile?.name.isNotEmpty == true
             ? profile!.name
             : context.l10n.profileTitle,
-        icon: (_) => ProfileAvatar(
-          name: profile?.name ?? '',
-          photoPath: profile?.photoPath,
-          size: 22,
-        ),
+        // Without a photo the tab takes a glyph like the others; a dark
+        // initials disc was all but lost on the band.
+        icon: (color) => profile?.photoPath?.isNotEmpty == true
+            ? ProfileAvatar(
+                name: profile!.name,
+                photoPath: profile.photoPath,
+                size: 22,
+              )
+            : AppIcon(
+                CupertinoIcons.person_crop_circle,
+                size: 22,
+                color: color,
+              ),
         selected: _selected == _profileSelection,
         onTap: profile == null ? null : () => _select(_profileSelection),
       ),

@@ -178,9 +178,23 @@ class AppSliverHeader extends StatelessWidget {
                     top: 8,
                     end: settingsFormColumn(constraints.maxWidth).right,
                   ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    children: actions,
+                  // The form's glyph buttons are 22 pt, 4 pt apart, not
+                  // phone touch targets.
+                  child: IconButtonTheme(
+                    data: IconButtonThemeData(
+                      style: IconButton.styleFrom(
+                        fixedSize: const Size.square(22),
+                        minimumSize: const Size.square(22),
+                        padding: EdgeInsets.zero,
+                        iconSize: 15,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ).merge(IconButtonTheme.of(context).style),
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      spacing: 4,
+                      children: actions,
+                    ),
                   ),
                 ),
               ),

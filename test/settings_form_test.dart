@@ -5,7 +5,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/app_localizations.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/app_icon.dart';
+import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_slider.dart';
+import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_form_choice.dart';
@@ -300,6 +303,44 @@ void main() {
     final column = settingsFormColumn(1200);
     expect(tester.getTopLeft(find.text('Size')).dx, column.controls);
     expect(tester.getSize(find.byType(IconButton)), const Size.square(22));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a form page keeps its actions as small glyph buttons', (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      Navigator(
+        onGenerateRoute: (_) => MaterialPageRoute<void>(
+          builder: (_) => CustomScrollView(
+            slivers: [
+              AppSliverHeader.page(
+                title: 'Page',
+                actions: [
+                  for (final icon in const [Icons.copy, Icons.share])
+                    AppIconButton(
+                      tooltip: icon == Icons.copy ? 'Copy' : 'Share',
+                      icon: AppIcon(icon),
+                      onPressed: () {},
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    final buttons = find.byType(IconButton);
+    expect(buttons, findsNWidgets(2));
+    expect(tester.getSize(buttons.first), const Size.square(22));
+    expect(
+      tester.getTopLeft(buttons.last).dx - tester.getTopRight(buttons.first).dx,
+      4,
+    );
+    // The band names the page, so the header shows no title.
+    expect(find.text('Page'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
