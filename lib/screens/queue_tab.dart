@@ -896,6 +896,11 @@ class _QueueTabState extends ConsumerState<QueueTab> {
       // Like search results, Mornye's root replaces the Material pager.
       if (_isPageControllerInitialized) _pagerReplacedBySearch = true;
       return MornyeLibraryScreen(
+        // The desktop sidebar lists the sections, so its root is Recently
+        // Added, as in the reference app.
+        page: isDesktopPlatform
+            ? MornyeLibraryPage.recent
+            : MornyeLibraryPage.overview,
         onOpenSection: (section) => pushPage<void>(
           context,
           (_) => Scaffold(body: QueueTab(librarySection: section)),

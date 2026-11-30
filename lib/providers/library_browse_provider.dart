@@ -29,6 +29,10 @@ class LibraryBrowseEntry {
   /// An album's release year when its songs carry one.
   final int? year;
 
+  /// When an album's newest song was added, as the Recently Added sort
+  /// reads it.
+  final DateTime? addedAt;
+
   const LibraryBrowseEntry({
     required this.source,
     required this.key,
@@ -39,6 +43,7 @@ class LibraryBrowseEntry {
     required this.trackCount,
     this.completeness,
     this.year,
+    this.addedAt,
   });
 
   factory LibraryBrowseEntry.fromRow(
@@ -59,8 +64,15 @@ class LibraryBrowseEntry {
       trackCount: (row['track_count'] as num?)?.toInt() ?? 0,
       completeness: AlbumCompleteness.fromRow(row),
       year: isArtist ? null : _releaseYear(row['sort_release']),
+      addedAt: isArtist ? null : _addedAt(row['sort_added']),
     );
   }
+
+  /// Milliseconds since the epoch; 0 marks an unknown time.
+  static DateTime? _addedAt(Object? value) => switch (value) {
+    final num ms when ms > 0 => DateTime.fromMillisecondsSinceEpoch(ms.toInt()),
+    _ => null,
+  };
 
   /// The year sorts write as a number, the others as the newest date.
   static int? _releaseYear(Object? value) {

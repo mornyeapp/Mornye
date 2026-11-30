@@ -769,9 +769,15 @@
     "description": "Filter chip - show singles only"
   },
   "libraryRecentlyAdded": "Recently Added",
+  "libraryAddedThisMonth": "This Month",
+  "@libraryAddedThisMonth": { "description": "Recently Added heading over the albums added in the past month" },
+  "libraryAddedLastMonths": "Last {months} Months",
+  "@libraryAddedLastMonths": { "description": "Recently Added heading over the albums added in the past few months, such as Last 3 Months", "placeholders": { "months": { "type": "int" } } },
   "libraryDownloads": "Downloads",
   "libraryNoActiveDownloads": "No active downloads",
   "librarySearchHint": "Search your library",
+  "libraryFindIn": "Find in {section}",
+  "@libraryFindIn": { "description": "Placeholder of the search field in the toolbar of a Library page on a computer, such as Find in Albums", "placeholders": { "section": { "type": "String" } } },
   "libraryEditSections": "Edit Library",
   "@libraryEditSections": {
     "description": "Tooltip of the Library header button that lets the person choose which Library sections show and drag them into another order"

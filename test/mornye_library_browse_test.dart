@@ -345,6 +345,99 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('desktop Recently Added heads albums by when they were added', (
+    tester,
+  ) async {
+    debugDesktopPlatformOverride = true;
+    addTearDown(() => debugDesktopPlatformOverride = null);
+    tester.view.physicalSize = const Size(1400, 500);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final now = DateTime.now();
+    final lastYear = now.subtract(const Duration(days: 500));
+    LibraryBrowseEntry added(int index, DateTime? at) => LibraryBrowseEntry(
+      source: 'downloaded',
+      key: 'album-$index',
+      name: 'Album $index',
+      artist: 'Artist $index',
+      samplePath: '',
+      trackCount: 1,
+      addedAt: at,
+    );
+    final requests = <LibraryBrowseRequest>[];
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          settingsProvider.overrideWith(_Settings.new),
+          downloadHistoryProvider.overrideWith(_History.new),
+          libraryBrowsePageLoaderProvider.overrideWithValue((page) async {
+            requests.add(page.browse);
+            return LibraryBrowsePage([
+              added(0, now.subtract(const Duration(days: 2))),
+              added(1, now.subtract(const Duration(days: 3))),
+              added(2, now.subtract(const Duration(days: 70))),
+              // An unknown time stays with the albums before it.
+              added(3, null),
+              added(4, lastYear),
+            ]);
+          }),
+        ],
+        child: MaterialApp(
+          theme: MornyeTheme.build(Brightness.dark),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: MornyeLibraryScreen(
+              page: MornyeLibraryPage.recent,
+              onOpenSection: (_) {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(requests.last.sort, 'latest');
+    // Its order is fixed, so only the filter stands beside the field.
+    expect(find.byIcon(Icons.sort), findsNothing);
+    expect(find.text('Find in Recently Added'), findsOneWidget);
+    // The first period names the toolbar; the others head their covers.
+    expect(find.text('This Month'), findsOneWidget);
+    expect(find.text('Last 3 Months'), findsOneWidget);
+    expect(find.text('${lastYear.year}', skipOffstage: false), findsOneWidget);
+    final heading = tester.getTopLeft(find.text('Last 3 Months'));
+    expect(
+      heading.dy,
+      greaterThan(tester.getBottomLeft(find.text('Artist 1')).dy),
+    );
+    expect(
+      tester.getTopLeft(find.text('Album 3')).dy,
+      tester.getTopLeft(find.text('Album 2')).dy,
+    );
+
+    // The toolbar names the period whose heading scrolled under it, as soon
+    // as one scroll carries the heading there.
+    final position = tester
+        .state<ScrollableState>(
+          find
+              .descendant(
+                of: find.byType(CustomScrollView),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        )
+        .position;
+    position.jumpTo(heading.dy - 50);
+    await tester.pumpAndSettle();
+    expect(find.text('This Month'), findsNothing);
+    expect(find.text('Last 3 Months'), findsWidgets);
+
+    position.jumpTo(heading.dy - 54);
+    await tester.pumpAndSettle();
+    expect(find.text('This Month'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('desktop rings a held cover on release, not on press', (
     tester,
   ) async {

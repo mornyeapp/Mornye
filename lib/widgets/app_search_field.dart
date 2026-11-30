@@ -72,6 +72,16 @@ class AppSearchField extends StatelessWidget {
     final level = !compact && mornye && besideToolbar;
     final fixed = compact || level;
     final form = compact && mornye && MornyeSettingsForm.of(context);
+    // A Mornye toolbar field's placeholder and glass, which render as the
+    // reference's #afafaf and #b8b8b8 in a dark window.
+    final toolbar = compact && mornye && !form;
+    final darkToolbar = toolbar && colorScheme.brightness == Brightness.dark;
+    final hintColor = darkToolbar
+        ? const Color(0xff9e9e9e)
+        : colorScheme.onSurfaceVariant;
+    final glassColor = darkToolbar
+        ? const Color(0xffa9a9a9)
+        : colorScheme.onSurfaceVariant;
     final height = MediaQuery.textScalerOf(
       context,
     ).scale(form ? formHeight : (compact ? compactHeight : toolbarHeight));
@@ -94,10 +104,13 @@ class AppSearchField extends StatelessWidget {
             : null,
         decoration: InputDecoration(
           hintText: hintText,
+          // A Mornye toolbar sets its placeholder in semibold, as the
+          // reference's toolbar fields.
           hintStyle: compact
               ? Theme.of(context).textTheme.bodyMedium?.copyWith(
                   fontSize: mornye ? 13 : 14,
-                  color: colorScheme.onSurfaceVariant,
+                  fontWeight: toolbar ? FontWeight.w600 : null,
+                  color: hintColor,
                 )
               : null,
           isDense: fixed,
@@ -118,11 +131,12 @@ class AppSearchField extends StatelessWidget {
                   ? Padding(
                       padding: EdgeInsetsDirectional.only(
                         start: form ? 7 : 10,
-                        end: form ? 3 : 4,
+                        end: 3,
                       ),
                       child: AppIcon(
                         CupertinoIcons.search,
-                        size: form ? 12 : 15,
+                        size: form ? 12 : 15.5,
+                        color: form ? null : glassColor,
                       ),
                     )
                   : AppIcon(mornye ? CupertinoIcons.search : Icons.search)),

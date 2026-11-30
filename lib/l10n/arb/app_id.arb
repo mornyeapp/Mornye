@@ -496,9 +496,12 @@
     "description": "Filter chip - show singles only"
   },
   "libraryRecentlyAdded": "Baru Ditambahkan",
+  "libraryAddedThisMonth": "Bulan Ini",
+  "libraryAddedLastMonths": "{months} Bulan Terakhir",
   "libraryDownloads": "Download",
   "libraryNoActiveDownloads": "Tidak sedang download",
   "librarySearchHint": "Telusuri koleksimu",
+  "libraryFindIn": "Cari di {section}",
   "libraryEditSections": "Atur Koleksi",
   "libraryEmptyCollection": "Musik kamu akan muncul di sini",
   "settingsTitle": "Setelan",

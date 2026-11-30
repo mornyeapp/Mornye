@@ -41,6 +41,8 @@ import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
+import 'package:mornye/widgets/desktop/desktop_window.dart'
+    show desktopTitleBarHeightFor;
 import 'package:mornye/widgets/desktop/hover_play_button.dart';
 import 'package:mornye/widgets/desktop/track_table.dart'
     show albumRowSelectionColor;
@@ -53,7 +55,12 @@ import 'package:mornye/widgets/mornye_library_sections.dart';
 import 'package:mornye/widgets/scaled_drag_proxy.dart';
 import 'package:mornye/widgets/sliver_layout_info_builder.dart';
 
-enum MornyeLibraryPage { overview, albums, artists, genres }
+/// [recent] is the desktop's Library root: albums by when they were added,
+/// in periods, as the reference app's Recently Added.
+enum MornyeLibraryPage { overview, albums, artists, genres, recent }
+
+/// One of Recently Added's periods and its albums, newest first.
+typedef _AddedPeriod = ({String name, List<LibraryBrowseEntry> rows});
 
 class MornyeLibraryScreen extends ConsumerStatefulWidget {
   const MornyeLibraryScreen({
@@ -162,6 +169,13 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
   bool get _overview => widget.page == MornyeLibraryPage.overview;
   bool get _artists => widget.page == MornyeLibraryPage.artists;
   bool get _genres => widget.page == MornyeLibraryPage.genres;
+  bool get _recent => widget.page == MornyeLibraryPage.recent;
+
+  /// Recently Added's period headings after the first, whose name the
+  /// toolbar shows; [_topPeriod] is the one scrolled under the toolbar.
+  final _periodKeys = <GlobalKey>[];
+  int _topPeriod = 0;
+  bool _topPeriodQueued = false;
 
   /// The overview on phones and tablets, whose rows can be edited. Desktop
   /// lists its sections in the sidebar and keeps the plain overview.
@@ -189,12 +203,13 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
         if (_artistSplit && _artistListFocus.hasFocus) setState(() {});
       },
     );
-    _sort = _overview
+    _sort = _overview || _recent
         ? 'latest'
         : _artists || _genres
         ? 'a-z'
         : ref.read(settingsProvider).libraryAlbumSortMode;
     _scroll.addListener(() {
+      if (_recent) _queueTopPeriod();
       // Genres arrive in one read.
       if (_hasMore &&
           _scroll.position.extentAfter < 500 &&
@@ -207,6 +222,35 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
         );
       }
     });
+  }
+
+  /// Finds the top period once the scrolled frame is laid out; until then
+  /// the headings still sit where the last frame put them.
+  void _queueTopPeriod() {
+    if (_topPeriodQueued) return;
+    _topPeriodQueued = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _topPeriodQueued = false;
+      if (mounted) _findTopPeriod();
+    });
+  }
+
+  /// The last period whose heading has gone under the toolbar band.
+  void _findTopPeriod() {
+    final view = context.findRenderObject();
+    var top = 0;
+    for (var i = _periodKeys.length - 1; i > 0; i--) {
+      final heading = _periodKeys[i].currentContext?.findRenderObject();
+      if (view is! RenderBox || heading is! RenderBox || !heading.attached) {
+        continue;
+      }
+      final y = heading.localToGlobal(Offset.zero, ancestor: view).dy;
+      if (y < desktopTitleBarHeightFor(context)) {
+        top = i;
+        break;
+      }
+    }
+    if (top != _topPeriod) setState(() => _topPeriod = top);
   }
 
   @override
@@ -795,6 +839,132 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
     );
   }
 
+  /// [rows] newest first, split into the periods Recently Added heads them
+  /// with: the past month, three, six and twelve months, then each year.
+  List<_AddedPeriod> _addedPeriods(List<LibraryBrowseEntry> rows) {
+    final l10n = context.l10n;
+    final now = DateTime.now();
+    DateTime monthsBack(int months) =>
+        DateTime(now.year, now.month - months, now.day);
+    final windows = [
+      (monthsBack(1), l10n.libraryAddedThisMonth),
+      for (final months in const [3, 6, 12])
+        (monthsBack(months), l10n.libraryAddedLastMonths(months)),
+    ];
+    final periods = <_AddedPeriod>[];
+    for (final row in rows) {
+      final added = row.addedAt;
+      final name = added == null
+          ? null
+          : windows.where((w) => !added.isBefore(w.$1)).firstOrNull?.$2 ??
+                '${added.year}';
+      // An album with no known time joins the period before it.
+      if (periods.isEmpty || (name != null && periods.last.name != name)) {
+        periods.add((name: name ?? l10n.libraryRecentlyAdded, rows: [row]));
+      } else {
+        periods.last.rows.add(row);
+      }
+    }
+    while (_periodKeys.length < periods.length) {
+      _periodKeys.add(GlobalKey());
+    }
+    return periods;
+  }
+
+  /// The toolbar field names the page it searches, as the reference's.
+  String _toolbarSearchHint(BuildContext context) {
+    final l10n = context.l10n;
+    final section = widget.artist != null || _overview
+        ? null
+        : _recent
+        ? l10n.libraryRecentlyAdded
+        : _artists
+        ? l10n.searchArtists
+        : _genres
+        ? l10n.libraryGenres
+        : l10n.searchAlbums;
+    return section == null
+        ? l10n.librarySearchHint
+        : l10n.libraryFindIn(section);
+  }
+
+  /// A period's name over its covers, 17pt bold as the reference's.
+  /// Measured: its capitals 290.5pt under the covers above, 51pt over the
+  /// next covers.
+  /// [key] marks the name itself, so the toolbar takes it over once the
+  /// name reaches the band.
+  Widget _buildPeriodHeading(String name, double listInset, Key key) => Padding(
+    padding: EdgeInsetsDirectional.fromSTEB(
+      33.5 + listInset,
+      19.5,
+      33.5 + listInset,
+      33.5,
+    ),
+    child: Semantics(
+      header: true,
+      child: Text(
+        name,
+        key: key,
+        style: Theme.of(context).textTheme.titleLarge?.copyWith(
+          fontSize: 17,
+          fontWeight: FontWeight.bold,
+          color: Theme.of(context).brightness == Brightness.dark
+              ? Colors.white
+              : null,
+        ),
+      ),
+    ),
+  );
+
+  /// Album covers in a grid. Desktop covers start [top] under the toolbar
+  /// band or a period's name.
+  Widget _buildAlbumGrid(
+    List<LibraryBrowseEntry> rows,
+    ColorScheme colors,
+    double listInset, {
+    double top = 30,
+  }) => SliverPadding(
+    padding: isDesktopPlatform
+        ? EdgeInsets.fromLTRB(33.5 + listInset, top, 33.5 + listInset, 0)
+        : EdgeInsets.symmetric(horizontal: 24 + listInset),
+    sliver: SliverLayoutInfoBuilder(
+      select: (constraints) => constraints.crossAxisExtent,
+      builder: (context, crossAxisExtent) {
+        // ~160dp covers: two on phones, more columns rather than giant
+        // covers on tablets. Desktop windows take ~200pt covers 20pt apart
+        // (209 at a 1400pt window, as the reference app), with two caption
+        // lines for the title.
+        final desktop = isDesktopPlatform;
+        final spacing = 20.0;
+        final columns = desktop
+            ? ((crossAxisExtent + spacing) / 221).floor().clamp(2, 12)
+            : (crossAxisExtent / 160).floor().clamp(2, 8);
+        final width = (crossAxisExtent - spacing * (columns - 1)) / columns;
+        final scaler = MediaQuery.textScalerOf(context);
+        final textHeight = desktop
+            ? scaler.scale(16) * 3 + 9
+            : scaler.scale(16) * 3.2 + 24;
+        return SliverGrid.builder(
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: columns,
+            crossAxisSpacing: spacing,
+            mainAxisSpacing: 16,
+            mainAxisExtent: width + textHeight,
+          ),
+          itemCount: rows.length,
+          itemBuilder: (context, index) {
+            final entry = rows[index];
+            return DesktopContextMenuRegion(
+              touch: true,
+              onContextMenu: (position) => _showAlbumMenu(entry, position),
+              child: _buildAlbumTile(entry, colors),
+            );
+          },
+        );
+      },
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
@@ -816,15 +986,22 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
     void reload() => _genres
         ? ref.invalidate(libraryGenresProvider)
         : ref.invalidate(libraryBrowseProvider(_request));
+    final periods = _recent ? _addedPeriods(_rows) : const <_AddedPeriod>[];
+    // Recently Added's toolbar names the period under it, as the reference's.
     final title =
         widget.artist ??
-        (_overview
+        (_recent
+            ? periods.isEmpty
+                  ? context.l10n.libraryRecentlyAdded
+                  : periods[_topPeriod.clamp(0, periods.length - 1)].name
+            : _overview
             ? context.l10n.navLibrary
             : _artists
             ? context.l10n.searchArtists
             : _genres
             ? context.l10n.libraryGenres
             : context.l10n.searchAlbums);
+    final toolbarHint = _toolbarSearchHint(context);
     final actions = <Widget>[
       if (_overview) const OpenAudioButton(),
       // Desktop has the room for the field itself, ready to type in. It
@@ -843,7 +1020,7 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
               key: const ValueKey('library-toolbar-search'),
               controller: _search,
               compact: true,
-              hintText: context.l10n.librarySearchHint,
+              hintText: toolbarHint,
               clearTooltip: context.l10n.dialogClear,
               samplesBackdrop: false,
               onChanged: _searchChanged,
@@ -880,13 +1057,15 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
           },
         )
       else if (!_artists && !_genres) ...[
-        Builder(
-          builder: (buttonContext) => IconButton(
-            tooltip: context.l10n.searchSortTitle,
-            icon: const Icon(Icons.sort),
-            onPressed: () => _chooseSort(buttonContext),
+        // Recently Added keeps its own order.
+        if (!_recent)
+          Builder(
+            builder: (buttonContext) => IconButton(
+              tooltip: context.l10n.searchSortTitle,
+              icon: const Icon(Icons.sort),
+              onPressed: () => _chooseSort(buttonContext),
+            ),
           ),
-        ),
         Builder(
           builder: (buttonContext) => IconButton(
             tooltip: context.l10n.libraryFilterTitle,
@@ -1281,62 +1460,29 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
                       return _shownRowFill(context, colors, rowColumn);
                     },
                   )
+                else if (_recent)
+                  SliverMainAxisGroup(
+                    slivers: [
+                      for (final (index, period) in periods.indexed) ...[
+                        if (index > 0)
+                          SliverToBoxAdapter(
+                            child: _buildPeriodHeading(
+                              period.name,
+                              listInset,
+                              _periodKeys[index],
+                            ),
+                          ),
+                        _buildAlbumGrid(
+                          period.rows,
+                          colors,
+                          listInset,
+                          top: index == 0 ? 30 : 0,
+                        ),
+                      ],
+                    ],
+                  )
                 else
-                  rest(
-                    SliverPadding(
-                      // Desktop covers start 30pt under the toolbar band.
-                      padding: isDesktopPlatform
-                          ? EdgeInsets.fromLTRB(
-                              35 + listInset,
-                              30,
-                              35 + listInset,
-                              0,
-                            )
-                          : EdgeInsets.symmetric(horizontal: 24 + listInset),
-                      sliver: SliverLayoutInfoBuilder(
-                        select: (constraints) => constraints.crossAxisExtent,
-                        builder: (context, crossAxisExtent) {
-                          // ~160dp covers: two on phones, more columns rather
-                          // than giant covers on tablets. Desktop windows
-                          // take ~200pt covers 21pt apart, as the reference
-                          // app does, with two caption lines for the title.
-                          final desktop = isDesktopPlatform;
-                          final spacing = desktop ? 21.0 : 20.0;
-                          final columns = desktop
-                              ? ((crossAxisExtent + spacing) / 221)
-                                    .floor()
-                                    .clamp(2, 12)
-                              : (crossAxisExtent / 160).floor().clamp(2, 8);
-                          final width =
-                              (crossAxisExtent - spacing * (columns - 1)) /
-                              columns;
-                          final scaler = MediaQuery.textScalerOf(context);
-                          final textHeight = desktop
-                              ? scaler.scale(16) * 3 + 9
-                              : scaler.scale(16) * 3.2 + 24;
-                          return SliverGrid.builder(
-                            gridDelegate:
-                                SliverGridDelegateWithFixedCrossAxisCount(
-                                  crossAxisCount: columns,
-                                  crossAxisSpacing: spacing,
-                                  mainAxisSpacing: 16,
-                                  mainAxisExtent: width + textHeight,
-                                ),
-                            itemCount: _rows.length,
-                            itemBuilder: (context, index) {
-                              final entry = _rows[index];
-                              return DesktopContextMenuRegion(
-                                touch: true,
-                                onContextMenu: (position) =>
-                                    _showAlbumMenu(entry, position),
-                                child: _buildAlbumTile(entry, colors),
-                              );
-                            },
-                          );
-                        },
-                      ),
-                    ),
-                  ),
+                  rest(_buildAlbumGrid(_rows, colors, listInset)),
               if (restHidden)
                 const SliverToBoxAdapter()
               else if (result.hasError || result.value?.loadMoreError != null)
@@ -1383,7 +1529,7 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
           key: const ValueKey('library-toolbar-search'),
           controller: _search,
           compact: true,
-          hintText: context.l10n.librarySearchHint,
+          hintText: _toolbarSearchHint(context),
           clearTooltip: context.l10n.dialogClear,
           samplesBackdrop: false,
           onChanged: _searchChanged,
@@ -1528,6 +1674,9 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
     // the long-press time rings the cover on release instead.
     final desktop = isDesktopPlatform;
     final selected = desktop && _selectedAlbum == entry.key;
+    // Dark desktop grids set the title in full white over a brighter artist
+    // than the system labels; #a9a9a9 renders at the reference's #b8b8b8.
+    final desktopDark = desktop && colors.brightness == Brightness.dark;
     return Semantics(
       button: true,
       selected: selected,
@@ -1572,13 +1721,19 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
                 ],
               ),
             ),
+            // Measured: 13pt lines 16pt apart, capitals 8.5pt under the cover.
             SizedBox(height: desktop ? 5 : 8),
             Text(
               entry.name,
               maxLines: desktop ? 2 : 1,
               overflow: TextOverflow.ellipsis,
               style: desktop
-                  ? const TextStyle(fontSize: 13, fontWeight: FontWeight.w500)
+                  ? TextStyle(
+                      fontSize: 13,
+                      height: 16 / 13,
+                      fontWeight: FontWeight.w500,
+                      color: desktopDark ? Colors.white : null,
+                    )
                   : const TextStyle(fontSize: 16),
             ),
             Text(
@@ -1587,7 +1742,10 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontSize: desktop ? 13 : 14,
-                color: colors.onSurfaceVariant,
+                height: desktop ? 16 / 13 : null,
+                color: desktopDark
+                    ? const Color(0xffa9a9a9)
+                    : colors.onSurfaceVariant,
               ),
             ),
           ],
