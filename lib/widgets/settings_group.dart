@@ -1376,8 +1376,83 @@ class SettingsInfoCard extends StatelessWidget {
   /// Uses the shared glass surface in Mornye without changing Material cards.
   final bool glass;
 
+  /// The desktop form's note: a small glyph in the tone's color, the title
+  /// and message as plain text on the control column, without a card.
+  Widget _formNote(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final icon = this.icon;
+    final title = this.title;
+    final action = this.action;
+    final note = Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (icon != null) ...[
+          Padding(
+            padding: const EdgeInsets.only(top: 1),
+            child: AppIcon.adaptive(
+              icon,
+              size: 14,
+              color: switch (tone) {
+                SettingsInfoTone.neutral => colorScheme.onSurfaceVariant,
+                SettingsInfoTone.warning => colorScheme.tertiary,
+                SettingsInfoTone.error => colorScheme.error,
+              },
+            ),
+          ),
+          const SizedBox(width: 6),
+        ],
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (title != null)
+                Text(
+                  title,
+                  style: theme.textTheme.bodyLarge?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              Text(message, style: theme.textTheme.bodyMedium),
+              if (action != null) ...[
+                const SizedBox(height: 6),
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: action,
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+    // Inside a form group the row is on the control column already.
+    if (SettingsFormLabelColumn.maybeOf(context) != null) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 5),
+        child: note,
+      );
+    }
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final column = settingsFormColumn(constraints.maxWidth);
+        return Padding(
+          padding: EdgeInsetsDirectional.fromSTEB(
+            column.controls,
+            8,
+            column.right,
+            8,
+          ),
+          child: note,
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (MornyeSettingsForm.of(context)) return _formNote(context);
     final tokens = context.tokens;
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;

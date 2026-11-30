@@ -431,6 +431,34 @@ void main() {
     expect(card(), findsOneWidget);
   });
 
+  testWidgets('an info card is a plain note on the control column', (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      ListView(
+        children: const [
+          SettingsInfoCard(
+            glass: true,
+            icon: Icons.info_outline,
+            title: 'About',
+            message: 'What this page does',
+          ),
+        ],
+      ),
+    );
+
+    expect(
+      tester.getTopLeft(find.text('About')).dx,
+      greaterThan(settingsFormColumn(1200).controls),
+    );
+    expect(find.byType(MornyeGlassPanel), findsNothing);
+    expect(
+      tester.widget<Text>(find.text('What this page does')).style?.fontSize,
+      SettingsFormMetrics.noteSize,
+    );
+  });
+
   testWidgets('outside the form the rows keep their own look', (tester) async {
     await pump(
       tester,
