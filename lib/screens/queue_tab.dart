@@ -651,7 +651,8 @@ class _QueueTabState extends ConsumerState<QueueTab> {
             controller: _searchController,
             focusNode: _searchFocusNode,
             compact: true,
-            hintText: l10n.librarySearchHint,
+            // Named after the page, as the reference's toolbar fields.
+            hintText: l10n.libraryFindIn(l10n.searchSongs),
             clearTooltip: l10n.dialogClear,
             samplesBackdrop: false,
             onChanged: _onSearchChanged,

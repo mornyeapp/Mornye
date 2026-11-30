@@ -731,6 +731,10 @@ void main() {
       expect(tester.widget<AppSearchField>(search).compact, isTrue);
       expect(tester.getSize(search).width, 220);
       expect(tester.getRect(search).bottom, lessThanOrEqualTo(52));
+      expect(
+        tester.widget<AppSearchField>(search).hintText,
+        l10n.libraryFindIn(l10n.searchSongs),
+      );
 
       final more = findByTooltip(menu.moreButtonTooltip);
       final filters = findByTooltip(l10n.libraryFilterTitle);
