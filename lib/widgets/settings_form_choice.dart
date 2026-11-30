@@ -1,4 +1,5 @@
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
+import 'package:flutter/rendering.dart' show OverflowBoxFit;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/widgets/desktop/compact_menu.dart';
@@ -67,38 +68,52 @@ class SettingsFormChoiceRow extends StatelessWidget {
         if (footer != null) ...[const SizedBox(height: 6), footer],
       ],
     );
+    if (!besideLabel) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: column,
+      );
+    }
+    final label = ExcludeSemantics(
+      child: Text(
+        context.l10n.settingsFormLabel(title),
+        textAlign: TextAlign.end,
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        style: text.copyWith(
+          height: 1.25,
+          color: enabled
+              ? null
+              : theme.colorScheme.onSurface.withValues(alpha: 0.45),
+        ),
+      ),
+    );
+    const reach = SettingsFormMetrics.labelGap;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
-      child: !besideLabel
-          ? column
-          : Stack(
-              clipBehavior: Clip.none,
-              children: [
-                column,
-                // Painted in the room the group leaves before its controls.
-                PositionedDirectional(
-                  start: -(labelWidth + SettingsFormMetrics.labelGap),
-                  width: labelWidth,
+      // The label hangs into the room the group leaves before its controls
+      // and still counts toward the row's height, so a wrapped one fits.
+      child: LayoutBuilder(
+        builder: (context, constraints) => OverflowBox(
+          minWidth: constraints.maxWidth + labelWidth + reach,
+          maxWidth: constraints.maxWidth + labelWidth + reach,
+          fit: OverflowBoxFit.deferToChild,
+          alignment: AlignmentDirectional.topEnd,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(
                   top: (SettingsFormMetrics.controlHeight - 16.25) / 2,
-                  child: ExcludeSemantics(
-                    child: Text(
-                      context.l10n.settingsFormLabel(title),
-                      textAlign: TextAlign.end,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: text.copyWith(
-                        height: 1.25,
-                        color: enabled
-                            ? null
-                            : theme.colorScheme.onSurface.withValues(
-                                alpha: 0.45,
-                              ),
-                      ),
-                    ),
-                  ),
                 ),
-              ],
-            ),
+                child: SizedBox(width: labelWidth, child: label),
+              ),
+              const SizedBox(width: reach),
+              Expanded(child: column),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

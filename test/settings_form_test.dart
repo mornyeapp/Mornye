@@ -159,6 +159,41 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('a wrapped choice label pushes the next row down', (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      ListView(
+        children: [
+          SettingsGroup(
+            children: [
+              for (final title in const [
+                'A long setting name that wraps',
+                'Next',
+              ])
+                SettingsSegmentedRow(
+                  icon: Icons.tune,
+                  title: title,
+                  labels: const {'a': 'First', 'b': 'Second'},
+                  selected: 'a',
+                  onChanged: (_) {},
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+
+    final long = find.text('A long setting name that wraps:');
+    expect(tester.getSize(long).height, greaterThan(20));
+    expect(
+      tester.getTopLeft(find.text('Next:')).dy,
+      greaterThanOrEqualTo(tester.getBottomLeft(long).dy),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('a hand-built slider row sits on the control column', (
     tester,
   ) async {

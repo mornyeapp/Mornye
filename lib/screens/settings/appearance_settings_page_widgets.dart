@@ -253,7 +253,10 @@ class _MornyeGlassClaritySlider extends ConsumerWidget {
     );
     final adjustable = !contrastBlocked && ref.watch(mornyeBlurEnabledProvider);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+      padding: settingsRowPadding(
+        context,
+        const EdgeInsets.fromLTRB(16, 8, 16, 16),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -385,7 +388,7 @@ class _MornyeAccentPicker extends StatelessWidget {
       MornyeAccent.pink: l10n.appearanceAccentPink,
     };
     return Padding(
-      padding: const EdgeInsets.all(16),
+      padding: settingsRowPadding(context, const EdgeInsets.all(16)),
       child: LayoutBuilder(
         builder: (context, constraints) {
           const count = 7;
@@ -576,7 +579,7 @@ class _ThemeModeSelector extends StatelessWidget {
         ThemeMode.dark: context.l10n.appearanceThemeDark,
       };
       return Padding(
-        padding: const EdgeInsets.all(12),
+        padding: settingsRowPadding(context, const EdgeInsets.all(12)),
         child: MornyeSegmentedControl(
           labels: labels.values.toList(),
           selectedIndex: labels.keys.toList().indexOf(currentMode),
@@ -679,6 +682,17 @@ class _HistoryViewSelector extends StatelessWidget {
         'list': context.l10n.appearanceHistoryViewList,
         'grid': context.l10n.appearanceHistoryViewGrid,
       };
+      if (MornyeSettingsForm.of(context)) {
+        return SettingsSearchTarget(
+          label: context.l10n.appearanceHistoryView,
+          child: SettingsFormChoiceRow(
+            title: context.l10n.appearanceHistoryView,
+            labels: labels.values.toList(),
+            selectedIndex: currentMode == 'list' ? 0 : 1,
+            onChanged: (index) => onChanged(labels.keys.elementAt(index)),
+          ),
+        );
+      }
       return SettingsSearchTarget(
         label: context.l10n.appearanceHistoryView,
         child: Padding(

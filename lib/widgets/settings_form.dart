@@ -151,11 +151,17 @@ class SettingsFormLabelColumn extends InheritedWidget {
       oldWidget.width != width;
 }
 
-/// The rows of a group in the control column, closed by a thin line.
+/// The rows of a group in the control column, closed by a thin line unless
+/// [closed] is false.
 class SettingsFormGroup extends StatelessWidget {
-  const SettingsFormGroup({super.key, required this.children});
+  const SettingsFormGroup({
+    super.key,
+    required this.children,
+    this.closed = true,
+  });
 
   final List<Widget> children;
+  final bool closed;
 
   @override
   Widget build(BuildContext context) {
@@ -187,15 +193,16 @@ class SettingsFormGroup extends StatelessWidget {
                 ),
               ),
             ),
-            Padding(
-              padding: EdgeInsetsDirectional.fromSTEB(
-                column.left + SettingsFormMetrics.edge,
-                8.5,
-                column.right,
-                12.5,
+            if (closed)
+              Padding(
+                padding: EdgeInsetsDirectional.fromSTEB(
+                  column.left + SettingsFormMetrics.edge,
+                  8.5,
+                  column.right,
+                  12.5,
+                ),
+                child: SizedBox(height: 1, child: ColoredBox(color: line)),
               ),
-              child: SizedBox(height: 1, child: ColoredBox(color: line)),
-            ),
           ],
         );
       },

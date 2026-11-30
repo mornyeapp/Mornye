@@ -26,6 +26,8 @@ import 'package:mornye/utils/desktop_folders.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/widgets/duplicate_review_sheet.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
+import 'package:mornye/widgets/settings_form.dart';
+import 'package:mornye/widgets/settings_form_choice.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
@@ -671,6 +673,29 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
                 if (!status.loading && !status.failed) {
                   return const SizedBox.shrink();
                 }
+                if (MornyeSettingsForm.of(context)) {
+                  return SettingsFormGroup(
+                    closed: false,
+                    children: [
+                      if (status.loading)
+                        SettingsFormTextRow(
+                          title: context.l10n.libraryLoading,
+                          titleTrailing: const AppLoadingIndicator(
+                            size: 12,
+                            strokeWidth: 1.5,
+                          ),
+                        )
+                      else
+                        SettingsFormButtonRow(
+                          title: context.l10n.dialogRetry,
+                          note: context.l10n.libraryLoadFailed,
+                          onPressed: () => ref
+                              .read(localLibraryProvider.notifier)
+                              .reloadFromStorage(),
+                        ),
+                    ],
+                  );
+                }
                 return ListTile(
                   leading: status.loading
                       ? const AppLoadingIndicator(size: 24, strokeWidth: 2)
@@ -1124,6 +1149,21 @@ class _LibrarySongTapChoice extends StatelessWidget {
       AppSettings.librarySongTapDetails: l10n.librarySongTapOpenDetails,
       AppSettings.librarySongTapPlay: l10n.librarySongTapPlaySong,
     };
+    final description = details
+        ? l10n.librarySongTapDetailsDescription
+        : l10n.librarySongTapPlayDescription;
+    if (MornyeSettingsForm.of(context)) {
+      return SettingsSearchTarget(
+        label: title,
+        child: SettingsFormChoiceRow(
+          title: title,
+          labels: labels.values.toList(),
+          selectedIndex: labels.keys.toList().indexOf(selected),
+          onChanged: (index) => onChanged(labels.keys.elementAt(index)),
+          note: description,
+        ),
+      );
+    }
     final choice = context.isMornye
         ? MornyeSegmentedControl(
             labels: labels.values.toList(),
@@ -1165,9 +1205,7 @@ class _LibrarySongTapChoice extends StatelessWidget {
                     Text(title, style: textTheme.bodyLarge),
                     const SizedBox(height: 2),
                     Text(
-                      details
-                          ? l10n.librarySongTapDetailsDescription
-                          : l10n.librarySongTapPlayDescription,
+                      description,
                       style: textTheme.bodyMedium?.copyWith(
                         color: colorScheme.onSurfaceVariant,
                       ),
