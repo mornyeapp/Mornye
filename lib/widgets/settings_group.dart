@@ -7,6 +7,7 @@ import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/material_expressive.dart';
 import 'package:mornye/widgets/app_icon.dart';
+import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/app_switch.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
@@ -575,11 +576,25 @@ class SettingsItem extends StatelessWidget {
     final onTap = this.onTap;
     final selected = this.selected;
     final dimmed = SettingsDimmed.of(context);
-    // Action rows pass an empty box to drop the page arrow.
+    // Action rows pass an empty box to drop the page arrow or to hold a
+    // spinner's place; the form needs neither.
     final trailing = switch (this.trailing) {
-      SizedBox(width: 0, height: 0, child: null) => null,
+      SizedBox(child: null) => null,
       final other => other,
     };
+    // A running action, which sits in a SettingsDimmed, keeps its button
+    // disabled with a small spinner beside its title.
+    if (trailing is AppLoadingIndicator &&
+        context.getInheritedWidgetOfExactType<_SettingsDimmedScope>() != null) {
+      return SettingsFormButtonRow(
+        title: title,
+        titleColor: titleColor,
+        titleTrailing: const AppLoadingIndicator(size: 14, strokeWidth: 2),
+        note: subtitle,
+        footer: footer,
+        onPressed: null,
+      );
+    }
     if (selected != null) {
       return SettingsFormCheckRow(
         title: title,

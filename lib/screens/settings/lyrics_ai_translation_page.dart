@@ -135,10 +135,8 @@ class _LyricsAiTranslationPageState
                   onTap: () => _editModel(provider, apiKey),
                 ),
                 // Greyed while it cannot run; the subtitle says why.
-                // The form keeps its button, disabled with the spinner
-                // beside it while a test runs.
                 SettingsDimmed(
-                  enabled: ready && !(form && _testing),
+                  enabled: ready,
                   child: SettingsItem(
                     key: const ValueKey('lyrics-ai-test'),
                     icon: Icons.network_check_outlined,
@@ -147,12 +145,7 @@ class _LyricsAiTranslationPageState
                       l10n.lyricsAiTestConnectionSubtitle,
                       ?testBlocker,
                     ].join('\n\n'),
-                    titleTrailing: form && _testing
-                        ? const AppLoadingIndicator(size: 14, strokeWidth: 2)
-                        : null,
-                    trailing: form
-                        ? null
-                        : _testing
+                    trailing: _testing
                         ? const AppLoadingIndicator(size: 24)
                         // The spinner's place, so the text keeps its lines.
                         : const SizedBox(width: 24),

@@ -7,6 +7,7 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
+import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/app_search_field.dart';
 import 'package:mornye/widgets/app_slider.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
@@ -24,6 +25,7 @@ void main() {
     WidgetTester tester,
     Widget body, {
     bool form = true,
+    bool settle = true,
   }) async {
     tester.view.physicalSize = const Size(1200, 900);
     tester.view.devicePixelRatio = 1;
@@ -38,7 +40,8 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    // Spinners never settle.
+    settle ? await tester.pumpAndSettle() : await tester.pump();
   }
 
   testWidgets('settings rows draw as the native form', (tester) async {
@@ -440,6 +443,63 @@ void main() {
     await pump(tester, dimmed(), form: false);
     expect(find.byType(SettingsFormPushButton), findsNothing);
     expect(fade(), 0.5);
+  });
+
+  testWidgets('a running action keeps its button with a spinner', (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      ListView(
+        children: [
+          SettingsGroup(
+            children: [
+              // Idle: the spinner's empty place does not make a text row.
+              SettingsDimmed(
+                enabled: true,
+                child: SettingsItem(
+                  title: 'Idle',
+                  trailing: const SizedBox(width: 20),
+                  onTap: () {},
+                ),
+              ),
+              const SettingsDimmed(
+                enabled: true,
+                child: SettingsItem(
+                  title: 'Running',
+                  trailing: AppLoadingIndicator(size: 20, strokeWidth: 2),
+                ),
+              ),
+              // Outside a SettingsDimmed a spinner is the row's own control.
+              const SettingsItem(
+                title: 'Clearing',
+                trailing: AppLoadingIndicator(size: 18, strokeWidth: 2),
+              ),
+            ],
+          ),
+        ],
+      ),
+      settle: false,
+    );
+
+    SettingsFormPushButton button(String title) =>
+        tester.widget<SettingsFormPushButton>(
+          find.widgetWithText(SettingsFormPushButton, title),
+        );
+    expect(button('Idle').onPressed, isNotNull);
+    expect(button('Running').onPressed, isNull);
+    expect(
+      find.descendant(
+        of: find.widgetWithText(SettingsFormButtonRow, 'Running'),
+        matching: find.byType(AppLoadingIndicator),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.widgetWithText(SettingsFormPushButton, 'Clearing'),
+      findsNothing,
+    );
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('a long settings list has no card in the form', (tester) async {
