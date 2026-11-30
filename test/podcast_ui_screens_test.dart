@@ -601,7 +601,8 @@ void main() {
       expect(find.byType(DesktopRowGrid), findsNWidgets(2));
       expect(find.byType(PodcastEpisodeGridCell), findsNWidgets(5));
       expect(find.textContaining('20 min left'), findsOneWidget);
-      expect(find.textContaining('NEW · '), findsOneWidget);
+      // The show sits over each title, as the reference app's grid has it.
+      expect(find.text('SHOW 1'), findsNWidgets(5));
       Finder latest(String title) => find.descendant(
         of: find.byType(DesktopRowGrid).last,
         matching: find.text(title),

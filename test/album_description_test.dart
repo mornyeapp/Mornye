@@ -262,4 +262,16 @@ void main() {
     expect(tight.height, lessThan(plain.height));
     expect(tester.takeException(), isNull);
   });
+
+  test('notes flatten to one line with blocks kept apart', () {
+    expect(
+      editorialNotesLine(
+        '<p>One&nbsp;line.</p><p>Two<br>three <b>bold</b></p>'
+        '<ul><li>a</li><li>b</li></ul><script>x()</script>',
+      ),
+      'One line. Two three bold a b',
+    );
+    expect(editorialNotesLine('  Plain\n\ntext  '), 'Plain text');
+    expect(editorialNotesLine(''), '');
+  });
 }
