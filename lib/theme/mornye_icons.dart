@@ -71,6 +71,8 @@ IconData _cupertinoFor(IconData icon) {
     // The filled pin marks Unpin, as the slashed pin does in Mornye.
     Icons.push_pin => CupertinoIcons.pin_slash,
     Icons.vertical_align_top => CupertinoIcons.arrow_up_to_line,
+    Icons.vertical_align_bottom => CupertinoIcons.arrow_down_to_line,
+    Icons.vertical_align_center => CupertinoIcons.arrow_up_arrow_down,
     Icons.arrow_back || Icons.chevron_left => CupertinoIcons.back,
     Icons.chevron_right => CupertinoIcons.forward,
     Icons.arrow_forward || Icons.arrow_forward_rounded => mornyeArrowForward,

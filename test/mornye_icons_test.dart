@@ -21,6 +21,9 @@ void main() {
       Icons.podcasts: CupertinoIcons.antenna_radiowaves_left_right,
       Icons.radio_outlined: CupertinoIcons.dot_radiowaves_left_right,
       Icons.auto_stories_outlined: CupertinoIcons.book,
+      // The log's follow toggle.
+      Icons.vertical_align_bottom: CupertinoIcons.arrow_down_to_line,
+      Icons.vertical_align_center: CupertinoIcons.arrow_up_arrow_down,
       // Unmapped Material and Cupertino icons pass through.
       Icons.ac_unit: Icons.ac_unit,
       Icons.filter_9_plus: Icons.filter_9_plus,

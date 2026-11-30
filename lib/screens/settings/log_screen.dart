@@ -344,7 +344,7 @@ class _LogScreenState extends State<LogScreen> {
                         tooltip: MaterialLocalizations.of(
                           context,
                         ).closeButtonTooltip,
-                        icon: const AppIcon(Icons.close),
+                        icon: const AppIcon.adaptive(Icons.close),
                         onPressed: _exitSelectionMode,
                       )
                     : null,
@@ -365,14 +365,14 @@ class _LogScreenState extends State<LogScreen> {
                           onPressed: _toggleSelectAllVisible,
                         ),
                         AppIconButton(
-                          icon: const AppIcon(Icons.copy),
+                          icon: const AppIcon.adaptive(Icons.copy),
                           tooltip: context.l10n.logCopyLogs,
                           onPressed: _selectedEntries.isEmpty
                               ? null
                               : _copySelectedLogs,
                         ),
                         AppIconButton(
-                          icon: const AppIcon(Icons.share),
+                          icon: const AppIcon.adaptive(Icons.share),
                           tooltip: context.l10n.logShareLogs,
                           onPressed: _selectedEntries.isEmpty
                               ? null
@@ -381,7 +381,7 @@ class _LogScreenState extends State<LogScreen> {
                       ]
                     : [
                         AppIconButton(
-                          icon: AppIcon(
+                          icon: AppIcon.adaptive(
                             _autoScroll
                                 ? Icons.vertical_align_bottom
                                 : Icons.vertical_align_center,
@@ -392,12 +392,12 @@ class _LogScreenState extends State<LogScreen> {
                           onPressed: _toggleAutoScroll,
                         ),
                         AppIconButton(
-                          icon: const AppIcon(Icons.copy),
+                          icon: const AppIcon.adaptive(Icons.copy),
                           tooltip: context.l10n.logCopyLogs,
                           onPressed: _copyLogs,
                         ),
                         AppMenuButton<String>(
-                          icon: const AppIcon(Icons.more_vert),
+                          icon: const AppIcon.adaptive(Icons.more_vert),
                           tooltip: MaterialLocalizations.of(
                             context,
                           ).showMenuTooltip,
@@ -415,12 +415,14 @@ class _LogScreenState extends State<LogScreen> {
                             AppMenuItem(
                               value: 'share',
                               label: context.l10n.logShareLogs,
-                              leading: const AppIcon(Icons.share),
+                              leading: const AppIcon.adaptive(Icons.share),
                             ),
                             AppMenuItem(
                               value: 'clear',
                               label: context.l10n.logClearLogs,
-                              leading: const AppIcon(Icons.delete_outline),
+                              leading: const AppIcon.adaptive(
+                                Icons.delete_outline,
+                              ),
                             ),
                           ],
                         ),
