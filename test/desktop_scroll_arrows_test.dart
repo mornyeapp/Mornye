@@ -104,6 +104,17 @@ void main() {
       ),
       const Size(28, 52),
     );
+    // A tall drawn chevron spans most of the paddle, as the reference's.
+    expect(
+      find.descendant(
+        of: arrow,
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is CustomPaint && widget.size == const Size(7.4, 28),
+        ),
+      ),
+      findsOneWidget,
+    );
 
     await mouse.moveTo(const Offset(1, 1));
     await tester.pump();

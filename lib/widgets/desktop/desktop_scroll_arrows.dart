@@ -1,6 +1,5 @@
 import 'dart:math' as math;
 
-import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/theme/app_motion.dart';
@@ -166,10 +165,6 @@ class _DesktopScrollArrowsState extends State<DesktopScrollArrows> {
     final l10n = context.l10n;
     final mornye = context.isMornye;
     final colorScheme = Theme.of(context).colorScheme;
-    // Both icon sets mirror themselves in right-to-left layouts.
-    final icon = mornye
-        ? (forward ? CupertinoIcons.forward : CupertinoIcons.back)
-        : (forward ? Icons.chevron_right : Icons.chevron_left);
     if (mornye) {
       // A tall glass paddle stays close to the edge of the shelf.
       return PositionedDirectional(
@@ -199,10 +194,15 @@ class _DesktopScrollArrowsState extends State<DesktopScrollArrows> {
                         alpha: 0.12,
                       ),
                       child: Center(
-                        child: Icon(
-                          icon,
-                          size: 16,
-                          color: colorScheme.onSurface,
+                        child: CustomPaint(
+                          size: const Size(7.4, 28),
+                          painter: _PaddleChevronPainter(
+                            color: colorScheme.onSurface,
+                            right:
+                                forward ==
+                                (Directionality.of(context) ==
+                                    TextDirection.ltr),
+                          ),
                         ),
                       ),
                     ),
@@ -232,8 +232,9 @@ class _DesktopScrollArrowsState extends State<DesktopScrollArrows> {
               onTap: () => _page(forward ? 1 : -1),
               child: SizedBox.square(
                 dimension: 40,
+                // The icons mirror themselves in right-to-left layouts.
                 child: Icon(
-                  icon,
+                  forward ? Icons.chevron_right : Icons.chevron_left,
                   size: 24,
                   color: colorScheme.onSecondaryContainer,
                 ),
@@ -299,4 +300,39 @@ class _ArrowsFadeState extends State<_ArrowsFade> {
       ),
     );
   }
+}
+
+/// The paddle's chevron as measured on the reference app: a 2.7pt round
+/// stroke spanning most of the paddle's height.
+class _PaddleChevronPainter extends CustomPainter {
+  const _PaddleChevronPainter({required this.color, required this.right});
+
+  final Color color;
+  final bool right;
+
+  static const _stroke = 2.7;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const inset = _stroke / 2;
+    final tip = right ? size.width - inset : inset;
+    final ends = right ? inset : size.width - inset;
+    final path = Path()
+      ..moveTo(ends, inset)
+      ..lineTo(tip, size.height / 2)
+      ..lineTo(ends, size.height - inset);
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = _stroke
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_PaddleChevronPainter oldDelegate) =>
+      oldDelegate.color != color || oldDelegate.right != right;
 }
