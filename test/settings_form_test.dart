@@ -2,11 +2,13 @@ import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoButton;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:mornye/l10n/app_localizations.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_slider.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/settings_form.dart';
+import 'package:mornye/widgets/settings_form_choice.dart';
 import 'package:mornye/widgets/settings_group.dart';
 
 void main() {
@@ -25,6 +27,8 @@ void main() {
       ProviderScope(
         child: MaterialApp(
           theme: MornyeTheme.build(Brightness.dark),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
           home: Scaffold(body: form ? MornyeSettingsForm(child: body) : body),
         ),
       ),
@@ -94,6 +98,63 @@ void main() {
     expect(tapped, 1);
     await tester.tap(find.text('Two'));
     expect(picked, 1);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a titled choice is a labelled pop-up button', (tester) async {
+    String? chosen;
+    var acted = 0;
+    await pump(
+      tester,
+      ListView(
+        children: [
+          SettingsGroup(
+            children: [
+              SettingsSegmentedRow(
+                icon: Icons.tune,
+                title: 'Style',
+                description: 'How it looks',
+                labels: const {'a': 'First', 'b': 'Second'},
+                selected: 'a',
+                onChanged: (value) => chosen = value,
+              ),
+              // An empty trailing box marks an action without a page arrow.
+              SettingsItem(
+                title: 'Clean up',
+                trailing: const SizedBox.shrink(),
+                onTap: () => acted++,
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+
+    final popUp = find.byType(SettingsFormPopUp);
+    expect(popUp, findsOneWidget);
+    // The label ends just before the button, right-aligned.
+    final label = find.text('Style:');
+    expect(label, findsOneWidget);
+    expect(tester.widget<Text>(label).textAlign, TextAlign.end);
+    final gap = tester.getTopLeft(popUp).dx - tester.getTopRight(label).dx;
+    expect(gap, SettingsFormMetrics.labelGap);
+    expect(find.text('How it looks'), findsOneWidget);
+
+    await tester.tap(find.text('First'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Second').last);
+    await tester.pumpAndSettle();
+    expect(chosen, 'b');
+
+    await tester.tap(find.text('Clean up'));
+    expect(acted, 1);
+    expect(
+      find.ancestor(
+        of: find.text('Clean up'),
+        matching: find.byType(SettingsFormButtonRow),
+      ),
+      findsOneWidget,
+    );
     expect(tester.takeException(), isNull);
   });
 

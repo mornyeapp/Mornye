@@ -121,6 +121,26 @@ TextStyle _text(BuildContext context, {Color? color, double? size}) {
 Color _bezel(BuildContext context) =>
     Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.075);
 
+/// The room a group leaves before its controls, where a labelled row sets
+/// its label right-aligned, as the reference app's "Streaming:" label.
+class SettingsFormLabelColumn extends InheritedWidget {
+  const SettingsFormLabelColumn({
+    super.key,
+    required this.width,
+    required super.child,
+  });
+
+  final double width;
+
+  static double? maybeOf(BuildContext context) => context
+      .dependOnInheritedWidgetOfExactType<SettingsFormLabelColumn>()
+      ?.width;
+
+  @override
+  bool updateShouldNotify(SettingsFormLabelColumn oldWidget) =>
+      oldWidget.width != width;
+}
+
 /// The rows of a group in the control column, closed by a thin line.
 class SettingsFormGroup extends StatelessWidget {
   const SettingsFormGroup({super.key, required this.children});
@@ -144,10 +164,17 @@ class SettingsFormGroup extends StatelessWidget {
                 start: column.controls,
                 end: column.right,
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                mainAxisSize: MainAxisSize.min,
-                children: children,
+              child: SettingsFormLabelColumn(
+                width:
+                    column.controls -
+                    column.left -
+                    SettingsFormMetrics.edge -
+                    SettingsFormMetrics.labelGap,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  children: children,
+                ),
               ),
             ),
             Padding(

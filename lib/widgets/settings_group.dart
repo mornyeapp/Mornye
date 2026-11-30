@@ -12,6 +12,7 @@ import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/settings_form.dart';
+import 'package:mornye/widgets/settings_form_choice.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 
 /// The neutral grouped fill used in Settings, including AMOLED themes.
@@ -532,6 +533,11 @@ class SettingsItem extends StatelessWidget {
   Widget _formRow() {
     final onTap = this.onTap;
     final selected = this.selected;
+    // Action rows pass an empty box to drop the page arrow.
+    final trailing = switch (this.trailing) {
+      SizedBox(width: 0, height: 0, child: null) => null,
+      final other => other,
+    };
     if (selected != null) {
       return SettingsFormCheckRow(
         title: title,
@@ -1141,6 +1147,21 @@ class SettingsSegmentedRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (MornyeSettingsForm.of(context)) {
+      final keys = labels.keys.toList();
+      return SettingsSearchTarget(
+        label: title,
+        child: SettingsFormChoiceRow(
+          title: title,
+          labels: labels.values.toList(),
+          selectedIndex: keys.indexOf(selected),
+          onChanged: (index) => onChanged(keys[index]),
+          note: description,
+          footer: footer,
+          enabled: enabled,
+        ),
+      );
+    }
     final colorScheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
     // Mornye rows carry no icon; the title starts at the row edge.

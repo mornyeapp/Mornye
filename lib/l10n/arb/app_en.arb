@@ -11094,6 +11094,15 @@
       }
     }
   },
+  "settingsFormLabel": "{label}:",
+  "@settingsFormLabel": {
+    "description": "A setting's name before its pop-up button in the computer Settings form, as in 'Transition style:'. Keep your language's punctuation before a value.",
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
   "libraryFilterMetadataMissingLyrics": "Missing lyrics",
   "@libraryFilterMetadataMissingLyrics": {
     "description": "Filter option for tracks without embedded or sidecar lyrics"

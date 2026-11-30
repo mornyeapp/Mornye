@@ -52,6 +52,9 @@ const double _iconSlot = 14;
 const double _textStart = 39.5;
 const double _endPadding = 16;
 
+/// Where a row's text starts in a menu that keeps the check column.
+const double compactMenuCheckedTextStart = _textStart;
+
 /// One row of a [CompactMenu].
 class CompactMenuItem {
   const CompactMenuItem({
