@@ -13,6 +13,7 @@ import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/extension_collection_screens.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/album_related_shelves.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -147,6 +148,35 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('a Mornye computer sets the shelf as Home\'s', (tester) async {
+    debugDesktopPlatformOverride = true;
+    addTearDown(() => debugDesktopPlatformOverride = null);
+    await pump(
+      tester,
+      catalog,
+      mornye: true,
+      overrides: [
+        artistAnswer(
+          () async => {
+            'albums': [
+              _album('album-2', 'Earlier', '2019'),
+              _album('album-3', 'Latest', '2025'),
+            ],
+          },
+        ),
+      ],
+    );
+    final heading = l10n.albumMoreByArtist('Example Artist');
+    expect(tester.widget<Text>(find.text(heading)).style?.fontSize, 15);
+    // 204pt covers 20pt apart, as on the reference app's album page.
+    expect(
+      tester.getTopLeft(find.text('Earlier')).dx -
+          tester.getTopLeft(find.text('Latest')).dx,
+      224,
+    );
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('catalog album tap opens the album page', (tester) async {
     final pushes = await pump(

@@ -371,12 +371,8 @@ class _ShelvesSliver extends StatelessWidget {
 }
 
 /// Cover geometry of the shelves: the artist page's album rows in Material,
-/// Home's shelf covers in Mornye (about six to a desktop pane).
-({double cover, double gap, double radius}) _geometry(
-  BuildContext context,
-  double width,
-  double edge,
-) {
+/// Home's shelf covers in Mornye.
+({double cover, double gap, double radius}) _geometry(BuildContext context) {
   if (!context.isMornye) {
     return (
       cover: artistAlbumTileSize(context),
@@ -384,11 +380,10 @@ class _ShelvesSliver extends StatelessWidget {
       radius: context.tokens.radiusThumb,
     );
   }
-  const gap = 16.0;
-  final cover = isDesktopPlatform
-      ? ((width - 2 * edge + gap) / 6.1 - gap).clamp(130.0, 280.0)
-      : 160.0;
-  return (cover: cover, gap: gap, radius: 10);
+  // Measured on the reference app's album page: 204pt covers 20pt apart,
+  // as on its Home.
+  if (isDesktopPlatform) return (cover: 204.0, gap: 20.0, radius: 10);
+  return (cover: 160.0, gap: 16.0, radius: 10);
 }
 
 double _lineHeight(BuildContext context, TextStyle? style) =>
@@ -423,57 +418,53 @@ class _AlbumShelf extends StatelessWidget {
     // covers with the heading, Material covers with the song cards' edge.
     final titleStart = inset + connectedRunTitleInset;
     final edge = mornye ? titleStart : inset + context.tokens.gapLg;
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final geometry = _geometry(context, constraints.maxWidth, edge);
-        final styles = _CaptionStyles.of(context);
-        final hasSubtitle = items.any((item) => item.subtitle != null);
-        final height =
-            geometry.cover +
-            coverCaptionGap(context) +
-            2 * _lineHeight(context, styles.title) +
-            (hasSubtitle
-                ? _subtitleGap(context) + _lineHeight(context, styles.subtitle)
-                : 0) +
-            4;
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: EdgeInsetsDirectional.fromSTEB(
-                titleStart,
-                24,
-                mornye ? titleStart : inset + 8,
-                mornye ? 8 : 4,
-              ),
-              child: _ShelfHeading(
-                title: title,
-                onShowAll: onShowAll,
-                showAllLabel: showAllLabel ?? title,
-              ),
-            ),
-            SizedBox(
-              height: height,
-              child: DesktopScrollArrows(
-                builder: (context, controller) => ListView.separated(
-                  controller: controller,
-                  scrollDirection: Axis.horizontal,
-                  padding: EdgeInsets.symmetric(horizontal: edge),
-                  itemCount: items.length,
-                  separatorBuilder: (_, _) => SizedBox(width: geometry.gap),
-                  itemBuilder: (context, index) => _ShelfCard(
-                    key: ValueKey(items[index].id),
-                    item: items[index],
-                    size: geometry.cover,
-                    radius: BorderRadius.circular(geometry.radius),
-                    styles: styles,
-                  ),
-                ),
+    final geometry = _geometry(context);
+    final styles = _CaptionStyles.of(context);
+    final hasSubtitle = items.any((item) => item.subtitle != null);
+    final height =
+        geometry.cover +
+        coverCaptionGap(context) +
+        2 * _lineHeight(context, styles.title) +
+        (hasSubtitle
+            ? _subtitleGap(context) + _lineHeight(context, styles.subtitle)
+            : 0) +
+        4;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: EdgeInsetsDirectional.fromSTEB(
+            titleStart,
+            24,
+            mornye ? titleStart : inset + 8,
+            mornye ? 8 : 4,
+          ),
+          child: _ShelfHeading(
+            title: title,
+            onShowAll: onShowAll,
+            showAllLabel: showAllLabel ?? title,
+          ),
+        ),
+        SizedBox(
+          height: height,
+          child: DesktopScrollArrows(
+            builder: (context, controller) => ListView.separated(
+              controller: controller,
+              scrollDirection: Axis.horizontal,
+              padding: EdgeInsets.symmetric(horizontal: edge),
+              itemCount: items.length,
+              separatorBuilder: (_, _) => SizedBox(width: geometry.gap),
+              itemBuilder: (context, index) => _ShelfCard(
+                key: ValueKey(items[index].id),
+                item: items[index],
+                size: geometry.cover,
+                radius: BorderRadius.circular(geometry.radius),
+                styles: styles,
               ),
             ),
-          ],
-        );
-      },
+          ),
+        ),
+      ],
     );
   }
 }
@@ -527,14 +518,22 @@ class _ShelfHeading extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final l10n = context.l10n;
+    // A computer sets the heading as Home's, as the reference app does.
+    final desktop = context.isMornye && isDesktopPlatform;
     final heading = Text(
       title,
       maxLines: 2,
       overflow: TextOverflow.ellipsis,
-      style: theme.textTheme.titleLarge?.copyWith(
-        color: colors.onSurface,
-        fontWeight: FontWeight.bold,
-      ),
+      style: desktop
+          ? theme.textTheme.titleMedium?.copyWith(
+              color: colors.onSurface,
+              fontSize: 15,
+              fontWeight: FontWeight.w600,
+            )
+          : theme.textTheme.titleLarge?.copyWith(
+              color: colors.onSurface,
+              fontWeight: FontWeight.bold,
+            ),
     );
     final onShowAll = this.onShowAll;
     if (onShowAll == null) {
@@ -575,12 +574,12 @@ class _ShelfHeading extends StatelessWidget {
               constraints: const BoxConstraints(minHeight: 44),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
-                spacing: 4,
+                spacing: desktop ? 1 : 4,
                 children: [
                   Flexible(child: heading),
                   Icon(
                     mornyeArrowForward,
-                    size: 17,
+                    size: desktop ? 16 : 17,
                     color: colors.onSurfaceVariant,
                   ),
                 ],
