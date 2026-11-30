@@ -1,4 +1,5 @@
 import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -435,6 +436,55 @@ void main() {
     position.jumpTo(heading.dy - 54);
     await tester.pumpAndSettle();
     expect(find.text('This Month'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a desktop album menu offers Share; songs it cannot read '
+      'leave out the queue actions', (tester) async {
+    debugDesktopPlatformOverride = true;
+    addTearDown(() => debugDesktopPlatformOverride = null);
+    tester.view.physicalSize = const Size(1200, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          settingsProvider.overrideWith(_Settings.new),
+          downloadHistoryProvider.overrideWith(_History.new),
+          libraryBrowsePageLoaderProvider.overrideWithValue(
+            (page) async => LibraryBrowsePage([_album(0), _album(1)]),
+          ),
+        ],
+        child: MaterialApp(
+          theme: MornyeTheme.build(Brightness.dark),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: MornyeLibraryScreen(
+              page: MornyeLibraryPage.albums,
+              onOpenSection: (_) {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.byType(LibraryBrowseArtwork).first),
+      kind: PointerDeviceKind.mouse,
+      buttons: kSecondaryMouseButton,
+    );
+    await gesture.up();
+    await tester.pumpAndSettle();
+    for (final label in ['Open', 'Play', 'Pin to Home', 'Share']) {
+      expect(find.text(label), findsOneWidget, reason: label);
+    }
+    // A downloaded album's songs are not loaded for a menu.
+    for (final label in ['Shuffle', 'Play next', 'Add to queue']) {
+      expect(find.text(label), findsNothing, reason: label);
+    }
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });
 

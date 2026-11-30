@@ -10,6 +10,7 @@ import 'package:mornye/controllers/open_audio_controller.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/home_pin.dart';
 import 'package:mornye/models/library_layout.dart';
+import 'package:mornye/models/unified_library_item.dart';
 import 'package:mornye/providers/download_queue_provider.dart';
 import 'package:mornye/providers/library_browse_provider.dart';
 import 'package:mornye/providers/library_genres_provider.dart';
@@ -51,6 +52,10 @@ import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/home_pin_action.dart';
 import 'package:mornye/widgets/local_library_artwork_builder.dart';
 import 'package:mornye/widgets/library_search_results.dart';
+import 'package:mornye/widgets/library_selection_playback_actions.dart'
+    show enqueueLibraryItemsWithFeedback;
+import 'package:mornye/widgets/playlist_picker_sheet.dart';
+import 'package:mornye/widgets/song_share_sheet.dart' show showSongShare;
 import 'package:mornye/widgets/mornye_library_sections.dart';
 import 'package:mornye/widgets/scaled_drag_proxy.dart';
 import 'package:mornye/widgets/sliver_layout_info_builder.dart';
@@ -1643,7 +1648,29 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
     }
   }
 
-  void _showAlbumMenu(LibraryBrowseEntry entry, Offset position) {
+  /// The reference app's album menu, with the actions this app has: play
+  /// and shuffle, pin and add to a playlist, queue, then share.
+  Future<void> _showAlbumMenu(LibraryBrowseEntry entry, Offset position) async {
+    var songs = const <LocalLibraryItem>[];
+    if (entry.source == 'local') {
+      try {
+        songs = await _loadLocalAlbum(entry);
+      } catch (_) {}
+      if (!mounted) return;
+    }
+    final l10n = context.l10n;
+    final root = Navigator.of(context, rootNavigator: true).context;
+    final player = ref.read(playerUiEnabledProvider) && songs.isNotEmpty;
+    final items = [
+      for (final song in songs) UnifiedLibraryItem.fromLocalLibrary(song),
+    ];
+    Future<void> enqueue({required bool playNext}) =>
+        enqueueLibraryItemsWithFeedback(
+          root,
+          ref.read(musicPlayerControllerProvider),
+          items,
+          playNext: playNext,
+        );
     showContextMenu(
       context,
       position: position,
@@ -1651,18 +1678,65 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
         [
           ContextMenuAction(
             icon: Icons.open_in_new,
-            label: context.l10n.desktopMenuOpen,
+            label: l10n.desktopMenuOpen,
             onSelected: () => _openAlbum(entry),
           ),
           ContextMenuAction(
             icon: Icons.play_arrow,
-            label: context.l10n.tooltipPlay,
+            label: l10n.tooltipPlay,
             onSelected: () => _playAlbum(entry),
           ),
+          if (player)
+            ContextMenuAction(
+              icon: Icons.shuffle,
+              label: l10n.actionShuffle,
+              onSelected: () => shuffleLocalAlbum(ref, songs),
+            ),
+        ],
+        [
           homePinMenuAction(
             context,
             ref,
             homePinOfBrowseEntry(entry, HomePinKind.album),
+          ),
+          if (items.isNotEmpty)
+            ContextMenuAction(
+              icon: Icons.playlist_add,
+              label: l10n.collectionAddToPlaylist,
+              onSelected: () => showAddTracksToPlaylistSheet(
+                root,
+                ref,
+                [for (final item in items) item.toTrack()],
+                playlistNamePrefill: albumPlaylistName(
+                  album: entry.name,
+                  artist: entry.artist,
+                ),
+              ),
+            ),
+        ],
+        if (player)
+          [
+            ContextMenuAction(
+              icon: Icons.playlist_play,
+              label: l10n.trackPlayNext,
+              onSelected: () => enqueue(playNext: true),
+            ),
+            ContextMenuAction(
+              icon: Icons.queue_music,
+              label: l10n.trackAddToQueue,
+              onSelected: () => enqueue(playNext: false),
+            ),
+          ],
+        [
+          ContextMenuAction(
+            icon: Icons.ios_share,
+            label: l10n.trackMetadataShare,
+            onSelected: () => showSongShare(
+              root,
+              title: entry.name,
+              artist: entry.artist,
+              album: true,
+            ),
           ),
         ],
       ],
