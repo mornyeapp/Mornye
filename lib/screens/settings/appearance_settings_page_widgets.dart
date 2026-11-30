@@ -387,6 +387,20 @@ class _MornyeAccentPicker extends StatelessWidget {
       MornyeAccent.purple: l10n.appearanceAccentPurple,
       MornyeAccent.pink: l10n.appearanceAccentPink,
     };
+    // A desktop form's accent row: small swatches, a dot on the chosen one.
+    if (MornyeSettingsForm.of(context)) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final accent in MornyeAccent.values)
+              _formSwatch(context, accent, labels[accent]!),
+          ],
+        ),
+      );
+    }
     return Padding(
       padding: settingsRowPadding(context, const EdgeInsets.all(16)),
       child: LayoutBuilder(
@@ -418,6 +432,48 @@ class _MornyeAccentPicker extends StatelessWidget {
 
   static const double _full = 48;
   static const double _smallest = 36;
+
+  Widget _formSwatch(BuildContext context, MornyeAccent accent, String label) {
+    final color = MornyeTheme.accentColor(accent, Theme.of(context).brightness);
+    final chosen = selected == accent;
+    return Semantics(
+      button: true,
+      selected: chosen,
+      label: label,
+      excludeSemantics: true,
+      child: Tooltip(
+        message: label,
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: GestureDetector(
+            onTap: () => onChanged(accent),
+            child: Container(
+              width: 16,
+              height: 16,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: color,
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: Colors.black.withValues(alpha: 0.2),
+                  width: 0.5,
+                ),
+              ),
+              child: chosen
+                  ? const DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        shape: BoxShape.circle,
+                      ),
+                      child: SizedBox.square(dimension: 6),
+                    )
+                  : null,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 
   Widget _swatch(
     BuildContext context,
