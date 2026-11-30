@@ -66,7 +66,7 @@ class MornyePlaybackButton extends StatefulWidget {
   final Offset pressOffset;
 
   /// A [pointerPress] glyph drawn [glyphOffset] off center, which it keeps
-  /// through a swap.
+  /// through a swap; null offsets every glyph.
   final IconData? offsetGlyph;
 
   final Offset glyphOffset;
@@ -239,7 +239,10 @@ class _MornyePlaybackButtonState extends State<MornyePlaybackButton>
         ? const Center(child: AppLoadingIndicator(size: 32, strokeWidth: 3))
         : KeyedSubtree(
             key: ValueKey(widget.icon),
-            child: widget.icon == widget.offsetGlyph
+            child:
+                widget.glyphOffset != Offset.zero &&
+                    (widget.offsetGlyph == null ||
+                        widget.icon == widget.offsetGlyph)
                 ? Transform.translate(offset: widget.glyphOffset, child: icon)
                 : icon,
           );

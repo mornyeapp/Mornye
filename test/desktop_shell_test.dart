@@ -1339,7 +1339,12 @@ void main() {
       final pillRect = tester.getRect(pill);
       expect(pillRect.size, const Size(113, 40));
       expect(tester.getRect(track).width, closeTo(54, 0.01));
-      expect(tester.getRect(track).left - pillRect.left, closeTo(16.5, 0.5));
+      // The track's ink starts half a point inside its rect, 16.5pt in.
+      expect(tester.getRect(track).left - pillRect.left, closeTo(17, 0.01));
+      final glyph = tester.getRect(
+        find.descendant(of: speaker, matching: find.byType(Icon)),
+      );
+      expect(glyph.size, const Size.square(23));
       expect(find.byType(Slider), findsNWidgets(2));
       final lyrics = find.byKey(const ValueKey('desktop-player-lyrics'));
       final fade = find.ancestor(

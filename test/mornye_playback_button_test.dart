@@ -158,6 +158,18 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.getCenter(find.byIcon(CupertinoIcons.pause_fill)), center);
     expect(tester.takeException(), isNull);
+
+    // With no glyph named, every glyph moves.
+    await pumpCapsuleButton(
+      tester,
+      icon: CupertinoIcons.speaker_1_fill,
+      animateSwap: false,
+      glyphOffset: const Offset(-0.5, -0.5),
+    );
+    expect(
+      tester.getCenter(find.byIcon(CupertinoIcons.speaker_1_fill)),
+      center + const Offset(-0.5, -0.5),
+    );
   });
 
   testWidgets('a mouse press dragged off the capsule still acts on release', (

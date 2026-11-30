@@ -1487,12 +1487,12 @@ class _MornyeVolumeState extends ConsumerState<_MornyeVolume>
     with TickerProviderStateMixin {
   // Measured on the reference app: a 40pt pill, 113pt wide when open, grows
   // from a disc around the speaker, 1pt past the row's end. Its 54pt track
-  // ends 23pt and starts 77pt before the speaker's center.
+  // ends 22.5pt and starts 76.5pt before the button's center.
   static const _pillHeight = 40.0;
   static const _openWidth = 113.0;
   static const _speakerCenter = 18.5;
-  static const _trackEnd = 23.0;
-  static const _trackStart = 77.0;
+  static const _trackEnd = 22.5;
+  static const _trackStart = 76.5;
   static const _buttonSize = Size(37, 32);
 
   final _cast = CastOutput.instance;
@@ -1725,6 +1725,10 @@ class _MornyeVolumeState extends ConsumerState<_MornyeVolume>
           animateSwap: false,
           // Unlike the other buttons, the speaker greys while held.
           pressDim: 0.22,
+          // Measured: the reference's speaker is 23pt wide and 15.5 tall,
+          // its ink a little left of and above the button's center.
+          iconSize: 23,
+          glyphOffset: const Offset(-0.5, -0.5),
           onPressed: () {
             if (_openedOnPress) return;
             // A key or screen reader, with no pointer to leave, closes it.
@@ -1753,6 +1757,8 @@ class _CapsuleButton extends StatelessWidget {
     required this.onPressed,
     this.animateSwap = true,
     this.pressDim = 0,
+    this.iconSize = 19,
+    this.glyphOffset = Offset.zero,
   });
 
   final IconData icon;
@@ -1761,18 +1767,21 @@ class _CapsuleButton extends StatelessWidget {
   final VoidCallback? onPressed;
   final bool animateSwap;
   final double pressDim;
+  final double iconSize;
+  final Offset glyphOffset;
 
   @override
   Widget build(BuildContext context) => MornyePlaybackButton(
     icon: icon,
     tooltip: label,
     color: color,
-    iconSize: 19,
+    iconSize: iconSize,
     padding: EdgeInsets.zero,
     pointerPress: true,
     pressDiameter: 40,
     animateSwap: animateSwap,
     pressDim: pressDim,
+    glyphOffset: glyphOffset,
     onPressed: onPressed,
   );
 }
