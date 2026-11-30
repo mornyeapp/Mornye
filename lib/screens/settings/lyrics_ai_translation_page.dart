@@ -133,8 +133,8 @@ class _LyricsAiTranslationPageState
                   onTap: () => _editModel(provider, apiKey),
                 ),
                 // Greyed while it cannot run; the subtitle says why.
-                Opacity(
-                  opacity: ready ? 1 : 0.5,
+                SettingsDimmed(
+                  enabled: ready,
                   child: SettingsItem(
                     key: const ValueKey('lyrics-ai-test'),
                     icon: Icons.network_check_outlined,
@@ -239,8 +239,8 @@ class _LyricsAiTranslationPageState
                   onChanged: notifier.setLyricsAiRomanize,
                 ),
                 // Greyed with nothing to clear.
-                Opacity(
-                  opacity: _cachedCount == 0 ? 0.5 : 1,
+                SettingsDimmed(
+                  enabled: _cachedCount != 0,
                   child: SettingsItem(
                     key: const ValueKey('lyrics-ai-clear'),
                     icon: Icons.delete_outline,

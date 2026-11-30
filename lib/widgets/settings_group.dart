@@ -491,6 +491,42 @@ class SettingsChoiceMark extends StatelessWidget {
       : const SizedBox.square(dimension: 24);
 }
 
+/// Greys out a settings row whose action cannot run now. In the desktop
+/// form a [SettingsItem] keeps its push button, drawn disabled, instead.
+class SettingsDimmed extends StatelessWidget {
+  const SettingsDimmed({super.key, required this.enabled, required this.child});
+
+  final bool enabled;
+  final Widget child;
+
+  /// Whether [context] sits in a dimmed row.
+  static bool of(BuildContext context) =>
+      context
+          .dependOnInheritedWidgetOfExactType<_SettingsDimmedScope>()
+          ?.dimmed ??
+      false;
+
+  @override
+  Widget build(BuildContext context) => _SettingsDimmedScope(
+    dimmed: !enabled,
+    // The form's row dims itself.
+    child: Opacity(
+      opacity: enabled || MornyeSettingsForm.of(context) ? 1 : 0.5,
+      child: child,
+    ),
+  );
+}
+
+class _SettingsDimmedScope extends InheritedWidget {
+  const _SettingsDimmedScope({required this.dimmed, required super.child});
+
+  final bool dimmed;
+
+  @override
+  bool updateShouldNotify(_SettingsDimmedScope oldWidget) =>
+      oldWidget.dimmed != dimmed;
+}
+
 class SettingsItem extends StatelessWidget {
   final IconData? icon;
   final Color? iconColor;
@@ -530,9 +566,10 @@ class SettingsItem extends StatelessWidget {
 
   /// The desktop Mornye Settings form's row for this item: a radio button
   /// for a choice, a push button for a page or action, else text.
-  Widget _formRow() {
+  Widget _formRow(BuildContext context) {
     final onTap = this.onTap;
     final selected = this.selected;
+    final dimmed = SettingsDimmed.of(context);
     // Action rows pass an empty box to drop the page arrow.
     final trailing = switch (this.trailing) {
       SizedBox(width: 0, height: 0, child: null) => null,
@@ -548,7 +585,8 @@ class SettingsItem extends StatelessWidget {
         onChanged: onTap == null ? null : (_) => onTap(),
       );
     }
-    if (trailing == null && onTap != null) {
+    // A dimmed action keeps its button, drawn disabled.
+    if (trailing == null && (onTap != null || dimmed)) {
       return SettingsFormButtonRow(
         title: title,
         titleColor: titleColor,
@@ -558,7 +596,7 @@ class SettingsItem extends StatelessWidget {
         onPressed: onTap,
       );
     }
-    return SettingsFormTextRow(
+    final row = SettingsFormTextRow(
       title: title,
       titleColor: titleColor,
       titleTrailing: titleTrailing,
@@ -567,12 +605,13 @@ class SettingsItem extends StatelessWidget {
       footer: footer,
       onTap: onTap,
     );
+    return dimmed ? Opacity(opacity: 0.5, child: row) : row;
   }
 
   @override
   Widget build(BuildContext context) {
     if (MornyeSettingsForm.of(context)) {
-      return SettingsSearchTarget(label: title, child: _formRow());
+      return SettingsSearchTarget(label: title, child: _formRow(context));
     }
     final colorScheme = Theme.of(context).colorScheme;
     final showIcon = icon != null && (!context.isMornye || showIconInMornye);

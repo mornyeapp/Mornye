@@ -109,8 +109,8 @@ class AppSettingsPage extends ConsumerWidget {
                     onTap: () => _cleanupOrphanedDownloads(context, ref),
                   ),
                   // Greyed out with nothing to clear: say why.
-                  Opacity(
-                    opacity: hasHistory ? 1 : 0.5,
+                  SettingsDimmed(
+                    enabled: hasHistory,
                     child: SettingsItem(
                       icon: Icons.delete_forever_outlined,
                       title: context.l10n.optionsClearHistory,

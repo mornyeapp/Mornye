@@ -779,8 +779,8 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
                       );
                     },
                   ),
-                Opacity(
-                  opacity: settings.localLibraryEnabled ? 1.0 : 0.5,
+                SettingsDimmed(
+                  enabled: settings.localLibraryEnabled,
                   child: SettingsItem(
                     icon: Icons.create_new_folder_outlined,
                     title: context.l10n.libraryAddFolder,
@@ -810,8 +810,8 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
                   subtitle: context.l10n.libraryReviewDuplicatesSubtitle,
                   onTap: () => DuplicateReviewSheet.show(context),
                 ),
-                Opacity(
-                  opacity: settings.localLibraryEnabled ? 1.0 : 0.5,
+                SettingsDimmed(
+                  enabled: settings.localLibraryEnabled,
                   child: SettingsItem(
                     icon: Icons.autorenew_rounded,
                     title: context.l10n.libraryAutoScan,
@@ -966,8 +966,8 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
                           },
                         )
                       else ...[
-                        Opacity(
-                          opacity: librarySources.isNotEmpty ? 1.0 : 0.5,
+                        SettingsDimmed(
+                          enabled: librarySources.isNotEmpty,
                           child: SettingsItem(
                             icon: Icons.refresh,
                             title: context.l10n.libraryScan,
@@ -981,8 +981,8 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
                                 : null,
                           ),
                         ),
-                        Opacity(
-                          opacity: librarySources.isNotEmpty ? 1.0 : 0.5,
+                        SettingsDimmed(
+                          enabled: librarySources.isNotEmpty,
                           child: SettingsItem(
                             icon: Icons.sync,
                             title: context.l10n.libraryForceFullScan,
@@ -993,10 +993,8 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
                                 : null,
                           ),
                         ),
-                        Opacity(
-                          opacity: canReEnrich || _isLoadingReEnrich
-                              ? 1.0
-                              : 0.5,
+                        SettingsDimmed(
+                          enabled: canReEnrich || _isLoadingReEnrich,
                           child: SettingsItem(
                             icon: Icons.travel_explore,
                             title: context.l10n.libraryReEnrichAll,
@@ -1033,8 +1031,8 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
                             },
                           )
                         else
-                          Opacity(
-                            opacity: canFindArtwork ? 1.0 : 0.5,
+                          SettingsDimmed(
+                            enabled: canFindArtwork,
                             child: SettingsItem(
                               icon: Icons.image_search_outlined,
                               title: context.l10n.libraryFindArtwork,
@@ -1049,10 +1047,8 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
                             ),
                           ),
                       ],
-                      Opacity(
-                        opacity: canFindMoved || _isFindingMovedDownloads
-                            ? 1.0
-                            : 0.5,
+                      SettingsDimmed(
+                        enabled: canFindMoved || _isFindingMovedDownloads,
                         child: SettingsItem(
                           icon: Icons.manage_search,
                           title: context.l10n.libraryFindMovedDownloads,
@@ -1071,10 +1067,8 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
                           onTap: canFindMoved ? _findMovedDownloads : null,
                         ),
                       ),
-                      Opacity(
-                        opacity: canCleanup || _isCleaningMissingFiles
-                            ? 1.0
-                            : 0.5,
+                      SettingsDimmed(
+                        enabled: canCleanup || _isCleaningMissingFiles,
                         child: SettingsItem(
                           icon: Icons.cleaning_services_outlined,
                           title: context.l10n.libraryCleanupMissingFiles,
@@ -1089,8 +1083,8 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
                           onTap: canCleanup ? _cleanupMissingFiles : null,
                         ),
                       ),
-                      Opacity(
-                        opacity: hasLibraryItems ? 1.0 : 0.5,
+                      SettingsDimmed(
+                        enabled: hasLibraryItems,
                         child: SettingsItem(
                           icon: Icons.delete_outline,
                           title: context.l10n.libraryClear,

@@ -457,8 +457,8 @@ class _BackupRestorePageState extends ConsumerState<BackupRestorePage> {
                       : (value) => setState(() => _includeSecrets = value),
                 ),
                 // Greyed with nothing selected; the subtitle says why.
-                Opacity(
-                  opacity: _hasSelection ? 1 : 0.5,
+                SettingsDimmed(
+                  enabled: _hasSelection,
                   child: SettingsItem(
                     key: const ValueKey('backup-create'),
                     icon: Icons.ios_share,

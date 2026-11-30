@@ -371,6 +371,42 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('a dimmed action keeps a disabled button in the form', (
+    tester,
+  ) async {
+    Widget dimmed() => ListView(
+      children: const [
+        SettingsGroup(
+          children: [
+            SettingsDimmed(
+              enabled: false,
+              child: SettingsItem(title: 'Priority', subtitle: 'None yet'),
+            ),
+          ],
+        ),
+      ],
+    );
+    double fade() => tester
+        .widgetList<Opacity>(
+          find.ancestor(
+            of: find.text('Priority'),
+            matching: find.byType(Opacity),
+          ),
+        )
+        .fold(1.0, (value, widget) => value * widget.opacity);
+
+    await pump(tester, dimmed());
+    final button = find.byType(SettingsFormPushButton);
+    expect(button, findsOneWidget);
+    expect(tester.widget<SettingsFormPushButton>(button).onPressed, isNull);
+    // The disabled button carries the dimming; the row does not fade too.
+    expect(fade(), 1);
+
+    await pump(tester, dimmed(), form: false);
+    expect(find.byType(SettingsFormPushButton), findsNothing);
+    expect(fade(), 0.5);
+  });
+
   testWidgets('outside the form the rows keep their own look', (tester) async {
     await pump(
       tester,

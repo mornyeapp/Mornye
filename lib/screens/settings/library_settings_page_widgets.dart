@@ -210,8 +210,8 @@ class _LibrarySourceSettingsItem extends StatelessWidget {
       context.l10n.libraryLastScanned(_lastScanned(context)),
     ].join(' · ');
 
-    return Opacity(
-      opacity: enabled ? 1 : 0.5,
+    return SettingsDimmed(
+      enabled: enabled,
       child: SettingsItem(
         icon: link
             ? Icons.computer
