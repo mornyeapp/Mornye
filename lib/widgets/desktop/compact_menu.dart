@@ -5,6 +5,7 @@ import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
+import 'package:mornye/theme/mornye_theme.dart';
 
 /// Height of one row of a [CompactMenu].
 const double compactMenuRowHeight = 24;
@@ -27,6 +28,9 @@ const double _windowMargin = 4;
 
 /// Gap between a control and the menu that opens under it.
 const double _controlGap = 4;
+
+/// A dismissed Mornye menu fades out over 11 frames, as measured.
+const Duration _dismissFade = Duration(milliseconds: 190);
 
 const double _radius = 12;
 const double _highlightRadius = 7;
@@ -75,12 +79,13 @@ class CompactMenuScope extends InheritedWidget {
 }
 
 /// Shows the menu [builder] returns as a compact desktop menu, which opens
-/// and closes in one frame. Its top-left corner sits at the bottom-left of
-/// [anchor], or above it with [preferAbove] or when there is no room below;
-/// a zero-size anchor is the pointer. [anchor] is a control's top left on
-/// screen with its size in layout pixels, as Mornye menus take it. Null
-/// centers the menu. Rows pop the menu's route with their value, and the
-/// future completes once the menu is off screen.
+/// in one frame and leaves in one once a row is chosen; dismissed in Mornye,
+/// it fades out. Its top-left corner sits at the bottom-left of [anchor], or
+/// above it with [preferAbove] or when there is no room below; a zero-size
+/// anchor is the pointer. [anchor] is a control's top left on screen with
+/// its size in layout pixels, as Mornye menus take it. Null centers the
+/// menu. Rows pop the menu's route with their value, and the future
+/// completes once a chosen menu is off screen.
 Future<T?> showCompactMenu<T>({
   required BuildContext context,
   required Rect? anchor,
@@ -98,6 +103,7 @@ Future<T?> showCompactMenu<T>({
     _CompactMenuRoute<T>(
       anchor: target,
       preferAbove: preferAbove,
+      fadeOut: context.isMornye,
       themes: themes,
       builder: builder,
       barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
@@ -112,6 +118,7 @@ class _CompactMenuRoute<T> extends PopupRoute<T> {
   _CompactMenuRoute({
     required this.anchor,
     required this.preferAbove,
+    required this.fadeOut,
     required this.themes,
     required this.builder,
     required this.barrierLabel,
@@ -119,8 +126,11 @@ class _CompactMenuRoute<T> extends PopupRoute<T> {
 
   final Rect? anchor;
   final bool preferAbove;
+  final bool fadeOut;
   final CapturedThemes themes;
   final WidgetBuilder builder;
+  bool _chosen = false;
+  CurvedAnimation? _opacity;
 
   @override
   final String barrierLabel;
@@ -135,7 +145,42 @@ class _CompactMenuRoute<T> extends PopupRoute<T> {
   Duration get transitionDuration => Duration.zero;
 
   @override
-  Duration get reverseTransitionDuration => Duration.zero;
+  Duration get reverseTransitionDuration =>
+      fadeOut ? _dismissFade : Duration.zero;
+
+  @override
+  bool didPop(T? result) {
+    _chosen = result != null;
+    return super.didPop(result);
+  }
+
+  @override
+  Widget buildTransitions(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    // A chosen row takes the menu away at once, before its action runs.
+    if (_chosen && animation.status == AnimationStatus.reverse) {
+      return const SizedBox.shrink();
+    }
+    // Always wrapped, so the fade does not rebuild the menu under it.
+    return FadeTransition(
+      opacity: _opacity ??= CurvedAnimation(
+        parent: animation,
+        curve: Curves.linear,
+        reverseCurve: Curves.easeOutQuad.flipped,
+      ),
+      child: child,
+    );
+  }
+
+  @override
+  void dispose() {
+    _opacity?.dispose();
+    super.dispose();
+  }
 
   @override
   Widget buildPage(

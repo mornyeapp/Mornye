@@ -174,25 +174,50 @@ void main() {
     expect(icons.map((icon) => icon.icon), [CupertinoIcons.checkmark]);
   });
 
-  testWidgets('Escape closes the menu in one frame', (tester) async {
+  double menuOpacity(WidgetTester tester) => tester
+      .widget<FadeTransition>(
+        find.ancestor(of: menu, matching: find.byType(FadeTransition)).first,
+      )
+      .opacity
+      .value;
+
+  testWidgets('Escape fades the menu out as measured', (tester) async {
     final results = <bool>[];
     final chosen = await openMenu(tester, results: results);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pump();
-    expect(menu, findsNothing);
     await tester.pump();
     expect(results, [false]);
     expect(chosen, isEmpty);
+    // The reference's menu keeps 0.85, 0.53 and 0.20 of itself one, three
+    // and six frames in, and is gone after 190 ms.
+    await tester.pump(const Duration(milliseconds: 17));
+    expect(menuOpacity(tester), closeTo(0.84, 0.03));
+    await tester.pump(const Duration(milliseconds: 33));
+    expect(menuOpacity(tester), closeTo(0.54, 0.04));
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(menuOpacity(tester), closeTo(0.22, 0.04));
+    // It no longer takes the pointer while it fades.
+    expect(
+      find
+          .ancestor(of: menu, matching: find.byType(IgnorePointer))
+          .evaluate()
+          .any((element) => (element.widget as IgnorePointer).ignoring),
+      isTrue,
+    );
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(menu, findsNothing);
   });
 
-  testWidgets('a click outside closes the menu', (tester) async {
+  testWidgets('a click outside fades the menu out', (tester) async {
     final results = <bool>[];
     await openMenu(tester, results: results);
     await tester.tapAt(const Offset(700, 500));
     await tester.pump();
-    expect(menu, findsNothing);
     await tester.pump();
     expect(results, [false]);
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(menu, findsNothing);
   });
 
   testWidgets('the highlight follows the pointer and the arrow keys', (
@@ -298,6 +323,8 @@ void main() {
 
     await tester.tapAt(const Offset(700, 500));
     await tester.pump();
+    // Let the dismissed menu fade out.
+    await tester.pump(const Duration(milliseconds: 200));
     await openMenu(tester, playLabel: 'Play ${'and keep playing ' * 8}');
     expect(tester.getSize(menu).width, compactMenuMaxWidth);
   });
