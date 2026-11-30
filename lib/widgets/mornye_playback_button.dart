@@ -1,4 +1,6 @@
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
+import 'package:flutter/gestures.dart'
+    show PointerDeviceKind, kPrimaryMouseButton, kTouchSlop;
 import 'package:flutter/physics.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_motion.dart';
@@ -76,6 +78,11 @@ class _MornyePlaybackButtonState extends State<MornyePlaybackButton>
   /// A skip pressed during an advance runs one more once it ends, so the
   /// glyph never jumps back to its start.
   bool _skipAgain = false;
+
+  /// A capsule press dragged off the button: its click is cancelled, but the
+  /// reference app still acts on the release.
+  Offset? _pressAt;
+  bool _draggedOff = false;
 
   /// The capsule skip's stretch after a release.
   late final _stretch = AnimationController(
@@ -370,7 +377,38 @@ class _MornyePlaybackButtonState extends State<MornyePlaybackButton>
     );
     return AnimatedBuilder(
       animation: _press,
-      child: button,
+      child: pointerPress && enabled
+          ? Listener(
+              onPointerDown: (event) {
+                final primary =
+                    event.kind == PointerDeviceKind.mouse &&
+                    event.buttons == kPrimaryMouseButton;
+                _pressAt = primary ? event.position : null;
+                _draggedOff = false;
+              },
+              onPointerMove: (event) {
+                final start = _pressAt;
+                // Past the click's slop the button's tap is cancelled.
+                if (start != null &&
+                    (event.position - start).distance > kTouchSlop) {
+                  _draggedOff = true;
+                }
+              },
+              onPointerUp: (_) {
+                if (_draggedOff) {
+                  _pointerPressed(reduceMotion);
+                  widget.onPressed!();
+                }
+                _pressAt = null;
+                _draggedOff = false;
+              },
+              onPointerCancel: (_) {
+                _pressAt = null;
+                _draggedOff = false;
+              },
+              child: button,
+            )
+          : button,
       builder: (context, child) {
         if (!pointerPress) {
           return DecoratedBox(

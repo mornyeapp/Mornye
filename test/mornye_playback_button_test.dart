@@ -1,4 +1,5 @@
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/widgets/mornye_playback_button.dart';
@@ -118,6 +119,36 @@ void main() {
     await tester.pumpAndSettle();
     expect(discShade(tester), 0);
     expect(tester.getRect(icon).width, iconWidth);
+  });
+
+  testWidgets('a mouse press dragged off the capsule still acts on release', (
+    tester,
+  ) async {
+    var calls = 0;
+    await pumpCapsuleButton(
+      tester,
+      icon: CupertinoIcons.play_fill,
+      onPressed: () => calls++,
+    );
+    final center = tester.getCenter(find.byType(IconButton));
+    final press = await tester.startGesture(
+      center,
+      kind: PointerDeviceKind.mouse,
+    );
+    await holdUntilDark(tester);
+    await press.moveBy(const Offset(0, -80));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    // As in the reference app, the disc leaves while the press is off it.
+    expect(discShade(tester), 0);
+    await press.up();
+    await tester.pump();
+    expect(calls, 1);
+
+    // A plain click acts once.
+    await tester.tapAt(center, kind: PointerDeviceKind.mouse);
+    await tester.pumpAndSettle();
+    expect(calls, 2);
   });
 
   testWidgets('a released capsule skip drops its disc at once and stretches', (
