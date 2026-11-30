@@ -6,6 +6,7 @@ import 'package:mornye/screens/mornye_library_screen.dart'
     show LibraryBrowseArtwork;
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/widgets/app_icon.dart';
+import 'package:mornye/utils/library_artist_name.dart';
 import 'package:mornye/widgets/desktop/track_table.dart' show TrackTableLayout;
 
 /// One album on a desktop artist page: the artist's songs on it in disc and
@@ -30,6 +31,52 @@ class ArtistAlbumSection {
 
   /// "Genre · Year", whichever are known.
   String get details => [?genre, ?year?.toString()].join(' · ');
+}
+
+/// One artist on the desktop All Artists page: the name its albums credit
+/// and those albums.
+class ArtistAlbumGroup {
+  const ArtistAlbumGroup({required this.name, required this.sections});
+
+  final String name;
+  final List<ArtistAlbumSection> sections;
+
+  /// The songs in the order shown.
+  List<UnifiedLibraryItem> get items => [
+    for (final section in sections) ...section.items,
+  ];
+}
+
+/// [songs] by album artist (the artist tag when a song has none), A to Z,
+/// each artist's albums ordered by the album [sort] mode. A song shows
+/// once, under the artist its album credits.
+List<ArtistAlbumGroup> artistAlbumGroups(
+  List<UnifiedLibraryItem> songs, {
+  required String sort,
+}) {
+  final byArtist = <String, List<UnifiedLibraryItem>>{};
+  final names = <String, String>{};
+  for (final song in songs) {
+    final albumArtist =
+        song.historyItem?.albumArtist ?? song.localItem?.albumArtist;
+    final key = libraryAlbumArtistKey(albumArtist, song.artistName);
+    if (key.isEmpty) continue;
+    byArtist.putIfAbsent(key, () => []).add(song);
+    names.putIfAbsent(
+      key,
+      () => libraryArtistName(
+        (albumArtist ?? '').trim().isEmpty ? song.artistName : albumArtist,
+      ),
+    );
+  }
+  final keys = byArtist.keys.toList()..sort();
+  return [
+    for (final key in keys)
+      ArtistAlbumGroup(
+        name: names[key]!,
+        sections: artistAlbumSections(byArtist[key]!, sort: sort),
+      ),
+  ];
 }
 
 /// [songs] grouped by album, ordered by the Library's album [sort] mode.
@@ -145,6 +192,16 @@ abstract final class DesktopArtistLayout {
   static const double smallLine = 13;
   static const double countToAlbums = 38;
 
+  // All Artists stacks each artist under a 24pt name with no song count:
+  // the first 14.5 under the toolbar, the rest 49.5 under the album gap,
+  // the hairline 13.5 under the name's line and the albums 30 under it.
+  static const double allNameSize = 24;
+  static const double allNameLine = 29;
+  static const double allFirstTop = 14.5;
+  static const double allNextTop = 49.5;
+  static const double allNameToLine = 13.5;
+  static const double allLineToAlbums = 30;
+
   // An album: the cover, then its title, details and songs from 300 in,
   // the songs ending 60 before the pane's end.
   static const double coverStart = 30;
@@ -164,6 +221,75 @@ abstract final class DesktopArtistLayout {
 
   static const double button = 25;
   static const double buttonGap = 11;
+}
+
+/// About how tall [section]'s sliver is, for [DesktopLazySliver].
+double desktopArtistAlbumEstimate(ArtistAlbumSection section) {
+  const heading =
+      DesktopArtistLayout.titleLine +
+      DesktopArtistLayout.titleToDetails +
+      DesktopArtistLayout.smallLine +
+      DesktopArtistLayout.detailsToLine +
+      1;
+  final songs =
+      heading + section.items.length * TrackTableLayout.albumCompactRowHeight;
+  return (songs > DesktopArtistLayout.cover
+          ? songs
+          : DesktopArtistLayout.cover) +
+      DesktopArtistLayout.albumGap;
+}
+
+/// How tall an All Artists name is, [first] or after an album.
+double desktopAllArtistsHeaderExtent({required bool first}) =>
+    (first ? DesktopArtistLayout.allFirstTop : DesktopArtistLayout.allNextTop) +
+    DesktopArtistLayout.allNameLine +
+    DesktopArtistLayout.allNameToLine +
+    1 +
+    DesktopArtistLayout.allLineToAlbums;
+
+/// Builds [builder]'s sliver once it nears the viewport and keeps it; until
+/// then it holds [estimate] points, so a long page builds only what is seen.
+class DesktopLazySliver extends StatefulWidget {
+  const DesktopLazySliver({
+    super.key,
+    required this.estimate,
+    required this.builder,
+  });
+
+  final double estimate;
+  final WidgetBuilder builder;
+
+  @override
+  State<DesktopLazySliver> createState() => _DesktopLazySliverState();
+}
+
+class _DesktopLazySliverState extends State<DesktopLazySliver> {
+  bool _reached = false;
+  Widget? _sliver;
+
+  @override
+  void didUpdateWidget(DesktopLazySliver oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _sliver = null;
+  }
+
+  @override
+  Widget build(BuildContext context) => SliverLayoutBuilder(
+    builder: (context, constraints) {
+      // Reached when its space meets the cache area around the viewport;
+      // a jump far down passes over the rest unbuilt.
+      _reached =
+          _reached ||
+          (constraints.remainingCacheExtent > 0 &&
+              constraints.scrollOffset + constraints.cacheOrigin <
+                  widget.estimate);
+      if (!_reached) {
+        return SliverToBoxAdapter(child: SizedBox(height: widget.estimate));
+      }
+      // The same widget each scroll frame, so nothing under it rebuilds.
+      return _sliver ??= widget.builder(context);
+    },
+  );
 }
 
 /// The hairline under the artist's name and over an album's songs.
@@ -237,22 +363,47 @@ class DesktopArtistHeader extends StatelessWidget {
     required this.name,
     required this.count,
     required this.buttons,
-  });
+  }) : stacked = false,
+       first = true;
+
+  /// One artist of the All Artists page: a smaller name and no count.
+  /// [first] is the page's top artist; the others follow an album.
+  const DesktopArtistHeader.stacked({
+    super.key,
+    required this.name,
+    required this.buttons,
+    required this.first,
+  }) : count = null,
+       stacked = true;
 
   final String name;
 
   /// Such as "12 tracks"; null while the songs load.
   final String? count;
   final List<Widget> buttons;
+  final bool stacked;
+  final bool first;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final nameSize = stacked
+        ? DesktopArtistLayout.allNameSize
+        : DesktopArtistLayout.nameSize;
+    final nameLine = stacked
+        ? DesktopArtistLayout.allNameLine
+        : DesktopArtistLayout.nameLine;
     return Padding(
-      padding: const EdgeInsets.only(
-        top: DesktopArtistLayout.nameTop,
-        bottom: DesktopArtistLayout.countToAlbums,
+      padding: EdgeInsets.only(
+        top: !stacked
+            ? DesktopArtistLayout.nameTop
+            : first
+            ? DesktopArtistLayout.allFirstTop
+            : DesktopArtistLayout.allNextTop,
+        bottom: stacked
+            ? DesktopArtistLayout.allLineToAlbums
+            : DesktopArtistLayout.countToAlbums,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -272,10 +423,8 @@ class DesktopArtistHeader extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.headlineSmall?.copyWith(
-                        fontSize: DesktopArtistLayout.nameSize,
-                        height:
-                            DesktopArtistLayout.nameLine /
-                            DesktopArtistLayout.nameSize,
+                        fontSize: nameSize,
+                        height: nameLine / nameSize,
                         fontWeight: FontWeight.w700,
                         color: scheme.onSurface,
                       ),
@@ -283,15 +432,20 @@ class DesktopArtistHeader extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 16),
-                // Sets the discs' centers 1.5pt under the name line's middle.
+                // Sets the discs' centers 1.5pt under the name line's middle,
+                // or on it on All Artists.
                 Padding(
-                  padding: const EdgeInsets.only(top: 3),
+                  padding: EdgeInsets.only(top: stacked ? 0 : 3),
                   child: _buttonRow(buttons),
                 ),
               ],
             ),
           ),
-          const SizedBox(height: DesktopArtistLayout.nameToLine),
+          SizedBox(
+            height: stacked
+                ? DesktopArtistLayout.allNameToLine
+                : DesktopArtistLayout.nameToLine,
+          ),
           Padding(
             padding: const EdgeInsetsDirectional.only(
               start: DesktopArtistLayout.headerStart,
@@ -302,17 +456,19 @@ class DesktopArtistHeader extends StatelessWidget {
               child: ColoredBox(color: desktopArtistLineColor(scheme)),
             ),
           ),
-          const SizedBox(height: DesktopArtistLayout.lineToCount),
-          Padding(
-            padding: const EdgeInsetsDirectional.only(
-              start: DesktopArtistLayout.headerStart,
+          if (!stacked) ...[
+            const SizedBox(height: DesktopArtistLayout.lineToCount),
+            Padding(
+              padding: const EdgeInsetsDirectional.only(
+                start: DesktopArtistLayout.headerStart,
+              ),
+              child: Text(
+                count ?? '',
+                maxLines: 1,
+                style: desktopArtistSmallStyle(theme),
+              ),
             ),
-            child: Text(
-              count ?? '',
-              maxLines: 1,
-              style: desktopArtistSmallStyle(theme),
-            ),
-          ),
+          ],
         ],
       ),
     );
