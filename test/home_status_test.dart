@@ -368,7 +368,8 @@ void main() {
       final header = tester.getRect(
         find.descendant(
           of: find.byType(AppSliverHeader),
-          matching: find.byType(FlexibleSpaceBar),
+          // Mornye's tab title scrolls away in a bar of its own.
+          matching: find.byType(AppBar),
         ),
       );
       final line = tester.getRect(added);
