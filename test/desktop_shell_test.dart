@@ -9,8 +9,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/l10n/app_localizations.dart';
-import 'package:mornye/models/library_collections.dart';
 import 'package:mornye/models/settings.dart';
+import 'package:mornye/models/track.dart';
+import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/system_volume_provider.dart';
@@ -73,6 +74,11 @@ class _FakeController implements MusicPlayerController {
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _Collections extends LibraryCollectionsNotifier {
+  @override
+  LibraryCollectionsState build() => LibraryCollectionsState(isLoaded: true);
 }
 
 class _RemotePlayback implements RemotePlayback {
@@ -185,6 +191,16 @@ void main() {
     }),
     desktopSidebarPlaylistsProvider.overrideWithValue([_playlist]),
     desktopSidebarProfileProvider.overrideWithValue(profile),
+    playerCollectionTrackProvider.overrideWith(
+      (ref, item) async => Track(
+        id: item.id,
+        name: item.title,
+        artistName: item.artist ?? '',
+        albumName: item.album ?? '',
+        duration: item.duration?.inSeconds ?? 0,
+      ),
+    ),
+    libraryCollectionsProvider.overrideWith(_Collections.new),
   ];
 
   Future<void> pumpShell(
@@ -286,10 +302,18 @@ void main() {
       );
       items.add(_track);
       await tester.pumpAndSettle();
-      expect(findByTooltip('Dismiss'), findsOneWidget);
       desktopInspectorPanel.value = DesktopInspectorPanel.upNext;
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('desktop-player-dismiss')));
+      if (mornye) {
+        // The capsule offers it in the LCD's More, as the reference app's.
+        expect(findByTooltip('Dismiss'), findsNothing);
+        await tester.tap(find.byKey(const ValueKey('desktop-player-more')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Dismiss'));
+      } else {
+        expect(findByTooltip('Dismiss'), findsOneWidget);
+        await tester.tap(find.byKey(const ValueKey('desktop-player-dismiss')));
+      }
       await tester.pumpAndSettle();
 
       expect(controller.calls, ['dismiss']);
@@ -326,6 +350,15 @@ void main() {
           find.byKey(const ValueKey('desktop-player-dismiss')),
           findsNothing,
         );
+        // A loading spinner never settles, so these pump a set time.
+        if (mornye && state != 'idle') {
+          await tester.tap(find.byKey(const ValueKey('desktop-player-more')));
+          await tester.pump(const Duration(milliseconds: 400));
+          expect(find.text('Downloads'), findsOneWidget);
+          expect(find.text('Dismiss'), findsNothing);
+          await tester.tapAt(Offset.zero);
+          await tester.pump(const Duration(milliseconds: 400));
+        }
         expect(controller.calls, isEmpty);
         expect(tester.takeException(), isNull);
       });
@@ -492,6 +525,11 @@ void main() {
     ) async {
       await pumpShell(tester, mornye: mornye, width: 1400);
       final button = find.byKey(const ValueKey('desktop-downloads-button'));
+      // The Mornye capsule keeps downloads in its More.
+      if (mornye) {
+        expect(button, findsNothing);
+        return;
+      }
       double popoverOpacity() => tester
           .widgetList<FadeTransition>(
             find.ancestor(
@@ -545,7 +583,7 @@ void main() {
       final kept = [
         find.byType(mornye ? DesktopSidebar : DesktopNavigationRail),
         find.byType(DesktopInspector),
-        find.byType(DesktopDownloadsButton),
+        if (!mornye) find.byType(DesktopDownloadsButton),
         if (!mornye) find.byKey(const ValueKey('desktop-player-shuffle')),
       ];
       final before = [for (final finder in kept) tester.widget(finder)];
@@ -1767,4 +1805,98 @@ void main() {
     expect(find.byType(ExplicitBadge), findsNothing);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('the Mornye capsule keeps downloads, the mini player and '
+      'dismiss in its More', (tester) async {
+    final owner = Object();
+    final links = <String>[];
+    ShellNavigationService.registerTabSelectionHandler(
+      owner: owner,
+      handler: (_) {},
+      libraryLinkHandler: (id) {
+        links.add(id);
+        return true;
+      },
+    );
+    addTearDown(
+      () => ShellNavigationService.unregisterTabSelectionHandler(owner),
+    );
+    await pumpShell(tester, mornye: true, width: 1400);
+    expect(find.byType(DesktopDownloadsButton), findsNothing);
+    expect(find.byKey(const ValueKey('desktop-player-mini')), findsNothing);
+    expect(find.byKey(const ValueKey('desktop-player-dismiss')), findsNothing);
+    for (final key in ['desktop-player-lyrics', 'desktop-player-up-next']) {
+      expect(find.byKey(ValueKey(key)), findsOneWidget);
+    }
+    // More ends the LCD, before the progress track's end.
+    final more = tester.getRect(
+      find.byKey(const ValueKey('desktop-player-more')),
+    );
+    expect(
+      more.right,
+      lessThan(
+        tester
+            .getRect(find.byKey(const ValueKey('desktop-player-lyrics')))
+            .left,
+      ),
+    );
+
+    Future<void> choose(String label) async {
+      await tester.tap(find.byKey(const ValueKey('desktop-player-more')));
+      await tester.pumpAndSettle();
+      // The bar's own rows end the song's menu.
+      expect(find.text('Get Info'), findsOneWidget);
+      for (final row in ['Downloads', 'Mini Player', 'Dismiss']) {
+        expect(find.text(row), findsOneWidget);
+      }
+      await tester.tap(find.text(label));
+      await tester.pumpAndSettle();
+    }
+
+    await choose('Downloads');
+    expect(links, ['downloads']);
+    await choose('Dismiss');
+    expect(controller.calls, ['dismiss']);
+    expect(desktopPlayerDismissed.value, isTrue);
+    expect(tester.takeException(), isNull);
+  });
+
+  for (final (format, mark) in [('flac', true), ('mp3', false)]) {
+    testWidgets('the Mornye capsule shows the lossless mark for $format', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      await pumpShell(
+        tester,
+        mornye: true,
+        width: 1400,
+        item: MediaItem(
+          id: 'quality-$format',
+          title: 'A song',
+          artist: 'An artist',
+          duration: const Duration(minutes: 3),
+          extras: {
+            'displayMetadata': const <String, Object?>{},
+            'format': format,
+          },
+        ),
+      );
+      await tester.pumpAndSettle();
+      final lossless = find.byKey(const ValueKey('desktop-player-lossless'));
+      expect(lossless, mark ? findsOneWidget : findsNothing);
+      if (mark) {
+        expect(
+          tester.getRect(lossless).right,
+          lessThan(
+            tester
+                .getRect(find.byKey(const ValueKey('desktop-player-more')))
+                .left,
+          ),
+        );
+        expect(find.bySemanticsLabel('Lossless'), findsOneWidget);
+      }
+      expect(tester.takeException(), isNull);
+      semantics.dispose();
+    });
+  }
 }

@@ -16,6 +16,7 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/player_artwork_theme.dart';
 import 'package:mornye/services/cast_output.dart';
 import 'package:mornye/services/link/desktop/link_desktop_host.dart';
+import 'package:mornye/utils/audio_quality_badge_policy.dart';
 import 'package:mornye/utils/lyrics_parser.dart';
 import 'package:mornye/utils/lyrics_timeline.dart';
 import 'package:mornye/utils/string_utils.dart';
@@ -25,10 +26,13 @@ import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/audio_quality_badges.dart';
 import 'package:mornye/widgets/cast_device_picker.dart';
+import 'package:mornye/widgets/desktop/compact_menu.dart';
 import 'package:mornye/widgets/desktop/desktop_commands.dart';
 import 'package:mornye/widgets/desktop/desktop_cast_button.dart';
 import 'package:mornye/widgets/desktop/desktop_downloads_button.dart';
 import 'package:mornye/widgets/desktop/desktop_inspector.dart';
+import 'package:mornye/widgets/desktop/desktop_now_playing.dart'
+    show DesktopPlayerMenuExtra, showDesktopPlayerMoreMenu;
 import 'package:mornye/widgets/desktop/desktop_link_devices_button.dart';
 import 'package:mornye/widgets/desktop/desktop_row_ink.dart';
 import 'package:mornye/widgets/desktop/track_table.dart'
@@ -38,6 +42,7 @@ import 'package:mornye/widgets/desktop/desktop_volume_scroll.dart';
 import 'package:mornye/widgets/connected_icon_buttons.dart';
 import 'package:mornye/widgets/expressive_playback_transport.dart';
 import 'package:mornye/widgets/link/link_devices_sheet.dart';
+import 'package:mornye/widgets/lossless_mark.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/mornye_playback_button.dart';
 import 'package:mornye/widgets/mornye_player_background.dart';
@@ -934,6 +939,7 @@ class _MornyeLcd extends StatelessWidget {
                       ),
                     ),
                   ),
+                  _MornyeLcdTrailing(mediaItem: item),
                 ],
               ),
             ),
@@ -948,6 +954,126 @@ class _MornyeLcd extends StatelessWidget {
           child: OverflowBox(
             maxHeight: 10,
             child: _SeekRow(mediaItem: item, dense: true),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// The LCD's end, as measured on the reference app: the lossless mark (13pt,
+/// white at 26%) while the song is lossless, then More, whose dots end 10pt
+/// before the progress track. More holds the song's actions and the bar's
+/// own: downloads, the mini player and, while paused, dismiss.
+class _MornyeLcdTrailing extends ConsumerStatefulWidget {
+  const _MornyeLcdTrailing({required this.mediaItem});
+
+  final MediaItem mediaItem;
+
+  @override
+  ConsumerState<_MornyeLcdTrailing> createState() => _MornyeLcdTrailingState();
+}
+
+class _MornyeLcdTrailingState extends ConsumerState<_MornyeLcdTrailing> {
+  final _metadata = PlayerMetadataController();
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void didUpdateWidget(_MornyeLcdTrailing oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.mediaItem.id != widget.mediaItem.id) _load();
+  }
+
+  @override
+  void dispose() {
+    _metadata.dispose();
+    super.dispose();
+  }
+
+  // A station or talk has no file quality to read.
+  void _load() {
+    final item = widget.mediaItem;
+    unawaited(
+      _metadata.load(
+        mediaKindOf(item).isSong ? item : null,
+        inspectUnresolvedContentUri: true,
+      ),
+    );
+  }
+
+  void _openMore(BuildContext button, {required bool canDismiss}) {
+    final l10n = context.l10n;
+    unawaited(
+      showDesktopPlayerMoreMenu(
+        button,
+        ref,
+        mediaItem: widget.mediaItem,
+        metadata: _metadata,
+        colorScheme: Theme.of(context).colorScheme,
+        extras: [
+          DesktopPlayerMenuExtra(l10n.libraryDownloads, showDesktopDownloads),
+          if (desktopMiniPlayerSupported)
+            DesktopPlayerMenuExtra(
+              l10n.desktopMenuMiniPlayer,
+              toggleDesktopMiniPlayer,
+            ),
+          if (canDismiss)
+            DesktopPlayerMenuExtra(
+              l10n.actionDismiss,
+              () => unawaited(_dismissDesktopPlayer(ref)),
+            ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final canDismiss = _canDismissDesktopPlayer(ref);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ListenableBuilder(
+          listenable: _metadata,
+          builder: (context, _) {
+            final word = _metadata.simpleQualityLabel;
+            if (word != simpleQualityLossless && word != simpleQualityHiRes) {
+              return const SizedBox.shrink();
+            }
+            final label = playerQualityBadgeLabel(word)!;
+            return Tooltip(
+              message: label,
+              excludeFromSemantics: true,
+              child: Semantics(
+                label: label,
+                child: Padding(
+                  padding: const EdgeInsetsDirectional.only(end: 6.5),
+                  child: LosslessMark(
+                    key: const ValueKey('desktop-player-lossless'),
+                    size: 13,
+                    color: colorScheme.onSurface.withValues(alpha: 0.26),
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+        Builder(
+          builder: (button) => CompactMenuPress(
+            onOpen: () => _openMore(button, canDismiss: canDismiss),
+            builder: (context, onPressed) => AppIconButton(
+              key: const ValueKey('desktop-player-more'),
+              tooltip: MaterialLocalizations.of(context).moreButtonTooltip,
+              color: colorScheme.onSurface,
+              icon: const AppIcon(CupertinoIcons.ellipsis),
+              onPressed: onPressed,
+            ),
           ),
         ),
       ],
@@ -1092,11 +1218,11 @@ class _MornyeLcdLines extends ConsumerWidget {
 
 /// Lyrics and Up Next, which toggle the trailing inspector, downloads, and
 /// volume. Material fills its third of the bar, with phones and downloads
-/// after Up Next and then the volume slider. The Mornye capsule leads with
-/// phones and downloads and ends with a volume button whose slider opens in
-/// a popover. The phones button shows only while a phone is
-/// connected over Mornye Link. Paused local playback adds a dismiss button
-/// at the end in both styles.
+/// after Up Next and then the volume slider, and paused local playback adds
+/// a dismiss button. The Mornye capsule, as the reference app's, has only
+/// phones, lyrics, Up Next and a volume button whose slider opens in a
+/// popover; downloads, the mini player and dismiss are in the LCD's More.
+/// The phones button shows only while a phone is connected over Mornye Link.
 class _TrailingControls extends ConsumerWidget {
   const _TrailingControls({required this.enabled, this.appTheme});
 
@@ -1113,18 +1239,17 @@ class _TrailingControls extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final mornye = context.isMornye;
-    final canDismiss =
-        enabled &&
-        !ref.watch(playbackPlayingProvider) &&
-        !ref.watch(playbackLoadingProvider) &&
-        ref.watch(activeRemotePlaybackProvider) == null;
-    if (!mornye) return _buildMaterial(context, ref, canDismiss);
+    if (!context.isMornye) {
+      return _buildMaterial(
+        context,
+        ref,
+        enabled && _canDismissDesktopPlayer(ref),
+      );
+    }
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         const DesktopLinkDevicesButton(),
-        const DesktopDownloadsButton(),
         ValueListenableBuilder<DesktopInspectorPanel?>(
           valueListenable: desktopInspectorPanel,
           builder: (context, panel, _) => Row(
@@ -1136,9 +1261,7 @@ class _TrailingControls extends ConsumerWidget {
             ),
           ),
         ),
-        if (desktopMiniPlayerSupported) _miniPlayerButton(context),
         const _MornyeVolumeButton(),
-        if (canDismiss) _dismissButton(context, ref),
       ],
     );
   }
@@ -1248,37 +1371,37 @@ class _TrailingControls extends ConsumerWidget {
     ];
   }
 
-  Widget _miniPlayerButton(BuildContext context) {
-    final mornye = context.isMornye;
-    return AppIconButton(
-      key: const ValueKey('desktop-player-mini'),
-      tooltip: desktopTooltip(
-        context,
-        context.l10n.desktopMenuMiniPlayer,
-        DesktopCommand.miniPlayer,
-      ),
-      color: mornye ? Theme.of(context).colorScheme.onSurface : null,
-      icon: AppIcon(
-        mornye
-            ? CupertinoIcons.rectangle_on_rectangle
-            : Icons.picture_in_picture_alt_outlined,
-      ),
-      onPressed: toggleDesktopMiniPlayer,
-    );
-  }
+  Widget _miniPlayerButton(BuildContext context) => AppIconButton(
+    key: const ValueKey('desktop-player-mini'),
+    tooltip: desktopTooltip(
+      context,
+      context.l10n.desktopMenuMiniPlayer,
+      DesktopCommand.miniPlayer,
+    ),
+    icon: const AppIcon(Icons.picture_in_picture_alt_outlined),
+    onPressed: toggleDesktopMiniPlayer,
+  );
 
   Widget _dismissButton(BuildContext context, WidgetRef ref) => AppIconButton(
     key: const ValueKey('desktop-player-dismiss'),
     tooltip: context.l10n.actionDismiss,
-    color: context.isMornye ? Theme.of(context).colorScheme.onSurface : null,
     icon: const AppIcon.adaptive(Icons.close),
-    onPressed: () async {
-      await ref.read(musicPlayerControllerProvider).dismiss();
-      desktopPlayerDismissed.value = true;
-      desktopInspectorPanel.value = null;
-      closeDesktopNowPlaying();
-    },
+    onPressed: () => _dismissDesktopPlayer(ref),
   );
+}
+
+/// Whether the bar offers to dismiss: local playback that is paused.
+bool _canDismissDesktopPlayer(WidgetRef ref) =>
+    !ref.watch(playbackPlayingProvider) &&
+    !ref.watch(playbackLoadingProvider) &&
+    ref.watch(activeRemotePlaybackProvider) == null;
+
+/// Ends paused playback and hides the bar with its panels.
+Future<void> _dismissDesktopPlayer(WidgetRef ref) async {
+  await ref.read(musicPlayerControllerProvider).dismiss();
+  desktopPlayerDismissed.value = true;
+  desktopInspectorPanel.value = null;
+  closeDesktopNowPlaying();
 }
 
 /// The Mornye capsule's volume button. Its glyph follows the level, and a

@@ -63,6 +63,15 @@ import 'package:mornye/widgets/player_artwork.dart';
   );
 }
 
+/// Opens the full download queue.
+void showDesktopDownloads() {
+  // Mornye lists downloads on their own sidebar page; Library would reopen
+  // whichever page it showed last, such as Songs.
+  if (!ShellNavigationService.requestLibraryLink('downloads')) {
+    ShellNavigationService.requestTab(ShellTab.library);
+  }
+}
+
 /// The desktop toolbar button for downloads: a ring shows overall progress
 /// while anything downloads, and clicking opens a popover that lists the
 /// active downloads with cancel buttons and a link to the full queue.
@@ -88,11 +97,7 @@ class _DesktopDownloadsButtonState
 
   void _showAll() {
     _menu.close();
-    // Mornye lists downloads on their own sidebar page; Library would
-    // reopen whichever page it showed last, such as Songs.
-    if (!ShellNavigationService.requestLibraryLink('downloads')) {
-      ShellNavigationService.requestTab(ShellTab.library);
-    }
+    showDesktopDownloads();
   }
 
   @override

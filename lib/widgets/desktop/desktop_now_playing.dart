@@ -804,7 +804,244 @@ class _ActionDisc extends StatelessWidget {
   );
 }
 
-/// Actions for the playing song, including the desktop Equalizer entry.
+/// A row the player bar adds at the end of the playing song's menu.
+class DesktopPlayerMenuExtra {
+  const DesktopPlayerMenuExtra(this.label, this.onSelected);
+
+  final String label;
+  final VoidCallback onSelected;
+}
+
+/// Opens the playing song's actions, including the desktop Equalizer entry,
+/// above the button at [context]; [extras] end the menu.
+Future<void> showDesktopPlayerMoreMenu(
+  BuildContext context,
+  WidgetRef ref, {
+  required MediaItem mediaItem,
+  required PlayerMetadataController metadata,
+  required ColorScheme colorScheme,
+  List<DesktopPlayerMenuExtra> extras = const [],
+}) async {
+  final l10n = context.l10n;
+  final track = ref.read(playerCollectionTrackProvider(mediaItem)).value;
+  final loved =
+      track != null && ref.read(libraryCollectionsProvider).isLoved(track);
+  BuildContext? menu;
+  MornyeMenuAction row(
+    BuildContext menuContext,
+    String value,
+    String label, {
+    IconData? icon,
+    String? subtitle,
+    bool disclosure = false,
+    bool selected = false,
+  }) {
+    menu = menuContext;
+    return MornyeMenuAction(
+      icon: icon,
+      label: label,
+      subtitle: subtitle,
+      disclosure: disclosure,
+      selected: selected,
+      onPressed: () => Navigator.of(menuContext).pop(value),
+    );
+  }
+
+  final anchor = mornyeMenuAnchor(context);
+  // Its actions name this song, so the menu closes when the song changes.
+  final songChange = ref.listenManual(currentMediaItemProvider, (_, next) {
+    final menuContext = menu;
+    if (next.value?.id == mediaItem.id || menuContext == null) return;
+    menu = null;
+    if (menuContext.mounted && ModalRoute.of(menuContext)?.isCurrent == true) {
+      Navigator.of(menuContext).pop();
+    }
+  });
+  final kind = mediaKindOf(mediaItem);
+  final stationSaved =
+      kind.isLive &&
+      ref.read(
+        playerStationFavoriteProvider(
+          mediaCollectionOf(mediaItem) ?? mediaItem.id,
+        ),
+      );
+  List<MornyeMenuAction> extraGroup(BuildContext menuContext) => [
+    for (final (index, extra) in extras.indexed)
+      row(menuContext, 'extra:$index', extra.label),
+  ];
+  // A station, episode or book file: its own actions and the playback
+  // ones that apply, none of a song's.
+  List<List<MornyeMenuAction>> kindGroups(BuildContext menuContext) => [
+    [
+      if (kind.isLive)
+        row(
+          menuContext,
+          'stationFavorite',
+          stationSaved ? l10n.playerStationRemove : l10n.playerStationAdd,
+          selected: stationSaved,
+        ),
+      if (kind == MediaKind.book) ...[
+        row(menuContext, 'bookmark', l10n.playerAddBookmark),
+        row(menuContext, 'book', l10n.playerGoToBook),
+      ],
+      if (kind == MediaKind.episode) ...[
+        row(menuContext, 'markPlayed', l10n.playerMarkPlayed),
+        row(menuContext, 'show', l10n.playerGoToShow),
+      ],
+    ],
+    [
+      row(menuContext, 'equalizer', l10n.equalizerTitle),
+      if (kind.isSpoken)
+        row(
+          menuContext,
+          'tempo',
+          l10n.playbackTempoSpeed,
+          subtitle: spokenTempoSummary(
+            l10n,
+            support: playbackTempoSupport.value,
+          ),
+        ),
+    ],
+    if (extras.isNotEmpty) extraGroup(menuContext),
+  ];
+  final action = await showMornyeContextMenu<String>(
+    context: context,
+    anchor: anchor,
+    preferAbove: true,
+    maxWidth: 240,
+    builder: (menuContext) => MornyeContextMenu(
+      dense: true,
+      groups: !kind.isSong
+          ? kindGroups(menuContext)
+          : [
+              [
+                row(
+                  menuContext,
+                  'playlist',
+                  l10n.collectionAddToPlaylist,
+                  disclosure: true,
+                ),
+              ],
+              [
+                row(menuContext, 'details', l10n.mornyeGetInfo),
+                row(
+                  menuContext,
+                  'favorite',
+                  loved ? l10n.mornyeFavorited : l10n.mornyeFavorite,
+                  selected: loved,
+                ),
+                row(menuContext, 'equalizer', l10n.equalizerTitle),
+                row(
+                  menuContext,
+                  'tempo',
+                  l10n.playbackTempoTitle,
+                  subtitle: playbackTempoSettingsSummary(
+                    l10n,
+                    ref.read(settingsProvider),
+                    support: playbackTempoSupport.value,
+                  ),
+                ),
+              ],
+              [
+                if ((mediaItem.album ?? '').trim().isNotEmpty)
+                  row(menuContext, 'album', l10n.homeGoToAlbum),
+                if ((mediaItem.artist ?? '').trim().isNotEmpty)
+                  row(menuContext, 'artist', l10n.mornyeGoToArtist),
+              ],
+              [
+                row(
+                  menuContext,
+                  'share',
+                  l10n.trackMetadataShare,
+                  icon: CupertinoIcons.share,
+                  disclosure: true,
+                ),
+              ],
+              if (extras.isNotEmpty) extraGroup(menuContext),
+            ],
+    ),
+  );
+  songChange.close();
+  if (action == null || !context.mounted) return;
+  if (action.startsWith('extra:')) {
+    extras[int.parse(action.substring('extra:'.length))].onSelected();
+    return;
+  }
+  switch (action) {
+    case 'stationFavorite':
+      await togglePlayerStationFavorite(context, ref, mediaItem);
+    case 'bookmark':
+      await addPlayerBookmark(context, ref, mediaItem);
+    case 'markPlayed':
+      await markPlayerEpisodePlayed(context, ref, mediaItem);
+    case 'show':
+      await openPlayerShow(context, ref, mediaItem);
+    case 'book':
+      openPlayerBook(context, ref, mediaItem);
+    case 'playlist' || 'favorite':
+      await _updatePlayerCollection(
+        context,
+        ref,
+        mediaItem,
+        favorite: action == 'favorite',
+      );
+    case 'details':
+      unawaited(
+        showPlayerDetailsSheet(
+          context,
+          colorScheme,
+          metadata: metadata,
+          mediaItem: mediaItem,
+        ),
+      );
+    case 'equalizer':
+      await pushPage<void>(context, (_) => const EqualizerScreen());
+    case 'tempo':
+      await showPlaybackTempoSheet(context);
+    case 'album':
+      await openPlayingAlbum(
+        context,
+        ref,
+        mediaItem: mediaItem,
+        source: mediaItem.extras?['source']?.toString() ?? '',
+      );
+    case 'artist':
+      await openPlayingArtist(context, ref, mediaItem);
+    case 'share':
+      await showSongShare(
+        context,
+        title: mediaItem.title,
+        artist: mediaItem.artist ?? '',
+      );
+  }
+}
+
+Future<void> _updatePlayerCollection(
+  BuildContext context,
+  WidgetRef ref,
+  MediaItem mediaItem, {
+  required bool favorite,
+}) async {
+  try {
+    final provider = playerCollectionTrackProvider(mediaItem);
+    if (ref.read(provider).hasError) ref.invalidate(provider);
+    final track = await ref.read(provider.future);
+    if (!context.mounted) return;
+    if (favorite) {
+      await ref.read(libraryCollectionsProvider.notifier).toggleLoved(track);
+    } else {
+      await showAddTrackToPlaylistSheet(context, ref, track);
+    }
+  } catch (error) {
+    if (!context.mounted) return;
+    showAppSnackBar(
+      context,
+      content: Text(context.l10n.snackbarError(context.friendlyError(error))),
+    );
+  }
+}
+
+/// The Favorite disc's neighbour: the playing song's actions.
 class _PlayerMoreButton extends ConsumerWidget {
   const _PlayerMoreButton({
     required this.mediaItem,
@@ -816,211 +1053,6 @@ class _PlayerMoreButton extends ConsumerWidget {
   final PlayerMetadataController metadata;
   final ColorScheme colorScheme;
 
-  Future<void> _open(BuildContext context, WidgetRef ref) async {
-    final l10n = context.l10n;
-    final track = ref.read(playerCollectionTrackProvider(mediaItem)).value;
-    final loved =
-        track != null && ref.read(libraryCollectionsProvider).isLoved(track);
-    BuildContext? menu;
-    MornyeMenuAction row(
-      BuildContext menuContext,
-      String value,
-      String label, {
-      IconData? icon,
-      String? subtitle,
-      bool disclosure = false,
-      bool selected = false,
-    }) {
-      menu = menuContext;
-      return MornyeMenuAction(
-        icon: icon,
-        label: label,
-        subtitle: subtitle,
-        disclosure: disclosure,
-        selected: selected,
-        onPressed: () => Navigator.of(menuContext).pop(value),
-      );
-    }
-
-    final anchor = mornyeMenuAnchor(context);
-    // Its actions name this song, so the menu closes when the song changes.
-    final songChange = ref.listenManual(currentMediaItemProvider, (_, next) {
-      final menuContext = menu;
-      if (next.value?.id == mediaItem.id || menuContext == null) return;
-      menu = null;
-      if (menuContext.mounted &&
-          ModalRoute.of(menuContext)?.isCurrent == true) {
-        Navigator.of(menuContext).pop();
-      }
-    });
-    final kind = mediaKindOf(mediaItem);
-    final stationSaved =
-        kind.isLive &&
-        ref.read(
-          playerStationFavoriteProvider(
-            mediaCollectionOf(mediaItem) ?? mediaItem.id,
-          ),
-        );
-    // A station, episode or book file: its own actions and the playback
-    // ones that apply, none of a song's.
-    List<List<MornyeMenuAction>> kindGroups(BuildContext menuContext) => [
-      [
-        if (kind.isLive)
-          row(
-            menuContext,
-            'stationFavorite',
-            stationSaved ? l10n.playerStationRemove : l10n.playerStationAdd,
-            selected: stationSaved,
-          ),
-        if (kind == MediaKind.book) ...[
-          row(menuContext, 'bookmark', l10n.playerAddBookmark),
-          row(menuContext, 'book', l10n.playerGoToBook),
-        ],
-        if (kind == MediaKind.episode) ...[
-          row(menuContext, 'markPlayed', l10n.playerMarkPlayed),
-          row(menuContext, 'show', l10n.playerGoToShow),
-        ],
-      ],
-      [
-        row(menuContext, 'equalizer', l10n.equalizerTitle),
-        if (kind.isSpoken)
-          row(
-            menuContext,
-            'tempo',
-            l10n.playbackTempoSpeed,
-            subtitle: spokenTempoSummary(
-              l10n,
-              support: playbackTempoSupport.value,
-            ),
-          ),
-      ],
-    ];
-    final action = await showMornyeContextMenu<String>(
-      context: context,
-      anchor: anchor,
-      preferAbove: true,
-      maxWidth: 240,
-      builder: (menuContext) => MornyeContextMenu(
-        dense: true,
-        groups: !kind.isSong
-            ? kindGroups(menuContext)
-            : [
-                [
-                  row(
-                    menuContext,
-                    'playlist',
-                    l10n.collectionAddToPlaylist,
-                    disclosure: true,
-                  ),
-                ],
-                [
-                  row(menuContext, 'details', l10n.mornyeGetInfo),
-                  row(
-                    menuContext,
-                    'favorite',
-                    loved ? l10n.mornyeFavorited : l10n.mornyeFavorite,
-                    selected: loved,
-                  ),
-                  row(menuContext, 'equalizer', l10n.equalizerTitle),
-                  row(
-                    menuContext,
-                    'tempo',
-                    l10n.playbackTempoTitle,
-                    subtitle: playbackTempoSettingsSummary(
-                      l10n,
-                      ref.read(settingsProvider),
-                      support: playbackTempoSupport.value,
-                    ),
-                  ),
-                ],
-                [
-                  if ((mediaItem.album ?? '').trim().isNotEmpty)
-                    row(menuContext, 'album', l10n.homeGoToAlbum),
-                  if ((mediaItem.artist ?? '').trim().isNotEmpty)
-                    row(menuContext, 'artist', l10n.mornyeGoToArtist),
-                ],
-                [
-                  row(
-                    menuContext,
-                    'share',
-                    l10n.trackMetadataShare,
-                    icon: CupertinoIcons.share,
-                    disclosure: true,
-                  ),
-                ],
-              ],
-      ),
-    );
-    songChange.close();
-    if (action == null || !context.mounted) return;
-    switch (action) {
-      case 'stationFavorite':
-        await togglePlayerStationFavorite(context, ref, mediaItem);
-      case 'bookmark':
-        await addPlayerBookmark(context, ref, mediaItem);
-      case 'markPlayed':
-        await markPlayerEpisodePlayed(context, ref, mediaItem);
-      case 'show':
-        await openPlayerShow(context, ref, mediaItem);
-      case 'book':
-        openPlayerBook(context, ref, mediaItem);
-      case 'playlist' || 'favorite':
-        await _updateCollection(context, ref, favorite: action == 'favorite');
-      case 'details':
-        unawaited(
-          showPlayerDetailsSheet(
-            context,
-            colorScheme,
-            metadata: metadata,
-            mediaItem: mediaItem,
-          ),
-        );
-      case 'equalizer':
-        await pushPage<void>(context, (_) => const EqualizerScreen());
-      case 'tempo':
-        await showPlaybackTempoSheet(context);
-      case 'album':
-        await openPlayingAlbum(
-          context,
-          ref,
-          mediaItem: mediaItem,
-          source: mediaItem.extras?['source']?.toString() ?? '',
-        );
-      case 'artist':
-        await openPlayingArtist(context, ref, mediaItem);
-      case 'share':
-        await showSongShare(
-          context,
-          title: mediaItem.title,
-          artist: mediaItem.artist ?? '',
-        );
-    }
-  }
-
-  Future<void> _updateCollection(
-    BuildContext context,
-    WidgetRef ref, {
-    required bool favorite,
-  }) async {
-    try {
-      final provider = playerCollectionTrackProvider(mediaItem);
-      if (ref.read(provider).hasError) ref.invalidate(provider);
-      final track = await ref.read(provider.future);
-      if (!context.mounted) return;
-      if (favorite) {
-        await ref.read(libraryCollectionsProvider.notifier).toggleLoved(track);
-      } else {
-        await showAddTrackToPlaylistSheet(context, ref, track);
-      }
-    } catch (error) {
-      if (!context.mounted) return;
-      showAppSnackBar(
-        context,
-        content: Text(context.l10n.snackbarError(context.friendlyError(error))),
-      );
-    }
-  }
-
   @override
   Widget build(BuildContext context, WidgetRef ref) => Builder(
     builder: (buttonContext) => MornyePlaybackButton(
@@ -1029,7 +1061,13 @@ class _PlayerMoreButton extends ConsumerWidget {
       color: colorScheme.onSurface,
       iconSize: _actionIconSize,
       padding: _actionPadding,
-      onPressed: () => _open(buttonContext, ref),
+      onPressed: () => showDesktopPlayerMoreMenu(
+        buttonContext,
+        ref,
+        mediaItem: mediaItem,
+        metadata: metadata,
+        colorScheme: colorScheme,
+      ),
     ),
   );
 }
