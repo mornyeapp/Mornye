@@ -1054,7 +1054,9 @@ class _MornyeLcdTrailingState extends ConsumerState<_MornyeLcdTrailing> {
               child: Semantics(
                 label: label,
                 child: Padding(
-                  padding: const EdgeInsetsDirectional.only(end: 7.5),
+                  // The top inset sets its ink 0.5pt lower, on the
+                  // reference's rows.
+                  padding: const EdgeInsetsDirectional.only(top: 1, end: 7.5),
                   child: LosslessMark(
                     key: const ValueKey('desktop-player-lossless'),
                     size: 13,
