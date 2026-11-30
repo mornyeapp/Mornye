@@ -14,6 +14,8 @@ import 'package:mornye/providers/runtime_profile_provider.dart'
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/logger.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
+import 'package:mornye/widgets/settings_form.dart';
+import 'package:mornye/widgets/settings_form_choice.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
@@ -429,59 +431,77 @@ class _LogScreenState extends State<LogScreen> {
               ...settingsSectionSlivers(
                 title: context.l10n.logFilterSection,
                 children: [
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 20,
-                      vertical: 12,
-                    ),
-                    child: Row(
-                      children: [
-                        AppIcon(
-                          Icons.filter_list,
-                          color: colorScheme.onSurfaceVariant,
-                        ),
-                        const SizedBox(width: 16),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                context.l10n.logFilterLevel,
-                                style: Theme.of(context).textTheme.bodyLarge,
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                context.l10n.logFilterBySeverity,
-                                style: Theme.of(context).textTheme.bodyMedium
-                                    ?.copyWith(
-                                      color: colorScheme.onSurfaceVariant,
-                                    ),
-                              ),
-                            ],
+                  if (MornyeSettingsForm.of(context))
+                    SettingsFormChoiceRow(
+                      title: context.l10n.logFilterLevel,
+                      labels: [
+                        for (final level in _levels)
+                          _levelLabel(context, level),
+                      ],
+                      selectedIndex: _levels.indexOf(_selectedLevel),
+                      onChanged: (index) =>
+                          setState(() => _selectedLevel = _levels[index]),
+                      note: context.l10n.logFilterBySeverity,
+                    )
+                  else
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 20,
+                        vertical: 12,
+                      ),
+                      child: Row(
+                        children: [
+                          AppIcon(
+                            Icons.filter_list,
+                            color: colorScheme.onSurfaceVariant,
                           ),
-                        ),
-                        ExpressiveButton(
-                          tonal: true,
-                          onPressed: () => _showLevelPicker(context),
-                          icon: const Icon(Icons.arrow_drop_down, size: 20),
-                          style: FilledButton.styleFrom(
-                            minimumSize: const Size(0, 40),
-                            padding: const EdgeInsets.symmetric(horizontal: 14),
-                          ),
-                          child: Text(
-                            _levelLabel(context, _selectedLevel),
-                            style: TextStyle(
-                              color: _selectedLevel == 'ALL'
-                                  ? null
-                                  : _getLevelColor(_selectedLevel, colorScheme),
-                              fontWeight: FontWeight.w600,
+                          const SizedBox(width: 16),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  context.l10n.logFilterLevel,
+                                  style: Theme.of(context).textTheme.bodyLarge,
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  context.l10n.logFilterBySeverity,
+                                  style: Theme.of(context).textTheme.bodyMedium
+                                      ?.copyWith(
+                                        color: colorScheme.onSurfaceVariant,
+                                      ),
+                                ),
+                              ],
                             ),
                           ),
-                        ),
-                      ],
+                          ExpressiveButton(
+                            tonal: true,
+                            onPressed: () => _showLevelPicker(context),
+                            icon: const Icon(Icons.arrow_drop_down, size: 20),
+                            style: FilledButton.styleFrom(
+                              minimumSize: const Size(0, 40),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                              ),
+                            ),
+                            child: Text(
+                              _levelLabel(context, _selectedLevel),
+                              style: TextStyle(
+                                color: _selectedLevel == 'ALL'
+                                    ? null
+                                    : _getLevelColor(
+                                        _selectedLevel,
+                                        colorScheme,
+                                      ),
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                  if (context.isMornye)
+                  if (context.isMornye && !MornyeSettingsForm.of(context))
                     Divider(
                       height: 1,
                       indent: 56,
@@ -489,11 +509,12 @@ class _LogScreenState extends State<LogScreen> {
                       color: colorScheme.outlineVariant.withValues(alpha: 0.3),
                     ),
                   Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 20,
-                      vertical: 12,
+                    padding: settingsRowPadding(
+                      context,
+                      const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
                     ),
                     child: AppSearchField(
+                      compact: MornyeSettingsForm.of(context),
                       controller: _searchController,
                       hintText: context.l10n.logSearchHint,
                       clearTooltip: context.l10n.logClearSearch,
