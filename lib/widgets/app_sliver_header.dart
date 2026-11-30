@@ -595,6 +595,18 @@ class _MornyeDesktopToolbar extends StatelessWidget {
 
   Widget _build(BuildContext context, bool active) {
     final colorScheme = Theme.of(context).colorScheme;
+    // The reference app's toolbar buttons show no tooltip. A hover delay
+    // that never ends hides them and, unlike TooltipVisibility, keeps their
+    // labels for screen readers.
+    return TooltipTheme(
+      data: TooltipTheme.of(
+        context,
+      ).copyWith(waitDuration: const Duration(days: 1)),
+      child: _bar(context, colorScheme, active),
+    );
+  }
+
+  Widget _bar(BuildContext context, ColorScheme colorScheme, bool active) {
     return SliverAppBar(
       pinned: true,
       toolbarHeight: height,
