@@ -3,13 +3,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/controllers/clickable_metadata.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/unified_library_item.dart';
+import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
+import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/desktop/desktop_link_transfer_actions.dart';
 import 'package:mornye/widgets/desktop/reveal_action.dart';
 import 'package:mornye/widgets/hires_batch_check_sheet.dart';
 import 'package:mornye/widgets/library_selection_playback_actions.dart';
 import 'package:mornye/widgets/playlist_picker_sheet.dart';
+import 'package:mornye/widgets/song_share_sheet.dart' show showSongShare;
 import 'package:mornye/widgets/track_collection_quick_actions.dart';
 import 'package:mornye/services/network_offline_saver.dart';
 import 'package:mornye/widgets/network_offline_actions.dart';
@@ -140,6 +143,16 @@ List<List<ContextMenuAction>> libraryTrackMenuGroups(
           },
         ),
         ?revealMenuAction(context, items.single.filePath, before: onDone),
+        // Share and Favorite, as the reference app's song menu has.
+        ContextMenuAction(
+          icon: Icons.ios_share,
+          label: l10n.trackMetadataShare,
+          onSelected: () {
+            onDone();
+            final track = items.single.toTrack();
+            showSongShare(root, title: track.name, artist: track.artistName);
+          },
+        ),
       ],
     [
       if (onOpenDetails != null && count == 1)
@@ -175,6 +188,8 @@ List<List<ContextMenuAction>> libraryTrackMenuGroups(
           },
         ),
     ],
+    if (count == 1 && onDone != null)
+      [_favoriteAction(context, ref, items.single, onDone: onDone)],
     [
       if (items.every((item) => item.historyItem?.originFilePath != null))
         ContextMenuAction(
@@ -197,4 +212,30 @@ List<List<ContextMenuAction>> libraryTrackMenuGroups(
         ),
     ],
   ];
+}
+
+/// Favorite for one song row, in its own group before the delete actions
+/// as in the reference app; Material names it Loved.
+ContextMenuAction _favoriteAction(
+  BuildContext context,
+  WidgetRef ref,
+  UnifiedLibraryItem item, {
+  required VoidCallback onDone,
+}) {
+  final l10n = context.l10n;
+  final track = item.toTrack();
+  final loved = ref.read(libraryCollectionsProvider).isLoved(track);
+  final mornye = context.isMornye;
+  return ContextMenuAction(
+    icon: loved ? Icons.star_rounded : Icons.star_outline_rounded,
+    label: mornye
+        ? (loved ? l10n.mornyeFavorited : l10n.mornyeFavorite)
+        : (loved
+              ? l10n.trackOptionRemoveFromLoved
+              : l10n.trackOptionAddToLoved),
+    onSelected: () {
+      onDone();
+      ref.read(libraryCollectionsProvider.notifier).toggleLoved(track);
+    },
+  );
 }

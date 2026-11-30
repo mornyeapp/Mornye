@@ -310,9 +310,14 @@ void main() {
     );
     expect(
       labels(row),
-      containsAll([l10n.homeGoToAlbum, l10n.trackOptionCopyTrackAndArtist]),
+      containsAll([
+        l10n.homeGoToAlbum,
+        l10n.trackOptionCopyTrackAndArtist,
+        l10n.trackMetadataShare,
+        l10n.trackOptionAddToLoved,
+      ]),
     );
-    // A collection header (no onDone) and a multiple selection have neither.
+    // A collection header (no onDone) and a multiple selection have none.
     for (final groups in [
       libraryTrackMenuGroups(menuContext, menuRef, items: [song]),
       libraryTrackMenuGroups(
@@ -327,6 +332,7 @@ void main() {
         labels(groups),
         isNot(contains(l10n.trackOptionCopyTrackAndArtist)),
       );
+      expect(labels(groups), isNot(contains(l10n.trackOptionAddToLoved)));
     }
 
     row
