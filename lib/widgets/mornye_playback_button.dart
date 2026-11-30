@@ -454,8 +454,11 @@ class _MornyePlaybackButtonState extends State<MornyePlaybackButton>
           clipBehavior: Clip.none,
           children: [
             Positioned.fill(
+              // Tight, so a disc smaller than the button keeps its size.
               child: OverflowBox(
+                minWidth: diameter,
                 maxWidth: diameter,
+                minHeight: diameter,
                 maxHeight: diameter,
                 child: Transform.translate(
                   offset: widget.pressOffset,

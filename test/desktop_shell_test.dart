@@ -1339,6 +1339,23 @@ void main() {
       expect(controller.calls, isEmpty);
     });
 
+    testWidgets('capsule shuffle and repeat are narrow press buttons', (
+      tester,
+    ) async {
+      await pumpShell(tester, mornye: true, width: 1400);
+
+      final shuffle = find.byKey(const ValueKey('desktop-player-shuffle'));
+      final repeat = find.byKey(const ValueKey('desktop-player-repeat'));
+      expect(tester.getSize(shuffle), const Size(24, 32));
+      expect(
+        find.descendant(of: shuffle, matching: find.byType(Tooltip)),
+        findsNothing,
+      );
+      await tester.tap(shuffle);
+      await tester.tap(repeat);
+      expect(controller.calls, ['shuffle true', 'repeat all']);
+    });
+
     testWidgets('capsule buttons show no tooltip and More opens on release', (
       tester,
     ) async {

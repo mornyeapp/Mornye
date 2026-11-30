@@ -396,23 +396,48 @@ class _MornyeModeButton extends ConsumerWidget {
           _ => AudioServiceRepeatMode.none,
         });
     }
-    return Semantics(
-      toggled: selected,
-      child: AppIconButton(
-        key: ValueKey('desktop-player-${mode.name}'),
-        tooltip: tooltip,
-        iconSize: 12.5,
-        isSelected: selected,
-        color: selected ? colorScheme.primary : colorScheme.onSurfaceVariant,
-        // Narrow 24pt targets, as the reference app's; a fill marks the
-        // active mode by more than its color.
-        style: IconButton.styleFrom(
-          fixedSize: const Size(24, 32),
-          minimumSize: const Size(24, 32),
-          backgroundColor: selected ? MornyeTheme.controlFill(context) : null,
+    // Narrow 24pt targets, as the reference app's: an accent disc of 24pt
+    // marks the active mode, and a press darkens a 30pt one.
+    return MergeSemantics(
+      child: Semantics(
+        toggled: selected,
+        child: IconButtonTheme(
+          data: IconButtonThemeData(
+            style: IconButton.styleFrom(
+              fixedSize: const Size(24, 32),
+              minimumSize: const Size(24, 32),
+              padding: EdgeInsets.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              visualDensity: VisualDensity.compact,
+            ),
+          ),
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              if (selected)
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: colorScheme.primary.withValues(alpha: 0.1),
+                  ),
+                  child: const SizedBox.square(dimension: 24),
+                ),
+              MornyePlaybackButton(
+                key: ValueKey('desktop-player-${mode.name}'),
+                icon: icon,
+                tooltip: tooltip,
+                color: selected
+                    ? colorScheme.primary
+                    : colorScheme.onSurfaceVariant,
+                iconSize: 12.5,
+                padding: EdgeInsets.zero,
+                pointerPress: true,
+                pressDiameter: 30,
+                onPressed: enabled ? onPressed : null,
+              ),
+            ],
+          ),
         ),
-        icon: AppIcon(icon),
-        onPressed: enabled ? onPressed : null,
       ),
     );
   }
