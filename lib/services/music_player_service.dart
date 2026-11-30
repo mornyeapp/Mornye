@@ -2418,6 +2418,26 @@ class MusicPlayerHandler extends BaseAudioHandler
     unawaited(_persistSession(position: playbackState.value.position));
   }
 
+  /// Removes [items] in one queue change, as Up Next's Clear does. The
+  /// current source stays.
+  void removeQueuedItems(Iterable<MediaItem> items) {
+    if (_disposed) return;
+    final drop = Set<MediaItem>.identity()..addAll(items);
+    var removed = false;
+    for (var at = _queueItems.length - 1; at >= 0; at--) {
+      if (at == _index || !drop.contains(_queueItems[at])) continue;
+      _autoplay.dismiss(_media[at]);
+      _removeQueuedAt(at);
+      removed = true;
+    }
+    if (!removed) return;
+    _markSessionQueueChanged();
+    unawaited(_cancelTransitions());
+    queue.add(List<MediaItem>.unmodifiable(_queueItems));
+    _broadcastState();
+    unawaited(_persistSession(position: playbackState.value.position));
+  }
+
   /// Drops the entry at [at], never the current one, from the queue, its
   /// shuffle order and the play history.
   void _removeQueuedAt(int at) {

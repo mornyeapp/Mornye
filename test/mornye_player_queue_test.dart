@@ -33,6 +33,9 @@ class _Player extends MusicPlayerController {
   @override
   void removeQueuedItem(MediaItem item) => removed.add(item.title);
   @override
+  void removeQueuedItems(List<MediaItem> items) =>
+      removed.addAll(items.map((item) => item.title));
+  @override
   Future<void> setShuffle(bool enabled) async => shuffled = enabled;
   @override
   Future<void> setRepeatMode(AudioServiceRepeatMode mode) async =>
@@ -48,6 +51,10 @@ class _Settings extends SettingsNotifier {
 
   @override
   void setAutoplay(bool enabled) => state = state.copyWith(autoplay: enabled);
+
+  @override
+  void setQueueLocked(bool locked) =>
+      state = state.copyWith(queueLocked: locked);
 }
 
 void main() {
@@ -266,6 +273,68 @@ void main() {
       await tester.tap(find.text('Remove from Queue'));
       await tester.pumpAndSettle();
       expect(player.removed, ['Next']);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('Clear removes every song after the current one and hides '
+        'while the queue is locked', (tester) async {
+      final player = _Player();
+      final queue = [
+        for (final name in ['Previous', 'Current', 'Next', 'Last'])
+          MediaItem(id: name, title: name, artist: 'Artist'),
+      ];
+      final theme = MornyeTheme.build(Brightness.dark);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            settingsProvider.overrideWith(_Settings.new),
+            musicPlayerControllerProvider.overrideWithValue(player),
+            currentMediaItemProvider.overrideWithBuild(
+              (ref, notifier) => Stream.value(queue[1]),
+            ),
+            playQueueProvider.overrideWith((ref) => Stream.value(queue)),
+            playbackStateProvider.overrideWith(
+              (ref) => Stream.value(PlaybackState(queueIndex: 1)),
+            ),
+          ],
+          child: MaterialApp(
+            theme: theme,
+            locale: const Locale('en'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(
+              body: SizedBox(
+                width: 257.5,
+                height: 600,
+                child: MornyePlayerQueue(
+                  colorScheme: theme.colorScheme,
+                  foreground: theme.colorScheme.onSurface,
+                  panel: true,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final clear = find.byKey(const ValueKey('queue-panel-clear'));
+      final label = tester.widget<Text>(
+        find.descendant(of: clear, matching: find.byType(Text)),
+      );
+      expect(label.data, 'Clear');
+      expect(label.style?.fontSize, 13);
+      expect(
+        label.style?.color,
+        isSameColorAs(const Color.fromRGBO(255, 69, 58, 1)),
+      );
+
+      await tester.tap(clear);
+      await tester.pump();
+      expect(player.removed, ['Next', 'Last']);
+
+      await tester.tap(findByTooltip('Lock queue'));
+      await tester.pumpAndSettle();
+      expect(clear, findsNothing);
       expect(tester.takeException(), isNull);
     });
   });

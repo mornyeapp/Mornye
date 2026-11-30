@@ -730,6 +730,17 @@ class MusicPlayerController {
       _handler?.removeQueuedItem(item);
     }
   }
+
+  /// Removes [items], such as every song after the current one, at once.
+  void removeQueuedItems(List<MediaItem> items) {
+    if (remote case final remote?) {
+      for (final item in items) {
+        unawaited(remote.removeQueueItem(item));
+      }
+    } else {
+      _handler?.removeQueuedItems(items);
+    }
+  }
 }
 
 /// The controller the player screens use: it follows the active remote

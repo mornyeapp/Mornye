@@ -1,5 +1,6 @@
 import 'package:audio_service/audio_service.dart';
-import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
+import 'package:cupertino_ui/cupertino_ui.dart'
+    show CupertinoButton, CupertinoColors, CupertinoIcons;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart' show RenderSliverMultiBoxAdaptor;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -373,6 +374,33 @@ class _MornyePlayerQueueState extends ConsumerState<MornyePlayerQueue> {
                           ],
                         ),
                       ),
+                      // Measured: Clear is 13 pt systemRed on the title's
+                      // baseline.
+                      if (panelLook && count > 0 && !locked)
+                        Padding(
+                          padding: const EdgeInsetsDirectional.only(
+                            top: 3.75,
+                            end: 8,
+                          ),
+                          child: CupertinoButton(
+                            key: const ValueKey('queue-panel-clear'),
+                            padding: EdgeInsets.zero,
+                            minimumSize: Size.zero,
+                            onPressed: () => controller.removeQueuedItems(
+                              queue.sublist(start),
+                            ),
+                            child: Text(
+                              context.l10n.dialogClear,
+                              style: type.bodyMedium?.copyWith(
+                                fontSize: 13,
+                                height: 19.5 / 13,
+                                color: CupertinoColors.systemRed.resolveFrom(
+                                  context,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
                       if (songs)
                         IconButton(
                           tooltip: context.l10n.queueSaveAsPlaylist,
