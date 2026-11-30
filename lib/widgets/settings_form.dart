@@ -213,6 +213,64 @@ class _FormPressState extends State<_FormPress> {
   }
 }
 
+/// A text field: 13pt text in a 22pt box with a thin rim, ringed in the
+/// accent while it has focus.
+class SettingsFormTextField extends StatelessWidget {
+  const SettingsFormTextField({
+    super.key,
+    required this.controller,
+    this.hintText,
+    this.enabled = true,
+    this.maxLength,
+    this.textCapitalization = TextCapitalization.none,
+    this.onSubmitted,
+  });
+
+  final TextEditingController controller;
+  final String? hintText;
+  final bool enabled;
+  final int? maxLength;
+  final TextCapitalization textCapitalization;
+  final ValueChanged<String>? onSubmitted;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final style = _text(context);
+    final rim = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(5),
+      borderSide: BorderSide(
+        color: colors.onSurface.withValues(alpha: 0.18),
+        width: 0.5,
+      ),
+    );
+    return TextField(
+      controller: controller,
+      enabled: enabled,
+      maxLength: maxLength,
+      textCapitalization: textCapitalization,
+      textInputAction: TextInputAction.done,
+      onSubmitted: onSubmitted,
+      style: style,
+      decoration: InputDecoration(
+        isDense: true,
+        hintText: hintText,
+        hintStyle: style.copyWith(color: colors.onSurfaceVariant),
+        filled: true,
+        fillColor: colors.onSurface.withValues(alpha: 0.05),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+        counterText: '',
+        border: rim,
+        enabledBorder: rim,
+        disabledBorder: rim,
+        focusedBorder: rim.copyWith(
+          borderSide: BorderSide(color: colors.primary, width: 2),
+        ),
+      ),
+    );
+  }
+}
+
 /// A push button: its title in a rounded fill that lightens (or darkens)
 /// at once while held, without the fade of a phone button.
 class SettingsFormPushButton extends StatelessWidget {

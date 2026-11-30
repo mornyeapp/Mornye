@@ -508,6 +508,40 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('a text field takes its label before it in a group', (
+    tester,
+  ) async {
+    final controller = TextEditingController();
+    addTearDown(controller.dispose);
+    await pump(
+      tester,
+      SettingsFormGroup(
+        children: [
+          SettingsFormTitledRow(
+            title: 'Name',
+            child: SettingsFormTextField(
+              controller: controller,
+              hintText: 'Your name',
+            ),
+          ),
+        ],
+      ),
+    );
+
+    final field = find.byType(SettingsFormTextField);
+    final label = find.text('Name:');
+    expect(label, findsOneWidget);
+    expect(
+      tester.getTopLeft(field).dx - tester.getTopRight(label).dx,
+      SettingsFormMetrics.labelGap,
+    );
+    expect(tester.getSize(field).height, lessThanOrEqualTo(24));
+
+    await tester.enterText(field, 'Sam');
+    expect(controller.text, 'Sam');
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('a dialog opened from the form keeps the window theme', (
     tester,
   ) async {

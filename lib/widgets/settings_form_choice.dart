@@ -40,34 +40,68 @@ class SettingsFormChoiceRow extends StatelessWidget {
     );
     final note = this.note;
     final footer = this.footer;
+    return SettingsFormTitledRow(
+      title: title,
+      enabled: enabled,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SettingsFormPopUp(
+            labels: labels,
+            selectedIndex: selectedIndex,
+            onChanged: onChanged,
+            enabled: enabled,
+            semanticLabel: title,
+          ),
+          if (note != null && note.isNotEmpty) ...[
+            const SizedBox(height: 5),
+            Text(
+              note,
+              style: text.copyWith(fontSize: SettingsFormMetrics.noteSize),
+            ),
+          ],
+          if (footer != null) ...[const SizedBox(height: 6), footer],
+        ],
+      ),
+    );
+  }
+}
+
+/// A control with its title in the form: right-aligned before it as
+/// "Title:" in a group's label column, else above it.
+class SettingsFormTitledRow extends StatelessWidget {
+  const SettingsFormTitledRow({
+    super.key,
+    required this.title,
+    required this.child,
+    this.enabled = true,
+  });
+
+  final String title;
+  final Widget child;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final text = theme.textTheme.bodyLarge!.copyWith(
+      fontSize: SettingsFormMetrics.textSize,
+      color: theme.colorScheme.onSurface,
+    );
     final labelWidth = SettingsFormLabelColumn.maybeOf(context);
     final besideLabel = labelWidth != null && labelWidth >= 48;
-    final popUp = SettingsFormPopUp(
-      labels: labels,
-      selectedIndex: selectedIndex,
-      onChanged: onChanged,
-      enabled: enabled,
-      semanticLabel: title,
-    );
-    final column = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (!besideLabel) ...[
-          Text(title, style: text),
-          const SizedBox(height: 4),
-        ],
-        popUp,
-        if (note != null && note.isNotEmpty) ...[
-          const SizedBox(height: 5),
-          Text(
-            note,
-            style: text.copyWith(fontSize: SettingsFormMetrics.noteSize),
-          ),
-        ],
-        if (footer != null) ...[const SizedBox(height: 6), footer],
-      ],
-    );
+    final column = besideLabel
+        ? child
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(title, style: text),
+              const SizedBox(height: 4),
+              child,
+            ],
+          );
     if (!besideLabel) {
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 4),
