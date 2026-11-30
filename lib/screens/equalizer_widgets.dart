@@ -654,7 +654,10 @@ class _BandFader extends StatelessWidget {
                   max: 15,
                   origin: 0,
                   step: 0.5,
-                  knobRadius: ((width - 8) / 2).clamp(9.0, 14.0),
+                  // The form's knobs are 14.5 pt, as its other sliders'.
+                  knobRadius: MornyeSettingsForm.of(context)
+                      ? 7.25
+                      : ((width - 8) / 2).clamp(9.0, 14.0),
                   semanticLabel: semanticLabel,
                   semanticFormatterCallback: semantics,
                   onChanged: (v) => onChanged(_snap(v, 0.5)),
