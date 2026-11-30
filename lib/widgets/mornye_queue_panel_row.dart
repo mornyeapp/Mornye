@@ -9,6 +9,8 @@ import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/desktop/desktop_selection.dart';
+import 'package:mornye/widgets/desktop/desktop_window.dart'
+    show desktopWindowActive;
 import 'package:mornye/widgets/mornye_context_menu.dart';
 import 'package:mornye/widgets/mornye_squircle_border.dart';
 import 'package:mornye/widgets/player_kinds/player_kind_state.dart';
@@ -72,15 +74,27 @@ class _MornyeQueuePanelRowState extends State<MornyeQueuePanelRow> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ValueListenableBuilder<bool>(
+    valueListenable: desktopWindowActive,
+    builder: (context, active, _) => _buildRow(context, active: active),
+  );
+
+  /// In a window in the background a marked row turns gray and keeps its
+  /// text colors, as the reference's does.
+  Widget _buildRow(BuildContext context, {required bool active}) {
     final scheme = widget.colorScheme;
-    final marked = widget.marked;
+    final marked = widget.marked && active;
     final type = Theme.of(context).textTheme;
     final dots = marked
         ? Colors.white
         : _hovered
         ? scheme.primary
         : scheme.onSurfaceVariant;
+    final Color? fill = marked
+        ? queuePanelSelectionColor(scheme)
+        : widget.marked
+        ? widget.foreground.withValues(alpha: 0.15)
+        : null;
     return MouseRegion(
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
@@ -112,7 +126,7 @@ class _MornyeQueuePanelRowState extends State<MornyeQueuePanelRow> {
                 padding: const EdgeInsets.symmetric(horizontal: 10),
                 child: DecoratedBox(
                   decoration: BoxDecoration(
-                    color: marked ? queuePanelSelectionColor(scheme) : null,
+                    color: fill,
                     borderRadius: BorderRadius.circular(6),
                   ),
                   child: Row(

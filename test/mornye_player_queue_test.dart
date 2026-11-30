@@ -10,6 +10,8 @@ import 'package:mornye/models/settings.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/desktop/desktop_selection.dart'
+    show DesktopDoubleClick;
 import 'package:mornye/widgets/mornye_player_queue.dart';
 import 'package:mornye/widgets/mornye_queue_panel_row.dart';
 import 'package:mornye/widgets/player_queue_artwork.dart';
@@ -125,7 +127,12 @@ void main() {
 
   group('desktop panel', () {
     setUp(() => debugDesktopPlatformOverride = true);
-    tearDown(() => debugDesktopPlatformOverride = null);
+    tearDown(() {
+      debugDesktopPlatformOverride = null;
+      TestWidgetsFlutterBinding.instance.handleAppLifecycleStateChanged(
+        AppLifecycleState.resumed,
+      );
+    });
 
     testWidgets('rows are 48 pt, mark on a click, play on a double click '
         'and open their menu', (tester) async {
@@ -224,6 +231,21 @@ void main() {
       expect(fill('Last'), queuePanelSelectionColor(scheme));
       expect(fill('Next'), isNull);
       expect(dots('Last'), Colors.white);
+      // With another app in front the mark turns gray and the text keeps
+      // its colors.
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      await tester.pump();
+      expect(fill('Last'), scheme.onSurface.withValues(alpha: 0.15));
+      expect(
+        tester.widget<Text>(find.text('Last')).style?.color,
+        isNot(Colors.white),
+      );
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+      expect(fill('Last'), queuePanelSelectionColor(scheme));
+      DesktopDoubleClick.reset();
+      await tester.tap(find.text('Last'));
+      await tester.pump();
       await tester.tap(find.text('Last'));
       await tester.pump();
       expect(player.jumpedTo, 3);
