@@ -8,6 +8,7 @@ import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/animation_utils.dart';
+import 'package:mornye/widgets/cover_caption.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/desktop/desktop_row_grid.dart';
 import 'package:mornye/widgets/desktop/desktop_scroll_arrows.dart';
@@ -362,28 +363,34 @@ class RadioStationCard extends ConsumerWidget {
                       ),
                   ],
                 ),
-                const SizedBox(height: 8),
+                SizedBox(height: coverCaptionGap(context)),
                 Text(
                   station.name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.labelLarge?.copyWith(
-                    color: current ? colors.primary : colors.onSurface,
-                    // Small regular type under a cover in Mornye, as on Home.
-                    fontSize: context.isMornye ? 13 : null,
-                    fontWeight: current
-                        ? FontWeight.w600
-                        : context.isMornye
-                        ? FontWeight.w400
-                        : null,
+                  style: coverCaptionStyle(
+                    context,
+                    theme.textTheme.labelLarge?.copyWith(
+                      color: current ? colors.primary : colors.onSurface,
+                      // Small regular type under a cover in Mornye, as on Home.
+                      fontSize: context.isMornye ? 13 : null,
+                      fontWeight: current
+                          ? FontWeight.w600
+                          : context.isMornye
+                          ? FontWeight.w400
+                          : null,
+                    ),
                   ),
                 ),
                 Text(
                   subtitle,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: colors.onSurfaceVariant,
+                  style: coverCaptionStyle(
+                    context,
+                    theme.textTheme.bodySmall?.copyWith(
+                      color: colors.onSurfaceVariant,
+                    ),
                   ),
                 ),
               ],

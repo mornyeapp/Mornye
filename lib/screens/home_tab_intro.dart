@@ -1455,24 +1455,30 @@ class _HomeShelfTile extends StatelessWidget {
                 borderRadius: BorderRadius.circular(radius),
                 child: SizedBox.square(dimension: size, child: cover),
               ),
-              const SizedBox(height: 8),
+              SizedBox(height: coverCaptionGap(context)),
               Text(
                 title,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: textTheme.labelLarge?.copyWith(
-                  color: colorScheme.onSurface,
-                  fontSize: compactText ? 13 : null,
-                  fontWeight: compactText ? FontWeight.w400 : null,
+                style: coverCaptionStyle(
+                  context,
+                  textTheme.labelLarge?.copyWith(
+                    color: colorScheme.onSurface,
+                    fontSize: compactText ? 13 : null,
+                    fontWeight: compactText ? FontWeight.w400 : null,
+                  ),
                 ),
               ),
               Text(
                 subtitle,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: textTheme.bodySmall?.copyWith(
-                  color: colorScheme.onSurfaceVariant,
-                  fontSize: compactText ? 13 : null,
+                style: coverCaptionStyle(
+                  context,
+                  textTheme.bodySmall?.copyWith(
+                    color: colorScheme.onSurfaceVariant,
+                    fontSize: compactText ? 13 : null,
+                  ),
                 ),
               ),
             ],

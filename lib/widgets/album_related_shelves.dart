@@ -29,6 +29,7 @@ import 'package:mornye/utils/provider_resource_ids.dart';
 import 'package:mornye/widgets/animation_utils.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
+import 'package:mornye/widgets/cover_caption.dart';
 import 'package:mornye/widgets/desktop/desktop_scroll_arrows.dart';
 import 'package:mornye/widgets/desktop/hover_play_button.dart';
 import 'package:mornye/widgets/expressive_button.dart';
@@ -394,6 +395,10 @@ double _lineHeight(BuildContext context, TextStyle? style) =>
     MediaQuery.textScalerOf(context).scale(style?.fontSize ?? 14) *
     (style?.height ?? 1.35);
 
+/// A Mornye computer sets the caption's lines on their own 15pt pitch.
+double _subtitleGap(BuildContext context) =>
+    context.isMornye && isDesktopPlatform ? 0 : 2;
+
 class _AlbumShelf extends StatelessWidget {
   const _AlbumShelf({
     super.key,
@@ -425,9 +430,11 @@ class _AlbumShelf extends StatelessWidget {
         final hasSubtitle = items.any((item) => item.subtitle != null);
         final height =
             geometry.cover +
-            8 +
+            coverCaptionGap(context) +
             2 * _lineHeight(context, styles.title) +
-            (hasSubtitle ? 2 + _lineHeight(context, styles.subtitle) : 0) +
+            (hasSubtitle
+                ? _subtitleGap(context) + _lineHeight(context, styles.subtitle)
+                : 0) +
             4;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -480,14 +487,20 @@ class _CaptionStyles {
     final colors = theme.colorScheme;
     final mornye = context.isMornye;
     return _CaptionStyles(
-      (mornye ? theme.textTheme.labelLarge : theme.textTheme.bodyMedium)
-          ?.copyWith(
-            color: colors.onSurface,
-            // Small regular type under a cover in Mornye, as on Home.
-            fontSize: mornye ? 13 : null,
-            fontWeight: mornye ? FontWeight.w400 : FontWeight.w500,
-          ),
-      theme.textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant),
+      coverCaptionStyle(
+        context,
+        (mornye ? theme.textTheme.labelLarge : theme.textTheme.bodyMedium)
+            ?.copyWith(
+              color: colors.onSurface,
+              // Small regular type under a cover in Mornye, as on Home.
+              fontSize: mornye ? 13 : null,
+              fontWeight: mornye ? FontWeight.w400 : FontWeight.w500,
+            ),
+      ),
+      coverCaptionStyle(
+        context,
+        theme.textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant),
+      ),
     );
   }
 
@@ -615,7 +628,7 @@ class _ShelfCard extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(height: 8),
+          SizedBox(height: coverCaptionGap(context)),
           Flexible(
             child: Text(
               item.title,
@@ -625,7 +638,7 @@ class _ShelfCard extends StatelessWidget {
             ),
           ),
           if (subtitle != null) ...[
-            const SizedBox(height: 2),
+            SizedBox(height: _subtitleGap(context)),
             Text(
               subtitle,
               maxLines: 1,

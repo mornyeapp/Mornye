@@ -6,6 +6,7 @@ import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/animation_utils.dart';
+import 'package:mornye/widgets/cover_caption.dart';
 import 'package:mornye/widgets/podcasts/podcast_common.dart';
 import 'package:mornye/widgets/track_card.dart';
 
@@ -102,27 +103,33 @@ class PodcastShowTile extends StatelessWidget {
                 aspectRatio: 1,
                 child: PodcastArtwork(url: imageUrl, borderRadius: radius),
               ),
-              const SizedBox(height: 8),
+              SizedBox(height: coverCaptionGap(context)),
               Text(
                 title,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.labelLarge?.copyWith(
-                  color: colorScheme.onSurface,
-                  // Small regular type under a cover in Mornye, as on Home.
-                  fontSize: context.isMornye ? 13 : null,
-                  fontWeight: context.isMornye ? FontWeight.w400 : null,
+                style: coverCaptionStyle(
+                  context,
+                  theme.textTheme.labelLarge?.copyWith(
+                    color: colorScheme.onSurface,
+                    // Small regular type under a cover in Mornye, as on Home.
+                    fontSize: context.isMornye ? 13 : null,
+                    fontWeight: context.isMornye ? FontWeight.w400 : null,
+                  ),
                 ),
               ),
               Text(
                 subtitle,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: highlight
-                      ? colorScheme.primary
-                      : colorScheme.onSurfaceVariant,
-                  fontWeight: highlight ? FontWeight.w600 : null,
+                style: coverCaptionStyle(
+                  context,
+                  theme.textTheme.bodySmall?.copyWith(
+                    color: highlight
+                        ? colorScheme.primary
+                        : colorScheme.onSurfaceVariant,
+                    fontWeight: highlight ? FontWeight.w600 : null,
+                  ),
                 ),
               ),
             ],

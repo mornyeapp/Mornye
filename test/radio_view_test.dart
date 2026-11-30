@@ -783,6 +783,17 @@ void main() {
       // Saved stations make a shelf of tiles, as the world's.
       expect(find.byType(RadioPresetGrid), findsNothing);
       expect(find.byType(RadioStationShelf), findsNWidgets(2));
+      // A computer captions a cover in 12pt type on a 15pt line.
+      final caption = tester.widget<Text>(
+        find
+            .descendant(
+              of: find.byType(RadioStationShelf).first,
+              matching: find.text('Station A'),
+            )
+            .first,
+      );
+      expect(caption.style?.fontSize, 12);
+      expect(caption.style?.height, 1.25);
     });
 
     testWidgets('the genres to browse are filled buttons', (tester) async {
