@@ -1390,6 +1390,33 @@ void main() {
       expect(volumeWrites, isEmpty);
     });
 
+    testWidgets('the capsule title shows a favorite star under the pointer', (
+      tester,
+    ) async {
+      await pumpShell(tester, mornye: true, width: 1400);
+
+      final star = find.byKey(const ValueKey('desktop-player-favorite'));
+      final title = find.text('A song');
+      expect(star, findsNothing);
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      addTearDown(mouse.removePointer);
+      await mouse.addPointer(location: Offset.zero);
+      await mouse.moveTo(tester.getCenter(title.first));
+      await tester.pump();
+      expect(star, findsOneWidget);
+      expect(find.bySemanticsLabel('Add to Loved'), findsOneWidget);
+      final starRect = tester.getRect(star);
+      expect(starRect.left, tester.getRect(title.first).right);
+      expect(
+        find.descendant(of: star, matching: find.byType(Icon)),
+        findsOneWidget,
+      );
+
+      await mouse.moveTo(Offset.zero);
+      await tester.pump();
+      expect(star, findsNothing);
+    });
+
     testWidgets('the capsule More menu holds Cast', (tester) async {
       await pumpShell(tester, mornye: true, width: 1400);
 

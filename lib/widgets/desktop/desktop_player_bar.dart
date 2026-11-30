@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:audio_service/audio_service.dart';
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/gestures.dart'
     show PointerDeviceKind, kPrimaryMouseButton;
 import 'package:material_ui/material_ui.dart';
@@ -50,6 +51,8 @@ import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/mornye_context_menu.dart' show mornyeMenuAnchor;
 import 'package:mornye/widgets/mornye_playback_button.dart';
 import 'package:mornye/widgets/mornye_player_background.dart';
+import 'package:mornye/widgets/mornye_player_favorite_button.dart'
+    show togglePlayerItemLoved, watchPlayerItemLoved;
 import 'package:mornye/widgets/overflow_marquee.dart';
 import 'package:mornye/widgets/player_artwork.dart';
 import 'package:mornye/widgets/player_kinds/player_kind_state.dart';
@@ -913,7 +916,7 @@ class _SeekRow extends ConsumerWidget {
 /// The Mornye center display: artwork, then the title and artist aligned
 /// over a thin progress bar. Clicking the artwork or text opens Now
 /// Playing. With nothing loaded it shows a music glyph.
-class _MornyeLcd extends StatelessWidget {
+class _MornyeLcd extends StatefulWidget {
   const _MornyeLcd({required this.mediaItem});
 
   static const double _artworkSize = 34;
@@ -921,8 +924,22 @@ class _MornyeLcd extends StatelessWidget {
   final MediaItem? mediaItem;
 
   @override
+  State<_MornyeLcd> createState() => _MornyeLcdState();
+}
+
+class _MornyeLcdState extends State<_MornyeLcd> {
+  /// The pointer over the LCD shows the title's favorite star.
+  final _hovered = ValueNotifier(false);
+
+  @override
+  void dispose() {
+    _hovered.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final item = mediaItem;
+    final item = widget.mediaItem;
     final colorScheme = Theme.of(context).colorScheme;
     if (item == null) {
       return Semantics(
@@ -938,7 +955,7 @@ class _MornyeLcd extends StatelessWidget {
       );
     }
     // Made outside the LayoutBuilder, so a resize frame only lays them out.
-    final lines = _MornyeLcdLines(mediaItem: item);
+    final lines = _MornyeLcdLines(mediaItem: item, hovered: _hovered);
     // Artwork and left-aligned lines centered on the capsule, as the
     // reference app's, with a hairline progress track under them from the
     // artwork's edge.
@@ -948,6 +965,8 @@ class _MornyeLcd extends StatelessWidget {
         Positioned.fill(
           child: MouseRegion(
             cursor: SystemMouseCursors.click,
+            onEnter: (_) => _hovered.value = true,
+            onExit: (_) => _hovered.value = false,
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTap: _toggleNowPlaying,
@@ -956,7 +975,7 @@ class _MornyeLcd extends StatelessWidget {
                   _MornyeLcdArtwork(
                     child: _Artwork(
                       mediaItem: item,
-                      size: _artworkSize,
+                      size: _MornyeLcd._artworkSize,
                       radius: 5,
                     ),
                   ),
@@ -1197,9 +1216,10 @@ class _MornyeLcdArtworkState extends State<_MornyeLcdArtwork> {
 /// The display's title and "artist · album" line, both left-aligned.
 /// A line too long for the capsule scrolls twice, then rests at its start.
 class _MornyeLcdLines extends ConsumerWidget {
-  const _MornyeLcdLines({required this.mediaItem});
+  const _MornyeLcdLines({required this.mediaItem, required this.hovered});
 
   final MediaItem mediaItem;
+  final ValueListenable<bool> hovered;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1220,23 +1240,37 @@ class _MornyeLcdLines extends ConsumerWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          OverflowMarquee(
-            resetKey: (mediaItem.id, mediaItem.title),
-            playing: playing,
-            maxCycles: 2,
-            child: ExplicitTrackTitle(
-              title: mediaItem.title,
-              explicit:
-                  parseExplicitFlag(mediaItem.extras?['explicit']) == true,
-              style: style?.copyWith(
-                color: colorScheme.onSurface,
-                fontWeight: FontWeight.w600,
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(
+                child: OverflowMarquee(
+                  resetKey: (mediaItem.id, mediaItem.title),
+                  playing: playing,
+                  maxCycles: 2,
+                  child: ExplicitTrackTitle(
+                    title: mediaItem.title,
+                    explicit:
+                        parseExplicitFlag(mediaItem.extras?['explicit']) ==
+                        true,
+                    style: style?.copyWith(
+                      color: colorScheme.onSurface,
+                      fontWeight: FontWeight.w600,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    // The library's square; its look in the capsule is
+                    // unmeasured.
+                    badge: const LibraryExplicitBadge(
+                      content: null,
+                      album: true,
+                    ),
+                  ),
+                ),
               ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              // The library's square; its look in the capsule is unmeasured.
-              badge: const LibraryExplicitBadge(content: null, album: true),
-            ),
+              if (mediaKindOf(mediaItem).isSong)
+                _MornyeLcdFavorite(mediaItem: mediaItem, hovered: hovered),
+            ],
           ),
           // The capsule has two lines: while the desktop follows a phone,
           // the second names it instead.
@@ -1267,12 +1301,60 @@ class _MornyeLcdLines extends ConsumerWidget {
   }
 }
 
+/// The title's favorite star, as the reference app's LCD: a dim outline
+/// that shows at once while the pointer is over the LCD. A loved song keeps
+/// a filled star.
+class _MornyeLcdFavorite extends ConsumerWidget {
+  const _MornyeLcdFavorite({required this.mediaItem, required this.hovered});
+
+  final MediaItem mediaItem;
+  final ValueListenable<bool> hovered;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final loved = watchPlayerItemLoved(ref, mediaItem);
+    final l10n = context.l10n;
+    return ValueListenableBuilder<bool>(
+      valueListenable: hovered,
+      builder: (context, hovered, _) {
+        if (!hovered && !loved) return const SizedBox.shrink();
+        return Semantics(
+          button: true,
+          toggled: loved,
+          label: loved
+              ? l10n.trackOptionRemoveFromLoved
+              : l10n.trackOptionAddToLoved,
+          excludeSemantics: true,
+          child: GestureDetector(
+            key: const ValueKey('desktop-player-favorite'),
+            behavior: HitTestBehavior.opaque,
+            onTap: () => togglePlayerItemLoved(context, ref, mediaItem),
+            child: Padding(
+              // Measured: 10pt of ink, 4pt after the title's, its foot on
+              // the baseline.
+              padding: const EdgeInsetsDirectional.only(start: 3.5),
+              child: Icon(
+                loved ? CupertinoIcons.star_fill : CupertinoIcons.star,
+                size: 11,
+                color: Theme.of(
+                  context,
+                ).colorScheme.onSurface.withValues(alpha: 0.25),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
 /// Lyrics and Up Next, which toggle the trailing inspector, downloads, and
 /// volume. Material fills its third of the bar, with phones and downloads
 /// after Up Next and then the volume slider, and paused local playback adds
 /// a dismiss button. The Mornye capsule, as the reference app's, has only
-/// phones, lyrics, Up Next and a volume button whose slider opens in a
-/// popover; downloads, the mini player and dismiss are in the LCD's More.
+/// phones, lyrics, Up Next and a volume button whose slider grows in a pill
+/// over lyrics and Up Next; downloads, the mini player, dismiss and Cast are
+/// in the LCD's More.
 /// The phones button shows only while a phone is connected over Mornye Link.
 class _TrailingControls extends ConsumerWidget {
   const _TrailingControls({required this.enabled, this.appTheme});
