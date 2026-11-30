@@ -1525,6 +1525,18 @@ void main() {
       expect(home.height, 32);
       // The sidebar runs to the window's edge, so its rows bring the inset.
       expect(home.left, 10);
+      // Measured on the reference: a 19.5pt icon, the label at 55pt.
+      final homeRow = find.ancestor(
+        of: find.text('home'),
+        matching: find.byType(InkWell),
+      );
+      expect(
+        tester.getSize(
+          find.descendant(of: homeRow, matching: find.byType(AppIcon)),
+        ),
+        const Size.square(19.5),
+      );
+      expect(tester.getRect(find.text('home')).left, 55);
     });
 
     testWidgets('the Store row sits at the bottom, over the account row', (

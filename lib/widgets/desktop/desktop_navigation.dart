@@ -2010,7 +2010,9 @@ class _SidebarSectionHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsetsDirectional.fromSTEB(6, 13.5, 10, 1.5),
+    // Measured on the reference: the heading's ink starts 38pt under the
+    // row above's and 25.75pt over the row below's.
+    padding: const EdgeInsetsDirectional.fromSTEB(6, 14.5, 10, 1),
     child: Semantics(
       header: true,
       child: ValueListenableBuilder<bool>(
@@ -2021,6 +2023,8 @@ class _SidebarSectionHeader extends StatelessWidget {
             label,
             style: style?.copyWith(
               fontWeight: FontWeight.w600,
+              // The Mac's tracking at 11pt, as the reference's headings.
+              letterSpacing: 0.06,
               // An inactive window dims the panel's text.
               color: active
                   ? null
@@ -2108,17 +2112,18 @@ class _SidebarRow extends StatelessWidget {
                 constraints: const BoxConstraints(minHeight: height),
                 child: Row(
                   children: [
-                    // Icon centered at 37pt and label at 56pt from the panel
-                    // edge.
-                    const SizedBox(width: 18),
+                    // Measured on the reference: icon ink about 16pt,
+                    // centered at 37.5pt, and the label at 55pt from the
+                    // panel edge.
+                    const SizedBox(width: 17.75),
                     AppIcon(
                       icon,
-                      size: 18,
+                      size: 19.5,
                       color: active
                           ? colorScheme.primary
                           : colorScheme.onSurface.withValues(alpha: 0.18),
                     ),
-                    const SizedBox(width: 10),
+                    const SizedBox(width: 7.75),
                     Expanded(
                       child: Text(
                         label,
