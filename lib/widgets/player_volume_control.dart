@@ -27,6 +27,7 @@ class PlayerVolumeControl extends ConsumerStatefulWidget {
     super.key,
     this.foreground = Colors.white,
     this.compact = false,
+    this.trackOnly = false,
   });
 
   /// Mornye only: the tint of the slider and glyphs over the player artwork.
@@ -35,6 +36,10 @@ class PlayerVolumeControl extends ConsumerStatefulWidget {
   /// Mornye only: the desktop player's small capsule, with the slider and
   /// one loud speaker glyph after it.
   final bool compact;
+
+  /// Mornye only: the player bar's volume pill, a bare track; the pill's
+  /// speaker is a button of its own.
+  final bool trackOnly;
 
   @override
   ConsumerState<PlayerVolumeControl> createState() =>
@@ -79,6 +84,11 @@ class _PlayerVolumeControlState extends ConsumerState<PlayerVolumeControl> {
   /// be a frame old. While asking, the guard already holds the finger's.
   void _end(double value) {
     if (!_loud.asking) _request(value);
+  }
+
+  void _changeEnd(double value) {
+    _dragging = false;
+    _end(value);
   }
 
   Future<void> _confirmLoud(double level) async {
@@ -180,11 +190,30 @@ class _PlayerVolumeControlState extends ConsumerState<PlayerVolumeControl> {
             },
       child: Padding(
         // The compact track starts 12 pt in; the speaker ends 12.5 pt in.
-        padding: widget.compact
+        padding: widget.trackOnly
+            ? EdgeInsets.zero
+            : widget.compact
             ? const EdgeInsetsDirectional.fromSTEB(12, 0, 12.5, 0)
             : const EdgeInsets.symmetric(horizontal: 28),
         child: !context.isMornye
             ? _materialSlider(context, value, enabled: volume != null)
+            : widget.trackOnly
+            ? IgnorePointer(
+                ignoring: volume == null,
+                // An 8 pt white track with no knob, as the reference app's
+                // player bar pill; muted, the whole track is dim.
+                child: MornyePlayerSlider(
+                  value: value,
+                  height: 24,
+                  inset: 0,
+                  trackHeight: 8,
+                  activeColor: widget.foreground,
+                  inactiveColor: widget.foreground.withValues(alpha: 0.33),
+                  onChangeStart: (_) => _startGesture(),
+                  onChanged: _request,
+                  onChangeEnd: _changeEnd,
+                ),
+              )
             : Row(
                 children: [
                   if (!widget.compact) ...[
@@ -218,10 +247,7 @@ class _PlayerVolumeControlState extends ConsumerState<PlayerVolumeControl> {
                             ),
                             onChangeStart: (_) => _startGesture(),
                             onChanged: _request,
-                            onChangeEnd: (value) {
-                              _dragging = false;
-                              _end(value);
-                            },
+                            onChangeEnd: _changeEnd,
                           ),
                         ),
                       ),

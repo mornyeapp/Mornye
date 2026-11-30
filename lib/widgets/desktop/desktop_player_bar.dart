@@ -3,6 +3,8 @@ import 'dart:math' as math;
 
 import 'package:audio_service/audio_service.dart';
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
+import 'package:flutter/gestures.dart'
+    show PointerDeviceKind, kPrimaryMouseButton;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/controllers/player_metadata_controller.dart';
@@ -17,6 +19,7 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/player_artwork_theme.dart';
 import 'package:mornye/services/cast_output.dart';
 import 'package:mornye/services/link/desktop/link_desktop_host.dart';
+import 'package:mornye/services/playback_deck.dart' show playbackOutputVolume;
 import 'package:mornye/utils/audio_quality_badge_policy.dart';
 import 'package:mornye/utils/lyrics_parser.dart';
 import 'package:mornye/utils/lyrics_timeline.dart';
@@ -1043,6 +1046,7 @@ class _MornyeLcdTrailingState extends ConsumerState<_MornyeLcdTrailing> {
   void _openMore(BuildContext button, {required bool canDismiss}) {
     final l10n = context.l10n;
     final box = mornyeMenuAnchor(button);
+    final cast = CastOutput.instance;
     unawaited(
       showDesktopPlayerMoreMenu(
         button,
@@ -1056,6 +1060,13 @@ class _MornyeLcdTrailingState extends ConsumerState<_MornyeLcdTrailing> {
         metadata: _metadata,
         colorScheme: Theme.of(context).colorScheme,
         extras: [
+          // The capsule has no Cast button; the bar's own actions hold it.
+          DesktopPlayerMenuExtra(
+            cast.connected
+                ? cast.deviceName ?? l10n.audioOutputCast
+                : l10n.audioOutputCast,
+            () => showCastDevicePicker(context, output: cast),
+          ),
           DesktopPlayerMenuExtra(l10n.libraryDownloads, showDesktopDownloads),
           if (desktopMiniPlayerSupported)
             DesktopPlayerMenuExtra(
@@ -1290,18 +1301,19 @@ class _TrailingControls extends ConsumerWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         const DesktopLinkDevicesButton(),
-        ValueListenableBuilder<DesktopInspectorPanel?>(
-          valueListenable: desktopInspectorPanel,
-          builder: (context, panel, _) => Row(
-            mainAxisSize: MainAxisSize.min,
-            children: _inspectorToggles(
-              context,
-              panel,
-              lyrics: ref.watch(playerMediaKindProvider).isSong,
+        _MornyeVolume(
+          covered: ValueListenableBuilder<DesktopInspectorPanel?>(
+            valueListenable: desktopInspectorPanel,
+            builder: (context, panel, _) => Row(
+              mainAxisSize: MainAxisSize.min,
+              children: _inspectorToggles(
+                context,
+                panel,
+                lyrics: ref.watch(playerMediaKindProvider).isSong,
+              ),
             ),
           ),
         ),
-        const _MornyeVolumeButton(),
       ],
     );
   }
@@ -1444,19 +1456,52 @@ Future<void> _dismissDesktopPlayer(WidgetRef ref) async {
   closeDesktopNowPlaying();
 }
 
-/// The Mornye capsule's volume button. Its glyph follows the level, and a
-/// click opens the slider in a popover above the capsule.
-class _MornyeVolumeButton extends ConsumerStatefulWidget {
-  const _MornyeVolumeButton();
+/// The level the capsule's speaker muted; unmuting restores it.
+double? _volumeBeforeMute;
+
+/// An exponential ease-out with a 67 ms time constant over 400 ms, fitted
+/// to the reference app's volume pill at 60 fps.
+class _ExpoOut extends Curve {
+  const _ExpoOut();
 
   @override
-  ConsumerState<_MornyeVolumeButton> createState() =>
-      _MornyeVolumeButtonState();
+  double transformInternal(double t) =>
+      (1 - math.exp(-6 * t)) / (1 - math.exp(-6));
 }
 
-class _MornyeVolumeButtonState extends ConsumerState<_MornyeVolumeButton> {
-  final _menu = MenuController();
+/// The Mornye capsule's volume, as the reference app's: pressing the
+/// speaker grows a glass pill with the slider leftward over [covered],
+/// which fades out under it, and the pill folds once the pointer leaves.
+/// A click on the speaker while the pill is open mutes or unmutes.
+class _MornyeVolume extends ConsumerStatefulWidget {
+  const _MornyeVolume({required this.covered});
+
+  /// The buttons the open pill covers.
+  final Widget covered;
+
+  @override
+  ConsumerState<_MornyeVolume> createState() => _MornyeVolumeState();
+}
+
+class _MornyeVolumeState extends ConsumerState<_MornyeVolume>
+    with TickerProviderStateMixin {
+  // Measured on the reference app: a 40pt pill, 113pt wide when open, grows
+  // from a disc around the speaker, 1pt past the row's end. Its 54pt track
+  // ends 23pt and starts 77pt before the speaker's center.
+  static const _pillHeight = 40.0;
+  static const _openWidth = 113.0;
+  static const _speakerCenter = 18.5;
+  static const _trackEnd = 23.0;
+  static const _trackStart = 77.0;
+  static const _buttonSize = Size(37, 32);
+
   final _cast = CastOutput.instance;
+  late final _pill = AnimationController(vsync: this);
+  late final _covers = AnimationController(vsync: this, value: 1);
+  bool _open = false;
+  bool _openedOnPress = false;
+  bool _hovered = false;
+  bool _dragging = false;
 
   @override
   void initState() {
@@ -1467,6 +1512,8 @@ class _MornyeVolumeButtonState extends ConsumerState<_MornyeVolumeButton> {
   @override
   void dispose() {
     _cast.removeListener(_castChanged);
+    _pill.dispose();
+    _covers.dispose();
     super.dispose();
   }
 
@@ -1474,9 +1521,174 @@ class _MornyeVolumeButtonState extends ConsumerState<_MornyeVolumeButton> {
     if (mounted) setState(() {});
   }
 
+  Duration _paced(int milliseconds) => MediaQuery.disableAnimationsOf(context)
+      ? Duration.zero
+      : MotionPace.duration(Duration(milliseconds: milliseconds));
+
+  // Measured: the pill opens in about 400ms as the buttons under it fade
+  // in 120; it folds in 100 and they come back over 300 after 50.
+  void _show() {
+    if (_open) return;
+    setState(() => _open = true);
+    _pill.animateTo(1, duration: _paced(400), curve: const _ExpoOut());
+    _covers.animateTo(0, duration: _paced(120));
+  }
+
+  void _hide() {
+    if (!_open) return;
+    setState(() => _open = false);
+    _pill.animateTo(0, duration: _paced(100));
+    _covers.animateTo(
+      1,
+      duration: _paced(350),
+      curve: const Interval(1 / 7, 1, curve: Curves.easeOutCubic),
+    );
+  }
+
+  void _endDrag() {
+    _dragging = false;
+    if (!_hovered) _hide();
+  }
+
+  /// A level raised since the mute counts as unmuted.
+  void _toggleMute() {
+    final write = ref.read(systemVolumeWriterProvider);
+    final muted = _volumeBeforeMute;
+    if (muted != null && playbackOutputVolume.value <= 0) {
+      _volumeBeforeMute = null;
+      unawaited(write(muted));
+      return;
+    }
+    final level = playbackOutputVolume.value;
+    if (level <= 0) return;
+    _volumeBeforeMute = level;
+    unawaited(write(0));
+  }
+
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    return MouseRegion(
+      onEnter: (_) => _hovered = true,
+      onExit: (_) {
+        _hovered = false;
+        if (!_dragging) _hide();
+      },
+      child: Padding(
+        // The pill's full height counts as over it.
+        padding: EdgeInsets.symmetric(
+          vertical: (_pillHeight - _buttonSize.height) / 2,
+        ),
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                FadeTransition(
+                  opacity: _covers,
+                  child: IgnorePointer(ignoring: _open, child: widget.covered),
+                ),
+                SizedBox.fromSize(size: _buttonSize),
+              ],
+            ),
+            _pillLayer(),
+            _trackLayer(colorScheme),
+            PositionedDirectional(
+              end: 0,
+              top: 0,
+              width: _buttonSize.width,
+              height: _buttonSize.height,
+              child: _speaker(colorScheme),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _pillLayer() => AnimatedBuilder(
+    animation: _pill,
+    builder: (context, _) {
+      final t = _pill.value;
+      return PositionedDirectional(
+        end: -1,
+        top: (_buttonSize.height - _pillHeight) / 2,
+        width: _pillHeight + (_openWidth - _pillHeight) * t,
+        height: _pillHeight,
+        child: t == 0
+            ? const SizedBox.shrink()
+            : IgnorePointer(
+                child: MornyeGlassPanel(
+                  radius: _pillHeight / 2,
+                  highlightBorder: true,
+                  // About 40 levels lighter than the capsule, as measured,
+                  // and lighter at the top.
+                  tintColor: Colors.white,
+                  tintOpacity: 0.39,
+                  // It shows at once and fades as it folds.
+                  glassProgress: _open ? (t * 4).clamp(0.0, 1.0) : t,
+                  child: Opacity(
+                    opacity: _open ? 1 : t,
+                    child: const DecoratedBox(
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.all(
+                          Radius.circular(_pillHeight / 2),
+                        ),
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          stops: [0, 0.5, 0.5, 1],
+                          colors: [
+                            Color(0x1BFFFFFF),
+                            Color(0x00FFFFFF),
+                            Color(0x00000000),
+                            Color(0x30000000),
+                          ],
+                        ),
+                      ),
+                      child: SizedBox.expand(),
+                    ),
+                  ),
+                ),
+              ),
+      );
+    },
+  );
+
+  Widget _trackLayer(ColorScheme colorScheme) => AnimatedBuilder(
+    animation: _pill,
+    child: Listener(
+      onPointerDown: (_) => _dragging = true,
+      onPointerUp: (_) => _endDrag(),
+      onPointerCancel: (_) => _endDrag(),
+      child: PlayerVolumeControl(
+        key: const ValueKey('desktop-player-volume-track'),
+        foreground: colorScheme.onSurface,
+        trackOnly: true,
+      ),
+    ),
+    builder: (context, track) {
+      final t = _pill.value;
+      // Both ends travel out from the speaker's center.
+      final end = _speakerCenter + _trackEnd * t;
+      final start = _speakerCenter + _trackStart * t;
+      return PositionedDirectional(
+        end: end,
+        top: (_buttonSize.height - 24) / 2,
+        width: start - end,
+        height: 24,
+        // The track leaves at once as the pill folds.
+        child: Visibility(
+          visible: _open && start - end >= 8,
+          maintainState: true,
+          child: track!,
+        ),
+      );
+    },
+  );
+
+  Widget _speaker(ColorScheme colorScheme) {
     final icon = ref.watch(
       systemVolumeProvider.select(
         (state) => switch (state.value) {
@@ -1489,59 +1701,20 @@ class _MornyeVolumeButtonState extends ConsumerState<_MornyeVolumeButton> {
       ),
     );
     final cast = _cast;
-    return MenuAnchor(
-      controller: _menu,
-      consumeOutsideTap: true,
-      // The directional default alignment already mirrors dx in RTL.
-      alignmentOffset: const Offset(-96, 8),
-      style: const MenuStyle(
-        padding: WidgetStatePropertyAll(EdgeInsets.zero),
-        // The glass panel below is the popover's surface, so it can fade in.
-        backgroundColor: WidgetStatePropertyAll(Colors.transparent),
-        surfaceTintColor: WidgetStatePropertyAll(Colors.transparent),
-        shadowColor: WidgetStatePropertyAll(Colors.transparent),
-        elevation: WidgetStatePropertyAll(0),
-      ),
-      menuChildren: [
-        _MornyePopoverEntrance(
-          child: MornyeGlassPanel.overlay(
-            radius: 14,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                SizedBox(
-                  key: const ValueKey('desktop-player-volume-popover'),
-                  width: 240,
-                  height: 48,
-                  child: PlayerVolumeControl(foreground: colorScheme.onSurface),
-                ),
-                // The capsule has no room for its own Cast button; output
-                // sits with volume.
-                SizedBox(
-                  width: 240,
-                  child: MenuItemButton(
-                    key: const ValueKey('desktop-player-cast'),
-                    leadingIcon: AppIcon.adaptive(
-                      cast.connected ? Icons.cast_connected : Icons.cast,
-                      size: 18,
-                    ),
-                    onPressed: () {
-                      _menu.close();
-                      showCastDevicePicker(context, output: cast);
-                    },
-                    child: Text(
-                      cast.connected
-                          ? cast.deviceName ?? context.l10n.audioOutputCast
-                          : context.l10n.audioOutputCast,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ],
+    return Listener(
+      // The pill opens as the speaker is pressed, as the reference's.
+      onPointerDown: (event) {
+        if (_open ||
+            event.kind != PointerDeviceKind.mouse ||
+            event.buttons != kPrimaryMouseButton) {
+          return;
+        }
+        _openedOnPress = true;
+        _show();
+      },
+      // The button's click lands after this callback.
+      onPointerUp: (_) => scheduleMicrotask(() => _openedOnPress = false),
+      onPointerCancel: (_) => _openedOnPress = false,
       child: DesktopVolumeScroll(
         child: _CapsuleButton(
           key: const ValueKey('desktop-player-volume'),
@@ -1550,36 +1723,21 @@ class _MornyeVolumeButtonState extends ConsumerState<_MornyeVolumeButton> {
           icon: cast.connected ? mornyeIconFor(Icons.cast_connected) : icon,
           // The level's glyph changes as the volume moves, with no bounce.
           animateSwap: false,
-          onPressed: () => _menu.isOpen ? _menu.close() : _menu.open(),
+          // Unlike the other buttons, the speaker greys while held.
+          pressDim: 0.22,
+          onPressed: () {
+            if (_openedOnPress) return;
+            // A key or screen reader, with no pointer to leave, closes it.
+            if (!_open) {
+              _show();
+            } else if (_hovered) {
+              _toggleMute();
+            } else {
+              _hide();
+            }
+          },
         ),
       ),
-    );
-  }
-}
-
-/// The popover entrance: a subtle scale and rise on the effects spring without
-/// an opacity layer that would isolate the glass backdrop during entrance.
-class _MornyePopoverEntrance extends StatelessWidget {
-  const _MornyePopoverEntrance({required this.child});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    return TweenAnimationBuilder<double>(
-      tween: Tween(begin: 0, end: 1),
-      duration: reduceMotion ? Duration.zero : MornyeMotion.effects.duration,
-      curve: MornyeMotion.effects.curve,
-      builder: (context, progress, child) => Transform.translate(
-        offset: Offset(0, 6 * (1 - progress)),
-        child: Transform.scale(
-          scale: 0.96 + 0.04 * progress,
-          alignment: Alignment.bottomCenter,
-          child: child,
-        ),
-      ),
-      child: child,
     );
   }
 }
@@ -1594,6 +1752,7 @@ class _CapsuleButton extends StatelessWidget {
     required this.color,
     required this.onPressed,
     this.animateSwap = true,
+    this.pressDim = 0,
   });
 
   final IconData icon;
@@ -1601,6 +1760,7 @@ class _CapsuleButton extends StatelessWidget {
   final Color color;
   final VoidCallback? onPressed;
   final bool animateSwap;
+  final double pressDim;
 
   @override
   Widget build(BuildContext context) => MornyePlaybackButton(
@@ -1612,6 +1772,7 @@ class _CapsuleButton extends StatelessWidget {
     pointerPress: true,
     pressDiameter: 40,
     animateSwap: animateSwap,
+    pressDim: pressDim,
     onPressed: onPressed,
   );
 }

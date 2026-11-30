@@ -38,6 +38,7 @@ import 'package:mornye/widgets/desktop/track_table.dart';
 import 'package:mornye/widgets/expressive_navigation_bar.dart';
 import 'package:mornye/widgets/mini_player.dart';
 import 'package:mornye/widgets/mornye_bottom_bar.dart';
+import 'package:mornye/widgets/mornye_chrome.dart' show MornyeGlassPanel;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/fixed_settings.dart';
@@ -1299,33 +1300,97 @@ void main() {
       },
     );
 
-    testWidgets('player capsule keeps volume in a popover', (tester) async {
+    testWidgets('player capsule grows a volume pill over its buttons', (
+      tester,
+    ) async {
       await pumpShell(tester, mornye: true, width: 1400);
 
+      final track = find.byKey(const ValueKey('desktop-player-volume-track'));
+      final speaker = find.byKey(const ValueKey('desktop-player-volume'));
       expect(find.byType(Slider), findsOneWidget, reason: 'seek bar only');
       playbackOutputVolume.value = 0.5;
       addTearDown(() => playbackOutputVolume.value = 1);
       tester.binding.handlePointerEvent(
         PointerScrollEvent(
-          position: tester.getCenter(
-            find.byKey(const ValueKey('desktop-player-volume')),
-          ),
+          position: tester.getCenter(speaker),
           scrollDelta: const Offset(0, -20),
         ),
       );
       await tester.pump();
       expect(volumeWrites.single, closeTo(0.55, 0.000001));
-      expect(
-        find.byKey(const ValueKey('desktop-player-volume-popover')),
-        findsNothing,
-      );
-      await tester.tap(find.byKey(const ValueKey('desktop-player-volume')));
+      expect(track, findsNothing);
+
+      // The press opens it, and the release that follows leaves it open.
+      final center = tester.getCenter(speaker);
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      addTearDown(mouse.removePointer);
+      await mouse.addPointer(location: center);
+      await mouse.down(center);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(track, findsOneWidget);
+      await mouse.up();
       await tester.pumpAndSettle();
-      expect(
-        find.byKey(const ValueKey('desktop-player-volume-popover')),
-        findsOneWidget,
+      expect(volumeWrites, hasLength(1), reason: 'no mute on the release');
+
+      final pill = find.byWidgetPredicate(
+        (widget) => widget is MornyeGlassPanel && widget.radius == 20,
       );
+      final pillRect = tester.getRect(pill);
+      expect(pillRect.size, const Size(113, 40));
+      expect(tester.getRect(track).width, closeTo(54, 0.01));
+      expect(tester.getRect(track).left - pillRect.left, closeTo(16.5, 0.5));
       expect(find.byType(Slider), findsNWidgets(2));
+      final lyrics = find.byKey(const ValueKey('desktop-player-lyrics'));
+      final fade = find.ancestor(
+        of: lyrics,
+        matching: find.byType(FadeTransition),
+      );
+      expect(tester.widget<FadeTransition>(fade.first).opacity.value, 0);
+
+      // A click on the speaker while open mutes, and the next restores.
+      await mouse.down(center);
+      await mouse.up();
+      await tester.pump();
+      expect(volumeWrites.last, 0);
+      playbackOutputVolume.value = 0;
+      await mouse.down(center);
+      await mouse.up();
+      await tester.pump();
+      expect(volumeWrites.last, 0.5);
+
+      await mouse.moveTo(Offset.zero);
+      await tester.pumpAndSettle();
+      expect(track, findsNothing);
+      expect(tester.widget<FadeTransition>(fade.first).opacity.value, 1);
+    });
+
+    testWidgets('a key opens and closes the capsule volume pill', (
+      tester,
+    ) async {
+      await pumpShell(tester, mornye: true, width: 1400);
+
+      final track = find.byKey(const ValueKey('desktop-player-volume-track'));
+      final speaker = find.byKey(const ValueKey('desktop-player-volume'));
+      final button = find.descendant(
+        of: speaker,
+        matching: find.byType(IconButton),
+      );
+      tester.widget<IconButton>(button).onPressed!();
+      await tester.pumpAndSettle();
+      expect(track, findsOneWidget);
+      tester.widget<IconButton>(button).onPressed!();
+      await tester.pumpAndSettle();
+      expect(track, findsNothing);
+      expect(volumeWrites, isEmpty);
+    });
+
+    testWidgets('the capsule More menu holds Cast', (tester) async {
+      await pumpShell(tester, mornye: true, width: 1400);
+
+      await tester.tap(find.byKey(const ValueKey('desktop-player-more')));
+      await tester.pumpAndSettle();
+      expect(find.text('Cast to TV'), findsOneWidget);
     });
 
     testWidgets('idle capsule shows the glyph and dims its controls', (

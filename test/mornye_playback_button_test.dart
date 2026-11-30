@@ -48,6 +48,7 @@ void main() {
     IconData? offsetGlyph,
     Offset glyphOffset = Offset.zero,
     bool animateSwap = true,
+    double pressDim = 0,
   }) {
     final style = IconButton.styleFrom(
       minimumSize: const Size.square(32),
@@ -73,6 +74,7 @@ void main() {
                 offsetGlyph: offsetGlyph,
                 glyphOffset: glyphOffset,
                 animateSwap: animateSwap,
+                pressDim: pressDim,
                 onPressed: onPressed ?? () {},
               ),
             ),
@@ -251,6 +253,30 @@ void main() {
     );
     expect(find.byIcon(CupertinoIcons.speaker_1_fill), findsNothing);
     expect(find.byIcon(CupertinoIcons.speaker_3_fill), findsOne);
+  });
+
+  testWidgets('a capsule glyph can grey while held', (tester) async {
+    await pumpCapsuleButton(
+      tester,
+      icon: CupertinoIcons.speaker_3_fill,
+      // No swap, whose own fade would be the nearest opacity.
+      animateSwap: false,
+      pressDim: 0.22,
+    );
+    final glyph = find.ancestor(
+      of: find.byIcon(CupertinoIcons.speaker_3_fill),
+      matching: find.byType(Opacity),
+    );
+    expect(tester.widget<Opacity>(glyph.first).opacity, 1);
+    final press = await tester.startGesture(
+      tester.getCenter(find.byType(MornyePlaybackButton)),
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.pumpAndSettle();
+    expect(tester.widget<Opacity>(glyph.first).opacity, closeTo(0.78, 0.001));
+    await press.up();
+    await tester.pumpAndSettle();
+    expect(tester.widget<Opacity>(glyph.first).opacity, 1);
   });
 
   testWidgets('the capsule button names itself without a tooltip', (

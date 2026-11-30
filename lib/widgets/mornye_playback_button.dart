@@ -42,6 +42,7 @@ class MornyePlaybackButton extends StatefulWidget {
     this.offsetGlyph,
     this.glyphOffset = Offset.zero,
     this.animateSwap = true,
+    this.pressDim = 0,
   });
 
   final IconData icon;
@@ -72,6 +73,9 @@ class MornyePlaybackButton extends StatefulWidget {
 
   /// False swaps a [pointerPress] glyph at once, for a level such as volume.
   final bool animateSwap;
+
+  /// How far a [pointerPress] glyph fades while held, from 0 to 1.
+  final double pressDim;
 
   @override
   State<MornyePlaybackButton> createState() => _MornyePlaybackButtonState();
@@ -278,10 +282,15 @@ class _MornyePlaybackButtonState extends State<MornyePlaybackButton>
       builder: (context, child) {
         final scale = 1 - 0.1 * _press.value;
         final stretch = 1 + _skipStretch * _stretchAmount;
-        return Transform(
+        final transformed = Transform(
           alignment: Alignment.center,
           transform: Matrix4.diagonal3Values(scale, scale * stretch, 1),
           child: child,
+        );
+        if (widget.pressDim == 0) return transformed;
+        return Opacity(
+          opacity: 1 - widget.pressDim * _press.value,
+          child: transformed,
         );
       },
     );
