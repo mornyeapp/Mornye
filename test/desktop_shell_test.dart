@@ -1519,12 +1519,14 @@ void main() {
       );
     });
 
-    testWidgets('sidebar rows select destinations and name shortcuts', (
+    testWidgets('sidebar rows select destinations without tooltips', (
       tester,
     ) async {
       await pumpShell(tester, mornye: true, width: 1400);
 
-      expect(findByTooltip('library (Ctrl+2)'), findsOneWidget);
+      // A row names itself, as in the reference app; the Settings button
+      // keeps its shortcut tooltip.
+      expect(findByTooltip('library (Ctrl+2)'), findsNothing);
       expect(findByTooltip('settings (Ctrl+5)'), findsOneWidget);
       await tester.tap(find.text('library'));
       await tester.tap(find.byKey(const ValueKey('desktop-sidebar-settings')));
@@ -1570,8 +1572,7 @@ void main() {
       expect(store.top, greaterThan(library.bottom + 100));
       expect(account.top, greaterThanOrEqualTo(store.bottom));
       expect(account.top - store.bottom, lessThan(8));
-      // Its shortcut number does not move with it.
-      expect(findByTooltip('repository (Ctrl+3)'), findsOneWidget);
+      expect(findByTooltip('repository (Ctrl+3)'), findsNothing);
       await tester.tap(find.text('repository'));
       expect(selections, [ShellTab.repository]);
     });
@@ -1690,8 +1691,7 @@ void main() {
       expect(find.text('Library'), findsOneWidget);
       expect(find.text('Playlists'), findsOneWidget);
       expect(find.text('library'), findsNothing);
-      // The first Library page stands for Library and takes its shortcut.
-      expect(findByTooltip('Recently Added (Ctrl+2)'), findsOneWidget);
+      expect(findByTooltip('Recently Added (Ctrl+2)'), findsNothing);
       await tester.tap(find.text('Albums'));
       await tester.tap(find.text('All Playlists'));
       await tester.tap(find.text('Road trip'));

@@ -1581,13 +1581,6 @@ class DesktopSidebar extends ConsumerWidget {
         label: destination.label,
         badgeCount: destination.badgeCount,
         selected: destination.tab == selected,
-        tooltip: search
-            ? desktopTooltip(context, destination.label, DesktopCommand.search)
-            : desktopDestinationTooltip(
-                context,
-                destination.label,
-                _positionOf(destinations, destination.tab),
-              ),
         onTap: search
             ? ShellNavigationService.requestSearch
             : () => onSelected(destination.tab),
@@ -1604,7 +1597,6 @@ class DesktopSidebar extends ConsumerWidget {
           (destination) => destination.tab == ShellTab.library,
         ),
     ];
-    final libraryPosition = _positionOf(destinations, ShellTab.library);
     final settings = destinations
         .where((destination) => destination.tab == ShellTab.settings)
         .firstOrNull;
@@ -1617,15 +1609,13 @@ class DesktopSidebar extends ConsumerWidget {
         final current = selected == ShellTab.library
             ? openId ?? links.firstOrNull?.id
             : null;
-        Widget linkRow(DesktopSidebarLink link, {String? tooltip}) =>
-            _SidebarRow(
-              icon: link.icon,
-              label: link.label,
-              badgeCount: link.badgeCount,
-              selected: link.id == current,
-              tooltip: tooltip ?? link.label,
-              onTap: () => openLink!(link.id),
-            );
+        Widget linkRow(DesktopSidebarLink link) => _SidebarRow(
+          icon: link.icon,
+          label: link.label,
+          badgeCount: link.badgeCount,
+          selected: link.id == current,
+          onTap: () => openLink!(link.id),
+        );
         // The source list scrolls without a scrollbar.
         return NoScrollbars(
           child: ListView(
@@ -1634,17 +1624,7 @@ class DesktopSidebar extends ConsumerWidget {
               for (final destination in topLevel) destinationRow(destination),
               if (links.isNotEmpty) ...[
                 _SidebarSectionHeader(l10n.navLibrary),
-                for (final (index, link) in links.indexed)
-                  linkRow(
-                    link,
-                    tooltip: index == 0 && libraryPosition > 0
-                        ? desktopDestinationTooltip(
-                            context,
-                            link.label,
-                            libraryPosition,
-                          )
-                        : null,
-                  ),
+                for (final link in links) linkRow(link),
               ],
               if (openLink != null) ...[
                 _SidebarSectionHeader(l10n.searchPlaylists),
@@ -2050,7 +2030,6 @@ class _SidebarRow extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.selected,
-    required this.tooltip,
     required this.onTap,
     this.badgeCount = 0,
   });
@@ -2074,7 +2053,6 @@ class _SidebarRow extends StatelessWidget {
   final IconData icon;
   final String label;
   final bool selected;
-  final String tooltip;
   final VoidCallback onTap;
   final int badgeCount;
 
@@ -2084,71 +2062,68 @@ class _SidebarRow extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
     final borderRadius = BorderRadius.circular(radius);
     final badge = badgeCount > 0 ? '$badgeCount' : null;
-    return Tooltip(
-      message: tooltip,
-      waitDuration: const Duration(milliseconds: 800),
-      child: Semantics(
-        button: true,
-        selected: selected,
-        label: badge == null ? label : '$label, $badge',
-        excludeSemantics: true,
-        // Source list rows show no hover or press fill; the selection moves
-        // on release, in one frame.
-        child: InkWell(
-          borderRadius: borderRadius,
-          hoverColor: Colors.transparent,
-          highlightColor: Colors.transparent,
-          onTap: onTap,
-          // An inactive window grays the icons, dims the labels and halves
-          // the selection, as a native source list does.
-          child: ValueListenableBuilder<bool>(
-            valueListenable: desktopWindowActive,
-            builder: (context, active, _) => Ink(
-              decoration: BoxDecoration(
-                color: selected ? selectionFill(context, active: active) : null,
-                borderRadius: borderRadius,
-              ),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: height),
-                child: Row(
-                  children: [
-                    // Measured on the reference: icon ink about 16pt,
-                    // centered at 37.5pt, and the label at 55pt from the
-                    // panel edge.
-                    const SizedBox(width: 17.75),
-                    AppIcon(
-                      icon,
-                      size: 19.5,
-                      color: active
-                          ? colorScheme.primary
-                          : colorScheme.onSurface.withValues(alpha: 0.18),
-                    ),
-                    const SizedBox(width: 7.75),
-                    Expanded(
-                      child: Text(
-                        label,
-                        style: textTheme.bodySmall?.copyWith(
-                          color: colorScheme.onSurface.withValues(
-                            alpha: active ? 1 : 0.5,
-                          ),
-                          fontWeight: selected
-                              ? FontWeight.w600
-                              : FontWeight.w400,
+    // The row names itself, so it has no tooltip, as in the reference app.
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: badge == null ? label : '$label, $badge',
+      excludeSemantics: true,
+      // Source list rows show no hover or press fill; the selection moves
+      // on release, in one frame.
+      child: InkWell(
+        borderRadius: borderRadius,
+        hoverColor: Colors.transparent,
+        highlightColor: Colors.transparent,
+        onTap: onTap,
+        // An inactive window grays the icons, dims the labels and halves
+        // the selection, as a native source list does.
+        child: ValueListenableBuilder<bool>(
+          valueListenable: desktopWindowActive,
+          builder: (context, active, _) => Ink(
+            decoration: BoxDecoration(
+              color: selected ? selectionFill(context, active: active) : null,
+              borderRadius: borderRadius,
+            ),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: height),
+              child: Row(
+                children: [
+                  // Measured on the reference: icon ink about 16pt,
+                  // centered at 37.5pt, and the label at 55pt from the
+                  // panel edge.
+                  const SizedBox(width: 17.75),
+                  AppIcon(
+                    icon,
+                    size: 19.5,
+                    color: active
+                        ? colorScheme.primary
+                        : colorScheme.onSurface.withValues(alpha: 0.18),
+                  ),
+                  const SizedBox(width: 7.75),
+                  Expanded(
+                    child: Text(
+                      label,
+                      style: textTheme.bodySmall?.copyWith(
+                        color: colorScheme.onSurface.withValues(
+                          alpha: active ? 1 : 0.5,
                         ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                        fontWeight: selected
+                            ? FontWeight.w600
+                            : FontWeight.w400,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  if (badge != null)
+                    Text(
+                      badge,
+                      style: textTheme.labelSmall?.copyWith(
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
-                    if (badge != null)
-                      Text(
-                        badge,
-                        style: textTheme.labelSmall?.copyWith(
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                    const SizedBox(width: 10),
-                  ],
-                ),
+                  const SizedBox(width: 10),
+                ],
               ),
             ),
           ),
