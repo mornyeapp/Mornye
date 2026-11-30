@@ -27,6 +27,9 @@ double _homeShelfRadiusOf(BuildContext context) => context.isMornye ? 10 : 20;
 bool _homeCompactText(BuildContext context) =>
     context.isMornye && isDesktopPlatform;
 
+bool _libraryItemExplicit(UnifiedLibraryItem? item) =>
+    item?.localItem?.explicit == true || item?.historyItem?.explicit == true;
+
 typedef HomeRecentlyAdded = ({List<UnifiedLibraryItem> items, int trackCount});
 
 /// The newest downloaded and scanned tracks, with the Library's track count
@@ -1413,6 +1416,7 @@ class _HomeShelfTile extends StatelessWidget {
     this.onLongPress,
     this.coverAction,
     this.size,
+    this.explicit = false,
   });
 
   final Widget cover;
@@ -1421,6 +1425,10 @@ class _HomeShelfTile extends StatelessWidget {
   final String semanticLabel;
   final VoidCallback onTap;
   final VoidCallback? onLongPress;
+
+  /// Ends the title with the explicit mark on a Mornye computer, as the
+  /// reference app marks its shelves.
+  final bool explicit;
 
   /// A button in the cover's bottom start corner, its own target beside
   /// the tile's.
@@ -1438,9 +1446,12 @@ class _HomeShelfTile extends StatelessWidget {
     // Mornye captions a cover in small regular type on every device; only
     // its desktop also sets the shelf's heading smaller.
     final compactText = context.isMornye;
+    final marked = explicit && _homeCompactText(context);
     final tile = Semantics(
       button: true,
-      label: semanticLabel,
+      label: marked
+          ? '$semanticLabel, ${context.l10n.metadataExplicitValue}'
+          : semanticLabel,
       excludeSemantics: true,
       child: InkWell(
         onTap: onTap,
@@ -1456,10 +1467,9 @@ class _HomeShelfTile extends StatelessWidget {
                 child: SizedBox.square(dimension: size, child: cover),
               ),
               SizedBox(height: coverCaptionGap(context)),
-              Text(
-                title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+              ExplicitMarkedTitle(
+                title: title,
+                explicit: marked,
                 style: coverCaptionStyle(
                   context,
                   textTheme.labelLarge?.copyWith(
@@ -1615,6 +1625,7 @@ class _HomeRecommendationTileState
         size: size,
         title: track.name,
         subtitle: track.artistName,
+        explicit: track.isExplicit,
         semanticLabel:
             '${context.l10n.dialogDownload}: '
             '${track.name}, ${track.artistName}',
@@ -1674,6 +1685,7 @@ class _HomeRecentlyAddedShelf extends ConsumerWidget {
               size: coverSize,
               title: item.trackName,
               subtitle: item.artistName,
+              explicit: _libraryItemExplicit(item),
               semanticLabel: context.l10n.a11yOpenTrackByArtist(
                 item.trackName,
                 item.artistName,
@@ -1902,6 +1914,7 @@ class _HomeOnRepeatShelf extends ConsumerWidget {
               size: coverSize,
               title: track.title,
               subtitle: track.artist,
+              explicit: _libraryItemExplicit(item),
               semanticLabel: context.l10n.a11yOpenTrackByArtist(
                 track.title,
                 track.artist,

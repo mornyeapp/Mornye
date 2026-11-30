@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/widgets/animation_utils.dart';
 import 'package:mornye/widgets/audio_quality_badges.dart'
-    show ExplicitTrackTitle;
+    show ExplicitMarkedTitle;
 import 'package:mornye/widgets/desktop/compact_menu.dart' show CompactMenuPress;
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/desktop/desktop_scroll_arrows.dart';
@@ -201,13 +201,9 @@ class DesktopRowGridCell extends StatelessWidget {
                       // sets the title's baseline half a point lower.
                       Padding(
                         padding: const EdgeInsets.symmetric(vertical: 0.5),
-                        child: ExplicitTrackTitle(
+                        child: ExplicitMarkedTitle(
                           title: title,
                           explicit: explicit,
-                          badge: const _ExplicitMark(),
-                          badgeGap: 4.5,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             fontFamily: family,
                             fontSize: 11,
@@ -270,77 +266,6 @@ class DesktopRowGridCell extends StatelessWidget {
       ),
     );
   }
-}
-
-/// The explicit mark of the reference app's episode grid: a 7.8pt square in
-/// the details' tone with the letter cut out of it.
-class _ExplicitMark extends StatelessWidget {
-  const _ExplicitMark();
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Tooltip(
-      message: context.l10n.metadataExplicitValue,
-      excludeFromSemantics: true,
-      // Centered on the line, the padding drops the square to the baseline.
-      child: Padding(
-        padding: const EdgeInsets.only(top: 0.8),
-        child: CustomPaint(
-          key: const ValueKey('row-grid-explicit'),
-          size: const Size.square(7.8),
-          painter: _ExplicitMarkPainter(
-            color: theme.colorScheme.onSurface.withValues(alpha: 0.55),
-            family: theme.textTheme.bodyMedium?.fontFamily,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _ExplicitMarkPainter extends CustomPainter {
-  const _ExplicitMarkPainter({required this.color, required this.family});
-
-  final Color color;
-  final String? family;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final bounds = Offset.zero & size;
-    canvas.saveLayer(bounds, Paint());
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(bounds, const Radius.circular(1.5)),
-      Paint()..color = color,
-    );
-    final letter = TextPainter(
-      text: TextSpan(
-        text: 'E',
-        style: TextStyle(
-          fontFamily: family,
-          fontSize: 6,
-          height: 1,
-          fontWeight: FontWeight.w600,
-          foreground: Paint()..blendMode = BlendMode.dstOut,
-        ),
-      ),
-      textDirection: TextDirection.ltr,
-      textScaler: TextScaler.noScaling,
-    )..layout();
-    letter.paint(
-      canvas,
-      Offset(
-        (size.width - letter.width) / 2,
-        (size.height - letter.height) / 2,
-      ),
-    );
-    letter.dispose();
-    canvas.restore();
-  }
-
-  @override
-  bool shouldRepaint(_ExplicitMarkPainter oldDelegate) =>
-      oldDelegate.color != color || oldDelegate.family != family;
 }
 
 class _CellSkeleton extends StatelessWidget {

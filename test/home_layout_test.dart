@@ -1,4 +1,5 @@
 import 'package:audio_service/audio_service.dart' show MediaItem;
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
@@ -28,6 +29,7 @@ import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_switch.dart';
+import 'package:mornye/widgets/audio_quality_badges.dart' show ExplicitCutMark;
 import 'package:mornye/widgets/settings_form.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -44,7 +46,10 @@ final _song = UnifiedLibraryItem.fromLocalLibrary(
   ),
 );
 
-List<Override> _overrides(AppSettings settings) => [
+List<Override> _overrides(
+  AppSettings settings, {
+  List<UnifiedLibraryItem>? songs,
+}) => [
   homeRecommendationsProvider.overrideWith((ref) async => const <Track>[]),
   homeNewReleasesProvider.overrideWith(
     (ref) => Stream.value(const <WeeklyRelease>[]),
@@ -58,7 +63,7 @@ List<Override> _overrides(AppSettings settings) => [
   libraryMixesProvider.overrideWith((ref) async => const []),
   homeTopPicksProvider.overrideWith((ref) async => const <ExploreItem>[]),
   homeRecentlyAddedProvider.overrideWith(
-    (ref) async => (items: [_song], trackCount: 1),
+    (ref) async => (items: songs ?? [_song], trackCount: songs?.length ?? 1),
   ),
   homeRecentlyPlayedProvider.overrideWith((ref) async => const []),
   homeOnRepeatProvider.overrideWith((ref) async => const []),
@@ -76,8 +81,12 @@ Widget _app(
   required AppSettings settings,
   bool mornye = false,
   List<Override> overrides = const [],
+  List<UnifiedLibraryItem>? songs,
 }) => ProviderScope(
-  overrides: [..._overrides(settings), ...overrides],
+  overrides: [
+    ..._overrides(settings, songs: songs),
+    ...overrides,
+  ],
   child: MaterialApp(
     theme: mornye ? MornyeTheme.build(Brightness.dark) : AppTheme.dark(),
     localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -100,13 +109,20 @@ Future<void> _open(
   ),
   bool mornye = false,
   List<Override> overrides = const [],
+  List<UnifiedLibraryItem>? songs,
 }) async {
   SharedPreferences.setMockInitialValues({});
   tester.view.physicalSize = const Size(400, 1600);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
-    _app(page, settings: settings, mornye: mornye, overrides: overrides),
+    _app(
+      page,
+      settings: settings,
+      mornye: mornye,
+      overrides: overrides,
+      songs: songs,
+    ),
   );
   await _settle(tester);
 }
@@ -480,6 +496,42 @@ void main() {
       expect(find.textContaining('What you pinned stays'), findsOneWidget);
       expect(find.textContaining('shortcuts'), findsNothing);
       expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('an explicit song under its cover', () {
+    const title = 'An explicit song with a title far too long for its tile';
+    final loud = UnifiedLibraryItem.fromLocalLibrary(
+      LocalLibraryItem(
+        id: 'loud',
+        trackName: title,
+        artistName: 'Artist',
+        albumName: 'Album',
+        filePath: '/music/loud.flac',
+        scannedAt: DateTime.utc(2026, 10, 1),
+        explicit: true,
+      ),
+    );
+
+    testWidgets('has no mark on a phone', (tester) async {
+      await _open(tester, _home, mornye: true, songs: [loud, _song]);
+      expect(find.text(title), findsOneWidget);
+      expect(find.byType(ExplicitCutMark), findsNothing);
+    });
+
+    testWidgets('keeps its mark on a Mornye computer', (tester) async {
+      debugDesktopPlatformOverride = true;
+      addTearDown(() => debugDesktopPlatformOverride = null);
+      await _open(tester, _home, mornye: true, songs: [loud, _song]);
+      expect(find.byType(ExplicitCutMark), findsOneWidget);
+      // The title is cut short before the mark, so the mark stays.
+      final paragraph = tester.renderObject<RenderParagraph>(find.text(title));
+      expect(paragraph.didExceedMaxLines, isTrue);
+      expect(
+        tester.getRect(find.byType(ExplicitCutMark)).left,
+        greaterThan(tester.getRect(find.text(title)).right),
+      );
+      expect(find.bySemanticsLabel(RegExp('$title.*Explicit')), findsOne);
     });
   });
 

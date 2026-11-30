@@ -15,6 +15,7 @@ import 'package:mornye/services/media_progress.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/audio_quality_badges.dart' show ExplicitCutMark;
 import 'package:mornye/widgets/desktop/desktop_row_grid.dart';
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/podcasts/podcast_common.dart';
@@ -610,11 +611,11 @@ void main() {
       expect(
         find.descendant(
           of: find.byType(DesktopRowGrid).first,
-          matching: find.byKey(const ValueKey('row-grid-explicit')),
+          matching: find.byType(ExplicitCutMark),
         ),
         findsOneWidget,
       );
-      expect(find.byKey(const ValueKey('row-grid-explicit')), findsOneWidget);
+      expect(find.byType(ExplicitCutMark), findsOneWidget);
       expect(find.bySemanticsLabel(RegExp('Episode 5, Explicit')), findsOne);
       // The show sits over each title, as the reference app's grid has it.
       expect(find.text('SHOW 1'), findsNWidgets(5));
