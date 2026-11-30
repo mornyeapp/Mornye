@@ -571,19 +571,28 @@ class _TranslatorsSection extends StatelessWidget {
           )
         : colorScheme.surfaceContainerHighest;
 
-    // The desktop form sets the names on its control column, without a card.
+    // The desktop form lists the names in two columns of plain text on its
+    // control column, without a card or chips.
     if (MornyeSettingsForm.of(context)) {
       return SettingsFormGroup(
         children: [
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 5),
-            child: Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                for (final translator in _translators)
-                  _TranslatorChip(translator: translator),
-              ],
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                const gap = 12.0;
+                final width = (constraints.maxWidth - gap) / 2;
+                return Wrap(
+                  spacing: gap,
+                  children: [
+                    for (final translator in _translators)
+                      SizedBox(
+                        width: width,
+                        child: _FormTranslatorName(translator: translator),
+                      ),
+                  ],
+                );
+              },
             ),
           ),
         ],
@@ -657,6 +666,50 @@ class _TranslatorChip extends StatelessWidget {
               ),
               const SizedBox(width: 6),
               Text(translator.flag, style: const TextStyle(fontSize: 14)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A translator in the desktop form: the name in 13pt with the flag after
+/// it, lit under the pointer; a click opens the translator's profile.
+class _FormTranslatorName extends StatelessWidget {
+  const _FormTranslatorName({required this.translator});
+
+  final _Translator translator;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Semantics(
+      link: true,
+      child: InkWell(
+        onTap: () => _launchUrl(
+          context,
+          'https://crowdin.com/profile/${translator.crowdinUsername}',
+        ),
+        borderRadius: BorderRadius.circular(6),
+        hoverColor: colors.onSurface.withValues(alpha: 0.05),
+        highlightColor: colors.onSurface.withValues(alpha: 0.08),
+        splashFactory: NoSplash.splashFactory,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 3),
+          child: Row(
+            children: [
+              Flexible(
+                child: Text(
+                  translator.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodyLarge,
+                ),
+              ),
+              const SizedBox(width: 5),
+              Text(translator.flag, style: const TextStyle(fontSize: 12)),
             ],
           ),
         ),
