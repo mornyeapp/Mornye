@@ -505,6 +505,54 @@ void main() {
     expect(picked, isEmpty);
   });
 
+  testWidgets('a right press opens the menu; held, its release closes it', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(800, 600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: MornyeTheme.build(Brightness.dark),
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => DesktopContextMenuRegion(
+              onContextMenu: (position) => showContextMenu(
+                context,
+                position: position,
+                groups: [
+                  [
+                    ContextMenuAction(
+                      icon: Icons.play_arrow,
+                      label: 'Play',
+                      onSelected: () {},
+                    ),
+                  ],
+                ],
+              ),
+              child: const ColoredBox(
+                color: Colors.transparent,
+                child: SizedBox.expand(),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    final press = await tester.startGesture(
+      const Offset(200, 200),
+      kind: PointerDeviceKind.mouse,
+      buttons: kSecondaryButton,
+    );
+    await tester.pump();
+    expect(menu, findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 500));
+    await press.up();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(menu, findsNothing);
+  });
+
   testWidgets('Escape fades the menu out with its highlight', (tester) async {
     await openMenu(tester);
     final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);

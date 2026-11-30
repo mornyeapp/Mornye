@@ -1,7 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/gestures.dart' show kPrimaryButton;
+import 'package:flutter/gestures.dart'
+    show PointerDeviceKind, kPrimaryButton, kSecondaryButton;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
@@ -302,6 +303,9 @@ class _DesktopContextMenuRegionState extends State<DesktopContextMenuRegion>
     if (origin != null) widget.onContextMenu?.call(origin);
   }
 
+  /// The press a region nearer the pointer already opened a menu for.
+  static int? _openedFor;
+
   void _handlePointerDown(PointerDownEvent event) {
     DesktopListScope.markCurrent(context, this);
     final controlClick =
@@ -309,6 +313,15 @@ class _DesktopContextMenuRegionState extends State<DesktopContextMenuRegion>
         event.buttons == kPrimaryButton &&
         HardwareKeyboard.instance.isControlPressed;
     if (controlClick) widget.onContextMenu?.call(event.position);
+    // As in the reference app, a Mornye menu opens on the right press
+    // itself, from the innermost region under it.
+    if (context.isMornye &&
+        event.kind == PointerDeviceKind.mouse &&
+        event.buttons == kSecondaryButton &&
+        _openedFor != event.pointer) {
+      _openedFor = event.pointer;
+      widget.onContextMenu?.call(event.position);
+    }
   }
 
   @override
@@ -335,7 +348,9 @@ class _DesktopContextMenuRegionState extends State<DesktopContextMenuRegion>
       child: Listener(
         onPointerDown: _handlePointerDown,
         child: GestureDetector(
-          onSecondaryTapUp: (details) => onContextMenu(details.globalPosition),
+          onSecondaryTapUp: context.isMornye
+              ? null
+              : (details) => onContextMenu(details.globalPosition),
           child: widget.child,
         ),
       ),
