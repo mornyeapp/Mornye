@@ -16,6 +16,7 @@ import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/app_switch.dart';
 import 'package:mornye/widgets/reorderable_priority_item.dart';
 import 'package:mornye/widgets/scaled_drag_proxy.dart';
+import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_group.dart';
 
 /// Where the person arranges Home: which sections show and in what order.
@@ -92,49 +93,81 @@ class HomeLayoutPage extends ConsumerWidget {
     );
     final sections = settings.homeLayout.sections.where(available).toList();
     final side = wideListInset(context);
+    final form = MornyeSettingsForm.of(context);
+    final list = SliverReorderableList(
+      proxyDecorator: form ? _formDragProxy : ScaledDragProxy.plain,
+      itemCount: sections.length,
+      onReorderItem: (from, to) => _reorder(ref, available, from, to),
+      itemBuilder: (context, index) {
+        final section = sections[index];
+        return _SectionRow(
+          key: ValueKey(section),
+          form: form,
+          index: index,
+          first: index == 0,
+          last: index == sections.length - 1,
+          icon: homeSectionIcon(section),
+          title: homeSectionName(l10n, section),
+          subtitle: homeSectionAbout(
+            l10n,
+            section,
+            pinsApart: available(HomeSection.pins),
+          ),
+          shown: settings.homeShows(section),
+          onShown: (shown) => ref
+              .read(settingsProvider.notifier)
+              .setHomeSectionVisible(section, shown),
+        );
+      },
+    );
     return Scaffold(
       body: CustomScrollView(
         slivers: [
           AppSliverHeader.page(title: l10n.homeEdit),
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(32 + side, 8, 32 + side, 16),
-              child: Text(
-                l10n.homeEditHint,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
+          if (form)
+            // The form sets the hint and the rows on its control column.
+            SliverLayoutBuilder(
+              builder: (context, constraints) {
+                final column = settingsFormColumn(constraints.crossAxisExtent);
+                return SliverPadding(
+                  padding: EdgeInsetsDirectional.only(
+                    start: column.controls,
+                    end: column.right,
+                  ),
+                  sliver: SliverMainAxisGroup(
+                    slivers: [
+                      SliverToBoxAdapter(
+                        child: Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: Text(
+                            l10n.homeEditHint,
+                            style: theme.textTheme.bodyMedium,
+                          ),
+                        ),
+                      ),
+                      list,
+                    ],
+                  ),
+                );
+              },
+            )
+          else ...[
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(32 + side, 8, 32 + side, 16),
+                child: Text(
+                  l10n.homeEditHint,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
                 ),
               ),
             ),
-          ),
-          SliverPadding(
-            padding: EdgeInsets.symmetric(horizontal: 16 + side),
-            sliver: SliverReorderableList(
-              proxyDecorator: ScaledDragProxy.plain,
-              itemCount: sections.length,
-              onReorderItem: (from, to) => _reorder(ref, available, from, to),
-              itemBuilder: (context, index) {
-                final section = sections[index];
-                return _SectionRow(
-                  key: ValueKey(section),
-                  index: index,
-                  first: index == 0,
-                  last: index == sections.length - 1,
-                  icon: homeSectionIcon(section),
-                  title: homeSectionName(l10n, section),
-                  subtitle: homeSectionAbout(
-                    l10n,
-                    section,
-                    pinsApart: available(HomeSection.pins),
-                  ),
-                  shown: settings.homeShows(section),
-                  onShown: (shown) => ref
-                      .read(settingsProvider.notifier)
-                      .setHomeSectionVisible(section, shown),
-                );
-              },
+            SliverPadding(
+              padding: EdgeInsets.symmetric(horizontal: 16 + side),
+              sliver: list,
             ),
-          ),
+          ],
           const SliverToBoxAdapter(child: SizedBox(height: 16)),
           SliverToBoxAdapter(
             child: SettingsGroup(
@@ -160,11 +193,24 @@ class HomeLayoutPage extends ConsumerWidget {
   }
 }
 
+/// The form's dragged row: lifted on a rounded fill, not scaled.
+Widget _formDragProxy(Widget child, int index, Animation<double> animation) =>
+    Builder(
+      builder: (context) => Material(
+        color: Theme.of(context).colorScheme.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(6),
+        elevation: 3,
+        child: child,
+      ),
+    );
+
 /// A section as one row of the connected list: its switch, and a handle to
-/// drag it by. A long press anywhere on the row drags it too.
+/// drag it by. A long press anywhere on the row drags it too. In the
+/// desktop form it is a checkbox row with a small handle.
 class _SectionRow extends StatelessWidget {
   const _SectionRow({
     super.key,
+    required this.form,
     required this.index,
     required this.first,
     required this.last,
@@ -175,6 +221,8 @@ class _SectionRow extends StatelessWidget {
     required this.onShown,
   });
 
+  /// Passed in, since the drag proxy builds outside the form's scope.
+  final bool form;
   final int index;
   final bool first;
   final bool last;
@@ -188,6 +236,37 @@ class _SectionRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
+    if (form) {
+      return Row(
+        children: [
+          Expanded(
+            child: SettingsFormCheckRow(
+              title: title,
+              note: subtitle,
+              value: shown,
+              onChanged: onShown,
+            ),
+          ),
+          const SizedBox(width: 8),
+          ReorderableDragStartListener(
+            index: index,
+            child: MouseRegion(
+              cursor: SystemMouseCursors.grab,
+              child: SizedBox.square(
+                dimension: 22,
+                child: Center(
+                  child: AppIcon.adaptive(
+                    Icons.drag_handle,
+                    size: 14,
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      );
+    }
     // A hidden section reads as set aside.
     final onRow = shown ? colorScheme.onSurface : colorScheme.onSurfaceVariant;
     return Padding(

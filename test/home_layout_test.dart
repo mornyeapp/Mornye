@@ -28,6 +28,7 @@ import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_switch.dart';
+import 'package:mornye/widgets/settings_form.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/fixed_settings.dart';
@@ -381,6 +382,54 @@ void main() {
       expect(
         sections.indexOf(HomeSection.topPicks),
         lessThan(sections.indexOf(HomeSection.shortcuts)),
+      );
+    });
+
+    testWidgets('the desktop form lists checkboxes with small handles', (
+      tester,
+    ) async {
+      SharedPreferences.setMockInitialValues({});
+      tester.view.physicalSize = const Size(1100, 1400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        _app(
+          const MornyeSettingsForm(child: HomeLayoutPage()),
+          settings: const AppSettings(
+            homeFeedProvider: AppSettings.homeFeedProviderOff,
+          ),
+          mornye: true,
+        ),
+      );
+      await _settle(tester);
+      expect(find.byType(AppSwitch), findsNothing);
+      expect(find.byType(SettingsFormCheckRow), findsWidgets);
+      final handles = find.byType(ReorderableDragStartListener);
+      expect(tester.getSize(handles.first), const Size.square(22));
+
+      await tester.tap(find.text('Recently added'));
+      await _settle(tester);
+      expect(
+        _settingsOf(tester, HomeLayoutPage).homeLayout.hidden,
+        contains('recentlyAdded'),
+      );
+
+      // Top Picks is Mornye's first section; drag it under Recently Played.
+      final gesture = await tester.startGesture(
+        tester.getCenter(handles.first),
+      );
+      await tester.pump(const Duration(milliseconds: 50));
+      for (var step = 0; step < 6; step++) {
+        await gesture.moveBy(const Offset(0, 12));
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      await gesture.up();
+      await _settle(tester);
+      expect(tester.takeException(), isNull);
+      final sections = _settingsOf(tester, HomeLayoutPage).homeLayout.sections;
+      expect(
+        sections.indexOf(HomeSection.recentlyPlayed),
+        lessThan(sections.indexOf(HomeSection.topPicks)),
       );
     });
 
