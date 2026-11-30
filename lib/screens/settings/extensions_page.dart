@@ -95,7 +95,16 @@ class _ExtensionsPageState extends ConsumerState<ExtensionsPage> {
                   ),
                 ),
 
-              if (extState.error != null)
+              // The form shows the failure as an error note on its column.
+              if (extState.error != null && MornyeSettingsForm.of(context))
+                SliverToBoxAdapter(
+                  child: SettingsInfoCard(
+                    message: context.friendlyError(extState.error),
+                    icon: Icons.error_outline,
+                    tone: SettingsInfoTone.error,
+                  ),
+                )
+              else if (extState.error != null)
                 SliverToBoxAdapter(
                   child: Padding(
                     padding: const EdgeInsets.all(16),

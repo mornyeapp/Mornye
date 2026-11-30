@@ -34,7 +34,9 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/utils/file_access.dart';
 import 'package:mornye/utils/saf_download_tree.dart';
+import 'package:mornye/widgets/settings_choice_item.dart';
 import 'package:mornye/widgets/settings_form.dart';
+import 'package:mornye/widgets/settings_form_choice.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
@@ -235,18 +237,35 @@ class _FilesSettingsPageState extends ConsumerState<FilesSettingsPage> {
                       .setSaveFolderCover,
                 ),
                 if (settings.saveFolderCover)
-                  SettingsItem(
+                  SettingsChoiceItem<int>(
                     icon: Icons.photo_size_select_large_outlined,
                     title: context.l10n.downloadFolderCoverSize,
+                    description:
+                        context.l10n.downloadFolderCoverSizeDescription,
                     subtitle: _folderCoverSizeLabel(
                       context,
                       settings.folderCoverMaxDimension,
                     ),
-                    onTap: () => _showFolderCoverSizePicker(
-                      context,
-                      ref,
-                      settings.folderCoverMaxDimension,
-                    ),
+                    selected: settings.folderCoverMaxDimension,
+                    choices: [
+                      for (final maxDimension in const [
+                        0,
+                        500,
+                        1000,
+                        1500,
+                        2000,
+                      ])
+                        AppChoice(
+                          maxDimension,
+                          maxDimension == 0
+                              ? Icons.image_outlined
+                              : Icons.compress_outlined,
+                          _folderCoverSizeLabel(context, maxDimension),
+                        ),
+                    ],
+                    onSelected: ref
+                        .read(settingsProvider.notifier)
+                        .setFolderCoverMaxDimension,
                   ),
                 SettingsSwitchItem(
                   icon: Icons.motion_photos_on_outlined,
@@ -286,20 +305,24 @@ class _FilesSettingsPageState extends ConsumerState<FilesSettingsPage> {
                   onTap: () => _showFolderTemplateEditor(context, ref),
                 ),
                 if (settings.separateSingles)
-                  SettingsItem(
+                  SettingsChoiceItem<String>(
                     icon: Icons.folder_outlined,
                     title: context.l10n.downloadAlbumFolderStructure,
+                    description: context.l10n.albumFolderStructureDescription,
                     subtitle: _getAlbumFolderStructureLabel(
                       context,
                       settings.albumFolderStructure,
                     ),
-                    onTap: () => _showAlbumFolderStructurePicker(
-                      context,
-                      ref,
-                      settings.albumFolderStructure,
-                    ),
+                    selected: settings.albumFolderStructure,
+                    choices: _albumFolderStructureChoices(context),
+                    bottomSpacing: 0,
+                    onSelected: ref
+                        .read(settingsProvider.notifier)
+                        .setAlbumFolderStructure,
                   ),
-                if (!settings.separateSingles)
+                if (!settings.separateSingles && MornyeSettingsForm.of(context))
+                  _folderOrganizationFormRow(context, settings)
+                else if (!settings.separateSingles)
                   SettingsItem(
                     icon: Icons.create_new_folder_outlined,
                     title: context.l10n.downloadFolderOrganization,
@@ -825,77 +848,80 @@ class _FilesSettingsPageState extends ConsumerState<FilesSettingsPage> {
       ? context.l10n.optionsEmbeddedCoverSizeOriginal
       : '$maxDimension × $maxDimension px';
 
-  void _showFolderCoverSizePicker(
-    BuildContext context,
-    WidgetRef ref,
-    int current,
-  ) => showAppChoiceSheet(
-    context: context,
-    title: context.l10n.downloadFolderCoverSize,
-    subtitle: context.l10n.downloadFolderCoverSizeDescription,
-    selected: current,
-    choices: [
-      for (final maxDimension in const [0, 500, 1000, 1500, 2000])
+  List<AppChoice<String>> _albumFolderStructureChoices(BuildContext context) =>
+      [
         AppChoice(
-          maxDimension,
-          maxDimension == 0 ? Icons.image_outlined : Icons.compress_outlined,
-          _folderCoverSizeLabel(context, maxDimension),
+          'artist_album',
+          Icons.folder_outlined,
+          context.l10n.albumFolderArtistAlbum,
+          subtitle: context.l10n.albumFolderArtistAlbumSubtitle,
         ),
-    ],
-    onSelected: ref.read(settingsProvider.notifier).setFolderCoverMaxDimension,
-  );
+        AppChoice(
+          'artist_year_album',
+          Icons.calendar_today_outlined,
+          context.l10n.albumFolderArtistYearAlbum,
+          subtitle: context.l10n.albumFolderArtistYearAlbumSubtitle,
+        ),
+        AppChoice(
+          'album_only',
+          Icons.album_outlined,
+          context.l10n.albumFolderAlbumOnly,
+          subtitle: context.l10n.albumFolderAlbumOnlySubtitle,
+        ),
+        AppChoice(
+          'year_album',
+          Icons.event_outlined,
+          context.l10n.albumFolderYearAlbum,
+          subtitle: context.l10n.albumFolderYearAlbumSubtitle,
+        ),
+        AppChoice(
+          'artist_album_singles',
+          Icons.person_outlined,
+          context.l10n.albumFolderArtistAlbumSingles,
+          subtitle: context.l10n.albumFolderArtistAlbumSinglesSubtitle,
+        ),
+        AppChoice(
+          'artist_album_flat',
+          Icons.person_outline_outlined,
+          context.l10n.albumFolderArtistAlbumFlat,
+          subtitle: context.l10n.albumFolderArtistAlbumFlatSubtitle,
+        ),
+      ];
 
-  void _showAlbumFolderStructurePicker(
+  /// Folder Organization as a pop-up in the desktop Settings form; its last
+  /// item opens the custom folder template editor.
+  Widget _folderOrganizationFormRow(
     BuildContext context,
-    WidgetRef ref,
-    String current,
-  ) => showAppChoiceSheet(
-    context: context,
-    title: context.l10n.downloadAlbumFolderStructure,
-    subtitle: context.l10n.albumFolderStructureDescription,
-    selected: current,
-    bottomSpacing: 0,
-    choices: [
-      AppChoice(
-        'artist_album',
-        Icons.folder_outlined,
-        context.l10n.albumFolderArtistAlbum,
-        subtitle: context.l10n.albumFolderArtistAlbumSubtitle,
+    AppSettings settings,
+  ) {
+    final l10n = context.l10n;
+    const values = ['none', 'playlist', 'artist', 'album', 'artist_album'];
+    final labels = [
+      l10n.folderOrganizationNone,
+      l10n.folderOrganizationByPlaylist,
+      l10n.folderOrganizationByArtist,
+      l10n.folderOrganizationByAlbum,
+      l10n.folderOrganizationByArtistAlbum,
+      l10n.folderOrganizationCustom,
+    ];
+    final custom = settings.folderOrganization == 'custom';
+    return SettingsSearchTarget(
+      label: l10n.downloadFolderOrganization,
+      child: SettingsFormChoiceRow(
+        title: l10n.downloadFolderOrganization,
+        labels: labels,
+        selectedIndex: custom
+            ? values.length
+            : values.indexOf(settings.folderOrganization),
+        onChanged: (index) => index == values.length
+            ? _showFolderTemplateEditor(context, ref)
+            : ref
+                  .read(settingsProvider.notifier)
+                  .setFolderOrganization(values[index]),
+        note: l10n.folderOrganizationDescription,
       ),
-      AppChoice(
-        'artist_year_album',
-        Icons.calendar_today_outlined,
-        context.l10n.albumFolderArtistYearAlbum,
-        subtitle: context.l10n.albumFolderArtistYearAlbumSubtitle,
-      ),
-      AppChoice(
-        'album_only',
-        Icons.album_outlined,
-        context.l10n.albumFolderAlbumOnly,
-        subtitle: context.l10n.albumFolderAlbumOnlySubtitle,
-      ),
-      AppChoice(
-        'year_album',
-        Icons.event_outlined,
-        context.l10n.albumFolderYearAlbum,
-        subtitle: context.l10n.albumFolderYearAlbumSubtitle,
-      ),
-      AppChoice(
-        'artist_album_singles',
-        Icons.person_outlined,
-        context.l10n.albumFolderArtistAlbumSingles,
-        subtitle: context.l10n.albumFolderArtistAlbumSinglesSubtitle,
-      ),
-      AppChoice(
-        'artist_album_flat',
-        Icons.person_outline_outlined,
-        context.l10n.albumFolderArtistAlbumFlat,
-        subtitle: context.l10n.albumFolderArtistAlbumFlatSubtitle,
-      ),
-    ],
-    onSelected: (structure) =>
-        ref.read(settingsProvider.notifier).setAlbumFolderStructure(structure),
-  );
+    );
+  }
 
   void _showFolderOrganizationPicker(
     BuildContext context,

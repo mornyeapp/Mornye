@@ -6,6 +6,7 @@ import 'package:mornye/l10n/app_localizations.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_action_button.dart';
+import 'package:mornye/widgets/app_bottom_sheet.dart' show AppChoice;
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
@@ -13,6 +14,7 @@ import 'package:mornye/widgets/app_search_field.dart';
 import 'package:mornye/widgets/app_slider.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
+import 'package:mornye/widgets/settings_choice_item.dart';
 import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_form_choice.dart';
 import 'package:mornye/widgets/settings_group.dart';
@@ -501,6 +503,39 @@ void main() {
       findsNothing,
     );
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a setting picked from a sheet is a pop-up row', (tester) async {
+    int? chosen;
+    await pump(
+      tester,
+      ListView(
+        children: [
+          SettingsGroup(
+            children: [
+              SettingsChoiceItem<int>(
+                icon: Icons.photo_outlined,
+                title: 'Cover size',
+                description: 'How large covers are saved',
+                selected: 500,
+                choices: const [
+                  AppChoice(0, Icons.photo_outlined, 'Original'),
+                  AppChoice(500, Icons.photo_outlined, 'Small'),
+                ],
+                onSelected: (value) => chosen = value,
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+
+    final row = find.byType(SettingsFormChoiceRow);
+    expect(row, findsOneWidget);
+    expect(tester.widget<SettingsFormChoiceRow>(row).selectedIndex, 1);
+    expect(find.text('How large covers are saved'), findsOneWidget);
+    tester.widget<SettingsFormChoiceRow>(row).onChanged(0);
+    expect(chosen, 0);
   });
 
   testWidgets('a row with its own arrow opens from a push button', (

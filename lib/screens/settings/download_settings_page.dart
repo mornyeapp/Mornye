@@ -16,6 +16,7 @@ import 'package:mornye/widgets/dither_type_choice.dart';
 import 'package:mornye/widgets/download_service_picker.dart';
 import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_form_choice.dart';
+import 'package:mornye/widgets/settings_choice_item.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
@@ -128,50 +129,84 @@ class _DownloadSettingsPageState extends ConsumerState<DownloadSettingsPage> {
                   showDivider: settings.autoConvertDownloads,
                 ),
                 if (settings.autoConvertDownloads) ...[
-                  SettingsItem(
+                  SettingsChoiceItem<String>(
                     icon: Icons.audio_file_outlined,
                     title: context.l10n.downloadAutoConvertFormat,
+                    description: context.l10n.downloadAutoConvertOutputSubtitle,
                     subtitle: autoConvertFormatLabel(
                       settings.autoConvertFormat,
                     ),
-                    onTap: () => _showAutoConvertFormatPicker(
-                      context,
-                      ref,
+                    selected: normalizeAutoConvertFormat(
                       settings.autoConvertFormat,
                     ),
+                    choices: _autoConvertFormatChoices(context),
+                    bottomSpacing: 8,
+                    onSelected: ref
+                        .read(settingsProvider.notifier)
+                        .setAutoConvertFormat,
                   ),
                   if (isLosslessAutoConvertFormat(
                     settings.autoConvertFormat,
                   )) ...[
-                    SettingsItem(
+                    SettingsChoiceItem<int>(
                       icon: Icons.high_quality_outlined,
                       title: context.l10n.downloadAutoConvertMaxBitDepth,
+                      description:
+                          context.l10n.downloadAutoConvertFlacLimitsSubtitle,
                       subtitle: losslessBitDepthLabel(
                         settings.autoConvertMaxBitDepth == 0
                             ? null
                             : settings.autoConvertMaxBitDepth,
                         originalLabel: context.l10n.trackConvertOriginal,
                       ),
-                      onTap: () => _showAutoConvertBitDepthPicker(
-                        context,
-                        ref,
-                        settings.autoConvertMaxBitDepth,
-                      ),
+                      selected: settings.autoConvertMaxBitDepth,
+                      choices: [
+                        for (final depth in [
+                          0,
+                          ...losslessConversionBitDepthOptions,
+                        ])
+                          AppChoice(
+                            depth,
+                            Icons.high_quality_outlined,
+                            losslessBitDepthLabel(
+                              depth == 0 ? null : depth,
+                              originalLabel: context.l10n.trackConvertOriginal,
+                            ),
+                          ),
+                      ],
+                      onSelected: ref
+                          .read(settingsProvider.notifier)
+                          .setAutoConvertMaxBitDepth,
                     ),
-                    SettingsItem(
+                    SettingsChoiceItem<int>(
                       icon: Icons.graphic_eq,
                       title: context.l10n.downloadAutoConvertMaxSampleRate,
+                      description:
+                          context.l10n.downloadAutoConvertFlacLimitsSubtitle,
                       subtitle: losslessSampleRateLabel(
                         settings.autoConvertMaxSampleRate == 0
                             ? null
                             : settings.autoConvertMaxSampleRate,
                         originalLabel: context.l10n.trackConvertOriginal,
                       ),
-                      onTap: () => _showAutoConvertSampleRatePicker(
-                        context,
-                        ref,
-                        settings.autoConvertMaxSampleRate,
-                      ),
+                      selected: settings.autoConvertMaxSampleRate,
+                      choices: [
+                        for (final rate in [
+                          0,
+                          ...losslessConversionSampleRateOptions,
+                        ])
+                          AppChoice(
+                            rate,
+                            Icons.graphic_eq,
+                            losslessSampleRateLabel(
+                              rate == 0 ? null : rate,
+                              originalLabel: context.l10n.trackConvertOriginal,
+                            ),
+                          ),
+                      ],
+                      onSelected: ref
+                          .read(settingsProvider.notifier)
+                          .setAutoConvertMaxSampleRate,
                     ),
                     SettingsSwitchItem(
                       icon: Icons.auto_fix_high_outlined,
@@ -195,17 +230,26 @@ class _DownloadSettingsPageState extends ConsumerState<DownloadSettingsPage> {
                           .setAutoConvertSmartDitherHighPass(value),
                     ),
                   ] else
-                    SettingsItem(
+                    SettingsChoiceItem<String>(
                       icon: Icons.speed_outlined,
                       title: context.l10n.downloadAutoConvertBitrate,
-                      subtitle: normalizeAutoConvertBitrate(
-                        settings.autoConvertBitrate,
-                      ).replaceAll('k', ' kbps'),
-                      onTap: () => _showAutoConvertBitratePicker(
-                        context,
-                        ref,
+                      description:
+                          context.l10n.downloadAutoConvertBitrateSubtitle,
+                      selected: normalizeAutoConvertBitrate(
                         settings.autoConvertBitrate,
                       ),
+                      choices: [
+                        for (final bitrate in autoConvertBitrates)
+                          AppChoice(
+                            bitrate,
+                            Icons.speed_outlined,
+                            bitrate.replaceAll('k', ' kbps'),
+                          ),
+                      ],
+                      bottomSpacing: 8,
+                      onSelected: ref
+                          .read(settingsProvider.notifier)
+                          .setAutoConvertBitrate,
                       showDivider: false,
                     ),
                 ],
@@ -215,31 +259,61 @@ class _DownloadSettingsPageState extends ConsumerState<DownloadSettingsPage> {
             ...settingsSectionSlivers(
               title: context.l10n.sectionPerformance,
               children: [
-                SettingsItem(
+                SettingsChoiceItem<String>(
                   icon: Icons.wifi,
                   title: context.l10n.settingsDownloadNetwork,
+                  description: context.l10n.settingsDownloadNetworkSubtitle,
                   subtitle: settings.downloadNetworkMode == 'wifi_only'
                       ? context.l10n.settingsDownloadNetworkWifiOnly
                       : context.l10n.settingsDownloadNetworkAny,
-                  onTap: () => _showNetworkModePicker(
-                    context,
-                    ref,
-                    settings.downloadNetworkMode,
-                  ),
+                  selected: settings.downloadNetworkMode == 'wifi_only'
+                      ? 'wifi_only'
+                      : 'any',
+                  choices: [
+                    AppChoice(
+                      'any',
+                      Icons.signal_cellular_alt,
+                      context.l10n.settingsDownloadNetworkAny,
+                      subtitle: context.l10n.downloadNetworkAnySubtitle,
+                    ),
+                    AppChoice(
+                      'wifi_only',
+                      Icons.wifi,
+                      context.l10n.settingsDownloadNetworkWifiOnly,
+                      subtitle: context.l10n.downloadNetworkWifiOnlySubtitle,
+                    ),
+                  ],
+                  onSelected: ref
+                      .read(settingsProvider.notifier)
+                      .setDownloadNetworkMode,
                 ),
-                SettingsItem(
+                SettingsChoiceItem<int>(
                   icon: Icons.dynamic_feed_outlined,
                   title: context.l10n.settingsConcurrentDownloads,
+                  description: context.l10n.settingsConcurrentDownloadsSubtitle,
                   subtitle: settings.concurrentDownloads <= 1
                       ? context.l10n.concurrentDownloadsOne
                       : context.l10n.concurrentDownloadsCount(
                           settings.concurrentDownloads,
                         ),
-                  onTap: () => _showConcurrentDownloadsPicker(
-                    context,
-                    ref,
-                    settings.concurrentDownloads,
-                  ),
+                  selected: settings.concurrentDownloads,
+                  choices: [
+                    for (final count in const [1, 2, 3])
+                      AppChoice(
+                        count,
+                        switch (count) {
+                          1 => Icons.looks_one_outlined,
+                          2 => Icons.looks_two_outlined,
+                          _ => Icons.looks_3_outlined,
+                        },
+                        count == 1
+                            ? context.l10n.concurrentDownloadsOne
+                            : context.l10n.concurrentDownloadsCount(count),
+                      ),
+                  ],
+                  onSelected: ref
+                      .read(settingsProvider.notifier)
+                      .setConcurrentDownloads,
                 ),
                 if (Platform.isAndroid)
                   SettingsSwitchItem(
@@ -397,162 +471,25 @@ class _DownloadSettingsPageState extends ConsumerState<DownloadSettingsPage> {
     return name == effective ? effective : '$effective - $name';
   }
 
-  void _showAutoConvertFormatPicker(
-    BuildContext context,
-    WidgetRef ref,
-    String current,
-  ) => showAppChoiceSheet(
-    context: context,
-    title: context.l10n.downloadAutoConvertFormat,
-    subtitle: context.l10n.downloadAutoConvertOutputSubtitle,
-    selected: normalizeAutoConvertFormat(current),
-    bottomSpacing: 8,
-    choices: [
-      for (final format in autoConvertFormats)
-        AppChoice(
-          format,
-          format == 'opus'
-              ? Icons.graphic_eq
-              : format == 'aac'
-              ? Icons.album_outlined
-              : Icons.audiotrack,
-          autoConvertFormatLabel(format),
-          subtitle: switch (format) {
-            'aac' => context.l10n.downloadAutoConvertM4aSubtitle,
-            'opus' => context.l10n.downloadAutoConvertOpusSubtitle,
-            'flac' => context.l10n.downloadAutoConvertFlacSubtitle,
-            'alac' => context.l10n.downloadAutoConvertAlacSubtitle,
-            _ => context.l10n.downloadAutoConvertMp3Subtitle,
-          },
-        ),
-    ],
-    onSelected: (format) =>
-        ref.read(settingsProvider.notifier).setAutoConvertFormat(format),
-  );
-
-  void _showAutoConvertBitratePicker(
-    BuildContext context,
-    WidgetRef ref,
-    String current,
-  ) => showAppChoiceSheet(
-    context: context,
-    title: context.l10n.downloadAutoConvertBitrate,
-    subtitle: context.l10n.downloadAutoConvertBitrateSubtitle,
-    selected: normalizeAutoConvertBitrate(current),
-    bottomSpacing: 8,
-    choices: [
-      for (final bitrate in autoConvertBitrates)
-        AppChoice(
-          bitrate,
-          Icons.speed_outlined,
-          bitrate.replaceAll('k', ' kbps'),
-        ),
-    ],
-    onSelected: (bitrate) =>
-        ref.read(settingsProvider.notifier).setAutoConvertBitrate(bitrate),
-  );
-
-  void _showAutoConvertBitDepthPicker(
-    BuildContext context,
-    WidgetRef ref,
-    int current,
-  ) => showAppChoiceSheet(
-    context: context,
-    title: context.l10n.downloadAutoConvertMaxBitDepth,
-    subtitle: context.l10n.downloadAutoConvertFlacLimitsSubtitle,
-    selected: current,
-    choices: [
-      for (final depth in [0, ...losslessConversionBitDepthOptions])
-        AppChoice(
-          depth,
-          Icons.high_quality_outlined,
-          losslessBitDepthLabel(
-            depth == 0 ? null : depth,
-            originalLabel: context.l10n.trackConvertOriginal,
-          ),
-        ),
-    ],
-    onSelected: (depth) =>
-        ref.read(settingsProvider.notifier).setAutoConvertMaxBitDepth(depth),
-  );
-
-  void _showAutoConvertSampleRatePicker(
-    BuildContext context,
-    WidgetRef ref,
-    int current,
-  ) => showAppChoiceSheet(
-    context: context,
-    title: context.l10n.downloadAutoConvertMaxSampleRate,
-    subtitle: context.l10n.downloadAutoConvertFlacLimitsSubtitle,
-    selected: current,
-    choices: [
-      for (final rate in [0, ...losslessConversionSampleRateOptions])
-        AppChoice(
-          rate,
-          Icons.graphic_eq,
-          losslessSampleRateLabel(
-            rate == 0 ? null : rate,
-            originalLabel: context.l10n.trackConvertOriginal,
-          ),
-        ),
-    ],
-    onSelected: (rate) =>
-        ref.read(settingsProvider.notifier).setAutoConvertMaxSampleRate(rate),
-  );
-
-  void _showNetworkModePicker(
-    BuildContext context,
-    WidgetRef ref,
-    String current,
-  ) => showAppChoiceSheet(
-    context: context,
-    title: context.l10n.settingsDownloadNetwork,
-    subtitle: context.l10n.settingsDownloadNetworkSubtitle,
-    selected: current,
-    choices: [
+  List<AppChoice<String>> _autoConvertFormatChoices(BuildContext context) => [
+    for (final format in autoConvertFormats)
       AppChoice(
-        'any',
-        Icons.signal_cellular_alt,
-        context.l10n.settingsDownloadNetworkAny,
-        subtitle: context.l10n.downloadNetworkAnySubtitle,
+        format,
+        format == 'opus'
+            ? Icons.graphic_eq
+            : format == 'aac'
+            ? Icons.album_outlined
+            : Icons.audiotrack,
+        autoConvertFormatLabel(format),
+        subtitle: switch (format) {
+          'aac' => context.l10n.downloadAutoConvertM4aSubtitle,
+          'opus' => context.l10n.downloadAutoConvertOpusSubtitle,
+          'flac' => context.l10n.downloadAutoConvertFlacSubtitle,
+          'alac' => context.l10n.downloadAutoConvertAlacSubtitle,
+          _ => context.l10n.downloadAutoConvertMp3Subtitle,
+        },
       ),
-      AppChoice(
-        'wifi_only',
-        Icons.wifi,
-        context.l10n.settingsDownloadNetworkWifiOnly,
-        subtitle: context.l10n.downloadNetworkWifiOnlySubtitle,
-      ),
-    ],
-    onSelected: (mode) =>
-        ref.read(settingsProvider.notifier).setDownloadNetworkMode(mode),
-  );
-
-  void _showConcurrentDownloadsPicker(
-    BuildContext context,
-    WidgetRef ref,
-    int current,
-  ) => showAppChoiceSheet(
-    context: context,
-    title: context.l10n.settingsConcurrentDownloads,
-    subtitle: context.l10n.settingsConcurrentDownloadsSubtitle,
-    selected: current,
-    choices: [
-      for (final count in const [1, 2, 3])
-        AppChoice(
-          count,
-          count == 1
-              ? Icons.looks_one_outlined
-              : count == 2
-              ? Icons.looks_two_outlined
-              : Icons.looks_3_outlined,
-          count == 1
-              ? context.l10n.concurrentDownloadsOne
-              : context.l10n.concurrentDownloadsCount(count),
-        ),
-    ],
-    onSelected: (count) =>
-        ref.read(settingsProvider.notifier).setConcurrentDownloads(count),
-  );
+  ];
 
   void _showSongLinkRegionPicker(
     BuildContext context,
