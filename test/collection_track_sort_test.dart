@@ -16,6 +16,8 @@ import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
+import 'package:mornye/widgets/app_alert_dialog.dart';
+import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/collection_reorder_sliver.dart';
 import 'package:mornye/widgets/desktop/track_list_table.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -30,6 +32,7 @@ CollectionTrackEntry _entry(
   String album,
   int day, {
   int? number,
+  int? disc,
 }) => CollectionTrackEntry(
   key: key,
   addedAt: DateTime(2026, 1, day),
@@ -39,12 +42,13 @@ CollectionTrackEntry _entry(
     artistName: artist,
     albumName: album,
     trackNumber: number,
+    discNumber: disc,
     duration: 180,
   ),
 );
 
 /// Saved order a, b, c. By title c, b, a; by artist b, c, a; by album
-/// b, a, c; newest first c, a, b.
+/// b, a, c; by track number b, a, c; newest first c, a, b.
 final _entries = [
   _entry('a', 'Zebra', 'Cara', 'Blue', 2, number: 2),
   _entry('b', 'apple 10', 'Ana', 'Blue', 1, number: 1),
@@ -151,10 +155,15 @@ List<String> _shown(WidgetTester tester, {bool desktop = false}) {
   );
 }
 
-Future<void> _pick(WidgetTester tester, String label) async {
+/// Opens the sort sheet, taps [labels] in order and saves.
+Future<void> _pick(WidgetTester tester, List<String> labels) async {
   await tester.tap(findByTooltip('Sort Songs').hitTestable().first);
   await tester.pumpAndSettle();
-  await tester.tap(find.text(label));
+  for (final label in labels) {
+    await tester.tap(find.text(label));
+    await tester.pumpAndSettle();
+  }
+  await tester.tap(find.text('Save'));
   await tester.pumpAndSettle();
 }
 
@@ -164,7 +173,7 @@ void main() {
 
   test('each sort orders the songs and ties keep the saved order', () {
     List<String> sorted(CollectionTrackSort sort) =>
-        _keys(sortCollectionEntries(_entries, sort));
+        _keys(sortCollectionEntries(_entries, [sort]));
 
     expect(sorted(CollectionTrackSort.custom), ['a', 'b', 'c']);
     // Case is ignored and "2" comes before "10".
@@ -172,7 +181,9 @@ void main() {
     expect(sorted(CollectionTrackSort.artist), ['b', 'c', 'a']);
     // An album lists its songs by number.
     expect(sorted(CollectionTrackSort.album), ['b', 'a', 'c']);
+    expect(sorted(CollectionTrackSort.trackNumber), ['b', 'a', 'c']);
     expect(sorted(CollectionTrackSort.latest), ['c', 'a', 'b']);
+    expect(_keys(sortCollectionEntries(_entries, const [])), ['a', 'b', 'c']);
 
     final same = [
       _entry('x', 'Same', 'One', 'Album', 1),
@@ -180,10 +191,123 @@ void main() {
       _entry('z', 'Same', 'One', 'Album', 1),
     ];
     for (final sort in CollectionTrackSort.values) {
-      expect(_keys(sortCollectionEntries(same, sort)), ['x', 'y', 'z']);
+      expect(_keys(sortCollectionEntries(same, [sort])), ['x', 'y', 'z']);
     }
     // The saved list itself is never reordered.
     expect(_keys(_entries), ['a', 'b', 'c']);
+  });
+
+  test('track number follows the disc, and a song with no number ends its '
+      'disc', () {
+    final discs = [
+      _entry('d2t1', 'Four', 'Ana', 'Box', 1, disc: 2, number: 1),
+      _entry('none', 'Five', 'Ana', 'Box', 2),
+      _entry('d1t5', 'Three', 'Ana', 'Box', 3, disc: 1, number: 5),
+      _entry('d1t2', 'Two', 'Ana', 'Box', 4, number: 2),
+    ];
+    // No disc means disc 1.
+    expect(
+      _keys(sortCollectionEntries(discs, [CollectionTrackSort.trackNumber])),
+      ['d1t2', 'd1t5', 'none', 'd2t1'],
+    );
+  });
+
+  test('a disc or track number of zero counts as missing', () {
+    final songs = [
+      _entry('zero', 'Three', 'Ana', 'Box', 1, number: 0),
+      _entry('two', 'Two', 'Ana', 'Box', 2, number: 2),
+      _entry('disc0', 'One', 'Ana', 'Box', 3, disc: 0, number: 1),
+    ];
+    // Disc 0 is disc 1, and track 0 ends its disc.
+    expect(
+      _keys(sortCollectionEntries(songs, [CollectionTrackSort.trackNumber])),
+      ['disc0', 'two', 'zero'],
+    );
+  });
+
+  test('combined sorts apply in the order they were picked', () {
+    final songs = [
+      _entry('k1', 'Gamma', 'Ana', 'Red', 1, number: 2),
+      _entry('k2', 'Alpha', 'Ben', 'Blue', 2, number: 1),
+      _entry('k3', 'Beta', 'Ana', 'Blue', 3, number: 3),
+      _entry('k4', 'Delta', 'Ana', 'Blue', 4, number: 1),
+      _entry('k5', 'Epsilon', 'Ben', 'Red', 5, number: 1),
+    ];
+    List<String> sorted(List<CollectionTrackSort> sorts) =>
+        _keys(sortCollectionEntries(songs, sorts));
+    const artist = CollectionTrackSort.artist;
+    const album = CollectionTrackSort.album;
+    const number = CollectionTrackSort.trackNumber;
+
+    // The same picks in another order list the songs another way.
+    expect(sorted([artist, album, number]), ['k4', 'k3', 'k1', 'k2', 'k5']);
+    expect(sorted([album, artist, number]), ['k4', 'k3', 'k2', 'k1', 'k5']);
+    expect(sorted([artist, CollectionTrackSort.title]), [
+      'k3',
+      'k4',
+      'k1',
+      'k2',
+      'k5',
+    ]);
+    expect(sorted([artist, CollectionTrackSort.latest]), [
+      'k4',
+      'k3',
+      'k1',
+      'k5',
+      'k2',
+    ]);
+    // The last sort settles what is left as it does alone: an album by
+    // number, an artist by title.
+    expect(sorted([artist, album]), ['k4', 'k3', 'k1', 'k2', 'k5']);
+    expect(sorted([album, artist]), ['k3', 'k4', 'k2', 'k1', 'k5']);
+    // Custom Order and repeated picks add nothing.
+    expect(
+      sorted([artist, artist, CollectionTrackSort.custom, album]),
+      sorted([artist, album]),
+    );
+    expect(sorted([CollectionTrackSort.custom]), [
+      'k1',
+      'k2',
+      'k3',
+      'k4',
+      'k5',
+    ]);
+  });
+
+  test('picks are saved in order and an older single sort still loads', () async {
+    SharedPreferences.setMockInitialValues({
+      'collection_track_sorts': jsonEncode({
+        'old': 'artist',
+        'mix': ['title', 'unknown', 'title', 'latest'],
+        'gone': 'custom',
+      }),
+    });
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    container.read(collectionTrackSortsProvider);
+    await pumpEventQueue();
+    expect(container.read(collectionTrackSortsProvider), {
+      'old': [CollectionTrackSort.artist],
+      'mix': [CollectionTrackSort.title, CollectionTrackSort.latest],
+    });
+
+    final sorts = container.read(collectionTrackSortsProvider.notifier);
+    sorts.setSorts('mix', [
+      CollectionTrackSort.album,
+      CollectionTrackSort.trackNumber,
+    ]);
+    await pumpEventQueue();
+    final prefs = await SharedPreferences.getInstance();
+    expect(jsonDecode(prefs.getString('collection_track_sorts')!), {
+      'old': ['artist'],
+      'mix': ['album', 'trackNumber'],
+    });
+
+    sorts.setSorts('mix', const []);
+    await pumpEventQueue();
+    expect(jsonDecode(prefs.getString('collection_track_sorts')!), {
+      'old': ['artist'],
+    });
   });
 
   for (final desktop in [false, true]) {
@@ -197,7 +321,18 @@ void main() {
           'Apple 2',
         ]);
 
-        await _pick(tester, 'Title (A-Z)');
+        // Nothing changes before Save.
+        await tester.tap(findByTooltip('Sort Songs').hitTestable().first);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Title (A-Z)'));
+        await tester.pumpAndSettle();
+        expect(_shown(tester, desktop: desktop), [
+          'Zebra',
+          'apple 10',
+          'Apple 2',
+        ]);
+        await tester.tap(find.text('Save'));
+        await tester.pumpAndSettle();
         expect(_shown(tester, desktop: desktop), [
           'Apple 2',
           'apple 10',
@@ -205,10 +340,21 @@ void main() {
         ]);
         final prefs = await SharedPreferences.getInstance();
         expect(jsonDecode(prefs.getString('collection_track_sorts')!), {
-          'playlist:mix': 'title',
+          'playlist:mix': ['title'],
         });
 
-        await _pick(tester, 'Custom Order');
+        // Tapping Title takes it back, so Artist alone lists Ana, Ben, Cara.
+        await _pick(tester, ['Title (A-Z)', 'Artist (A-Z)']);
+        expect(_shown(tester, desktop: desktop), [
+          'apple 10',
+          'Apple 2',
+          'Zebra',
+        ]);
+        expect(jsonDecode(prefs.getString('collection_track_sorts')!), {
+          'playlist:mix': ['artist'],
+        });
+
+        await _pick(tester, ['Custom Order']);
         expect(_shown(tester, desktop: desktop), [
           'Zebra',
           'apple 10',
@@ -220,8 +366,66 @@ void main() {
     }
   }
 
+  testWidgets('the sheet numbers the picks in the order they were made', (
+    tester,
+  ) async {
+    await _open(tester);
+    await tester.tap(findByTooltip('Sort Songs').hitTestable().first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Album (A-Z)'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Track Number'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Title (A-Z)'));
+    await tester.pumpAndSettle();
+    for (final (label, number) in [
+      ('Album (A-Z)', '1'),
+      ('Track Number', '2'),
+      ('Title (A-Z)', '3'),
+    ]) {
+      expect(
+        find.descendant(
+          of: find.widgetWithText(AppSheetOption, label),
+          matching: find.text(number),
+        ),
+        findsOneWidget,
+      );
+    }
+
+    // A second tap takes a pick back and the rest close ranks.
+    await tester.tap(find.text('Track Number'));
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: find.widgetWithText(AppSheetOption, 'Title (A-Z)'),
+        matching: find.text('2'),
+      ),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Save stays off until the picks differ from the saved ones', (
+    tester,
+  ) async {
+    await _open(tester);
+    await tester.tap(findByTooltip('Sort Songs').hitTestable().first);
+    await tester.pumpAndSettle();
+    VoidCallback? onSave() => tester
+        .widget<AppDialogAction>(find.widgetWithText(AppDialogAction, 'Save'))
+        .onPressed;
+    expect(onSave(), isNull);
+    await tester.tap(find.text('Title (A-Z)'));
+    await tester.pumpAndSettle();
+    expect(onSave(), isNotNull);
+    await tester.tap(find.text('Title (A-Z)'));
+    await tester.pumpAndSettle();
+    expect(onSave(), isNull);
+  });
+
   testWidgets('a saved choice applies when the playlist opens, and to that '
       'playlist only', (tester) async {
+    // A single name is how earlier versions saved a choice.
     SharedPreferences.setMockInitialValues({
       'collection_track_sorts': jsonEncode({'playlist:mix': 'artist'}),
     });
@@ -236,7 +440,7 @@ void main() {
     tester,
   ) async {
     await _open(tester);
-    await _pick(tester, 'Title (A-Z)');
+    await _pick(tester, ['Title (A-Z)']);
 
     await tester.tap(find.byType(HeaderMoreButton));
     await tester.pumpAndSettle();
