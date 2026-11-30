@@ -3,6 +3,7 @@ import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart' show RenderMouseRegion;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
@@ -281,6 +282,35 @@ class _DesktopWindowDragAreaState extends State<DesktopWindowDragArea> {
   Duration? _lastDown;
   Offset? _lastPosition;
 
+  /// Whether [position] is on a button inside this area, which sets a
+  /// cursor of its own: a press there stays with it, as on a native toolbar
+  /// button. Content scrolled under the area is larger than it.
+  bool _onControl(Offset position, int viewId) {
+    final area = context.findRenderObject();
+    if (area is! RenderBox || !area.attached) return false;
+    final bounds = (area.localToGlobal(Offset.zero) & area.size).inflate(1);
+    final result = HitTestResult();
+    WidgetsBinding.instance.hitTestInView(result, position, viewId);
+    for (final entry in result.path) {
+      final target = entry.target;
+      if (target is! RenderMouseRegion || target.cursor == MouseCursor.defer) {
+        continue;
+      }
+      final rect = target.localToGlobal(Offset.zero) & target.size;
+      if (bounds.contains(rect.topLeft) && bounds.contains(rect.bottomRight)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  @override
+  void dispose() {
+    // An area removed under the pointer gets no exit.
+    DesktopNoWindowDrag._hover(this, false);
+    super.dispose();
+  }
+
   void _onPointerDown(PointerDownEvent event) {
     if (event.kind != PointerDeviceKind.mouse ||
         event.buttons != kPrimaryMouseButton ||
@@ -314,13 +344,27 @@ class _DesktopWindowDragAreaState extends State<DesktopWindowDragArea> {
         _WindowPanRecognizer:
             GestureRecognizerFactoryWithHandlers<_WindowPanRecognizer>(
               () => _WindowPanRecognizer(debugOwner: this),
-              (recognizer) =>
-                  recognizer.onStart = (_) =>
-                      unawaited(_invokeWindow('startDrag')),
+              (recognizer) => recognizer
+                ..onControl = _onControl
+                ..onStart = (_) => unawaited(_invokeWindow('startDrag')),
             ),
       },
       child: child,
     );
+    if (!widget.frameless) {
+      // macOS moves the window from its own title bar strip before Flutter
+      // sees the press, so it stops while the pointer is on a button.
+      area = MouseRegion(
+        opaque: false,
+        hitTestBehavior: HitTestBehavior.translucent,
+        onHover: (event) => DesktopNoWindowDrag._hover(
+          this,
+          _onControl(event.position, event.viewId),
+        ),
+        onExit: (_) => DesktopNoWindowDrag._hover(this, false),
+        child: area,
+      );
+    }
     if (widget.zoomOnDoubleClick) {
       area = Listener(
         behavior: HitTestBehavior.translucent,
@@ -332,14 +376,17 @@ class _DesktopWindowDragAreaState extends State<DesktopWindowDragArea> {
   }
 }
 
-/// A window drag that leaves a press on a [DesktopNoWindowDrag] to the
-/// widget under it.
+/// A window drag that leaves a press on a [DesktopNoWindowDrag] or on a
+/// button to the widget under it.
 class _WindowPanRecognizer extends PanGestureRecognizer {
   _WindowPanRecognizer({super.debugOwner});
+
+  bool Function(Offset position, int viewId)? onControl;
 
   @override
   bool isPointerAllowed(PointerEvent event) =>
       !DesktopNoWindowDrag.covers(event.position, event.viewId) &&
+      !(onControl?.call(event.position, event.viewId) ?? false) &&
       super.isPointerAllowed(event);
 }
 
@@ -352,19 +399,23 @@ class DesktopNoWindowDrag extends StatefulWidget {
   final Widget child;
 
   static final _shown = <_DesktopNoWindowDragState>{};
-  static final _hovered = <_DesktopNoWindowDragState>{};
+
+  /// Regions, and drag areas with a button, under the pointer.
+  static final _hovered = <State>{};
+  static bool _blocking = false;
 
   /// macOS moves the window for a press in its own title bar strip before
   /// Flutter sees it, so the runner turns that off while one is hovered.
-  static void _hover(_DesktopNoWindowDragState state, bool hovered) {
-    final wasBlocking = _hovered.isNotEmpty;
+  static void _hover(State state, bool hovered) {
     hovered ? _hovered.add(state) : _hovered.remove(state);
-    if (_hovered.isNotEmpty == wasBlocking ||
+    final blocking = _hovered.isNotEmpty;
+    if (blocking == _blocking ||
         defaultTargetPlatform != TargetPlatform.macOS) {
       return;
     }
+    _blocking = blocking;
     // Drags come back once no region is hovered.
-    unawaited(_invokeWindow('setWindowDragsEnabled', wasBlocking));
+    unawaited(_invokeWindow('setWindowDragsEnabled', !blocking));
   }
 
   /// Whether a press at [position], in global coordinates, lands on one of

@@ -35,7 +35,10 @@ void main() {
         .setMockMethodCallHandler(_channel, null);
   });
 
-  Future<TextEditingController> pumpTitleRow(WidgetTester tester) async {
+  Future<TextEditingController> pumpTitleRow(
+    WidgetTester tester, {
+    VoidCallback? onFilters,
+  }) async {
     final controller = TextEditingController();
     addTearDown(controller.dispose);
     await tester.pumpWidget(
@@ -59,6 +62,16 @@ void main() {
                       onClear: () {},
                     ),
                   ),
+                ),
+              ),
+              // Its 48 pt target fits in the 52 pt row, as the shell's do.
+              Positioned(
+                top: 2,
+                left: 300,
+                child: IconButton(
+                  tooltip: 'Filters',
+                  icon: const Icon(Icons.filter_list),
+                  onPressed: onFilters ?? () {},
                 ),
               ),
               // The shell lays a drag area over the pane's title bar row.
@@ -123,6 +136,42 @@ void main() {
     expect(dragsEnabled, isEmpty);
 
     await mouse.moveTo(tester.getCenter(find.byType(EditableText)));
+    await tester.pump();
+    expect(dragsEnabled, [false]);
+
+    await mouse.moveTo(const Offset(100, 26));
+    await tester.pump();
+    expect(dragsEnabled, [false, true]);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+  testWidgets('a drag that starts on a toolbar button stays with it', (
+    tester,
+  ) async {
+    var pressed = 0;
+    await pumpTitleRow(tester, onFilters: () => pressed++);
+    final button = tester.getCenter(find.byTooltip('Filters'));
+    // Dragged off and let go, the press is cancelled and the window stays.
+    await tester.dragFrom(
+      button,
+      const Offset(0, 120),
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.pump();
+    expect(calls, isNot(contains('startDrag')));
+    expect(pressed, 0);
+  });
+
+  testWidgets('macOS stops its own title bar drags over a toolbar button', (
+    tester,
+  ) async {
+    await pumpTitleRow(tester);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(mouse.removePointer);
+    await mouse.addPointer(location: const Offset(100, 26));
+    await tester.pump();
+    expect(dragsEnabled, isEmpty);
+
+    await mouse.moveTo(tester.getCenter(find.byTooltip('Filters')));
     await tester.pump();
     expect(dragsEnabled, [false]);
 
