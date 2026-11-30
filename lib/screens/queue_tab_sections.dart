@@ -41,6 +41,17 @@ const _albumSorts = {'album-asc', 'album-desc'};
 const _dateSorts = {'latest', 'oldest'};
 
 extension _QueueTabSections on _QueueTabState {
+  /// The sort that decides the order of the page, the first of a combined
+  /// choice. Section headers follow it.
+  String get _primarySortMode => firstLibrarySortMode(_sortMode);
+
+  /// The sort button's label: the first sort, and how many more follow it.
+  String _sortSummary(BuildContext context, String sortMode) {
+    final modes = parseLibrarySortModes(sortMode);
+    final first = _sortLabel(context, modes.first);
+    return modes.length == 1 ? first : '$first +${modes.length - 1}';
+  }
+
   Iterable<String> get _availableLibrarySortModes {
     final mode =
         widget.librarySection ?? ref.read(settingsProvider).historyFilterMode;
@@ -69,6 +80,7 @@ extension _QueueTabSections on _QueueTabState {
       'release-oldest' => l10n.searchSortDateOldest,
       'genre-asc' => l10n.libraryFilterSortGenreAsc,
       'genre-desc' => l10n.libraryFilterSortGenreDesc,
+      libraryTrackNumberSortMode => l10n.collectionSortTrackNumber,
       _ => l10n.libraryFilterSortLatest,
     };
   }
@@ -76,16 +88,16 @@ extension _QueueTabSections on _QueueTabState {
   /// Section label of [item] under the current sort, or null when the sort
   /// has no readable sections (genre and release dates are not loaded).
   String? _trackSectionLabel(BuildContext context, UnifiedLibraryItem item) {
-    if (_alphabeticalSorts.contains(_sortMode)) {
+    if (_alphabeticalSorts.contains(_primarySortMode)) {
       return _sectionInitial(item.trackName);
     }
-    if (_artistSorts.contains(_sortMode)) {
+    if (_artistSorts.contains(_primarySortMode)) {
       return _sectionInitial(item.artistName);
     }
-    if (_albumSorts.contains(_sortMode)) {
+    if (_albumSorts.contains(_primarySortMode)) {
       return _sectionInitial(item.albumName);
     }
-    if (_dateSorts.contains(_sortMode)) {
+    if (_dateSorts.contains(_primarySortMode)) {
       return _monthYearFormat(context).format(item.addedAt);
     }
     return null;
@@ -97,12 +109,12 @@ extension _QueueTabSections on _QueueTabState {
     required String artist,
     required DateTime added,
   }) {
-    if (_alphabeticalSorts.contains(_sortMode) ||
-        _albumSorts.contains(_sortMode)) {
+    if (_alphabeticalSorts.contains(_primarySortMode) ||
+        _albumSorts.contains(_primarySortMode)) {
       return _sectionInitial(album);
     }
-    if (_artistSorts.contains(_sortMode)) return _sectionInitial(artist);
-    if (_dateSorts.contains(_sortMode)) {
+    if (_artistSorts.contains(_primarySortMode)) return _sectionInitial(artist);
+    if (_dateSorts.contains(_primarySortMode)) {
       return _monthYearFormat(context).format(added);
     }
     return null;
@@ -120,7 +132,7 @@ extension _QueueTabSections on _QueueTabState {
     }
     final sections = <_LibrarySection>[];
     // Date labels name only the month, so each month is formatted once.
-    final monthLabels = _dateSorts.contains(_sortMode) ? <int, String>{} : null;
+    final monthLabels = _dateSorts.contains(_primarySortMode) ? <int, String>{} : null;
     String? label;
     var start = 0;
     for (var i = 0; i < items.length; i++) {
@@ -181,7 +193,7 @@ extension _QueueTabSections on _QueueTabState {
       onPressed: () => _showSortSheet(context),
       icon: const AppIcon(Icons.sort, size: 18),
       style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
-      child: Text(_sortLabel(context, _sortMode)),
+      child: Text(_sortSummary(context, _sortMode)),
     ),
   );
 
@@ -261,7 +273,7 @@ extension _QueueTabSections on _QueueTabState {
             ),
           ToolButton(
             icon: const AppIcon(Icons.sort),
-            label: _sortLabel(context, _sortMode),
+            label: _sortSummary(context, _sortMode),
             // The menu anchors below the button but opens from the page, so
             // it does not inherit the button's text and icon styles.
             onPressed: (button) => _showSortSheet(context, anchor: button),
