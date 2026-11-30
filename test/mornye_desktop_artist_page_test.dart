@@ -3,12 +3,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/models/library_collections.dart';
 import 'package:mornye/models/library_database_models.dart';
 import 'package:mornye/models/settings.dart';
+import 'package:mornye/models/track.dart';
 import 'package:mornye/models/unified_library_item.dart';
 import 'package:mornye/providers/download_history_provider.dart';
 import 'package:mornye/providers/library_artist_songs_provider.dart';
 import 'package:mornye/providers/library_browse_provider.dart';
+import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/library_artist_screen.dart';
@@ -42,6 +45,22 @@ class _History extends DownloadHistoryNotifier {
   @override
   DownloadHistoryState build() => DownloadHistoryState();
 }
+
+/// No loved songs; a star click is recorded, not stored.
+class _Collections extends LibraryCollectionsNotifier {
+  final toggled = <String>[];
+
+  @override
+  LibraryCollectionsState build() => LibraryCollectionsState(isLoaded: true);
+
+  @override
+  Future<bool> toggleLoved(Track track) async {
+    toggled.add(track.name);
+    return true;
+  }
+}
+
+late _Collections _collections;
 
 class _Player implements MusicPlayerController {
   final queues = <(List<String>, int)>[];
@@ -121,6 +140,9 @@ Future<(_Player, ProviderContainer)> _pump(
           ),
         ),
         downloadHistoryProvider.overrideWith(_History.new),
+        libraryCollectionsProvider.overrideWith(
+          () => _collections = _Collections(),
+        ),
         libraryBrowsePageLoaderProvider.overrideWithValue(
           (request) async => const LibraryBrowsePage([
             LibraryBrowseEntry(
@@ -353,10 +375,36 @@ void main() {
     ]);
     expect(start, 1);
 
-    // The marked row shows a play glyph too; the header's comes first.
+    // The header's Play plays from the first song.
     await tester.tap(findByTooltip('Play').first);
     await _settle(tester);
     expect(player.queues.last.$2, 0);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a row under the pointer keeps its number and shows a star', (
+    tester,
+  ) async {
+    await _pump(tester);
+    final star = findByTooltip('Add to Loved');
+    expect(star, findsNothing);
+
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(mouse.removePointer);
+    await mouse.addPointer(location: tester.getCenter(find.text('Morning')));
+    await tester.pump();
+    expect(find.text('5'), findsOneWidget);
+    expect(findByTooltip('Play'), findsOneWidget);
+    // The star's ink is centered 10.75 pt into the row, level with it.
+    expect(star, findsOneWidget);
+    final row = tester.getRect(_row('Morning'));
+    final glyph = find.descendant(of: star, matching: find.byType(Icon));
+    expect(tester.getCenter(glyph).dx, row.left + 10.75);
+    expect(tester.getCenter(glyph).dy, row.center.dy);
+
+    await tester.tap(star);
+    await tester.pump();
+    expect(_collections.toggled, ['Morning']);
     expect(tester.takeException(), isNull);
   });
 

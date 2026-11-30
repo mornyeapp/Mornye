@@ -12,6 +12,7 @@ import 'package:mornye/models/library_database_models.dart'
 import 'package:mornye/models/unified_library_item.dart';
 import 'package:mornye/providers/library_artist_songs_provider.dart';
 import 'package:mornye/providers/library_browse_provider.dart';
+import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/library_genres_provider.dart';
 import 'package:mornye/providers/library_mixes_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
@@ -697,6 +698,12 @@ class _LibraryMixScreenState extends ConsumerState<LibraryMixScreen>
                 _ => null,
               },
               playback: mediaItemPlaybackUiProvider(_rowKey(item)),
+              favorite: libraryCollectionsProvider.select(
+                (state) => state.containsLovedKey(item.collectionKey),
+              ),
+              onToggleFavorite: () => ref
+                  .read(libraryCollectionsProvider.notifier)
+                  .toggleLoved(item.toTrack()),
             ),
         ],
         columns: const [

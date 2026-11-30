@@ -1325,6 +1325,8 @@ class _AlbumRowViewState extends State<_AlbumRowView> {
       textAlign: compact ? TextAlign.start : TextAlign.end,
       style: secondary,
     );
+    // Compact rows keep their number under the pointer, as the reference
+    // app's artist page does; a double click plays.
     final number = SizedBox(
       width: compact
           ? TrackTableLayout.albumCompactNumber
@@ -1332,7 +1334,7 @@ class _AlbumRowViewState extends State<_AlbumRowView> {
       child: ValueListenableBuilder<bool>(
         valueListenable: _hovered,
         child: numberText,
-        builder: (context, hovered, text) => hovered || selected
+        builder: (context, hovered, text) => (hovered || selected) && !compact
             ? Align(
                 alignment: numberAlignment,
                 child: IconButton(
@@ -1354,6 +1356,46 @@ class _AlbumRowViewState extends State<_AlbumRowView> {
                 ),
               )
             : text!,
+      ),
+    );
+    // A star in the compact gutter: gold while loved, outlined under the
+    // pointer or on the marked row, centered 10.75 pt from the row's start.
+    Widget star(bool on) => ValueListenableBuilder<bool>(
+      valueListenable: _hovered,
+      builder: (context, hovered, _) {
+        if (!on && !hovered && !selected) return const SizedBox.shrink();
+        final icon = Padding(
+          padding: const EdgeInsetsDirectional.only(
+            start: 10.75 - _albumStarSize / 2,
+          ),
+          child: AppIcon.adaptive(
+            on ? Icons.star : Icons.star_border,
+            size: _albumStarSize,
+            color: content ?? _libraryStarColor,
+          ),
+        );
+        final toggle = row.onToggleFavorite;
+        if (toggle == null) return icon;
+        return Tooltip(
+          message: on
+              ? context.l10n.trackOptionRemoveFromLoved
+              : context.l10n.trackOptionAddToLoved,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: toggle,
+            child: icon,
+          ),
+        );
+      },
+    );
+    final favorite = row.favorite;
+    final gutter = SizedBox(
+      width: TrackTableLayout.albumCompactGutter,
+      child: Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: favorite == null
+            ? (row.onToggleFavorite == null ? null : star(false))
+            : Consumer(builder: (context, ref, _) => star(ref.watch(favorite))),
       ),
     );
     final more = onContextMenu == null
@@ -1453,7 +1495,7 @@ class _AlbumRowViewState extends State<_AlbumRowView> {
                 child: Row(
                   children: [
                     if (compact)
-                      const SizedBox(width: TrackTableLayout.albumCompactGutter)
+                      gutter
                     else ...[
                       number,
                       const SizedBox(width: TrackTableLayout.albumTitleGap),
@@ -1590,6 +1632,9 @@ Color _libraryStripeColor(ColorScheme scheme) =>
 
 /// The favorite star's yellow in a desktop music library app.
 const _libraryStarColor = Color(0xFFF8D848);
+
+/// The album row star's glyph size: its ink is 8.5 pt, as measured.
+const _albumStarSize = 9.5;
 
 /// Lays a library line's [cells] out from the start; a pane narrower than
 /// them clips the end.
