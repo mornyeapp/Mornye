@@ -11,6 +11,8 @@ import 'package:mornye/screens/settings/extensions_page.dart';
 import 'package:mornye/screens/settings/metadata_provider_priority_page.dart';
 import 'package:mornye/screens/settings/provider_priority_page.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/widgets/error_card.dart';
+import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_group.dart';
 
 import 'support/fixed_settings.dart';
@@ -258,4 +260,35 @@ void main() {
       });
     }
   }
+
+  testWidgets('an empty priority page is a note in the desktop form', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          settingsProvider.overrideWith(FixedSettingsNotifier.new),
+          extensionProvider.overrideWith(
+            () => _Extensions(extension.copyWith(hasMetadataProvider: false)),
+          ),
+        ],
+        child: MaterialApp(
+          theme: MornyeTheme.build(Brightness.dark),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const MornyeSettingsForm(child: MetadataProviderPriorityPage()),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.ancestor(
+        of: find.text('No extensions with metadata provider'),
+        matching: find.byType(SettingsInfoCard),
+      ),
+      findsOneWidget,
+    );
+    expect(find.byType(EmptyState), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 }

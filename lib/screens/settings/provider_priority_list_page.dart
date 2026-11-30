@@ -7,6 +7,7 @@ import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/priority_settings_scaffold.dart';
 import 'package:mornye/widgets/reorderable_priority_item.dart';
 import 'package:mornye/widgets/settings_form.dart';
+import 'package:mornye/widgets/settings_group.dart';
 
 /// Reorderable priority list shared by the download- and metadata-provider
 /// priority pages; the two differ only in which provider list they read/write
@@ -81,10 +82,16 @@ class _ProviderPriorityListPageState
       slivers: [
         if (_providers.isEmpty)
           SliverToBoxAdapter(
-            child: EmptyState(
-              icon: Icons.extension_outlined,
-              title: widget.emptyTitle(context),
-            ),
+            // The desktop Settings form says it as a note on its column.
+            child: MornyeSettingsForm.of(context)
+                ? SettingsInfoCard(
+                    icon: Icons.extension_outlined,
+                    message: widget.emptyTitle(context),
+                  )
+                : EmptyState(
+                    icon: Icons.extension_outlined,
+                    title: widget.emptyTitle(context),
+                  ),
           )
         else
           SliverPriorityPadding(
