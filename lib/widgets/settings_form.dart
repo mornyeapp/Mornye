@@ -1,6 +1,6 @@
 import 'dart:math';
 
-import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoButton;
+import 'package:flutter/gestures.dart' show kPrimaryButton;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_tokens.dart';
 
@@ -130,6 +130,142 @@ TextStyle _text(BuildContext context, {Color? color, double? size}) {
 /// The fill of push buttons, pop-up buttons and segmented controls.
 Color _bezel(BuildContext context) =>
     Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.075);
+
+/// [base] as a native control shows it while held: lighter in the dark
+/// theme and darker in the light one, at once, with no fade.
+Color _held(BuildContext context, Color base) => Color.alphaBlend(
+  Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.1),
+  base,
+);
+
+/// The keyboard focus ring around a form control, in the accent color.
+List<BoxShadow> _focusRing(BuildContext context) => [
+  BoxShadow(
+    color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.5),
+    spreadRadius: 3,
+  ),
+];
+
+/// A form control's press handling, as on a native control: it highlights
+/// the moment the pointer goes down, unhighlights if the press is cancelled,
+/// and acts on release. Space and Enter press it while it has focus.
+class _FormPress extends StatefulWidget {
+  const _FormPress({required this.onPressed, required this.builder});
+
+  /// Null disables the control.
+  final VoidCallback? onPressed;
+  final Widget Function(BuildContext context, bool held, bool focused) builder;
+
+  @override
+  State<_FormPress> createState() => _FormPressState();
+}
+
+class _FormPressState extends State<_FormPress> {
+  bool _held = false;
+  bool _focused = false;
+
+  void _hold(bool held) {
+    if (_held != held) setState(() => _held = held);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final onPressed = widget.onPressed;
+    final enabled = onPressed != null;
+    return FocusableActionDetector(
+      enabled: enabled,
+      mouseCursor: SystemMouseCursors.basic,
+      onShowFocusHighlight: (focused) => setState(() => _focused = focused),
+      actions: {
+        ActivateIntent: CallbackAction<ActivateIntent>(
+          onInvoke: (_) {
+            onPressed?.call();
+            return null;
+          },
+        ),
+      },
+      // The pointer itself lights the control: a tap's down event waits
+      // while a scroll view decides whether a drag starts.
+      child: Listener(
+        onPointerDown: (event) {
+          if (enabled && event.buttons & kPrimaryButton != 0) _hold(true);
+        },
+        onPointerUp: (_) => _hold(false),
+        onPointerCancel: (_) => _hold(false),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTapCancel: enabled ? () => _hold(false) : null,
+          onTap: onPressed,
+          child: widget.builder(context, enabled && _held, enabled && _focused),
+        ),
+      ),
+    );
+  }
+}
+
+/// A push button: its title in a rounded fill that lightens (or darkens)
+/// at once while held, without the fade of a phone button.
+class SettingsFormPushButton extends StatelessWidget {
+  const SettingsFormPushButton({
+    super.key,
+    required this.title,
+    required this.onPressed,
+    this.titleColor,
+  });
+
+  final String title;
+  final Color? titleColor;
+
+  /// Null shows the button disabled.
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final enabled = onPressed != null;
+    return Semantics(
+      button: true,
+      enabled: enabled,
+      child: _FormPress(
+        onPressed: onPressed,
+        builder: (context, held, focused) => DecoratedBox(
+          decoration: BoxDecoration(
+            color: !enabled
+                ? colors.onSurface.withValues(alpha: 0.04)
+                : held
+                ? _held(context, _bezel(context))
+                : _bezel(context),
+            borderRadius: BorderRadius.circular(6),
+            boxShadow: focused ? _focusRing(context) : null,
+          ),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              minHeight: SettingsFormMetrics.controlHeight,
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              child: Align(
+                widthFactor: 1,
+                heightFactor: 1,
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: _text(
+                    context,
+                    color: enabled
+                        ? titleColor
+                        : colors.onSurface.withValues(alpha: 0.35),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
 
 /// The room a group leaves before its controls, where a labelled row sets
 /// its label right-aligned, as the reference app's "Streaming:" label.
@@ -308,12 +444,16 @@ class SettingsFormCheckRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final onChanged = this.onChanged;
     final colors = Theme.of(context).colorScheme;
-    final box = DecoratedBox(
+    final fill = value
+        ? colors.primary
+        : colors.onSurface.withValues(alpha: 0.1);
+    Widget box(bool held, bool focused) => DecoratedBox(
       decoration: BoxDecoration(
-        color: value ? colors.primary : colors.onSurface.withValues(alpha: 0.1),
+        color: held ? _held(context, fill) : fill,
         borderRadius: BorderRadius.circular(
           radio ? SettingsFormMetrics.box / 2 : 4,
         ),
+        boxShadow: focused ? _focusRing(context) : null,
       ),
       child: SizedBox.square(
         dimension: SettingsFormMetrics.box,
@@ -342,17 +482,16 @@ class SettingsFormCheckRow extends StatelessWidget {
         enabled: onChanged != null,
         child: Opacity(
           opacity: onChanged == null ? 0.45 : 1,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: onChanged == null
+          child: _FormPress(
+            onPressed: onChanged == null
                 ? null
                 : () => onChanged(radio ? true : !value),
-            child: Padding(
+            builder: (context, held, focused) => Padding(
               padding: const EdgeInsets.symmetric(vertical: 5),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  box,
+                  box(held, focused),
                   const SizedBox(width: SettingsFormMetrics.boxGap),
                   Expanded(
                     child: _TitleAndNote(
@@ -397,7 +536,6 @@ class SettingsFormButtonRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final note = this.note;
     final footer = this.footer;
-    final colors = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Column(
@@ -408,25 +546,10 @@ class SettingsFormButtonRow extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               Flexible(
-                child: CupertinoButton(
+                child: SettingsFormPushButton(
+                  title: title,
+                  titleColor: titleColor,
                   onPressed: onPressed,
-                  minimumSize: const Size(0, SettingsFormMetrics.controlHeight),
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                  color: _bezel(context),
-                  disabledColor: colors.onSurface.withValues(alpha: 0.04),
-                  borderRadius: BorderRadius.circular(6),
-                  pressedOpacity: 0.6,
-                  child: Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: _text(
-                      context,
-                      color: onPressed == null
-                          ? colors.onSurface.withValues(alpha: 0.35)
-                          : titleColor,
-                    ),
-                  ),
                 ),
               ),
               if (titleTrailing case final trailing?) ...[
@@ -546,18 +669,21 @@ class SettingsFormSegments extends StatelessWidget {
             selected: selected,
             inMutuallyExclusiveGroup: true,
             enabled: enabled,
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: enabled && !selected ? () => onChanged(index) : null,
-              child: DecoratedBox(
+            child: _FormPress(
+              onPressed: enabled && !selected ? () => onChanged(index) : null,
+              builder: (context, held, focused) => DecoratedBox(
                 decoration: BoxDecoration(
-                  color: !selected
-                      ? null
-                      : dark
-                      ? colors.onSurface.withValues(alpha: 0.22)
-                      : Colors.white,
+                  color: selected
+                      ? dark
+                            ? colors.onSurface.withValues(alpha: 0.22)
+                            : Colors.white
+                      : held
+                      ? colors.onSurface.withValues(alpha: 0.1)
+                      : null,
                   borderRadius: BorderRadius.circular(4.5),
-                  boxShadow: selected && !dark
+                  boxShadow: focused
+                      ? _focusRing(context)
+                      : selected && !dark
                       ? const [
                           BoxShadow(
                             color: Color(0x26000000),

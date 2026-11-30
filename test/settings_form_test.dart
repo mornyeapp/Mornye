@@ -1,4 +1,4 @@
-import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoButton;
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -88,7 +88,7 @@ void main() {
     );
     final button = find.descendant(
       of: find.byType(SettingsFormButtonRow),
-      matching: find.byType(CupertinoButton),
+      matching: find.byType(SettingsFormPushButton),
     );
     expect(tester.getTopLeft(button).dx, column.controls);
     expect(tester.getSize(button).height, 22);
@@ -99,6 +99,78 @@ void main() {
     expect(tapped, 1);
     await tester.tap(find.text('Two'));
     expect(picked, 1);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('controls highlight while held and act on release', (
+    tester,
+  ) async {
+    var checked = false;
+    var pressed = 0;
+    await pump(
+      tester,
+      StatefulBuilder(
+        builder: (context, setState) => ListView(
+          children: [
+            SettingsGroup(
+              children: [
+                SettingsSwitchItem(
+                  title: 'A switch',
+                  value: checked,
+                  onChanged: (value) => setState(() => checked = value),
+                ),
+                SettingsItem(title: 'A command', onTap: () => pressed++),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+
+    Color? fillOf(Finder control) {
+      final box = tester.widget<DecoratedBox>(
+        find.descendant(of: control, matching: find.byType(DecoratedBox)).first,
+      );
+      return (box.decoration as BoxDecoration).color;
+    }
+
+    final check = find.byType(SettingsFormCheckRow);
+    final idle = fillOf(check);
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.text('A switch')),
+    );
+    await tester.pump();
+    // Held: the box lightens at once and the value waits for the release.
+    expect(fillOf(check), isNot(idle));
+    expect(checked, isFalse);
+    await gesture.up();
+    await tester.pump();
+    expect(checked, isTrue);
+    expect(fillOf(check), Theme.of(tester.element(check)).colorScheme.primary);
+
+    final button = find.byType(SettingsFormPushButton);
+    final rest = fillOf(button);
+    final press = await tester.startGesture(tester.getCenter(button));
+    await tester.pump();
+    expect(fillOf(button), isNot(rest));
+    // Dragging away cancels the press without running the command.
+    await press.moveBy(const Offset(0, 200));
+    await tester.pump();
+    await press.up();
+    await tester.pump();
+    expect(pressed, 0);
+    expect(fillOf(button), rest);
+
+    // Space presses the focused button.
+    Focus.of(
+      tester.element(
+        find.descendant(of: button, matching: find.byType(GestureDetector)),
+      ),
+    ).requestFocus();
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    await tester.pump();
+    expect(pressed, 1);
     expect(tester.takeException(), isNull);
   });
 
