@@ -218,6 +218,12 @@ abstract final class DesktopArtistLayout {
   static const double detailsToLine = 21;
   static const double albumGap = 40;
 
+  // A pane narrower than 780 stacks each album: a 117pt cover, its title
+  // 39 under it, and the songs from 30 in to 30 before the pane's end.
+  static const double besideMinWidth = 780;
+  static const double stackedCover = 117;
+  static const double stackedCoverToTitle = 39;
+
   // The songs' rows reach this far before [textStart], so a marked row's
   // fill starts there.
   static const double rowLead = TrackTableLayout.albumCompactGutter;
@@ -490,8 +496,10 @@ TextStyle? desktopArtistSmallStyle(ThemeData theme) =>
 
 /// One album of the artist page as a sliver: the cover at the start, its
 /// title, details and [buttons] beside it, then [songs] (a sliver) under a
-/// hairline. A click on the cover or the title runs [onOpen].
-class DesktopArtistAlbumSection extends StatelessWidget {
+/// hairline. A pane narrower than [DesktopArtistLayout.besideMinWidth]
+/// puts a smaller cover over them. A click on the cover or the title runs
+/// [onOpen].
+class DesktopArtistAlbumSection extends StatefulWidget {
   const DesktopArtistAlbumSection({
     super.key,
     required this.section,
@@ -506,16 +514,54 @@ class DesktopArtistAlbumSection extends StatelessWidget {
   final VoidCallback onOpen;
 
   @override
-  Widget build(BuildContext context) {
+  State<DesktopArtistAlbumSection> createState() =>
+      _DesktopArtistAlbumSectionState();
+}
+
+class _DesktopArtistAlbumSectionState extends State<DesktopArtistAlbumSection> {
+  bool? _stacked;
+  Widget? _sliver;
+
+  @override
+  void didUpdateWidget(DesktopArtistAlbumSection oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _sliver = null;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _sliver = null;
+  }
+
+  // Every scroll frame lays this out again; the same sliver comes back
+  // until the pane's width crosses the stacking width.
+  @override
+  Widget build(BuildContext context) => SliverLayoutBuilder(
+    builder: (_, constraints) {
+      final stacked =
+          constraints.crossAxisExtent < DesktopArtistLayout.besideMinWidth;
+      if (stacked != _stacked) {
+        _stacked = stacked;
+        _sliver = null;
+      }
+      return _sliver ??= _section(stacked: stacked);
+    },
+  );
+
+  Widget _section({required bool stacked}) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final section = widget.section;
     final album = section.album;
-    final cacheWidth =
-        (DesktopArtistLayout.cover * MediaQuery.devicePixelRatioOf(context))
-            .round();
+    final coverSize = stacked
+        ? DesktopArtistLayout.stackedCover
+        : DesktopArtistLayout.cover;
+    final cacheWidth = (coverSize * MediaQuery.devicePixelRatioOf(context))
+        .round();
     Widget opens(Widget child) => MouseRegion(
       cursor: SystemMouseCursors.click,
-      child: GestureDetector(onTap: onOpen, child: child),
+      child: GestureDetector(onTap: widget.onOpen, child: child),
     );
     final cover = Semantics(
       button: true,
@@ -524,12 +570,15 @@ class DesktopArtistAlbumSection extends StatelessWidget {
         ClipRRect(
           borderRadius: BorderRadius.circular(DesktopArtistLayout.coverRadius),
           child: SizedBox.square(
-            dimension: DesktopArtistLayout.cover,
+            dimension: coverSize,
             child: LibraryBrowseArtwork(entry: album, cacheWidth: cacheWidth),
           ),
         ),
       ),
     );
+    final listEnd = stacked
+        ? DesktopArtistLayout.headerLineEnd
+        : DesktopArtistLayout.listEnd;
     final heading = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -570,16 +619,16 @@ class DesktopArtistAlbumSection extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 16),
-              _buttonRow(buttons),
+              _buttonRow(widget.buttons),
             ],
           ),
         ),
         const SizedBox(height: DesktopArtistLayout.detailsToLine),
         // The first row starts right under the hairline.
         Padding(
-          padding: const EdgeInsetsDirectional.only(
+          padding: EdgeInsetsDirectional.only(
             start: DesktopArtistLayout.rowLead,
-            end: DesktopArtistLayout.listEnd,
+            end: listEnd,
           ),
           child: SizedBox(
             height: 1,
@@ -588,6 +637,43 @@ class DesktopArtistAlbumSection extends StatelessWidget {
         ),
       ],
     );
+    if (stacked) {
+      return SliverPadding(
+        padding: const EdgeInsets.only(bottom: DesktopArtistLayout.albumGap),
+        sliver: SliverMainAxisGroup(
+          slivers: [
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsetsDirectional.only(
+                  start: DesktopArtistLayout.coverStart,
+                  bottom: DesktopArtistLayout.stackedCoverToTitle,
+                ),
+                child: Align(
+                  alignment: AlignmentDirectional.topStart,
+                  child: cover,
+                ),
+              ),
+            ),
+            SliverPadding(
+              padding: const EdgeInsetsDirectional.only(
+                start:
+                    DesktopArtistLayout.coverStart -
+                    DesktopArtistLayout.rowLead,
+              ),
+              sliver: SliverMainAxisGroup(
+                slivers: [
+                  SliverToBoxAdapter(child: heading),
+                  SliverPadding(
+                    padding: EdgeInsetsDirectional.only(end: listEnd),
+                    sliver: widget.songs,
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+    }
     return SliverPadding(
       padding: const EdgeInsets.only(bottom: DesktopArtistLayout.albumGap),
       sliver: SliverCrossAxisGroup(
@@ -613,10 +699,8 @@ class DesktopArtistAlbumSection extends StatelessWidget {
               slivers: [
                 SliverToBoxAdapter(child: heading),
                 SliverPadding(
-                  padding: const EdgeInsetsDirectional.only(
-                    end: DesktopArtistLayout.listEnd,
-                  ),
-                  sliver: songs,
+                  padding: EdgeInsetsDirectional.only(end: listEnd),
+                  sliver: widget.songs,
                 ),
               ],
             ),

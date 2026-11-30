@@ -117,14 +117,15 @@ final _songs = [
   ),
 ];
 
-/// The artist page in a 1400 x 887 window, beside a 508 pt list and its
+/// The artist page in a [width] x 887 window, beside a 508 pt list and its
 /// 1 pt border, as the desktop Artists split lays it out.
 Future<(_Player, ProviderContainer)> _pump(
   WidgetTester tester, {
   bool mornye = true,
   String sort = 'a-z',
+  double width = 1400,
 }) async {
-  tester.view.physicalSize = const Size(1400, 887);
+  tester.view.physicalSize = Size(width, 887);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   final player = _Player();
@@ -328,6 +329,51 @@ void main() {
     // The next album starts 40 pt under the taller of cover and songs.
     expect(tester.getRect(covers.at(1)).top, 416 + 40);
     expect(find.text('Jazz · 2021'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a pane under 780 pt stacks each album under a smaller cover', (
+    tester,
+  ) async {
+    // A 741 pt pane, as the reference app has in a 1250 pt window.
+    await _pump(tester, width: 1250);
+
+    final covers = find.byType(LibraryBrowseArtwork);
+    expect(
+      tester.getRect(covers.first),
+      const Rect.fromLTWH(539, 176, 117, 117),
+    );
+    // The heading 39 pt under the cover, from the cover's edge.
+    final title = find.text('First Light');
+    expect(tester.getRect(title).topLeft, const Offset(539, 332));
+    expect(tester.getRect(find.text('Pop · 2018')).top, 367);
+    final albumMore = _button(findByTooltip(_more).at(1));
+    expect(tester.getRect(albumMore).right, 1250 - 32);
+    expect(tester.getCenter(albumMore).dy, closeTo(356.5, 0.5));
+
+    // The hairline and songs run from 30 pt in to 30 pt before the end.
+    expect(
+      tester.getRect(_hairlines.at(1)),
+      const Rect.fromLTRB(539, 401, 1220, 402),
+    );
+    expect(
+      tester.getRect(_row('Dawn')),
+      const Rect.fromLTWH(514, 402, 706, 54),
+    );
+    expect(tester.getRect(find.text('2')).left, 539);
+    expect(tester.getRect(find.text('Dawn')).left, 574);
+    expect(tester.getRect(find.text('3:20').first).right, 1220 - 59);
+    expect(
+      tester
+          .getCenter(
+            find.descendant(
+              of: _row('Dawn'),
+              matching: find.byType(IconButton),
+            ),
+          )
+          .dx,
+      1220 - 24,
+    );
     expect(tester.takeException(), isNull);
   });
 
