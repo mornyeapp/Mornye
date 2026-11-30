@@ -19,6 +19,7 @@ import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/app_text_field.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/lyrics_options_button.dart';
+import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_group.dart';
 
 class LyricsAiTranslationPage extends ConsumerStatefulWidget {
@@ -55,6 +56,7 @@ class _LyricsAiTranslationPageState
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final form = MornyeSettingsForm.of(context);
     final settings = ref.watch(settingsProvider);
     final notifier = ref.read(settingsProvider.notifier);
     final provider = LyricsAiProvider.fromId(settings.lyricsAiProvider);
@@ -133,8 +135,10 @@ class _LyricsAiTranslationPageState
                   onTap: () => _editModel(provider, apiKey),
                 ),
                 // Greyed while it cannot run; the subtitle says why.
+                // The form keeps its button, disabled with the spinner
+                // beside it while a test runs.
                 SettingsDimmed(
-                  enabled: ready,
+                  enabled: ready && !(form && _testing),
                   child: SettingsItem(
                     key: const ValueKey('lyrics-ai-test'),
                     icon: Icons.network_check_outlined,
@@ -143,7 +147,12 @@ class _LyricsAiTranslationPageState
                       l10n.lyricsAiTestConnectionSubtitle,
                       ?testBlocker,
                     ].join('\n\n'),
-                    trailing: _testing
+                    titleTrailing: form && _testing
+                        ? const AppLoadingIndicator(size: 14, strokeWidth: 2)
+                        : null,
+                    trailing: form
+                        ? null
+                        : _testing
                         ? const AppLoadingIndicator(size: 24)
                         // The spinner's place, so the text keeps its lines.
                         : const SizedBox(width: 24),
@@ -238,9 +247,10 @@ class _LyricsAiTranslationPageState
                   enabled: settings.lyricsRomanize,
                   onChanged: notifier.setLyricsAiRomanize,
                 ),
-                // Greyed with nothing to clear.
+                // Greyed with nothing to clear; the form's button is also
+                // disabled while the count loads.
                 SettingsDimmed(
-                  enabled: _cachedCount != 0,
+                  enabled: form ? (_cachedCount ?? 0) > 0 : _cachedCount != 0,
                   child: SettingsItem(
                     key: const ValueKey('lyrics-ai-clear'),
                     icon: Icons.delete_outline,

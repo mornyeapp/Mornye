@@ -32,6 +32,7 @@ import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/lyrics_options_button.dart';
 import 'package:mornye/widgets/lyrics_options_activity.dart';
 import 'package:mornye/widgets/player_lyrics_section.dart';
+import 'package:mornye/widgets/settings_form.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'lyrics_translation_provider_test.dart' show MemoryLyricsAiKeyStore;
@@ -1058,6 +1059,35 @@ void main() {
     // Synced lyrics still offer their timing.
     expect(find.byKey(const ValueKey('lyrics-options')), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('the desktop form keeps unavailable actions as buttons', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1100, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      _app(
+        mornye: true,
+        overrides: [
+          initialSettingsProvider.overrideWithValue(const AppSettings()),
+          lyricsAiKeyStoreProvider.overrideWithValue(MemoryLyricsAiKeyStore()),
+          lyricsTranslationCacheProvider.overrideWithValue(_MemoryCache()),
+        ],
+        home: const MornyeSettingsForm(child: LyricsAiTranslationPage()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    SettingsFormPushButton button(String title) =>
+        tester.widget<SettingsFormPushButton>(
+          find.widgetWithText(SettingsFormPushButton, title),
+        );
+    // Without a key and with nothing saved, both stay disabled buttons.
+    expect(button('Test Connection').onPressed, isNull);
+    expect(button('Clear Saved Translations').onPressed, isNull);
+    expect(tester.takeException(), isNull);
   });
 
   for (final mornye in [false, true]) {
