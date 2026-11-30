@@ -1,0 +1,117 @@
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoButton;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/app_slider.dart';
+import 'package:mornye/widgets/mornye_chrome.dart';
+import 'package:mornye/widgets/settings_form.dart';
+import 'package:mornye/widgets/settings_group.dart';
+
+void main() {
+  setUp(() => debugDesktopPlatformOverride = true);
+  tearDown(() => debugDesktopPlatformOverride = null);
+
+  Future<void> pump(
+    WidgetTester tester,
+    Widget body, {
+    bool form = true,
+  }) async {
+    tester.view.physicalSize = const Size(1200, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: MornyeTheme.build(Brightness.dark),
+          home: Scaffold(body: form ? MornyeSettingsForm(child: body) : body),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('settings rows draw as the native form', (tester) async {
+    bool? switched;
+    var tapped = 0;
+    var picked = -1;
+    await pump(
+      tester,
+      ListView(
+        children: [
+          const SettingsSectionHeader(title: 'Section'),
+          SettingsGroup(
+            children: [
+              SettingsSwitchItem(
+                title: 'A switch',
+                subtitle: 'What it does',
+                value: false,
+                onChanged: (value) => switched = value,
+              ),
+              SettingsItem(title: 'A choice', selected: true, onTap: () {}),
+              SettingsItem(title: 'A page', onTap: () => tapped++),
+              MornyeSegmentedControl(
+                labels: const ['One', 'Two'],
+                selectedIndex: 0,
+                onChanged: (index) => picked = index,
+              ),
+              AppSlider(value: 0.5, onChanged: (_) {}),
+            ],
+          ),
+        ],
+      ),
+    );
+
+    expect(find.byType(SettingsFormHeader), findsOneWidget);
+    expect(find.byType(SettingsFormGroup), findsOneWidget);
+    expect(find.byType(SettingsFormCheckRow), findsNWidgets(2));
+    expect(find.byType(SettingsFormButtonRow), findsOneWidget);
+    expect(find.byType(SettingsFormSegments), findsOneWidget);
+    expect(find.byType(SettingsFormSlider), findsOneWidget);
+
+    // Titles in 13 pt and notes in 11 pt, as in the reference window.
+    expect(tester.widget<Text>(find.text('A switch')).style?.fontSize, 13);
+    expect(tester.widget<Text>(find.text('What it does')).style?.fontSize, 11);
+
+    // A checkbox and a push button sit on the control column, 180 pt into
+    // the centered 650 pt column.
+    final column = settingsFormColumn(1200);
+    expect(
+      tester.getTopLeft(find.byType(SettingsFormCheckRow).first).dx,
+      column.controls,
+    );
+    final button = find.descendant(
+      of: find.byType(SettingsFormButtonRow),
+      matching: find.byType(CupertinoButton),
+    );
+    expect(tester.getTopLeft(button).dx, column.controls);
+    expect(tester.getSize(button).height, 22);
+
+    await tester.tap(find.text('A switch'));
+    expect(switched, isTrue);
+    await tester.tap(find.text('A page'));
+    expect(tapped, 1);
+    await tester.tap(find.text('Two'));
+    expect(picked, 1);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('outside the form the rows keep their own look', (tester) async {
+    await pump(
+      tester,
+      SettingsGroup(
+        children: [
+          SettingsSwitchItem(
+            title: 'A switch',
+            value: false,
+            onChanged: (_) {},
+          ),
+        ],
+      ),
+      form: false,
+    );
+    expect(find.byType(SettingsFormCheckRow), findsNothing);
+    expect(find.byType(SettingsFormGroup), findsNothing);
+  });
+}

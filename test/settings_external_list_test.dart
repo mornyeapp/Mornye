@@ -224,7 +224,8 @@ void main() {
         settings: _external,
         mornye: mornye,
         linkInUse: null,
-        size: const Size(1400, 2400),
+        // Wide enough for every Mornye tab in the test font's wide glyphs.
+        size: Size(mornye ? 4000 : 1400, 2400),
         prefs: {linkDesktopEnabledKey: true, linkDesktopNameKey: 'Studio'},
         overrides: linkHostOverrides(
           backend: FakeLinkBackend(),

@@ -3,6 +3,7 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/widgets/scaled_drag_proxy.dart';
+import 'package:mornye/widgets/settings_form.dart';
 
 /// Keeps touch-first tablets on the bottom navigation used by phones. A rail
 /// is reserved for genuinely desktop-width windows; the old 600dp threshold
@@ -203,17 +204,24 @@ double wideInsetForWidth(
 /// Mornye pages run across the whole content pane and center only past
 /// [desktopContentMaxWidth]. Material pages center past
 /// [desktopMaterialContentMaxWidth], so long lists keep a reading width
-/// instead of stretching across a wide window.
-double wideListInset(BuildContext context, {double? contentMaxWidth}) =>
-    wideInsetForWidth(
-      // Width only, so a height change does not rebuild the caller.
-      MediaQuery.widthOf(context),
-      contentMaxWidth:
-          contentMaxWidth ??
-          (context.isMornye
-              ? desktopContentMaxWidth
-              : desktopMaterialContentMaxWidth),
-    );
+/// instead of stretching across a wide window. In the Mornye desktop
+/// Settings form, content starts at the form column's edge.
+double wideListInset(BuildContext context, {double? contentMaxWidth}) {
+  // Width only, so a height change does not rebuild the caller.
+  final width = MediaQuery.widthOf(context);
+  if (contentMaxWidth == null && MornyeSettingsForm.of(context)) {
+    final inset = settingsFormColumn(width).left + SettingsFormMetrics.edge;
+    return inset > 16 ? inset - 16 : 0;
+  }
+  return wideInsetForWidth(
+    width,
+    contentMaxWidth:
+        contentMaxWidth ??
+        (context.isMornye
+            ? desktopContentMaxWidth
+            : desktopMaterialContentMaxWidth),
+  );
+}
 
 /// The Home tab's extra side inset. Material desktop runs Home across the
 /// whole pane, as M3 panes do, with the 24dp margin of expanded and larger

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -51,6 +52,8 @@ import 'package:mornye/widgets/app_search_field.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/beta_badge.dart';
 import 'package:mornye/widgets/mornye_page_sheet.dart';
+import 'package:mornye/widgets/desktop/compact_menu.dart';
+import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/profile_avatar.dart';
 
@@ -782,87 +785,195 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
     );
   }
 
-  /// Desktop Settings: categories on the leading side and the selected page
-  /// beside them, whose own links open inside the detail pane. Material
-  /// follows the M3 list-detail layout; Mornye follows the System Settings
-  /// sidebar.
-  Widget _buildListDetail(BuildContext context) {
-    final mornye = context.isMornye;
-    return MornyeSettingsTheme(
-      child: Builder(
-        builder: (context) {
-          final theme = Theme.of(context);
-          return Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              SizedBox(
-                key: const ValueKey('settings-category-list'),
-                width: mornye ? 260 : 320,
-                child: Material(
-                  color: mornye
-                      ? theme.scaffoldBackgroundColor
-                      : theme.colorScheme.surfaceContainerLow,
-                  child: _buildCategoryList(context),
-                ),
-              ),
-              if (mornye)
-                VerticalDivider(
-                  width: 1,
-                  thickness: 1,
-                  color: MornyeTheme.metadataDividerColor(context),
-                ),
-              Expanded(
-                child: ClipRect(
-                  child: Builder(
-                    builder: (context) {
-                      final detailChild = Semantics(
-                        container: true,
-                        child: _detailFade(
-                          context,
-                          HeroControllerScope.none(
-                            child: Navigator(
-                              key: _detailNavigatorKey,
-                              onGenerateInitialRoutes: (_, _) => [
-                                PageRouteBuilder<void>(
-                                  transitionDuration: Duration.zero,
-                                  reverseTransitionDuration: Duration.zero,
-                                  pageBuilder: (_, _, _) => _detailPage(),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      );
-                      return LayoutBuilder(
-                        builder: (context, constraints) {
-                          final mediaQuery = MediaQuery.of(context);
-                          // Pages measure the detail pane, not the window.
-                          return MediaQuery(
-                            data: mediaQuery.copyWith(
-                              size: Size(
-                                constraints.maxWidth,
-                                constraints.maxHeight,
-                              ),
-                            ),
-                            // A semantics container keeps the detail routes'
-                            // modal barriers from hiding the category list.
-                            child: detailChild,
-                          );
-                        },
-                      );
-                    },
-                  ),
-                ),
-              ),
-            ],
-          );
-        },
+  /// The Mornye band's tabs: the profile, then every category.
+  List<_BandTab> _bandTabs(BuildContext context) {
+    final profile = ref.watch(userProfileProvider).value;
+    final destinations = [
+      for (final group in _groups(context)) ...group.destinations,
+    ];
+    return [
+      _BandTab(
+        key: 'profile',
+        label: profile?.name.isNotEmpty == true
+            ? profile!.name
+            : context.l10n.profileTitle,
+        icon: (_) => ProfileAvatar(
+          name: profile?.name ?? '',
+          photoPath: profile?.photoPath,
+          size: 22,
+        ),
+        selected: _selected == _profileSelection,
+        onTap: profile == null ? null : () => _select(_profileSelection),
       ),
+      for (final (index, destination) in destinations.indexed)
+        _BandTab(
+          key: destination.title,
+          label: destination.title,
+          icon: (color) =>
+              AppIcon.adaptive(destination.icon, size: 22, color: color),
+          selected: index == _selected,
+          onTap: () => _select(index),
+        ),
+    ];
+  }
+
+  /// The search results that replace the form while the field has text.
+  Widget _bandSearchResults(BuildContext context) {
+    final query = SettingsSearchQuery(_query);
+    final destinations = [
+      for (final group in _groups(context)) ...group.destinations,
+    ];
+    final matches = <_SearchResult>[
+      for (final destination in destinations) ...[
+        if (destination.matches(query)) _SearchResult(destination),
+        for (final entry in destination.searchEntries)
+          if (entry.matches(query)) _SearchResult(destination, entry),
+      ],
+    ];
+    void open(_SearchResult result) {
+      _searchController.clear();
+      setState(() => _query = '');
+      _select(
+        destinations.indexOf(result.destination),
+        target: result.entry?.targetLabel,
+      );
+    }
+
+    return _BandSearchResults(
+      emptyText: context.l10n.settingsSearchNoResults(_query.trim()),
+      results: [
+        for (final result in matches)
+          (
+            key: result.entry == null
+                ? 'settings-search:${result.destination.title}'
+                : 'settings-search:${result.destination.title}:'
+                      '${result.entry!.title}',
+            icon: result.entry?.icon ?? result.destination.icon,
+            title: result.entry?.title ?? result.destination.title,
+            place: result.entry == null ? null : result.destination.title,
+            onTap: () => open(result),
+          ),
+      ],
     );
   }
 
-  Widget _buildCategoryList(BuildContext context) {
+  /// Mornye desktop Settings, as the reference app's Settings window: the
+  /// categories as toolbar tabs over the selected page, set as a form.
+  Widget _buildBandLayout(BuildContext context, Widget detail) {
+    final tabs = _bandTabs(context);
+    final unlisted = _unlisted;
+    final title = _selected == _unlistedSelection && unlisted != null
+        ? unlisted.title
+        : tabs.where((tab) => tab.selected).firstOrNull?.label ?? '';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _SettingsTabBand(
+          key: const ValueKey('settings-category-list'),
+          title: title,
+          tabs: tabs,
+          search: AppSearchField(
+            controller: _searchController,
+            focusNode: _searchFocusNode,
+            compact: true,
+            hintText: context.l10n.settingsSearchHint,
+            clearTooltip: context.l10n.dialogClear,
+            samplesBackdrop: false,
+            onChanged: (value) => setState(() => _query = value),
+            onClear: () => setState(() => _query = ''),
+          ),
+        ),
+        Expanded(
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              detail,
+              if (!SettingsSearchQuery(_query).isEmpty)
+                ColoredBox(
+                  color: Theme.of(context).colorScheme.surface,
+                  child: _bandSearchResults(context),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// Desktop Settings: categories on the leading side and the selected page
+  /// beside them, whose own links open inside the detail pane. Material
+  /// follows the M3 list-detail layout; Mornye follows the reference app's
+  /// Settings window, with the categories as tabs above the page.
+  Widget _buildListDetail(BuildContext context) {
     final mornye = context.isMornye;
+    // Mornye's band and form keep the window's plain background.
+    return Builder(
+      builder: (context) {
+        final theme = Theme.of(context);
+        final detail = ClipRect(
+          child: Builder(
+            builder: (context) {
+              final detailPane = _detailFade(
+                context,
+                HeroControllerScope.none(
+                  child: Navigator(
+                    key: _detailNavigatorKey,
+                    onGenerateInitialRoutes: (_, _) => [
+                      PageRouteBuilder<void>(
+                        transitionDuration: Duration.zero,
+                        reverseTransitionDuration: Duration.zero,
+                        pageBuilder: (_, _, _) => _detailPage(),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+              // Mornye sets the pages as the reference app's
+              // Settings window form.
+              final detailChild = Semantics(
+                container: true,
+                child: mornye
+                    ? MornyeSettingsForm(child: detailPane)
+                    : detailPane,
+              );
+              return LayoutBuilder(
+                builder: (context, constraints) {
+                  final mediaQuery = MediaQuery.of(context);
+                  // Pages measure the detail pane, not the window.
+                  return MediaQuery(
+                    data: mediaQuery.copyWith(
+                      size: Size(constraints.maxWidth, constraints.maxHeight),
+                    ),
+                    // A semantics container keeps the detail routes'
+                    // modal barriers from hiding the category list.
+                    child: detailChild,
+                  );
+                },
+              );
+            },
+          ),
+        );
+        if (mornye) return _buildBandLayout(context, detail);
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SizedBox(
+              key: const ValueKey('settings-category-list'),
+              width: 320,
+              child: Material(
+                color: theme.colorScheme.surfaceContainerLow,
+                child: _buildCategoryList(context),
+              ),
+            ),
+            Expanded(child: detail),
+          ],
+        );
+      },
+    );
+  }
+
+  /// Material's category sidebar.
+  Widget _buildCategoryList(BuildContext context) {
     final theme = Theme.of(context);
     final query = SettingsSearchQuery(_query);
     final groups = _groups(context);
@@ -881,7 +992,6 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
         last: last,
         leading: _CategoryIcon(
           icon: destination.icon,
-          color: destination.iconColor,
           selected: index == _selected,
         ),
         title: destination.title,
@@ -894,19 +1004,18 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
     }
 
     final children = <Widget>[
-      if (!mornye)
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 20, 12, 12),
-          child: Semantics(
-            header: true,
-            child: Text(
-              context.l10n.settingsTitle,
-              style: theme.textTheme.headlineSmall,
-            ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(12, 20, 12, 12),
+        child: Semantics(
+          header: true,
+          child: Text(
+            context.l10n.settingsTitle,
+            style: theme.textTheme.headlineSmall,
           ),
         ),
+      ),
       Padding(
-        padding: EdgeInsets.only(top: mornye ? 12 : 0, bottom: 12),
+        padding: const EdgeInsets.only(bottom: 12),
         child: AppSearchField(
           controller: _searchController,
           focusNode: _searchFocusNode,
@@ -930,7 +1039,7 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
             leading: ProfileAvatar(
               name: profile?.name ?? '',
               photoPath: profile?.photoPath,
-              size: mornye ? 36 : 40,
+              size: 40,
             ),
             title: named ? profile!.name : context.l10n.profileSetUp,
             subtitle: traits ?? context.l10n.profileEdit,
@@ -943,7 +1052,7 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
 
     if (query.isEmpty) {
       for (final group in groups) {
-        children.add(SizedBox(height: mornye ? 16 : 12));
+        children.add(const SizedBox(height: 12));
         final last = group.destinations.length - 1;
         for (final (index, destination) in group.destinations.indexed) {
           children.add(
@@ -991,11 +1100,7 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
             ),
             first: first,
             last: last,
-            leading: _CategoryIcon(
-              icon: entry.icon,
-              color: result.destination.iconColor,
-              selected: false,
-            ),
+            leading: _CategoryIcon(icon: entry.icon, selected: false),
             title: entry.title,
             subtitle: result.destination.title,
             selected: false,
@@ -1211,6 +1316,433 @@ class _DonationGoalProgress extends StatelessWidget {
 /// an expressive connected list, like the settings pages beside it, and
 /// marks the selected row with a fully rounded `secondaryContainer` tile;
 /// Mornye fills it with a quiet gray like the System Settings sidebar.
+/// One tab of the Mornye Settings band.
+class _BandTab {
+  const _BandTab({
+    required this.key,
+    required this.label,
+    required this.icon,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String key;
+  final String label;
+  final Widget Function(Color color) icon;
+  final bool selected;
+  final VoidCallback? onTap;
+}
+
+/// The reference app's Settings toolbar, measured on 2x captures: the open
+/// tab's name centered on the title line, then a row of icon tabs with the
+/// open one in a raised box. Tabs that do not fit wait behind a chevron, as
+/// in a native toolbar.
+class _SettingsTabBand extends StatelessWidget {
+  const _SettingsTabBand({
+    super.key,
+    required this.title,
+    required this.tabs,
+    required this.search,
+  });
+
+  final String title;
+  final List<_BandTab> tabs;
+  final Widget search;
+
+  static const double height = 100;
+
+  /// The title and the search field center on the window controls' line.
+  static const double _titleLine = 26;
+  static const double _tabTop = 44;
+  static const double tabHeight = 48;
+  static const double _tabMinWidth = 60;
+  static const double _tabPadding = 16;
+  static const double chevronWidth = 28;
+  static const double _searchWidth = 180;
+  static const double _sideInset = 16;
+
+  static TextStyle labelStyle(BuildContext context) =>
+      Theme.of(context).textTheme.bodyMedium!.copyWith(
+        fontSize: 11,
+        fontWeight: FontWeight.w400,
+        letterSpacing: 0,
+        height: 1.25,
+      );
+
+  static double _labelWidth(BuildContext context, String label, TextStyle s) {
+    final painter = TextPainter(
+      text: TextSpan(text: label, style: s),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: 1,
+    )..layout();
+    final width = painter.width;
+    painter.dispose();
+    return width;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final titleStyle = Theme.of(context).textTheme.bodyMedium!.copyWith(
+      fontSize: 13,
+      fontWeight: FontWeight.w700,
+      letterSpacing: 0,
+      color: colors.onSurface.withValues(alpha: 0.85),
+    );
+    return SizedBox(
+      height: height,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: Color.alphaBlend(
+            colors.onSurface.withValues(alpha: 0.035),
+            colors.surface,
+          ),
+          border: Border(
+            bottom: BorderSide(
+              color: colors.onSurface.withValues(alpha: 0.08),
+              width: 0.5,
+            ),
+          ),
+        ),
+        child: Stack(
+          children: [
+            Positioned(
+              top: _titleLine - 8,
+              left: _searchWidth + 2 * _sideInset,
+              right: _searchWidth + 2 * _sideInset,
+              child: Semantics(
+                header: true,
+                child: Text(
+                  title,
+                  textAlign: TextAlign.center,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: titleStyle,
+                ),
+              ),
+            ),
+            PositionedDirectional(
+              top: _titleLine - AppSearchField.compactHeight / 2,
+              end: _sideInset,
+              width: _searchWidth,
+              child: search,
+            ),
+            Positioned(
+              top: _tabTop,
+              left: _sideInset,
+              right: _sideInset,
+              height: tabHeight,
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final style = labelStyle(context);
+                  final widths = [
+                    for (final tab in tabs)
+                      math.max(
+                        _labelWidth(context, tab.label, style) + _tabPadding,
+                        _tabMinWidth,
+                      ),
+                  ];
+                  var shown = tabs.length;
+                  if (widths.fold(0.0, (sum, w) => sum + w) >
+                      constraints.maxWidth) {
+                    var used = chevronWidth;
+                    shown = 0;
+                    while (shown < tabs.length &&
+                        used + widths[shown] <= constraints.maxWidth) {
+                      used += widths[shown];
+                      shown += 1;
+                    }
+                  }
+                  return Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      for (var index = 0; index < shown; index++)
+                        _BandTabButton(
+                          tab: tabs[index],
+                          width: widths[index],
+                          labelStyle: style,
+                        ),
+                      if (shown < tabs.length)
+                        _BandOverflow(tabs: tabs.sublist(shown)),
+                    ],
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _BandTabButton extends StatefulWidget {
+  const _BandTabButton({
+    required this.tab,
+    required this.width,
+    required this.labelStyle,
+  });
+
+  final _BandTab tab;
+  final double width;
+  final TextStyle labelStyle;
+
+  @override
+  State<_BandTabButton> createState() => _BandTabButtonState();
+}
+
+class _BandTabButtonState extends State<_BandTabButton> {
+  bool _pressed = false;
+
+  void _press(bool pressed) {
+    if (_pressed != pressed) setState(() => _pressed = pressed);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tab = widget.tab;
+    final onTap = tab.onTap;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
+    final color = tab.selected
+        ? colors.primary
+        : colors.onSurface.withValues(alpha: _pressed ? 0.85 : 0.55);
+    return KeyedSubtree(
+      key: ValueKey('settings-category:${tab.key}'),
+      child: Semantics(
+        button: true,
+        selected: tab.selected,
+        enabled: onTap != null,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTapDown: onTap == null ? null : (_) => _press(true),
+          onTapUp: (_) => _press(false),
+          onTapCancel: () => _press(false),
+          onTap: onTap,
+          child: SizedBox(
+            width: widget.width,
+            height: _SettingsTabBand.tabHeight,
+            // The open tab sits in a raised box with a dark rim, as measured.
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: tab.selected
+                    ? colors.onSurface.withValues(alpha: dark ? 0.1 : 0.06)
+                    : _pressed
+                    ? colors.onSurface.withValues(alpha: 0.05)
+                    : null,
+                borderRadius: BorderRadius.circular(7),
+                border: tab.selected
+                    ? Border.all(
+                        color: Colors.black.withValues(alpha: dark ? 0.5 : 0.1),
+                        width: 0.5,
+                      )
+                    : null,
+              ),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  SizedBox(height: 24, child: Center(child: tab.icon(color))),
+                  const SizedBox(height: 2),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    child: Text(
+                      tab.label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: widget.labelStyle.copyWith(color: color),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The chevron that lists the tabs a narrow window leaves out.
+class _BandOverflow extends StatelessWidget {
+  const _BandOverflow({required this.tabs});
+
+  final List<_BandTab> tabs;
+
+  Future<void> _open(BuildContext context) async {
+    final box = context.findRenderObject() as RenderBox?;
+    final anchor = box == null
+        ? null
+        : box.localToGlobal(Offset.zero) & box.size;
+    final index = await showCompactMenu<int>(
+      context: context,
+      anchor: anchor,
+      builder: (menuContext) => CompactMenu(
+        groups: [
+          [
+            for (final (index, tab) in tabs.indexed)
+              CompactMenuItem(
+                label: tab.label,
+                checked: tab.selected,
+                onPressed: tab.onTap == null
+                    ? null
+                    : () => Navigator.pop(menuContext, index),
+              ),
+          ],
+        ],
+      ),
+    );
+    if (index != null) tabs[index].onTap?.call();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Semantics(
+      button: true,
+      label: MaterialLocalizations.of(context).showMenuTooltip,
+      child: GestureDetector(
+        key: const ValueKey('settings-tab-overflow'),
+        behavior: HitTestBehavior.opaque,
+        onTap: () => _open(context),
+        child: SizedBox(
+          width: _SettingsTabBand.chevronWidth,
+          height: _SettingsTabBand.tabHeight,
+          child: Icon(
+            Icons.keyboard_double_arrow_right_rounded,
+            size: 16,
+            color: tabs.any((tab) => tab.selected)
+                ? colors.primary
+                : colors.onSurface.withValues(alpha: 0.55),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+typedef _BandResult = ({
+  String key,
+  IconData icon,
+  String title,
+  String? place,
+  VoidCallback onTap,
+});
+
+/// Search results in the form's column, each opening its tab.
+class _BandSearchResults extends StatelessWidget {
+  const _BandSearchResults({required this.results, required this.emptyText});
+
+  final List<_BandResult> results;
+  final String emptyText;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final column = settingsFormColumn(constraints.maxWidth);
+      final padding = EdgeInsetsDirectional.fromSTEB(
+        column.left + SettingsFormMetrics.edge - 8,
+        16,
+        column.right - 8,
+        16,
+      );
+      if (results.isEmpty) {
+        return Padding(
+          padding: padding.add(const EdgeInsets.symmetric(horizontal: 8)),
+          child: Text(
+            emptyText,
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+              fontSize: 13,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ),
+        );
+      }
+      return ListView(
+        padding: padding,
+        children: [
+          for (final result in results) _BandResultRow(result: result),
+        ],
+      );
+    },
+  );
+}
+
+class _BandResultRow extends StatefulWidget {
+  const _BandResultRow({required this.result});
+
+  final _BandResult result;
+
+  @override
+  State<_BandResultRow> createState() => _BandResultRowState();
+}
+
+class _BandResultRowState extends State<_BandResultRow> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final result = widget.result;
+    final place = result.place;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final text = theme.textTheme.bodyMedium!.copyWith(
+      fontSize: 13,
+      letterSpacing: 0,
+      height: 1.25,
+      color: colors.onSurface,
+    );
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: Semantics(
+        key: ValueKey(result.key),
+        button: true,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: result.onTap,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: _hovered ? colors.onSurface.withValues(alpha: 0.06) : null,
+              borderRadius: BorderRadius.circular(6),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+              child: Row(
+                children: [
+                  AppIcon.adaptive(
+                    result.icon,
+                    size: 16,
+                    color: colors.onSurface.withValues(alpha: 0.55),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(result.title, style: text),
+                        if (place != null)
+                          Text(
+                            place,
+                            style: text.copyWith(
+                              fontSize: 11,
+                              color: colors.onSurface.withValues(alpha: 0.55),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _CategoryRow extends StatelessWidget {
   const _CategoryRow({
     super.key,
@@ -1239,47 +1771,35 @@ class _CategoryRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final mornye = context.isMornye;
     final colorScheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
-    final radius = mornye
-        ? BorderRadius.circular(8)
-        : selected
+    final radius = selected
         ? BorderRadius.circular(context.tokens.radiusCard)
         : connectedRowRadius(context, first: first, last: last);
-    // Mornye selects with the app sidebar's quiet gray fill, so the colored
-    // category tiles keep their own color.
-    final dark = colorScheme.brightness == Brightness.dark;
-    final mornyeFill = colorScheme.onSurface.withValues(
-      alpha: dark ? 0.12 : 0.08,
-    );
-    final foreground = selected && !mornye
+    final foreground = selected
         ? colorScheme.onSecondaryContainer
         : colorScheme.onSurface;
     final secondary = selected
         ? foreground.withValues(alpha: 0.8)
         : colorScheme.onSurfaceVariant;
     return Padding(
-      padding: EdgeInsets.only(bottom: mornye || !last ? 2 : 0),
+      padding: EdgeInsets.only(bottom: !last ? 2 : 0),
       child: Semantics(
         button: true,
         selected: selected,
         child: Material(
           color: selected
-              ? (mornye ? mornyeFill : colorScheme.secondaryContainer)
-              : (mornye ? Colors.transparent : settingsGroupColor(context)),
+              ? colorScheme.secondaryContainer
+              : settingsGroupColor(context),
           borderRadius: radius,
           child: InkWell(
             borderRadius: radius,
-            hoverColor: mornye
-                ? colorScheme.onSurface.withValues(alpha: 0.05)
-                : null,
             onTap: onTap,
             child: ConstrainedBox(
-              constraints: BoxConstraints(minHeight: mornye ? 36 : 56),
+              constraints: const BoxConstraints(minHeight: 56),
               child: Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: mornye ? 8 : 16,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
                   vertical: 4,
                 ),
                 child: Row(
@@ -1288,7 +1808,7 @@ class _CategoryRow extends StatelessWidget {
                       data: IconThemeData(color: foreground),
                       child: leading,
                     ),
-                    SizedBox(width: mornye ? 10 : 12),
+                    const SizedBox(width: 12),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1296,18 +1816,10 @@ class _CategoryRow extends StatelessWidget {
                         children: [
                           Text(
                             title,
-                            style:
-                                (mornye
-                                        ? textTheme.bodyMedium
-                                        : textTheme.labelLarge)
-                                    ?.copyWith(
-                                      color: foreground,
-                                      fontWeight: selected
-                                          ? (mornye
-                                                ? FontWeight.w600
-                                                : FontWeight.w700)
-                                          : null,
-                                    ),
+                            style: textTheme.labelLarge?.copyWith(
+                              color: foreground,
+                              fontWeight: selected ? FontWeight.w700 : null,
+                            ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
@@ -1338,40 +1850,22 @@ class _CategoryRow extends StatelessWidget {
   }
 }
 
-/// A category glyph: Material's plain icon, or Mornye's white symbol on a
-/// tile in the category's color, as in System Settings.
+/// A category glyph in Material's list-detail sidebar.
 class _CategoryIcon extends StatelessWidget {
-  const _CategoryIcon({
-    required this.icon,
-    required this.color,
-    required this.selected,
-  });
+  const _CategoryIcon({required this.icon, required this.selected});
 
   final IconData icon;
-  final MaterialColor color;
   final bool selected;
 
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    if (!context.isMornye) {
-      return AppIcon.adaptive(
-        icon,
-        size: 24,
-        color: selected
-            ? colorScheme.onSecondaryContainer
-            : colorScheme.onSurfaceVariant,
-      );
-    }
-    return Container(
-      width: 24,
-      height: 24,
-      decoration: BoxDecoration(
-        color: color[600],
-        borderRadius: BorderRadius.circular(6),
-      ),
-      alignment: Alignment.center,
-      child: AppIcon.adaptive(icon, size: 15, color: Colors.white),
+    return AppIcon.adaptive(
+      icon,
+      size: 24,
+      color: selected
+          ? colorScheme.onSecondaryContainer
+          : colorScheme.onSurfaceVariant,
     );
   }
 }

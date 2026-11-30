@@ -9,6 +9,7 @@ import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/desktop/desktop_window.dart'
     show desktopWindowActive;
 import 'package:mornye/widgets/mornye_page_sheet.dart';
+import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/app_bar_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
@@ -95,6 +96,9 @@ class AppSliverHeader extends StatelessWidget {
   /// Air between the status bar and a Mornye tab root's large title.
   static const double _tabRootTopGap = 6;
 
+  /// Air between the Settings tab band and its form, as measured.
+  static const double _formTopGap = 20;
+
   /// How much higher a Mornye desktop tab root sets its large title, to sit
   /// where the reference app's does.
   static const double _mornyeDesktopRootLift = 11.5;
@@ -158,6 +162,30 @@ class AppSliverHeader extends StatelessWidget {
         _showLeading &&
         (leading != null ||
             (!_isNestedNavigatorRoot(context) && !SidebarRootPage.of(context)));
+    // A Settings form page at its pane's root is named by the tab band above
+    // it; only its actions stay, at the column's trailing end.
+    if (_showLeading &&
+        leading == null &&
+        MornyeSettingsForm.of(context) &&
+        _isNestedNavigatorRoot(context)) {
+      final actions = this.actions;
+      return SliverToBoxAdapter(
+        child: actions == null || actions.isEmpty
+            ? const SizedBox(height: _formTopGap)
+            : LayoutBuilder(
+                builder: (context, constraints) => Padding(
+                  padding: EdgeInsetsDirectional.only(
+                    top: 8,
+                    end: settingsFormColumn(constraints.maxWidth).right,
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: actions,
+                  ),
+                ),
+              ),
+      );
+    }
     // Mornye desktop pages take a 52pt toolbar with a small title.
     if (_showLeading && context.isMornye && isDesktopPlatform) {
       return _MornyeDesktopToolbar(

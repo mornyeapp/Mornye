@@ -7,6 +7,7 @@ import 'package:mornye/theme/page_transitions.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/mornye_page_sheet.dart'
     show MornyePageSheetScope, mornyePageSheetColor;
+import 'package:mornye/widgets/settings_form.dart' show MornyeSettingsForm;
 
 /// Flutter counterpart of Mornye's iPhone visual system. Reference values come
 /// from AccentColor.colorset, Components.swift, PlayerViews.swift and Motion.md
@@ -550,7 +551,8 @@ class MornyeSettingsTheme extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (!context.isMornye) return child;
+    // The desktop Settings form keeps the window's plain background.
+    if (!context.isMornye || MornyeSettingsForm.of(context)) return child;
     final theme = Theme.of(context);
     final dark = theme.brightness == Brightness.dark;
     // A page sheet sits one level up, so its groups take the next fill.

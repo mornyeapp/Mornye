@@ -11,6 +11,7 @@ import 'package:mornye/widgets/app_switch.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
+import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 
 /// The neutral grouped fill used in Settings, including AMOLED themes.
@@ -203,11 +204,15 @@ bool settingsRowsConnected(BuildContext context) =>
 /// with page titles and cards placed by [wideListInset]: desktop pages run
 /// across the pane until the desktop reading width, as their lists do, while
 /// a narrower box such as a sheet keeps its own centering.
-double settingsHorizontalInset(BuildContext context, double maxWidth) =>
-    16 +
-    (maxWidth.isFinite
-        ? min(wideInsetForWidth(maxWidth), wideListInset(context))
-        : 0);
+double settingsHorizontalInset(BuildContext context, double maxWidth) {
+  if (maxWidth.isFinite && MornyeSettingsForm.of(context)) {
+    return settingsFormColumn(maxWidth).left + SettingsFormMetrics.edge;
+  }
+  return 16 +
+      (maxWidth.isFinite
+          ? min(wideInsetForWidth(maxWidth), wideListInset(context))
+          : 0);
+}
 
 /// Corners of one row in an expressive connected list: the card radius at the
 /// [first] and [last] ends of the run, tight corners between rows.
@@ -264,6 +269,10 @@ class SettingsGroup extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // A caller's own margin places the group in a hand-built layout.
+    if (margin == null && MornyeSettingsForm.of(context)) {
+      return SettingsFormGroup(children: children);
+    }
     final cardColor = settingsGroupColor(context);
     final colorScheme = Theme.of(context).colorScheme;
 
@@ -518,8 +527,47 @@ class SettingsItem extends StatelessWidget {
     this.selected,
   });
 
+  /// The desktop Mornye Settings form's row for this item: a radio button
+  /// for a choice, a push button for a page or action, else text.
+  Widget _formRow() {
+    final onTap = this.onTap;
+    final selected = this.selected;
+    if (selected != null) {
+      return SettingsFormCheckRow(
+        title: title,
+        titleTrailing: titleTrailing,
+        note: subtitle,
+        value: selected,
+        radio: true,
+        onChanged: onTap == null ? null : (_) => onTap(),
+      );
+    }
+    if (trailing == null && onTap != null) {
+      return SettingsFormButtonRow(
+        title: title,
+        titleColor: titleColor,
+        titleTrailing: titleTrailing,
+        note: subtitle,
+        footer: footer,
+        onPressed: onTap,
+      );
+    }
+    return SettingsFormTextRow(
+      title: title,
+      titleColor: titleColor,
+      titleTrailing: titleTrailing,
+      note: subtitle,
+      trailing: trailing,
+      footer: footer,
+      onTap: onTap,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (MornyeSettingsForm.of(context)) {
+      return SettingsSearchTarget(label: title, child: _formRow());
+    }
     final colorScheme = Theme.of(context).colorScheme;
     final showIcon = icon != null && (!context.isMornye || showIconInMornye);
 
@@ -660,6 +708,18 @@ class SettingsSwitchItem extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final isDisabled = !enabled || onChanged == null;
+    if (MornyeSettingsForm.of(context)) {
+      return SettingsSearchTarget(
+        label: title,
+        child: SettingsFormCheckRow(
+          title: title,
+          titleTrailing: titleTrailing,
+          note: subtitle,
+          value: value,
+          onChanged: isDisabled ? null : onChanged,
+        ),
+      );
+    }
     final showIcon = icon != null && !context.isMornye;
 
     final content = Column(
@@ -766,6 +826,12 @@ class SettingsSectionHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (MornyeSettingsForm.of(context)) {
+      return SettingsSearchTarget(
+        label: title,
+        child: SettingsFormHeader(title: title),
+      );
+    }
     final label = Text(
       title,
       style:
@@ -830,6 +896,16 @@ class SettingsChoiceChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (MornyeSettingsForm.of(context)) {
+      // One radio button of the form's group.
+      final row = SettingsFormCheckRow(
+        title: label,
+        value: isSelected,
+        radio: true,
+        onChanged: enabled ? (_) => onTap() : null,
+      );
+      return expand ? Expanded(child: row) : row;
+    }
     final tokens = context.tokens;
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
@@ -989,6 +1065,14 @@ class SettingsSegmentedChoice<T> extends StatelessWidget {
               ),
           ],
         ),
+      );
+    }
+    if (MornyeSettingsForm.of(context)) {
+      return SettingsFormSegments(
+        labels: [for (final option in options) option.label],
+        selectedIndex: options.indexWhere((option) => option.value == selected),
+        onChanged: (index) => onChanged(options[index].value),
+        enabled: enabled,
       );
     }
     if (!context.isMornye) {
@@ -1166,6 +1250,14 @@ class SettingsChoiceGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // The form stacks its radio buttons, as a native radio group does.
+    if (MornyeSettingsForm.of(context)) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: children,
+      );
+    }
     final spacing = context.tokens.gapSm;
     return LayoutBuilder(
       builder: (context, constraints) {

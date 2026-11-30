@@ -11,6 +11,7 @@ import 'package:mornye/widgets/mornye_selection_pill.dart';
 import 'package:mornye/widgets/mornye_liquid_backdrop.dart';
 import 'package:mornye/widgets/mornye_squircle_border.dart';
 import 'package:mornye/widgets/animation_utils.dart';
+import 'package:mornye/widgets/settings_form.dart';
 
 class MornyeSegmentedControl extends ConsumerWidget {
   const MornyeSegmentedControl({
@@ -34,6 +35,13 @@ class MornyeSegmentedControl extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (MornyeSettingsForm.of(context)) {
+      return SettingsFormSegments(
+        labels: labels,
+        selectedIndex: selectedIndex,
+        onChanged: onChanged,
+      );
+    }
     final theme = Theme.of(context);
     final scaler = MediaQuery.textScalerOf(context);
     // At least 56 so each segment keeps a 48 dp target inside the pill inset.
