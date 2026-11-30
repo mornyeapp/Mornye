@@ -23,6 +23,7 @@ import 'package:mornye/theme/page_transitions.dart';
 import 'package:mornye/widgets/app_action_button.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_icon.dart';
+import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/app_progress_indicator.dart';
 import 'package:mornye/widgets/discard_changes_dialog.dart';
@@ -30,6 +31,7 @@ import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/expressive_icon_button.dart';
 import 'package:mornye/widgets/link/link_transfer_tile.dart';
 import 'package:mornye/widgets/network_upload_actions.dart';
+import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_group.dart';
 
 class NetworkStorageScreen extends ConsumerStatefulWidget {
@@ -406,9 +408,14 @@ class _NetworkStorageScreenState extends ConsumerState<NetworkStorageScreen> {
                 ),
               ],
             ),
-            // Centered at the reading width on tablets, under the title.
+            // Centered at the reading width on tablets, under the title. The
+            // form's groups find their column themselves.
             SliverPadding(
-              padding: EdgeInsets.symmetric(horizontal: wideListInset(context)),
+              padding: EdgeInsets.symmetric(
+                horizontal: MornyeSettingsForm.of(context)
+                    ? 0
+                    : wideListInset(context),
+              ),
               sliver: SliverMainAxisGroup(
                 slivers: [
                   if (_subsonic && widget.path.isEmpty)
@@ -1296,7 +1303,14 @@ class _NetworkIconAction extends StatelessWidget {
   final VoidCallback? onPressed;
 
   @override
-  Widget build(BuildContext context) => context.isMornye
+  Widget build(BuildContext context) => MornyeSettingsForm.of(context)
+      // The form's 22 pt glyph button, sized by its button theme.
+      ? AppIconButton(
+          tooltip: tooltip,
+          onPressed: onPressed,
+          icon: AppIcon.adaptive(icon),
+        )
+      : context.isMornye
       ? Tooltip(
           message: tooltip,
           child: CupertinoButton(
@@ -1394,6 +1408,24 @@ class _NetworkMessage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final action = this.action;
+    // The form shows the message as a note with its button, no glyph tile.
+    if (MornyeSettingsForm.of(context)) {
+      return SettingsGroup(
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 5),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(message, style: Theme.of(context).textTheme.bodyMedium),
+                if (action != null) ...[const SizedBox(height: 8), action],
+              ],
+            ),
+          ),
+        ],
+      );
+    }
     return SettingsGroup(
       children: [
         Padding(
@@ -1432,7 +1464,7 @@ class _NetworkMessage extends StatelessWidget {
                   height: 1.45,
                 ),
               ),
-              if (action != null) ...[const SizedBox(height: 24), action!],
+              if (action != null) ...[const SizedBox(height: 24), action],
             ],
           ),
         ),

@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/app_localizations.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/app_action_button.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
@@ -500,6 +501,32 @@ void main() {
       findsNothing,
     );
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('an action button is a push button of its own width', (
+    tester,
+  ) async {
+    var pressed = 0;
+    await pump(
+      tester,
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AppActionButton(
+            onPressed: () => pressed++,
+            icon: const Icon(Icons.add),
+            label: const Text('Add'),
+          ),
+        ],
+      ),
+    );
+
+    final button = find.widgetWithText(SettingsFormPushButton, 'Add');
+    expect(button, findsOneWidget);
+    expect(tester.getSize(button).width, lessThan(100));
+    expect(tester.getTopLeft(button).dx, 0);
+    await tester.tap(button);
+    expect(pressed, 1);
   });
 
   testWidgets('a long settings list has no card in the form', (tester) async {
