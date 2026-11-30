@@ -39,54 +39,135 @@ void main() {
     return (feedback.decoration as BoxDecoration).color!.a;
   }
 
-  testWidgets('the capsule press shrinks the glyph over a growing disc', (
-    tester,
-  ) async {
+  Future<void> pumpCapsuleButton(
+    WidgetTester tester, {
+    required IconData icon,
+    VoidCallback? onPressed,
+  }) {
     final style = IconButton.styleFrom(
       minimumSize: const Size.square(32),
       fixedSize: const Size.square(32),
       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
     );
-    await tester.pumpWidget(
+    return tester.pumpWidget(
       MaterialApp(
+        theme: ThemeData(brightness: Brightness.dark),
         home: Scaffold(
           body: Center(
             child: IconButtonTheme(
               data: IconButtonThemeData(style: style),
               child: MornyePlaybackButton(
-                icon: CupertinoIcons.play_fill,
+                icon: icon,
                 tooltip: 'Playback action',
                 color: Colors.white,
                 iconSize: 22,
                 padding: const EdgeInsets.all(5),
                 pointerPress: true,
-                onPressed: () {},
+                pressDiameter: 40,
+                onPressed: onPressed ?? () {},
               ),
             ),
           ),
         ),
       ),
     );
+  }
+
+  final disc = find.byKey(const ValueKey('mornye-playback-press-disc'));
+  double discShade(WidgetTester tester) {
+    final box = tester.widget<DecoratedBox>(
+      find.descendant(of: disc, matching: find.byType(DecoratedBox)),
+    );
+    return (box.decoration as BoxDecoration).color!.a;
+  }
+
+  // A touch press shows after the 100 ms tap deadline; then the disc takes
+  // 230 ms, pumped frame by frame.
+  Future<void> holdUntilDark(WidgetTester tester) async {
+    await tester.pump(const Duration(milliseconds: 100));
+    for (var frame = 0; frame < 16; frame++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+  }
+
+  testWidgets('the capsule press darkens a fixed disc and shrinks the glyph', (
+    tester,
+  ) async {
+    await pumpCapsuleButton(tester, icon: CupertinoIcons.play_fill);
     final button = find.byType(IconButton);
     final icon = find.byIcon(CupertinoIcons.play_fill);
-    final disc = find.byKey(const ValueKey('mornye-playback-press-disc'));
     final bounds = tester.getRect(button);
     final iconWidth = tester.getRect(icon).width;
-    expect(tester.getSize(disc).width, 32);
+    expect(tester.getSize(disc), const Size.square(40));
+    expect(tester.getCenter(disc), bounds.center);
+    expect(discShade(tester), 0);
 
     final press = await tester.startGesture(bounds.center);
-    // Held until the fast spring settles, before a long press would show
-    // the tooltip.
-    await tester.pump(const Duration(milliseconds: 100));
-    await tester.pump(const Duration(milliseconds: 380));
+    await holdUntilDark(tester);
+    expect(discShade(tester), closeTo(0.49, 0.001));
+    expect(tester.getSize(disc), const Size.square(40));
     expect(tester.getRect(icon).width, closeTo(iconWidth * 0.9, 0.01));
     expect(tester.getRect(button), bounds);
-    final grown = tester.widget<Transform>(disc).transform.getMaxScaleOnAxis();
-    expect(grown * 32, closeTo(38, 0.01));
 
+    // Dragged away, the disc leaves over about 220 ms and nothing runs.
+    await press.moveBy(const Offset(0, -80));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 110));
+    expect(discShade(tester), inExclusiveRange(0.1, 0.4));
     await press.up();
     await tester.pumpAndSettle();
+    expect(discShade(tester), 0);
     expect(tester.getRect(icon).width, iconWidth);
+  });
+
+  testWidgets('a released capsule skip drops its disc at once and stretches', (
+    tester,
+  ) async {
+    var calls = 0;
+    await pumpCapsuleButton(
+      tester,
+      icon: CupertinoIcons.forward_fill,
+      onPressed: () => calls++,
+    );
+    final icon = find.byIcon(CupertinoIcons.forward_fill);
+    final rest = tester.getRect(icon);
+    final press = await tester.startGesture(rest.center);
+    await holdUntilDark(tester);
+    expect(discShade(tester), closeTo(0.49, 0.001));
+
+    await press.up();
+    await tester.pump();
+    expect(calls, 1);
+    expect(discShade(tester), 0);
+    // The capsule skip stays put; only its height bounces.
+    expect(find.byIcon(CupertinoIcons.play_fill), findsNothing);
+    await tester.pump(const Duration(milliseconds: 64));
+    final stretched = tester.getRect(icon);
+    expect(stretched.width, closeTo(rest.width, 0.01));
+    expect(stretched.height, closeTo(rest.height * 1.079, 0.03));
+    await tester.pumpAndSettle();
+    expect(tester.getRect(icon), rest);
+  });
+
+  testWidgets('a capsule glyph shrinks away and the new one bounces in', (
+    tester,
+  ) async {
+    await pumpCapsuleButton(tester, icon: CupertinoIcons.play_fill);
+    final rest = tester.getSize(find.byIcon(CupertinoIcons.play_fill)).width;
+    await pumpCapsuleButton(tester, icon: CupertinoIcons.pause_fill);
+    final play = find.byIcon(CupertinoIcons.play_fill);
+    final pause = find.byIcon(CupertinoIcons.pause_fill);
+    double width(Finder finder) => tester.getRect(finder).width;
+
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(width(play), closeTo(rest / 2, 1));
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(play, findsNothing);
+    // The spring overshoots by about 8% near 300 ms, then settles.
+    await tester.pump(const Duration(milliseconds: 190));
+    expect(width(pause), greaterThan(rest * 1.06));
+    await tester.pumpAndSettle();
+    expect(width(pause), closeTo(rest, 0.01));
   });
 
   testWidgets('press feedback keeps the tap target fixed and cancels safely', (

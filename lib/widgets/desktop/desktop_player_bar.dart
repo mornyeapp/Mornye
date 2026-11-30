@@ -614,6 +614,7 @@ class _Transport extends ConsumerWidget {
                 vertical: 5.75,
               ),
               pointerPress: true,
+              pressDiameter: 31,
               onPressed: onPrevious,
             ),
             MornyePlaybackButton(
@@ -629,6 +630,8 @@ class _Transport extends ConsumerWidget {
               ),
               loading: isLoading,
               pointerPress: true,
+              // Press discs: 40 pt behind play, 31 behind the skips.
+              pressDiameter: 40,
               onPressed: onPlayPause,
             ),
             MornyePlaybackButton(
@@ -643,6 +646,7 @@ class _Transport extends ConsumerWidget {
                 vertical: 5.75,
               ),
               pointerPress: true,
+              pressDiameter: 31,
               onPressed: onNext,
             ),
           ],
