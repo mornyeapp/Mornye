@@ -961,10 +961,11 @@ class _MornyeLcd extends StatelessWidget {
   }
 }
 
-/// The LCD's end, as measured on the reference app: the lossless mark (13pt,
-/// white at 26%) while the song is lossless, then More, whose dots end 10pt
-/// before the progress track. More holds the song's actions and the bar's
-/// own: downloads, the mini player and, while paused, dismiss.
+/// The LCD's end, as measured on the reference app: the lossless mark (ink
+/// 21.5 by 11.5pt, white at 26%) while the song is lossless, then More,
+/// whose dots end 10pt before the progress track. More holds the song's
+/// actions and the bar's own: downloads, the mini player and, while paused,
+/// dismiss.
 class _MornyeLcdTrailing extends ConsumerStatefulWidget {
   const _MornyeLcdTrailing({required this.mediaItem});
 
@@ -1053,7 +1054,7 @@ class _MornyeLcdTrailingState extends ConsumerState<_MornyeLcdTrailing> {
               child: Semantics(
                 label: label,
                 child: Padding(
-                  padding: const EdgeInsetsDirectional.only(end: 6.5),
+                  padding: const EdgeInsetsDirectional.only(end: 7.5),
                   child: LosslessMark(
                     key: const ValueKey('desktop-player-lossless'),
                     size: 13,
