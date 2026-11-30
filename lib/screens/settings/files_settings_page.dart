@@ -34,6 +34,7 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/utils/file_access.dart';
 import 'package:mornye/utils/saf_download_tree.dart';
+import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
@@ -336,27 +337,31 @@ class _FilesSettingsPageState extends ConsumerState<FilesSettingsPage> {
                       .read(settingsProvider.notifier)
                       .setUseAlbumArtistForFolders(value),
                 ),
-                SettingsItem(
-                  icon: Icons.filter_alt_outlined,
-                  title: context.l10n.downloadArtistNameFilters,
-                  subtitle: _getArtistFolderFilterSubtitle(
-                    context,
-                    usePrimaryArtistOnly: settings.usePrimaryArtistOnly,
-                    filterAlbumArtistContributors:
-                        settings.filterContributingArtistsInAlbumArtist,
+                // The desktop form shows both filters as checkboxes, with no
+                // row to fold them away.
+                if (!MornyeSettingsForm.of(context))
+                  SettingsItem(
+                    icon: Icons.filter_alt_outlined,
+                    title: context.l10n.downloadArtistNameFilters,
+                    subtitle: _getArtistFolderFilterSubtitle(
+                      context,
+                      usePrimaryArtistOnly: settings.usePrimaryArtistOnly,
+                      filterAlbumArtistContributors:
+                          settings.filterContributingArtistsInAlbumArtist,
+                    ),
+                    trailing: AppIcon(
+                      _artistFolderFiltersExpanded
+                          ? Icons.expand_less
+                          : Icons.expand_more,
+                    ),
+                    onTap: () => setState(() {
+                      _artistFolderFiltersExpanded =
+                          !_artistFolderFiltersExpanded;
+                    }),
+                    showDivider: !_artistFolderFiltersExpanded,
                   ),
-                  trailing: AppIcon(
-                    _artistFolderFiltersExpanded
-                        ? Icons.expand_less
-                        : Icons.expand_more,
-                  ),
-                  onTap: () => setState(() {
-                    _artistFolderFiltersExpanded =
-                        !_artistFolderFiltersExpanded;
-                  }),
-                  showDivider: !_artistFolderFiltersExpanded,
-                ),
-                if (_artistFolderFiltersExpanded) ...[
+                if (_artistFolderFiltersExpanded ||
+                    MornyeSettingsForm.of(context)) ...[
                   SettingsSwitchItem(
                     icon: Icons.person_outline,
                     title: context.l10n.downloadUsePrimaryArtistOnly,
