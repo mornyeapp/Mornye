@@ -12,6 +12,7 @@ import 'package:mornye/screens/podcasts/podcast_list_screens.dart';
 import 'package:mornye/services/podcasts/podcast_opml.dart'
     show PodcastOpmlException;
 import 'package:mornye/theme/app_tokens.dart';
+import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
@@ -24,8 +25,11 @@ import 'package:mornye/widgets/app_search_field.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/browse_widgets.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
+import 'package:mornye/widgets/desktop/desktop_row_grid.dart';
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/podcasts/podcast_common.dart';
+import 'package:mornye/widgets/podcasts/podcast_episode_row.dart'
+    show PodcastEpisodeGridCell;
 import 'package:mornye/widgets/podcasts/podcast_shelves.dart';
 import 'package:mornye/widgets/podcasts/podcast_show_tiles.dart';
 import 'package:mornye/widgets/radio/radio_common.dart' show radioDesktopShift;
@@ -34,6 +38,8 @@ import 'package:mornye/widgets/track_card.dart';
 /// Rows the main view shows of Continue listening and of New episodes.
 const _continueLimit = 3;
 const _latestLimit = 5;
+const _continueGridLimit = 6;
+const _latestGridLimit = 15;
 
 /// Followed shows past which the shelf links to the whole grid.
 const _showsShelfMin = 3;
@@ -331,8 +337,29 @@ class _PodcastsViewState extends ConsumerState<PodcastsView> {
     final latest = hasShows
         ? ref.watch(podcastLatestProvider).value ?? const []
         : const <PodcastEpisodeView>[];
-    final continuing = started.take(_continueLimit).toList(growable: false);
-    final newest = latest.take(_latestLimit).toList(growable: false);
+    // A Mornye computer sets episodes in the station grid's three rows.
+    final grid = context.isMornye && isDesktopPlatform;
+    final continuing = started
+        .take(grid ? _continueGridLimit : _continueLimit)
+        .toList(growable: false);
+    final newest = latest
+        .take(grid ? _latestGridLimit : _latestLimit)
+        .toList(growable: false);
+    Widget episodes(String id, List<PodcastEpisodeView> views) => grid
+        ? SliverToBoxAdapter(
+            child: DesktopRowGrid(
+              storageId: 'podcast:$id',
+              inset: inset,
+              itemCount: views.length,
+              itemBuilder: (context, index) => PodcastEpisodeGridCell(
+                key: ValueKey(views[index].id),
+                view: views[index],
+                queue: views,
+                index: index,
+              ),
+            ),
+          )
+        : PodcastEpisodeSliver(views: views, showShowTitle: true);
     return [
       if (continuing.isNotEmpty) ...[
         SliverToBoxAdapter(
@@ -341,7 +368,7 @@ class _PodcastsViewState extends ConsumerState<PodcastsView> {
             inset: inset,
           ),
         ),
-        PodcastEpisodeSliver(views: continuing, showShowTitle: true),
+        episodes('continue', continuing),
       ],
       SliverToBoxAdapter(
         child: PodcastSectionTitle(
@@ -397,7 +424,7 @@ class _PodcastsViewState extends ConsumerState<PodcastsView> {
                 : null,
           ),
         ),
-        PodcastEpisodeSliver(views: newest, showShowTitle: true),
+        episodes('latest', newest),
       ],
       SliverToBoxAdapter(
         child: PodcastChartShelf(title: l10n.podcastPopular, inset: inset),

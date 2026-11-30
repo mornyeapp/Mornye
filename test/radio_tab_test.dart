@@ -185,6 +185,22 @@ void main() {
     expect(rect.center.dx, closeTo(500, 0.5));
   });
 
+  testWidgets('on a Mornye computer the title leaves with the page', (
+    tester,
+  ) async {
+    debugDesktopPlatformOverride = true;
+    addTearDown(() => debugDesktopPlatformOverride = null);
+    final l10n = await _pump(tester, mornye: true);
+    tester.view.physicalSize = const Size(1000, 900);
+    await tester.pumpAndSettle();
+    expect(find.text(l10n.navRadio).hitTestable(), findsOneWidget);
+
+    await tester.drag(find.text('station 3'), const Offset(0, -700));
+    await tester.pumpAndSettle();
+    // No bar keeps a small title, as on the reference app's Radio page.
+    expect(find.text(l10n.navRadio).hitTestable(), findsNothing);
+  });
+
   testWidgets('a Mornye page left and returned to is not built again', (
     tester,
   ) async {

@@ -1,6 +1,5 @@
 import 'dart:math' as math;
 
-import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
@@ -9,8 +8,8 @@ import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/animation_utils.dart';
-import 'package:mornye/widgets/desktop/compact_menu.dart' show CompactMenuPress;
 import 'package:mornye/widgets/desktop/context_menu.dart';
+import 'package:mornye/widgets/desktop/desktop_row_grid.dart';
 import 'package:mornye/widgets/desktop/desktop_scroll_arrows.dart';
 import 'package:mornye/widgets/now_playing_indicator.dart';
 import 'package:mornye/widgets/radio/radio_common.dart';
@@ -406,12 +405,6 @@ class RadioStationGrid extends StatelessWidget {
     required this.inset,
   });
 
-  static const rows = 3;
-  static const _art = 102.0;
-  static const _rowGap = 16.0;
-  static const _width = 340.0;
-  static const _columnGap = 34.0;
-
   /// Names the grid's saved scroll offset, apart from the page's own.
   final String storageId;
   final List<RadioStation>? stations;
@@ -420,55 +413,14 @@ class RadioStationGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final stations = this.stations;
-    const height = rows * _art + (rows - 1) * _rowGap;
-    Widget column(int start, Widget Function(int index) cell) => SizedBox(
-      width: _width,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          for (var row = 0; row < rows; row++) ...[
-            if (row > 0) const SizedBox(height: _rowGap),
-            if (stations == null || start + row < stations.length)
-              cell(start + row),
-          ],
-        ],
-      ),
-    );
-    if (stations == null) {
-      return SizedBox(
-        height: height,
-        child: ShimmerLoading(
-          child: ListView.separated(
-            physics: const NeverScrollableScrollPhysics(),
-            scrollDirection: Axis.horizontal,
-            padding: EdgeInsets.symmetric(horizontal: inset),
-            itemCount: 4,
-            separatorBuilder: (_, _) => const SizedBox(width: _columnGap),
-            itemBuilder: (context, index) =>
-                column(index * rows, (_) => const _GridCellSkeleton()),
-          ),
-        ),
-      );
-    }
-    return SizedBox(
-      height: height,
-      child: DesktopScrollArrows(
-        builder: (context, controller) => ListView.separated(
-          key: PageStorageKey('radio-grid:$storageId'),
-          controller: controller,
-          scrollDirection: Axis.horizontal,
-          padding: EdgeInsets.symmetric(horizontal: inset),
-          itemCount: (stations.length / rows).ceil(),
-          separatorBuilder: (_, _) => const SizedBox(width: _columnGap),
-          itemBuilder: (context, index) => column(
-            index * rows,
-            (at) => RadioStationGridCell(
-              key: ValueKey(stations[at].id),
-              station: stations[at],
-              among: stations,
-            ),
-          ),
-        ),
+    return DesktopRowGrid(
+      storageId: 'radio:$storageId',
+      inset: inset,
+      itemCount: stations?.length,
+      itemBuilder: (context, index) => RadioStationGridCell(
+        key: ValueKey(stations![index].id),
+        station: stations[index],
+        among: stations,
       ),
     );
   }
@@ -488,8 +440,6 @@ class RadioStationGridCell extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
     final playback = ref.watch(radioStationPlaybackProvider(station.id));
     final current = playback.isCurrent;
     final genres = station.tags.take(2).map(radioTagLabel).join(', ');
@@ -510,138 +460,26 @@ class RadioStationGridCell extends ConsumerWidget {
         : caption.isEmpty
         ? RadioStation.streamUri(station.streamUrl)?.host ?? ''
         : '';
-    final family = theme.textTheme.bodyMedium?.fontFamily;
-    void menu(Offset position) =>
-        showRadioStationMenu(context, ref, station, position: position);
-    return Semantics(
-      button: true,
-      selected: current,
-      label: [
-        station.name,
-        caption,
-        details,
-      ].where((s) => s.isNotEmpty).join(', '),
-      child: _StationMenuRegion(
-        menu: menu,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () => playOrToggleRadioStation(
-            context,
-            ref,
-            station,
-            among: among,
-            current: current,
-          ),
-          onLongPress: () => menu(contextMenuOriginOf(context) ?? Offset.zero),
-          child: SizedBox(
-            height: RadioStationGrid._art,
-            child: Row(
-              children: [
-                Stack(
-                  children: [
-                    RadioStationArtwork(
-                      station: station,
-                      size: RadioStationGrid._art,
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    if (current)
-                      PositionedDirectional(
-                        start: 6,
-                        bottom: 6,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: colors.surface.withValues(alpha: 0.9),
-                            shape: BoxShape.circle,
-                          ),
-                          child: Padding(
-                            padding: const EdgeInsets.all(6),
-                            child: NowPlayingIndicator(
-                              playing: playback.isPlaying,
-                              color: colors.primary,
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      if (caption.isNotEmpty)
-                        Text(
-                          caption.toUpperCase(),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontFamily: family,
-                            fontSize: 10,
-                            fontWeight: FontWeight.w600,
-                            color: colors.onSurfaceVariant,
-                          ),
-                        ),
-                      Text(
-                        station.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontFamily: family,
-                          fontSize: 13,
-                          color: current ? colors.primary : colors.onSurface,
-                        ),
-                      ),
-                      if (details.isNotEmpty)
-                        Text(
-                          details,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontFamily: family,
-                            fontSize: 12,
-                            color: colors.onSurfaceVariant,
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Builder(
-                  builder: (button) => CompactMenuPress(
-                    onOpen: () => menu(
-                      contextMenuPositionBelow(button) ??
-                          contextMenuOriginOf(button) ??
-                          Offset.zero,
-                    ),
-                    builder: (context, onPressed) => SizedBox.square(
-                      dimension: 28,
-                      child: IconButton(
-                        onPressed: onPressed,
-                        tooltip: MaterialLocalizations.of(
-                          context,
-                        ).showMenuTooltip,
-                        padding: EdgeInsets.zero,
-                        iconSize: 17,
-                        style: const ButtonStyle(
-                          splashFactory: NoSplash.splashFactory,
-                          overlayColor: WidgetStatePropertyAll(
-                            Colors.transparent,
-                          ),
-                        ),
-                        icon: Icon(
-                          CupertinoIcons.ellipsis,
-                          color: colors.onSurface,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
+    return DesktopRowGridCell(
+      art: RadioStationArtwork(
+        station: station,
+        size: DesktopRowGrid.art,
+        borderRadius: BorderRadius.circular(6),
       ),
+      caption: caption,
+      title: station.name,
+      details: details,
+      current: current,
+      playing: playback.isPlaying,
+      onTap: () => playOrToggleRadioStation(
+        context,
+        ref,
+        station,
+        among: among,
+        current: current,
+      ),
+      onMenu: (position) =>
+          showRadioStationMenu(context, ref, station, position: position),
     );
   }
 }
@@ -662,38 +500,6 @@ class _StationMenuRegion extends StatelessWidget {
           onSecondaryTapUp: (details) => menu(details.globalPosition),
           child: child,
         );
-}
-
-class _GridCellSkeleton extends StatelessWidget {
-  const _GridCellSkeleton();
-
-  @override
-  Widget build(BuildContext context) => const SizedBox(
-    height: RadioStationGrid._art,
-    child: Row(
-      children: [
-        SkeletonBox(
-          width: RadioStationGrid._art,
-          height: RadioStationGrid._art,
-          borderRadius: 6,
-        ),
-        SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SkeletonBox(width: 80, height: 9, borderRadius: 3),
-              SizedBox(height: 6),
-              SkeletonBox(width: 150, height: 12, borderRadius: 4),
-              SizedBox(height: 6),
-              SkeletonBox(width: 190, height: 10, borderRadius: 4),
-            ],
-          ),
-        ),
-      ],
-    ),
-  );
 }
 
 class _CardSkeleton extends StatelessWidget {

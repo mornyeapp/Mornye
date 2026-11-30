@@ -214,9 +214,16 @@ class AppSliverHeader extends StatelessWidget {
         ? shortened - _mornyeDesktopRootLift
         : shortened;
     final maxHeight = expandedHeight + (titleLed ? 0 : topPadding);
+    // A Mornye computer's tab root keeps no bar either: its title leaves
+    // with the page, as on the reference app's Home and Radio.
+    final desktopRoot =
+        context.isMornye &&
+        isDesktopPlatform &&
+        !_showLeading &&
+        (actions?.isEmpty ?? true);
     // That title is part of its page: it keeps its size and leaves with the
     // page, and only the status bar's band stays.
-    final scrollsAway = titleLed && !isShortWindow(screenSize);
+    final scrollsAway = (titleLed || desktopRoot) && !isShortWindow(screenSize);
     final edgeInset = detailHeaderEdgeInset(context);
     final contentOffset = alignToContent
         ? contentInset ?? wideListInset(context)

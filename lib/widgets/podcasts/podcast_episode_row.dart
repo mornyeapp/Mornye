@@ -11,6 +11,7 @@ import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_progress_indicator.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
+import 'package:mornye/widgets/desktop/desktop_row_grid.dart';
 import 'package:mornye/widgets/podcasts/podcast_common.dart';
 import 'package:mornye/widgets/podcasts/podcast_episode_details.dart';
 import 'package:mornye/widgets/queue_swipe.dart';
@@ -164,32 +165,106 @@ class PodcastEpisodeSubtitle extends StatelessWidget {
       overflow: TextOverflow.ellipsis,
     );
     if (!started || progress == null) return line;
-    final fraction = progress.fraction;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
         line,
         const SizedBox(height: 6),
-        Semantics(
-          value: '${(fraction * 100).round()}%',
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(2),
-            child: SizedBox(
-              height: 3,
-              width: double.infinity,
-              child: ColoredBox(
-                color: colorScheme.onSurface.withValues(alpha: 0.12),
-                child: FractionallySizedBox(
-                  alignment: AlignmentDirectional.centerStart,
-                  widthFactor: fraction.clamp(0.02, 1.0),
-                  child: ColoredBox(color: colorScheme.primary),
-                ),
-              ),
+        _ProgressLine(fraction: progress.fraction),
+      ],
+    );
+  }
+}
+
+/// How far a started episode was heard, as a thin line.
+class _ProgressLine extends StatelessWidget {
+  const _ProgressLine({required this.fraction});
+
+  final double fraction;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Semantics(
+      value: '${(fraction * 100).round()}%',
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(2),
+        child: SizedBox(
+          height: 3,
+          width: double.infinity,
+          child: ColoredBox(
+            color: colorScheme.onSurface.withValues(alpha: 0.12),
+            child: FractionallySizedBox(
+              alignment: AlignmentDirectional.centerStart,
+              widthFactor: fraction.clamp(0.02, 1.0),
+              child: ColoredBox(color: colorScheme.primary),
             ),
           ),
         ),
-      ],
+      ),
+    );
+  }
+}
+
+/// An episode as a cell of a [DesktopRowGrid], for Mornye on a computer: its
+/// date over its title, the show and length, and a progress line while
+/// started. A tap plays it with [queue]; More and a right press open its menu.
+class PodcastEpisodeGridCell extends ConsumerWidget {
+  const PodcastEpisodeGridCell({
+    super.key,
+    required this.view,
+    required this.queue,
+    required this.index,
+  });
+
+  final PodcastEpisodeView view;
+  final List<PodcastEpisodeView> queue;
+  final int index;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    final isCurrent = ref.watch(
+      currentMediaItemProvider.select((item) => item.value?.id == view.id),
+    );
+    final isPlaying = isCurrent && ref.watch(playbackPlayingProvider);
+    final progress = view.isInProgress ? view.progress : null;
+    final length = view.episode.duration;
+    final caption = [
+      if (view.isNew) l10n.podcastNew,
+      if (view.episode.published case final date?)
+        podcastDateLabel(context, date),
+    ].join(' · ');
+    final details = [
+      view.show.title,
+      if (view.isPlayed) l10n.podcastPlayed,
+      if (progress != null && progress.duration > Duration.zero)
+        l10n.podcastTimeLeft(podcastLengthLabel(context, progress.remaining))
+      else if (length != null && length > Duration.zero)
+        podcastLengthLabel(context, length),
+    ].join(' · ');
+    return DesktopRowGridCell(
+      art: PodcastArtwork(
+        url: view.episode.imageUrl ?? view.show.imageUrl,
+        size: DesktopRowGrid.art,
+        borderRadius: BorderRadius.circular(6),
+      ),
+      caption: caption,
+      title: view.episode.title,
+      details: details,
+      below: progress == null
+          ? null
+          : _ProgressLine(fraction: progress.fraction),
+      current: isCurrent,
+      playing: isPlaying,
+      onTap: () => ignorePodcastFuture(
+        isCurrent
+            ? ref.read(musicPlayerControllerProvider).togglePlayPause(isPlaying)
+            : ref.read(podcastEpisodePlayerProvider).play(queue, index),
+      ),
+      onMenu: (position) =>
+          showPodcastEpisodeMenu(context, ref, view, position: position),
     );
   }
 }

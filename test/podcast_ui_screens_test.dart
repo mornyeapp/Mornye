@@ -14,8 +14,12 @@ import 'package:mornye/services/media_kind.dart';
 import 'package:mornye/services/media_progress.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/desktop/desktop_row_grid.dart';
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/podcasts/podcast_common.dart';
+import 'package:mornye/widgets/podcasts/podcast_episode_row.dart'
+    show PodcastEpisodeGridCell;
 import 'package:mornye/widgets/podcasts/podcasts_view.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -207,9 +211,10 @@ Future<void> _pump(
   _World world, {
   required bool mornye,
   required Widget home,
+  Size size = const Size(390, 844),
 }) async {
   SharedPreferences.setMockInitialValues({});
-  tester.view.physicalSize = const Size(390, 844);
+  tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
@@ -569,5 +574,61 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Open this feed'), findsOneWidget);
+  });
+
+  group('Mornye computer', () {
+    setUp(() => debugDesktopPlatformOverride = true);
+    tearDown(() => debugDesktopPlatformOverride = null);
+
+    testWidgets('sets episodes in three rows with a More menu', (tester) async {
+      final show = _show(1);
+      final world = _World(
+        state: PodcastsState(
+          isLoaded: true,
+          shows: [PodcastShowSummary(show: show, episodes: 4)],
+        ),
+        inProgress: [_view(show, 5, position: const Duration(minutes: 10))],
+        latest: [for (var n = 4; n >= 1; n--) _view(show, n, isNew: n == 4)],
+      );
+      await _pump(
+        tester,
+        world,
+        mornye: true,
+        home: _mainView(),
+        size: const Size(1000, 1400),
+      );
+
+      expect(find.byType(DesktopRowGrid), findsNWidgets(2));
+      expect(find.byType(PodcastEpisodeGridCell), findsNWidgets(5));
+      expect(find.textContaining('20 min left'), findsOneWidget);
+      expect(find.textContaining('NEW · '), findsOneWidget);
+      Finder latest(String title) => find.descendant(
+        of: find.byType(DesktopRowGrid).last,
+        matching: find.text(title),
+      );
+      // Three rows a column: the fourth episode starts the next one.
+      final top = tester.getTopLeft(latest('Episode 4'));
+      expect(tester.getTopLeft(latest('Episode 3')).dy, greaterThan(top.dy));
+      expect(tester.getTopLeft(latest('Episode 1')).dx, greaterThan(top.dx));
+
+      await tester.tap(
+        find
+            .descendant(
+              of: find.byType(DesktopRowGrid).last,
+              matching: findByTooltip('Show menu'),
+            )
+            .first,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Mark as played'), findsOneWidget);
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pumpAndSettle();
+
+      await tester.tap(latest('Episode 2'));
+      await tester.pump();
+      final (queue, index) = world.player!.plays.single;
+      expect(queue.length, 4);
+      expect(index, 2);
+    });
   });
 }
