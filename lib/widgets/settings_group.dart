@@ -444,32 +444,37 @@ class SliverSettingsGroup extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SliverPadding(
     padding: margin,
-    sliver: SliverList.builder(
-      itemCount: itemCount,
-      itemBuilder: (context, index) {
-        final first = index == 0;
-        final last = index == itemCount - 1;
-        final mornye = context.isMornye;
-        final radius = mornye
-            ? BorderRadius.vertical(
-                top: first ? const Radius.circular(28) : Radius.zero,
-                bottom: last ? const Radius.circular(28) : Radius.zero,
-              )
-            : connectedRowRadius(context, first: first, last: last);
-        final row = Material(
-          color: settingsGroupColor(context),
-          clipBehavior: Clip.antiAlias,
-          borderRadius: radius,
-          child: itemBuilder(context, index),
-        );
-        return mornye
-            ? row
-            : Padding(
-                padding: EdgeInsets.only(top: first ? 0 : 2),
-                child: _ConnectedRowsScope(child: row),
-              );
-      },
-    ),
+    // The desktop form sets its rows on the page, without a card.
+    sliver: MornyeSettingsForm.of(context)
+        ? SliverList.builder(itemCount: itemCount, itemBuilder: itemBuilder)
+        : _cards(),
+  );
+
+  Widget _cards() => SliverList.builder(
+    itemCount: itemCount,
+    itemBuilder: (context, index) {
+      final first = index == 0;
+      final last = index == itemCount - 1;
+      final mornye = context.isMornye;
+      final radius = mornye
+          ? BorderRadius.vertical(
+              top: first ? const Radius.circular(28) : Radius.zero,
+              bottom: last ? const Radius.circular(28) : Radius.zero,
+            )
+          : connectedRowRadius(context, first: first, last: last);
+      final row = Material(
+        color: settingsGroupColor(context),
+        clipBehavior: Clip.antiAlias,
+        borderRadius: radius,
+        child: itemBuilder(context, index),
+      );
+      return mornye
+          ? row
+          : Padding(
+              padding: EdgeInsets.only(top: first ? 0 : 2),
+              child: _ConnectedRowsScope(child: row),
+            );
+    },
   );
 }
 

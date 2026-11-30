@@ -588,10 +588,22 @@ class _LogScreenState extends State<LogScreen> {
                   : SliverLayoutInfoBuilder<double>(
                       select: (constraints) => constraints.crossAxisExtent,
                       builder: (context, width) => SliverSettingsGroup(
-                        margin: EdgeInsets.symmetric(
-                          horizontal: settingsHorizontalInset(context, width),
-                          vertical: 4,
-                        ),
+                        // In the desktop form the rows' text starts on the
+                        // control column, under the section header.
+                        margin: MornyeSettingsForm.of(context)
+                            ? EdgeInsetsDirectional.fromSTEB(
+                                settingsFormColumn(width).controls - 8,
+                                4,
+                                settingsFormColumn(width).right - 8,
+                                4,
+                              )
+                            : EdgeInsets.symmetric(
+                                horizontal: settingsHorizontalInset(
+                                  context,
+                                  width,
+                                ),
+                                vertical: 4,
+                              ),
                         itemCount: logs.length,
                         itemBuilder: (context, index) {
                           final log = logs[index];

@@ -28,6 +28,9 @@ class _LogEntryTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final isError = entry.level == 'ERROR' || entry.level == 'FATAL';
+    // The desktop form lists plain rows: the level and the red error line
+    // mark an error, and only a selection is filled.
+    final form = MornyeSettingsForm.of(context);
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -41,15 +44,19 @@ class _LogEntryTile extends StatelessWidget {
             excludeFromSemantics: true,
             onTap: selectionMode ? onTap : null,
             onLongPress: onLongPress,
+            borderRadius: form ? BorderRadius.circular(6) : null,
             child: Container(
               width: double.infinity,
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+              padding: form
+                  ? const EdgeInsets.symmetric(horizontal: 8, vertical: 7)
+                  : const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
               decoration: BoxDecoration(
                 color: selected
                     ? colorScheme.primaryContainer.withValues(alpha: 0.5)
-                    : isError
+                    : isError && !form
                     ? colorScheme.errorContainer.withValues(alpha: 0.2)
                     : null,
+                borderRadius: form ? BorderRadius.circular(6) : null,
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -160,8 +167,8 @@ class _LogEntryTile extends StatelessWidget {
         if (showDivider && !settingsRowsConnected(context))
           Divider(
             height: 1,
-            indent: 20,
-            endIndent: 20,
+            indent: form ? 8 : 20,
+            endIndent: form ? 8 : 20,
             color: colorScheme.outlineVariant.withValues(alpha: 0.3),
           ),
       ],
@@ -183,6 +190,8 @@ class _LogSummaryCard extends StatelessWidget {
     if (!analysis.hasIssues) {
       return const SizedBox.shrink();
     }
+
+    if (MornyeSettingsForm.of(context)) return _buildForm(context, analysis);
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
@@ -220,51 +229,11 @@ class _LogSummaryCard extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 12),
-
-              if (analysis.hasISPBlocking) ...[
-                _IssueBadge(
-                  icon: Icons.block,
-                  label: context.l10n.logIssueIspBlockingLabel,
-                  description: context.l10n.logIssueIspBlockingDescription,
-                  suggestion: context.l10n.logIssueIspBlockingSuggestion,
-                  color: colorScheme.error,
-                  domains: analysis.blockedDomains,
+              for (final (index, issue) in _issues(context, analysis).indexed)
+                Padding(
+                  padding: EdgeInsets.only(top: index == 0 ? 0 : 8),
+                  child: issue,
                 ),
-                const SizedBox(height: 8),
-              ],
-
-              if (analysis.hasRateLimit) ...[
-                _IssueBadge(
-                  icon: Icons.speed,
-                  label: context.l10n.logIssueRateLimitedLabel,
-                  description: context.l10n.logIssueRateLimitedDescription,
-                  suggestion: context.l10n.logIssueRateLimitedSuggestion,
-                  color: colorScheme.tertiary,
-                ),
-                const SizedBox(height: 8),
-              ],
-
-              if (analysis.hasNetworkError && !analysis.hasISPBlocking) ...[
-                _IssueBadge(
-                  icon: Icons.wifi_off,
-                  label: context.l10n.logIssueNetworkErrorLabel,
-                  description: context.l10n.logIssueNetworkErrorDescription,
-                  suggestion: context.l10n.logIssueNetworkErrorSuggestion,
-                  color: colorScheme.tertiary,
-                ),
-                const SizedBox(height: 8),
-              ],
-
-              if (analysis.hasNotFound) ...[
-                _IssueBadge(
-                  icon: Icons.search_off,
-                  label: context.l10n.logIssueTrackNotFoundLabel,
-                  description: context.l10n.logIssueTrackNotFoundDescription,
-                  suggestion: context.l10n.logIssueTrackNotFoundSuggestion,
-                  color: colorScheme.onSurfaceVariant,
-                ),
-              ],
-
               const SizedBox(height: 12),
               Text(
                 context.l10n.logTotalErrors(analysis.errorCount),
@@ -277,6 +246,88 @@ class _LogSummaryCard extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  /// The desktop form's summary: the issues as plain lines on the page's
+  /// column, without the tinted card.
+  Widget _buildForm(BuildContext context, _LogAnalysis analysis) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final l10n = context.l10n;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final column = settingsFormColumn(constraints.maxWidth);
+        return Padding(
+          padding: EdgeInsetsDirectional.fromSTEB(
+            column.controls,
+            0,
+            column.right,
+            8,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                l10n.logIssueSummary,
+                style: theme.textTheme.bodyLarge?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              for (final issue in _issues(context, analysis))
+                Padding(padding: const EdgeInsets.only(top: 6), child: issue),
+              const SizedBox(height: 6),
+              Text(
+                l10n.logTotalErrors(analysis.errorCount),
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  /// One badge per kind of issue found in the log.
+  List<Widget> _issues(BuildContext context, _LogAnalysis analysis) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final l10n = context.l10n;
+    return [
+      if (analysis.hasISPBlocking)
+        _IssueBadge(
+          icon: Icons.block,
+          label: l10n.logIssueIspBlockingLabel,
+          description: l10n.logIssueIspBlockingDescription,
+          suggestion: l10n.logIssueIspBlockingSuggestion,
+          color: colorScheme.error,
+          domains: analysis.blockedDomains,
+        ),
+      if (analysis.hasRateLimit)
+        _IssueBadge(
+          icon: Icons.speed,
+          label: l10n.logIssueRateLimitedLabel,
+          description: l10n.logIssueRateLimitedDescription,
+          suggestion: l10n.logIssueRateLimitedSuggestion,
+          color: colorScheme.tertiary,
+        ),
+      if (analysis.hasNetworkError && !analysis.hasISPBlocking)
+        _IssueBadge(
+          icon: Icons.wifi_off,
+          label: l10n.logIssueNetworkErrorLabel,
+          description: l10n.logIssueNetworkErrorDescription,
+          suggestion: l10n.logIssueNetworkErrorSuggestion,
+          color: colorScheme.tertiary,
+        ),
+      if (analysis.hasNotFound)
+        _IssueBadge(
+          icon: Icons.search_off,
+          label: l10n.logIssueTrackNotFoundLabel,
+          description: l10n.logIssueTrackNotFoundDescription,
+          suggestion: l10n.logIssueTrackNotFoundSuggestion,
+          color: colorScheme.onSurfaceVariant,
+        ),
+    ];
   }
 
   _LogAnalysis _analyzeLogs() {
@@ -385,14 +436,18 @@ class _IssueBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    // The form's issues are plain lines; the glyph and label carry the tint.
+    final form = MornyeSettingsForm.of(context);
 
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(8),
-      ),
+      padding: form ? EdgeInsets.zero : const EdgeInsets.all(12),
+      decoration: form
+          ? null
+          : BoxDecoration(
+              color: color.withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(8),
+            ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

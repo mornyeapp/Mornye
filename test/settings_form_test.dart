@@ -407,6 +407,30 @@ void main() {
     expect(fade(), 0.5);
   });
 
+  testWidgets('a long settings list has no card in the form', (tester) async {
+    Widget list() => CustomScrollView(
+      slivers: [
+        SliverSettingsGroup(
+          margin: EdgeInsets.zero,
+          itemCount: 2,
+          itemBuilder: (context, index) => Text('Row $index'),
+        ),
+      ],
+    );
+    Finder card() => find.ancestor(
+      of: find.text('Row 0'),
+      matching: find.byWidgetPredicate(
+        (widget) => widget is Material && widget.borderRadius != null,
+      ),
+    );
+
+    await pump(tester, list());
+    expect(card(), findsNothing);
+
+    await pump(tester, list(), form: false);
+    expect(card(), findsOneWidget);
+  });
+
   testWidgets('outside the form the rows keep their own look', (tester) async {
     await pump(
       tester,
