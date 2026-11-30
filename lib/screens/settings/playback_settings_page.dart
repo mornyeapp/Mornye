@@ -718,8 +718,7 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
                       .read(settingsProvider.notifier)
                       .setPlayerCoverWhole(value),
                 ),
-                // The desktop player is a side panel with its own surface.
-                if (context.isMornye && !isDesktopPlatform)
+                if (context.isMornye)
                   SettingsSwitchItem(
                     icon: Icons.blur_on,
                     title: context.l10n.playerMovingBackground,

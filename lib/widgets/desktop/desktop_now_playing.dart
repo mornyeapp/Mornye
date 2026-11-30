@@ -15,6 +15,8 @@ import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/lyrics_translation_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
+import 'package:mornye/providers/runtime_profile_provider.dart'
+    show lowEndDeviceProvider;
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/equalizer_screen.dart';
 import 'package:mornye/services/playback_deck.dart' show playbackTempoSupport;
@@ -33,6 +35,7 @@ import 'package:mornye/widgets/lyrics_options_button.dart';
 import 'package:mornye/widgets/material_player_backdrop.dart';
 import 'package:mornye/widgets/mini_player_glyph.dart';
 import 'package:mornye/widgets/mornye_context_menu.dart';
+import 'package:mornye/widgets/mornye_moving_backdrop.dart';
 import 'package:mornye/widgets/mornye_playback_button.dart';
 import 'package:mornye/widgets/mornye_player_background.dart';
 import 'package:mornye/widgets/mornye_player_queue.dart';
@@ -156,9 +159,26 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            if (mornye)
-              MornyePlayerBackground(artUri: mediaItem?.artUri)
-            else if (mediaItem != null)
+            if (mornye) ...[
+              MornyePlayerBackground(artUri: mediaItem?.artUri),
+              // Opt-in, as on the phone; the reference app's page always
+              // drifts. Watched here, so play and pause do not rebuild it.
+              Consumer(
+                builder: (context, ref, _) =>
+                    !ref.watch(
+                      settingsProvider.select((s) => s.playerMovingBackground),
+                    )
+                    ? const SizedBox.shrink()
+                    : MornyeMovingBackdrop(
+                        key: const ValueKey('desktop-now-playing-drift'),
+                        artUri: mediaItem?.artUri?.toString(),
+                        visible: true,
+                        moving:
+                            ref.watch(playbackPlayingProvider) &&
+                            !ref.watch(lowEndDeviceProvider),
+                      ),
+              ),
+            ] else if (mediaItem != null)
               MaterialPlayerBackdrop(
                 mediaItem: mediaItem,
                 colorScheme: colorScheme,

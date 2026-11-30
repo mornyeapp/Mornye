@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:audio_service/audio_service.dart';
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoButton;
@@ -9,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mornye/controllers/player_metadata_controller.dart';
 import 'package:mornye/l10n/app_localizations.dart';
+import 'package:mornye/models/settings.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/system_volume_provider.dart';
 import 'package:mornye/theme/app_theme.dart';
@@ -115,6 +117,25 @@ void main() {
 
   Widget controls(WidgetTester tester) =>
       tester.widget(find.byType(PlayerPlaybackControls));
+
+  testWidgets('the Mornye page drifts the cover colours once chosen', (
+    tester,
+  ) async {
+    final drift = find.byKey(const ValueKey('desktop-now-playing-drift'));
+    await pumpPage(tester, Stream.value(_track('a', _coverA)), mornye: true);
+    expect(drift, findsNothing, reason: 'off by default');
+    await tester.pumpWidget(const SizedBox.shrink());
+
+    SharedPreferences.setMockInitialValues({
+      'app_settings': jsonEncode(
+        const AppSettings().copyWith(playerMovingBackground: true).toJson(),
+      ),
+    });
+    await pumpPage(tester, Stream.value(_track('a', _coverA)), mornye: true);
+    expect(drift, findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 
   testWidgets('Mornye steps the cover back while paused and springs it out '
       'on play', (tester) async {
