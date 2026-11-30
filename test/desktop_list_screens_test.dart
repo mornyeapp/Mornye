@@ -312,7 +312,7 @@ void main() {
       addTearDown(mouse.removePointer);
       if (mornye) {
         // Compact album rows: 46pt, no column headers, "More" always shown,
-        // and the number turns into a play button under the pointer.
+        // and the number stays under the pointer; a double click plays.
         expect(find.text('#'), findsNothing);
         expect(tester.getSize(row).height, 46);
         expect(
@@ -327,15 +327,14 @@ void main() {
         expect(find.descendant(of: row, matching: find.text('2')), findsOne);
         await mouse.addPointer(location: tester.getCenter(find.text('Alpha')));
         await tester.pumpAndSettle();
+        expect(find.descendant(of: row, matching: find.text('2')), findsOne);
         expect(
-          find.descendant(of: row, matching: find.text('2')),
+          find.descendant(of: row, matching: findByTooltip('Play')),
           findsNothing,
         );
-        final rowPlay = find.descendant(
-          of: row,
-          matching: findByTooltip('Play'),
-        );
-        await tester.tap(rowPlay);
+        await tester.tap(find.text('Alpha'), kind: PointerDeviceKind.mouse);
+        await tester.pump(const Duration(milliseconds: 50));
+        await tester.tap(find.text('Alpha'), kind: PointerDeviceKind.mouse);
         await tester.pumpAndSettle();
         expect(playback.started, ['2']);
         return;

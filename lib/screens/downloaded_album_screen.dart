@@ -23,6 +23,7 @@ import 'package:mornye/utils/cover_art_utils.dart';
 import 'package:mornye/utils/image_cache_utils.dart';
 import 'package:mornye/providers/deleted_library_files.dart';
 import 'package:mornye/providers/download_queue_provider.dart';
+import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/playback_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
@@ -836,8 +837,15 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
                 fileName: track.safFileName,
               );
               final duration = time.label(track.duration);
+              final item = UnifiedLibraryItem.fromDownloadHistory(track);
               return TrackTableRow(
                 id: track.id,
+                favorite: libraryCollectionsProvider.select(
+                  (state) => state.containsLovedKey(item.collectionKey),
+                ),
+                onToggleFavorite: () => ref
+                    .read(libraryCollectionsProvider.notifier)
+                    .toggleLoved(item.toTrack()),
                 number: track.trackNumber,
                 disc: track.discNumber,
                 title: track.trackName,

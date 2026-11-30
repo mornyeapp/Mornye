@@ -26,6 +26,7 @@ import 'package:mornye/models/unified_library_item.dart';
 import 'package:mornye/services/local_track_redownload_service.dart';
 import 'package:mornye/providers/deleted_library_files.dart';
 import 'package:mornye/providers/library_album_artwork_provider.dart';
+import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/local_library_provider.dart';
 import 'package:mornye/providers/playback_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
@@ -928,8 +929,15 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
                 track.filePath,
               );
               final duration = time.label(track.duration);
+              final item = UnifiedLibraryItem.fromLocalLibrary(track);
               return TrackTableRow(
                 id: track.id,
+                favorite: libraryCollectionsProvider.select(
+                  (state) => state.containsLovedKey(item.collectionKey),
+                ),
+                onToggleFavorite: () => ref
+                    .read(libraryCollectionsProvider.notifier)
+                    .toggleLoved(item.toTrack()),
                 number: track.trackNumber,
                 disc: track.discNumber,
                 title: track.trackName,

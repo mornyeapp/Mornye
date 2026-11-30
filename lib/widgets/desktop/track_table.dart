@@ -341,16 +341,28 @@ class _SliverTrackTableState extends State<SliverTrackTable> {
     final onContextMenu = widget.onContextMenu;
     final focus = DesktopListScope.focusOf(context);
     final compact = widget.albumCompact;
+    // Album rows keep a star gutter before their fill, inside the inset.
+    const gutter = TrackTableLayout.albumStarGutter;
     return SliverPadding(
-      padding: EdgeInsets.symmetric(
-        horizontal: compact ? 0 : TrackTableLayout.albumListInset,
-      ),
+      padding: compact
+          ? EdgeInsets.zero
+          : const EdgeInsetsDirectional.only(
+              start: TrackTableLayout.albumListInset - gutter,
+              end: TrackTableLayout.albumListInset,
+            ),
       sliver: SliverList.builder(
         itemCount: entries.length,
         itemBuilder: (context, index) {
           final entry = entries[index];
           if (entry.disc case final disc?) {
-            return _AlbumDiscHeading(key: ValueKey('disc-$disc'), disc: disc);
+            final key = ValueKey('disc-$disc');
+            return compact
+                ? _AlbumDiscHeading(key: key, disc: disc)
+                : Padding(
+                    key: key,
+                    padding: const EdgeInsetsDirectional.only(start: gutter),
+                    child: _AlbumDiscHeading(disc: disc),
+                  );
           }
           final row = rows[entry.row];
           final artist = row.displayArtist?.trim();
@@ -657,8 +669,9 @@ class TrackTableLayout {
   static const double trailing = 52;
   static const double gap = 12;
   static const double albumRowHeight = 46;
-  static const double albumNumber = 26;
-  static const double albumTitleGap = 18;
+  // The number's ink ends 22 pt before the title, as measured.
+  static const double albumNumber = 24;
+  static const double albumTitleGap = 20;
 
   // The album list's side margin in the pane, the More button's width and
   // its distance from the list's end, and where the separators stop.
@@ -672,6 +685,9 @@ class TrackTableLayout {
   // and More's distance from the list's end.
   static const double albumCompactRowHeight = 54;
   static const double albumCompactGutter = 25;
+
+  /// The star's room before an album page row's fill.
+  static const double albumStarGutter = 25;
   static const double albumCompactNumber = 35;
   static const double albumCompactDurationGap = 19;
   static const double albumCompactMoreEnd = 8;
@@ -1317,61 +1333,65 @@ class _AlbumRowViewState extends State<_AlbumRowView> {
     );
     final l10n = MaterialLocalizations.of(context);
     final onContextMenu = widget.onContextMenu;
-    final numberAlignment = compact
-        ? AlignmentDirectional.centerStart
-        : AlignmentDirectional.centerEnd;
-    final numberText = Text(
-      row.number?.toString() ?? '',
-      textAlign: compact ? TextAlign.start : TextAlign.end,
-      style: secondary,
-    );
-    // Compact rows keep their number under the pointer, as the reference
-    // app's artist page does; a double click plays.
+    // The number stays under the pointer, as in the reference app; a double
+    // click plays. A marked album page row shows a play button instead.
     final number = SizedBox(
       width: compact
           ? TrackTableLayout.albumCompactNumber
           : TrackTableLayout.albumNumber,
-      child: ValueListenableBuilder<bool>(
-        valueListenable: _hovered,
-        child: numberText,
-        builder: (context, hovered, text) => (hovered || selected) && !compact
-            ? Align(
-                alignment: numberAlignment,
+      child: selected && !compact
+          ? Align(
+              alignment: AlignmentDirectional.centerEnd,
+              // Its ink ends 1.5 pt past the number's end, 18 before the title.
+              child: Transform.translate(
+                offset: Offset(
+                  Directionality.of(context) == TextDirection.rtl ? -6 : 6,
+                  0,
+                ),
                 child: IconButton(
                   tooltip: context.l10n.tooltipPlay,
                   onPressed: widget.onPlay,
                   padding: EdgeInsets.zero,
                   style: IconButton.styleFrom(
-                    minimumSize: Size.square(
-                      math.min(TrackTableLayout.albumNumber, rowHeight),
+                    minimumSize: const Size.square(
+                      TrackTableLayout.albumNumber,
                     ),
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    alignment: numberAlignment,
+                    alignment: AlignmentDirectional.centerEnd,
                   ),
+                  // A 12 x 14 pt glyph, as measured.
                   icon: AppIcon.adaptive(
                     Icons.play_arrow_rounded,
-                    size: 16,
+                    size: 19.5,
                     color: content ?? scheme.primary,
                   ),
                 ),
-              )
-            : text!,
-      ),
+              ),
+            )
+          : Text(
+              row.number?.toString() ?? '',
+              textAlign: compact ? TextAlign.start : TextAlign.end,
+              style: secondary,
+            ),
     );
-    // A star in the compact gutter: gold while loved, outlined under the
-    // pointer or on the marked row, centered 10.75 pt from the row's start.
+    // A star in the gutter, centered 10.75 pt in: gold while loved, outlined
+    // under the pointer. A compact row's gutter is inside its fill, so the
+    // marked row shows it too, in the row's text color.
+    final starSize = compact ? _albumStarSize : _albumPageStarSize;
+    // The larger glyph's ink sits 1.5 pt left of its box's center.
+    final starCenter = compact ? 10.75 : 12.25;
     Widget star(bool on) => ValueListenableBuilder<bool>(
       valueListenable: _hovered,
       builder: (context, hovered, _) {
-        if (!on && !hovered && !selected) return const SizedBox.shrink();
+        // An album page row hides it while marked, as its play button shows.
+        final shown = compact ? hovered || selected : hovered && !selected;
+        if (!on && !shown) return const SizedBox.shrink();
         final icon = Padding(
-          padding: const EdgeInsetsDirectional.only(
-            start: 10.75 - _albumStarSize / 2,
-          ),
+          padding: EdgeInsetsDirectional.only(start: starCenter - starSize / 2),
           child: AppIcon.adaptive(
             on ? Icons.star : Icons.star_border,
-            size: _albumStarSize,
-            color: content ?? _libraryStarColor,
+            size: starSize,
+            color: (compact ? content : null) ?? _libraryStarColor,
           ),
         );
         final toggle = row.onToggleFavorite;
@@ -1390,7 +1410,9 @@ class _AlbumRowViewState extends State<_AlbumRowView> {
     );
     final favorite = row.favorite;
     final gutter = SizedBox(
-      width: TrackTableLayout.albumCompactGutter,
+      width: compact
+          ? TrackTableLayout.albumCompactGutter
+          : TrackTableLayout.albumStarGutter,
       child: Align(
         alignment: AlignmentDirectional.centerStart,
         child: favorite == null
@@ -1471,73 +1493,91 @@ class _AlbumRowViewState extends State<_AlbumRowView> {
             ],
           )
         : fill;
+    // An album page row's star sits before its fill, as the reference app's
+    // does, so the pointer counts over both.
+    Widget hoverable(Widget fill) => compact
+        ? fill
+        : MouseRegion(
+            onEnter: (_) => _hovered.value = true,
+            onExit: (_) => _hovered.value = false,
+            child: Row(
+              children: [
+                gutter,
+                Expanded(child: fill),
+              ],
+            ),
+          );
     return Semantics(
       selected: selected,
       label: [row.title, ?widget.artist].join(', '),
       child: DesktopContextMenuRegion(
         onContextMenu: onContextMenu,
         // No hover or press fill: a click marks the row instead.
-        child: ruled(
-          Material(
-            color: selected
-                ? desktopRowSelectionColor(scheme, focused: focused)
-                : Colors.transparent,
-            borderRadius: BorderRadius.circular(compact ? 5 : 8),
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              onTap: widget.onTap,
-              onHover: (hovered) => _hovered.value = hovered,
-              hoverColor: Colors.transparent,
-              highlightColor: Colors.transparent,
-              splashFactory: NoSplash.splashFactory,
-              child: ConstrainedBox(
-                constraints: BoxConstraints(minHeight: rowHeight),
-                child: Row(
-                  children: [
-                    if (compact)
-                      gutter
-                    else ...[
-                      number,
-                      const SizedBox(width: TrackTableLayout.albumTitleGap),
-                    ],
-                    // Align the separator with the title column.
-                    Expanded(
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          border: widget.last || selected || compact
-                              ? null
-                              : Border(bottom: albumSeparatorSide(scheme)),
-                        ),
-                        child: ConstrainedBox(
-                          constraints: BoxConstraints(minHeight: rowHeight),
-                          child: Row(
-                            children: [
-                              if (compact) number,
-                              Expanded(child: title),
-                              if (row.displayDuration case final label?) ...[
-                                const SizedBox(width: 12),
-                                Text(label, style: secondary),
+        child: hoverable(
+          ruled(
+            Material(
+              color: selected
+                  ? desktopRowSelectionColor(scheme, focused: focused)
+                  : Colors.transparent,
+              borderRadius: BorderRadius.circular(compact ? 5 : 8),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: widget.onTap,
+                onHover: compact ? (hovered) => _hovered.value = hovered : null,
+                hoverColor: Colors.transparent,
+                highlightColor: Colors.transparent,
+                splashFactory: NoSplash.splashFactory,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: rowHeight),
+                  child: Row(
+                    children: [
+                      if (compact)
+                        gutter
+                      else ...[
+                        number,
+                        const SizedBox(width: TrackTableLayout.albumTitleGap),
+                      ],
+                      // Align the separator with the title column.
+                      Expanded(
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            border: widget.last || selected || compact
+                                ? null
+                                : Border(bottom: albumSeparatorSide(scheme)),
+                          ),
+                          child: ConstrainedBox(
+                            constraints: BoxConstraints(minHeight: rowHeight),
+                            child: Row(
+                              children: [
+                                if (compact) number,
+                                Expanded(child: title),
+                                if (row.displayDuration case final label?) ...[
+                                  const SizedBox(width: 12),
+                                  Text(label, style: secondary),
+                                ],
+                                SizedBox(
+                                  width: compact
+                                      ? TrackTableLayout.albumCompactDurationGap
+                                      : 8,
+                                ),
+                                more,
+                                SizedBox(
+                                  width: compact
+                                      ? TrackTableLayout.albumCompactMoreEnd
+                                      : TrackTableLayout.albumMoreEnd -
+                                            TrackTableLayout.albumSeparatorEnd,
+                                ),
                               ],
-                              SizedBox(
-                                width: compact
-                                    ? TrackTableLayout.albumCompactDurationGap
-                                    : 8,
-                              ),
-                              more,
-                              SizedBox(
-                                width: compact
-                                    ? TrackTableLayout.albumCompactMoreEnd
-                                    : TrackTableLayout.albumMoreEnd -
-                                          TrackTableLayout.albumSeparatorEnd,
-                              ),
-                            ],
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                    if (!compact)
-                      const SizedBox(width: TrackTableLayout.albumSeparatorEnd),
-                  ],
+                      if (!compact)
+                        const SizedBox(
+                          width: TrackTableLayout.albumSeparatorEnd,
+                        ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -1635,6 +1675,9 @@ const _libraryStarColor = Color(0xFFF8D848);
 
 /// The album row star's glyph size: its ink is 8.5 pt, as measured.
 const _albumStarSize = 9.5;
+
+/// On the album page the star's ink is 10.5 pt.
+const _albumPageStarSize = 11.5;
 
 /// Lays a library line's [cells] out from the start; a pane narrower than
 /// them clips the end.

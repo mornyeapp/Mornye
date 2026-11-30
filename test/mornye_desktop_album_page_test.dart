@@ -179,7 +179,8 @@ void main() {
       expect(tester.getTopLeft(_row('Alpha')).dx, 40);
       expect(tester.getRect(_row('Alpha')).right, 1400 - 40);
       expect(tester.getTopLeft(find.text('Alpha')).dx, 84);
-      expect(tester.getTopRight(find.text('2')).dx, 66);
+      // The number's ink ends 22 pt before the title, as measured.
+      expect(tester.getTopRight(find.text('2')).dx, 64);
       // The More button always shows; a single disc has no heading.
       expect(
         find.descendant(
@@ -278,6 +279,39 @@ void main() {
       tester.getTopLeft(find.text('Disc 2')).dy,
       greaterThan(tester.getRect(_row('Bravo')).bottom),
     );
+  });
+
+  testWidgets('a star shows before the row under the pointer', (tester) async {
+    await _pumpAlbum(tester);
+    final star = findByTooltip('Add to Loved');
+    expect(star, findsNothing);
+
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(mouse.removePointer);
+    await mouse.addPointer(location: tester.getCenter(find.text('Alpha')));
+    await tester.pump();
+    expect(star, findsOneWidget);
+    // Outside the row's fill, its ink centered 14.25 pt before it.
+    final row = tester.getRect(_row('Alpha'));
+    final glyph = find.descendant(of: star, matching: find.byType(Icon));
+    expect(tester.getCenter(glyph).dx, row.left - 12.75);
+    expect(tester.getCenter(glyph).dy, row.center.dy);
+
+    // It stays while the pointer moves onto it.
+    await mouse.moveTo(tester.getCenter(glyph));
+    await tester.pump();
+    expect(star, findsOneWidget);
+    await mouse.moveTo(const Offset(700, 860));
+    await tester.pump();
+    expect(star, findsNothing);
+
+    // A marked row shows its play glyph instead, with no star.
+    await _click(tester, find.text('Alpha'));
+    await tester.pumpAndSettle();
+    await mouse.moveTo(tester.getCenter(find.text('Alpha')));
+    await tester.pump();
+    expect(star, findsNothing);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('Material desktop keeps play on a click', (tester) async {
