@@ -154,6 +154,36 @@ class _ServiceSelector extends ConsumerWidget {
         ? currentService
         : '';
 
+    // The desktop form: a note on its column, or a pop-up of the services
+    // that reads Not set until one is chosen.
+    if (MornyeSettingsForm.of(context)) {
+      if (extensionProviders.isEmpty) {
+        return SettingsInfoCard(
+          icon: Icons.info_outline,
+          message: context.l10n.extensionsNoDownloadProvider,
+        );
+      }
+      final unset = effectiveService.isEmpty;
+      final offset = unset ? 1 : 0;
+      return SettingsSearchTarget(
+        label: context.l10n.sectionService,
+        child: SettingsFormChoiceRow(
+          title: context.l10n.sectionService,
+          labels: [
+            if (unset) context.l10n.extensionSettingNotSet,
+            for (final extension in extensionProviders) extension.displayName,
+          ],
+          selectedIndex: unset
+              ? 0
+              : extensionProviders.indexWhere((e) => e.id == effectiveService),
+          onChanged: (index) {
+            if (index < offset) return;
+            onChanged(extensionProviders[index - offset].id);
+          },
+        ),
+      );
+    }
+
     return Padding(
       padding: const EdgeInsets.all(12),
       child: extensionProviders.isEmpty

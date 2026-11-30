@@ -13,6 +13,7 @@ import 'package:mornye/screens/settings/provider_priority_page.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/settings_form.dart';
+import 'package:mornye/widgets/settings_form_choice.dart';
 import 'package:mornye/widgets/settings_group.dart';
 
 import 'support/fixed_settings.dart';
@@ -259,6 +260,46 @@ void main() {
         expect(tester.takeException(), isNull);
       });
     }
+  }
+
+  for (final chosen in ['', 'example.music']) {
+    testWidgets('the form picks the download service from a pop-up '
+        '(${chosen.isEmpty ? 'unset' : 'set'})', (tester) async {
+      tester.view.physicalSize = const Size(1200, 2400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            settingsProvider.overrideWith(
+              () => FixedSettingsNotifier(AppSettings(defaultService: chosen)),
+            ),
+            extensionProvider.overrideWith(() => _Extensions(extension)),
+          ],
+          child: MaterialApp(
+            theme: MornyeTheme.build(Brightness.dark),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const MornyeSettingsForm(child: DownloadSettingsPage()),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final service = find.byWidgetPredicate(
+        (widget) =>
+            widget is SettingsFormPopUp && widget.semanticLabel == 'Service',
+      );
+      expect(service, findsOneWidget);
+      expect(
+        find.descendant(
+          of: service,
+          matching: find.text(chosen.isEmpty ? 'Not set' : 'Example Music'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.byType(SettingsChoiceChip), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
   }
 
   testWidgets('an empty priority page is a note in the desktop form', (
