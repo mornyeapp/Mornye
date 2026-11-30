@@ -601,7 +601,11 @@ class _DesktopTrackListSkeleton extends StatelessWidget {
                 width: TrackTableLayout.albumNumber,
                 child: bar(0.4, end: true),
               ),
-              const SizedBox(width: TrackTableLayout.albumTitleGap),
+              const SizedBox(
+                width:
+                    TrackTableLayout.albumTitleGap -
+                    TrackTableLayout.albumSeparatorLead,
+              ),
               Expanded(
                 child: Container(
                   constraints: const BoxConstraints(
@@ -620,6 +624,9 @@ class _DesktopTrackListSkeleton extends StatelessWidget {
                         ),
                   child: Row(
                     children: [
+                      const SizedBox(
+                        width: TrackTableLayout.albumSeparatorLead,
+                      ),
                       Expanded(
                         child: Column(
                           mainAxisSize: MainAxisSize.min,

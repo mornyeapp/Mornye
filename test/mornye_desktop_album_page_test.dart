@@ -134,19 +134,22 @@ void main() {
     expect(tester.getSize(backButton), const Size.square(36));
     expect(tester.getCenter(backButton), const Offset(26, 26));
 
-    // The title starts 32 pt after the artwork, at 22 pt bold, with the
+    // The title starts 32 pt after the artwork, at 26 pt bold, with the
     // artist under it at the same size; the toolbar keeps its own title.
     final titleText = find.text('Album').at(1);
     final title = tester.widget<Text>(titleText);
-    expect(title.style?.fontSize, 22);
+    expect(title.style?.fontSize, 26);
     expect(title.style?.fontWeight, FontWeight.w700);
     expect(tester.getTopLeft(titleText).dx, 342);
     expect(tester.getCenter(titleText).dy, closeTo(107, 2));
     final artist = find.text('Artist');
-    expect(tester.widget<Text>(artist).style?.fontSize, 22);
+    expect(tester.widget<Text>(artist).style?.fontSize, 26);
     expect(tester.getCenter(artist).dy, closeTo(139, 2));
-    // Genre and year under the artist; the counts go under the songs.
-    expect(tester.getCenter(find.text('Jazz')).dy, closeTo(165, 2));
+    // Genre and year under the artist in 12 pt; the counts go under the
+    // songs.
+    final genre = find.text('Jazz');
+    expect(tester.widget<Text>(genre).style?.fontSize, 12);
+    expect(tester.getCenter(genre).dy, closeTo(164, 2));
     expect(find.text('2024'), findsOneWidget);
     expect(find.text('3 tracks'), findsNothing);
     expect(find.text('3 tracks • 10 min'), findsOneWidget);

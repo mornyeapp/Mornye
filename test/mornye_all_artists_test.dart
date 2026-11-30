@@ -210,12 +210,12 @@ void main() {
   ) async {
     final player = await _pumpPage(tester);
 
-    // A 24 pt name 14.5 pt under the toolbar, with no count under it.
+    // A 24 pt name 13.5 pt under the toolbar, with no count under it.
     final ana = find.text('Ana');
     expect(tester.widget<Text>(ana).style?.fontSize, 24);
     expect(tester.widget<Text>(ana).style?.fontWeight, FontWeight.w700);
     expect(tester.getRect(ana).left, 549);
-    expect(tester.getRect(ana).top, 66.5);
+    expect(tester.getRect(ana).top, 65.5);
     expect(tester.getSize(ana).height, 29);
     expect(find.textContaining('songs'), findsNothing);
 
@@ -230,9 +230,9 @@ void main() {
       const Rect.fromLTWH(539, 140, 240, 240),
     );
 
-    // The next artist 49.5 pt under the album gap, its hairline at y 512.
+    // The next artist 48.5 pt under the album gap, its hairline at y 512.
     final bea = find.text('Bea');
-    expect(tester.getRect(bea).top, 140 + 240 + 40 + 49.5);
+    expect(tester.getRect(bea).top, 140 + 240 + 40 + 48.5);
     expect(tester.getRect(_hairlines.at(2)).top, 512);
 
     // Play beside a name plays that artist alone.

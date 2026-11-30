@@ -678,13 +678,15 @@ class TrackTableLayout {
   // The number's ink ends 22 pt before the title, as measured.
   static const double albumNumber = 24;
   static const double albumTitleGap = 20;
+  // The separators start this far before the title, as measured.
+  static const double albumSeparatorLead = 2;
 
   // The album list's side margin in the pane, the More button's width and
   // its distance from the list's end, and where the separators stop.
   static const double albumListInset = 40;
   static const double albumMore = 32;
   static const double albumMoreEnd = 10;
-  static const double albumSeparatorEnd = 5;
+  static const double albumSeparatorEnd = 6;
 
   // Compact album rows: their height, the fill's lead before the number,
   // the number's column up to the title, the gap from the duration to More,
@@ -1441,10 +1443,14 @@ class _AlbumRowViewState extends State<_AlbumRowView> {
                 ),
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               ),
+              // Dots 5.5 pt apart and gray like the time on an album page,
+              // 5.25 apart and white on an artist page, as measured.
               icon: AppIcon.adaptive(
                 Icons.more_horiz,
-                size: 20,
-                color: content ?? scheme.onSurface,
+                size: compact ? 17 : 17.5,
+                color:
+                    content ??
+                    (compact ? scheme.onSurface : scheme.onSurfaceVariant),
               ),
               onPressed: () => onContextMenu(
                 contextMenuPositionBelow(buttonContext) ?? Offset.zero,
@@ -1499,7 +1505,7 @@ class _AlbumRowViewState extends State<_AlbumRowView> {
                 bottom: 0,
                 child: DecoratedBox(
                   decoration: BoxDecoration(
-                    border: Border(bottom: albumSeparatorSide(scheme)),
+                    border: Border(bottom: albumCompactSeparatorSide(scheme)),
                   ),
                 ),
               ),
@@ -1548,9 +1554,13 @@ class _AlbumRowViewState extends State<_AlbumRowView> {
                         gutter
                       else ...[
                         number,
-                        const SizedBox(width: TrackTableLayout.albumTitleGap),
+                        const SizedBox(
+                          width:
+                              TrackTableLayout.albumTitleGap -
+                              TrackTableLayout.albumSeparatorLead,
+                        ),
                       ],
-                      // Align the separator with the title column.
+                      // The separator starts just before the title column.
                       Expanded(
                         child: DecoratedBox(
                           decoration: BoxDecoration(
@@ -1562,7 +1572,12 @@ class _AlbumRowViewState extends State<_AlbumRowView> {
                             constraints: BoxConstraints(minHeight: rowHeight),
                             child: Row(
                               children: [
-                                if (compact) number,
+                                if (compact)
+                                  number
+                                else
+                                  const SizedBox(
+                                    width: TrackTableLayout.albumSeparatorLead,
+                                  ),
                                 Expanded(child: title),
                                 if (row.displayDuration case final label?) ...[
                                   const SizedBox(width: 12),
@@ -1634,9 +1649,15 @@ Widget _selectionFocusBuilder({
   builder: (context, focused, _) => builder(context, focused),
 );
 
-/// The hairline between album rows and under a disc heading.
+/// The line between album rows and under a disc heading: a full point, as
+/// measured in the reference (two device pixels of #4d4d4d on the page).
 BorderSide albumSeparatorSide(ColorScheme scheme) =>
-    BorderSide(color: scheme.onSurface.withValues(alpha: 0.16), width: 0.5);
+    BorderSide(color: scheme.onSurface.withValues(alpha: 0.115), width: 1);
+
+/// The line between an artist page's album rows, as the one under each
+/// album's title there (#515151 in the reference).
+BorderSide albumCompactSeparatorSide(ColorScheme scheme) =>
+    BorderSide(color: scheme.onSurface.withValues(alpha: 0.13), width: 1);
 
 /// "Disc N" over a disc's run of album rows, with a hairline under it.
 class _AlbumDiscHeading extends StatelessWidget {

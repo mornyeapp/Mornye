@@ -1532,11 +1532,12 @@ class HeaderMetaItem extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = HeaderPalette.of(context);
     final desktop = isDesktopPlatform;
+    // A Mornye computer sets the details in 12pt, as the reference.
     final textStyle = TextStyle(
       color: context.isMornye || desktop
           ? scheme.onSurfaceVariant
           : scheme.onSurface,
-      fontSize: 13,
+      fontSize: context.isMornye && desktop ? 12 : 13,
       fontWeight: desktop ? FontWeight.w600 : FontWeight.w500,
     );
     if (icon == null) return Text(label, style: textStyle);

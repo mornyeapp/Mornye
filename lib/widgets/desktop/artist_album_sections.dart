@@ -7,7 +7,8 @@ import 'package:mornye/screens/mornye_library_screen.dart'
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/utils/library_artist_name.dart';
-import 'package:mornye/widgets/desktop/track_table.dart' show TrackTableLayout;
+import 'package:mornye/widgets/desktop/track_table.dart'
+    show TrackTableLayout, albumCompactSeparatorSide;
 
 /// One album on a desktop artist page: the artist's songs on it in disc and
 /// track order, and what its heading shows.
@@ -193,13 +194,13 @@ abstract final class DesktopArtistLayout {
   static const double countToAlbums = 38;
 
   // All Artists stacks each artist under a 24pt name with no song count:
-  // the first 14.5 under the toolbar, the rest 49.5 under the album gap,
-  // the hairline 13.5 under the name's line and the albums 30 under it.
+  // the first 13.5 under the toolbar, the rest 48.5 under the album gap,
+  // the hairline 14.5 under the name's line and the albums 30 under it.
   static const double allNameSize = 24;
   static const double allNameLine = 29;
-  static const double allFirstTop = 14.5;
-  static const double allNextTop = 49.5;
-  static const double allNameToLine = 13.5;
+  static const double allFirstTop = 13.5;
+  static const double allNextTop = 48.5;
+  static const double allNameToLine = 14.5;
   static const double allLineToAlbums = 30;
 
   // An album: the cover, then its title, details and songs from 300 in,
@@ -209,9 +210,11 @@ abstract final class DesktopArtistLayout {
   static const double coverRadius = 6;
   static const double textStart = 300;
   static const double listEnd = 60;
-  static const double titleSize = 17;
-  static const double titleLine = 20;
-  static const double titleToDetails = 16;
+  // Measured live: title capitals 13pt tall, its baseline 18 under the
+  // cover's top, the details' 28 under it and the hairline 23 under that.
+  static const double titleSize = 18;
+  static const double titleLine = 23;
+  static const double titleToDetails = 12;
   static const double detailsToLine = 21;
   static const double albumGap = 40;
 
@@ -294,7 +297,7 @@ class _DesktopLazySliverState extends State<DesktopLazySliver> {
 
 /// The hairline under the artist's name and over an album's songs.
 Color desktopArtistLineColor(ColorScheme scheme) =>
-    scheme.onSurface.withValues(alpha: 0.13);
+    albumCompactSeparatorSide(scheme).color;
 
 /// A glyph on a faint round fill, as beside the artist's name and an
 /// album's title.

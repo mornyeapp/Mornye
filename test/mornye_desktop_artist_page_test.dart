@@ -286,22 +286,22 @@ void main() {
       const Rect.fromLTWH(539, 176, 240, 240),
     );
 
-    // The title in 17 pt bold beside it, genre and year under it, and the
+    // The title in 18 pt bold beside it, genre and year under it, and the
     // album's More disc level with both, ending with the header's.
     final title = find.text('First Light');
-    expect(tester.widget<Text>(title).style?.fontSize, 17);
+    expect(tester.widget<Text>(title).style?.fontSize, 18);
     expect(tester.getRect(title).topLeft, const Offset(809, 176));
     final details = find.text('Pop · 2018');
     expect(tester.widget<Text>(details).style?.fontSize, 11);
-    expect(tester.getRect(details).top, 212);
+    expect(tester.getRect(details).top, 211);
     final albumMore = _button(findByTooltip(_more).at(1));
     expect(tester.getRect(albumMore).right, 1400 - 32);
     expect(tester.getCenter(albumMore).dy, closeTo(200.5, 0.5));
 
-    // A hairline at y 246 over the songs, which end 60 pt before the end.
+    // A hairline at y 245 over the songs, which end 60 pt before the end.
     expect(
       tester.getRect(_hairlines.at(1)),
-      const Rect.fromLTRB(809, 246, 1340, 247),
+      const Rect.fromLTRB(809, 245, 1340, 246),
     );
 
     // Songs in track order, 54 pt rows right under the hairline, their fill
@@ -309,9 +309,9 @@ void main() {
     // the title 35 pt in, the duration 60 pt and More 24 pt from the end.
     expect(
       tester.getRect(_row('Dawn')),
-      const Rect.fromLTWH(784, 247, 556, 54),
+      const Rect.fromLTWH(784, 246, 556, 54),
     );
-    expect(tester.getRect(_row('Morning')).top, 301);
+    expect(tester.getRect(_row('Morning')).top, 300);
     expect(tester.getRect(find.text('2')).left, 809);
     expect(tester.widget<Text>(find.text('2')).style?.fontSize, 13);
     expect(tester.getRect(find.text('Dawn')).left, 844);

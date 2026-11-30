@@ -46,7 +46,7 @@ TextStyle desktopDetailSubtitleStyle(BuildContext context) {
   return context.isMornye
       ? (textTheme.headlineSmall ?? const TextStyle()).copyWith(
           color: scheme.primary,
-          fontSize: 22,
+          fontSize: 26,
           fontWeight: FontWeight.w400,
           height: 1.2,
         )
@@ -123,10 +123,12 @@ List<Widget> desktopDetailHeaderSlivers(
           title,
           maxLines: 3,
           overflow: TextOverflow.ellipsis,
+          // Measured: the title and artist are 26pt with capitals 18.5pt
+          // tall, one line apart, the details' baseline 22 under the artist.
           style: mornye
               ? Theme.of(context).textTheme.headlineMedium?.copyWith(
                   color: Theme.of(context).colorScheme.onSurface,
-                  fontSize: 22,
+                  fontSize: 26,
                   fontWeight: FontWeight.w700,
                   height: 1.2,
                 )
@@ -137,8 +139,8 @@ List<Widget> desktopDetailHeaderSlivers(
                   fontWeight: FontWeight.w600,
                 ),
         ),
-        if (subtitle != null) ...[SizedBox(height: mornye ? 6 : 2), subtitle],
-        if (meta != null) ...[SizedBox(height: mornye ? 5 : 8), meta],
+        if (subtitle != null) ...[SizedBox(height: mornye ? 0 : 2), subtitle],
+        if (meta != null) ...[SizedBox(height: mornye ? 2 : 8), meta],
       ],
     );
     // Mornye sets the details from the artwork's top, Material centers them.
@@ -176,7 +178,7 @@ List<Widget> desktopDetailHeaderSlivers(
               children: [
                 Expanded(
                   child: Padding(
-                    padding: EdgeInsets.only(top: mornye ? 42 : 0),
+                    padding: EdgeInsets.only(top: mornye ? 39.5 : 0),
                     child: Align(
                       alignment: textAlignment,
                       // Large text scales down instead of overflowing the
