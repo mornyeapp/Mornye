@@ -281,7 +281,12 @@ class AppSliverHeader extends StatelessWidget {
     final expandedTitleStyle = TextStyle(
       fontSize: tokens.headerExpandedTitleSize,
       fontWeight: FontWeight.bold,
-      letterSpacing: context.isMornye ? -0.7 : null,
+      // A Mornye computer spaces the title as the reference app's (+0.4pt).
+      letterSpacing: !context.isMornye
+          ? null
+          : isDesktopPlatform
+          ? 0.4
+          : -0.7,
       color: colorScheme.onSurface,
     );
     // A Mornye tab root on a phone has nothing in its toolbar row, so the
