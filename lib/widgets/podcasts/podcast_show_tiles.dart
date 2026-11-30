@@ -8,6 +8,7 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/animation_utils.dart';
 import 'package:mornye/widgets/cover_caption.dart';
 import 'package:mornye/widgets/podcasts/podcast_common.dart';
+import 'package:mornye/widgets/shelf_tile_ink.dart';
 import 'package:mornye/widgets/track_card.dart';
 
 /// Opens the show behind [feedUrl], followed or not.
@@ -90,7 +91,7 @@ class PodcastShowTile extends StatelessWidget {
       button: true,
       label: semanticLabel ?? '$title, $subtitle',
       excludeSemantics: true,
-      child: InkWell(
+      child: ShelfTileInk(
         onTap: onTap,
         borderRadius: radius,
         child: SizedBox(

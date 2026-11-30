@@ -1461,7 +1461,7 @@ class _HomeShelfTile extends StatelessWidget {
           ? '$semanticLabel, ${context.l10n.metadataExplicitValue}'
           : semanticLabel,
       excludeSemantics: true,
-      child: InkWell(
+      child: ShelfTileInk(
         onTap: onTap,
         onLongPress: onLongPress,
         borderRadius: BorderRadius.circular(radius),

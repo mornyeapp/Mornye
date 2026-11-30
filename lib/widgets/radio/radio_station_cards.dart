@@ -17,6 +17,7 @@ import 'package:mornye/widgets/radio/radio_common.dart';
 import 'package:mornye/widgets/radio/radio_services.dart';
 import 'package:mornye/widgets/radio/radio_station_tile.dart';
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/shelf_tile_ink.dart';
 import 'package:mornye/widgets/sliver_layout_info_builder.dart';
 
 const _presetGap = 8.0;
@@ -320,7 +321,7 @@ class RadioStationCard extends ConsumerWidget {
       excludeSemantics: true,
       child: _StationMenuRegion(
         menu: menu,
-        child: InkWell(
+        child: ShelfTileInk(
           borderRadius: radius,
           onTap: () => playOrToggleRadioStation(
             context,
