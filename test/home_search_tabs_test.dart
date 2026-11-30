@@ -1190,7 +1190,8 @@ void main() {
   for (final mornye in [false, true]) {
     testWidgets('Quick Picks line up with the other feed sections on a '
         'tablet (Mornye=$mornye)', (tester) async {
-      tester.view.physicalSize = const Size(1200, 900);
+      // Past both styles' centering widths, so the feed takes a side inset.
+      tester.view.physicalSize = const Size(1800, 1000);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       ExploreItem item(String type, int index) => ExploreItem(
