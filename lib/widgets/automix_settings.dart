@@ -6,6 +6,8 @@ import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_slider.dart';
+import 'package:mornye/widgets/settings_choice_item.dart';
+import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/slider_value_header.dart';
 
@@ -20,6 +22,15 @@ class _AutoMixSettingsState extends ConsumerState<AutoMixSettings> {
   double? _duration;
   double? _pitch;
   double? _speed;
+
+  static IconData _effectIcon(AutoMixEffect effect) => switch (effect) {
+    AutoMixEffect.auto => Icons.auto_awesome,
+    AutoMixEffect.crossfade => Icons.compare_arrows,
+    AutoMixEffect.muffled => Icons.graphic_eq,
+    AutoMixEffect.echo => Icons.surround_sound,
+    AutoMixEffect.pitch => Icons.music_note,
+    AutoMixEffect.custom => Icons.tune,
+  };
 
   void _showEffectPicker(
     BuildContext context,
@@ -42,14 +53,7 @@ class _AutoMixSettingsState extends ConsumerState<AutoMixSettings> {
                   Semantics(
                     selected: effect == current,
                     child: AppSheetOption(
-                      leading: Icon(switch (effect) {
-                        AutoMixEffect.auto => Icons.auto_awesome,
-                        AutoMixEffect.crossfade => Icons.compare_arrows,
-                        AutoMixEffect.muffled => Icons.graphic_eq,
-                        AutoMixEffect.echo => Icons.surround_sound,
-                        AutoMixEffect.pitch => Icons.music_note,
-                        AutoMixEffect.custom => Icons.tune,
-                      }),
+                      leading: Icon(_effectIcon(effect)),
                       title: Text(names[effect]!),
                       selected: effect == current,
                       trailing: effect == current
@@ -73,35 +77,28 @@ class _AutoMixSettingsState extends ConsumerState<AutoMixSettings> {
     );
   }
 
-  void _showMatchingPicker(
+  List<AppChoice<AutoMixMatching>> _matchingChoices(
     BuildContext context,
-    AutoMixMatching current,
     Map<AutoMixMatching, String> names,
   ) {
     final l10n = context.l10n;
-    showAppChoiceSheet<AutoMixMatching>(
-      context: context,
-      title: l10n.autoMixMatching,
-      selected: current,
-      choices: [
-        for (final matching in AutoMixMatching.values)
-          AppChoice(
-            matching,
-            switch (matching) {
-              AutoMixMatching.standard => Icons.looks_one_outlined,
-              AutoMixMatching.more => Icons.looks_two_outlined,
-              AutoMixMatching.most => Icons.looks_3_outlined,
-            },
-            names[matching]!,
-            subtitle: switch (matching) {
-              AutoMixMatching.standard => l10n.autoMixMatchingStandardHint,
-              AutoMixMatching.more => l10n.autoMixMatchingMoreHint,
-              AutoMixMatching.most => l10n.autoMixMatchingMostHint,
-            },
-          ),
-      ],
-      onSelected: ref.read(settingsProvider.notifier).setAutoMixMatching,
-    );
+    return [
+      for (final matching in AutoMixMatching.values)
+        AppChoice(
+          matching,
+          switch (matching) {
+            AutoMixMatching.standard => Icons.looks_one_outlined,
+            AutoMixMatching.more => Icons.looks_two_outlined,
+            AutoMixMatching.most => Icons.looks_3_outlined,
+          },
+          names[matching]!,
+          subtitle: switch (matching) {
+            AutoMixMatching.standard => l10n.autoMixMatchingStandardHint,
+            AutoMixMatching.more => l10n.autoMixMatchingMoreHint,
+            AutoMixMatching.most => l10n.autoMixMatchingMostHint,
+          },
+        ),
+    ];
   }
 
   @override
@@ -134,7 +131,10 @@ class _AutoMixSettingsState extends ConsumerState<AutoMixSettings> {
       ValueChanged<double> save,
     ) {
       return Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        padding: settingsRowPadding(
+          context,
+          const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -187,26 +187,37 @@ class _AutoMixSettingsState extends ConsumerState<AutoMixSettings> {
             },
           ),
         // A Crossfade transition never mixes on the beat.
-        SettingsItem(
+        SettingsChoiceItem<AutoMixMatching>(
           icon: Icons.join_inner,
           title: l10n.autoMixMatching,
-          subtitle: matchingNames[settings.autoMixMatching],
-          onTap: enabled && settings.autoMixEffect != AutoMixEffect.crossfade
-              ? () => _showMatchingPicker(
-                  context,
-                  settings.autoMixMatching,
-                  matchingNames,
-                )
-              : null,
+          selected: settings.autoMixMatching,
+          choices: _matchingChoices(context, matchingNames),
+          enabled: enabled && settings.autoMixEffect != AutoMixEffect.crossfade,
+          onSelected: notifier.setAutoMixMatching,
         ),
-        SettingsItem(
-          icon: Icons.tune,
-          title: l10n.autoMixEffect,
-          subtitle: names[settings.autoMixEffect],
-          onTap: enabled
-              ? () => _showEffectPicker(context, settings.autoMixEffect, names)
-              : null,
-        ),
+        // The form picks the effect from a pop-up; phones keep their sheet.
+        if (MornyeSettingsForm.of(context))
+          SettingsChoiceItem<AutoMixEffect>(
+            icon: Icons.tune,
+            title: l10n.autoMixEffect,
+            selected: settings.autoMixEffect,
+            choices: [
+              for (final effect in AutoMixEffect.values)
+                AppChoice(effect, _effectIcon(effect), names[effect]!),
+            ],
+            enabled: enabled,
+            onSelected: notifier.setAutoMixEffect,
+          )
+        else
+          SettingsItem(
+            icon: Icons.tune,
+            title: l10n.autoMixEffect,
+            subtitle: names[settings.autoMixEffect],
+            onTap: enabled
+                ? () =>
+                      _showEffectPicker(context, settings.autoMixEffect, names)
+                : null,
+          ),
         if (settings.autoMixEffect == AutoMixEffect.pitch ||
             settings.autoMixEffect == AutoMixEffect.custom)
           slider(
@@ -252,7 +263,7 @@ class _AutoMixSettingsState extends ConsumerState<AutoMixSettings> {
           ),
         ],
         Padding(
-          padding: const EdgeInsets.all(16),
+          padding: settingsRowPadding(context, const EdgeInsets.all(16)),
           child: Text(
             l10n.autoMixEffectsHelp,
             style: Theme.of(context).textTheme.bodySmall,

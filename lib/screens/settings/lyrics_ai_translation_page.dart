@@ -19,6 +19,7 @@ import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/app_text_field.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/lyrics_options_button.dart';
+import 'package:mornye/widgets/settings_choice_item.dart';
 import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_group.dart';
 
@@ -98,11 +99,14 @@ class _LyricsAiTranslationPageState
             ...settingsSectionSlivers(
               title: l10n.lyricsAiSectionProvider,
               children: [
-                SettingsItem(
+                SettingsChoiceItem<LyricsAiProvider>(
                   icon: Icons.auto_awesome_outlined,
                   title: l10n.lyricsAiProvider,
-                  subtitle: lyricsAiProviderName(l10n, provider),
-                  onTap: () => _pickProvider(provider),
+                  selected: provider,
+                  choices: _providerChoices(context),
+                  onSelected: (provider) => ref
+                      .read(settingsProvider.notifier)
+                      .setLyricsAiProvider(provider.id),
                 ),
                 if (provider == LyricsAiProvider.custom)
                   SettingsItem(
@@ -200,14 +204,26 @@ class _LyricsAiTranslationPageState
                     }
                   },
                 ),
-                SettingsItem(
+                SettingsChoiceItem<bool>(
                   key: const ValueKey('lyrics-ai-mode'),
                   icon: Icons.speed_outlined,
                   title: l10n.lyricsAiMode,
-                  subtitle: settings.lyricsAiWordSync
-                      ? l10n.lyricsAiModeSynced
-                      : l10n.lyricsAiModeFast,
-                  onTap: () => _pickMode(settings.lyricsAiWordSync),
+                  selected: settings.lyricsAiWordSync,
+                  choices: [
+                    AppChoice(
+                      false,
+                      Icons.bolt_outlined,
+                      l10n.lyricsAiModeFast,
+                      subtitle: l10n.lyricsAiModeFastDescription,
+                    ),
+                    AppChoice(
+                      true,
+                      Icons.lyrics_outlined,
+                      l10n.lyricsAiModeSynced,
+                      subtitle: l10n.lyricsAiModeSyncedDescription,
+                    ),
+                  ],
+                  onSelected: notifier.setLyricsAiWordSync,
                 ),
                 SettingsItem(
                   icon: Icons.edit_note_outlined,
@@ -260,7 +276,7 @@ class _LyricsAiTranslationPageState
             ...settingsSectionSlivers(
               title: l10n.lyricsAiSectionFiles,
               children: [
-                SettingsItem(
+                SettingsChoiceItem<String>(
                   key: const ValueKey('lyrics-ai-save-to'),
                   icon: Icons.save_alt,
                   title: l10n.lyricsAiSaveTo,
@@ -269,7 +285,22 @@ class _LyricsAiTranslationPageState
                           lyricsTranslationSaveToMlrc
                       ? l10n.lyricsAiSaveToMlrc
                       : l10n.lyricsAiSaveToSongFile,
-                  onTap: () => _pickSaveTo(settings.lyricsTranslationSaveTo),
+                  selected: settings.lyricsTranslationSaveTo,
+                  choices: [
+                    AppChoice(
+                      lyricsTranslationSaveToSongFile,
+                      Icons.audio_file_outlined,
+                      l10n.lyricsAiSaveToSongFile,
+                      subtitle: l10n.lyricsAiSaveToSongFileDescription,
+                    ),
+                    AppChoice(
+                      lyricsTranslationSaveToMlrc,
+                      Icons.insert_drive_file_outlined,
+                      l10n.lyricsAiSaveToMlrc,
+                      subtitle: l10n.lyricsAiSaveToMlrcDescription,
+                    ),
+                  ],
+                  onSelected: notifier.setLyricsTranslationSaveTo,
                 ),
                 SettingsSwitchItem(
                   icon: Icons.autorenew_rounded,
@@ -300,82 +331,25 @@ class _LyricsAiTranslationPageState
   static String _keySuffix(String key) =>
       key.length > 8 ? key.substring(key.length - 4) : '••••';
 
-  void _pickSaveTo(String current) {
+  List<AppChoice<LyricsAiProvider>> _providerChoices(BuildContext context) {
     final l10n = context.l10n;
-    showAppChoiceSheet<String>(
-      context: context,
-      title: l10n.lyricsAiSaveTo,
-      selected: current,
-      choices: [
+    return [
+      for (final provider in LyricsAiProvider.values)
         AppChoice(
-          lyricsTranslationSaveToSongFile,
-          Icons.audio_file_outlined,
-          l10n.lyricsAiSaveToSongFile,
-          subtitle: l10n.lyricsAiSaveToSongFileDescription,
+          provider,
+          switch (provider) {
+            LyricsAiProvider.openAi => Icons.chat_bubble_outline,
+            LyricsAiProvider.openRouter => Icons.alt_route_outlined,
+            LyricsAiProvider.gemini => Icons.diamond_outlined,
+            LyricsAiProvider.anthropic => Icons.psychology_outlined,
+            LyricsAiProvider.custom => Icons.dns_outlined,
+          },
+          lyricsAiProviderName(l10n, provider),
+          subtitle: provider == LyricsAiProvider.custom
+              ? l10n.lyricsAiProviderCustomSubtitle
+              : null,
         ),
-        AppChoice(
-          lyricsTranslationSaveToMlrc,
-          Icons.insert_drive_file_outlined,
-          l10n.lyricsAiSaveToMlrc,
-          subtitle: l10n.lyricsAiSaveToMlrcDescription,
-        ),
-      ],
-      onSelected: ref
-          .read(settingsProvider.notifier)
-          .setLyricsTranslationSaveTo,
-    );
-  }
-
-  void _pickMode(bool wordSync) {
-    final l10n = context.l10n;
-    showAppChoiceSheet<bool>(
-      context: context,
-      title: l10n.lyricsAiMode,
-      selected: wordSync,
-      choices: [
-        AppChoice(
-          false,
-          Icons.bolt_outlined,
-          l10n.lyricsAiModeFast,
-          subtitle: l10n.lyricsAiModeFastDescription,
-        ),
-        AppChoice(
-          true,
-          Icons.lyrics_outlined,
-          l10n.lyricsAiModeSynced,
-          subtitle: l10n.lyricsAiModeSyncedDescription,
-        ),
-      ],
-      onSelected: ref.read(settingsProvider.notifier).setLyricsAiWordSync,
-    );
-  }
-
-  void _pickProvider(LyricsAiProvider current) {
-    final l10n = context.l10n;
-    showAppChoiceSheet<LyricsAiProvider>(
-      context: context,
-      title: l10n.lyricsAiProvider,
-      selected: current,
-      choices: [
-        for (final provider in LyricsAiProvider.values)
-          AppChoice(
-            provider,
-            switch (provider) {
-              LyricsAiProvider.openAi => Icons.chat_bubble_outline,
-              LyricsAiProvider.openRouter => Icons.alt_route_outlined,
-              LyricsAiProvider.gemini => Icons.diamond_outlined,
-              LyricsAiProvider.anthropic => Icons.psychology_outlined,
-              LyricsAiProvider.custom => Icons.dns_outlined,
-            },
-            lyricsAiProviderName(l10n, provider),
-            subtitle: provider == LyricsAiProvider.custom
-                ? l10n.lyricsAiProviderCustomSubtitle
-                : null,
-          ),
-      ],
-      onSelected: (provider) =>
-          ref.read(settingsProvider.notifier).setLyricsAiProvider(provider.id),
-    );
+    ];
   }
 
   Future<void> _editBaseUrl(String current) async {

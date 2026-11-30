@@ -11,6 +11,7 @@ import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/settings/lyrics_ai_translation_page.dart';
 import 'package:mornye/screens/settings/lyrics_provider_priority_page.dart';
 import 'package:mornye/services/lyrics_ai_client.dart';
+import 'package:mornye/widgets/settings_choice_item.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/app_text_field.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
@@ -206,15 +207,16 @@ class LyricsSettingsPage extends ConsumerWidget {
                   showDivider: settings.embedMetadata && settings.embedLyrics,
                 ),
                 if (settings.embedMetadata && settings.embedLyrics) ...[
-                  SettingsItem(
+                  SettingsChoiceItem<String>(
                     icon: Icons.lyrics_outlined,
                     title: context.l10n.lyricsMode,
+                    description: context.l10n.lyricsModeDescription,
                     subtitle: _getLyricsModeLabel(context, settings.lyricsMode),
-                    onTap: () => _showLyricsModePicker(
-                      context,
-                      ref,
-                      settings.lyricsMode,
-                    ),
+                    selected: settings.lyricsMode,
+                    choices: _lyricsModeChoices(context),
+                    onSelected: ref
+                        .read(settingsProvider.notifier)
+                        .setLyricsMode,
                   ),
                   SettingsItem(
                     icon: Icons.source_outlined,
@@ -347,38 +349,26 @@ class LyricsSettingsPage extends ConsumerWidget {
         .join(' > ');
   }
 
-  void _showLyricsModePicker(
-    BuildContext context,
-    WidgetRef ref,
-    String current,
-  ) => showAppChoiceSheet(
-    context: context,
-    title: context.l10n.lyricsMode,
-    subtitle: context.l10n.lyricsModeDescription,
-    selected: current,
-    choices: [
-      AppChoice(
-        'embed',
-        Icons.audiotrack,
-        context.l10n.lyricsModeEmbed,
-        subtitle: context.l10n.lyricsModeEmbedSubtitle,
-      ),
-      AppChoice(
-        'external',
-        Icons.insert_drive_file_outlined,
-        context.l10n.lyricsModeExternal,
-        subtitle: context.l10n.lyricsModeExternalSubtitle,
-      ),
-      AppChoice(
-        'both',
-        Icons.library_music_outlined,
-        context.l10n.lyricsModeBoth,
-        subtitle: context.l10n.lyricsModeBothSubtitle,
-      ),
-    ],
-    onSelected: (mode) =>
-        ref.read(settingsProvider.notifier).setLyricsMode(mode),
-  );
+  List<AppChoice<String>> _lyricsModeChoices(BuildContext context) => [
+    AppChoice(
+      'embed',
+      Icons.audiotrack,
+      context.l10n.lyricsModeEmbed,
+      subtitle: context.l10n.lyricsModeEmbedSubtitle,
+    ),
+    AppChoice(
+      'external',
+      Icons.insert_drive_file_outlined,
+      context.l10n.lyricsModeExternal,
+      subtitle: context.l10n.lyricsModeExternalSubtitle,
+    ),
+    AppChoice(
+      'both',
+      Icons.library_music_outlined,
+      context.l10n.lyricsModeBoth,
+      subtitle: context.l10n.lyricsModeBothSubtitle,
+    ),
+  ];
 
   void _showMusixmatchLanguagePicker(
     BuildContext context,
