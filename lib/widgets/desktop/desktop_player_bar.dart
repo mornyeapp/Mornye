@@ -12,6 +12,7 @@ import 'package:mornye/providers/song_lyrics_offset_provider.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/material_expressive.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/mornye_icons.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/player_artwork_theme.dart';
 import 'package:mornye/services/cast_output.dart';
@@ -26,7 +27,6 @@ import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/audio_quality_badges.dart';
 import 'package:mornye/widgets/cast_device_picker.dart';
-import 'package:mornye/widgets/desktop/compact_menu.dart';
 import 'package:mornye/widgets/desktop/desktop_commands.dart';
 import 'package:mornye/widgets/desktop/desktop_cast_button.dart';
 import 'package:mornye/widgets/desktop/desktop_downloads_button.dart';
@@ -44,6 +44,7 @@ import 'package:mornye/widgets/expressive_playback_transport.dart';
 import 'package:mornye/widgets/link/link_devices_sheet.dart';
 import 'package:mornye/widgets/lossless_mark.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
+import 'package:mornye/widgets/mornye_context_menu.dart' show mornyeMenuAnchor;
 import 'package:mornye/widgets/mornye_playback_button.dart';
 import 'package:mornye/widgets/mornye_player_background.dart';
 import 'package:mornye/widgets/overflow_marquee.dart';
@@ -1016,10 +1017,16 @@ class _MornyeLcdTrailingState extends ConsumerState<_MornyeLcdTrailing> {
 
   void _openMore(BuildContext button, {required bool canDismiss}) {
     final l10n = context.l10n;
+    final box = mornyeMenuAnchor(button);
     unawaited(
       showDesktopPlayerMoreMenu(
         button,
         ref,
+        // Measured: the reference app's menu ends 40pt above the button's
+        // center, 13pt clear of the capsule.
+        anchor: box == null
+            ? null
+            : Rect.fromLTWH(box.left, box.center.dy - 40, box.width, 0),
         mediaItem: widget.mediaItem,
         metadata: _metadata,
         colorScheme: Theme.of(context).colorScheme,
@@ -1074,16 +1081,14 @@ class _MornyeLcdTrailingState extends ConsumerState<_MornyeLcdTrailing> {
             );
           },
         ),
+        // Unlike a toolbar's pull-down, the capsule's menu opens on release.
         Builder(
-          builder: (button) => CompactMenuPress(
-            onOpen: () => _openMore(button, canDismiss: canDismiss),
-            builder: (context, onPressed) => AppIconButton(
-              key: const ValueKey('desktop-player-more'),
-              tooltip: MaterialLocalizations.of(context).moreButtonTooltip,
-              color: colorScheme.onSurface,
-              icon: const AppIcon(CupertinoIcons.ellipsis),
-              onPressed: onPressed,
-            ),
+          builder: (button) => _CapsuleButton(
+            key: const ValueKey('desktop-player-more'),
+            icon: CupertinoIcons.ellipsis,
+            label: MaterialLocalizations.of(context).moreButtonTooltip,
+            color: colorScheme.onSurface,
+            onPressed: () => _openMore(button, canDismiss: canDismiss),
           ),
         ),
       ],
@@ -1513,11 +1518,13 @@ class _MornyeVolumeButtonState extends ConsumerState<_MornyeVolumeButton> {
         ),
       ],
       child: DesktopVolumeScroll(
-        child: AppIconButton(
+        child: _CapsuleButton(
           key: const ValueKey('desktop-player-volume'),
-          tooltip: context.l10n.nowPlayingVolume,
+          label: context.l10n.nowPlayingVolume,
           color: cast.connected ? colorScheme.primary : colorScheme.onSurface,
-          icon: AppIcon.adaptive(cast.connected ? Icons.cast_connected : icon),
+          icon: cast.connected ? mornyeIconFor(Icons.cast_connected) : icon,
+          // The level's glyph changes as the volume moves, with no bounce.
+          animateSwap: false,
           onPressed: () => _menu.isOpen ? _menu.close() : _menu.open(),
         ),
       ),
@@ -1552,9 +1559,41 @@ class _MornyePopoverEntrance extends StatelessWidget {
   }
 }
 
-/// A toggle for one inspector panel. Mornye marks the open panel with a
-/// fill as well as the accent color, so the state differs by more than
-/// color; Material uses the selected standard icon button.
+/// A trailing button of the Mornye capsule, as the reference app's: nothing
+/// under the pointer, no tooltip, and a 40pt dark disc while pressed.
+class _CapsuleButton extends StatelessWidget {
+  const _CapsuleButton({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.color,
+    required this.onPressed,
+    this.animateSwap = true,
+  });
+
+  final IconData icon;
+  final String label;
+  final Color color;
+  final VoidCallback? onPressed;
+  final bool animateSwap;
+
+  @override
+  Widget build(BuildContext context) => MornyePlaybackButton(
+    icon: icon,
+    tooltip: label,
+    color: color,
+    iconSize: 19,
+    padding: EdgeInsets.zero,
+    pointerPress: true,
+    pressDiameter: 40,
+    animateSwap: animateSwap,
+    onPressed: onPressed,
+  );
+}
+
+/// A toggle for one inspector panel. Mornye marks the open panel with the
+/// accent alone, as the reference app's capsule; Material uses the selected
+/// standard icon button.
 class _InspectorToggle extends StatelessWidget {
   const _InspectorToggle({
     super.key,
@@ -1579,19 +1618,24 @@ class _InspectorToggle extends StatelessWidget {
     final onPressed = enabled || selected
         ? () => toggleDesktopInspector(panel)
         : null;
+    if (mornye) {
+      return MergeSemantics(
+        child: Semantics(
+          selected: selected,
+          child: _CapsuleButton(
+            icon: icon,
+            label: tooltip,
+            color: selected ? colorScheme.primary : colorScheme.onSurface,
+            onPressed: onPressed,
+          ),
+        ),
+      );
+    }
     // In Material the button is a group segment that fills and rounds
     // fully while its panel is open.
     return AppIconButton(
       tooltip: tooltip,
       isSelected: selected,
-      color: mornye
-          ? (selected ? colorScheme.primary : colorScheme.onSurface)
-          : null,
-      style: mornye && selected
-          ? IconButton.styleFrom(
-              backgroundColor: MornyeTheme.controlFill(context),
-            )
-          : null,
       icon: AppIcon(icon),
       onPressed: onPressed,
     );

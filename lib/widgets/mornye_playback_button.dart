@@ -41,6 +41,7 @@ class MornyePlaybackButton extends StatefulWidget {
     this.pressOffset = Offset.zero,
     this.offsetGlyph,
     this.glyphOffset = Offset.zero,
+    this.animateSwap = true,
   });
 
   final IconData icon;
@@ -52,7 +53,9 @@ class MornyePlaybackButton extends StatefulWidget {
   final bool loading;
 
   /// The desktop capsule's press: a dark disc fades in under the glyph,
-  /// which shrinks to 90%, and a new glyph grows in with a bounce.
+  /// which shrinks to 90%, and a new glyph grows in with a bounce. The
+  /// button shows no tooltip, as the reference app's capsule; [tooltip]
+  /// still names it to screen readers.
   final bool pointerPress;
 
   /// Diameter of the [pointerPress] disc, centered on the button.
@@ -66,6 +69,9 @@ class MornyePlaybackButton extends StatefulWidget {
   final IconData? offsetGlyph;
 
   final Offset glyphOffset;
+
+  /// False swaps a [pointerPress] glyph at once, for a level such as volume.
+  final bool animateSwap;
 
   @override
   State<MornyePlaybackButton> createState() => _MornyePlaybackButtonState();
@@ -236,7 +242,9 @@ class _MornyePlaybackButtonState extends State<MornyePlaybackButton>
     final crossfade = MornyeMotion.effects;
     final glyph = SizedBox.square(
       dimension: widget.iconSize,
-      child: reduceMotion
+      child: !widget.animateSwap
+          ? current
+          : reduceMotion
           ? AnimatedSwitcher(
               duration: crossfade.duration,
               switchInCurve: crossfade.curve,
@@ -327,7 +335,7 @@ class _MornyePlaybackButtonState extends State<MornyePlaybackButton>
     final enabled = widget.onPressed != null && !widget.loading;
     final button = IconButton(
       statesController: _states,
-      tooltip: widget.tooltip,
+      tooltip: pointerPress ? null : widget.tooltip,
       color: widget.color,
       iconSize: widget.iconSize,
       padding: widget.padding,
@@ -393,7 +401,7 @@ class _MornyePlaybackButtonState extends State<MornyePlaybackButton>
               },
             ),
     );
-    return AnimatedBuilder(
+    final pressed = AnimatedBuilder(
       animation: _press,
       child: pointerPress && enabled
           ? Listener(
@@ -468,6 +476,10 @@ class _MornyePlaybackButtonState extends State<MornyePlaybackButton>
           ],
         );
       },
+    );
+    if (!pointerPress) return pressed;
+    return MergeSemantics(
+      child: Semantics(label: widget.tooltip, child: pressed),
     );
   }
 }

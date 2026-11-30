@@ -813,13 +813,14 @@ class DesktopPlayerMenuExtra {
 }
 
 /// Opens the playing song's actions, including the desktop Equalizer entry,
-/// above the button at [context]; [extras] end the menu.
+/// above the button at [context] or [anchor]; [extras] end the menu.
 Future<void> showDesktopPlayerMoreMenu(
   BuildContext context,
   WidgetRef ref, {
   required MediaItem mediaItem,
   required PlayerMetadataController metadata,
   required ColorScheme colorScheme,
+  Rect? anchor,
   List<DesktopPlayerMenuExtra> extras = const [],
 }) async {
   final l10n = context.l10n;
@@ -847,7 +848,7 @@ Future<void> showDesktopPlayerMoreMenu(
     );
   }
 
-  final anchor = mornyeMenuAnchor(context);
+  final menuAnchor = anchor ?? mornyeMenuAnchor(context);
   // Its actions name this song, so the menu closes when the song changes.
   final songChange = ref.listenManual(currentMediaItemProvider, (_, next) {
     final menuContext = menu;
@@ -906,7 +907,7 @@ Future<void> showDesktopPlayerMoreMenu(
   ];
   final action = await showMornyeContextMenu<String>(
     context: context,
-    anchor: anchor,
+    anchor: menuAnchor,
     preferAbove: true,
     maxWidth: 240,
     builder: (menuContext) => MornyeContextMenu(

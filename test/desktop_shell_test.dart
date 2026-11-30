@@ -25,6 +25,7 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/audio_quality_badges.dart';
+import 'package:mornye/widgets/desktop/compact_menu.dart' show CompactMenu;
 import 'package:mornye/widgets/desktop/desktop_commands.dart';
 import 'package:mornye/widgets/desktop/desktop_downloads_button.dart';
 import 'package:mornye/widgets/desktop/desktop_inspector.dart';
@@ -1334,8 +1335,41 @@ void main() {
 
       expect(find.bySemanticsLabel('Not playing'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('desktop-player-shuffle')));
-      await tester.tap(findByTooltip('Next track (Ctrl+Right)'));
+      await tester.tap(find.bySemanticsLabel('Next track (Ctrl+Right)'));
       expect(controller.calls, isEmpty);
+    });
+
+    testWidgets('capsule buttons show no tooltip and More opens on release', (
+      tester,
+    ) async {
+      await pumpShell(tester, mornye: true, width: 1400);
+
+      // The reference app's capsule names its buttons to screen readers only.
+      expect(findByTooltip('Next track (Ctrl+Right)'), findsNothing);
+      expect(findByTooltip('Lyrics (Ctrl+Shift+L)'), findsNothing);
+      expect(find.bySemanticsLabel('Lyrics (Ctrl+Shift+L)'), findsOneWidget);
+
+      final more = find.byKey(const ValueKey('desktop-player-more'));
+      final center = tester.getCenter(more);
+      final mouse = await tester.startGesture(
+        center,
+        kind: PointerDeviceKind.mouse,
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('Downloads'), findsNothing);
+      await mouse.up();
+      await tester.pumpAndSettle();
+      expect(find.text('Downloads'), findsOneWidget);
+      // Measured: the menu ends 40pt above the button's center.
+      final menu = find.ancestor(
+        of: find.text('Downloads'),
+        matching: find.byType(CompactMenu),
+      );
+      expect(tester.getRect(menu).bottom, closeTo(center.dy - 40, 0.5));
+      expect(
+        tester.getRect(menu).left,
+        closeTo(tester.getRect(more).left, 0.5),
+      );
     });
 
     testWidgets('sidebar rows select destinations and name shortcuts', (

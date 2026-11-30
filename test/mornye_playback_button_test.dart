@@ -47,6 +47,7 @@ void main() {
     Offset pressOffset = Offset.zero,
     IconData? offsetGlyph,
     Offset glyphOffset = Offset.zero,
+    bool animateSwap = true,
   }) {
     final style = IconButton.styleFrom(
       minimumSize: const Size.square(32),
@@ -71,6 +72,7 @@ void main() {
                 pressOffset: pressOffset,
                 offsetGlyph: offsetGlyph,
                 glyphOffset: glyphOffset,
+                animateSwap: animateSwap,
                 onPressed: onPressed ?? () {},
               ),
             ),
@@ -234,6 +236,32 @@ void main() {
     expect(width(pause), greaterThan(rest * 1.06));
     await tester.pumpAndSettle();
     expect(width(pause), closeTo(rest, 0.01));
+  });
+
+  testWidgets('a level glyph can swap at once', (tester) async {
+    await pumpCapsuleButton(
+      tester,
+      icon: CupertinoIcons.speaker_1_fill,
+      animateSwap: false,
+    );
+    await pumpCapsuleButton(
+      tester,
+      icon: CupertinoIcons.speaker_3_fill,
+      animateSwap: false,
+    );
+    expect(find.byIcon(CupertinoIcons.speaker_1_fill), findsNothing);
+    expect(find.byIcon(CupertinoIcons.speaker_3_fill), findsOne);
+  });
+
+  testWidgets('the capsule button names itself without a tooltip', (
+    tester,
+  ) async {
+    await pumpCapsuleButton(tester, icon: CupertinoIcons.play_fill);
+    expect(find.byType(Tooltip), findsNothing);
+    expect(find.bySemanticsLabel('Playback action'), findsOne);
+
+    await pumpButton(tester, onPressed: () {});
+    expect(find.byType(Tooltip), findsOne);
   });
 
   testWidgets('press feedback keeps the tap target fixed and cancels safely', (
