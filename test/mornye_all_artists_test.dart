@@ -1,4 +1,5 @@
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
@@ -23,6 +24,8 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/desktop/artist_album_sections.dart';
 import 'package:mornye/widgets/desktop/desktop_selection.dart';
+import 'package:mornye/widgets/desktop/track_table.dart'
+    show albumRowSelectionColor;
 
 import 'support/fixed_settings.dart';
 import 'support/tooltip_finder.dart';
@@ -323,6 +326,79 @@ void main() {
           .artist,
       'Ana',
     );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the shown row turns accent with the keyboard and arrows move '
+      'it', (tester) async {
+    tester.view.physicalSize = const Size(1400, 887);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      _app(
+        _overrides(_Player()),
+        MornyeLibraryScreen(
+          page: MornyeLibraryPage.artists,
+          onOpenSection: (_) {},
+        ),
+      ),
+    );
+    await _settle(tester);
+    final scheme = Theme.of(
+      tester.element(find.text('All Artists')),
+    ).colorScheme;
+    final gray = Color.alphaBlend(
+      scheme.onSurface.withValues(alpha: 0.12),
+      scheme.surface,
+    );
+
+    // The shown row's rounded fill, found from a row's text.
+    Color? fillOf(String row) {
+      final fill = find.descendant(
+        of: find.ancestor(
+          of: find.text(row).first,
+          matching: find.byType(Stack),
+        ),
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is DecoratedBox &&
+              widget.decoration is BoxDecoration &&
+              (widget.decoration as BoxDecoration).borderRadius ==
+                  BorderRadius.circular(7),
+        ),
+      );
+      if (fill.evaluate().isEmpty) return null;
+      return (tester.widget<DecoratedBox>(fill.first).decoration
+              as BoxDecoration)
+          .color;
+    }
+
+    // Gray until a click in the list gives it the keyboard.
+    expect(fillOf('All Artists'), gray);
+    await tester.tap(find.text('Ana').first);
+    await _settle(tester);
+    expect(fillOf('Ana'), albumRowSelectionColor(scheme));
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await _settle(tester);
+    expect(
+      tester
+          .widget<LibraryArtistScreen>(find.byType(LibraryArtistScreen))
+          .artist,
+      'Bea',
+    );
+    // Up stops at All Artists.
+    for (var i = 0; i < 3; i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+    }
+    await _settle(tester);
+    expect(find.byType(LibraryArtistScreen), findsNothing);
+    expect(fillOf('All Artists'), albumRowSelectionColor(scheme));
+
+    // A click in the pane takes the keyboard there and grays the row.
+    await tester.tapAt(const Offset(1100, 600));
+    await _settle(tester);
+    expect(fillOf('All Artists'), gray);
     expect(tester.takeException(), isNull);
   });
 
