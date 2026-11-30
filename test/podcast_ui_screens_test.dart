@@ -38,15 +38,17 @@ PodcastShow _show(int n, {bool followed = true}) => PodcastShow(
   subscribedAt: followed ? DateTime(2026) : null,
 );
 
-PodcastEpisode _episode(PodcastShow show, int n) => PodcastEpisode(
-  id: podcastEpisodeId(show.id, 'guid-$n'),
-  showId: show.id,
-  guid: 'guid-$n',
-  title: 'Episode $n',
-  audioUrl: 'https://example.com/audio/$n.mp3',
-  published: DateTime.utc(2026, 1, n),
-  duration: const Duration(minutes: 30),
-);
+PodcastEpisode _episode(PodcastShow show, int n, {bool explicit = false}) =>
+    PodcastEpisode(
+      id: podcastEpisodeId(show.id, 'guid-$n'),
+      showId: show.id,
+      guid: 'guid-$n',
+      title: 'Episode $n',
+      audioUrl: 'https://example.com/audio/$n.mp3',
+      published: DateTime.utc(2026, 1, n),
+      duration: const Duration(minutes: 30),
+      explicit: explicit,
+    );
 
 PodcastEpisodeView _view(
   PodcastShow show,
@@ -55,8 +57,9 @@ PodcastEpisodeView _view(
   Duration? position,
   bool finished = false,
   DateTime? updatedAt,
+  bool explicit = false,
 }) {
-  final episode = _episode(show, n);
+  final episode = _episode(show, n, explicit: explicit);
   return PodcastEpisodeView(
     episode: episode,
     show: show,
@@ -587,7 +590,9 @@ void main() {
           isLoaded: true,
           shows: [PodcastShowSummary(show: show, episodes: 4)],
         ),
-        inProgress: [_view(show, 5, position: const Duration(minutes: 10))],
+        inProgress: [
+          _view(show, 5, position: const Duration(minutes: 10), explicit: true),
+        ],
         latest: [for (var n = 4; n >= 1; n--) _view(show, n, isNew: n == 4)],
       );
       await _pump(
@@ -601,6 +606,16 @@ void main() {
       expect(find.byType(DesktopRowGrid), findsNWidgets(2));
       expect(find.byType(PodcastEpisodeGridCell), findsNWidgets(5));
       expect(find.textContaining('20 min left'), findsOneWidget);
+      // Only the explicit episode ends its title with the mark.
+      expect(
+        find.descendant(
+          of: find.byType(DesktopRowGrid).first,
+          matching: find.byKey(const ValueKey('row-grid-explicit')),
+        ),
+        findsOneWidget,
+      );
+      expect(find.byKey(const ValueKey('row-grid-explicit')), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp('Episode 5, Explicit')), findsOne);
       // The show sits over each title, as the reference app's grid has it.
       expect(find.text('SHOW 1'), findsNWidgets(5));
       Finder latest(String title) => find.descendant(

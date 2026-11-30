@@ -262,6 +262,7 @@ class PodcastEpisodeGridCell extends ConsumerWidget {
       caption: view.show.title,
       title: view.episode.title,
       details: details,
+      explicit: view.episode.explicit,
       below: progress == null || progress.duration <= Duration.zero
           ? null
           : Row(
