@@ -135,6 +135,22 @@ class AppSliverHeader extends StatelessWidget {
     return height;
   }
 
+  /// The form's glyph buttons are 22 pt, 4 pt apart, not phone touch
+  /// targets.
+  static Widget _formGlyphButtons(BuildContext context, Widget child) =>
+      IconButtonTheme(
+        data: IconButtonThemeData(
+          style: IconButton.styleFrom(
+            fixedSize: const Size.square(22),
+            minimumSize: const Size.square(22),
+            padding: EdgeInsets.zero,
+            iconSize: 15,
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          ).merge(IconButtonTheme.of(context).style),
+        ),
+        child: child,
+      );
+
   static bool _isNestedNavigatorRoot(BuildContext context) {
     if (ModalRoute.of(context)?.canPop ?? true) return false;
     final navigator = Navigator.maybeOf(context);
@@ -178,19 +194,9 @@ class AppSliverHeader extends StatelessWidget {
                     top: 8,
                     end: settingsFormColumn(constraints.maxWidth).right,
                   ),
-                  // The form's glyph buttons are 22 pt, 4 pt apart, not
-                  // phone touch targets.
-                  child: IconButtonTheme(
-                    data: IconButtonThemeData(
-                      style: IconButton.styleFrom(
-                        fixedSize: const Size.square(22),
-                        minimumSize: const Size.square(22),
-                        padding: EdgeInsets.zero,
-                        iconSize: 15,
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      ).merge(IconButtonTheme.of(context).style),
-                    ),
-                    child: Row(
+                  child: _formGlyphButtons(
+                    context,
+                    Row(
                       mainAxisAlignment: MainAxisAlignment.end,
                       spacing: 4,
                       children: actions,
@@ -198,6 +204,50 @@ class AppSliverHeader extends StatelessWidget {
                   ),
                 ),
               ),
+      );
+    }
+    // A page pushed inside the Settings form keeps the band as its toolbar:
+    // a small back button and its title start the column instead.
+    if (showLeading && leading == null && MornyeSettingsForm.of(context)) {
+      final actions = this.actions;
+      return SliverToBoxAdapter(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final column = settingsFormColumn(constraints.maxWidth);
+            return Padding(
+              padding: EdgeInsetsDirectional.fromSTEB(
+                column.left + SettingsFormMetrics.edge,
+                12,
+                column.right,
+                14,
+              ),
+              child: _formGlyphButtons(
+                context,
+                Row(
+                  spacing: 4,
+                  children: [
+                    AppIconButton(
+                      tooltip: MaterialLocalizations.of(
+                        context,
+                      ).backButtonTooltip,
+                      onPressed: onBack ?? () => Navigator.maybePop(context),
+                      icon: const AppIcon.adaptive(Icons.arrow_back),
+                    ),
+                    Expanded(
+                      child: Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                    ),
+                    ...?actions,
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
       );
     }
     // Mornye desktop pages take a 52pt toolbar with a small title.

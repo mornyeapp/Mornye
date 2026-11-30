@@ -345,6 +345,41 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('a pushed form page starts the column with back and title', (
+    tester,
+  ) async {
+    final navigator = GlobalKey<NavigatorState>();
+    await pump(
+      tester,
+      Navigator(
+        key: navigator,
+        onGenerateRoute: (_) =>
+            MaterialPageRoute<void>(builder: (_) => const SizedBox.expand()),
+      ),
+    );
+    navigator.currentState!.push(
+      MaterialPageRoute<void>(
+        builder: (_) => const CustomScrollView(
+          slivers: [AppSliverHeader.page(title: 'Subpage')],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final back = find.byType(IconButton);
+    expect(back, findsOneWidget);
+    expect(tester.getSize(back), const Size.square(22));
+    final column = settingsFormColumn(1200);
+    expect(tester.getTopLeft(back).dx, column.left + SettingsFormMetrics.edge);
+    expect(
+      tester.getTopLeft(find.text('Subpage')).dx,
+      tester.getTopRight(back).dx + 4,
+    );
+    await tester.tap(back);
+    await tester.pumpAndSettle();
+    expect(find.text('Subpage'), findsNothing);
+  });
+
   testWidgets('a compact search field is as tall as the form controls', (
     tester,
   ) async {
