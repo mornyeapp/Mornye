@@ -12,6 +12,7 @@ import 'package:mornye/services/library_database.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/desktop/desktop_selection.dart';
 import 'package:mornye/widgets/desktop/track_table.dart';
 import 'package:mornye/widgets/selection_bottom_bar.dart';
@@ -165,6 +166,11 @@ void main() {
     expect(tester.widget<Text>(find.text('Play')).style?.color, scheme.surface);
     expect(tester.getSize(play), const Size(130, 36));
     expect(tester.getCenter(play).dy, 322 - 18);
+    // Its triangle is large and close to the label.
+    final triangle = tester.widget<AppIcon>(
+      find.descendant(of: play, matching: find.byType(AppIcon)),
+    );
+    expect(triangle.size, 20);
     final shuffle = findByTooltip('Shuffle');
     expect(tester.getRect(shuffle).left, 342);
     expect(tester.getRect(shuffle).right + 12, tester.getRect(play).left);

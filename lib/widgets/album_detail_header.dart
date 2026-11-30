@@ -1444,12 +1444,14 @@ class _MornyeHeaderButton extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.center,
             mainAxisSize: MainAxisSize.min,
             children: [
+              // The inverse pill's triangle is 12 by 13.5 pt, its ink 5 pt
+              // before the label, as measured.
               AppIcon(
                 icon,
-                size: desktop ? (inverse ? 14 : 16) : 20,
+                size: desktop ? (inverse ? 20 : 16) : 20,
                 color: foreground,
               ),
-              SizedBox(width: desktop ? 6 : 8),
+              SizedBox(width: desktop ? (inverse ? 0 : 6) : 8),
               Flexible(
                 child: Text(
                   label,
