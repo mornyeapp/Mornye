@@ -645,11 +645,12 @@ void main() {
       expect(tester.widget<Text>(find.text('Alpha')).style?.fontSize, 13);
       expect(tester.getTopLeft(find.text('Alpha')).dx, 25 + 5);
 
-      // Title, Duration, Artist, Album, Genre, the favorite star, Quality.
+      // Title, Time, Artist, Album, Genre, the favorite star, Quality.
       double startOf(Finder finder) => tester.getTopLeft(finder).dx;
       final headerArtist = find.text('Artist').first;
       expect(tester.getCenter(headerArtist).dy, 52 + 11.5);
-      expect(tester.getTopRight(find.text('Duration')).dx, 25 + 200 + 59 - 6);
+      expect(find.text('Duration'), findsNothing);
+      expect(tester.getTopRight(find.text('Time')).dx, 25 + 200 + 59 - 6);
       expect(startOf(headerArtist), 284 + 5);
       expect(startOf(find.text('Album')), 409 + 5);
       expect(startOf(find.text('Genre')), 534 + 5);

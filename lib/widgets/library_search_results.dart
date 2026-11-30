@@ -21,6 +21,7 @@ import 'package:mornye/services/local_track_redownload_service.dart';
 import 'package:mornye/services/playable_media.dart' show PlayableMedia;
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
+import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_choice_chip.dart';
 import 'package:mornye/widgets/app_icon.dart';
@@ -669,90 +670,96 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
     return SizedBox(
       key: ValueKey('${hit.kind.name}:${hit.source}:${hit.id}'),
       width: size,
-      child: GestureDetector(
-        onSecondaryTapUp: (details) =>
-            _showHitMenu(hit, details.globalPosition),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(8),
-          // While selecting, song taps toggle and other results stay inert.
-          onTap: !_selecting
-              ? () => _open(hit)
-              : song
-              ? () => _toggleSelection(hit)
-              : null,
-          onLongPress: song ? () => _toggleSelection(hit) : null,
-          child: Column(
-            crossAxisAlignment: artist
-                ? CrossAxisAlignment.center
-                : CrossAxisAlignment.start,
-            children: [
-              SizedBox.square(
-                dimension: size,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    ClipRRect(
-                      borderRadius: radius,
-                      child: hit.cover?.isNotEmpty == true
-                          ? LocalOrNetworkCoverImage(
-                              url: hit.cover!,
-                              placeholder: fallback,
-                              songFile: hit.samplePath,
-                            )
-                          : fallback(context),
-                    ),
-                    if (selected) ...[
+      // On a computer the shared region opens the menu (on the press in
+      // Mornye) and takes the menu key.
+      child: DesktopContextMenuRegion(
+        onContextMenu: (position) => _showHitMenu(hit, position),
+        child: GestureDetector(
+          onSecondaryTapUp: isDesktopPlatform || isAndroidTv
+              ? null
+              : (details) => _showHitMenu(hit, details.globalPosition),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(8),
+            // While selecting, song taps toggle and other results stay inert.
+            onTap: !_selecting
+                ? () => _open(hit)
+                : song
+                ? () => _toggleSelection(hit)
+                : null,
+            onLongPress: song ? () => _toggleSelection(hit) : null,
+            child: Column(
+              crossAxisAlignment: artist
+                  ? CrossAxisAlignment.center
+                  : CrossAxisAlignment.start,
+              children: [
+                SizedBox.square(
+                  dimension: size,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
                       ClipRRect(
                         borderRadius: radius,
-                        child: ColoredBox(
-                          color: colorScheme.primary.withValues(alpha: 0.35),
-                        ),
+                        child: hit.cover?.isNotEmpty == true
+                            ? LocalOrNetworkCoverImage(
+                                url: hit.cover!,
+                                placeholder: fallback,
+                                songFile: hit.samplePath,
+                              )
+                            : fallback(context),
                       ),
-                      PositionedDirectional(
-                        top: 8,
-                        end: 8,
-                        child: Container(
-                          decoration: BoxDecoration(
-                            color: colorScheme.primary,
-                            shape: BoxShape.circle,
-                          ),
-                          padding: const EdgeInsets.all(2),
-                          child: Icon(
-                            Icons.check,
-                            size: 18,
-                            color: colorScheme.onPrimary,
+                      if (selected) ...[
+                        ClipRRect(
+                          borderRadius: radius,
+                          child: ColoredBox(
+                            color: colorScheme.primary.withValues(alpha: 0.35),
                           ),
                         ),
-                      ),
+                        PositionedDirectional(
+                          top: 8,
+                          end: 8,
+                          child: Container(
+                            decoration: BoxDecoration(
+                              color: colorScheme.primary,
+                              shape: BoxShape.circle,
+                            ),
+                            padding: const EdgeInsets.all(2),
+                            child: Icon(
+                              Icons.check,
+                              size: 18,
+                              color: colorScheme.onPrimary,
+                            ),
+                          ),
+                        ),
+                      ],
+                      if (song && !_selecting)
+                        DesktopHoverPlayButton(
+                          tooltip: context.l10n.tooltipPlay,
+                          onPlay: () => _open(hit, play: true),
+                        ),
                     ],
-                    if (song && !_selecting)
-                      DesktopHoverPlayButton(
-                        tooltip: context.l10n.tooltipPlay,
-                        onPlay: () => _open(hit, play: true),
-                      ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                hit.title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textAlign: artist ? TextAlign.center : TextAlign.start,
-                style: textTheme.bodyLarge,
-              ),
-              if (!artist)
-                Text(
-                  hit.kind == LibrarySearchKind.playlists
-                      ? context.l10n.queueTrackCount(hit.trackCount)
-                      : hit.artist,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: textTheme.bodyMedium?.copyWith(
-                    color: colorScheme.onSurfaceVariant,
                   ),
                 ),
-            ],
+                const SizedBox(height: 8),
+                Text(
+                  hit.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: artist ? TextAlign.center : TextAlign.start,
+                  style: textTheme.bodyLarge,
+                ),
+                if (!artist)
+                  Text(
+                    hit.kind == LibrarySearchKind.playlists
+                        ? context.l10n.queueTrackCount(hit.trackCount)
+                        : hit.artist,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: textTheme.bodyMedium?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+              ],
+            ),
           ),
         ),
       ),

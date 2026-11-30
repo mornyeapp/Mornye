@@ -3108,6 +3108,10 @@
   "@trackDuration": {
     "description": "Metadata label - track length"
   },
+  "trackTableTime": "Time",
+  "@trackTableTime": {
+    "description": "Short column header for a song's length in the song table of the Mornye style"
+  },
   "trackAudioQuality": "Audio quality",
   "@trackAudioQuality": {
     "description": "Metadata label - audio quality"

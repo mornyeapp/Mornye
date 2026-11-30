@@ -868,7 +868,9 @@ class _TrackTableHeader extends StatelessWidget {
       TrackTableColumn.genre => l10n.trackGenre,
       TrackTableColumn.favorite => l10n.collectionLoved,
       TrackTableColumn.quality => l10n.audioInfoQuality,
-      TrackTableColumn.duration => l10n.trackDuration,
+      // Mornye names the length column as the reference app does.
+      TrackTableColumn.duration =>
+        context.isMornye ? l10n.trackTableTime : l10n.trackDuration,
     };
   }
 

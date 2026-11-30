@@ -324,66 +324,70 @@ extension _HomeTabRecentUI on _HomeTabState {
         borderRadius: BorderRadius.circular(tokens.radiusCard),
         clipBehavior: Clip.antiAlias,
         child: Builder(
-          builder: (cardContext) => InkWell(
-            onTap: () => _navigateToRecentItem(
-              item,
-              filePath: downloadFilePathByRecentKey[_recentKey(item)],
-            ),
-            onSecondaryTap: () => showMenu(cardContext),
-            onLongPress: () => showMenu(cardContext),
-            child: Padding(
-              padding: const EdgeInsetsDirectional.fromSTEB(
-                _recentCardPadding,
-                _recentCardPadding,
-                4,
-                _recentCardPadding,
+          // Cards show only on a computer, where the shared region opens
+          // the menu on the right press and takes the menu key.
+          builder: (cardContext) => DesktopContextMenuRegion(
+            onContextMenu: (_) => showMenu(cardContext),
+            child: InkWell(
+              onTap: () => _navigateToRecentItem(
+                item,
+                filePath: downloadFilePathByRecentKey[_recentKey(item)],
               ),
-              child: Row(
-                children: [
-                  _buildRecentAccessCover(
-                    item,
-                    colorScheme,
-                    downloadFilePathByRecentKey,
-                    fallbackIcon: typeIcon,
-                    radius: tokens.radiusThumb,
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          item.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: textTheme.bodyLarge,
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          _recentAccessSubtitle(item, typeLabel),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: textTheme.bodySmall?.copyWith(
-                            color: colorScheme.onSurfaceVariant,
+              onLongPress: () => showMenu(cardContext),
+              child: Padding(
+                padding: const EdgeInsetsDirectional.fromSTEB(
+                  _recentCardPadding,
+                  _recentCardPadding,
+                  4,
+                  _recentCardPadding,
+                ),
+                child: Row(
+                  children: [
+                    _buildRecentAccessCover(
+                      item,
+                      colorScheme,
+                      downloadFilePathByRecentKey,
+                      fallbackIcon: typeIcon,
+                      radius: tokens.radiusThumb,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            item.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: textTheme.bodyLarge,
                           ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Builder(
-                    builder: (buttonContext) => AppIconButton(
-                      tooltip: MaterialLocalizations.of(
-                        buttonContext,
-                      ).moreButtonTooltip,
-                      icon: Icon(
-                        Icons.more_horiz,
-                        color: colorScheme.onSurfaceVariant,
+                          const SizedBox(height: 2),
+                          Text(
+                            _recentAccessSubtitle(item, typeLabel),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: textTheme.bodySmall?.copyWith(
+                              color: colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
                       ),
-                      onPressed: () => showMenu(buttonContext),
                     ),
-                  ),
-                ],
+                    Builder(
+                      builder: (buttonContext) => AppIconButton(
+                        tooltip: MaterialLocalizations.of(
+                          buttonContext,
+                        ).moreButtonTooltip,
+                        icon: Icon(
+                          Icons.more_horiz,
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                        onPressed: () => showMenu(buttonContext),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
