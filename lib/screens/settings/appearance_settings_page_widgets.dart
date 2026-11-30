@@ -777,6 +777,19 @@ class _LanguageSelector extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // The desktop Settings form lists the languages in a pop-up.
+    if (MornyeSettingsForm.of(context)) {
+      return SettingsChoiceItem<String>(
+        icon: Icons.language,
+        title: context.l10n.appearanceLanguage,
+        selected: currentLocale,
+        choices: [
+          for (final lang in supportedLanguageChoices)
+            AppChoice(lang.$1, lang.$3, lang.$2),
+        ],
+        onSelected: onChanged,
+      );
+    }
     // The shared row, so it lines up with the other Settings rows.
     return SettingsItem(
       icon: Icons.language,
