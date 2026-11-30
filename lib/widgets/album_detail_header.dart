@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart' show kPrimaryButton;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart' show RenderProxySliver;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -1107,6 +1108,39 @@ class HeaderFilledButton extends StatelessWidget {
   }
 }
 
+/// Builds a [CupertinoButton] child with whether a press is on it, using the
+/// button's own reach: a press slid farther off stops counting.
+class _PressedBuilder extends StatefulWidget {
+  const _PressedBuilder({required this.builder});
+
+  final Widget Function(bool pressed) builder;
+
+  @override
+  State<_PressedBuilder> createState() => _PressedBuilderState();
+}
+
+class _PressedBuilderState extends State<_PressedBuilder> {
+  bool _pressed = false;
+
+  void _set(bool pressed) {
+    if (pressed != _pressed) setState(() => _pressed = pressed);
+  }
+
+  @override
+  Widget build(BuildContext context) => Listener(
+    onPointerDown: (event) => _set(event.buttons == kPrimaryButton),
+    onPointerMove: (event) {
+      final size = context.size;
+      if (size == null || event.buttons != kPrimaryButton) return;
+      final reach = (Offset.zero & size).inflate(CupertinoButton.tapMoveSlop());
+      _set(reach.contains(event.localPosition));
+    },
+    onPointerUp: (_) => _set(false),
+    onPointerCancel: (_) => _set(false),
+    child: widget.builder(_pressed),
+  );
+}
+
 /// As in the reference app, the pointer lights a desktop circle a step in one
 /// frame and a press keeps that look, with no swell or fade.
 ButtonStyle _desktopCircleHover(ColorScheme scheme) => ButtonStyle(
@@ -1204,14 +1238,18 @@ class HeaderCircleButton extends ConsumerWidget {
     if (context.isMornye) {
       if (tonal) {
         final dark = scheme.brightness == Brightness.dark;
-        final button = CupertinoButton(
+        // On a dark desktop page a press lights the fill (42 to 60 on a 30
+        // page, as measured) instead of dimming the button.
+        final lightOnPress = desktop && dark && onPressed != null;
+        Widget circle(bool pressed) => CupertinoButton(
           padding: EdgeInsets.zero,
           minimumSize: Size.square(buttonSize ?? 44),
           borderRadius: BorderRadius.circular((buttonSize ?? 48) / 2),
+          pressedOpacity: lightOnPress ? 1 : 0.4,
           // Desktop circles take a monochrome glyph; in the dark theme their
           // fill lands on the reference app's (50 on a 34 page).
           color: scheme.onSurface.withValues(
-            alpha: dark ? (desktop ? 0.075 : 0.10) : 0.06,
+            alpha: dark ? (desktop ? (pressed ? 0.16 : 0.075) : 0.10) : 0.06,
           ),
           onPressed: onPressed,
           child: AppIcon(
@@ -1222,6 +1260,9 @@ class HeaderCircleButton extends ConsumerWidget {
                 : iconColor ?? (desktop ? scheme.onSurface : scheme.primary),
           ),
         );
+        final button = lightOnPress
+            ? _PressedBuilder(builder: circle)
+            : circle(false);
         return Tooltip(
           message: tooltip,
           child: SizedBox.square(
@@ -1377,15 +1418,18 @@ class _MornyeHeaderButton extends StatelessWidget {
       constraints: desktop
           ? const BoxConstraints(minHeight: 36, maxHeight: 36, minWidth: 130)
           : const BoxConstraints(minHeight: 50),
+      // The reference app's desktop pill neither dims nor swells under a
+      // press.
       child: MornyeGlassPress(
         radius: desktop ? 18 : 28,
-        enabled: onPressed != null,
+        enabled: onPressed != null && !desktop,
         child: CupertinoButton(
           padding: desktop
               ? const EdgeInsets.symmetric(horizontal: 18)
               : const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           minimumSize: desktop ? const Size(130, 36) : null,
           borderRadius: BorderRadius.circular(desktop ? 18 : 28),
+          pressedOpacity: inverse ? 1 : 0.4,
           // The inverse pill is 95% opaque: 243 on the reference app's dark
           // page, brighter than its 85% labels.
           color: inverse

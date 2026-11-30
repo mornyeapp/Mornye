@@ -1,4 +1,5 @@
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoButton;
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -248,9 +249,26 @@ void main() {
     final scheme = Theme.of(
       tester.element(find.byType(CupertinoButton)),
     ).colorScheme;
-    expect(
-      tester.widget<CupertinoButton>(find.byType(CupertinoButton)).color,
-      scheme.onSurface.withValues(alpha: 0.075),
+    CupertinoButton circle() =>
+        tester.widget<CupertinoButton>(find.byType(CupertinoButton));
+    expect(circle().color, scheme.onSurface.withValues(alpha: 0.075));
+
+    // A press lights the fill instead of dimming the button, until the
+    // press leaves the circle.
+    expect(circle().pressedOpacity, 1);
+    final center = tester.getCenter(find.byType(CupertinoButton));
+    final press = await tester.startGesture(
+      center,
+      kind: PointerDeviceKind.mouse,
     );
+    await tester.pump();
+    expect(circle().color, scheme.onSurface.withValues(alpha: 0.16));
+    // Past the button's reach, which is 70 pt on the test's platform and
+    // none on a computer.
+    await press.moveBy(const Offset(0, 120));
+    await tester.pump();
+    expect(circle().color, scheme.onSurface.withValues(alpha: 0.075));
+    await press.up();
+    await tester.pumpAndSettle();
   });
 }
