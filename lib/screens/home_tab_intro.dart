@@ -7,6 +7,10 @@ const _homeDesktopShelfCoverSize = 168.0;
 const _homeDesktopMixCoverSize = 192.0;
 const _homeMornyeShelfGap = 16.0;
 
+/// Measured on the reference app's desktop Home: 204pt covers 20pt apart.
+const _homeMornyeDesktopCoverSize = 204.0;
+const _homeMornyeDesktopShelfGap = 20.0;
+
 /// The pane width from which the Material desktop Home sets Continue
 /// listening and Shortcuts side by side.
 const _homeDesktopColumnsMinWidth = 720.0;
@@ -1378,8 +1382,13 @@ class _HomeShelf extends StatelessWidget {
           scrollDirection: Axis.horizontal,
           padding: EdgeInsets.symmetric(horizontal: inset),
           itemCount: itemCount,
-          separatorBuilder: (_, _) =>
-              SizedBox(width: context.isMornye ? _homeMornyeShelfGap : 12),
+          separatorBuilder: (_, _) => SizedBox(
+            width: !context.isMornye
+                ? 12
+                : isDesktopPlatform
+                ? _homeMornyeDesktopShelfGap
+                : _homeMornyeShelfGap,
+          ),
           itemBuilder: itemBuilder,
         ),
       ),
@@ -1401,8 +1410,7 @@ class _HomeShelfSize extends StatelessWidget {
       return builder(context, _homeShelfCoverSizeOf(context));
     }
     if (!isDesktopPlatform) return builder(context, 160);
-    // Desktop shelves keep the reference app's 200pt covers.
-    return builder(context, 200);
+    return builder(context, _homeMornyeDesktopCoverSize);
   }
 }
 
@@ -2116,7 +2124,10 @@ class _HomeMixesShelf extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final coverSize = _homeMixCoverSizeOf(context);
+    // A Mornye computer's shelves are as large as the reference app's.
+    final coverSize = _homeCompactText(context)
+        ? _homeMornyeDesktopCoverSize
+        : _homeMixCoverSizeOf(context);
     return _HomeShelf(
       inset: inset,
       coverSize: coverSize,

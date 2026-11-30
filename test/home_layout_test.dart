@@ -532,6 +532,12 @@ void main() {
         greaterThan(tester.getRect(find.text(title)).right),
       );
       expect(find.bySemanticsLabel(RegExp('$title.*Explicit')), findsOne);
+      // 204pt covers 20pt apart, as on the reference app's Home.
+      expect(
+        tester.getTopLeft(find.text('Example song')).dx -
+            tester.getTopLeft(find.text(title)).dx,
+        224,
+      );
     });
   });
 
