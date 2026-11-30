@@ -10,6 +10,7 @@ import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_form_choice.dart';
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/slider_value_header.dart';
 
 void main() {
   setUp(() => debugDesktopPlatformOverride = true);
@@ -155,6 +156,43 @@ void main() {
       ),
       findsOneWidget,
     );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a hand-built slider row sits on the control column', (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      ListView(
+        children: [
+          SettingsGroup(
+            children: [
+              Builder(
+                builder: (context) => Padding(
+                  padding: settingsRowPadding(
+                    context,
+                    const EdgeInsets.all(16),
+                  ),
+                  child: SliderValueHeader(
+                    title: 'Size',
+                    value: '100%',
+                    trailing: IconButton(
+                      onPressed: () {},
+                      icon: const Icon(Icons.restart_alt),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+
+    final column = settingsFormColumn(1200);
+    expect(tester.getTopLeft(find.text('Size')).dx, column.controls);
+    expect(tester.getSize(find.byType(IconButton)), const Size.square(22));
     expect(tester.takeException(), isNull);
   });
 

@@ -253,7 +253,7 @@ class _MetadataSourceSelector extends ConsumerWidget {
     }
 
     final content = Padding(
-      padding: const EdgeInsets.all(16),
+      padding: settingsRowPadding(context, const EdgeInsets.all(16)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -324,7 +324,10 @@ class _DefaultSearchTabSelector extends ConsumerWidget {
     final current = settings.defaultSearchTab;
 
     final content = Padding(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
+      padding: settingsRowPadding(
+        context,
+        const EdgeInsets.fromLTRB(16, 16, 16, 20),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

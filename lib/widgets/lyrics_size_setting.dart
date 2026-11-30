@@ -10,6 +10,7 @@ import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_slider.dart';
 import 'package:mornye/widgets/lyrics_text_scale.dart';
+import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/slider_value_header.dart';
 
@@ -29,7 +30,7 @@ class LyricsSizeSetting extends ConsumerWidget {
       icon: const Icon(Icons.restart_alt),
     );
     return Padding(
-      padding: const EdgeInsets.all(16),
+      padding: settingsRowPadding(context, const EdgeInsets.all(16)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -162,7 +163,7 @@ class _LyricsOffsetSlider extends StatelessWidget {
         ? title
         : '${l10n.lyricsOffset}, $title';
     return Padding(
-      padding: const EdgeInsets.all(16),
+      padding: settingsRowPadding(context, const EdgeInsets.all(16)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -243,7 +244,7 @@ class LyricsBlurSetting extends ConsumerWidget {
     final style = Theme.of(context).textTheme.headlineSmall;
     final sigma = strength * 2.4;
     return Padding(
-      padding: const EdgeInsets.all(16),
+      padding: settingsRowPadding(context, const EdgeInsets.all(16)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

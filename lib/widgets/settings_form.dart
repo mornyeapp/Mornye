@@ -106,6 +106,16 @@ abstract final class SettingsFormMetrics {
   );
 }
 
+/// A hand-built settings row's padding: [elsewhere] outside the form, and
+/// the form rows' 5 pt above and below inside it, where the group already
+/// sets the row on the control column.
+EdgeInsetsGeometry settingsRowPadding(
+  BuildContext context,
+  EdgeInsetsGeometry elsewhere,
+) => MornyeSettingsForm.of(context)
+    ? const EdgeInsets.symmetric(vertical: 5)
+    : elsewhere;
+
 TextStyle _text(BuildContext context, {Color? color, double? size}) {
   final theme = Theme.of(context);
   return TextStyle(

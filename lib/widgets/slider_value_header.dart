@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/widgets/settings_form.dart' show MornyeSettingsForm;
 
 /// The title row above a settings slider, with the slider's current value.
 ///
@@ -97,7 +98,25 @@ class SliderValueHeader extends StatelessWidget {
               ),
             ),
           ),
-        if (trailing != null) ...[SizedBox(width: tokens.gapXs), trailing!],
+        if (trailing != null) ...[
+          SizedBox(width: tokens.gapXs),
+          if (MornyeSettingsForm.of(context))
+            // The form's buttons are 22 pt, not phone touch targets.
+            IconButtonTheme(
+              data: IconButtonThemeData(
+                style: IconButton.styleFrom(
+                  fixedSize: const Size.square(22),
+                  minimumSize: const Size.square(22),
+                  padding: EdgeInsets.zero,
+                  iconSize: 15,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ).merge(IconButtonTheme.of(context).style),
+              ),
+              child: trailing!,
+            )
+          else
+            trailing!,
+        ],
       ],
     );
   }
