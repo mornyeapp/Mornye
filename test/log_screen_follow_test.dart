@@ -6,6 +6,8 @@ import 'package:mornye/screens/settings/log_screen.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/logger.dart';
+import 'package:mornye/widgets/settings_form.dart';
+import 'package:mornye/widgets/settings_group.dart';
 
 import 'support/tooltip_finder.dart';
 
@@ -130,4 +132,37 @@ void main() {
       expect(position(tester).pixels, closeTo(reading, 1));
     });
   }
+
+  testWidgets('no logs is a note in the desktop form', (tester) async {
+    tester.view.physicalSize = const Size(1200, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    LogBuffer().clear();
+    addTearDown(LogBuffer().clear);
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: MornyeTheme.build(Brightness.dark),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const MornyeSettingsForm(child: LogScreen()),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    addTearDown(() => tester.pumpWidget(const SizedBox()));
+    for (final text in [
+      'No logs yet',
+      'Logs will appear here as you use the app',
+    ]) {
+      expect(
+        find.ancestor(
+          of: find.text(text),
+          matching: find.byType(SettingsInfoCard),
+        ),
+        findsOneWidget,
+      );
+    }
+    expect(tester.takeException(), isNull);
+  });
 }

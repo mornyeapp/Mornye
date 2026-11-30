@@ -540,7 +540,18 @@ class _LogScreenState extends State<LogScreen> {
                 child: _LogSummaryCard(logs: LogBuffer().entries),
               ),
 
-              logs.isEmpty
+              // The desktop Settings form says it as a note on its column.
+              logs.isEmpty && MornyeSettingsForm.of(context)
+                  ? SliverToBoxAdapter(
+                      child: SettingsInfoCard(
+                        icon: Icons.article_outlined,
+                        title: isFiltered ? null : context.l10n.logNoLogsYet,
+                        message: isFiltered
+                            ? context.l10n.logNoFilterMatches
+                            : context.l10n.logNoLogsYetSubtitle,
+                      ),
+                    )
+                  : logs.isEmpty
                   ? SliverToBoxAdapter(
                       child: SettingsGroup(
                         children: [
