@@ -83,9 +83,10 @@ class DesktopPlayerBar extends ConsumerWidget {
   static const double floatingInset = mornyeHeight + floatingMargin + 12;
 
   /// Width of the Mornye capsule in a content pane [paneWidth] wide: a fixed
-  /// 697, as the reference app's, never closer than 12 to the pane's sides.
+  /// 700, as the reference app's edge to edge, never closer than 12 to the
+  /// pane's sides.
   static double floatingWidth(double paneWidth) =>
-      math.min(697.0, math.max(0.0, paneWidth - 24));
+      math.min(700.0, math.max(0.0, paneWidth - 24));
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -287,6 +288,7 @@ class _MornyePlayerBar extends StatelessWidget {
       child: MornyeGlassPanel(
         radius: DesktopPlayerBar.mornyeHeight / 2,
         highlightBorder: true,
+        highlightIntensity: 0.5,
         child: IconButtonTheme(
           data: IconButtonThemeData(
             // Trailing buttons sit 37pt apart, as in the reference app.
@@ -299,7 +301,8 @@ class _MornyePlayerBar extends StatelessWidget {
             ),
           ),
           child: Padding(
-            padding: const EdgeInsetsDirectional.fromSTEB(9, 4, 8, 4),
+            // Shuffle starts 17 pt from the capsule's edge.
+            padding: const EdgeInsetsDirectional.fromSTEB(11, 4, 8, 4),
             child: Row(
               children: [
                 _KindStepButton(
@@ -319,7 +322,8 @@ class _MornyePlayerBar extends StatelessWidget {
                     enabled: loaded,
                   ),
                 ),
-                const SizedBox(width: 8),
+                // The artwork starts 17.5 pt after repeat.
+                const SizedBox(width: 11),
                 Expanded(child: _MornyeLcd(mediaItem: mediaItem)),
                 const SizedBox(width: 8),
                 _TrailingControls(enabled: loaded),
@@ -888,11 +892,13 @@ class _MornyeLcd extends StatelessWidget {
     }
     // Made outside the LayoutBuilder, so a resize frame only lays them out.
     final lines = _MornyeLcdLines(mediaItem: item);
-    // Artwork and left-aligned lines, with a hairline progress
-    // track along the bottom from the artwork's edge.
-    return Column(
+    // Artwork and left-aligned lines centered on the capsule, as the
+    // reference app's, with a hairline progress track under them from the
+    // artwork's edge.
+    return Stack(
+      clipBehavior: Clip.none,
       children: [
-        Expanded(
+        Positioned.fill(
           child: MouseRegion(
             cursor: SystemMouseCursors.click,
             child: GestureDetector(
@@ -927,7 +933,11 @@ class _MornyeLcd extends StatelessWidget {
             ),
           ),
         ),
-        SizedBox(
+        // The hairline's center sits 21.5 pt under the capsule's.
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: -1.5,
           height: 6,
           child: OverflowBox(
             maxHeight: 10,

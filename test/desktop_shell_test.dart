@@ -1228,7 +1228,7 @@ void main() {
       expect(pane.bottom, 800);
       expect(DesktopPlayerBar.floatingWidth(700), 676);
       expect(DesktopPlayerBar.floatingWidth(500), 476);
-      expect(DesktopPlayerBar.floatingWidth(2000), 697);
+      expect(DesktopPlayerBar.floatingWidth(2000), 700);
     });
 
     testWidgets(
