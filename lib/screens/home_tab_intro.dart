@@ -2519,9 +2519,11 @@ class _HomeTopPicksShelfState extends State<_HomeTopPicksShelf> {
       builder: (context, constraints) {
         final inset = widget.inset;
         final content = constraints.maxWidth - 2 * inset;
-        // Mornye desktop cards keep the reference app's 272pt width.
-        final width = isDesktopPlatform && context.isMornye
-            ? math.min(272.0, content)
+        final mornyeDesktop = isDesktopPlatform && context.isMornye;
+        // Measured on the reference app: 260pt cards 20pt apart.
+        final gap = mornyeDesktop ? 20.0 : _gap;
+        final width = mornyeDesktop
+            ? math.min(260.0, content)
             : isDesktopPlatform
             ? ((content + _gap) / 4.6 - _gap).clamp(180.0, 320.0)
             // A phone shows one card and a good part of the next.
@@ -2531,8 +2533,8 @@ class _HomeTopPicksShelfState extends State<_HomeTopPicksShelf> {
         void updateBanners(double offset) {
           _shelfOffset = offset;
           final start = offset - inset;
-          final stride = width + _gap;
-          final first = ((start + _gap) / stride).floor().clamp(
+          final stride = width + gap;
+          final first = ((start + gap) / stride).floor().clamp(
             0,
             seedOf.length,
           );
@@ -2566,7 +2568,7 @@ class _HomeTopPicksShelfState extends State<_HomeTopPicksShelf> {
                 scrollDirection: Axis.horizontal,
                 padding: EdgeInsets.symmetric(horizontal: inset),
                 itemCount: order.length,
-                separatorBuilder: (_, _) => const SizedBox(width: _gap),
+                separatorBuilder: (_, _) => SizedBox(width: gap),
                 itemBuilder: (context, index) =>
                     _pick(context, order[index], seedOf[index], width),
               ),

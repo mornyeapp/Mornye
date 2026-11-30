@@ -21,6 +21,7 @@ import 'package:mornye/screens/home_tab.dart';
 import 'package:mornye/services/library_mixes.dart';
 import 'package:mornye/services/weekly_releases.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/decorative_phase.dart';
 import 'package:mornye/widgets/mornye_album_pick.dart';
 import 'package:mornye/widgets/mornye_mix_banner.dart';
@@ -220,6 +221,20 @@ void main() {
     // The feed's copy of the new release is not a card of its own.
     expect(find.text('Feed new'), findsNothing);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a computer sets 260pt cards 20pt apart', (tester) async {
+    debugDesktopPlatformOverride = true;
+    addTearDown(() => debugDesktopPlatformOverride = null);
+    await _open(tester, _home(), size: const Size(1400, 900));
+    expect(tester.takeException(), isNull);
+    Rect card(String title) => tester.getRect(
+      find
+          .ancestor(of: find.text(title), matching: find.byType(ClipRRect))
+          .first,
+    );
+    expect(card('Rock Mix').size, const Size(260, 260 * 4 / 3));
+    expect(card('Fresh').left - card('Rock Mix').left, 280);
   });
 
   testWidgets('a card says where its album or playlist is from', (
