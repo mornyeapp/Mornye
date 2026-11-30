@@ -7,6 +7,7 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
+import 'package:mornye/widgets/app_search_field.dart';
 import 'package:mornye/widgets/app_slider.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
@@ -341,6 +342,32 @@ void main() {
     );
     // The band names the page, so the header shows no title.
     expect(find.text('Page'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a compact search field is as tall as the form controls', (
+    tester,
+  ) async {
+    final controller = TextEditingController(text: 'error');
+    addTearDown(controller.dispose);
+    await pump(
+      tester,
+      Center(
+        child: SizedBox(
+          width: 300,
+          child: AppSearchField(
+            compact: true,
+            controller: controller,
+            hintText: 'Search',
+            clearTooltip: 'Clear',
+            onClear: () {},
+          ),
+        ),
+      ),
+    );
+
+    expect(tester.getSize(find.byType(TextField)).height, 22);
+    expect(tester.getSize(find.byType(IconButton)), const Size.square(22));
     expect(tester.takeException(), isNull);
   });
 
