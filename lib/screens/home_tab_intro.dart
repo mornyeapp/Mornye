@@ -1009,10 +1009,11 @@ class _HomeSection extends StatelessWidget {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Flexible(child: heading),
-                            const SizedBox(width: 4),
+                            // On a computer the chevron spans the cap height.
+                            SizedBox(width: _homeCompactText(context) ? 1 : 4),
                             AppIcon.adaptive(
                               Icons.chevron_right,
-                              size: 15,
+                              size: _homeCompactText(context) ? 16 : 15,
                               color: colorScheme.onSurfaceVariant,
                             ),
                           ],

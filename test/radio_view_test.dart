@@ -740,6 +740,11 @@ void main() {
         width: 1200,
       );
       expect(find.byType(ChoiceChipRow), findsNothing);
+      // Section titles take Home's size on a computer.
+      expect(
+        tester.widget<Text>(find.text('Popular near you')).style?.fontSize,
+        15,
+      );
       final grid = find.byType(RadioStationGrid);
       Finder inGrid(Finder finder) =>
           find.descendant(of: grid, matching: finder);

@@ -58,6 +58,7 @@ class RadioSectionHeading extends StatelessWidget {
       style: mornye
           ? theme.textTheme.titleMedium?.copyWith(
               color: colors.onSurface,
+              fontSize: isDesktopPlatform ? 15 : null,
               fontWeight: FontWeight.w600,
             )
           : theme.textTheme.titleLarge?.copyWith(
@@ -84,12 +85,13 @@ class RadioSectionHeading extends StatelessWidget {
               constraints: const BoxConstraints(minHeight: 44),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
-                spacing: 4,
+                spacing: isDesktopPlatform ? 1 : 4,
                 children: [
                   Flexible(child: heading),
+                  // On a computer the chevron spans the cap height.
                   AppIcon.adaptive(
                     Icons.chevron_right,
-                    size: 15,
+                    size: isDesktopPlatform ? 16 : 15,
                     color: colors.onSurfaceVariant,
                   ),
                 ],
