@@ -284,10 +284,12 @@ class DesktopInspector extends ConsumerWidget {
       );
     }
 
+    // Mornye's edge is one device pixel on a Retina screen, as measured.
     final divider = BorderSide(
       color: mornye
           ? MornyeTheme.metadataDividerColor(context)
           : Theme.of(context).colorScheme.outlineVariant,
+      width: mornye ? 0.5 : 1,
     );
     return Semantics(
       container: true,

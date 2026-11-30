@@ -310,6 +310,7 @@
   "queueLock": "Kunci antrean",
   "queueSaveAsPlaylist": "Simpan antrean sebagai playlist",
   "queueUnlock": "Buka kunci antrean",
+  "queueRemoveEntry": "Hapus dari Antrean",
   "queueLockDescription": "Mencegah lagu di antrean digeser urutannya atau diusap untuk dihapus. Menambah lagu tetap bisa. Tombol yang sama ada di antrean.",
   "usbBitPerfect": "Audio Hi-Res dan Bit-Perfect",
   "usbBitPerfectDescription": "Pertahankan kualitas audio di perangkat output yang didukung. Pilih Direct USB atau AAudio Exclusive di bawah; juga, output USB Android butuh Android 14+. Berlaku di lagu selanjutnya, tanpa AutoMix & normalisasi. Mungkin Anda tidak dapat mengatur volume.",

@@ -7,6 +7,7 @@ import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/mornye_queue_panel_row.dart';
 import 'package:mornye/widgets/mornye_squircle_border.dart';
 import 'package:mornye/widgets/player_kinds/player_kind_state.dart';
 import 'package:mornye/widgets/player_queue_artwork.dart';
@@ -53,6 +54,10 @@ class _MornyePlayerQueueState extends ConsumerState<MornyePlayerQueue> {
   /// the screen.
   int _passedRows = 0;
   double _passedRowHeight = 0;
+
+  /// The panel's marked song, which a click marks before a double click
+  /// plays it.
+  MediaItem? _marked;
 
   @override
   void initState() {
@@ -317,14 +322,20 @@ class _MornyePlayerQueueState extends ConsumerState<MornyePlayerQueue> {
                   ),
                 Padding(
                   padding: panelLook
-                      ? const EdgeInsetsDirectional.fromSTEB(15.5, 14, 8, 2)
+                      ? const EdgeInsetsDirectional.fromSTEB(15.5, 9.5, 8, 2)
                       : const EdgeInsets.symmetric(vertical: 12),
+                  // The panel's title stays level with its 28 pt buttons
+                  // whether or not a line follows it.
                   child: Row(
+                    crossAxisAlignment: panelLook
+                        ? CrossAxisAlignment.start
+                        : CrossAxisAlignment.center,
                     children: [
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
+                            if (panelLook) const SizedBox(height: 3.75),
                             Text(
                               context.l10n.mornyeContinuePlaying,
                               maxLines: panelLook ? 1 : null,
@@ -343,10 +354,20 @@ class _MornyePlayerQueueState extends ConsumerState<MornyePlayerQueue> {
                             if (songs &&
                                 autoplay &&
                                 playback.repeat == AudioServiceRepeatMode.none)
-                              Text(
-                                context.l10n.autoplayFromLibrary,
-                                style: type.bodySmall?.copyWith(
-                                  color: fg.withValues(alpha: 0.7),
+                              Padding(
+                                padding: panelLook
+                                    ? const EdgeInsets.only(bottom: 3.75)
+                                    : EdgeInsets.zero,
+                                child: Text(
+                                  context.l10n.autoplayFromLibrary,
+                                  style: panelLook
+                                      ? type.bodyMedium?.copyWith(
+                                          fontSize: 13,
+                                          color: fg.withValues(alpha: 0.4),
+                                        )
+                                      : type.bodySmall?.copyWith(
+                                          color: fg.withValues(alpha: 0.7),
+                                        ),
                                 ),
                               ),
                           ],
@@ -427,7 +448,12 @@ class _MornyePlayerQueueState extends ConsumerState<MornyePlayerQueue> {
           )
         else
           SliverPadding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            padding: EdgeInsets.fromLTRB(
+              panelLook ? 0 : 16,
+              0,
+              panelLook ? 0 : 16,
+              8,
+            ),
             sliver: SliverReorderableList(
               key: _listKey,
               itemCount: count,
@@ -450,6 +476,36 @@ class _MornyePlayerQueueState extends ConsumerState<MornyePlayerQueue> {
                   return SizedBox(
                     key: ObjectKey(item),
                     height: _passedRowHeight,
+                  );
+                }
+                if (panelLook) {
+                  // The whole row drags; its menu removes it.
+                  final row = MornyeQueuePanelRow(
+                    item: item,
+                    colorScheme: colorScheme,
+                    foreground: fg,
+                    subtitle: playerQueueSubtitle(context.l10n, ref, item),
+                    marked: identical(_marked, item),
+                    onMark: () => setState(() => _marked = item),
+                    onPlay: () => controller.jumpTo(start + index),
+                    onMenu: (anchor) => showQueuePanelEntryMenu(
+                      context,
+                      ref,
+                      item: item,
+                      index: start + index,
+                      first: start,
+                      locked: locked,
+                      anchor: anchor,
+                    ),
+                  );
+                  return KeyedSubtree(
+                    key: ObjectKey(item),
+                    child: locked
+                        ? row
+                        : ReorderableDragStartListener(
+                            index: index,
+                            child: row,
+                          ),
                   );
                 }
                 return PlayerQueueDismissible(

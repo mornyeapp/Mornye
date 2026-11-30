@@ -528,6 +528,10 @@
   "@queueUnlock": {
     "description": "Tooltip of the queue header toggle while the queue is locked"
   },
+  "queueRemoveEntry": "Remove from Queue",
+  "@queueRemoveEntry": {
+    "description": "Menu item of a song in the Up Next panel on a computer that takes it out of the queue"
+  },
   "queueLockDescription": "Stops songs in the queue from being dragged or swiped away. Adding songs still works. The queue has the same switch.",
   "usbBitPerfect": "Hi-res and bit-perfect audio",
   "usbBitPerfectDescription": "Preserve source precision on compatible outputs. Choose direct USB or AAudio exclusive below; otherwise Android USB output requires Android 14 or later. Applies from the next track, without AutoMix or normalization. System volume may not control direct USB.",
