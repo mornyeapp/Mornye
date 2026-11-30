@@ -739,8 +739,10 @@ class MornyeActionCapsule extends ConsumerWidget {
     final radius = (extent ?? 44) / 2;
     return Center(
       widthFactor: 1,
+      // On a computer only the button under the pointer lights, at once.
       child: MornyeGlassPress(
         radius: radius,
+        enabled: !isDesktopPlatform,
         child: MornyeGlass.navigation(
           radius: radius,
           tintColor: dark ? Colors.black : Colors.white,
@@ -1104,6 +1106,21 @@ class HeaderFilledButton extends StatelessWidget {
   }
 }
 
+/// As in the reference app, the pointer lights a desktop circle a step in one
+/// frame and a press keeps that look, with no swell or fade.
+ButtonStyle _desktopCircleHover(ColorScheme scheme) => ButtonStyle(
+  animationDuration: Duration.zero,
+  splashFactory: NoSplash.splashFactory,
+  overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+  backgroundColor: WidgetStateProperty.resolveWith(
+    (states) =>
+        states.contains(WidgetState.hovered) ||
+            states.contains(WidgetState.pressed)
+        ? scheme.onSurface.withValues(alpha: 0.105)
+        : Colors.transparent,
+  ),
+);
+
 /// Circular header icon button (add-to-playlist, love-all, ...). Sized to the
 /// minimum touch target and tinted from the [HeaderPalette].
 class HeaderCircleButton extends ConsumerWidget {
@@ -1166,17 +1183,21 @@ class HeaderCircleButton extends ConsumerWidget {
           mornyeIconFor(icon),
           size: extent != null && this.iconSize == 22 ? 18 : iconSize,
         ),
-        style: IconButton.styleFrom(
-          // Pointer controls use a compact width within the shared capsule.
-          minimumSize: extent != null
-              ? Size.square(extent)
-              : desktop
-              ? Size(42, buttonSize ?? 44)
-              : Size.square(buttonSize ?? 44),
-          padding: desktop ? EdgeInsets.zero : null,
-          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          foregroundColor: iconColor ?? scheme.onSurface,
-        ),
+        style: (desktop ? _desktopCircleHover(scheme) : const ButtonStyle())
+            .merge(
+              IconButton.styleFrom(
+                // Pointer controls use a compact width within the shared
+                // capsule.
+                minimumSize: extent != null
+                    ? Size.square(extent)
+                    : desktop
+                    ? Size(42, buttonSize ?? 44)
+                    : Size.square(buttonSize ?? 44),
+                padding: desktop ? EdgeInsets.zero : null,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                foregroundColor: iconColor ?? scheme.onSurface,
+              ),
+            ),
       );
     }
     if (context.isMornye) {
@@ -1186,9 +1207,10 @@ class HeaderCircleButton extends ConsumerWidget {
           padding: EdgeInsets.zero,
           minimumSize: Size.square(buttonSize ?? 44),
           borderRadius: BorderRadius.circular((buttonSize ?? 48) / 2),
-          // Desktop circles are a little brighter, with a monochrome glyph.
+          // Desktop circles take a monochrome glyph; in the dark theme their
+          // fill lands on the reference app's (50 on a 34 page).
           color: scheme.onSurface.withValues(
-            alpha: dark ? (desktop ? 0.12 : 0.10) : 0.06,
+            alpha: dark ? (desktop ? 0.075 : 0.10) : 0.06,
           ),
           onPressed: onPressed,
           child: AppIcon(
@@ -1203,9 +1225,10 @@ class HeaderCircleButton extends ConsumerWidget {
           message: tooltip,
           child: SizedBox.square(
             dimension: buttonSize ?? 44,
+            // The reference app's circle does not change under the pointer.
             child: MornyeGlassPress(
               radius: (buttonSize ?? 44) / 2,
-              enabled: onPressed != null,
+              enabled: onPressed != null && !desktop,
               child: desktop
                   ? DecoratedBox(
                       position: DecorationPosition.foreground,
@@ -1227,22 +1250,24 @@ class HeaderCircleButton extends ConsumerWidget {
         );
       }
       final blurEnabled = ref.watch(mornyeBlurEnabledProvider);
+      var style = IconButton.styleFrom(
+        minimumSize: Size.square(buttonSize ?? 44),
+        // Keep the glass circle at the button's size for the pointer.
+        tapTargetSize: desktop ? MaterialTapTargetSize.shrinkWrap : null,
+        foregroundColor: iconColor ?? scheme.onSurface,
+      );
+      if (desktop) style = _desktopCircleHover(scheme).merge(style);
       final button = IconButton(
         onPressed: onPressed,
         tooltip: tooltip,
         icon: AppIcon(mornyeIconFor(icon), size: iconSize),
-        style: IconButton.styleFrom(
-          minimumSize: Size.square(buttonSize ?? 44),
-          // Keep the glass circle at the button's size for the pointer.
-          tapTargetSize: desktop ? MaterialTapTargetSize.shrinkWrap : null,
-          foregroundColor: iconColor ?? scheme.onSurface,
-        ),
+        style: style,
       );
       return Center(
         widthFactor: 1,
         child: MornyeGlassPress(
           radius: (buttonSize ?? 48) / 2,
-          enabled: onPressed != null,
+          enabled: onPressed != null && !desktop,
           child: MornyeGlass.navigation(
             radius: (buttonSize ?? 48) / 2,
             tintColor:
