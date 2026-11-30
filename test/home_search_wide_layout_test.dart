@@ -259,6 +259,8 @@ void main() {
           expect(find.text('Open'), findsOneWidget);
           await tester.tap(find.text('Save Cover Art'));
           await tester.pump();
+          // The chosen row blinks before its action runs.
+          await tester.pump(const Duration(milliseconds: 120));
           await tester.pump();
         } else {
           await tester.longPress(cells.first);

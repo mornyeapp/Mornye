@@ -179,4 +179,65 @@ void main() {
     await tester.pump();
     expect(dragsEnabled, [false, true]);
   }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+  testWidgets('a press that opens a menu keeps macOS title bar drags off', (
+    tester,
+  ) async {
+    final covered = ValueNotifier(false);
+    addTearDown(covered.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: MornyeTheme.build(Brightness.dark),
+        home: Scaffold(
+          body: Stack(
+            fit: StackFit.expand,
+            children: [
+              Positioned(
+                top: 2,
+                left: 300,
+                child: IconButton(
+                  tooltip: 'More',
+                  icon: const Icon(Icons.more_horiz),
+                  onPressed: () {},
+                ),
+              ),
+              const Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                height: 52,
+                child: DesktopWindowDragArea(),
+              ),
+              // A menu's barrier covers the row as the press opens it.
+              ValueListenableBuilder<bool>(
+                valueListenable: covered,
+                builder: (context, value, _) => value
+                    ? const ModalBarrier(dismissible: false)
+                    : const SizedBox.shrink(),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    final button = tester.getCenter(find.byTooltip('More'));
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(mouse.removePointer);
+    await mouse.addPointer(location: const Offset(100, 26));
+    await tester.pump();
+    await mouse.moveTo(button);
+    await tester.pump();
+    expect(dragsEnabled, [false]);
+
+    await mouse.down(button);
+    covered.value = true;
+    await tester.pump();
+    await mouse.moveTo(const Offset(100, 40));
+    await tester.pump();
+    expect(dragsEnabled, [false]);
+
+    await mouse.up();
+    await tester.pump();
+    expect(dragsEnabled, [false, true]);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 }

@@ -172,6 +172,9 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Find Artwork'));
       await tester.pump();
+      // A Mornye menu row blinks before its action runs.
+      await tester.pump(const Duration(milliseconds: 120));
+      await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
       expect(find.text('Finding artwork...'), findsOneWidget);
 

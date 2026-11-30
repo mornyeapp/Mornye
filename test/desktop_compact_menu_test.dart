@@ -280,25 +280,59 @@ void main() {
     expect(highlighted(tester, 'Play'), isTrue);
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pump();
+    expect(highlighted(tester, 'Play'), isFalse);
+    await tester.pump(const Duration(milliseconds: 120));
     await tester.pump();
-    expect(menu, findsNothing);
     expect(chosen, ['Play']);
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(menu, findsNothing);
   });
 
-  testWidgets('the chosen action runs after the menu is gone', (tester) async {
-    bool? menuShown;
+  testWidgets('a chosen row blinks, then the menu fades as its action runs', (
+    tester,
+  ) async {
     final results = <bool>[];
-    final chosen = await openMenu(
-      tester,
-      results: results,
-      onPlay: () => menuShown = menu.evaluate().isNotEmpty,
-    );
-    await tester.tap(find.text('Play'));
+    final chosen = await openMenu(tester, results: results);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(mouse.removePointer);
+    await mouse.addPointer(location: tester.getCenter(find.text('Play')));
     await tester.pump();
+    expect(highlighted(tester, 'Play'), isTrue);
+    await mouse.down(tester.getCenter(find.text('Play')));
+    await mouse.up();
+    await tester.pump();
+    // The reference's row goes dark for four frames and lights for three.
+    expect(highlighted(tester, 'Play'), isFalse);
+    await mouse.moveTo(tester.getCenter(find.text('Favorite')));
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(highlighted(tester, 'Favorite'), isFalse);
+    await tester.pump(const Duration(milliseconds: 10));
+    expect(highlighted(tester, 'Play'), isTrue);
+    expect(chosen, isEmpty);
+    await tester.pump(const Duration(milliseconds: 50));
     await tester.pump();
     expect(chosen, ['Play']);
-    expect(menuShown, isFalse);
     expect(results, [true]);
+    // Then it fades as a dismissed menu does.
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(menuOpacity(tester), closeTo(0.54, 0.06));
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(menu, findsNothing);
+  });
+
+  testWidgets('Escape during the blink keeps the action from running', (
+    tester,
+  ) async {
+    final results = <bool>[];
+    final chosen = await openMenu(tester, results: results);
+    await tester.tap(find.text('Play'));
+    await tester.pump(const Duration(milliseconds: 20));
+    await tester.tapAt(const Offset(700, 500));
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(chosen, isEmpty);
+    expect(results, [false]);
+    expect(menu, findsNothing);
   });
 
   testWidgets('a disabled row does not close the menu', (tester) async {
@@ -381,8 +415,106 @@ void main() {
     );
     await tester.tap(find.text('Sort by artist'));
     await tester.pump();
+    await tester.pump(const Duration(milliseconds: 120));
     await tester.pump();
-    expect(menu, findsNothing);
     expect(picked, ['b']);
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(menu, findsNothing);
+  });
+
+  Future<List<String>> pumpSortButton(WidgetTester tester) async {
+    tester.view.physicalSize = const Size(800, 600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final picked = <String>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: MornyeTheme.build(Brightness.dark),
+        home: Scaffold(
+          body: Align(
+            alignment: Alignment.topLeft,
+            child: Padding(
+              padding: const EdgeInsets.all(40),
+              child: AppMenuButton<String>(
+                icon: const Icon(Icons.more_horiz),
+                items: const [
+                  AppMenuItem(value: 'a', label: 'Sort by title'),
+                  AppMenuItem(value: 'b', label: 'Sort by artist'),
+                ],
+                onSelected: picked.add,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    return picked;
+  }
+
+  testWidgets('a press opens the menu and chooses the row it ends on', (
+    tester,
+  ) async {
+    final picked = await pumpSortButton(tester);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(mouse.removePointer);
+    await mouse.addPointer(
+      location: tester.getCenter(find.byType(AppMenuButton<String>)),
+    );
+    await mouse.down(tester.getCenter(find.byType(AppMenuButton<String>)));
+    await tester.pump();
+    expect(menu, findsOneWidget);
+    await mouse.moveTo(tester.getCenter(find.text('Sort by artist')));
+    await tester.pump();
+    expect(highlighted(tester, 'Sort by artist'), isTrue);
+    await mouse.up();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 120));
+    await tester.pump();
+    expect(picked, ['b']);
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(menu, findsNothing);
+  });
+
+  testWidgets('a click leaves the menu open; a held press closes it', (
+    tester,
+  ) async {
+    final picked = await pumpSortButton(tester);
+    final button = tester.getCenter(find.byType(AppMenuButton<String>));
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(mouse.removePointer);
+    await mouse.addPointer(location: button);
+    await mouse.down(button);
+    await tester.pump(const Duration(milliseconds: 100));
+    await mouse.up();
+    await tester.pump(const Duration(milliseconds: 300));
+    // One menu, still open: the click that ends the press opens no other.
+    expect(menu, findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(menu, findsNothing);
+
+    await mouse.down(button);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(menu, findsOneWidget);
+    await mouse.up();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(menu, findsNothing);
+    expect(picked, isEmpty);
+  });
+
+  testWidgets('Escape fades the menu out with its highlight', (tester) async {
+    await openMenu(tester);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(mouse.removePointer);
+    await mouse.addPointer(location: tester.getCenter(find.text('Play')));
+    await tester.pump();
+    expect(highlighted(tester, 'Play'), isTrue);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(highlighted(tester, 'Play'), isTrue);
   });
 }

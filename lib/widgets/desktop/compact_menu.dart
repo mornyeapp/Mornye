@@ -1,11 +1,14 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
 import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 
 /// Height of one row of a [CompactMenu].
 const double compactMenuRowHeight = 24;
@@ -29,8 +32,17 @@ const double _windowMargin = 4;
 /// Gap between a control and the menu that opens under it.
 const double _controlGap = 4;
 
-/// A dismissed Mornye menu fades out over 11 frames, as measured.
+/// A Mornye menu fades out over 11 frames, as measured.
 const Duration _dismissFade = Duration(milliseconds: 190);
+
+/// A chosen Mornye row loses its highlight for four frames and has it back
+/// for three before the menu fades, as measured.
+const Duration _blinkOff = Duration(milliseconds: 67);
+const Duration _blinkOn = Duration(milliseconds: 50);
+
+/// A press that opened a menu and is released on no row after this long
+/// closes it; a shorter one was a click and leaves it open, as measured.
+const Duration _clickHold = Duration(milliseconds: 430);
 
 const double _radius = 12;
 const double _highlightRadius = 7;
@@ -78,14 +90,61 @@ class CompactMenuScope extends InheritedWidget {
   bool updateShouldNotify(CompactMenuScope oldWidget) => false;
 }
 
+/// On a Mornye computer, opens a button's menu as the button is pressed, as
+/// the reference app's pull-down buttons do, and drops the click that ends
+/// the press. [builder] gets the callback to give the button, which is
+/// [onOpen] itself anywhere else.
+class CompactMenuPress extends StatefulWidget {
+  const CompactMenuPress({
+    super.key,
+    required this.onOpen,
+    required this.builder,
+  });
+
+  final VoidCallback? onOpen;
+  final Widget Function(BuildContext context, VoidCallback? onPressed) builder;
+
+  @override
+  State<CompactMenuPress> createState() => _CompactMenuPressState();
+}
+
+class _CompactMenuPressState extends State<CompactMenuPress> {
+  bool _openedOnPress = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final onOpen = widget.onOpen;
+    if (onOpen == null || !isDesktopPlatform || !context.isMornye) {
+      return widget.builder(context, onOpen);
+    }
+    return Listener(
+      onPointerDown: (event) {
+        if (event.kind != PointerDeviceKind.mouse ||
+            event.buttons != kPrimaryMouseButton) {
+          return;
+        }
+        _openedOnPress = true;
+        onOpen();
+      },
+      // The button's click lands after this callback, so clear the mark
+      // once the release has been handled.
+      onPointerUp: (_) => scheduleMicrotask(() => _openedOnPress = false),
+      onPointerCancel: (_) => _openedOnPress = false,
+      child: widget.builder(context, () {
+        if (!_openedOnPress) onOpen();
+      }),
+    );
+  }
+}
+
 /// Shows the menu [builder] returns as a compact desktop menu, which opens
-/// in one frame and leaves in one once a row is chosen; dismissed in Mornye,
-/// it fades out. Its top-left corner sits at the bottom-left of [anchor], or
-/// above it with [preferAbove] or when there is no room below; a zero-size
-/// anchor is the pointer. [anchor] is a control's top left on screen with
-/// its size in layout pixels, as Mornye menus take it. Null centers the
-/// menu. Rows pop the menu's route with their value, and the future
-/// completes once a chosen menu is off screen.
+/// in one frame and leaves in one. In Mornye a chosen row blinks first, and
+/// the menu fades out however it closes. Its top-left corner sits at the
+/// bottom-left of [anchor], or above it with [preferAbove] or when there is
+/// no room below; a zero-size anchor is the pointer. [anchor] is a control's
+/// top left on screen with its size in layout pixels, as Mornye menus take
+/// it. Null centers the menu. Rows pop the menu's route with their value,
+/// and the future completes in the frame after the menu starts to leave.
 Future<T?> showCompactMenu<T>({
   required BuildContext context,
   required Rect? anchor,
@@ -109,7 +168,7 @@ Future<T?> showCompactMenu<T>({
       barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
     ),
   );
-  // The route leaves in the next frame; the chosen action runs after it.
+  // The chosen action runs once the route has started to leave.
   await SchedulerBinding.instance.endOfFrame;
   return value;
 }
@@ -129,7 +188,6 @@ class _CompactMenuRoute<T> extends PopupRoute<T> {
   final bool fadeOut;
   final CapturedThemes themes;
   final WidgetBuilder builder;
-  bool _chosen = false;
   CurvedAnimation? _opacity;
 
   @override
@@ -149,22 +207,12 @@ class _CompactMenuRoute<T> extends PopupRoute<T> {
       fadeOut ? _dismissFade : Duration.zero;
 
   @override
-  bool didPop(T? result) {
-    _chosen = result != null;
-    return super.didPop(result);
-  }
-
-  @override
   Widget buildTransitions(
     BuildContext context,
     Animation<double> animation,
     Animation<double> secondaryAnimation,
     Widget child,
   ) {
-    // A chosen row takes the menu away at once, before its action runs.
-    if (_chosen && animation.status == AnimationStatus.reverse) {
-      return const SizedBox.shrink();
-    }
     // Always wrapped, so the fade does not rebuild the menu under it.
     return FadeTransition(
       opacity: _opacity ??= CurvedAnimation(
@@ -281,9 +329,58 @@ class CompactMenu extends StatefulWidget {
   State<CompactMenu> createState() => _CompactMenuState();
 }
 
-class _CompactMenuState extends State<CompactMenu> {
+class _CompactMenuState extends State<CompactMenu>
+    with SingleTickerProviderStateMixin {
   /// Index into [_items] of the highlighted row, if any.
   int? _highlighted;
+
+  /// The row blinking before its action runs; the menu then ignores input.
+  int? _chosen;
+  late final AnimationController _blink = AnimationController(
+    vsync: this,
+    duration: _blinkOff + _blinkOn,
+  );
+
+  /// Pointers pressed since the menu opened. The release of any other one
+  /// ends the press that opened the menu.
+  final Set<int> _laterPresses = {};
+  final Timer _clickWindow = Timer(_clickHold, () {});
+
+  @override
+  void initState() {
+    super.initState();
+    GestureBinding.instance.pointerRouter.addGlobalRoute(_trackPress);
+  }
+
+  @override
+  void dispose() {
+    GestureBinding.instance.pointerRouter.removeGlobalRoute(_trackPress);
+    _clickWindow.cancel();
+    _blink.dispose();
+    super.dispose();
+  }
+
+  /// A press that opened the menu and was dragged onto a row chooses it on
+  /// release, as in the reference app; a long one released elsewhere closes
+  /// the menu.
+  void _trackPress(PointerEvent event) {
+    if (event is PointerDownEvent) {
+      _laterPresses.add(event.pointer);
+    } else if (event is PointerCancelEvent) {
+      _laterPresses.remove(event.pointer);
+    } else if (event is PointerUpEvent &&
+        !_laterPresses.remove(event.pointer) &&
+        event.kind == PointerDeviceKind.mouse &&
+        _chosen == null &&
+        (ModalRoute.isCurrentOf(context) ?? false)) {
+      final index = _highlighted;
+      if (index != null) {
+        _choose(index);
+      } else if (!_clickWindow.isActive) {
+        Navigator.maybePop(context);
+      }
+    }
+  }
 
   List<List<CompactMenuItem>> get _groups => [
     for (final group in widget.groups)
@@ -293,7 +390,37 @@ class _CompactMenuState extends State<CompactMenu> {
   List<CompactMenuItem> get _items => [for (final group in _groups) ...group];
 
   void _highlight(int? index) {
-    if (_highlighted != index) setState(() => _highlighted = index);
+    // A leaving menu fades with its highlight, as the reference app's does.
+    if (_chosen == null &&
+        _highlighted != index &&
+        (ModalRoute.isCurrentOf(context) ?? true)) {
+      setState(() => _highlighted = index);
+    }
+  }
+
+  /// Runs a row's action; in Mornye the row blinks first, as measured.
+  void _choose(int index) {
+    final onPressed = _items[index].onPressed;
+    if (onPressed == null || _chosen != null) return;
+    if (!context.isMornye) {
+      onPressed();
+      return;
+    }
+    setState(() {
+      _chosen = index;
+      _highlighted = null;
+    });
+    final lightsAt =
+        _blinkOff.inMicroseconds / (_blinkOff + _blinkOn).inMicroseconds;
+    _blink
+      ..addListener(() {
+        final lit = _blink.value >= lightsAt ? index : null;
+        if (_highlighted != lit) setState(() => _highlighted = lit);
+      })
+      ..forward().then((_) {
+        // Escape or a click outside may have closed the menu meanwhile.
+        if (mounted && (ModalRoute.isCurrentOf(context) ?? true)) onPressed();
+      });
   }
 
   void _move(int step) {
@@ -314,6 +441,7 @@ class _CompactMenuState extends State<CompactMenu> {
     if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
       return KeyEventResult.ignored;
     }
+    if (_chosen != null) return KeyEventResult.handled;
     final key = event.logicalKey;
     if (key == LogicalKeyboardKey.arrowDown) {
       _move(1);
@@ -323,9 +451,7 @@ class _CompactMenuState extends State<CompactMenu> {
         key == LogicalKeyboardKey.numpadEnter ||
         key == LogicalKeyboardKey.space) {
       final index = _highlighted;
-      if (event is KeyDownEvent && index != null) {
-        _items[index].onPressed?.call();
-      }
+      if (event is KeyDownEvent && index != null) _choose(index);
     } else if (key == LogicalKeyboardKey.escape) {
       Navigator.maybePop(context);
     } else {
@@ -449,7 +575,7 @@ class _CompactMenuState extends State<CompactMenu> {
           checked: item.checked ? true : null,
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onTap: item.onPressed,
+            onTap: enabled ? () => _choose(index) : null,
             child: SizedBox(
               height: subtitle == null
                   ? compactMenuRowHeight

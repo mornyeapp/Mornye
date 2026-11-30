@@ -7,6 +7,7 @@ import 'package:mornye/theme/material_expressive.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
+import 'package:mornye/widgets/desktop/compact_menu.dart' show CompactMenuPress;
 import 'package:mornye/widgets/mornye_context_menu.dart';
 
 /// One row of an [AppMenuButton].
@@ -57,10 +58,10 @@ class AppMenuButton<T extends Object> extends StatelessWidget {
   Widget build(BuildContext context) {
     if (context.isMornye) {
       return Builder(
-        builder: (buttonContext) => AppIconButton(
-          icon: icon,
-          tooltip: tooltip,
-          onPressed: items.isEmpty
+        builder: (buttonContext) => CompactMenuPress(
+          builder: (context, onPressed) =>
+              AppIconButton(icon: icon, tooltip: tooltip, onPressed: onPressed),
+          onOpen: items.isEmpty
               ? null
               : () async {
                   final picked = await showMornyeContextMenu<T>(

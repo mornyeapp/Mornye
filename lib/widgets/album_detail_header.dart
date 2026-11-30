@@ -23,6 +23,7 @@ import 'package:mornye/widgets/expressive_button_group.dart';
 import 'package:mornye/widgets/expressive_icon_button.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/desktop/compact_menu.dart' show CompactMenuPress;
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/desktop/detail_header.dart';
 import 'package:mornye/widgets/separated_wrap.dart';
@@ -1324,10 +1325,8 @@ class HeaderMoreButton extends StatelessWidget {
   final List<List<ContextMenuAction>> Function() groups;
 
   @override
-  Widget build(BuildContext context) => HeaderCircleButton(
-    icon: context.isMornye ? CupertinoIcons.ellipsis : Icons.more_horiz,
-    tooltip: MaterialLocalizations.of(context).showMenuTooltip,
-    onPressed: () => showContextMenu(
+  Widget build(BuildContext context) => CompactMenuPress(
+    onOpen: () => showContextMenu(
       context,
       position:
           contextMenuPositionBelow(context) ??
@@ -1337,6 +1336,11 @@ class HeaderMoreButton extends StatelessWidget {
       // Round while it stands alone; a capsule's buttons are marked plain.
       roundControl: true,
       groups: groups(),
+    ),
+    builder: (context, onPressed) => HeaderCircleButton(
+      icon: context.isMornye ? CupertinoIcons.ellipsis : Icons.more_horiz,
+      tooltip: MaterialLocalizations.of(context).showMenuTooltip,
+      onPressed: onPressed,
     ),
   );
 }

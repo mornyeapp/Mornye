@@ -114,6 +114,7 @@ import 'package:mornye/widgets/song_row_tap.dart';
 import 'package:mornye/widgets/track_collection_quick_actions.dart';
 import 'package:mornye/widgets/two_finger_pinch_listener.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/desktop/compact_menu.dart' show CompactMenuPress;
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/home_pin_action.dart';
 import 'package:mornye/widgets/desktop/desktop_selection.dart';
@@ -600,10 +601,13 @@ class _QueueTabState extends ConsumerState<QueueTab> {
         widget.librarySection == 'all' && ref.watch(playerUiEnabledProvider);
     return [
       Builder(
-        builder: (buttonContext) => IconButton(
-          tooltip: MaterialLocalizations.of(context).moreButtonTooltip,
-          icon: const AppIcon.adaptive(Icons.more_horiz),
-          onPressed: () => showContextMenu(
+        builder: (buttonContext) => CompactMenuPress(
+          builder: (_, onPressed) => IconButton(
+            tooltip: MaterialLocalizations.of(context).moreButtonTooltip,
+            icon: const AppIcon.adaptive(Icons.more_horiz),
+            onPressed: onPressed,
+          ),
+          onOpen: () => showContextMenu(
             buttonContext,
             position: contextMenuPositionBelow(buttonContext) ?? Offset.zero,
             groups: [

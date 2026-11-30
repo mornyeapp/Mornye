@@ -304,11 +304,32 @@ class _DesktopWindowDragAreaState extends State<DesktopWindowDragArea> {
     return false;
   }
 
+  bool _pressing = false;
+  bool _leftWhilePressing = false;
+
   @override
   void dispose() {
     // An area removed under the pointer gets no exit.
     DesktopNoWindowDrag._hover(this, false);
     super.dispose();
+  }
+
+  /// A press on a button that opens a menu leaves the area under the menu;
+  /// the window stays still until that press ends.
+  void _onExit(PointerExitEvent event) {
+    if (_pressing) {
+      _leftWhilePressing = true;
+    } else {
+      DesktopNoWindowDrag._hover(this, false);
+    }
+  }
+
+  void _onPressEnd(PointerEvent event) {
+    _pressing = false;
+    if (_leftWhilePressing) {
+      _leftWhilePressing = false;
+      DesktopNoWindowDrag._hover(this, false);
+    }
   }
 
   void _onPointerDown(PointerDownEvent event) {
@@ -361,7 +382,14 @@ class _DesktopWindowDragAreaState extends State<DesktopWindowDragArea> {
           this,
           _onControl(event.position, event.viewId),
         ),
-        onExit: (_) => DesktopNoWindowDrag._hover(this, false),
+        onExit: _onExit,
+        child: area,
+      );
+      area = Listener(
+        behavior: HitTestBehavior.translucent,
+        onPointerDown: (_) => _pressing = true,
+        onPointerUp: _onPressEnd,
+        onPointerCancel: _onPressEnd,
         child: area,
       );
     }
