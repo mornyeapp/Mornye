@@ -968,36 +968,34 @@ class _MornyeLcdState extends State<_MornyeLcd> {
             cursor: SystemMouseCursors.basic,
             onEnter: (_) => _hovered.value = true,
             onExit: (_) => _hovered.value = false,
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: _toggleNowPlaying,
-              child: Row(
-                children: [
-                  _MornyeLcdArtwork(
-                    child: _Artwork(
-                      mediaItem: item,
-                      size: _MornyeLcd._artworkSize,
-                      radius: 5,
-                    ),
+            // Only the cover opens Now Playing; a click on the lines does
+            // nothing in the reference.
+            child: Row(
+              children: [
+                _MornyeLcdArtwork(
+                  child: _Artwork(
+                    mediaItem: item,
+                    size: _MornyeLcd._artworkSize,
+                    radius: 5,
                   ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    // Larger text sizes shrink the lines to the capsule
-                    // rather than clip them.
-                    child: LayoutBuilder(
-                      builder: (context, constraints) => FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: AlignmentDirectional.centerStart,
-                        child: SizedBox(
-                          width: constraints.maxWidth,
-                          child: lines,
-                        ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  // Larger text sizes shrink the lines to the capsule
+                  // rather than clip them.
+                  child: LayoutBuilder(
+                    builder: (context, constraints) => FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: AlignmentDirectional.centerStart,
+                      child: SizedBox(
+                        width: constraints.maxWidth,
+                        child: lines,
                       ),
                     ),
                   ),
-                  _MornyeLcdTrailing(mediaItem: item),
-                ],
-              ),
+                ),
+                _MornyeLcdTrailing(mediaItem: item),
+              ],
             ),
           ),
         ),
@@ -1183,7 +1181,7 @@ class _MornyeLcdArtworkState extends State<_MornyeLcdArtwork> {
             MotionPace.duration(const Duration(milliseconds: 250)),
             Curves.easeOut,
           );
-    return MouseRegion(
+    final cover = MouseRegion(
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
       child: AnimatedScale(
@@ -1225,6 +1223,17 @@ class _MornyeLcdArtworkState extends State<_MornyeLcdArtwork> {
             ),
           ],
         ),
+      ),
+    );
+    // Held, the reference's cover does not change; the release opens.
+    return Semantics(
+      button: true,
+      label: context.l10n.nowPlayingTitle,
+      child: GestureDetector(
+        key: const ValueKey('desktop-player-artwork'),
+        behavior: HitTestBehavior.opaque,
+        onTap: _toggleNowPlaying,
+        child: cover,
       ),
     );
   }

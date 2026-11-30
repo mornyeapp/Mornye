@@ -1319,6 +1319,17 @@ void main() {
           ),
           findsNothing,
         );
+
+        // Only the cover opens Now Playing; the lines do nothing.
+        addTearDown(() => desktopNowPlayingOpen.value = false);
+        await tester.tapAt(tester.getCenter(find.text('A song').first));
+        await tester.pump();
+        expect(desktopNowPlayingOpen.value, isFalse);
+        await tester.tap(find.byKey(const ValueKey('desktop-player-artwork')));
+        await tester.pump();
+        expect(desktopNowPlayingOpen.value, isTrue);
+        desktopNowPlayingOpen.value = false;
+        await tester.pumpAndSettle();
       },
     );
 
