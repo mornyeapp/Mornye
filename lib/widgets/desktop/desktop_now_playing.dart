@@ -31,6 +31,7 @@ import 'package:mornye/widgets/desktop/desktop_player_bar.dart'
 import 'package:mornye/widgets/desktop/desktop_window.dart';
 import 'package:mornye/widgets/lyrics_options_button.dart';
 import 'package:mornye/widgets/material_player_backdrop.dart';
+import 'package:mornye/widgets/mini_player_glyph.dart';
 import 'package:mornye/widgets/mornye_context_menu.dart';
 import 'package:mornye/widgets/mornye_playback_button.dart';
 import 'package:mornye/widgets/mornye_player_background.dart';
@@ -213,6 +214,9 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
                               DesktopCommand.miniPlayer,
                             ),
                             icon: CupertinoIcons.rectangle_on_rectangle,
+                            glyph: const MiniPlayerGlyph(
+                              key: ValueKey('desktop-now-playing-mini-glyph'),
+                            ),
                             onPressed: toggleDesktopMiniPlayer,
                           ),
                         ],
@@ -1167,12 +1171,16 @@ class _RoundButton extends StatelessWidget {
     required this.icon,
     required this.onPressed,
     this.selected = false,
+    this.glyph,
   });
 
   final String tooltip;
   final IconData icon;
   final VoidCallback onPressed;
   final bool selected;
+
+  /// Mornye only: a drawn glyph in place of [icon].
+  final Widget? glyph;
 
   @override
   Widget build(BuildContext context) {
@@ -1189,10 +1197,11 @@ class _RoundButton extends StatelessWidget {
             borderRadius: BorderRadius.circular(17.5),
             color: selected ? Colors.white.withValues(alpha: 0.9) : null,
             onPressed: onPressed,
-            child: AppIcon(
-              icon,
-              size: 18,
-              color: selected ? Colors.black : Colors.white,
+            child: IconTheme.merge(
+              data: IconThemeData(
+                color: selected ? Colors.black : Colors.white,
+              ),
+              child: glyph ?? AppIcon(icon, size: 18),
             ),
           ),
         ),

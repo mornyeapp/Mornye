@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:audio_service/audio_service.dart';
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoButton;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart' show RenderOpacity;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -239,6 +240,22 @@ void main() {
       expect(findByTooltip('Close (Esc)'), findsOneWidget);
       expect(findByTooltip('Lyrics (Ctrl+Shift+L)'), findsOneWidget);
       expect(findByTooltip('Up next (Ctrl+Shift+U)'), findsOneWidget);
+      // Mornye draws the mini player glyph, as the icon sets lack it.
+      final glyph = find.byKey(
+        const ValueKey('desktop-now-playing-mini-glyph'),
+      );
+      expect(glyph, mornye ? findsOneWidget : findsNothing);
+      if (mornye) {
+        expect(tester.getSize(glyph), const Size(22, 17.5));
+        expect(
+          tester.getCenter(glyph),
+          tester.getCenter(
+            find
+                .ancestor(of: glyph, matching: find.byType(CupertinoButton))
+                .first,
+          ),
+        );
+      }
       await tester.pumpWidget(const SizedBox.shrink());
     });
 
