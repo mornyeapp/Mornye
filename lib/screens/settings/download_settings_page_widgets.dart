@@ -252,6 +252,29 @@ class _MetadataSourceSelector extends ConsumerWidget {
       ].join('\n\n');
     }
 
+    if (MornyeSettingsForm.of(context)) {
+      final choices = {
+        '': defaultProviderLabel,
+        for (final ext in extState.extensions.where(
+          (e) => e.enabled && e.hasCustomSearch,
+        ))
+          ext.id: ext.displayName,
+      };
+      return SettingsSearchTarget(
+        label: context.l10n.optionsPrimaryProvider,
+        child: SettingsFormChoiceRow(
+          title: context.l10n.optionsPrimaryProvider,
+          labels: choices.values.toList(),
+          selectedIndex: choices.keys.toList().indexOf(searchProvider),
+          onChanged: (index) => ref
+              .read(settingsProvider.notifier)
+              .setSearchProvider(choices.keys.elementAt(index)),
+          // The form's notes are tight; a blank line reads as a gap.
+          note: subtitle.replaceAll('\n\n', '\n'),
+        ),
+      );
+    }
+
     final content = Padding(
       padding: settingsRowPadding(context, const EdgeInsets.all(16)),
       child: Column(
@@ -322,6 +345,23 @@ class _DefaultSearchTabSelector extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(settingsProvider);
     final current = settings.defaultSearchTab;
+    const tabs = ['all', 'track', 'artist', 'album', 'playlist'];
+
+    if (MornyeSettingsForm.of(context)) {
+      return SettingsSearchTarget(
+        label: context.l10n.optionsDefaultSearchTab,
+        child: SettingsFormChoiceRow(
+          title: context.l10n.optionsDefaultSearchTab,
+          labels: [for (final tab in tabs) _labelForTab(context, tab)],
+          // An unknown stored tab reads as the first, as the chips show none.
+          selectedIndex: tabs.contains(current) ? tabs.indexOf(current) : 0,
+          onChanged: (index) => ref
+              .read(settingsProvider.notifier)
+              .setDefaultSearchTab(tabs[index]),
+          note: context.l10n.optionsDefaultSearchTabSubtitle,
+        ),
+      );
+    }
 
     final content = Padding(
       padding: settingsRowPadding(
@@ -347,13 +387,7 @@ class _DefaultSearchTabSelector extends ConsumerWidget {
           const SizedBox(height: 12),
           SettingsChoiceGrid(
             children: [
-              for (final tab in const [
-                'all',
-                'track',
-                'artist',
-                'album',
-                'playlist',
-              ])
+              for (final tab in tabs)
                 SettingsChoiceChip(
                   icon: switch (tab) {
                     'track' => Icons.music_note,
