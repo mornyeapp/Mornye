@@ -577,9 +577,12 @@ class SettingsItem extends StatelessWidget {
     final selected = this.selected;
     final dimmed = SettingsDimmed.of(context);
     // Action rows pass an empty box to drop the page arrow or to hold a
-    // spinner's place; the form needs neither.
+    // spinner's place, and some rows pass the arrow itself; the form's push
+    // button needs none of them.
     final trailing = switch (this.trailing) {
       SizedBox(child: null) => null,
+      AppIcon(icon: Icons.chevron_right) => null,
+      Icon(icon: Icons.chevron_right) => null,
       final other => other,
     };
     // A running action, which sits in a SettingsDimmed, keeps its button

@@ -503,6 +503,31 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('a row with its own arrow opens from a push button', (
+    tester,
+  ) async {
+    var opened = 0;
+    await pump(
+      tester,
+      ListView(
+        children: [
+          SettingsGroup(
+            children: [
+              SettingsItem(
+                title: 'Statistics',
+                trailing: const AppIcon.adaptive(Icons.chevron_right),
+                onTap: () => opened++,
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+
+    await tester.tap(find.widgetWithText(SettingsFormPushButton, 'Statistics'));
+    expect(opened, 1);
+  });
+
   testWidgets('an action button is a push button of its own width', (
     tester,
   ) async {
