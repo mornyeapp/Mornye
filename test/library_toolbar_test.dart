@@ -396,7 +396,9 @@ void main() {
   testWidgets('the desktop sort menu opens below its button when it fits', (
     tester,
   ) async {
-    await pumpLibrary(tester, desktop: true);
+    // Song lists open the sort sheet instead, which holds several picks. A
+    // page that sorts by one mode still opens the menu.
+    await pumpLibrary(tester, desktop: true, librarySection: 'playlists');
     tester.view.physicalSize = const Size(1280, 1200);
     for (var i = 0; i < 10; i++) {
       await tester.pump(const Duration(milliseconds: 50));
@@ -437,11 +439,13 @@ void main() {
         await tester.ensureVisible(choice);
         await tester.pump(const Duration(milliseconds: 300));
         await tester.tap(choice);
-        if (mornye) {
-          await tester.ensureVisible(find.text(l10n.libraryFilterApply));
-          await tester.pump(const Duration(milliseconds: 300));
-          await tester.tap(find.text(l10n.libraryFilterApply));
-        }
+        // Material saves its picks with Save, Mornye applies its sheet.
+        final confirm = find.text(
+          mornye ? l10n.libraryFilterApply : l10n.dialogSave,
+        );
+        await tester.ensureVisible(confirm);
+        await tester.pump(const Duration(milliseconds: 300));
+        await tester.tap(confirm);
         for (var i = 0; i < 10; i++) {
           await tester.pump(const Duration(milliseconds: 50));
         }
@@ -498,10 +502,12 @@ void main() {
         expect(find.text(l10n.libraryFilterSortSizeLargest), findsOneWidget);
         expect(find.text(l10n.libraryFilterSortSizeSmallest), findsOneWidget);
         await tester.tap(find.text(l10n.libraryFilterSortSizeLargest));
-        if (mornye) {
-          await tester.ensureVisible(find.text(l10n.libraryFilterApply));
-          await tester.tap(find.text(l10n.libraryFilterApply));
-        }
+        final confirm = find.text(
+          mornye ? l10n.libraryFilterApply : l10n.dialogSave,
+        );
+        await tester.ensureVisible(confirm);
+        await tester.pump(const Duration(milliseconds: 300));
+        await tester.tap(confirm);
         for (var i = 0; i < 10; i++) {
           await tester.pump(const Duration(milliseconds: 50));
         }
@@ -624,11 +630,12 @@ void main() {
           await tester.ensureVisible(choice);
           await tester.pump(const Duration(milliseconds: 300));
           await tester.tap(choice);
-          if (mornye) {
-            await tester.ensureVisible(find.text(l10n.libraryFilterApply));
-            await tester.pump(const Duration(milliseconds: 300));
-            await tester.tap(find.text(l10n.libraryFilterApply));
-          }
+          final confirm = find.text(
+            mornye ? l10n.libraryFilterApply : l10n.dialogSave,
+          );
+          await tester.ensureVisible(confirm);
+          await tester.pump(const Duration(milliseconds: 300));
+          await tester.tap(confirm);
           for (var i = 0; i < 10; i++) {
             await tester.pump(const Duration(milliseconds: 50));
           }
