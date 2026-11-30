@@ -498,7 +498,7 @@ class _CompactMenuState extends State<CompactMenu>
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(_radius),
                 child: BackdropFilter(
-                  filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+                  filter: palette.backdrop,
                   child: ColoredBox(
                     color: palette.fill,
                     child: ScrollConfiguration(
@@ -635,9 +635,30 @@ class _Palette {
   final bool dark;
   final Color accent;
 
+  /// The reference app's dark menu lets about half of what is behind it
+  /// show, blurred and a little more vivid: 54 to 58 over a 33 list.
   Color get fill => dark
-      ? const Color(0xff373637).withValues(alpha: 0.92)
+      ? const Color(0xff50535a).withValues(alpha: 0.45)
       : const Color(0xfff6f6f6).withValues(alpha: 0.90);
+
+  ImageFilter get backdrop {
+    final blur = ImageFilter.blur(sigmaX: 20, sigmaY: 20);
+    return dark ? ImageFilter.compose(outer: _vivid, inner: blur) : blur;
+  }
+
+  static final _vivid = _saturation(1.4);
+
+  static ColorFilter _saturation(double amount) {
+    const red = 0.2126, green = 0.7152, blue = 0.0722;
+    final rest = 1 - amount;
+    return ColorFilter.matrix([
+      red * rest + amount, green * rest, blue * rest, 0, 0, //
+      red * rest, green * rest + amount, blue * rest, 0, 0, //
+      red * rest, green * rest, blue * rest + amount, 0, 0, //
+      0, 0, 0, 1, 0, //
+    ]);
+  }
+
   Color get text => dark
       ? Colors.white.withValues(alpha: 0.88)
       : Colors.black.withValues(alpha: 0.85);
