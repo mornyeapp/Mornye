@@ -475,12 +475,16 @@ class _CompactMenuState extends State<CompactMenu>
       decoration: TextDecoration.none,
     );
     final groups = _groups;
+    // A checkmark anywhere sets every row's text past the icon column, as a
+    // native menu does; otherwise a row without an icon starts at its edge.
+    final checkColumn = _items.any((item) => item.checked);
     var index = 0;
     final rows = <Widget>[
       const SizedBox(height: compactMenuVerticalPadding),
       for (final (position, group) in groups.indexed) ...[
         if (position > 0) _Separator(color: palette.separator),
-        for (final item in group) _row(index++, item, style, palette),
+        for (final item in group)
+          _row(index++, item, style, palette, checkColumn: checkColumn),
       ],
       const SizedBox(height: compactMenuVerticalPadding),
     ];
@@ -527,8 +531,9 @@ class _CompactMenuState extends State<CompactMenu>
     int index,
     CompactMenuItem item,
     TextStyle style,
-    _Palette palette,
-  ) {
+    _Palette palette, {
+    required bool checkColumn,
+  }) {
     final enabled = item.onPressed != null;
     final lit = enabled && _highlighted == index;
     final color = lit
@@ -537,6 +542,7 @@ class _CompactMenuState extends State<CompactMenu>
         ? palette.text
         : palette.disabled;
     final glyph = item.checked ? CupertinoIcons.checkmark : item.icon;
+    final slot = glyph != null || checkColumn;
     final subtitle = item.subtitle;
     Widget label = Text(
       item.label,
@@ -597,15 +603,17 @@ class _CompactMenuState extends State<CompactMenu>
                     ),
                     child: Row(
                       children: [
-                        SizedBox(
-                          width: _iconSlot,
-                          child: glyph == null
-                              ? null
-                              : Icon(glyph, size: _iconSlot, color: color),
-                        ),
-                        const SizedBox(
-                          width: _textStart - _iconStart - _iconSlot,
-                        ),
+                        if (slot) ...[
+                          SizedBox(
+                            width: _iconSlot,
+                            child: glyph == null
+                                ? null
+                                : Icon(glyph, size: _iconSlot, color: color),
+                          ),
+                          const SizedBox(
+                            width: _textStart - _iconStart - _iconSlot,
+                          ),
+                        ],
                         Flexible(child: label),
                         if (item.disclosure) ...[
                           const SizedBox(width: 12),

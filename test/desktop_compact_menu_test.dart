@@ -144,6 +144,64 @@ void main() {
     expect(colorOf(tester, 'Shuffle'), Colors.white.withValues(alpha: 0.25));
   });
 
+  testWidgets('only playing and sharing rows keep a symbol, the rest start '
+      'at the edge', (tester) async {
+    tester.view.physicalSize = const Size(800, 600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: MornyeTheme.build(Brightness.dark),
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showContextMenu(
+                context,
+                position: const Offset(100, 100),
+                groups: [
+                  [
+                    ContextMenuAction(
+                      icon: Icons.play_arrow,
+                      label: 'Play',
+                      onSelected: () {},
+                    ),
+                    ContextMenuAction(
+                      icon: Icons.download,
+                      label: 'Download',
+                      onSelected: () {},
+                    ),
+                  ],
+                  [
+                    ContextMenuAction(
+                      icon: Icons.ios_share,
+                      label: 'Share',
+                      onSelected: () {},
+                    ),
+                  ],
+                ],
+              ),
+              child: const Text('Open'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pump();
+    final panel = tester.getRect(menu);
+    Finder iconsOf(String label) => find.descendant(
+      of: find.ancestor(of: find.text(label), matching: find.byType(Row)),
+      matching: find.byType(Icon),
+    );
+    // As in the reference app's song menu: Play and Share keep their
+    // symbols, Download is text from the icon's edge.
+    expect(iconsOf('Play'), findsOneWidget);
+    expect(iconsOf('Share'), findsOneWidget);
+    expect(iconsOf('Download'), findsNothing);
+    expect(tester.getRect(find.text('Play')).left - panel.left, 39.5);
+    expect(tester.getRect(find.text('Download')).left - panel.left, 16.5);
+  });
+
   testWidgets('quick actions are the first group, set apart by a separator', (
     tester,
   ) async {

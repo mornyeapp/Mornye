@@ -1341,8 +1341,29 @@ class MornyeContextMenu extends StatelessWidget {
     );
   }
 
+  /// The rows the reference app's desktop menus give a symbol: playing,
+  /// queueing, stations and sharing. Its other rows are text only.
+  static final _compactSymbols = <IconData>{
+    Icons.play_arrow,
+    Icons.play_arrow_rounded,
+    Icons.shuffle,
+    Icons.playlist_play,
+    Icons.queue_music,
+    Icons.radio,
+    Icons.sensors,
+    Icons.ios_share,
+    Icons.share,
+    CupertinoIcons.play,
+    CupertinoIcons.play_fill,
+    CupertinoIcons.shuffle,
+    CupertinoIcons.share,
+    CupertinoIcons.share_solid,
+  };
+
   CompactMenuItem _compactItem(MornyeMenuAction action) => CompactMenuItem(
-    icon: action.icon == null ? null : mornyeIconFor(action.icon!),
+    icon: action.icon == null || !_compactSymbols.contains(action.icon)
+        ? null
+        : mornyeIconFor(action.icon!),
     label: action.label,
     subtitle: action.subtitle,
     onPressed: action.onPressed,
