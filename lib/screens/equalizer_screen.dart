@@ -33,6 +33,7 @@ import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/expressive_icon_button.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/mornye_level_slider.dart';
+import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/slider_value_header.dart';
 
@@ -289,6 +290,8 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
     final notifier = ref.read(equalizerProvider.notifier);
     final l10n = context.l10n;
     final mornye = context.isMornye;
+    // The desktop form's group lines already part the groups.
+    final groupGap = MornyeSettingsForm.of(context) ? 0.0 : 28.0;
     void update(EqualizerSettings next) => notifier.update(next);
     void setEnabled(bool v) =>
         update(ref.read(equalizerProvider).settings.copyWith(enabled: v));
@@ -332,7 +335,7 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
             error,
             section(SettingsGroup(children: [const _EqualizerOverview()])),
             // The value cell names the group, so it needs no header.
-            const SliverToBoxAdapter(child: SizedBox(height: 28)),
+            SliverToBoxAdapter(child: SizedBox(height: groupGap)),
             section(
               SettingsGroup(
                 children: [
@@ -559,7 +562,7 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
           ),
           if (mornye) ...[
             // iOS keeps a destructive command in its own group at the end.
-            const SliverToBoxAdapter(child: SizedBox(height: 28)),
+            SliverToBoxAdapter(child: SizedBox(height: groupGap)),
             section(
               SettingsGroup(
                 children: [

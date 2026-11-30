@@ -11,8 +11,19 @@ class _Footnote extends StatelessWidget {
     builder: (context, constraints) {
       final inset = settingsHorizontalInset(context, constraints.maxWidth) + 16;
       final theme = Theme.of(context);
+      // The form's notes sit on its control column.
+      final column = MornyeSettingsForm.of(context)
+          ? settingsFormColumn(constraints.maxWidth)
+          : null;
       return Padding(
-        padding: EdgeInsets.fromLTRB(inset, 4, inset, 8),
+        padding: column == null
+            ? EdgeInsets.fromLTRB(inset, 4, inset, 8)
+            : EdgeInsetsDirectional.fromSTEB(
+                column.controls,
+                0,
+                column.right,
+                8,
+              ),
         child: Text(
           text,
           style: theme.textTheme.bodySmall?.copyWith(
@@ -77,6 +88,13 @@ class _ActionRow extends StatelessWidget {
         : destructive
         ? colors.error
         : colors.primary;
+    if (MornyeSettingsForm.of(context)) {
+      return SettingsFormButtonRow(
+        title: label,
+        titleColor: destructive ? colors.error : null,
+        onPressed: onTap,
+      );
+    }
     return Semantics(
       button: true,
       child: Column(
@@ -470,7 +488,10 @@ class _BandEditor extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: EdgeInsets.symmetric(horizontal: tokens.gapLg),
+            padding: settingsRowPadding(
+              context,
+              EdgeInsets.symmetric(horizontal: tokens.gapLg),
+            ),
             child: SizedBox(
               width: double.infinity,
               child: _countPicker(context, ref, count),
@@ -772,12 +793,14 @@ class _SliderTile extends ConsumerWidget {
     final colors = theme.colorScheme;
     final tokens = context.tokens;
     final mornye = context.isMornye;
+    // The desktop form draws its own slider and no hairlines between rows.
+    final levelSlider = mornye && !MornyeSettingsForm.of(context);
     final content = Padding(
       padding: EdgeInsetsDirectional.fromSTEB(
         tokens.rowPaddingH + (indented && !mornye ? 24 + tokens.rowIconGap : 0),
         tokens.rowPaddingVCompact,
         tokens.rowPaddingH,
-        mornye ? 0 : tokens.gapXs,
+        levelSlider ? 0 : tokens.gapXs,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -795,7 +818,7 @@ class _SliderTile extends ConsumerWidget {
                     size: 24,
                   ),
           ),
-          if (mornye)
+          if (levelSlider)
             MornyeLevelSlider(
               value: value.clamp(min, max),
               min: min,
@@ -821,7 +844,7 @@ class _SliderTile extends ConsumerWidget {
     );
     return SettingsSearchTarget(
       label: title,
-      child: mornye && !last
+      child: levelSlider && !last
           ? Column(
               mainAxisSize: MainAxisSize.min,
               children: [

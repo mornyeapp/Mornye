@@ -58,7 +58,10 @@ class _ModePicker extends ConsumerWidget {
     final l10n = context.l10n;
     final tokens = context.tokens;
     return Padding(
-      padding: EdgeInsets.fromLTRB(tokens.gapLg, tokens.gapLg, tokens.gapLg, 0),
+      padding: settingsRowPadding(
+        context,
+        EdgeInsets.fromLTRB(tokens.gapLg, tokens.gapLg, tokens.gapLg, 0),
+      ),
       child: _Segments(
         labels: [l10n.equalizerModeGraphic, l10n.equalizerModeParametric],
         selected: parametric ? 1 : 0,
