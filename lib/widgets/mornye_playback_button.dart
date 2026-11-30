@@ -38,6 +38,9 @@ class MornyePlaybackButton extends StatefulWidget {
     this.loading = false,
     this.pointerPress = false,
     this.pressDiameter = 32,
+    this.pressOffset = Offset.zero,
+    this.offsetGlyph,
+    this.glyphOffset = Offset.zero,
   });
 
   final IconData icon;
@@ -54,6 +57,15 @@ class MornyePlaybackButton extends StatefulWidget {
 
   /// Diameter of the [pointerPress] disc, centered on the button.
   final double pressDiameter;
+
+  /// How far the [pointerPress] disc's center sits from the button's.
+  final Offset pressOffset;
+
+  /// A [pointerPress] glyph drawn [glyphOffset] off center, which it keeps
+  /// through a swap.
+  final IconData? offsetGlyph;
+
+  final Offset glyphOffset;
 
   @override
   State<MornyePlaybackButton> createState() => _MornyePlaybackButtonState();
@@ -212,9 +224,15 @@ class _MornyePlaybackButtonState extends State<MornyePlaybackButton>
   /// The capsule's glyph: shrinks while held, and a new glyph grows in from
   /// nothing on a bouncy spring after the old one shrinks away.
   Widget _pointerGlyph(bool reduceMotion) {
+    final icon = Icon(widget.icon);
     final current = widget.loading
         ? const Center(child: AppLoadingIndicator(size: 32, strokeWidth: 3))
-        : KeyedSubtree(key: ValueKey(widget.icon), child: Icon(widget.icon));
+        : KeyedSubtree(
+            key: ValueKey(widget.icon),
+            child: widget.icon == widget.offsetGlyph
+                ? Transform.translate(offset: widget.glyphOffset, child: icon)
+                : icon,
+          );
     final crossfade = MornyeMotion.effects;
     final glyph = SizedBox.square(
       dimension: widget.iconSize,
@@ -431,13 +449,16 @@ class _MornyePlaybackButtonState extends State<MornyePlaybackButton>
               child: OverflowBox(
                 maxWidth: diameter,
                 maxHeight: diameter,
-                child: SizedBox.square(
-                  key: const ValueKey('mornye-playback-press-disc'),
-                  dimension: diameter,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: Colors.black.withValues(alpha: shade),
+                child: Transform.translate(
+                  offset: widget.pressOffset,
+                  child: SizedBox.square(
+                    key: const ValueKey('mornye-playback-press-disc'),
+                    dimension: diameter,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: Colors.black.withValues(alpha: shade),
+                      ),
                     ),
                   ),
                 ),

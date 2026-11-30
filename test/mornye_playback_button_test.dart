@@ -44,6 +44,9 @@ void main() {
     WidgetTester tester, {
     required IconData icon,
     VoidCallback? onPressed,
+    Offset pressOffset = Offset.zero,
+    IconData? offsetGlyph,
+    Offset glyphOffset = Offset.zero,
   }) {
     final style = IconButton.styleFrom(
       minimumSize: const Size.square(32),
@@ -65,6 +68,9 @@ void main() {
                 padding: const EdgeInsets.all(5),
                 pointerPress: true,
                 pressDiameter: 40,
+                pressOffset: pressOffset,
+                offsetGlyph: offsetGlyph,
+                glyphOffset: glyphOffset,
                 onPressed: onPressed ?? () {},
               ),
             ),
@@ -119,6 +125,35 @@ void main() {
     await tester.pumpAndSettle();
     expect(discShade(tester), 0);
     expect(tester.getRect(icon).width, iconWidth);
+  });
+
+  testWidgets('the disc and one glyph can sit off the button center', (
+    tester,
+  ) async {
+    await pumpCapsuleButton(
+      tester,
+      icon: CupertinoIcons.play_fill,
+      pressOffset: const Offset(-0.75, 0),
+      offsetGlyph: CupertinoIcons.play_fill,
+      glyphOffset: const Offset(1.25, 0),
+    );
+    final center = tester.getCenter(find.byType(IconButton));
+    expect(tester.getCenter(disc), center + const Offset(-0.75, 0));
+    expect(
+      tester.getCenter(find.byIcon(CupertinoIcons.play_fill)),
+      center + const Offset(1.25, 0),
+    );
+
+    // Another glyph stays centered.
+    await pumpCapsuleButton(
+      tester,
+      icon: CupertinoIcons.pause_fill,
+      offsetGlyph: CupertinoIcons.play_fill,
+      glyphOffset: const Offset(1.25, 0),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(find.byIcon(CupertinoIcons.pause_fill)), center);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('a mouse press dragged off the capsule still acts on release', (

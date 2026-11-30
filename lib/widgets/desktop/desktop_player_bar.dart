@@ -639,6 +639,10 @@ class _Transport extends ConsumerWidget {
               pointerPress: true,
               // Press discs: 40 pt behind play, 31 behind the skips.
               pressDiameter: 40,
+              // The reference's play triangle sits 1.25pt right of the
+              // button's center, its pause bars on it.
+              offsetGlyph: CupertinoIcons.play_fill,
+              glyphOffset: const Offset(1.25, 0),
               onPressed: onPlayPause,
             ),
             MornyePlaybackButton(
@@ -654,6 +658,9 @@ class _Transport extends ConsumerWidget {
               ),
               pointerPress: true,
               pressDiameter: 31,
+              // Measured: the reference's disc sits 0.75pt left of the
+              // glyph's center.
+              pressOffset: const Offset(-0.75, 0),
               onPressed: onNext,
             ),
           ],
