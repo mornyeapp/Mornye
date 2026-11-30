@@ -431,7 +431,7 @@ class _ContributorItem extends StatelessWidget {
     }
 
     if (MornyeSettingsForm.of(context)) {
-      return _FormLinkRow(
+      return SettingsFormLinkRow(
         leading: avatar(24),
         title: name,
         subtitle: description,
@@ -740,7 +740,7 @@ class _AboutSettingsItem extends StatelessWidget {
     if (MornyeSettingsForm.of(context)) {
       return SettingsSearchTarget(
         label: title,
-        child: _FormLinkRow(
+        child: SettingsFormLinkRow(
           leading: AppIcon(
             context.adaptiveIcon(icon),
             color: colorScheme.primary,
@@ -812,68 +812,5 @@ class _AboutSettingsItem extends StatelessWidget {
       ],
     );
     return SettingsSearchTarget(label: title, child: content);
-  }
-}
-
-/// A link row in the desktop Settings form: a small picture or glyph, the
-/// title over its note and a small chevron, on the control column.
-class _FormLinkRow extends StatelessWidget {
-  const _FormLinkRow({
-    required this.leading,
-    required this.title,
-    this.subtitle,
-    this.onTap,
-  });
-
-  final Widget leading;
-  final String title;
-  final String? subtitle;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final subtitle = this.subtitle;
-    return Semantics(
-      button: onTap != null,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(6),
-        hoverColor: colors.onSurface.withValues(alpha: 0.05),
-        highlightColor: colors.onSurface.withValues(alpha: 0.08),
-        splashFactory: NoSplash.splashFactory,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 5),
-          child: Row(
-            children: [
-              SizedBox.square(dimension: 24, child: Center(child: leading)),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(title, style: theme.textTheme.bodyLarge),
-                    if (subtitle != null)
-                      Text(
-                        subtitle,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: colors.onSurfaceVariant,
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-              if (onTap != null)
-                AppIcon(
-                  Icons.chevron_right,
-                  size: 14,
-                  color: colors.onSurfaceVariant,
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
   }
 }

@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:flutter/gestures.dart' show kPrimaryButton;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_tokens.dart';
+import 'package:mornye/widgets/app_icon.dart';
 
 /// Sets the desktop Settings pane in the Mornye style. Inside it the shared
 /// settings rows draw themselves as the reference app's Settings window form:
@@ -925,6 +926,74 @@ class _KnobShape extends SliderComponentShape {
           Colors.white,
           enableAnimation.value,
         )!,
+    );
+  }
+}
+
+/// A link row in the desktop Settings form: a small picture or glyph, the
+/// title over its note and a small trailing glyph, on the control column.
+class SettingsFormLinkRow extends StatelessWidget {
+  const SettingsFormLinkRow({
+    super.key,
+    required this.leading,
+    required this.title,
+    this.subtitle,
+    this.trailingIcon = Icons.chevron_right,
+    this.onTap,
+  });
+
+  final Widget leading;
+  final String title;
+  final String? subtitle;
+
+  /// What a click does: a chevron opens a page, a box with an arrow a link.
+  final IconData trailingIcon;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final subtitle = this.subtitle;
+    return Semantics(
+      button: onTap != null,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(6),
+        hoverColor: colors.onSurface.withValues(alpha: 0.05),
+        highlightColor: colors.onSurface.withValues(alpha: 0.08),
+        splashFactory: NoSplash.splashFactory,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 5),
+          child: Row(
+            children: [
+              SizedBox.square(dimension: 24, child: Center(child: leading)),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title, style: theme.textTheme.bodyLarge),
+                    if (subtitle != null)
+                      Text(
+                        subtitle,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              if (onTap != null)
+                AppIcon.adaptive(
+                  trailingIcon,
+                  size: 14,
+                  color: colors.onSurfaceVariant,
+                ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
