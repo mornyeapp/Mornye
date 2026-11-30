@@ -1524,37 +1524,34 @@ class _BandTabButtonState extends State<_BandTabButton> {
           child: SizedBox(
             width: widget.width,
             height: _SettingsTabBand.tabHeight,
-            // The open tab sits in a raised box with a dark rim, as measured.
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: tab.selected
-                    ? colors.onSurface.withValues(alpha: dark ? 0.1 : 0.06)
-                    : _pressed
-                    ? colors.onSurface.withValues(alpha: 0.05)
-                    : null,
-                borderRadius: BorderRadius.circular(7),
-                border: tab.selected
-                    ? Border.all(
-                        color: Colors.black.withValues(alpha: dark ? 0.5 : 0.1),
-                        width: 0.5,
-                      )
-                    : null,
-              ),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  SizedBox(height: 24, child: Center(child: tab.icon(color))),
-                  const SizedBox(height: 2),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 4),
-                    child: Text(
-                      tab.label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: widget.labelStyle.copyWith(color: color),
+            // The open tab sits in a raised box, as measured.
+            child: CustomPaint(
+              foregroundPainter: tab.selected ? _TabRim(dark: dark) : null,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: tab.selected
+                      ? colors.onSurface.withValues(alpha: dark ? 0.11 : 0.06)
+                      : _pressed
+                      ? colors.onSurface.withValues(alpha: 0.05)
+                      : null,
+                  borderRadius: BorderRadius.circular(_TabRim.radius),
+                ),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    SizedBox(height: 24, child: Center(child: tab.icon(color))),
+                    const SizedBox(height: 2),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      child: Text(
+                        tab.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: widget.labelStyle.copyWith(color: color),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -1562,6 +1559,39 @@ class _BandTabButtonState extends State<_BandTabButton> {
       ),
     );
   }
+}
+
+/// The open tab's 0.5 pt rim: lit along the top and bottom and dark down the
+/// sides, as on 2x captures (about 96 and 90 against 14 on a 42 band).
+class _TabRim extends CustomPainter {
+  const _TabRim({required this.dark});
+
+  final bool dark;
+
+  static const double radius = 7;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = (Offset.zero & size).deflate(0.25);
+    final top = Colors.white.withValues(alpha: dark ? 0.16 : 0.7);
+    final bottom = Colors.white.withValues(alpha: dark ? 0.13 : 0.7);
+    final shade = Colors.black.withValues(alpha: dark ? 0.8 : 0.12);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(rect, const Radius.circular(radius - 0.25)),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 0.5
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [top, shade, shade, bottom],
+          stops: const [0, 0.2, 0.8, 1],
+        ).createShader(rect),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_TabRim oldDelegate) => oldDelegate.dark != dark;
 }
 
 /// The chevron that lists the tabs a narrow window leaves out.
