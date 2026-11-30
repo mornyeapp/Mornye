@@ -168,6 +168,23 @@ void main() {
     expect(radioTabPage.value, RadioTabPage.stations);
   });
 
+  testWidgets('a Mornye computer takes a compact control, centered', (
+    tester,
+  ) async {
+    debugDesktopPlatformOverride = true;
+    addTearDown(() => debugDesktopPlatformOverride = null);
+    await _pump(tester, mornye: true);
+    tester.view.physicalSize = const Size(1000, 900);
+    await tester.pumpAndSettle();
+    final control = find.byType(MornyeSegmentedControl);
+    expect(tester.widget<MornyeSegmentedControl>(control).compact, isTrue);
+    final rect = tester.getRect(control);
+    expect(rect.height, 36);
+    // As wide as its labels, not the page.
+    expect(rect.width, lessThanOrEqualTo(480));
+    expect(rect.center.dx, closeTo(500, 0.5));
+  });
+
   testWidgets('a Mornye page left and returned to is not built again', (
     tester,
   ) async {

@@ -4,6 +4,7 @@ import 'package:mornye/providers/podcast_provider.dart';
 import 'package:mornye/screens/podcasts/podcast_show_screen.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/animation_utils.dart';
 import 'package:mornye/widgets/podcasts/podcast_common.dart';
 import 'package:mornye/widgets/track_card.dart';
@@ -45,9 +46,13 @@ class PodcastShowRow extends StatelessWidget {
   }
 }
 
-/// The corner radius of a show cover in a grid or shelf.
-double podcastCoverRadius(BuildContext context) =>
-    context.isMornye ? 10 : context.tokens.radiusCover;
+/// The corner radius of a show cover in a grid or shelf: 6 on a Mornye
+/// computer, as the reference app's station tiles.
+double podcastCoverRadius(BuildContext context) => !context.isMornye
+    ? context.tokens.radiusCover
+    : isDesktopPlatform
+    ? 6
+    : 10;
 
 /// A show cover with its title and one line under it, for the grid of
 /// followed shows and the chart shelf.

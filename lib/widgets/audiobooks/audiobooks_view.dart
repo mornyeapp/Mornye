@@ -28,6 +28,7 @@ import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/desktop/hover_play_button.dart';
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/expressive_button.dart';
+import 'package:mornye/widgets/radio/radio_common.dart' show radioPageInset;
 import 'package:mornye/widgets/header_toolbar_actions.dart';
 import 'package:mornye/widgets/sliver_layout_info_builder.dart';
 import 'package:mornye/widgets/track_card.dart';
@@ -157,7 +158,7 @@ class _AudiobooksViewState extends ConsumerState<AudiobooksView> {
     );
     final count = ref.watch(audiobooksProvider.select((s) => s.books.length));
     final scanning = ref.watch(audiobooksProvider.select((s) => s.isScanning));
-    final inset = wideListInset(context);
+    final inset = radioPageInset(context);
     final gutter = (context.isMornye ? 20.0 : context.tokens.gapLg) + inset;
 
     final List<Widget> body;

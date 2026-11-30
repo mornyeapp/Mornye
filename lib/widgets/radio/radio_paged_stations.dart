@@ -2,7 +2,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/radio_provider.dart';
-import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/radio/radio_common.dart';
 import 'package:mornye/widgets/radio/radio_station_tile.dart';
@@ -128,7 +127,7 @@ class _RadioPagedStationsState extends ConsumerState<RadioPagedStations> {
   Widget _list(List<RadioStation> stations, {required bool loadMore}) {
     final among = List<RadioStation>.unmodifiable(stations);
     return SliverPadding(
-      padding: EdgeInsets.symmetric(horizontal: wideListInset(context)),
+      padding: EdgeInsets.symmetric(horizontal: radioPageInset(context)),
       sliver: SliverList.builder(
         itemCount: stations.length,
         itemBuilder: (context, index) {

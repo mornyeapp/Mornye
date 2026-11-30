@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
@@ -8,6 +9,7 @@ import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/animation_utils.dart';
+import 'package:mornye/widgets/desktop/compact_menu.dart' show CompactMenuPress;
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/desktop/desktop_scroll_arrows.dart';
 import 'package:mornye/widgets/now_playing_indicator.dart';
@@ -107,8 +109,8 @@ class RadioPresetTile extends ConsumerWidget {
       selected: current,
       label: station.name,
       excludeSemantics: true,
-      child: GestureDetector(
-        onSecondaryTapUp: (details) => menu(details.globalPosition),
+      child: _StationMenuRegion(
+        menu: menu,
         child: Material(
           color: fill,
           borderRadius: _presetRadius(context),
@@ -195,12 +197,25 @@ class _PresetSkeleton extends StatelessWidget {
   }
 }
 
-/// The side of a station card in a shelf.
-double radioCardSize(BuildContext context) =>
-    isDesktopPlatform ? 168 : (context.isMornye ? 160 : 128);
+/// The side of a station card in a shelf. A Mornye computer takes the
+/// reference app's 204pt station tiles, 20 apart.
+double radioCardSize(BuildContext context) => isDesktopPlatform
+    ? (context.isMornye ? 204 : 168)
+    : (context.isMornye ? 160 : 128);
 
-BorderRadius _cardRadius(BuildContext context) =>
-    BorderRadius.circular(context.isMornye ? 10 : context.tokens.radiusCover);
+double _cardGap(BuildContext context) => !context.isMornye
+    ? 12
+    : isDesktopPlatform
+    ? 20
+    : 16;
+
+BorderRadius _cardRadius(BuildContext context) => BorderRadius.circular(
+  !context.isMornye
+      ? context.tokens.radiusCover
+      : isDesktopPlatform
+      ? 6
+      : 10,
+);
 
 /// Stations side by side as cards. A null [stations] draws them loading.
 class RadioStationShelf extends StatelessWidget {
@@ -224,7 +239,7 @@ class RadioStationShelf extends StatelessWidget {
   Widget build(BuildContext context) {
     final stations = this.stations;
     final size = radioCardSize(context);
-    final gap = context.isMornye ? 16.0 : 12.0;
+    final gap = _cardGap(context);
     final height = size + MediaQuery.textScalerOf(context).scale(52);
     if (stations == null) {
       return SizedBox(
@@ -303,8 +318,8 @@ class RadioStationCard extends ConsumerWidget {
       selected: current,
       label: '${station.name}, $subtitle',
       excludeSemantics: true,
-      child: GestureDetector(
-        onSecondaryTapUp: (details) => menu(details.globalPosition),
+      child: _StationMenuRegion(
+        menu: menu,
         child: InkWell(
           borderRadius: radius,
           onTap: () => playOrToggleRadioStation(
@@ -381,6 +396,306 @@ class RadioStationCard extends ConsumerWidget {
   }
 }
 
+/// Stations in three rows that scroll sideways, as the reference app sets
+/// its episode lists on a desktop. A null [stations] draws them loading.
+class RadioStationGrid extends StatelessWidget {
+  const RadioStationGrid({
+    super.key,
+    required this.storageId,
+    required this.stations,
+    required this.inset,
+  });
+
+  static const rows = 3;
+  static const _art = 102.0;
+  static const _rowGap = 16.0;
+  static const _width = 340.0;
+  static const _columnGap = 34.0;
+
+  /// Names the grid's saved scroll offset, apart from the page's own.
+  final String storageId;
+  final List<RadioStation>? stations;
+  final double inset;
+
+  @override
+  Widget build(BuildContext context) {
+    final stations = this.stations;
+    const height = rows * _art + (rows - 1) * _rowGap;
+    Widget column(int start, Widget Function(int index) cell) => SizedBox(
+      width: _width,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (var row = 0; row < rows; row++) ...[
+            if (row > 0) const SizedBox(height: _rowGap),
+            if (stations == null || start + row < stations.length)
+              cell(start + row),
+          ],
+        ],
+      ),
+    );
+    if (stations == null) {
+      return SizedBox(
+        height: height,
+        child: ShimmerLoading(
+          child: ListView.separated(
+            physics: const NeverScrollableScrollPhysics(),
+            scrollDirection: Axis.horizontal,
+            padding: EdgeInsets.symmetric(horizontal: inset),
+            itemCount: 4,
+            separatorBuilder: (_, _) => const SizedBox(width: _columnGap),
+            itemBuilder: (context, index) =>
+                column(index * rows, (_) => const _GridCellSkeleton()),
+          ),
+        ),
+      );
+    }
+    return SizedBox(
+      height: height,
+      child: DesktopScrollArrows(
+        builder: (context, controller) => ListView.separated(
+          key: PageStorageKey('radio-grid:$storageId'),
+          controller: controller,
+          scrollDirection: Axis.horizontal,
+          padding: EdgeInsets.symmetric(horizontal: inset),
+          itemCount: (stations.length / rows).ceil(),
+          separatorBuilder: (_, _) => const SizedBox(width: _columnGap),
+          itemBuilder: (context, index) => column(
+            index * rows,
+            (at) => RadioStationGridCell(
+              key: ValueKey(stations[at].id),
+              station: stations[at],
+              among: stations,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// One station of a [RadioStationGrid]: its icon, its genres over its name,
+/// where it is from and how it streams, and a More button for its menu.
+class RadioStationGridCell extends ConsumerWidget {
+  const RadioStationGridCell({
+    super.key,
+    required this.station,
+    required this.among,
+  });
+
+  final RadioStation station;
+  final List<RadioStation> among;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final playback = ref.watch(radioStationPlaybackProvider(station.id));
+    final current = playback.isCurrent;
+    final genres = station.tags.take(2).map(radioTagLabel).join(', ');
+    final country = station.country.isNotEmpty
+        ? station.country
+        : station.countryCode;
+    final caption = genres.isNotEmpty ? genres : country;
+    final quality = [
+      if (station.codec.isNotEmpty) station.codec,
+      if (station.bitrate > 0) context.l10n.radioBitrate(station.bitrate),
+    ].join(' ');
+    final rest = [
+      if (genres.isNotEmpty && country.isNotEmpty) country,
+      if (quality.isNotEmpty) quality,
+    ];
+    final details = rest.isNotEmpty
+        ? rest.join(' · ')
+        : caption.isEmpty
+        ? RadioStation.streamUri(station.streamUrl)?.host ?? ''
+        : '';
+    final family = theme.textTheme.bodyMedium?.fontFamily;
+    void menu(Offset position) =>
+        showRadioStationMenu(context, ref, station, position: position);
+    return Semantics(
+      button: true,
+      selected: current,
+      label: [
+        station.name,
+        caption,
+        details,
+      ].where((s) => s.isNotEmpty).join(', '),
+      child: _StationMenuRegion(
+        menu: menu,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => playOrToggleRadioStation(
+            context,
+            ref,
+            station,
+            among: among,
+            current: current,
+          ),
+          onLongPress: () => menu(contextMenuOriginOf(context) ?? Offset.zero),
+          child: SizedBox(
+            height: RadioStationGrid._art,
+            child: Row(
+              children: [
+                Stack(
+                  children: [
+                    RadioStationArtwork(
+                      station: station,
+                      size: RadioStationGrid._art,
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    if (current)
+                      PositionedDirectional(
+                        start: 6,
+                        bottom: 6,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: colors.surface.withValues(alpha: 0.9),
+                            shape: BoxShape.circle,
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.all(6),
+                            child: NowPlayingIndicator(
+                              playing: playback.isPlaying,
+                              color: colors.primary,
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (caption.isNotEmpty)
+                        Text(
+                          caption.toUpperCase(),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontFamily: family,
+                            fontSize: 10,
+                            fontWeight: FontWeight.w600,
+                            color: colors.onSurfaceVariant,
+                          ),
+                        ),
+                      Text(
+                        station.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontFamily: family,
+                          fontSize: 13,
+                          color: current ? colors.primary : colors.onSurface,
+                        ),
+                      ),
+                      if (details.isNotEmpty)
+                        Text(
+                          details,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontFamily: family,
+                            fontSize: 12,
+                            color: colors.onSurfaceVariant,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Builder(
+                  builder: (button) => CompactMenuPress(
+                    onOpen: () => menu(
+                      contextMenuPositionBelow(button) ??
+                          contextMenuOriginOf(button) ??
+                          Offset.zero,
+                    ),
+                    builder: (context, onPressed) => SizedBox.square(
+                      dimension: 28,
+                      child: IconButton(
+                        onPressed: onPressed,
+                        tooltip: MaterialLocalizations.of(
+                          context,
+                        ).showMenuTooltip,
+                        padding: EdgeInsets.zero,
+                        iconSize: 17,
+                        style: const ButtonStyle(
+                          splashFactory: NoSplash.splashFactory,
+                          overlayColor: WidgetStatePropertyAll(
+                            Colors.transparent,
+                          ),
+                        ),
+                        icon: Icon(
+                          CupertinoIcons.ellipsis,
+                          color: colors.onSurface,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Opens a station's menu on a right-click: on a computer through the shared
+/// region, so Mornye opens it on the press and the menu key works, elsewhere
+/// on the click's release.
+class _StationMenuRegion extends StatelessWidget {
+  const _StationMenuRegion({required this.menu, required this.child});
+
+  final ValueChanged<Offset> menu;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => isDesktopPlatform
+      ? DesktopContextMenuRegion(onContextMenu: menu, child: child)
+      : GestureDetector(
+          onSecondaryTapUp: (details) => menu(details.globalPosition),
+          child: child,
+        );
+}
+
+class _GridCellSkeleton extends StatelessWidget {
+  const _GridCellSkeleton();
+
+  @override
+  Widget build(BuildContext context) => const SizedBox(
+    height: RadioStationGrid._art,
+    child: Row(
+      children: [
+        SkeletonBox(
+          width: RadioStationGrid._art,
+          height: RadioStationGrid._art,
+          borderRadius: 6,
+        ),
+        SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SkeletonBox(width: 80, height: 9, borderRadius: 3),
+              SizedBox(height: 6),
+              SkeletonBox(width: 150, height: 12, borderRadius: 4),
+              SizedBox(height: 6),
+              SkeletonBox(width: 190, height: 10, borderRadius: 4),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
 class _CardSkeleton extends StatelessWidget {
   const _CardSkeleton({required this.size});
 
@@ -396,7 +711,7 @@ class _CardSkeleton extends StatelessWidget {
         SkeletonBox(
           width: size,
           height: size,
-          borderRadius: context.isMornye ? 10 : context.tokens.radiusCover,
+          borderRadius: _cardRadius(context).topLeft.x,
         ),
         const SizedBox(height: 10),
         SkeletonBox(width: size * 0.8, height: 12, borderRadius: 4),

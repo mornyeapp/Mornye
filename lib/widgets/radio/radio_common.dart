@@ -4,6 +4,7 @@ import 'package:mornye/providers/radio_provider.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/animation_utils.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/error_card.dart';
@@ -13,7 +14,16 @@ import 'package:mornye/widgets/track_card.dart';
 
 /// The start inset of a Live radio heading, in line with the row titles.
 double radioHeadingInset(BuildContext context) =>
-    connectedRunTitleInset + wideListInset(context);
+    connectedRunTitleInset + radioPageInset(context);
+
+/// How far a Mornye computer moves the Radio tab's pages in, lining them up
+/// with Home's columns as the reference app does.
+double radioDesktopShift(BuildContext context) =>
+    context.isMornye && isDesktopPlatform ? 14 : 0;
+
+/// The list inset of the Radio tab's pages.
+double radioPageInset(BuildContext context) =>
+    wideListInset(context) + radioDesktopShift(context);
 
 /// A section title of the Radio tab's pages. A link to the whole list is the
 /// Show all button in Material and a chevron after the title in Mornye, as
@@ -325,7 +335,7 @@ class RadioStationSkeleton extends StatelessWidget {
 /// [count] loading station rows as a sliver.
 Widget radioStationSkeletonSliver(BuildContext context, {int count = 6}) =>
     SliverPadding(
-      padding: EdgeInsets.symmetric(horizontal: wideListInset(context)),
+      padding: EdgeInsets.symmetric(horizontal: radioPageInset(context)),
       sliver: SliverList.builder(
         itemCount: count,
         itemBuilder: (context, index) =>

@@ -107,8 +107,14 @@ class PodcastTileShelf extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final builder = itemBuilder;
-    final size = isDesktopPlatform ? 168.0 : (context.isMornye ? 160.0 : 128.0);
-    final gap = context.isMornye ? 16.0 : 12.0;
+    // A Mornye computer takes the reference app's 204pt tiles, 20 apart.
+    final desktopMornye = isDesktopPlatform && context.isMornye;
+    final size = desktopMornye
+        ? 204.0
+        : isDesktopPlatform
+        ? 168.0
+        : (context.isMornye ? 160.0 : 128.0);
+    final gap = desktopMornye ? 20.0 : (context.isMornye ? 16.0 : 12.0);
     final height = size + MediaQuery.textScalerOf(context).scale(52);
     if (builder == null) {
       return SizedBox(

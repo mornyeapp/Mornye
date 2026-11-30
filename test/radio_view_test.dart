@@ -1,5 +1,6 @@
 import 'package:audio_service/audio_service.dart';
-import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
+import 'package:cupertino_ui/cupertino_ui.dart'
+    show CupertinoButton, CupertinoIcons;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -10,6 +11,7 @@ import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/radio/radio_screen.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/browse_widgets.dart';
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/expressive_button.dart';
@@ -173,9 +175,10 @@ Future<void> _pump(
   _Files? files,
   MediaItem? current,
   bool showHeader = true,
+  double width = 390,
 }) async {
   SharedPreferences.setMockInitialValues({});
-  tester.view.physicalSize = const Size(390, 1400);
+  tester.view.physicalSize = Size(width, 1400);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
@@ -721,4 +724,82 @@ void main() {
       });
     });
   }
+
+  group('Mornye computer', () {
+    setUp(() => debugDesktopPlatformOverride = true);
+    tearDown(() => debugDesktopPlatformOverride = null);
+
+    testWidgets('sets the popular stations in three rows with a genre '
+        'pull-down', (tester) async {
+      final directory = _Directory(stations: [_a, _b, _c]);
+      await _pump(
+        tester,
+        mornye: true,
+        radio: _Radio(),
+        directory: directory,
+        width: 1200,
+      );
+      expect(find.byType(ChoiceChipRow), findsNothing);
+      final grid = find.byType(RadioStationGrid);
+      Finder inGrid(Finder finder) =>
+          find.descendant(of: grid, matching: finder);
+      expect(inGrid(find.byType(RadioStationGridCell)), findsNWidgets(3));
+      // Genres over the name, then the country and how it streams.
+      expect(inGrid(find.text('JAZZ, BLUES')), findsNWidgets(3));
+      expect(inGrid(find.text('Germany · MP3 128 kbps')), findsNWidgets(3));
+      // The rows stack in one column.
+      final first = tester.getTopLeft(inGrid(find.text('Station A')));
+      final third = tester.getTopLeft(inGrid(find.text('Station C')));
+      expect(third.dx, first.dx);
+      expect(third.dy, greaterThan(first.dy));
+
+      await tester.tap(find.text('Genres'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Jazz').last);
+      await tester.pumpAndSettle();
+      expect(directory.queries.single.tag, 'jazz');
+      // The pull-down names the genre it shows.
+      expect(find.text('Genres'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a station\'s More button opens its menu', (tester) async {
+      final radio = _Radio();
+      await _pump(tester, mornye: true, radio: radio, width: 1200);
+      final more = find.descendant(
+        of: find.byType(RadioStationGridCell).first,
+        matching: findByTooltip('Show menu'),
+      );
+      await tester.tap(more);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Add to your stations'));
+      await tester.pumpAndSettle();
+      expect(radio.state.favorites.single.id, _a.id);
+      // Saved stations make a shelf of tiles, as the world's.
+      expect(find.byType(RadioPresetGrid), findsNothing);
+      expect(find.byType(RadioStationShelf), findsNWidgets(2));
+    });
+
+    testWidgets('the genres to browse are filled buttons', (tester) async {
+      await _pump(tester, mornye: true, radio: _Radio(), width: 1200);
+      await tester.scrollUntilVisible(
+        find.text('By country'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      final browse = find.byType(BrowseTileGrid);
+      expect(
+        find.descendant(of: browse, matching: find.byType(CupertinoButton)),
+        findsNWidgets(22),
+      );
+      expect(
+        find.descendant(of: browse, matching: find.byType(Divider)),
+        findsNothing,
+      );
+      expect(
+        find.descendant(of: browse, matching: find.text('By genre')),
+        findsOneWidget,
+      );
+    });
+  });
 }

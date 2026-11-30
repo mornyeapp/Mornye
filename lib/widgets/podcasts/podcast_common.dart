@@ -178,8 +178,9 @@ class PodcastSectionTitle extends StatelessWidget {
 }
 
 /// The inset of the Podcasts page's titles and rows from the screen edge.
-double podcastPageInset(BuildContext context) =>
-    context.isMornye ? 20 : context.tokens.gapLg + 4;
+double podcastPageInset(BuildContext context) => context.isMornye
+    ? 20 + radioDesktopShift(context)
+    : context.tokens.gapLg + 4;
 
 /// Plays episodes from a list on screen, the visible list as the queue.
 class PodcastEpisodePlayer {

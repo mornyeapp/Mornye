@@ -1,3 +1,5 @@
+import 'package:cupertino_ui/cupertino_ui.dart'
+    show CupertinoButton, CupertinoIcons;
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart'
     show GlassBackdropGroup;
 import 'package:material_ui/material_ui.dart';
@@ -143,6 +145,55 @@ class BrowseTileGrid extends StatelessWidget {
     );
   }
 
+  /// A Mornye computer sets them as the reference app's explore buttons:
+  /// filled 56pt capsules in columns, a chevron at the end, dimming while
+  /// pressed.
+  Widget _exploreButtons(BuildContext context, double width) {
+    final colors = Theme.of(context).colorScheme;
+    final dark = colors.brightness == Brightness.dark;
+    final family = Theme.of(context).textTheme.bodyMedium?.fontFamily;
+    final columns = ((width + 20) / (300 + 20)).floor().clamp(2, 4);
+    return SliverGrid.builder(
+      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: columns,
+        crossAxisSpacing: 20,
+        mainAxisSpacing: 12,
+        mainAxisExtent: 56,
+      ),
+      itemCount: labels.length,
+      itemBuilder: (context, index) => CupertinoButton(
+        padding: const EdgeInsetsDirectional.only(start: 16, end: 20),
+        minimumSize: Size.zero,
+        borderRadius: BorderRadius.circular(12),
+        // 62 on the reference app's 35 page.
+        color: colors.onSurface.withValues(alpha: dark ? 0.12 : 0.05),
+        onPressed: () => onOpen(index),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                labels[index],
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontFamily: family,
+                  fontSize: 15,
+                  color: colors.onSurface,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Icon(
+              CupertinoIcons.chevron_forward,
+              size: 14,
+              color: colors.onSurface,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -157,6 +208,9 @@ class BrowseTileGrid extends StatelessWidget {
       sliver: SliverLayoutInfoBuilder<double>(
         select: (constraints) => constraints.crossAxisExtent,
         builder: (context, width) {
+          if (mornye && isDesktopPlatform) {
+            return _exploreButtons(context, width);
+          }
           if (mornye) return _plainRows(context, width);
           final columns = ((width + _gap) / (minTileWidth + _gap))
               .floor()

@@ -28,6 +28,7 @@ import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/podcasts/podcast_common.dart';
 import 'package:mornye/widgets/podcasts/podcast_shelves.dart';
 import 'package:mornye/widgets/podcasts/podcast_show_tiles.dart';
+import 'package:mornye/widgets/radio/radio_common.dart' show radioDesktopShift;
 import 'package:mornye/widgets/track_card.dart';
 
 /// Rows the main view shows of Continue listening and of New episodes.
@@ -201,9 +202,9 @@ class _PodcastsViewState extends ConsumerState<PodcastsView> {
         SliverToBoxAdapter(
           child: Padding(
             padding: EdgeInsetsDirectional.fromSTEB(
-              tokens.gapLg,
+              tokens.gapLg + radioDesktopShift(context),
               widget.showHeader ? 0 : tokens.gapMd,
-              tokens.gapLg,
+              tokens.gapLg + radioDesktopShift(context),
               0,
             ),
             child: Row(
@@ -422,7 +423,7 @@ class _PodcastsViewState extends ConsumerState<PodcastsView> {
         ),
       ),
       BrowseTileGrid(
-        inset: browseTileInset(context),
+        inset: browseTileInset(context) + radioDesktopShift(context),
         labels: [
           for (final category in PodcastCategory.values) category.label(l10n),
         ],

@@ -12201,6 +12201,10 @@
   "@radioYourStationsEmptyMessage": {
     "description": "Message shown while the listener has saved no station, naming how to save one"
   },
+  "radioYourStationsEmptyMenuMessage": "Choose Add to your stations from a station's More menu to keep it here, or add one by its link.",
+  "@radioYourStationsEmptyMenuMessage": {
+    "description": "Message shown on a computer while the listener has saved no station; there a station is saved from its More menu, whose item is named Add to your stations"
+  },
   "radioRecentlyPlayed": "Recently played",
   "@radioRecentlyPlayed": {
     "description": "Heading of the stations the listener played lately"
