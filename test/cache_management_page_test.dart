@@ -15,7 +15,9 @@ import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/string_utils.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
+import 'package:mornye/widgets/app_action_button.dart';
 import 'package:mornye/widgets/expressive_button.dart';
+import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_group.dart';
 
 import 'support/fixed_settings.dart';
@@ -417,4 +419,49 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('the desktop form uses push buttons and no summary card', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1100, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.runAsync(() async {
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            theme: MornyeTheme.build(Brightness.dark),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const MornyeSettingsForm(child: CacheManagementPage()),
+          ),
+        ),
+      );
+      for (var i = 0; i < 50; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        await tester.pump();
+        if (find.byType(SettingsItem).evaluate().isNotEmpty) break;
+      }
+    });
+    await tester.pump();
+
+    final l10n = tester.element(find.byType(CacheManagementPage)).l10n;
+    expect(find.byType(ExpressiveButton), findsNothing);
+    expect(find.byType(AppActionButton), findsNothing);
+    expect(
+      find.widgetWithText(SettingsFormPushButton, l10n.cacheClearAll),
+      findsOneWidget,
+    );
+    expect(
+      find.widgetWithText(SettingsFormPushButton, l10n.dialogClear),
+      findsNWidgets(9),
+    );
+    expect(find.text(l10n.cacheSummarySubtitle), findsOneWidget);
+
+    await tester.tap(
+      find.widgetWithText(SettingsFormPushButton, l10n.cacheClearAll),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text(l10n.cacheClearAllConfirmTitle), findsOneWidget);
+  });
 }

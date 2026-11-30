@@ -26,6 +26,7 @@ import 'package:mornye/services/library_database.dart';
 import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/utils/string_utils.dart';
+import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
@@ -336,8 +337,15 @@ class _CacheManagementPageState extends ConsumerState<CacheManagementPage> {
   );
 
   Widget _buildClearTrailing(String actionKey, VoidCallback onPressed) {
+    final form = MornyeSettingsForm.of(context);
     if (_busyAction == actionKey) {
-      return const AppLoadingIndicator(size: 18, strokeWidth: 2);
+      return AppLoadingIndicator(size: form ? 14 : 18, strokeWidth: 2);
+    }
+    if (form) {
+      return SettingsFormPushButton(
+        title: context.l10n.dialogClear,
+        onPressed: _isBusy ? null : onPressed,
+      );
     }
 
     return ExpressiveButton(
@@ -346,6 +354,54 @@ class _CacheManagementPageState extends ConsumerState<CacheManagementPage> {
       child: Text(context.l10n.dialogClear),
     );
   }
+
+  Future<void> _confirmClearAll() async {
+    final l10n = context.l10n;
+    final confirmed = await _confirmClear(
+      l10n.cacheClearAllConfirmTitle,
+      l10n.cacheClearAllExceptMotionMessage,
+    );
+    if (!confirmed || !mounted) return;
+    await _runAction(
+      'clear_all',
+      _clearAllCaches,
+      successMessage: l10n.cacheClearSuccess(l10n.cacheClearAll),
+    );
+  }
+
+  /// The desktop form's summary: the estimate as a plain row and its two
+  /// actions as push buttons, in place of the tinted card.
+  List<Widget> _formOverview(_CacheOverview overview) => settingsSectionSlivers(
+    title: context.l10n.cacheSummaryTitle,
+    children: [
+      SettingsFormTextRow(
+        title: context.l10n.cacheEstimatedTotal(
+          formatBytes(overview.totalKnownDiskCacheBytes),
+        ),
+        note: context.l10n.cacheSummarySubtitle,
+      ),
+      SettingsSearchTarget(
+        label: context.l10n.cacheClearAll,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              SettingsFormPushButton(
+                title: context.l10n.cacheClearAll,
+                onPressed: _isBusy ? null : _confirmClearAll,
+              ),
+              SettingsFormPushButton(
+                title: context.l10n.cacheRefreshStats,
+                onPressed: _isBusy || _isLoading ? null : _refreshOverview,
+              ),
+            ],
+          ),
+        ),
+      ),
+    ],
+  );
 
   Widget _overviewSurface({required Widget child}) {
     final scheme = Theme.of(context).colorScheme;
@@ -369,6 +425,7 @@ class _CacheManagementPageState extends ConsumerState<CacheManagementPage> {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final mornye = context.isMornye;
+    final form = MornyeSettingsForm.of(context);
     final overview = _overview;
 
     return MornyeSettingsTheme(
@@ -380,10 +437,13 @@ class _CacheManagementPageState extends ConsumerState<CacheManagementPage> {
               actions: [
                 // A later refresh keeps the rows in place and spins here.
                 if (_isLoading && overview != null)
-                  const SizedBox.square(
-                    dimension: 48,
+                  SizedBox.square(
+                    dimension: form ? 22 : 48,
                     child: Center(
-                      child: AppLoadingIndicator(size: 18, strokeWidth: 2),
+                      child: AppLoadingIndicator(
+                        size: form ? 14 : 18,
+                        strokeWidth: 2,
+                      ),
                     ),
                   )
                 else
@@ -395,7 +455,21 @@ class _CacheManagementPageState extends ConsumerState<CacheManagementPage> {
               ],
             ),
 
-            if (overview == null && !_isLoading && _loadError != null)
+            if (overview == null && !_isLoading && _loadError != null && form)
+              SliverToBoxAdapter(
+                child: SettingsInfoCard(
+                  tone: SettingsInfoTone.error,
+                  icon: Icons.error_outline,
+                  message: context.l10n.cacheLoadFailed(
+                    context.friendlyError(_loadError),
+                  ),
+                  action: SettingsFormPushButton(
+                    title: context.l10n.dialogRetry,
+                    onPressed: _refreshOverview,
+                  ),
+                ),
+              )
+            else if (overview == null && !_isLoading && _loadError != null)
               SliverToBoxAdapter(
                 child: Padding(
                   padding: const EdgeInsets.all(16),
@@ -413,94 +487,85 @@ class _CacheManagementPageState extends ConsumerState<CacheManagementPage> {
                 child: Center(child: AppLoadingIndicator()),
               )
             else ...[
-              SliverToBoxAdapter(
-                child: _overviewSurface(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        context.l10n.cacheSummaryTitle,
-                        style: Theme.of(context).textTheme.titleMedium
-                            ?.copyWith(
-                              fontWeight: FontWeight.w700,
-                              color: mornye
-                                  ? colorScheme.onSurface
-                                  : colorScheme.onPrimaryContainer,
-                            ),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        context.l10n.cacheEstimatedTotal(
-                          formatBytes(overview.totalKnownDiskCacheBytes),
-                        ),
-                        style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                          color: mornye
-                              ? colorScheme.onSurface
-                              : colorScheme.onPrimaryContainer,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        context.l10n.cacheSummarySubtitle,
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: mornye
-                              ? colorScheme.onSurfaceVariant
-                              : colorScheme.onPrimaryContainer.withValues(
-                                  alpha: 0.85,
-                                ),
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      SettingsSearchTarget(
-                        label: context.l10n.cacheClearAll,
-                        child: Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: [
-                            AppActionButton(
-                              isDestructive: true,
-                              style: FilledButton.styleFrom(
-                                backgroundColor: colorScheme.secondaryContainer,
-                                foregroundColor:
-                                    colorScheme.onSecondaryContainer,
+              if (form)
+                ..._formOverview(overview)
+              else
+                SliverToBoxAdapter(
+                  child: _overviewSurface(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          context.l10n.cacheSummaryTitle,
+                          style: Theme.of(context).textTheme.titleMedium
+                              ?.copyWith(
+                                fontWeight: FontWeight.w700,
+                                color: mornye
+                                    ? colorScheme.onSurface
+                                    : colorScheme.onPrimaryContainer,
                               ),
-                              onPressed: _isBusy
-                                  ? null
-                                  : () async {
-                                      final l10n = context.l10n;
-                                      final confirmed = await _confirmClear(
-                                        l10n.cacheClearAllConfirmTitle,
-                                        l10n.cacheClearAllExceptMotionMessage,
-                                      );
-                                      if (!confirmed) return;
-                                      if (!mounted) return;
-                                      await _runAction(
-                                        'clear_all',
-                                        _clearAllCaches,
-                                        successMessage: l10n.cacheClearSuccess(
-                                          l10n.cacheClearAll,
-                                        ),
-                                      );
-                                    },
-                              icon: const AppIcon(Icons.delete_sweep_outlined),
-                              label: Text(context.l10n.cacheClearAll),
-                            ),
-                            AppActionButton(
-                              outlined: true,
-                              glass: false,
-                              onPressed: _isBusy || _isLoading
-                                  ? null
-                                  : _refreshOverview,
-                              icon: const AppIcon(Icons.refresh),
-                              label: Text(context.l10n.cacheRefreshStats),
-                            ),
-                          ],
                         ),
-                      ),
-                    ],
+                        const SizedBox(height: 6),
+                        Text(
+                          context.l10n.cacheEstimatedTotal(
+                            formatBytes(overview.totalKnownDiskCacheBytes),
+                          ),
+                          style: Theme.of(context).textTheme.bodyLarge
+                              ?.copyWith(
+                                color: mornye
+                                    ? colorScheme.onSurface
+                                    : colorScheme.onPrimaryContainer,
+                              ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          context.l10n.cacheSummarySubtitle,
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(
+                                color: mornye
+                                    ? colorScheme.onSurfaceVariant
+                                    : colorScheme.onPrimaryContainer.withValues(
+                                        alpha: 0.85,
+                                      ),
+                              ),
+                        ),
+                        const SizedBox(height: 12),
+                        SettingsSearchTarget(
+                          label: context.l10n.cacheClearAll,
+                          child: Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              AppActionButton(
+                                isDestructive: true,
+                                style: FilledButton.styleFrom(
+                                  backgroundColor:
+                                      colorScheme.secondaryContainer,
+                                  foregroundColor:
+                                      colorScheme.onSecondaryContainer,
+                                ),
+                                onPressed: _isBusy ? null : _confirmClearAll,
+                                icon: const AppIcon(
+                                  Icons.delete_sweep_outlined,
+                                ),
+                                label: Text(context.l10n.cacheClearAll),
+                              ),
+                              AppActionButton(
+                                outlined: true,
+                                glass: false,
+                                onPressed: _isBusy || _isLoading
+                                    ? null
+                                    : _refreshOverview,
+                                icon: const AppIcon(Icons.refresh),
+                                label: Text(context.l10n.cacheRefreshStats),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-              ),
 
               ...settingsSectionSlivers(
                 title: context.l10n.cacheSectionStorage,
