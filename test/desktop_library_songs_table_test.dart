@@ -1,4 +1,5 @@
 import 'package:audio_service/audio_service.dart';
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -675,6 +676,44 @@ void main() {
       expect(tester.getRect(stripes).bottom, 900);
       expect(tester.takeException(), isNull);
     });
+
+    for (final playing in [false, true]) {
+      testWidgets('the current song shows a speaker (playing: $playing)', (
+        tester,
+      ) async {
+        await pumpLibrary(
+          tester,
+          desktop: true,
+          mornye: true,
+          currentItem: const MediaItem(
+            id: '/music/Alpha.flac',
+            title: 'Alpha',
+            artist: 'Artist',
+          ),
+          playing: playing,
+        );
+        final scheme = schemeOf(tester);
+        final speaker = find.descendant(
+          of: row('Alpha'),
+          matching: find.byKey(const ValueKey('library-row-speaker')),
+        );
+        expect(speaker, findsOneWidget);
+        // Two waves while it plays, none while paused, in the label color.
+        final icon = tester.widget<Icon>(speaker);
+        expect(
+          icon.icon,
+          playing ? CupertinoIcons.speaker_2_fill : CupertinoIcons.speaker_fill,
+        );
+        expect(icon.color, scheme.onSurface);
+        expect(tester.getCenter(speaker).dx, 25 / 2);
+        expect(tester.getCenter(speaker).dy, tester.getCenter(row('Alpha')).dy);
+        // Every header label is as bright as the sorted one.
+        final album = tester.widget<Text>(find.text('Album').first);
+        expect(album.style?.color, scheme.onSurface);
+        expect(album.style?.fontWeight, FontWeight.w400);
+        expect(tester.takeException(), isNull);
+      });
+    }
 
     testWidgets('the toolbar holds More, Filters and the search field', (
       tester,

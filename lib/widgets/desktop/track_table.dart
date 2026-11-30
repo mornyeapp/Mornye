@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:flutter/foundation.dart'
     show ValueListenable, listEquals, setEquals;
 import 'package:material_ui/material_ui.dart';
@@ -1726,10 +1727,11 @@ class _LibraryHeader extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final line = _libraryLineColor(scheme);
+    // Every label is as bright as the sorted one, as in the reference app.
     final style = theme.textTheme.bodySmall?.copyWith(
       fontSize: 12,
       fontWeight: FontWeight.w400,
-      color: scheme.onSurfaceVariant,
+      color: scheme.onSurface,
     );
     // Each column ends in a divider that stops short of the edges.
     Widget divided(double width, Widget child) => SizedBox(
@@ -1759,7 +1761,7 @@ class _LibraryHeader extends StatelessWidget {
           child: AppIcon.adaptive(
             Icons.star_border,
             size: 13,
-            color: scheme.onSurfaceVariant,
+            color: scheme.onSurface,
           ),
         );
       } else {
@@ -1786,10 +1788,7 @@ class _LibraryHeader extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   textAlign: end ? TextAlign.end : TextAlign.start,
                   style: sorted
-                      ? style?.copyWith(
-                          fontWeight: FontWeight.w700,
-                          color: scheme.onSurface,
-                        )
+                      ? style?.copyWith(fontWeight: FontWeight.w700)
                       : style,
                 ),
               ),
@@ -1988,7 +1987,8 @@ class _LibraryRowViewState extends State<_LibraryRowView> {
       TrackTableColumn.duration => plain(row.displayDuration, end: true),
     };
 
-    // The current song's glyph fills the leading gutter.
+    // The current song shows a speaker in the leading gutter, with two
+    // waves while it plays, as in the reference app; it swaps at once.
     final rowPlayback = row.playback;
     final gutter = rowPlayback == null
         ? const SizedBox.shrink()
@@ -1997,10 +1997,13 @@ class _LibraryRowViewState extends State<_LibraryRowView> {
               final playback = ref.watch(rowPlayback);
               if (!playback.isCurrent) return const SizedBox.shrink();
               return Center(
-                child: NowPlayingIndicator(
-                  playing: playback.isPlaying,
-                  color: content ?? scheme.primary,
-                  size: 11,
+                child: Icon(
+                  playback.isPlaying
+                      ? CupertinoIcons.speaker_2_fill
+                      : CupertinoIcons.speaker_fill,
+                  key: const ValueKey('library-row-speaker'),
+                  size: 13,
+                  color: content ?? scheme.onSurface,
                 ),
               );
             },
