@@ -34,6 +34,7 @@ import 'package:mornye/widgets/expressive_icon_button.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/mornye_level_slider.dart';
 import 'package:mornye/widgets/settings_form.dart';
+import 'package:mornye/widgets/settings_form_choice.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/slider_value_header.dart';
 
@@ -339,16 +340,19 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
             section(
               SettingsGroup(
                 children: [
-                  SettingsItem(
-                    title: l10n.equalizerPresets,
-                    trailing: Consumer(
-                      builder: (context, ref, _) => _DetailValue(
-                        ref.watch(_selectedEqualizerPresetProvider)?.name ??
-                            context.l10n.equalizerCustom,
+                  if (MornyeSettingsForm.of(context))
+                    _FormPresetRow(onManage: _presets)
+                  else
+                    SettingsItem(
+                      title: l10n.equalizerPresets,
+                      trailing: Consumer(
+                        builder: (context, ref, _) => _DetailValue(
+                          ref.watch(_selectedEqualizerPresetProvider)?.name ??
+                              context.l10n.equalizerCustom,
+                        ),
                       ),
+                      onTap: _presets,
                     ),
-                    onTap: _presets,
-                  ),
                   _ActionRow(
                     label: l10n.equalizerSavePreset,
                     onTap: _savePreset,

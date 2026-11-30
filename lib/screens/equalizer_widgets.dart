@@ -65,6 +65,44 @@ class _DetailValue extends StatelessWidget {
   }
 }
 
+/// The desktop form's preset pop-up. A tone matching no preset shows as
+/// Custom; saved presets add a button to manage them.
+class _FormPresetRow extends ConsumerWidget {
+  const _FormPresetRow({required this.onManage});
+
+  final VoidCallback onManage;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    final saved = ref.watch(equalizerProvider.select((s) => s.presets));
+    final selected = ref.watch(_selectedEqualizerPresetProvider);
+    final presets = [...EqualizerPreset.builtIn, ...saved];
+    final custom = selected == null;
+    final offset = custom ? 1 : 0;
+    return SettingsFormChoiceRow(
+      title: l10n.equalizerPresets,
+      labels: [
+        if (custom) l10n.equalizerCustom,
+        for (final preset in presets) preset.name,
+      ],
+      selectedIndex: custom ? 0 : presets.indexOf(selected),
+      onChanged: (index) {
+        if (index < offset) return;
+        ref
+            .read(equalizerProvider.notifier)
+            .applyPreset(presets[index - offset]);
+      },
+      footer: saved.isEmpty
+          ? null
+          : SettingsFormPushButton(
+              title: l10n.equalizerManagePresets,
+              onPressed: onManage,
+            ),
+    );
+  }
+}
+
 /// iOS action cell: tinted text that runs a command instead of navigating.
 class _ActionRow extends StatelessWidget {
   const _ActionRow({

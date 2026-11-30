@@ -18,6 +18,8 @@ import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/expressive_icon_button.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/mornye_level_slider.dart';
+import 'package:mornye/widgets/settings_form.dart';
+import 'package:mornye/widgets/settings_form_choice.dart';
 import 'package:mornye/widgets/slider_value_header.dart';
 
 import 'support/tooltip_finder.dart';
@@ -441,6 +443,52 @@ void main() {
     expect(1200 - more.right, closeTo(save.left, 0.5));
     expect(reset.right, closeTo(more.left, 0.5));
     expect(save.width, lessThan(300));
+  });
+
+  testWidgets('the desktop form picks a preset from a pop-up', (tester) async {
+    tester.view.physicalSize = const Size(1200, 3000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          theme: MornyeTheme.build(Brightness.dark),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const MornyeSettingsForm(child: EqualizerScreen()),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final popUp = find.byType(SettingsFormPopUp);
+    Finder shown(String label) =>
+        find.descendant(of: popUp, matching: find.text(label));
+    expect(shown('Flat'), findsOneWidget);
+    expect(find.text('Manage presets'), findsNothing);
+
+    await tester.tap(popUp);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Rock').last);
+    await tester.pumpAndSettle();
+    expect(container.read(equalizerProvider).settings.gains.first, 4);
+    expect(shown('Rock'), findsOneWidget);
+
+    // A tone matching no preset reads Custom; a saved one can be managed.
+    final notifier = container.read(equalizerProvider.notifier);
+    notifier.update(
+      container.read(equalizerProvider).settings.copyWith(preamp: -3),
+    );
+    await tester.pumpAndSettle();
+    expect(shown('Custom'), findsOneWidget);
+    notifier.savePreset('Desk');
+    await tester.pumpAndSettle();
+    expect(shown('Desk'), findsOneWidget);
+    expect(find.text('Manage presets'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 
   testWidgets('saving under a taken preset name asks before replacing', (
