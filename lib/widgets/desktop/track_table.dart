@@ -55,6 +55,7 @@ class TrackTableRow {
     this.genre,
     this.favorite,
     this.onToggleFavorite,
+    this.explicit = false,
   });
 
   /// Selection id, unique within the table.
@@ -100,6 +101,10 @@ class TrackTableRow {
 
   /// Adds the song to the favorites or takes it out, from the star.
   final VoidCallback? onToggleFavorite;
+
+  /// Marks the song explicit with a small square before the library
+  /// layout's More button.
+  final bool explicit;
 }
 
 /// Desktop song list: a header of sortable columns over one row per song.
@@ -1676,6 +1681,55 @@ Color _libraryStripeColor(ColorScheme scheme) =>
 /// The favorite star's yellow in a desktop music library app.
 const _libraryStarColor = Color(0xFFF8D848);
 
+/// A library layout row's explicit mark, as measured on the reference: a
+/// 9pt square with 2pt corners in the secondary label color and a 7pt bold
+/// letter in white at 66% (gray 223 on 161). On a focused marked row
+/// ([content] set) it inverts, unmeasured.
+class _LibraryExplicitBadge extends StatelessWidget {
+  const _LibraryExplicitBadge({required this.content});
+
+  final Color? content;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final label = context.l10n.metadataExplicitValue;
+    final marked = content;
+    return Tooltip(
+      message: label,
+      excludeFromSemantics: true,
+      child: Semantics(
+        label: label,
+        child: ExcludeSemantics(
+          child: Container(
+            width: 9,
+            height: 9,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color:
+                  marked?.withValues(alpha: 0.85) ??
+                  scheme.onSurface.withValues(alpha: 0.55),
+              borderRadius: BorderRadius.circular(2),
+            ),
+            child: Text(
+              'E',
+              textScaler: TextScaler.noScaling,
+              style: TextStyle(
+                fontSize: 7,
+                height: 1,
+                fontWeight: FontWeight.w700,
+                color: marked == null
+                    ? Colors.white.withValues(alpha: 0.66)
+                    : albumRowSelectionColor(scheme),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// The album row star's glyph size: its ink is 8.5 pt, as measured.
 const _albumStarSize = 9.5;
 
@@ -1978,6 +2032,11 @@ class _LibraryRowViewState extends State<_LibraryRowView> {
       TrackTableColumn.title => Row(
         children: [
           Expanded(child: plain(row.title)),
+          // Ends 6.5pt before the dots, which start 4.85pt into More.
+          if (row.explicit) ...[
+            _LibraryExplicitBadge(content: content),
+            const SizedBox(width: 1.5),
+          ],
           more,
         ],
       ),

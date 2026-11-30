@@ -1185,6 +1185,8 @@ extension _QueueTabItemWidgets on _QueueTabState {
             onToggleFavorite: () => ref
                 .read(libraryCollectionsProvider.notifier)
                 .toggleLoved(item.toTrack()),
+            explicit:
+                item.localItem?.explicit ?? item.historyItem?.explicit ?? false,
           );
       rows.add(row);
       rowByItem[item] = row;
