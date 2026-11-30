@@ -32,6 +32,7 @@ void main() {
     Widget body, {
     bool form = true,
     bool settle = true,
+    Brightness brightness = Brightness.dark,
   }) async {
     tester.view.physicalSize = const Size(1200, 900);
     tester.view.devicePixelRatio = 1;
@@ -39,7 +40,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         child: MaterialApp(
-          theme: MornyeTheme.build(Brightness.dark),
+          theme: MornyeTheme.build(brightness),
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
           home: Scaffold(body: form ? MornyeSettingsForm(child: body) : body),
@@ -507,6 +508,59 @@ void main() {
     );
     expect(tester.takeException(), isNull);
   });
+
+  for (final brightness in Brightness.values) {
+    testWidgets('buttons and boxes are raised only in light ($brightness)', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        SettingsFormGroup(
+          children: [
+            SettingsFormPushButton(title: 'Open', onPressed: () {}),
+            SettingsFormCheckRow(title: 'Off', value: false, onChanged: (_) {}),
+            SettingsFormCheckRow(title: 'On', value: true, onChanged: (_) {}),
+          ],
+        ),
+        brightness: brightness,
+      );
+      final light = brightness == Brightness.light;
+      BoxDecoration face(String text) =>
+          tester
+                  .widget<DecoratedBox>(
+                    find
+                        .ancestor(
+                          of: find.text(text),
+                          matching: find.byType(DecoratedBox),
+                        )
+                        .first,
+                  )
+                  .decoration
+              as BoxDecoration;
+      BoxDecoration box(String title) =>
+          tester
+                  .widget<DecoratedBox>(
+                    find
+                        .descendant(
+                          of: find.ancestor(
+                            of: find.text(title),
+                            matching: find.byType(SettingsFormCheckRow),
+                          ),
+                          matching: find.byType(DecoratedBox),
+                        )
+                        .first,
+                  )
+                  .decoration
+              as BoxDecoration;
+
+      expect(face('Open').color, light ? Colors.white : isNot(Colors.white));
+      expect(face('Open').boxShadow, light ? isNotEmpty : isNull);
+      expect(box('Off').color, light ? Colors.white : isNot(Colors.white));
+      expect(box('Off').boxShadow, light ? isNotEmpty : isNull);
+      // A checked box is the accent alone.
+      expect(box('On').boxShadow, isNull);
+    });
+  }
 
   testWidgets('a text field takes its label before it in a group', (
     tester,

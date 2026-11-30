@@ -137,9 +137,47 @@ TextStyle _text(BuildContext context, {Color? color, double? size}) {
   );
 }
 
-/// The fill of push buttons, pop-up buttons and segmented controls.
+/// The fill of push buttons, pop-up buttons and segmented controls' tracks.
 Color _bezel(BuildContext context) =>
     Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.075);
+
+bool _light(BuildContext context) =>
+    Theme.of(context).brightness == Brightness.light;
+
+/// A raised control in the light theme: a thin rim and a soft shadow round
+/// its white face, as native buttons and checkboxes draw.
+const _lightRaised = [
+  BoxShadow(color: Color(0x2E000000), spreadRadius: 0.5),
+  BoxShadow(color: Color(0x1A000000), blurRadius: 1, offset: Offset(0, 0.5)),
+];
+
+/// A push or pop-up button's face: a flat fill in the dark theme, white and
+/// raised in the light one.
+BoxDecoration settingsFormButtonFace(
+  BuildContext context, {
+  bool enabled = true,
+  bool held = false,
+  bool focused = false,
+}) {
+  final colors = Theme.of(context).colorScheme;
+  final light = _light(context);
+  final fill = light ? Colors.white : _bezel(context);
+  return BoxDecoration(
+    color: !enabled
+        ? light
+              ? Colors.white.withValues(alpha: 0.6)
+              : colors.onSurface.withValues(alpha: 0.04)
+        : held
+        ? _held(context, fill)
+        : fill,
+    borderRadius: BorderRadius.circular(6),
+    boxShadow: focused
+        ? _focusRing(context)
+        : light
+        ? _lightRaised
+        : null,
+  );
+}
 
 /// [base] as a native control shows it while held: lighter in the dark
 /// theme and darker in the light one, at once, with no fade.
@@ -257,7 +295,9 @@ class SettingsFormTextField extends StatelessWidget {
         hintText: hintText,
         hintStyle: style.copyWith(color: colors.onSurfaceVariant),
         filled: true,
-        fillColor: colors.onSurface.withValues(alpha: 0.05),
+        fillColor: _light(context)
+            ? Colors.white
+            : colors.onSurface.withValues(alpha: 0.05),
         contentPadding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
         counterText: '',
         border: rim,
@@ -297,14 +337,11 @@ class SettingsFormPushButton extends StatelessWidget {
       child: _FormPress(
         onPressed: onPressed,
         builder: (context, held, focused) => DecoratedBox(
-          decoration: BoxDecoration(
-            color: !enabled
-                ? colors.onSurface.withValues(alpha: 0.04)
-                : held
-                ? _held(context, _bezel(context))
-                : _bezel(context),
-            borderRadius: BorderRadius.circular(6),
-            boxShadow: focused ? _focusRing(context) : null,
+          decoration: settingsFormButtonFace(
+            context,
+            enabled: enabled,
+            held: held,
+            focused: focused,
           ),
           child: ConstrainedBox(
             constraints: const BoxConstraints(
@@ -512,8 +549,11 @@ class SettingsFormCheckRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final onChanged = this.onChanged;
     final colors = Theme.of(context).colorScheme;
+    final light = _light(context);
     final fill = value
         ? colors.primary
+        : light
+        ? Colors.white
         : colors.onSurface.withValues(alpha: 0.1);
     Widget box(bool held, bool focused) => DecoratedBox(
       decoration: BoxDecoration(
@@ -521,7 +561,11 @@ class SettingsFormCheckRow extends StatelessWidget {
         borderRadius: BorderRadius.circular(
           radio ? SettingsFormMetrics.box / 2 : 4,
         ),
-        boxShadow: focused ? _focusRing(context) : null,
+        boxShadow: focused
+            ? _focusRing(context)
+            : light && !value
+            ? _lightRaised
+            : null,
       ),
       child: SizedBox.square(
         dimension: SettingsFormMetrics.box,

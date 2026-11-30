@@ -250,17 +250,23 @@ class _SettingsFormPopUpState extends State<SettingsFormPopUp> {
               alignment: AlignmentDirectional.centerStart,
               widthFactor: 1,
               child: DecoratedBox(
-                decoration: BoxDecoration(
-                  // Darker while its menu is open, as a held native button.
-                  color: colors.onSurface.withValues(
-                    alpha: !widget.enabled
-                        ? 0.04
-                        : _open
-                        ? 0.13
-                        : 0.075,
-                  ),
-                  borderRadius: BorderRadius.circular(6),
-                ),
+                // Darker while its menu is open, as a held native button.
+                decoration: Theme.of(context).brightness == Brightness.light
+                    ? settingsFormButtonFace(
+                        context,
+                        enabled: widget.enabled,
+                        held: _open,
+                      )
+                    : BoxDecoration(
+                        color: colors.onSurface.withValues(
+                          alpha: !widget.enabled
+                              ? 0.04
+                              : _open
+                              ? 0.13
+                              : 0.075,
+                        ),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
                 child: SizedBox(
                   height: SettingsFormMetrics.controlHeight,
                   child: Padding(
