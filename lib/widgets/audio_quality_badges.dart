@@ -87,6 +87,11 @@ class ExplicitTrackTitle extends StatelessWidget {
   final TextOverflow overflow;
   final ColorScheme? colorScheme;
 
+  /// Drawn instead of the phone badge, [badgeGap] after the title and
+  /// centered on its line.
+  final Widget? badge;
+  final double badgeGap;
+
   const ExplicitTrackTitle({
     super.key,
     required this.title,
@@ -96,15 +101,26 @@ class ExplicitTrackTitle extends StatelessWidget {
     this.maxLines,
     this.overflow = TextOverflow.clip,
     this.colorScheme,
+    this.badge,
+    this.badgeGap = 4,
   });
 
   @override
   Widget build(BuildContext context) {
+    final badge = this.badge;
     return Text.rich(
       TextSpan(
         children: [
           TextSpan(text: title),
-          if (explicit)
+          if (explicit && badge != null)
+            WidgetSpan(
+              alignment: PlaceholderAlignment.middle,
+              child: Padding(
+                padding: EdgeInsetsDirectional.only(start: badgeGap),
+                child: badge,
+              ),
+            )
+          else if (explicit)
             WidgetSpan(
               alignment: PlaceholderAlignment.baseline,
               baseline: TextBaseline.alphabetic,

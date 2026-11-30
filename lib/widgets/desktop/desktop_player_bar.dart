@@ -31,6 +31,8 @@ import 'package:mornye/widgets/desktop/desktop_downloads_button.dart';
 import 'package:mornye/widgets/desktop/desktop_inspector.dart';
 import 'package:mornye/widgets/desktop/desktop_link_devices_button.dart';
 import 'package:mornye/widgets/desktop/desktop_row_ink.dart';
+import 'package:mornye/widgets/desktop/track_table.dart'
+    show LibraryExplicitBadge;
 import 'package:mornye/widgets/desktop/desktop_window.dart';
 import 'package:mornye/widgets/desktop/desktop_volume_scroll.dart';
 import 'package:mornye/widgets/connected_icon_buttons.dart';
@@ -1055,6 +1057,8 @@ class _MornyeLcdLines extends ConsumerWidget {
               ),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
+              // The library's square; its look in the capsule is unmeasured.
+              badge: const LibraryExplicitBadge(content: null, album: true),
             ),
           ),
           // The capsule has two lines: while the desktop follows a phone,

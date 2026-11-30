@@ -23,6 +23,7 @@ import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_icon.dart';
+import 'package:mornye/widgets/audio_quality_badges.dart';
 import 'package:mornye/widgets/desktop/desktop_commands.dart';
 import 'package:mornye/widgets/desktop/desktop_downloads_button.dart';
 import 'package:mornye/widgets/desktop/desktop_inspector.dart';
@@ -31,6 +32,7 @@ import 'package:mornye/widgets/desktop/desktop_now_playing.dart';
 import 'package:mornye/widgets/desktop/desktop_player_bar.dart';
 import 'package:mornye/widgets/desktop/desktop_shortcuts.dart';
 import 'package:mornye/widgets/desktop/desktop_window.dart';
+import 'package:mornye/widgets/desktop/track_table.dart';
 import 'package:mornye/widgets/expressive_navigation_bar.dart';
 import 'package:mornye/widgets/mini_player.dart';
 import 'package:mornye/widgets/mornye_bottom_bar.dart';
@@ -1745,5 +1747,24 @@ void main() {
     await tester.pumpAndSettle();
     // The surface and its title lines share one sideways swipe.
     expect(touchGestures(), findsWidgets);
+  });
+
+  testWidgets('the Mornye capsule marks an explicit song with the library '
+      'square', (tester) async {
+    await pumpShell(
+      tester,
+      mornye: true,
+      width: 1400,
+      item: const MediaItem(
+        id: 'explicit',
+        title: 'A loud song',
+        artist: 'An artist',
+        duration: Duration(minutes: 3),
+        extras: {'explicit': true},
+      ),
+    );
+    expect(find.byType(LibraryExplicitBadge), findsOneWidget);
+    expect(find.byType(ExplicitBadge), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 }

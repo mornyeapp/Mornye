@@ -1468,7 +1468,7 @@ class _AlbumRowViewState extends State<_AlbumRowView> {
             // 4.5pt after the title's ink, as measured.
             if (row.explicit) ...[
               const SizedBox(width: 4),
-              _LibraryExplicitBadge(content: content, album: true),
+              LibraryExplicitBadge(content: content, album: true),
             ],
             if (row.titleTrailing != null) ...[
               const SizedBox(width: 6),
@@ -1691,8 +1691,12 @@ const _libraryStarColor = Color(0xFFF8D848);
 /// 55% under a 66% letter (gray 223 on 161); an [album] row white 37%
 /// under a white one. On a focused marked row ([content] set) it inverts,
 /// unmeasured.
-class _LibraryExplicitBadge extends StatelessWidget {
-  const _LibraryExplicitBadge({required this.content, this.album = false});
+class LibraryExplicitBadge extends StatelessWidget {
+  const LibraryExplicitBadge({
+    super.key,
+    required this.content,
+    this.album = false,
+  });
 
   final Color? content;
   final bool album;
@@ -2043,7 +2047,7 @@ class _LibraryRowViewState extends State<_LibraryRowView> {
           Expanded(child: plain(row.title)),
           // Ends 6.5pt before the dots, which start 4.85pt into More.
           if (row.explicit) ...[
-            _LibraryExplicitBadge(content: content),
+            LibraryExplicitBadge(content: content),
             const SizedBox(width: 1.5),
           ],
           more,
