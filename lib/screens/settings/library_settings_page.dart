@@ -28,6 +28,7 @@ import 'package:mornye/widgets/duplicate_review_sheet.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_form_choice.dart';
+import 'package:mornye/widgets/settings_choice_item.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
@@ -433,29 +434,12 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
     }
   }
 
-  void _showAutoScanPicker(BuildContext context, String current) =>
-      showAppChoiceSheet(
-        context: context,
-        title: context.l10n.libraryAutoScan,
-        subtitle: context.l10n.libraryAutoScanSubtitle,
-        selected: current,
-        choices: [
-          AppChoice('off', Icons.block, context.l10n.libraryAutoScanOff),
-          AppChoice(
-            'on_open',
-            Icons.open_in_new,
-            context.l10n.libraryAutoScanOnOpen,
-          ),
-          AppChoice('daily', Icons.today, context.l10n.libraryAutoScanDaily),
-          AppChoice(
-            'weekly',
-            Icons.date_range,
-            context.l10n.libraryAutoScanWeekly,
-          ),
-        ],
-        onSelected: (mode) =>
-            ref.read(settingsProvider.notifier).setLocalLibraryAutoScan(mode),
-      );
+  List<AppChoice<String>> _autoScanChoices(BuildContext context) => [
+    AppChoice('off', Icons.block, context.l10n.libraryAutoScanOff),
+    AppChoice('on_open', Icons.open_in_new, context.l10n.libraryAutoScanOnOpen),
+    AppChoice('daily', Icons.today, context.l10n.libraryAutoScanDaily),
+    AppChoice('weekly', Icons.date_range, context.l10n.libraryAutoScanWeekly),
+  ];
 
   String _getDefaultViewLabel(BuildContext context, String view) {
     switch (view) {
@@ -478,27 +462,19 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
     }
   }
 
-  void _showDefaultViewPicker(BuildContext context, String current) =>
-      showAppChoiceSheet(
-        context: context,
-        title: context.l10n.libraryDefaultView,
-        selected: current,
-        choices: [
-          for (final (value, icon) in const [
-            ('last', Icons.history),
-            ('all', Icons.music_note),
-            ('albums', Icons.album),
-            ('singles', Icons.audiotrack),
-            ('artists', Icons.person),
-            ('genres', Icons.category_outlined),
-            ('playlists', Icons.queue_music),
-            ('folders', Icons.folder_outlined),
-          ])
-            AppChoice(value, icon, _getDefaultViewLabel(context, value)),
-        ],
-        onSelected: (view) =>
-            ref.read(settingsProvider.notifier).setDefaultLibraryView(view),
-      );
+  List<AppChoice<String>> _defaultViewChoices(BuildContext context) => [
+    for (final (value, icon) in const [
+      ('last', Icons.history),
+      ('all', Icons.music_note),
+      ('albums', Icons.album),
+      ('singles', Icons.audiotrack),
+      ('artists', Icons.person),
+      ('genres', Icons.category_outlined),
+      ('playlists', Icons.queue_music),
+      ('folders', Icons.folder_outlined),
+    ])
+      AppChoice(value, icon, _getDefaultViewLabel(context, value)),
+  ];
 
   String _getQualityLabelModeLabel(BuildContext context, String mode) {
     if (mode == AppSettings.libraryQualityLabelFileFormat) {
@@ -521,35 +497,25 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
     return context.l10n.trackConvertBitrate;
   }
 
-  void _showQualityLabelModePicker(
-    BuildContext context,
-    String current,
-  ) => showAppChoiceSheet(
-    context: context,
-    title: context.l10n.trackAudioQuality,
-    selected: current,
-    choices: [
-      for (final (value, icon) in const [
-        (AppSettings.libraryQualityLabelBitrate, Icons.speed_rounded),
-        (AppSettings.libraryQualityLabelBitDepthOnly, Icons.tune_rounded),
-        (AppSettings.libraryQualityLabelBitDepth, Icons.graphic_eq_rounded),
-        (
-          AppSettings.libraryQualityLabelBitDepthBitrate,
-          Icons.multiline_chart_rounded,
-        ),
-        (AppSettings.libraryQualityLabelFileFormat, Icons.audio_file_rounded),
-      ])
-        AppChoice(value, icon, _getQualityLabelModeLabel(context, value)),
-      AppChoice(
-        AppSettings.libraryQualityLabelSimple,
-        Icons.short_text_rounded,
-        context.l10n.libraryQualityLabelSimple,
-        subtitle: context.l10n.libraryQualityLabelSimpleSubtitle,
+  List<AppChoice<String>> _qualityLabelModeChoices(BuildContext context) => [
+    for (final (value, icon) in const [
+      (AppSettings.libraryQualityLabelBitrate, Icons.speed_rounded),
+      (AppSettings.libraryQualityLabelBitDepthOnly, Icons.tune_rounded),
+      (AppSettings.libraryQualityLabelBitDepth, Icons.graphic_eq_rounded),
+      (
+        AppSettings.libraryQualityLabelBitDepthBitrate,
+        Icons.multiline_chart_rounded,
       ),
-    ],
-    onSelected: (mode) =>
-        ref.read(settingsProvider.notifier).setLibraryQualityLabelMode(mode),
-  );
+      (AppSettings.libraryQualityLabelFileFormat, Icons.audio_file_rounded),
+    ])
+      AppChoice(value, icon, _getQualityLabelModeLabel(context, value)),
+    AppChoice(
+      AppSettings.libraryQualityLabelSimple,
+      Icons.short_text_rounded,
+      context.l10n.libraryQualityLabelSimple,
+      subtitle: context.l10n.libraryQualityLabelSimpleSubtitle,
+    ),
+  ];
 
   @override
   Widget build(BuildContext context) {
@@ -591,29 +557,31 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
             child: SettingsGroup(
               connected: true,
               children: [
-                SettingsItem(
+                SettingsChoiceItem<String>(
                   icon: Icons.grid_view_rounded,
                   title: context.l10n.libraryDefaultView,
                   subtitle: _getDefaultViewLabel(
                     context,
                     settings.defaultLibraryView,
                   ),
-                  onTap: () => _showDefaultViewPicker(
-                    context,
-                    settings.defaultLibraryView,
-                  ),
+                  selected: settings.defaultLibraryView,
+                  choices: _defaultViewChoices(context),
+                  onSelected: ref
+                      .read(settingsProvider.notifier)
+                      .setDefaultLibraryView,
                 ),
-                SettingsItem(
+                SettingsChoiceItem<String>(
                   icon: Icons.graphic_eq_rounded,
                   title: context.l10n.trackAudioQuality,
                   subtitle: _getQualityLabelModeLabel(
                     context,
                     settings.libraryQualityLabelMode,
                   ),
-                  onTap: () => _showQualityLabelModePicker(
-                    context,
-                    settings.libraryQualityLabelMode,
-                  ),
+                  selected: settings.libraryQualityLabelMode,
+                  choices: _qualityLabelModeChoices(context),
+                  onSelected: ref
+                      .read(settingsProvider.notifier)
+                      .setLibraryQualityLabelMode,
                 ),
                 SettingsSwitchItem(
                   icon: Icons.audio_file_outlined,
@@ -812,19 +780,20 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
                 ),
                 SettingsDimmed(
                   enabled: settings.localLibraryEnabled,
-                  child: SettingsItem(
+                  child: SettingsChoiceItem<String>(
                     icon: Icons.autorenew_rounded,
                     title: context.l10n.libraryAutoScan,
+                    description: context.l10n.libraryAutoScanSubtitle,
                     subtitle: _getAutoScanLabel(
                       context,
                       settings.localLibraryAutoScan,
                     ),
-                    onTap: settings.localLibraryEnabled
-                        ? () => _showAutoScanPicker(
-                            context,
-                            settings.localLibraryAutoScan,
-                          )
-                        : null,
+                    selected: settings.localLibraryAutoScan,
+                    choices: _autoScanChoices(context),
+                    enabled: settings.localLibraryEnabled,
+                    onSelected: ref
+                        .read(settingsProvider.notifier)
+                        .setLocalLibraryAutoScan,
                     showDivider: false,
                   ),
                 ),

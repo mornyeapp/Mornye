@@ -16,6 +16,7 @@ class SettingsChoiceItem<T> extends StatelessWidget {
     required this.choices,
     required this.onSelected,
     this.subtitle,
+    this.enabled = true,
     this.bottomSpacing = 16,
     this.showDivider = true,
   });
@@ -31,6 +32,7 @@ class SettingsChoiceItem<T> extends StatelessWidget {
 
   /// The row's subtitle, by default the selected choice's title.
   final String? subtitle;
+  final bool enabled;
   final double bottomSpacing;
   final bool showDivider;
 
@@ -46,6 +48,7 @@ class SettingsChoiceItem<T> extends StatelessWidget {
           selectedIndex: index,
           onChanged: (index) => onSelected(choices[index].value),
           note: description,
+          enabled: enabled,
         ),
       );
     }
@@ -54,15 +57,17 @@ class SettingsChoiceItem<T> extends StatelessWidget {
       title: title,
       subtitle: subtitle ?? (index < 0 ? null : choices[index].title),
       showDivider: showDivider,
-      onTap: () => showAppChoiceSheet<T>(
-        context: context,
-        title: title,
-        subtitle: description,
-        selected: selected,
-        choices: choices,
-        onSelected: onSelected,
-        bottomSpacing: bottomSpacing,
-      ),
+      onTap: enabled
+          ? () => showAppChoiceSheet<T>(
+              context: context,
+              title: title,
+              subtitle: description,
+              selected: selected,
+              choices: choices,
+              onSelected: onSelected,
+              bottomSpacing: bottomSpacing,
+            )
+          : null,
     );
   }
 }
