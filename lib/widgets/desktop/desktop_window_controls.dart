@@ -11,6 +11,8 @@ import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/desktop/desktop_commands.dart';
 import 'package:mornye/widgets/desktop/desktop_window.dart';
+import 'package:mornye/widgets/settings_choice_item.dart';
+import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_group.dart';
 
 String desktopWindowModeLabel(BuildContext context, DesktopWindowMode mode) =>
@@ -40,7 +42,11 @@ Future<void> _chooseMode(BuildContext context) async {
     ),
   );
   if (selected == null || !context.mounted) return;
-  final changed = await setDesktopWindowMode(selected);
+  await _applyMode(context, selected);
+}
+
+Future<void> _applyMode(BuildContext context, DesktopWindowMode mode) async {
+  final changed = await setDesktopWindowMode(mode);
   if (!changed && context.mounted) {
     showAppSnackBar(
       context,
@@ -56,13 +62,29 @@ class DesktopWindowModeSetting extends StatelessWidget {
   Widget build(BuildContext context) =>
       ValueListenableBuilder<DesktopWindowMode>(
         valueListenable: desktopWindowMode,
-        builder: (context, mode, _) => SettingsItem(
-          icon: Icons.desktop_windows_outlined,
-          title: context.l10n.desktopWindowMode,
-          subtitle: desktopWindowModeLabel(context, mode),
-          showDivider: false,
-          onTap: () => unawaited(_chooseMode(context)),
-        ),
+        // The desktop Settings form picks the mode from a pop-up.
+        builder: (context, mode, _) => MornyeSettingsForm.of(context)
+            ? SettingsChoiceItem<DesktopWindowMode>(
+                icon: Icons.desktop_windows_outlined,
+                title: context.l10n.desktopWindowMode,
+                selected: mode,
+                choices: [
+                  for (final mode in DesktopWindowMode.values)
+                    AppChoice(
+                      mode,
+                      Icons.desktop_windows_outlined,
+                      desktopWindowModeLabel(context, mode),
+                    ),
+                ],
+                onSelected: (mode) => unawaited(_applyMode(context, mode)),
+              )
+            : SettingsItem(
+                icon: Icons.desktop_windows_outlined,
+                title: context.l10n.desktopWindowMode,
+                subtitle: desktopWindowModeLabel(context, mode),
+                showDivider: false,
+                onTap: () => unawaited(_chooseMode(context)),
+              ),
       );
 }
 
