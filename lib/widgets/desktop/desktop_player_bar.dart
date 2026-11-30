@@ -964,7 +964,8 @@ class _MornyeLcdState extends State<_MornyeLcd> {
       children: [
         Positioned.fill(
           child: MouseRegion(
-            cursor: SystemMouseCursors.click,
+            // The arrow, as over the reference's LCD and Mac buttons.
+            cursor: SystemMouseCursors.basic,
             onEnter: (_) => _hovered.value = true,
             onExit: (_) => _hovered.value = false,
             child: GestureDetector(
@@ -1168,12 +1169,20 @@ class _MornyeLcdArtworkState extends State<_MornyeLcdArtwork> {
   @override
   Widget build(BuildContext context) {
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    // A hover: the fast spring for the lift, the fast effects spring for
-    // the overlay.
+    // A hover: the fast spring for the lift. Measured on the reference, the
+    // overlay comes in over 300ms and leaves over 250.
     final lift = MornyeMotion.fast;
     final fade = reduceMotion
         ? const AppMotionSpec(Duration.zero, Curves.linear)
-        : MornyeMotion.effectsFast;
+        : _hovered
+        ? AppMotionSpec(
+            MotionPace.duration(const Duration(milliseconds: 300)),
+            Curves.easeOutCubic,
+          )
+        : AppMotionSpec(
+            MotionPace.duration(const Duration(milliseconds: 250)),
+            Curves.easeOut,
+          );
     return MouseRegion(
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),

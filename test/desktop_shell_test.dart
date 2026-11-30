@@ -1307,6 +1307,18 @@ void main() {
               .first,
         );
         expect(flip.transform.storage[0], -1);
+        // The arrow cursor, not a hand, as over Mac buttons.
+        expect(
+          find.ancestor(
+            of: overlay,
+            matching: find.byWidgetPredicate(
+              (widget) =>
+                  widget is MouseRegion &&
+                  widget.cursor == SystemMouseCursors.click,
+            ),
+          ),
+          findsNothing,
+        );
       },
     );
 
