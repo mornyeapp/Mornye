@@ -1465,6 +1465,11 @@ class _AlbumRowViewState extends State<_AlbumRowView> {
                 style: body?.copyWith(color: content),
               ),
             ),
+            // 4.5pt after the title's ink, as measured.
+            if (row.explicit) ...[
+              const SizedBox(width: 4),
+              _LibraryExplicitBadge(content: content, album: true),
+            ],
             if (row.titleTrailing != null) ...[
               const SizedBox(width: 6),
               row.titleTrailing!,
@@ -1681,14 +1686,16 @@ Color _libraryStripeColor(ColorScheme scheme) =>
 /// The favorite star's yellow in a desktop music library app.
 const _libraryStarColor = Color(0xFFF8D848);
 
-/// A library layout row's explicit mark, as measured on the reference: a
-/// 9pt square with 2pt corners in the secondary label color and a 7pt bold
-/// letter in white at 66% (gray 223 on 161). On a focused marked row
-/// ([content] set) it inverts, unmeasured.
+/// A song row's explicit mark, as measured on the reference: a 9pt square
+/// with 2pt corners and a 7pt bold letter. The Songs table fills it white
+/// 55% under a 66% letter (gray 223 on 161); an [album] row white 37%
+/// under a white one. On a focused marked row ([content] set) it inverts,
+/// unmeasured.
 class _LibraryExplicitBadge extends StatelessWidget {
-  const _LibraryExplicitBadge({required this.content});
+  const _LibraryExplicitBadge({required this.content, this.album = false});
 
   final Color? content;
+  final bool album;
 
   @override
   Widget build(BuildContext context) {
@@ -1708,7 +1715,7 @@ class _LibraryExplicitBadge extends StatelessWidget {
             decoration: BoxDecoration(
               color:
                   marked?.withValues(alpha: 0.85) ??
-                  scheme.onSurface.withValues(alpha: 0.55),
+                  scheme.onSurface.withValues(alpha: album ? 0.37 : 0.55),
               borderRadius: BorderRadius.circular(2),
             ),
             child: Text(
@@ -1718,9 +1725,11 @@ class _LibraryExplicitBadge extends StatelessWidget {
                 fontSize: 7,
                 height: 1,
                 fontWeight: FontWeight.w700,
-                color: marked == null
-                    ? Colors.white.withValues(alpha: 0.66)
-                    : albumRowSelectionColor(scheme),
+                color: marked != null
+                    ? albumRowSelectionColor(scheme)
+                    : album
+                    ? Colors.white
+                    : Colors.white.withValues(alpha: 0.66),
               ),
             ),
           ),

@@ -832,6 +832,10 @@ class _LibraryMixScreenState extends ConsumerState<LibraryMixScreen>
               disc: item.localItem?.discNumber ?? item.historyItem?.discNumber,
               title: item.trackName,
               artist: item.artistName,
+              explicit:
+                  item.localItem?.explicit ??
+                  item.historyItem?.explicit ??
+                  false,
               duration: switch (_durationSeconds(item)) {
                 final seconds? when seconds > 0 => Duration(seconds: seconds),
                 _ => null,

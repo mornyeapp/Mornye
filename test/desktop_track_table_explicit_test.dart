@@ -76,4 +76,61 @@ void main() {
     );
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('an album row sets the square 4 pt after the title', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1000, 400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: MornyeTheme.build(Brightness.dark),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: CustomScrollView(
+              slivers: [
+                SliverTrackTable(
+                  albumLayout: true,
+                  rows: const [
+                    TrackTableRow(
+                      id: 'b',
+                      title: 'Loud song',
+                      number: 1,
+                      explicit: true,
+                    ),
+                  ],
+                  columns: const [
+                    TrackTableColumn.number,
+                    TrackTableColumn.title,
+                    TrackTableColumn.duration,
+                  ],
+                  selectedIds: const {},
+                  onSelect: (_, _, _) {},
+                  onActivate: (_) {},
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final square = find
+        .ancestor(of: find.text('E'), matching: find.byType(Container))
+        .first;
+    expect(tester.getSize(square), const Size.square(9));
+    expect(
+      tester.getTopLeft(square).dx -
+          tester.getTopRight(find.text('Loud song')).dx,
+      4,
+    );
+    final fill = tester.widget<Container>(square).decoration! as BoxDecoration;
+    final scheme = Theme.of(tester.element(square)).colorScheme;
+    expect(fill.color, scheme.onSurface.withValues(alpha: 0.37));
+    expect(tester.takeException(), isNull);
+  });
 }

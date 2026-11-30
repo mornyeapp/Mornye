@@ -850,6 +850,7 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
                 disc: track.discNumber,
                 title: track.trackName,
                 artist: track.artistName,
+                explicit: track.explicit,
                 fileFormat: showFormat ? format : null,
                 album: track.albumName,
                 quality: albumTrackQuality(

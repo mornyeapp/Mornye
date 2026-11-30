@@ -942,6 +942,7 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
                 disc: track.discNumber,
                 title: track.trackName,
                 artist: track.artistName,
+                explicit: track.explicit,
                 fileFormat: showFormat ? format : null,
                 album: track.albumName,
                 quality: albumTrackQuality(
