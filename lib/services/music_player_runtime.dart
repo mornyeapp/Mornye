@@ -467,6 +467,7 @@ class MusicPlayerRuntime {
     collections: dependencies.collectionsDatabase,
     includeLocal: () => _settings.localLibraryEnabled,
     strings: () => appLocalizationsFor(_settings.locale),
+    showsSpoken: () => _settings.showsRadioTab,
     covers: dependencies.coverStore,
   );
 

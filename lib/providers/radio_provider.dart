@@ -307,6 +307,10 @@ class RadioNotifier extends Notifier<RadioState> {
     if (station != null) _noteStarted(station);
   }
 
+  /// Records [station], started outside the app's pages (a car), and
+  /// reports it to the directory.
+  void noteStation(RadioStation station) => _noteStarted(station);
+
   void _noteStarted(RadioStation station) {
     unawaited(
       recordPlayed(station).catchError((Object error, StackTrace stack) {

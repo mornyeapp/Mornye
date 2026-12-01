@@ -8,14 +8,27 @@ import 'package:mornye/l10n/app_localizations.dart';
 import 'package:mornye/models/album_track_order.dart';
 import 'package:mornye/models/download_history.dart';
 import 'package:mornye/models/track.dart';
+import 'package:mornye/services/audiobooks/audiobook_database.dart';
+import 'package:mornye/services/audiobooks/audiobook_models.dart';
+import 'package:mornye/services/audiobooks/audiobook_names.dart';
+import 'package:mornye/services/audiobooks/audiobook_progress.dart';
 import 'package:mornye/services/cover_store.dart';
 import 'package:mornye/services/history_database.dart';
 import 'package:mornye/services/library_collections_database.dart';
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/services/library_search.dart';
+import 'package:mornye/services/media_kind.dart';
+import 'package:mornye/services/media_progress.dart';
 import 'package:mornye/services/playable_media.dart';
+import 'package:mornye/services/podcasts/podcast_database.dart';
+import 'package:mornye/services/podcasts/podcast_models.dart';
+import 'package:mornye/services/radio/radio_database.dart';
+import 'package:mornye/services/radio/radio_station.dart';
+import 'package:mornye/services/spoken_playables.dart';
 import 'package:mornye/services/track_file_resolver.dart';
 import 'package:path/path.dart' as p;
+
+part 'media_library_browser_spoken.dart';
 
 /// The songs a media browser item plays, the one to start at, and whether
 /// playing it turns shuffle on.
@@ -112,7 +125,9 @@ class BrowserCoverProvider {
 
 /// The Library as media browsers such as Android Auto show it: tabs for
 /// songs, albums, artists and playlists, a search, and the queue each item
-/// plays. Item ids are `mornye-browse:` URIs, apart from the queue's own ids.
+/// plays. With radio, podcasts or audiobooks to show, those get the tabs
+/// and the Library becomes one. Item ids are `mornye-browse:` URIs, apart
+/// from the queue's own ids.
 class MediaLibraryBrowser {
   MediaLibraryBrowser({
     required this.library,
@@ -120,11 +135,25 @@ class MediaLibraryBrowser {
     required this.collections,
     required this.includeLocal,
     required this.strings,
+    bool Function()? showsSpoken,
+    RadioDatabase? radio,
+    PodcastDatabase? podcasts,
+    AudiobookDatabase? audiobooks,
+    MediaProgressStore? progress,
     CoverStore? covers,
     Future<BrowserCoverProvider?> Function() coverProvider =
         BrowserCoverProvider.load,
-  }) : _coverStore = covers,
-       _loadCoverProvider = coverProvider;
+  }) : showsSpoken = showsSpoken ?? (() => false),
+       _coverStore = covers,
+       _loadCoverProvider = coverProvider {
+    _spoken = _SpokenBrowser(
+      this,
+      radio: radio ?? RadioDatabase.instance,
+      podcasts: podcasts ?? PodcastDatabase.instance,
+      audiobooks: audiobooks ?? AudiobookDatabase.instance,
+      progress: progress ?? MediaProgressStore.instance,
+    );
+  }
 
   final LibraryDatabase library;
   final HistoryDatabase history;
@@ -133,6 +162,21 @@ class MediaLibraryBrowser {
   /// Whether scanned songs belong to the Library, as on the Library tab.
   final bool Function() includeLocal;
   final AppLocalizations Function() strings;
+
+  /// Whether radio, podcasts and audiobooks show, as the app's Radio
+  /// destination does.
+  final bool Function() showsSpoken;
+
+  /// Notes a station a browser item starts, as the Radio page does. The app
+  /// shell sets it; without one the station goes into the recent stations
+  /// directly.
+  Future<void> Function(RadioStation station)? onStation;
+
+  /// Notes an episode a browser item starts, as the podcast pages do. The
+  /// app shell sets it; without one the episode loses its New mark directly.
+  Future<void> Function(PodcastEpisode episode)? onEpisode;
+
+  late final _SpokenBrowser _spoken;
 
   final CoverStore? _coverStore;
   final Future<BrowserCoverProvider?> Function() _loadCoverProvider;
@@ -153,6 +197,10 @@ class MediaLibraryBrowser {
   static const playlistsId = '$_scheme:playlists';
   static const shuffleId = '$_scheme:shuffle';
   static const lovedId = '$_scheme:loved';
+  static const libraryId = '$_scheme:library';
+  static const radioId = '$_scheme:radio';
+  static const podcastsId = '$_scheme:podcasts';
+  static const audiobooksId = '$_scheme:audiobooks';
 
   /// Extras for [AudioServiceConfig.androidBrowsableRootExtras]: searchable,
   /// with items in lists unless a folder asks for a grid.
@@ -193,6 +241,11 @@ class MediaLibraryBrowser {
     if (uri == null) return const [];
     final query = uri.queryParameters;
     final items = switch (uri.path) {
+      'library' => _libraryTabs(),
+      'radio' => await _spoken.stationItems(),
+      'podcasts' => await _spoken.podcastItems(),
+      'show' => await _spoken.episodeItems(query['id'] ?? ''),
+      'audiobooks' => await _spoken.bookItems(),
       'songs' => [
         _shuffleItem(),
         ..._trackItems(songsId, await _librarySongs(limit: listLimit)),
@@ -224,7 +277,18 @@ class MediaLibraryBrowser {
     return items.sublist(start, min(start + size, items.length));
   }
 
-  List<MediaItem> _tabs() {
+  /// The Library's tabs, else, with radio, podcasts or audiobooks to show,
+  /// the Library and those: cars show at most four tabs.
+  Future<List<MediaItem>> _tabs() async {
+    final spoken = await _spoken.tabs();
+    if (spoken.isEmpty) return _libraryTabs();
+    return [
+      MediaItem(id: libraryId, title: strings().navLibrary, playable: false),
+      ...spoken,
+    ];
+  }
+
+  List<MediaItem> _libraryTabs() {
     final l10n = strings();
     return [
       MediaItem(id: songsId, title: l10n.searchSongs, playable: false),
@@ -547,7 +611,7 @@ class MediaLibraryBrowser {
     if (text.isEmpty) return const [];
     await _prepareCovers();
     final l10n = strings();
-    final (songs, albums, artists, playlists) = await (
+    final (songs, albums, artists, playlists, spoken) = await (
       _searchSongs(text),
       library.searchLibrary(
         query: text,
@@ -562,6 +626,7 @@ class MediaLibraryBrowser {
         limit: 20,
       ),
       _searchPlaylists(text),
+      _spoken.search(text),
     ).wait;
     return [
       ..._trackItems(
@@ -582,14 +647,19 @@ class MediaLibraryBrowser {
         _artistItem(hit.title, cover: hit.cover, group: l10n.searchArtists),
       for (final playlist in playlists)
         _playlistItem(playlist, group: l10n.searchPlaylists),
+      ...spoken,
     ];
   }
 
   /// The queue a browser item plays: the songs of the folder a song was
-  /// chosen from, starting at that song, or the whole Library shuffled.
+  /// chosen from, starting at that song, the whole Library shuffled, or a
+  /// station, episode or audiobook as the app's own pages play it.
   Future<BrowserQueue?> queueFor(String mediaId) async {
     final uri = _parse(mediaId);
     if (uri == null) return null;
+    if (uri.path case 'station' || 'episode' || 'book') {
+      return _spoken.queueFor(uri);
+    }
     if (uri.path == 'shuffle') return _shuffled(await librarySongs());
     if (uri.path != 'track') return null;
     final parent = _parse(uri.queryParameters['parent'] ?? '');
@@ -613,8 +683,9 @@ class MediaLibraryBrowser {
       : (items: songs, index: Random().nextInt(songs.length), shuffle: true);
 
   /// What a spoken request such as "play Blue on Mornye" plays: matching
-  /// songs, else the first matching album, artist or playlist. [extras] can
-  /// name the kind asked for first. An empty request shuffles the Library.
+  /// songs, else the first matching album, artist or playlist, else a
+  /// station, audiobook or show. [extras] can name the kind asked for
+  /// first. An empty request shuffles the Library.
   Future<BrowserQueue?> queueForSearch(
     String query, [
     Map<String, dynamic>? extras,
@@ -667,6 +738,6 @@ class MediaLibraryBrowser {
       final songs = await find();
       if (songs.isNotEmpty) return (items: songs, index: 0, shuffle: false);
     }
-    return null;
+    return _spoken.queueForSearch(text);
   }
 }

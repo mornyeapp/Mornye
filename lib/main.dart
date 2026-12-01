@@ -651,6 +651,7 @@ class _EagerInitializationState extends ConsumerState<EagerInitialization>
   ProviderSubscription<bool>? _desktopLibraryWatchSub;
   ProviderSubscription<List<LocalLibrarySource>>? _desktopLibrarySourcesSub;
   ProviderSubscription<Object?>? _stationMovesSub;
+  void Function()? _browserStartsUndo;
 
   @override
   void initState() {
@@ -682,6 +683,7 @@ class _EagerInitializationState extends ConsumerState<EagerInitialization>
       _initializeDeferredProviders();
       installAppPodcastChapters(ref);
       _stationMovesSub = watchStationMoves(ref);
+      _browserStartsUndo = noteBrowserStarts(ref);
     });
   }
 
@@ -697,6 +699,7 @@ class _EagerInitializationState extends ConsumerState<EagerInitialization>
     unawaited(_desktopDeepLinks?.dispose());
     _desktopLibraryWatchSub?.close();
     _stationMovesSub?.close();
+    _browserStartsUndo?.call();
     _stopDesktopLibraryWatcher();
     NotificationService().verificationNotifications.setHandler(null);
     super.dispose();

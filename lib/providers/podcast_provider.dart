@@ -17,6 +17,7 @@ import 'package:mornye/services/podcasts/podcast_models.dart';
 import 'package:mornye/services/podcasts/podcast_opml.dart';
 import 'package:mornye/services/podcasts/podcast_refresher.dart';
 import 'package:mornye/services/podcasts/podcast_repository.dart';
+import 'package:mornye/services/spoken_playables.dart';
 import 'package:mornye/utils/logger.dart';
 
 export 'package:mornye/services/podcasts/podcast_database.dart'
@@ -34,6 +35,7 @@ export 'package:mornye/services/podcasts/podcast_feed_parser.dart'
 export 'package:mornye/services/podcasts/podcast_models.dart';
 export 'package:mornye/services/podcasts/podcast_repository.dart'
     show PodcastNewEpisode, PodcastRefreshResult;
+export 'package:mornye/services/spoken_playables.dart' show episodePlayable;
 
 final _log = AppLogger('Podcasts');
 
@@ -725,26 +727,6 @@ List<PodcastNewEpisode> newestPerShow(
 }
 
 // Playing and marking.
-
-/// [episode] of [show] as a queue item: its downloaded file when there is
-/// one, else its audio link.
-PlayableMedia episodePlayable(
-  PodcastEpisode episode,
-  PodcastShow show, {
-  String? downloadedPath,
-}) => PlayableMedia(
-  id: episode.id,
-  kind: MediaKind.episode,
-  collectionId: show.id,
-  source: downloadedPath ?? episode.audioUrl,
-  title: episode.title,
-  artist: show.title,
-  album: show.title,
-  artUri: episode.imageUrl ?? show.imageUrl,
-  duration: episode.duration,
-  explicit: episode.explicit,
-  genre: show.categories.isEmpty ? null : show.categories.first,
-);
 
 class PodcastActions {
   PodcastActions(this._ref);
