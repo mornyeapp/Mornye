@@ -11,22 +11,6 @@ first: the dialog stops at 2000 characters in versions before 5.4.5 and at
 Versions 4.9.7 to 5.4.0 have their notes on the
 [releases page](https://github.com/mornyeapp/Mornye/releases).
 
-## [Unreleased]
-
-### Improved
-
-- **Clearer Logs for Playback Problems**: With *Detailed Logging* on, the log now shows each automatic pause and play with its reason, the media buttons you press, songs that stopped loading because of a pause and what a DLNA TV did while casting.
-
-### Fixed
-
-- **Crash When Returning to the App**: On some Android phones Mornye could close as you came back to it from the background. Blurred backgrounds now wait until the screen shows the app again.
-- **USB DAC No Longer Pauses and Plays by Itself**: With the *Direct USB driver* and *Play when headphones or a car connect* on, starting a song no longer makes playback stop and start over and over.
-- **Casting Skips Songs the Receiver Refuses**: When a TV or speaker can't play a song, the next one plays instead of the queue stopping.
-- **DLNA TVs**: A TV that never starts a song, or pauses itself at a song's end, no longer leaves playback stuck. A song stopped with the TV's own remote shows as paused, and a TV that is briefly busy or slow to load a song no longer ends the session or fails the song.
-- **More DLNA TVs Play Songs from the Phone**: Stricter TVs now accept the way Mornye streams to them.
-- **Holding the Play Button**: Holding play/pause on headphones, a cable remote or a DAC no longer pauses and plays again and again.
-- **Direct USB Stuck on Stop**: Stopping or skipping no longer hangs when a DAC stops answering.
-
 ## [5.5.0] - 2026-12-01
 
 ### Added
@@ -72,9 +56,16 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Top Picks Banners** are soft folds of colour that move slowly.
 - **Tidier Settings, Messages and Search**: Rows line up, counts and dates follow the app language, and a failed search offers *Retry*.
 - **Faster**: Folder scans, the Hi-Res check, Home and the widget take less work.
+- **Clearer Logs**: With *Detailed Logging* on, the log names each automatic pause and play, the media buttons you press and what a DLNA TV did.
 
 ### Fixed
 
+- **Crash When Coming Back to the App** on some Android phones.
+- **USB DAC Paused and Played by Itself** with the *Direct USB driver* and *Play when headphones or a car connect* on.
+- **Casting Stopped at a Song the Receiver Refused**: The next song now plays.
+- **DLNA TVs**: Playback no longer gets stuck when a TV never starts a song or pauses itself at its end, a song stopped on the TV shows as paused, a busy or slow TV keeps the session, and stricter TVs accept songs from the phone.
+- **Holding Play/Pause** on headphones or a DAC no longer toggles again and again.
+- **Direct USB Hung on Stop** when a DAC stopped answering.
 - **Bluetooth Play Button Did Not Resume** on some Android phones.
 - **Direct USB Paused by Itself** a second after a song started on some phones.
 - **Lyrics Behind the Song on the New Playback Engine** on Android.
