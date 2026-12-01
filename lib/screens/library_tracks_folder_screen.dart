@@ -11,6 +11,7 @@ import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/desktop/desktop_link_transfer_actions.dart';
 import 'package:mornye/widgets/desktop/desktop_selection.dart';
 import 'package:mornye/widgets/desktop/track_list_table.dart';
+import 'package:mornye/widgets/desktop/track_table.dart' show TrackTableLayout;
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/expressive_button_group.dart';
 import 'package:mornye/widgets/home_pin_action.dart';
@@ -491,7 +492,28 @@ class _LibraryTracksFolderScreenState
       ),
       appBar: _buildAppBar(context, colorScheme, title, entries, playlist),
       slivers: [
-        if (_editingOrder)
+        if (_editingOrder && isDesktopPlatform && context.isMornye)
+          // A quiet note over the song covers, as the table's footer.
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(
+                TrackTableLayout.titleStartFor(context) +
+                    wideListInset(context),
+                4,
+                TrackTableLayout.libraryGutter + wideListInset(context),
+                10,
+              ),
+              child: Text(
+                context.l10n.playlistEditOrderDescription,
+                style: TextStyle(
+                  fontSize: 12,
+                  height: 15 / 12,
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+          )
+        else if (_editingOrder)
           SliverToBoxAdapter(
             child: Padding(
               padding: EdgeInsets.fromLTRB(
