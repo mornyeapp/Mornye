@@ -193,7 +193,7 @@ class CastPlaybackDeck implements PlaybackDeck {
         'album': item?.album ?? '',
         'duration': _duration.inMilliseconds,
         'artwork': ?artwork,
-      }, const Duration(seconds: 35));
+      }, CastOutput.loadTimeout);
     } on Object catch (error) {
       throw CastSongRefused(_format, error);
     }

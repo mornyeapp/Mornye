@@ -57,6 +57,9 @@ struct Fake {
     /// Closes every connection unanswered, as a busy one can.
     hang_up: bool,
     hung_up: usize,
+    /// Faults a `SetAVTransportURI` that carries metadata.
+    refuse_metadata: bool,
+    set_uri_delay: Duration,
 }
 
 impl Fake {
@@ -74,6 +77,8 @@ impl Fake {
             transitioning: false,
             hang_up: false,
             hung_up: 0,
+            refuse_metadata: false,
+            set_uri_delay: Duration::ZERO,
         }))
     }
 
@@ -129,6 +134,9 @@ fn act(fake: &mut Fake, action: &str, arguments: &BTreeMap<String, String>) -> (
         "SetAVTransportURI" => {
             if argument("CurrentURIMetaData").contains("audio/x-bad") {
                 return fault(714);
+            }
+            if fake.refuse_metadata && !argument("CurrentURIMetaData").is_empty() {
+                return fault(402);
             }
             fake.transport = if fake.autoplay { "PLAYING" } else { "STOPPED" };
             fake.position = 0.0;
@@ -254,6 +262,10 @@ async fn answer(mut stream: TcpStream, fake: Arc<Mutex<Fake>>) {
                         .collect()
                 })
                 .unwrap_or_default();
+            let delay = fake.lock().unwrap().set_uri_delay;
+            if action == "SetAVTransportURI" {
+                tokio::time::sleep(delay).await;
+            }
             let mut fake = fake.lock().unwrap();
             fake.actions.push((action.clone(), arguments.clone()));
             act(&mut fake, &action, &arguments)
@@ -300,6 +312,7 @@ fn timing() -> Timing {
         call: Duration::from_secs(1),
         poll_timeout: Duration::from_millis(300),
         load: Duration::from_secs(1),
+        load_budget: Duration::from_secs(3),
         give_up: 3,
         give_up_after: Duration::from_millis(400),
         start_limit: Duration::from_millis(500),
@@ -309,6 +322,13 @@ fn timing() -> Timing {
 type Events = Arc<Mutex<Vec<Value>>>;
 
 async fn session(fake: &Arc<Mutex<Fake>>) -> (Remote, Arc<Mutex<Status>>, Events) {
+    session_with(fake, timing()).await
+}
+
+async fn session_with(
+    fake: &Arc<Mutex<Fake>>,
+    timing: Timing,
+) -> (Remote, Arc<Mutex<Status>>, Events) {
     let port = renderer(Arc::clone(fake)).await;
     let events = Events::default();
     let log = Arc::clone(&events);
@@ -320,7 +340,7 @@ async fn session(fake: &Arc<Mutex<Fake>>) -> (Remote, Arc<Mutex<Status>>, Events
             assert_eq!(name, "castStatus");
             log.lock().unwrap().push(payload);
         }),
-        timing(),
+        timing,
     )
     .await
     .unwrap();
@@ -577,6 +597,45 @@ async fn a_renderer_that_never_starts_fails_the_song() {
     until(&status, "buffering", |s| s["state"] == 4).await;
     until(&status, "failed", |s| s["failed"] == true).await;
     assert_eq!(status.lock().unwrap().snapshot()["finished"], false);
+}
+
+#[tokio::test]
+async fn a_load_and_its_bare_retry_fit_one_budget() {
+    let fake = Fake::new();
+    let set_uris = |fake: &Arc<Mutex<Fake>>| fake.lock().unwrap().actions("SetAVTransportURI");
+    {
+        let mut fake = fake.lock().unwrap();
+        fake.refuse_metadata = true;
+        fake.set_uri_delay = Duration::from_millis(400);
+    }
+    // With time left, a renderer refusing the metadata gets the bare URL.
+    let (remote, _, _) = session(&fake).await;
+    remote
+        .ask(Control::Load(item(10, "audio/flac")))
+        .await
+        .unwrap();
+    let tries = set_uris(&fake);
+    assert_eq!(tries.len(), 2);
+    assert_eq!(tries[1]["CurrentURIMetaData"], "");
+
+    // A slow first answer that leaves too little time is the answer.
+    let short = Timing {
+        load_budget: Duration::from_millis(500),
+        ..timing()
+    };
+    let fake = Fake::new();
+    {
+        let mut fake = fake.lock().unwrap();
+        fake.refuse_metadata = true;
+        fake.set_uri_delay = Duration::from_millis(400);
+    }
+    let (remote, _, _) = session_with(&fake, short).await;
+    let refused = remote.ask(Control::Load(item(11, "audio/flac"))).await;
+    assert_eq!(
+        refused.unwrap_err(),
+        "Living Room & Hall could not load the song (error 402)"
+    );
+    assert_eq!(set_uris(&fake).len(), 1);
 }
 
 #[tokio::test]

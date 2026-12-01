@@ -8,7 +8,7 @@ mod soap;
 use crate::discovery::{Device, Kind, Registry};
 use crate::http;
 use crate::sender::Emit;
-use crate::session::{Commands, Control, Item, Remote};
+use crate::session::{self, Commands, Control, Item, Remote};
 use crate::ssdp::{self, Announce, Message};
 use crate::status::{self, Status, state};
 use description::{Renderer, Service};
@@ -262,6 +262,8 @@ pub(crate) struct Timing {
     pub(crate) poll_timeout: Duration,
     /// Renderers fetch the song during `SetAVTransportURI`.
     pub(crate) load: Duration,
+    /// A whole load: the stop before it, the URI and its retry.
+    pub(crate) load_budget: Duration,
     /// Unanswered polls in a row that end the session, once they span
     /// `give_up_after`: a renderer opening its player can be busy a while.
     pub(crate) give_up: u32,
@@ -279,6 +281,7 @@ impl Default for Timing {
             call: Duration::from_secs(8),
             poll_timeout: Duration::from_secs(5),
             load: Duration::from_secs(20),
+            load_budget: session::LOAD_BUDGET,
             give_up: 3,
             give_up_after: Duration::from_secs(30),
             start_limit: Duration::from_secs(20),
@@ -726,18 +729,26 @@ impl Actor {
         }
     }
 
-    async fn set_uri(&self, url: &str, metadata: &str) -> Result<Answer, Failure> {
+    async fn set_uri(
+        &self,
+        url: &str,
+        metadata: &str,
+        timeout: Duration,
+    ) -> Result<Answer, Failure> {
         let arguments = [
             INSTANCE,
             ("CurrentURI", url),
             ("CurrentURIMetaData", metadata),
         ];
         let transport = &self.renderer.transport;
-        self.call(transport, "SetAVTransportURI", &arguments, self.timing.load)
+        self.call(transport, "SetAVTransportURI", &arguments, timeout)
             .await
     }
 
     async fn load(&mut self, item: Item) -> Result<(), String> {
+        // Every step fits the budget, so the app hears this answer.
+        let deadline = Instant::now() + self.timing.load_budget;
+        let left = || deadline.saturating_duration_since(Instant::now());
         let transport = &self.renderer.transport;
         if matches!(
             self.transport.as_str(),
@@ -745,16 +756,22 @@ impl Actor {
         ) {
             self.play.asked_stop = true;
             let _ = self
-                .call(transport, "Stop", &[INSTANCE], self.timing.call)
+                .call(transport, "Stop", &[INSTANCE], self.timing.call.min(left()))
                 .await;
         }
         let mime = soap::sink_mime(&self.sink, &item.mime);
-        let mut result = self.set_uri(&item.url, &soap::didl(&item, &mime)).await;
+        let didl = soap::didl(&item, &mime);
+        let mut result = self
+            .set_uri(&item.url, &didl, self.timing.load.min(left()))
+            .await;
         // A renderer refusing the metadata itself may take the bare URL.
         if let Err(Failure::Fault(code, _)) = &result
             && !matches!(code, 714 | 716)
+            && left() >= self.timing.load / 4
         {
-            result = self.set_uri(&item.url, "").await;
+            result = self
+                .set_uri(&item.url, "", self.timing.load.min(left()))
+                .await;
         }
         if let Err(failure) = result {
             return Err(match failure.code() {

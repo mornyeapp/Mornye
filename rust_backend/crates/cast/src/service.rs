@@ -34,6 +34,10 @@ use std::net::IpAddr;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+/// The backstop for one method, above every session limit
+/// ([`session::LOAD_LIMIT`]) and below the app's own for a load (65 s).
+const WAIT_LIMIT: Duration = Duration::from_secs(60);
+
 pub struct CastService {
     runtime: tokio::runtime::Runtime,
     emit: Emit,
@@ -239,7 +243,7 @@ impl CastService {
             let _ = reply.send(work.await);
         });
         answer
-            .recv_timeout(Duration::from_secs(40))
+            .recv_timeout(WAIT_LIMIT)
             .map_err(|_| "Cast did not answer".to_owned())?
     }
 }
@@ -304,6 +308,16 @@ mod tests {
         assert_eq!(service.call("devices", &Value::Null), Ok(json!([])));
         let off = json!({"on": false});
         assert_eq!(service.call("discover", &off), Ok(Value::Null));
+    }
+
+    #[test]
+    fn each_limit_is_above_the_one_it_waits_on() {
+        let timing = crate::dlna::Timing::default();
+        // A first try always gets its full time after the stop before it.
+        assert!(timing.call + timing.load <= timing.load_budget);
+        assert!(timing.load_budget < session::LOAD_LIMIT);
+        assert!(session::COMMAND_LIMIT < session::LOAD_LIMIT);
+        assert!(session::LOAD_LIMIT < WAIT_LIMIT);
     }
 
     #[test]

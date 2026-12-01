@@ -274,8 +274,9 @@ void main() {
           error = failure;
         }),
       );
-      // Google Cast and the Rust sender both give up before 30 seconds.
-      async.elapse(const Duration(seconds: 30));
+      // A DLNA load and its retry take up to 50 seconds in the Rust sender,
+      // and any Rust call ends by 60.
+      async.elapse(const Duration(seconds: 60));
       expect(error, isNull);
       async.elapse(const Duration(seconds: 6));
       expect(

@@ -252,16 +252,21 @@ class CastOutput extends ChangeNotifier {
         .timeout(const Duration(seconds: 45));
   }
 
+  /// Backstops above the Rust sender's own limits (30 s for a command, 50 s
+  /// for a load, 60 s for any call), so its error, which says why, comes first.
+  static const commandTimeout = Duration(seconds: 35);
+  static const loadTimeout = Duration(seconds: 65);
+
   Future<void> command(
     String name, [
     Map<String, Object?>? arguments,
-    Duration timeout = const Duration(seconds: 25),
+    Duration timeout = commandTimeout,
   ]) => request<Object?>(name, arguments, timeout);
 
   Future<T?> request<T>(
     String name, [
     Map<String, Object?>? arguments,
-    Duration timeout = const Duration(seconds: 25),
+    Duration timeout = commandTimeout,
   ]) async => await _transport.invoke(name, arguments).timeout(timeout) as T?;
 
   Future<Duration> position() async => Duration(

@@ -65,6 +65,15 @@ pub(crate) enum Control {
 pub(crate) type Reply = oneshot::Sender<Result<(), String>>;
 pub(crate) type Commands = mpsc::UnboundedReceiver<(Control, Reply)>;
 
+/// The most a receiver actor may spend on one load, every try included.
+pub(crate) const LOAD_BUDGET: Duration = Duration::from_secs(40);
+/// What an answer may wait on top: a status poll the command queued behind.
+const QUEUED: Duration = Duration::from_secs(10);
+/// How long `ask` waits for a load and for any other command. The service's
+/// own limit and the app's are above these, so this answer is the one shown.
+pub(crate) const LOAD_LIMIT: Duration = LOAD_BUDGET.saturating_add(QUEUED);
+pub(crate) const COMMAND_LIMIT: Duration = Duration::from_secs(30);
+
 /// The command side of a receiver actor; dropping every clone ends it.
 #[derive(Clone)]
 pub(crate) struct Remote {
@@ -78,11 +87,15 @@ impl Remote {
     }
 
     pub(crate) async fn ask(&self, control: Control) -> Result<(), String> {
+        let limit = match control {
+            Control::Load(_) => LOAD_LIMIT,
+            _ => COMMAND_LIMIT,
+        };
         let (reply, answer) = oneshot::channel();
         self.commands
             .send((control, reply))
             .map_err(|_| "Device is disconnected".to_owned())?;
-        match tokio::time::timeout(Duration::from_secs(25), answer).await {
+        match tokio::time::timeout(limit, answer).await {
             Ok(Ok(result)) => result,
             Ok(Err(_)) => Err("Device is disconnected".into()),
             Err(_) => Err("Device did not answer".into()),
