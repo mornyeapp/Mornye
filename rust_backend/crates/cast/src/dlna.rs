@@ -262,8 +262,10 @@ pub(crate) struct Timing {
     pub(crate) poll_timeout: Duration,
     /// Renderers fetch the song during `SetAVTransportURI`.
     pub(crate) load: Duration,
-    /// Unanswered polls in a row that end the session.
+    /// Unanswered polls in a row that end the session, once they span
+    /// `give_up_after`: a renderer opening its player can be busy a while.
     pub(crate) give_up: u32,
+    pub(crate) give_up_after: Duration,
     /// Play asked but nothing playing after this long fails the song.
     pub(crate) start_limit: Duration,
 }
@@ -275,9 +277,10 @@ impl Default for Timing {
             idle_every: 3,
             progress: Duration::from_millis(500),
             call: Duration::from_secs(8),
-            poll_timeout: Duration::from_secs(3),
+            poll_timeout: Duration::from_secs(5),
             load: Duration::from_secs(20),
             give_up: 3,
+            give_up_after: Duration::from_secs(30),
             start_limit: Duration::from_secs(20),
         }
     }
@@ -347,6 +350,7 @@ pub(crate) async fn connect_with(
         transport: value(&info, "CurrentTransportState").to_ascii_uppercase(),
         play: Playback::default(),
         failures: 0,
+        failing_since: None,
     };
     if let Some(connection) = &actor.renderer.connection
         && let Ok(answer) = soap::call(connection, "GetProtocolInfo", &[], timing.call).await
@@ -426,6 +430,7 @@ struct Actor {
     transport: String,
     play: Playback,
     failures: u32,
+    failing_since: Option<Instant>,
 }
 
 impl Actor {
@@ -437,15 +442,17 @@ impl Actor {
         poll.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         let mut progress = tokio::time::interval(self.timing.progress);
         let mut ticks: u32 = 0;
-        loop {
+        let reason = loop {
             tokio::select! {
                 command = commands.recv() => {
-                    let Some((control, reply)) = command else { break };
+                    let Some((control, reply)) = command else {
+                        break "the app closed the session".to_owned();
+                    };
                     let leaving = matches!(control, Control::Disconnect);
                     let result = self.command(control).await;
                     let _ = reply.send(result);
                     if leaving {
-                        break;
+                        break "the app disconnected".to_owned();
                     }
                 }
                 _ = poll.tick() => {
@@ -455,7 +462,10 @@ impl Actor {
                     if (busy || ticks.is_multiple_of(self.timing.idle_every.max(1)))
                         && !self.poll(ticks).await
                     {
-                        break;
+                        break format!(
+                            "{} stopped answering ({} status requests failed)",
+                            self.name, self.failures
+                        );
                     }
                 }
                 _ = progress.tick() => {
@@ -465,9 +475,9 @@ impl Actor {
                     }
                 }
             }
-        }
+        };
         let mut status = self.status.lock().expect("cast status");
-        status.connected = false;
+        status.end(reason);
         (self.emit)("castStatus", status.snapshot());
     }
 
@@ -493,25 +503,37 @@ impl Actor {
         (self.emit)("castStatus", status.snapshot());
     }
 
+    fn answered(&mut self) {
+        self.failures = 0;
+        self.failing_since = None;
+    }
+
     /// Polls the renderer; `false` when it stopped answering.
     async fn poll(&mut self, ticks: u32) -> bool {
-        let transport = &self.renderer.transport;
         let timeout = self.timing.poll_timeout;
-        let info = match self
-            .call(transport, "GetTransportInfo", &[INSTANCE], timeout)
-            .await
-        {
+        let reply = self
+            .call(
+                &self.renderer.transport,
+                "GetTransportInfo",
+                &[INSTANCE],
+                timeout,
+            )
+            .await;
+        let info = match reply {
             Ok(info) => info,
             Err(Failure::Fault(..)) => {
-                self.failures = 0;
+                self.answered();
                 return true;
             }
             Err(Failure::Unreachable) => {
                 self.failures += 1;
-                return self.failures < self.timing.give_up;
+                let since = *self.failing_since.get_or_insert_with(Instant::now);
+                return self.failures < self.timing.give_up
+                    || since.elapsed() < self.timing.give_up_after;
             }
         };
-        self.failures = 0;
+        self.answered();
+        let transport = &self.renderer.transport;
         let transport_state = value(&info, "CurrentTransportState").to_ascii_uppercase();
         let healthy =
             !value(&info, "CurrentTransportStatus").eq_ignore_ascii_case("ERROR_OCCURRED");

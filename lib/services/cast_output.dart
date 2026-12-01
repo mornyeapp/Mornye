@@ -4,6 +4,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/utils/logger.dart';
+
+final _log = AppLogger('CastOutput');
 
 /// The protocol a receiver speaks, as the platform names it in `kind`.
 enum CastKind {
@@ -204,6 +207,9 @@ class CastOutput extends ChangeNotifier {
     final oldName = deviceName;
     final oldKind = kind;
     _status = event;
+    if (wasConnected && !connected) {
+      _log.i('Cast session ended: ${event['reason'] ?? 'no reason given'}');
+    }
     _updates.add(event);
     if (oldId != deviceId ||
         oldHost != host ||

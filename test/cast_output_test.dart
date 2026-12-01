@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/app_localizations.dart';
 import 'package:mornye/services/cast_output.dart';
+import 'package:mornye/utils/logger.dart';
 import 'package:mornye/widgets/cast_device_picker.dart';
 
 /// Records every call; closed by the test that made it.
@@ -147,6 +148,30 @@ void main() {
       // Older platforms send no kind: Google Cast.
       transport.sent.add({'connected': true, 'deviceId': 'tv'});
       expect(output.kind, CastKind.cast);
+    });
+
+    test('the reason a session ended goes to the app log', () async {
+      final logging = LogBuffer.loggingEnabled;
+      LogBuffer.loggingEnabled = true;
+      addTearDown(() => LogBuffer.loggingEnabled = logging);
+      await output.initialize();
+      transport.sent.add({'connected': true, 'deviceId': 'dlna:a'});
+      transport.sent.add({
+        'connected': false,
+        'kind': 'dlna',
+        'reason': 'Kitchen stopped answering (9 status requests failed)',
+      });
+      expect(
+        LogBuffer().entries.where((entry) => entry.tag == 'CastOutput').last,
+        isA<LogEntry>().having(
+          (entry) => entry.message,
+          'message',
+          endsWith(
+            'Cast session ended: '
+            'Kitchen stopped answering (9 status requests failed)',
+          ),
+        ),
+      );
     });
 
     test('device lists carry each receiver kind', () async {

@@ -35,6 +35,8 @@ pub(crate) struct Status {
     pub(crate) duration: f64,
     pub(crate) player_state: i64,
     pub(crate) idle_reason: Option<String>,
+    /// Why the session ended, for the app's log.
+    pub(crate) end_reason: Option<String>,
 }
 
 impl Status {
@@ -64,6 +66,12 @@ impl Status {
         self.reported = Some(Instant::now());
     }
 
+    /// The session is over, for `reason`.
+    pub(crate) fn end(&mut self, reason: impl Into<String>) {
+        self.connected = false;
+        self.end_reason = Some(reason.into());
+    }
+
     pub(crate) fn position_seconds(&self) -> f64 {
         let mut seconds = self.current_time;
         if self.player_state == state::PLAYING
@@ -86,6 +94,9 @@ impl Status {
             let mut snapshot = json!({"connected": false, "revision": self.revision});
             if let Some(device) = &self.device {
                 snapshot["kind"] = json!(device.kind);
+            }
+            if let Some(reason) = &self.end_reason {
+                snapshot["reason"] = json!(reason);
             }
             return snapshot;
         };

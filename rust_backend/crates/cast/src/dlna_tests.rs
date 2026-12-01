@@ -54,6 +54,9 @@ struct Fake {
     stuck: bool,
     /// Accepts play and stays transitioning, as one that cannot decode it.
     transitioning: bool,
+    /// Closes every connection unanswered, as a busy one can.
+    hang_up: bool,
+    hung_up: usize,
 }
 
 impl Fake {
@@ -69,6 +72,8 @@ impl Fake {
             silent: false,
             stuck: false,
             transitioning: false,
+            hang_up: false,
+            hung_up: 0,
         }))
     }
 
@@ -213,6 +218,13 @@ async fn answer(mut stream: TcpStream, fake: Arc<Mutex<Fake>>) {
         tokio::time::sleep(Duration::from_secs(10)).await;
         return;
     }
+    {
+        let mut fake = fake.lock().unwrap();
+        if fake.hang_up {
+            fake.hung_up += 1;
+            return;
+        }
+    }
     let body = String::from_utf8_lossy(&raw[split + 4..]).into_owned();
     let path = head
         .split_whitespace()
@@ -289,6 +301,7 @@ fn timing() -> Timing {
         poll_timeout: Duration::from_millis(300),
         load: Duration::from_secs(1),
         give_up: 3,
+        give_up_after: Duration::from_millis(400),
         start_limit: Duration::from_millis(500),
     }
 }
@@ -516,10 +529,39 @@ async fn quirky_renderers_are_held_resumed_and_failed() {
     })
     .await;
 
-    // A renderer that stops answering ends the session.
+    // A renderer that stops answering ends the session, and says why.
     fake.lock().unwrap().silent = true;
     until(&status, "disconnected", |s| s["connected"] == false).await;
+    let reason = status.lock().unwrap().snapshot()["reason"].clone();
+    assert!(
+        reason
+            .as_str()
+            .is_some_and(|reason| reason.starts_with("Living Room & Hall stopped answering")),
+        "{reason}"
+    );
     assert!(remote.ask(Control::Play).await.is_err());
+}
+
+#[tokio::test]
+async fn a_renderer_busy_for_a_moment_keeps_the_session() {
+    let fake = Fake::new();
+    let (remote, status, _) = session(&fake).await;
+    remote
+        .ask(Control::Load(item(4, "audio/flac")))
+        .await
+        .unwrap();
+    // Many polls fail in a row, but for less than the give-up time.
+    let answered = |fake: &Arc<Mutex<Fake>>| fake.lock().unwrap().actions.len();
+    fake.lock().unwrap().hang_up = true;
+    tokio::time::sleep(Duration::from_millis(250)).await;
+    fake.lock().unwrap().hang_up = false;
+    assert!(fake.lock().unwrap().hung_up > 3, "more than three failed");
+    let before = answered(&fake);
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert!(answered(&fake) > before, "polled again");
+    assert_eq!(status.lock().unwrap().snapshot()["connected"], true);
+    remote.ask(Control::Play).await.unwrap();
+    until(&status, "playing", |s| s["state"] == 2).await;
 }
 
 #[tokio::test]
