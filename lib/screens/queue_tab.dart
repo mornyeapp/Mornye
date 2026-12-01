@@ -118,6 +118,7 @@ import 'package:mornye/widgets/desktop/compact_menu.dart' show CompactMenuPress;
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/home_pin_action.dart';
 import 'package:mornye/widgets/desktop/desktop_selection.dart';
+import 'package:mornye/widgets/desktop/desktop_table_columns.dart';
 import 'package:mornye/widgets/desktop/hover_play_button.dart';
 import 'package:mornye/widgets/desktop/library_track_menu.dart';
 import 'package:mornye/widgets/desktop/track_table.dart';

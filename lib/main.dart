@@ -60,6 +60,8 @@ import 'package:mornye/widgets/desktop/desktop_commands.dart'
     show restoreDesktopSidebar;
 import 'package:mornye/widgets/desktop/desktop_inspector.dart'
     show bindDesktopFullScreenLyrics;
+import 'package:mornye/widgets/desktop/desktop_table_columns.dart'
+    show restoreDesktopSongsColumns;
 import 'package:mornye/widgets/desktop/desktop_wheel_smoother.dart';
 import 'package:mornye/widgets/desktop/desktop_window.dart'
     show listenDesktopWindowFullScreen;
@@ -225,7 +227,10 @@ void main() {
       }
       musicPlayerRuntime.configure(bootstrapSettings);
       installMediaKindPlayback();
-      if (isDesktopPlatform) restoreDesktopSidebar(prefs);
+      if (isDesktopPlatform) {
+        restoreDesktopSidebar(prefs);
+        restoreDesktopSongsColumns(prefs);
+      }
       final bootstrapTheme = loadBootstrapThemeSettings(prefs);
       final initialSafValidation = safValidation == null
           ? null

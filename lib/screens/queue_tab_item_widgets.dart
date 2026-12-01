@@ -2,6 +2,17 @@ part of 'queue_tab.dart';
 
 final _libraryRowDateFormats = <String, DateFormat>{};
 
+/// The striped desktop Songs table's columns, before any are hidden.
+const _stripedSongColumns = [
+  TrackTableColumn.title,
+  TrackTableColumn.duration,
+  TrackTableColumn.artist,
+  TrackTableColumn.album,
+  TrackTableColumn.genre,
+  TrackTableColumn.favorite,
+  TrackTableColumn.quality,
+];
+
 /// "May 5, 14:30" in the app language, for the date on a Library row.
 String libraryRowDate(BuildContext context, DateTime date) {
   final locale = Localizations.localeOf(context).toLanguageTag();
@@ -997,6 +1008,38 @@ extension _QueueTabItemWidgets on _QueueTabState {
     );
   }
 
+  /// The striped Songs header's menu, as the reference app's: every column
+  /// but Title by name, checked while shown; a choice shows or hides it.
+  void _showSongColumnsMenu(
+    BuildContext context,
+    Offset position,
+    Set<String> hidden,
+  ) {
+    final columns = [
+      for (final column in _stripedSongColumns)
+        if (column != TrackTableColumn.title)
+          (column: column, label: trackTableColumnLabel(context, column)),
+    ]..sort((a, b) => a.label.compareTo(b.label));
+    showContextMenu(
+      context,
+      position: position,
+      groups: [
+        [
+          for (final (:column, :label) in columns)
+            ContextMenuAction(
+              icon: Icons.view_column_outlined,
+              label: label,
+              checked: !hidden.contains(column.name),
+              onSelected: () => setDesktopSongsColumnHidden(
+                column.name,
+                !hidden.contains(column.name),
+              ),
+            ),
+        ],
+      ],
+    );
+  }
+
   /// The desktop Songs table, after the [leadCount] active downloads. Songs
   /// load in pages already sorted, so the header sorts through the Library
   /// sort modes.
@@ -1041,78 +1084,80 @@ extension _QueueTabItemWidgets on _QueueTabState {
           ),
         SliverPadding(
           padding: inset,
-          sliver: SliverTrackTable(
-            rows: table.rows,
-            uniformRowHeight: true,
-            libraryLayout: striped,
-            // The striped table shows quality last, as nothing else on the
-            // page does.
-            columns: striped
-                ? const [
-                    TrackTableColumn.title,
-                    TrackTableColumn.duration,
-                    TrackTableColumn.artist,
-                    TrackTableColumn.album,
-                    TrackTableColumn.genre,
-                    TrackTableColumn.favorite,
-                    TrackTableColumn.quality,
-                  ]
-                : const [
-                    TrackTableColumn.title,
-                    TrackTableColumn.artist,
-                    TrackTableColumn.album,
-                    TrackTableColumn.quality,
-                    TrackTableColumn.duration,
-                  ],
-            selectedIds: _selectedIds,
-            onSelect: _applyDesktopClick,
-            // A click does what a tap does on a phone, by the song tap
-            // setting; the striped table plays on a double click or Enter.
-            onActivate: (id) {
-              final item = byId[id];
-              if (item == null) return;
-              void play() => _LibraryPlaybackButton.run(
-                ref,
-                _libraryPlaybackKey(item),
-                () => _playLibraryItem(item, items),
-              );
-              if (striped) return play();
-              songRowTap(ref, openDetails: openAction(item), play: play)();
-            },
-            onContextMenu: (id, position) {
-              final item = byId[id];
-              if (item == null) return;
-              _showLibraryItemMenu(
-                context,
-                item,
-                items,
-                position,
-                onOpenDetails: openAction(item),
-              );
-            },
-            sort: sort,
-            sortableColumns: const {
-              TrackTableColumn.title,
-              TrackTableColumn.artist,
-              TrackTableColumn.album,
-            },
-            onSort: (next) {
-              final mode = switch (next) {
-                null => 'latest',
-                (column: TrackTableColumn.title, ascending: true) => 'a-z',
-                (column: TrackTableColumn.title, ascending: false) => 'z-a',
-                (column: TrackTableColumn.artist, ascending: true) =>
-                  'artist-asc',
-                (column: TrackTableColumn.artist, ascending: false) =>
-                  'artist-desc',
-                (column: TrackTableColumn.album, ascending: true) =>
-                  'album-asc',
-                (column: TrackTableColumn.album, ascending: false) =>
-                  'album-desc',
-                _ => _sortMode,
-              };
-              _setSortMode(mode);
-            },
+          sliver: ValueListenableBuilder<Set<String>>(
+            valueListenable: desktopSongsHiddenColumns,
+            builder: (context, hidden, _) => SliverTrackTable(
+              rows: table.rows,
+              uniformRowHeight: true,
+              libraryLayout: striped,
+              // The striped table shows quality last, as nothing else on the
+              // page does.
+              columns: striped
+                  ? [
+                      for (final column in _stripedSongColumns)
+                        if (!hidden.contains(column.name)) column,
+                    ]
+                  : const [
+                      TrackTableColumn.title,
+                      TrackTableColumn.artist,
+                      TrackTableColumn.album,
+                      TrackTableColumn.quality,
+                      TrackTableColumn.duration,
+                    ],
+              selectedIds: _selectedIds,
+              onSelect: _applyDesktopClick,
+              // A click does what a tap does on a phone, by the song tap
+              // setting; the striped table plays on a double click or Enter.
+              onActivate: (id) {
+                final item = byId[id];
+                if (item == null) return;
+                void play() => _LibraryPlaybackButton.run(
+                  ref,
+                  _libraryPlaybackKey(item),
+                  () => _playLibraryItem(item, items),
+                );
+                if (striped) return play();
+                songRowTap(ref, openDetails: openAction(item), play: play)();
+              },
+              onContextMenu: (id, position) {
+                final item = byId[id];
+                if (item == null) return;
+                _showLibraryItemMenu(
+                  context,
+                  item,
+                  items,
+                  position,
+                  onOpenDetails: openAction(item),
+                );
+              },
+              onHeaderContextMenu: striped
+                  ? (position) =>
+                        _showSongColumnsMenu(context, position, hidden)
+                  : null,
+              sort: sort,
+              sortableColumns: const {
+                TrackTableColumn.title,
+                TrackTableColumn.artist,
+                TrackTableColumn.album,
+              },
+              onSort: (next) {
+                final mode = switch (next) {
+                  null => 'latest',
+                  (column: TrackTableColumn.title, ascending: true) => 'a-z',
+                  (column: TrackTableColumn.title, ascending: false) => 'z-a',
+                  (column: TrackTableColumn.artist, ascending: true) =>
+                    'artist-asc',
+                  (column: TrackTableColumn.artist, ascending: false) =>
+                    'artist-desc',
+                  (column: TrackTableColumn.album, ascending: true) =>
+                    'album-asc',
+                  (column: TrackTableColumn.album, ascending: false) =>
+                    'album-desc',
+                  _ => _sortMode,
+                };
+                _setSortMode(mode);
+              },
+            ),
           ),
         ),
       ],

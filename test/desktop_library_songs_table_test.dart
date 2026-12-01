@@ -27,7 +27,9 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_search_field.dart';
+import 'package:mornye/widgets/desktop/compact_menu.dart' show CompactMenu;
 import 'package:mornye/widgets/desktop/desktop_selection.dart';
+import 'package:mornye/widgets/desktop/desktop_table_columns.dart';
 import 'package:mornye/widgets/desktop/track_table.dart';
 import 'package:mornye/widgets/library_track_selection_bar.dart';
 import 'package:mornye/widgets/mornye_context_menu.dart';
@@ -835,6 +837,46 @@ void main() {
       expect(find.text('Play next'), findsNothing);
       expect(find.byType(LibraryTrackSelectionBar), findsNothing);
       expect(fillColor(tester, 'Bravo'), albumRowSelectionColor(scheme));
+    });
+
+    testWidgets('a right-click on the header shows or hides a column', (
+      tester,
+    ) async {
+      addTearDown(() => desktopSongsHiddenColumns.value = const {});
+      await pumpLibrary(tester, desktop: true, mornye: true);
+      Finder inMenu(String label) => find.descendant(
+        of: find.byType(CompactMenu),
+        matching: find.text(label),
+      );
+
+      // Every column but Title, by name, checked while shown.
+      await _rightClick(tester, find.text('Genre'));
+      for (final label in [
+        'Album',
+        'Artist',
+        'Favorite',
+        'Genre',
+        'Quality',
+        'Time',
+      ]) {
+        expect(inMenu(label), findsOneWidget, reason: label);
+      }
+      expect(inMenu('Title'), findsNothing);
+      expect(find.byIcon(CupertinoIcons.checkmark), findsNWidgets(6));
+
+      await tester.tap(inMenu('Genre'));
+      await _settle(tester);
+      expect(find.text('Genre'), findsNothing);
+      expect(desktopSongsHiddenColumns.value, {'genre'});
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getStringList('desktop_songs_hidden_columns'), ['genre']);
+
+      await _rightClick(tester, find.text('Title'));
+      expect(find.byIcon(CupertinoIcons.checkmark), findsNWidgets(5));
+      await tester.tap(inMenu('Genre'));
+      await _settle(tester);
+      expect(find.text('Genre'), findsOneWidget);
+      expect(desktopSongsHiddenColumns.value, isEmpty);
     });
 
     testWidgets('favorites show a star; the pointer shows an empty one', (

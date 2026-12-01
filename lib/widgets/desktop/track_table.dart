@@ -34,6 +34,10 @@ enum TrackTableColumn {
 /// The column a [SliverTrackTable] is sorted by, and its direction.
 typedef TrackTableSort = ({TrackTableColumn column, bool ascending});
 
+/// [column]'s name, as its header or a screen reader gives it.
+String trackTableColumnLabel(BuildContext context, TrackTableColumn column) =>
+    _TrackTableHeader._label(context, column);
+
 /// One song in a [SliverTrackTable]. Plain values drive sorting; the widgets
 /// only decorate the row.
 class TrackTableRow {
@@ -128,6 +132,7 @@ class SliverTrackTable extends StatefulWidget {
     required this.onSelect,
     required this.onActivate,
     this.onContextMenu,
+    this.onHeaderContextMenu,
     this.sort,
     this.onSort,
     this.sortableColumns,
@@ -183,6 +188,10 @@ class SliverTrackTable extends StatefulWidget {
 
   /// Opens the row's menu at a global position.
   final void Function(String id, Offset position)? onContextMenu;
+
+  /// Opens the [libraryLayout] header's menu, such as its columns, at a
+  /// global position.
+  final ValueChanged<Offset>? onHeaderContextMenu;
 
   /// The sort shown when [onSort] is set; null is the source's own order.
   final TrackTableSort? sort;
@@ -431,6 +440,7 @@ class _SliverTrackTableState extends State<SliverTrackTable> {
                   ascending: sort?.ascending ?? true,
                   sortableColumns: widget.sortableColumns,
                   onSort: _sortBy,
+                  onContextMenu: widget.onHeaderContextMenu,
                 ),
               ),
             ),
@@ -873,7 +883,8 @@ class _TrackTableHeader extends StatelessWidget {
       TrackTableColumn.artist => l10n.trackArtist,
       TrackTableColumn.album => l10n.trackAlbum,
       TrackTableColumn.genre => l10n.trackGenre,
-      TrackTableColumn.favorite => l10n.collectionLoved,
+      TrackTableColumn.favorite =>
+        context.isMornye ? l10n.mornyeFavorite : l10n.collectionLoved,
       TrackTableColumn.quality => l10n.audioInfoQuality,
       // Mornye names the length column as the reference app does.
       TrackTableColumn.duration =>
@@ -1802,6 +1813,7 @@ class _LibraryHeader extends StatelessWidget {
     required this.ascending,
     required this.sortableColumns,
     required this.onSort,
+    required this.onContextMenu,
   });
 
   final List<TrackTableColumn> columns;
@@ -1811,6 +1823,7 @@ class _LibraryHeader extends StatelessWidget {
   final bool ascending;
   final Set<TrackTableColumn>? sortableColumns;
   final ValueChanged<TrackTableColumn> onSort;
+  final ValueChanged<Offset>? onContextMenu;
 
   @override
   Widget build(BuildContext context) {
@@ -1904,18 +1917,25 @@ class _LibraryHeader extends StatelessWidget {
       );
     }
 
-    return ColoredBox(
-      color: _libraryHeaderColor(scheme),
-      child: DecoratedBox(
-        position: DecorationPosition.foreground,
-        decoration: BoxDecoration(
-          border: Border(bottom: BorderSide(color: line)),
+    final onContextMenu = this.onContextMenu;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onSecondaryTapUp: onContextMenu == null
+          ? null
+          : (details) => onContextMenu(details.globalPosition),
+      child: ColoredBox(
+        color: _libraryHeaderColor(scheme),
+        child: DecoratedBox(
+          position: DecorationPosition.foreground,
+          decoration: BoxDecoration(
+            border: Border(bottom: BorderSide(color: line)),
+          ),
+          child: _libraryLine(clip: _libraryOverflows(widths, extent), [
+            divided(TrackTableLayout.libraryGutter, const SizedBox.shrink()),
+            for (final (index, column) in columns.indexed)
+              divided(widths[index], cell(column)),
+          ]),
         ),
-        child: _libraryLine(clip: _libraryOverflows(widths, extent), [
-          divided(TrackTableLayout.libraryGutter, const SizedBox.shrink()),
-          for (final (index, column) in columns.indexed)
-            divided(widths[index], cell(column)),
-        ]),
       ),
     );
   }
