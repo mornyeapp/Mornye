@@ -26,6 +26,8 @@ import 'package:mornye/services/audio_file_open_service.dart'
 import 'package:mornye/services/network_audio_analysis_input.dart';
 import 'package:mornye/widgets/desktop/desktop_info_section.dart';
 import 'package:mornye/widgets/settings_form.dart' show SettingsFormPushButton;
+import 'package:mornye/widgets/settings_form_choice.dart'
+    show SettingsFormPopUp;
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/app_action_button.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
@@ -707,8 +709,9 @@ class _AudioAnalysisCardState extends State<AudioAnalysisCard> {
               : null,
         ),
         if (_spectrogramImage != null) ...[
-          const SizedBox(height: 12),
+          SizedBox(height: info ? 16 : 12),
           _SpectrogramView(
+            plain: info,
             image: _spectrogramImage!,
             sampleRate: data.sampleRate,
             maxFreq: data.sampleRate / 2,

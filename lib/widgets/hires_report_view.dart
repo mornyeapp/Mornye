@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/services/hires_check_service.dart';
 import 'package:mornye/theme/mornye_icons.dart';
+import 'package:mornye/widgets/desktop/desktop_info_section.dart';
 import 'package:mornye/widgets/hires_report_content.dart';
 
 /// The report of a whole-file inspection: the outcome, the spectrum it was
@@ -22,8 +23,83 @@ class HiResReportView extends StatelessWidget {
   /// spectrum matches; the theme's primary when null.
   final Color? spectrumColor;
 
+  /// The info window's version: verdicts as a 13pt line after a small
+  /// glyph, 12pt gray sentences, labeled rows and the chart on the window.
+  Widget _buildDesktop(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final l10n = context.l10n;
+    final content = HiResReportContent.of(l10n, result, report);
+    final note = desktopInfoNoteStyle(context);
+    final body = content.body;
+    final footer = content.footer;
+    Widget text(String value) => Padding(
+      padding: const EdgeInsets.only(top: 4),
+      child: Text(value, style: note),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _DesktopVerdict(
+          level: content.level,
+          title: content.title,
+          outcome: true,
+        ),
+        if (body != null) text(body),
+        if (report.spectrumDb.length > 1) ...[
+          const SizedBox(height: 14),
+          Semantics(
+            label: l10n.hiResReportSpectrumSemantics(
+              '${(result.cutoffFrequencyHz / 1000).toStringAsFixed(1)} kHz',
+            ),
+            child: SizedBox(
+              height: 120,
+              width: double.infinity,
+              child: CustomPaint(
+                painter: _SpectrumPainter(
+                  lines: [
+                    (
+                      db: report.spectrumDb,
+                      stepHz: report.spectrumStepHz,
+                      color: spectrumColor ?? cs.primary,
+                    ),
+                  ],
+                  lowpassHz: report.lowpassHz,
+                  // Drawn at 0.6 opacity: a hairline on the window.
+                  grid: Color.lerp(cs.surface, cs.onSurface, 0.3)!,
+                  label: cs.onSurfaceVariant,
+                  marker: HiResReportContent.lowpassIsSuspect(report)
+                      ? cs.error
+                      : cs.onSurfaceVariant,
+                  textScaler: MediaQuery.textScalerOf(context),
+                  labelSize: 10,
+                  fontFamily: Theme.of(context).textTheme.bodySmall?.fontFamily,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 4),
+          ExcludeSemantics(child: Text(l10n.hiResReportSpectrum, style: note)),
+        ],
+        for (final section in content.sections) ...[
+          const SizedBox(height: 16),
+          _DesktopVerdict(level: section.level, title: section.title),
+          for (final value in section.texts) text(value),
+          if (section.rows.isNotEmpty) const SizedBox(height: 4),
+          for (final (label, value) in section.rows)
+            DesktopInfoRow(label: label, value: value),
+        ],
+        if (footer != null) ...[
+          const SizedBox(height: 14),
+          Text(footer, style: note),
+        ],
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (desktopInfoLayout(context)) return _buildDesktop(context);
     final cs = Theme.of(context).colorScheme;
     final l10n = context.l10n;
     final content = HiResReportContent.of(l10n, result, report);
@@ -186,6 +262,47 @@ class _Heading extends StatelessWidget {
   }
 }
 
+/// A finding on the info window: a 14pt status glyph and a 13pt semibold
+/// title. Only the [outcome] of a warning or proof takes the status color.
+class _DesktopVerdict extends StatelessWidget {
+  const _DesktopVerdict({
+    required this.level,
+    required this.title,
+    this.outcome = false,
+  });
+
+  final HiResLevel level;
+  final String title;
+  final bool outcome;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final alarm = level == HiResLevel.warning || level == HiResLevel.bad;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 6,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(top: 2),
+          child: HiResLevelIcon(level, size: 14),
+        ),
+        Expanded(
+          child: Text(
+            title,
+            style: desktopInfoValueStyle(context).copyWith(
+              fontWeight: FontWeight.w600,
+              color: outcome && alarm
+                  ? HiResLevelIcon.colorOf(cs, level)
+                  : null,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class _Body extends StatelessWidget {
   const _Body(this.text);
 
@@ -299,6 +416,8 @@ class _SpectrumPainter extends CustomPainter {
     required this.label,
     required this.marker,
     required this.textScaler,
+    this.labelSize = 11,
+    this.fontFamily,
   });
 
   static const _floorDb = -120.0;
@@ -309,6 +428,8 @@ class _SpectrumPainter extends CustomPainter {
   final Color label;
   final Color marker;
   final TextScaler textScaler;
+  final double labelSize;
+  final String? fontFamily;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -318,7 +439,7 @@ class _SpectrumPainter extends CustomPainter {
       if (end > nyquist) nyquist = end;
     }
     if (nyquist <= 0) return;
-    final labels = textScaler.scale(11);
+    final labels = textScaler.scale(labelSize);
     final plot = Size(size.width, size.height - labels - 6);
     double x(double hz) => hz / nyquist * plot.width;
     double y(double level) =>
@@ -344,7 +465,11 @@ class _SpectrumPainter extends CustomPainter {
       final text = TextPainter(
         text: TextSpan(
           text: '${(hz / 1000).round()}k',
-          style: TextStyle(color: label, fontSize: 11),
+          style: TextStyle(
+            color: label,
+            fontSize: labelSize,
+            fontFamily: fontFamily,
+          ),
         ),
         textDirection: TextDirection.ltr,
         textScaler: textScaler,
@@ -414,5 +539,7 @@ class _SpectrumPainter extends CustomPainter {
       old.grid != grid ||
       old.label != label ||
       old.marker != marker ||
-      old.textScaler != textScaler;
+      old.textScaler != textScaler ||
+      old.labelSize != labelSize ||
+      old.fontFamily != fontFamily;
 }
