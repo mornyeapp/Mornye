@@ -156,6 +156,7 @@ class LinkDesktopOps {
     String Function(String deviceId)? deviceName,
     String Function()? receivedDir,
     Future<Map<String, String>> Function(Set<String> fileIds)? phoneCovers,
+    Future<PlayableMedia?> Function(TrackRef ref)? networkPlayable,
     LinkArrivingFiles? arriving,
     bool Function()? autoplay,
     bool Function()? autoMix,
@@ -172,6 +173,7 @@ class LinkDesktopOps {
        _deviceName = deviceName ?? ((deviceId) => deviceId),
        _receivedDir = receivedDir ?? (() => ''),
        _phoneCovers = phoneCovers,
+       _networkPlayable = networkPlayable,
        _arriving = arriving,
        _autoplay = autoplay,
        _autoMix = autoMix,
@@ -194,6 +196,10 @@ class LinkDesktopOps {
 
   /// The covers paired phones listed for songs they uploaded, by file id.
   final Future<Map<String, String>> Function(Set<String> fileIds)? _phoneCovers;
+
+  /// The scanned network source song a phone's track is, for the songs the
+  /// catalog index leaves out because phones cannot browse them.
+  final Future<PlayableMedia?> Function(TrackRef ref)? _networkPlayable;
 
   /// Streams song files a phone is still sending; without it a song plays
   /// once its upload is whole.
@@ -495,7 +501,7 @@ class LinkDesktopOps {
                       arriving.containsKey(fileId))
                 fileId,
           });
-    PlayableMedia? resolve(TrackRef? ref) {
+    Future<PlayableMedia?> resolve(TrackRef? ref) async {
       if (ref == null || !ref.kind.isSong) return null;
       final songId = index.songIdForRef(ref);
       final song = songId == null ? null : index.songById(songId);
@@ -503,12 +509,18 @@ class LinkDesktopOps {
         return linkPlayableFor(song, cover: index.coverFor(song.id));
       }
       final path = received[ref.fileId] ?? arriving[ref.fileId];
-      return path == null
-          ? null
-          : linkPlayableForUpload(ref, path, cover: covers[ref.fileId]);
+      if (path != null) {
+        return linkPlayableForUpload(ref, path, cover: covers[ref.fileId]);
+      }
+      try {
+        return await _networkPlayable?.call(ref);
+      } on Object {
+        // A failed Library lookup leaves the song missing.
+        return null;
+      }
     }
 
-    return [for (final ref in refs) resolve(ref)];
+    return [for (final ref in refs) await resolve(ref)];
   }
 
   Future<Object?> _downloadsOp(LinkRequest request) async {

@@ -9,6 +9,7 @@ import 'package:mornye/services/link/desktop/link_desktop_ops.dart';
 import 'package:mornye/services/link/desktop/link_player.dart';
 import 'package:mornye/services/link/link_host_router.dart';
 import 'package:mornye/services/link/link_protocol.dart';
+import 'package:mornye/services/playable_media.dart';
 
 import 'support/link_desktop_fakes.dart';
 
@@ -421,6 +422,70 @@ void main() {
         'missing': [1],
       });
       expect(player.calls, isEmpty);
+    });
+  });
+
+  group('songs of a network source', () {
+    late List<String> asked;
+    late Future<PlayableMedia?> Function(TrackRef ref) lookup;
+
+    setUp(() {
+      asked = [];
+      lookup = (ref) async {
+        asked.add(ref.title);
+        return PlayableMedia(
+          id: 'row',
+          source: 'network://source/song.flac',
+          title: ref.title,
+          artist: ref.artist,
+          album: '',
+        );
+      };
+      LinkDesktopOps(
+        player: player,
+        downloads: downloads,
+        downloadItems: () => items,
+        openUrl: (url) async {},
+        index: () => index,
+        desktopName: () => 'Studio',
+        networkPlayable: (ref) => lookup(ref),
+      ).register(router);
+    });
+
+    test('plays a song the catalog index lacks from the Library', () async {
+      final result = await call(LinkOps.handoffPlay, {
+        'queue': [
+          {'title': 'On a network source', 'artist': 'Nobody'},
+        ],
+      });
+      expect(result, containsPair('missing', isEmpty));
+      expect(result, containsPair('resolved', 1));
+      expect(player.playedQueue!.single.source, 'network://source/song.flac');
+      expect(asked, ['On a network source']);
+    });
+
+    test('asks only for songs the catalog does not have', () async {
+      await call(LinkOps.handoffPlay, {
+        'queue': [
+          {'title': 'Title a', 'artist': 'Artist a'},
+          {'title': 'On a network source', 'artist': 'Nobody'},
+        ],
+      });
+      expect(player.playedQueue!.length, 2);
+      expect(asked, ['On a network source']);
+    });
+
+    test('a failed lookup leaves the song missing', () async {
+      lookup = (ref) async => throw StateError('database closed');
+      final result = await call(LinkOps.handoffPlay, {
+        'queue': [
+          {'title': 'On a network source', 'artist': 'Nobody'},
+        ],
+      });
+      expect(result, {
+        'resolved': 0,
+        'missing': [0],
+      });
     });
   });
 

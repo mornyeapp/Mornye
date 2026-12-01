@@ -19,6 +19,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 
 ### Fixed
 
+- **Moving playback to your computer with network music**: Songs from a network source such as WebDAV now play on the computer when you move your phone's queue there. Before, the computer answered that it had none of the tracks.
 - **Sharper full-screen covers in the player**: A cover that fills the top of the player was drawn from a picture only as wide as the screen and then enlarged, so thin lines looked jagged. It now uses a picture as tall as the cover is drawn.
 
 ## [5.5.0] - 2026-12-01
