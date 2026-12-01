@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:mornye/services/audio_file_open_service.dart';
+import 'package:audio_service/audio_service.dart' show AudioService;
 import 'package:crypto/crypto.dart';
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:flutter/foundation.dart';
@@ -229,6 +230,9 @@ void main() {
       }
       musicPlayerRuntime.configure(bootstrapSettings);
       installMediaKindPlayback();
+      if (Platform.isAndroid) {
+        AudioService.setAndroidBrowserStartHandler(_startBrowserPlayback);
+      }
       if (isDesktopPlatform) {
         restoreDesktopSidebar(prefs);
         restoreDesktopSongsColumns(prefs);
@@ -442,11 +446,16 @@ Future<void> _startBackgroundPlayback() async {
       ),
     );
     installMediaKindPlayback();
-    await runtime.restoreSession();
-    await runtime.initialize();
+    AudioService.setAndroidBrowserStartHandler(_startBrowserPlayback);
+    await _startBrowserPlayback();
   } catch (error, stack) {
     _log.e('Failed to start playback without the app open', error, stack);
   }
+}
+
+Future<void> _startBrowserPlayback() async {
+  await musicPlayerRuntime.restoreSession();
+  await musicPlayerRuntime.initialize();
 }
 
 /// Resolves Android TV, then the orientation, alongside the other startup

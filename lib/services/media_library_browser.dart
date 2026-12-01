@@ -191,6 +191,7 @@ class MediaLibraryBrowser {
   /// The most items one list shows. Cars cut long lists short while driving,
   /// and a search reaches the rest.
   static const listLimit = 500;
+  static const _songsPerFolder = 50;
 
   static const songsId = '$_scheme:songs';
   static const albumsId = '$_scheme:albums';
@@ -241,16 +242,16 @@ class MediaLibraryBrowser {
     final uri = _parse(parentId);
     if (uri == null) return const [];
     final query = uri.queryParameters;
+    final page = options?['android.media.browse.extra.PAGE'];
+    final size = options?['android.media.browse.extra.PAGE_SIZE'];
+    final paged = page is int && page >= 0 && size is int && size > 0;
     final items = switch (uri.path) {
       'library' => _libraryTabs(),
       'radio' => await _spoken.stationItems(),
       'podcasts' => await _spoken.podcastItems(),
       'show' => await _spoken.episodeItems(query['id'] ?? ''),
       'audiobooks' => await _spoken.bookItems(),
-      'songs' => [
-        _shuffleItem(),
-        ..._trackItems(songsId, await _librarySongs(limit: listLimit)),
-      ],
+      'songs' => await _songItems(query, hostPages: paged),
       'albums' => await _albumItems(),
       'artists' => await _artistItems(),
       'playlists' => await _playlistItems(),
@@ -263,17 +264,7 @@ class MediaLibraryBrowser {
       ),
       _ => const <MediaItem>[],
     };
-    return _page(items, options);
-  }
-
-  /// One page when the browser asks for pages, otherwise every item.
-  static List<MediaItem> _page(
-    List<MediaItem> items,
-    Map<String, dynamic>? options,
-  ) {
-    final page = options?['android.media.browse.extra.PAGE'];
-    final size = options?['android.media.browse.extra.PAGE_SIZE'];
-    if (page is! int || size is! int || page < 0 || size <= 0) return items;
+    if (!paged) return items;
     final start = min(page * size, items.length);
     return items.sublist(start, min(start + size, items.length));
   }
@@ -306,6 +297,31 @@ class MediaLibraryBrowser {
 
   MediaItem _shuffleItem() =>
       MediaItem(id: shuffleId, title: strings().nowPlayingShuffleLibrary);
+
+  Future<List<MediaItem>> _songItems(
+    Map<String, String> query, {
+    required bool hostPages,
+  }) async {
+    final offset = int.tryParse(query['offset'] ?? '0');
+    if (offset == null || offset < 0 || offset >= listLimit) return const [];
+    // A host that pages the Songs tab itself sees one flat list. Other
+    // hosts get a folder at the end so one Binder reply stays small.
+    final end = hostPages && !query.containsKey('offset')
+        ? listLimit
+        : min(offset + _songsPerFolder, listLimit);
+    final songs = await _librarySongs(limit: min(end + 1, listLimit));
+    if (songs.length <= offset) return const [];
+    return [
+      if (offset == 0) _shuffleItem(),
+      ..._trackItems(songsId, songs.sublist(offset, min(end, songs.length))),
+      if (songs.length > end)
+        MediaItem(
+          id: _id('songs', {'offset': '$end'}),
+          title: strings().librarySearchShowMore,
+          playable: false,
+        ),
+    ];
+  }
 
   /// Finds the cover provider and reads which network covers are stored,
   /// so the items built next can show the app's cover files. Only a found
@@ -467,11 +483,10 @@ class MediaLibraryBrowser {
 
   /// The Library songs in Library order, or the first [limit] of them.
   Future<List<PlayableMedia>> _librarySongs({int? limit}) async {
-    const pageSize = 1000;
+    final size = min(limit ?? 1000, 1000);
     final songs = <PlayableMedia>[];
     QueueLibraryDbCursor? cursor;
-    for (var offset = 0; limit == null || offset < limit; offset += pageSize) {
-      final size = limit == null ? pageSize : min(pageSize, limit - offset);
+    for (var offset = 0; ; offset += size) {
       final page = await library.getQueueTrackPageResult(
         QueueLibraryDbQuery(
           includeLocal: includeLocal(),
@@ -489,12 +504,14 @@ class MediaLibraryBrowser {
           ),
           _ => null,
         };
-        if (media != null) songs.add(media);
+        if (media == null || media.source.trim().isEmpty) continue;
+        songs.add(media);
+        if (songs.length == limit) return songs;
       }
       if (page.rows.length < size) break;
       cursor = page.nextCursor;
     }
-    return _playable(songs);
+    return songs;
   }
 
   Future<List<PlayableMedia>> _albumSongs(Map<String, String> album) async {

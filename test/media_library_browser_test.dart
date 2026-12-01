@@ -244,20 +244,70 @@ void main() {
       final items = await browser.children(MediaLibraryBrowser.songsId);
       expect(items.first.id, MediaLibraryBrowser.shuffleId);
       expect(items.first.title, 'Shuffle library');
-      expect(items, hasLength(MediaLibraryBrowser.listLimit + 1));
       expect(items[1].title, 'Song d0');
       expect(items[1].artUri.toString(), 'https://covers.example/d0.jpg');
       // Without the cover provider, as here, a car cannot load local covers.
       expect(items[2].artUri, isNull);
 
-      final queue = (await browser.queueFor(items[2].id))!;
+      expect(items.last.playable, isFalse);
+      final firstSongs = items.skip(1).where((item) => item.playable == true);
+      expect(firstSongs.length, inInclusiveRange(1, 100));
+      var folder = items;
+      final listed = <MediaItem>[...firstSongs];
+      while (folder.last.playable == false) {
+        folder = await browser.children(folder.last.id);
+        expect(folder, isNotEmpty);
+        expect(folder.length, lessThanOrEqualTo(items.length));
+        listed.addAll(folder.where((item) => item.playable == true));
+        expect(listed.length, lessThanOrEqualTo(MediaLibraryBrowser.listLimit));
+      }
+      expect(listed.map((item) => item.title), [
+        for (var i = 0; i < MediaLibraryBrowser.listLimit; i++)
+          'Song ${i.isEven ? 'd' : 'l'}$i',
+      ]);
+
+      final queue = (await browser.queueFor(listed.last.id))!;
       expect(queue.items, hasLength(MediaLibraryBrowser.listLimit + 1));
-      expect(queue.items[queue.index].source, '/scanned/l1.flac');
+      expect(queue.index, MediaLibraryBrowser.listLimit - 1);
       expect(queue.shuffle, isFalse);
+
+      final page = await browser.children(MediaLibraryBrowser.songsId, {
+        'android.media.browse.extra.PAGE': 2,
+        'android.media.browse.extra.PAGE_SIZE': 40,
+      });
+      expect(
+        page.map((item) => item.id),
+        listed.skip(79).take(40).map((item) => item.id),
+      );
 
       final shuffled = (await browser.queueFor(MediaLibraryBrowser.shuffleId))!;
       expect(shuffled.shuffle, isTrue);
       expect(shuffled.items, hasLength(MediaLibraryBrowser.listLimit + 1));
+    },
+  );
+
+  test('an empty Songs tab has no playback action', () async {
+    expect(await _browser().children(MediaLibraryBrowser.songsId), isEmpty);
+  });
+
+  test(
+    'Songs skips missing paths when deciding whether there is more',
+    () async {
+      final browser = _browser(
+        library: _Library(
+          songs: [
+            for (var i = 0; i < 51; i++)
+              {
+                'source': 'downloaded',
+                'item': {..._download('missing$i'), 'filePath': ''},
+              },
+            {'source': 'local', 'item': _scanned('only')},
+          ],
+        ),
+      );
+      final songs = await browser.children(MediaLibraryBrowser.songsId);
+      expect(_titles(songs), ['Shuffle library', 'Song only']);
+      expect(songs.last.playable, isTrue);
     },
   );
 
