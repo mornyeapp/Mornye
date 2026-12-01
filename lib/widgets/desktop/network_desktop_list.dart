@@ -1,8 +1,9 @@
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// The side inset of the Network storage page on a Mornye computer.
-const double networkDesktopInset = 20;
+/// The side inset of the Network storage page on a Mornye computer, as the
+/// Downloads page's rows.
+const double networkDesktopInset = 25;
 
 /// The hairline between rows of a Mornye desktop list.
 Color networkDesktopRule(ColorScheme scheme) =>
