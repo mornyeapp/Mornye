@@ -9739,6 +9739,14 @@
       }
     }
   },
+  "playerShareFile": "Share File",
+  "@playerShareFile": {
+    "description": "Player menu entry that shares the audio file of the playing song"
+  },
+  "playerDeleteSong": "Delete Song",
+  "@playerDeleteSong": {
+    "description": "Player menu entry that deletes the audio file of the playing song after a confirmation"
+  },
   "playerMarkPlayed": "Mark as played",
   "@playerMarkPlayed": {
     "description": "Player menu entry that marks the playing episode as played"

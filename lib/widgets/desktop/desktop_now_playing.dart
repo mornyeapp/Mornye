@@ -32,6 +32,7 @@ import 'package:mornye/widgets/desktop/desktop_inspector.dart';
 import 'package:mornye/widgets/desktop/desktop_player_bar.dart'
     show toggleDesktopMiniPlayer;
 import 'package:mornye/widgets/desktop/desktop_window.dart';
+import 'package:mornye/widgets/desktop/playing_song_file_actions.dart';
 import 'package:mornye/widgets/lyrics_options_button.dart';
 import 'package:mornye/widgets/material_player_backdrop.dart';
 import 'package:mornye/widgets/mini_player_glyph.dart';
@@ -882,6 +883,7 @@ Future<void> showDesktopPlayerMoreMenu(
     String? subtitle,
     bool disclosure = false,
     bool selected = false,
+    bool destructive = false,
   }) {
     menu = menuContext;
     return MornyeMenuAction(
@@ -890,6 +892,7 @@ Future<void> showDesktopPlayerMoreMenu(
       subtitle: subtitle,
       disclosure: disclosure,
       selected: selected,
+      destructive: destructive,
       onPressed: () => Navigator.of(menuContext).pop(value),
     );
   }
@@ -905,6 +908,8 @@ Future<void> showDesktopPlayerMoreMenu(
     }
   });
   final kind = mediaKindOf(mediaItem);
+  // The song's own file, when it is a plain file on this computer.
+  final songFile = kind.isSong ? playingSongFile(mediaItem) : null;
   final stationSaved =
       kind.isLive &&
       ref.read(
@@ -1003,7 +1008,25 @@ Future<void> showDesktopPlayerMoreMenu(
                   icon: CupertinoIcons.share,
                   disclosure: true,
                 ),
+                if (songFile != null && playerFileShareSupported)
+                  row(
+                    menuContext,
+                    'shareFile',
+                    l10n.playerShareFile,
+                    icon: CupertinoIcons.doc,
+                  ),
               ],
+              // The extras end the menu, below the one destructive row.
+              if (songFile != null)
+                [
+                  row(
+                    menuContext,
+                    'delete',
+                    l10n.playerDeleteSong,
+                    icon: CupertinoIcons.trash,
+                    destructive: true,
+                  ),
+                ],
               if (extras.isNotEmpty) extraGroup(menuContext),
             ],
     ),
@@ -1060,6 +1083,14 @@ Future<void> showDesktopPlayerMoreMenu(
         title: mediaItem.title,
         artist: mediaItem.artist ?? '',
       );
+    case 'shareFile':
+      if (songFile != null) {
+        await sharePlayingSongFile(context, mediaItem, songFile);
+      }
+    case 'delete':
+      if (songFile != null) {
+        await deletePlayingSong(context, mediaItem, songFile);
+      }
   }
 }
 
