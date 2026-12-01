@@ -191,7 +191,7 @@ class MediaLibraryBrowser {
   /// The most items one list shows. Cars cut long lists short while driving,
   /// and a search reaches the rest.
   static const listLimit = 500;
-  static const _songsPerFolder = 50;
+  static const _itemsPerFolder = 50;
 
   static const songsId = '$_scheme:songs';
   static const albumsId = '$_scheme:albums';
@@ -221,8 +221,11 @@ class MediaLibraryBrowser {
 
   static bool isBrowserId(String id) => id.startsWith('$_scheme:');
 
-  static String _id(String path, Map<String, String> query) =>
-      Uri(scheme: _scheme, path: path, queryParameters: query).toString();
+  static String _id(String path, Map<String, String> query) => Uri(
+    scheme: _scheme,
+    path: path,
+    queryParameters: query.isEmpty ? null : query,
+  ).toString();
 
   static Uri? _parse(String id) {
     final uri = Uri.tryParse(id);
@@ -241,32 +244,65 @@ class MediaLibraryBrowser {
     await _prepareCovers();
     final uri = _parse(parentId);
     if (uri == null) return const [];
-    final query = uri.queryParameters;
+    final query = Map.of(uri.queryParameters);
+    final folderOffset = query.remove('offset');
+    final offset = int.tryParse(folderOffset ?? '0');
+    if (offset == null || offset < 0) return const [];
+    final folderId = folderOffset == null ? parentId : _id(uri.path, query);
     final page = options?['android.media.browse.extra.PAGE'];
     final size = options?['android.media.browse.extra.PAGE_SIZE'];
     final paged = page is int && page >= 0 && size is int && size > 0;
+    final hostPages = paged && folderOffset == null;
+    final hostStart = hostPages ? page * size : 0;
+    final songs = uri.path == 'songs';
+    // Shuffle occupies the first position of a host-paged Songs list.
+    // Folder offsets count actual songs so saved folder IDs keep working.
+    final shuffle = songs && offset == 0 && hostStart == 0;
+    final start = hostPages && hostStart > 0
+        ? hostStart - (songs ? 1 : 0)
+        : offset;
+    if (songs && start >= listLimit) return const [];
+    final requested = hostPages ? size - (shuffle ? 1 : 0) : _itemsPerFolder;
+    final count = min(requested, _itemsPerFolder);
     final items = switch (uri.path) {
       'library' => _libraryTabs(),
       'radio' => await _spoken.stationItems(),
       'podcasts' => await _spoken.podcastItems(),
       'show' => await _spoken.episodeItems(query['id'] ?? ''),
       'audiobooks' => await _spoken.bookItems(),
-      'songs' => await _songItems(query, hostPages: paged),
+      'songs' => _trackItems(
+        songsId,
+        await _librarySongs(limit: min(start + count + 1, listLimit)),
+      ),
       'albums' => await _albumItems(),
       'artists' => await _artistItems(),
       'playlists' => await _playlistItems(),
-      'album' => _trackItems(parentId, await _albumSongs(query)),
+      'album' => _trackItems(folderId, await _albumSongs(query)),
       'artist' => await _albumItems(artist: query['name'] ?? ''),
-      'loved' => _trackItems(parentId, await _lovedSongs()),
+      'loved' => _trackItems(folderId, await _lovedSongs()),
       'playlist' => _trackItems(
-        parentId,
+        folderId,
         await _playlistSongs(query['id'] ?? ''),
       ),
       _ => const <MediaItem>[],
     };
-    if (!paged) return items;
-    final start = min(page * size, items.length);
-    return items.sublist(start, min(start + size, items.length));
+    if (start >= items.length) return const [];
+    final end = min(start + count, items.length);
+    final children = [
+      if (shuffle) _shuffleItem(),
+      ...items.getRange(start, end),
+      if (end < items.length && (!hostPages || requested > _itemsPerFolder))
+        MediaItem(
+          id: _id(uri.path, {...query, 'offset': '$end'}),
+          title: strings().librarySearchShowMore,
+          playable: false,
+        ),
+    ];
+    // A continuation folder can itself be opened by a host that requests
+    // pages. Its page numbers start at zero inside this folder.
+    if (!paged || hostPages) return children;
+    final from = min(page * size, children.length);
+    return children.sublist(from, min(from + size, children.length));
   }
 
   /// The Library's tabs, else, with radio, podcasts or audiobooks to show,
@@ -297,31 +333,6 @@ class MediaLibraryBrowser {
 
   MediaItem _shuffleItem() =>
       MediaItem(id: shuffleId, title: strings().nowPlayingShuffleLibrary);
-
-  Future<List<MediaItem>> _songItems(
-    Map<String, String> query, {
-    required bool hostPages,
-  }) async {
-    final offset = int.tryParse(query['offset'] ?? '0');
-    if (offset == null || offset < 0 || offset >= listLimit) return const [];
-    // A host that pages the Songs tab itself sees one flat list. Other
-    // hosts get a folder at the end so one Binder reply stays small.
-    final end = hostPages && !query.containsKey('offset')
-        ? listLimit
-        : min(offset + _songsPerFolder, listLimit);
-    final songs = await _librarySongs(limit: min(end + 1, listLimit));
-    if (songs.length <= offset) return const [];
-    return [
-      if (offset == 0) _shuffleItem(),
-      ..._trackItems(songsId, songs.sublist(offset, min(end, songs.length))),
-      if (songs.length > end)
-        MediaItem(
-          id: _id('songs', {'offset': '$end'}),
-          title: strings().librarySearchShowMore,
-          playable: false,
-        ),
-    ];
-  }
 
   /// Finds the cover provider and reads which network covers are stored,
   /// so the items built next can show the app's cover files. Only a found
