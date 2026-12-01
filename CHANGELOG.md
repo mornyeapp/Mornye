@@ -13,6 +13,10 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 
 ## [Unreleased]
 
+### Improved
+
+- **Clearer Logs for Playback Problems**: With *Detailed Logging* on, the log now shows each automatic pause and play with its reason, the media buttons you press and songs that stopped loading because of a pause.
+
 ### Fixed
 
 - **Crash When Returning to the App**: On some Android phones Mornye could close as you came back to it from the background. Blurred backgrounds now wait until the screen shows the app again.

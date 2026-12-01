@@ -590,6 +590,10 @@ void main() {
       expect(transport.playing, isFalse);
       await transport.automation.devicesChanged({dac('dac-2')});
       expect(transport.plays, 1);
+      expect(transport.logs, [
+        'Automatic pause: headphones disconnected',
+        'Automatic play: headphones connected (usbAudio)',
+      ]);
       await transport.automation.dispose();
     });
 
@@ -616,6 +620,30 @@ void main() {
       expect(transport.plays, 0);
       await transport.automation.dispose();
     });
+  });
+
+  test('mute pause and unmute play name their reason', () async {
+    final transport = _Transport();
+    await transport.enable();
+    await transport.automation.volumeChanged(0);
+    await transport.automation.volumeChanged(0.5);
+    expect(transport.logs, [
+      'Automatic pause: media volume muted',
+      'Automatic play: media volume raised after a mute pause',
+    ]);
+    await transport.automation.dispose();
+  });
+
+  test('a reconnect resume names its reason', () async {
+    final transport = _Transport();
+    await transport.enable(mute: false, reconnect: true);
+    await transport.automation.devicesChanged(_bluetooth);
+    await transport.unplugWhilePlaying();
+    await transport.automation.devicesChanged(_bluetooth);
+    expect(transport.logs, [
+      'Automatic play: output back after a route-loss pause (bluetoothA2dp)',
+    ]);
+    await transport.automation.dispose();
   });
 
   test('disposal cancels queued work and stale notifications', () async {

@@ -702,7 +702,10 @@ class AudioplayersPlaybackDeck implements PlaybackDeck {
               'maxSampleRate': usbMaxSampleRate,
               'ditherHighPass': usbDitherHighPass,
             });
-        if (_disposed || preparingToken != _token) return;
+        if (_disposed || preparingToken != _token) {
+          _log.i('Native output preparation cancelled');
+          return;
+        }
         if (response?['ready'] == true) {
           _volumeBlocked = response?['volumeBlocked'] == true;
           final volume = response?['volume'];

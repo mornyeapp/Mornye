@@ -3400,6 +3400,7 @@ class MusicPlayerHandler extends BaseAudioHandler
 
   @override
   Future<void> click([MediaButton button = MediaButton.media]) async {
+    _log.i('Media button: ${button.name}');
     switch (button) {
       case MediaButton.media:
         if (playbackState.value.playing) {
@@ -3433,6 +3434,9 @@ class MusicPlayerHandler extends BaseAudioHandler
     unawaited(_runtime.taste.flush());
     unawaited(_runtime.ranker.flush());
     final generation = ++_playRequestGeneration;
+    if (_switchingGeneration != 0) {
+      _log.i('Song load cancelled by a pause: ${mediaItem.value?.title}');
+    }
     _switchingGeneration = 0;
     _userPaused = true;
     if (_currentKind.isLive) _livePausedAt = _positionClock.elapsed;

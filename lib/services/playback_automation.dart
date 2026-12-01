@@ -224,6 +224,7 @@ class PlaybackAutomation {
     if (_muted == true && !_allowMutedPlayback) {
       if (_isPlaying() && _canResume()) {
         _pausedByMute = true;
+        _log?.call('Automatic pause: media volume muted');
         await _pause();
         if (_pausedByMute && _muted == true && !_allowMutedPlayback) {
           _onMutedPause?.call();
@@ -231,7 +232,10 @@ class PlaybackAutomation {
       }
     } else if (_muted == false && _pausedByMute) {
       _pausedByMute = false;
-      if (!_isPlaying() && _canResume()) await _play();
+      if (!_isPlaying() && _canResume()) {
+        _log?.call('Automatic play: media volume raised after a mute pause');
+        await _play();
+      }
     }
   }
 
@@ -266,10 +270,17 @@ class PlaybackAutomation {
       // The route-loss pause stays resumable; this pause is the same one.
       _cancelQueued();
       return _enqueue(() async {
-        if (_isPlaying()) await _pause();
+        if (!_isPlaying()) return;
+        _log?.call('Automatic pause: headphones disconnected');
+        await _pause();
       });
     }
-    if (after.difference(before).isEmpty) return _tail;
+    final added = after.difference(before);
+    if (added.isEmpty) return _tail;
+    final types = {
+      for (final device in outputs)
+        if (added.contains(device.id)) device.type.name,
+    }.join(', ');
     return _enqueue(() async {
       final resumesNoisy =
           _resumeAfterNoisyPause && resumesNoisyPause(_noisyPauseAt, _now());
@@ -278,6 +289,12 @@ class PlaybackAutomation {
           !blocksPlayback &&
           !_isPlaying() &&
           _canResume()) {
+        _log?.call(
+          _playOnHeadphonesConnected
+              ? 'Automatic play: headphones connected ($types)'
+              : 'Automatic play: output back after a route-loss pause '
+                    '($types)',
+        );
         await _play();
       }
     });
