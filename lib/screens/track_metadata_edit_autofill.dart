@@ -564,34 +564,49 @@ extension _EditMetadataSheetAutoFill on _EditMetadataSheetState {
             }).toList(),
           ),
           const SizedBox(height: 14),
-          SizedBox(
-            width: double.infinity,
-            child: AppActionButton(
-              glass: false,
-              // With no field chosen a tap says to choose one.
-              onPressed: (_fetching || _saving) ? null : _fetchAutoFillPreview,
-              style: FilledButton.styleFrom(
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
-              // The button is disabled while fetching, so the spinner uses
-              // the disabled foreground role instead of a fixed white.
-              icon: _fetching
-                  ? AppLoadingIndicator(
-                      size: 16,
-                      strokeWidth: 2,
-                      color: cs.onSurfaceVariant,
-                    )
-                  : const Icon(Icons.auto_fix_high),
-              label: Text(
-                _fetching
+          if (desktopInfoLayout(context))
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: SettingsFormPushButton(
+                title: _fetching
                     ? context.l10n.editMetadataAutoFillSearching
                     : context.l10n.editMetadataAutoFillFind,
+                onPressed: (_fetching || _saving)
+                    ? null
+                    : _fetchAutoFillPreview,
+              ),
+            )
+          else
+            SizedBox(
+              width: double.infinity,
+              child: AppActionButton(
+                glass: false,
+                // With no field chosen a tap says to choose one.
+                onPressed: (_fetching || _saving)
+                    ? null
+                    : _fetchAutoFillPreview,
+                style: FilledButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                // The button is disabled while fetching, so the spinner uses
+                // the disabled foreground role instead of a fixed white.
+                icon: _fetching
+                    ? AppLoadingIndicator(
+                        size: 16,
+                        strokeWidth: 2,
+                        color: cs.onSurfaceVariant,
+                      )
+                    : const Icon(Icons.auto_fix_high),
+                label: Text(
+                  _fetching
+                      ? context.l10n.editMetadataAutoFillSearching
+                      : context.l10n.editMetadataAutoFillFind,
+                ),
               ),
             ),
-          ),
           if (_autoFillPreview case final preview?) ...[
             const SizedBox(height: 12),
             _buildAutoFillPreview(cs, preview),

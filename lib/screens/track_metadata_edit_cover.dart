@@ -128,43 +128,67 @@ extension _EditMetadataSheetCover on _EditMetadataSheetState {
               ).textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant),
             ),
           ),
-        Row(
-          children: [
-            Expanded(
-              child: AppActionButton(
-                outlined: true,
-                glass: false,
+        if (desktopInfoLayout(context))
+          Row(
+            spacing: 8,
+            children: [
+              SettingsFormPushButton(
+                title: hasSelectedCover
+                    ? context.l10n.trackCoverReplace
+                    : context.l10n.trackCoverPick,
                 onPressed: _saving ? null : _pickCoverImage,
-                icon: const Icon(Icons.image_outlined),
-                label: Text(
-                  hasSelectedCover
-                      ? context.l10n.trackCoverReplace
-                      : context.l10n.trackCoverPick,
+              ),
+              if (hasSelectedCover)
+                SettingsFormPushButton(
+                  title: context.l10n.trackCoverClearSelected,
+                  onPressed: _saving
+                      ? null
+                      : () async {
+                          await _cleanupSelectedCoverTemp();
+                          if (!mounted) return;
+                          _setState(() {});
+                        },
                 ),
-                style: OutlinedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
+            ],
+          )
+        else
+          Row(
+            children: [
+              Expanded(
+                child: AppActionButton(
+                  outlined: true,
+                  glass: false,
+                  onPressed: _saving ? null : _pickCoverImage,
+                  icon: const Icon(Icons.image_outlined),
+                  label: Text(
+                    hasSelectedCover
+                        ? context.l10n.trackCoverReplace
+                        : context.l10n.trackCoverPick,
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
                   ),
                 ),
               ),
-            ),
-            if (hasSelectedCover) ...[
-              const SizedBox(width: 8),
-              AppIconButton(
-                tooltip: context.l10n.trackCoverClearSelected,
-                onPressed: _saving
-                    ? null
-                    : () async {
-                        await _cleanupSelectedCoverTemp();
-                        if (!mounted) return;
-                        _setState(() {});
-                      },
-                icon: const Icon(Icons.close),
-              ),
+              if (hasSelectedCover) ...[
+                const SizedBox(width: 8),
+                AppIconButton(
+                  tooltip: context.l10n.trackCoverClearSelected,
+                  onPressed: _saving
+                      ? null
+                      : () async {
+                          await _cleanupSelectedCoverTemp();
+                          if (!mounted) return;
+                          _setState(() {});
+                        },
+                  icon: const Icon(Icons.close),
+                ),
+              ],
             ],
-          ],
-        ),
+          ),
         if (hasCurrentCover || hasSelectedCover) ...[
           const SizedBox(height: 12),
           Row(

@@ -5,6 +5,9 @@ import 'package:mornye/theme/mornye_icons.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/app_content_card.dart';
 import 'package:mornye/widgets/app_switch.dart';
+import 'package:mornye/widgets/desktop/desktop_info_section.dart';
+import 'package:mornye/widgets/settings_form.dart'
+    show SettingsFormPushButton, settingsFormButtonFace;
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/metadata_text_field.dart';
 import 'package:mornye/widgets/settings_group.dart';
@@ -49,6 +52,12 @@ class MetadataEditorQuickSelectButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (desktopInfoLayout(context)) {
+      return SettingsFormPushButton(
+        title: label,
+        onPressed: fetching ? null : onTap,
+      );
+    }
     if (context.isMornye) {
       return CupertinoButton(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
@@ -92,6 +101,50 @@ class MetadataEditorSwitchField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = colorScheme;
+    if (desktopInfoLayout(context)) {
+      // A checkbox in the field column, its title and note beside it.
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 6),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const SizedBox(
+              width: metadataEditorLabelWidth + desktopInfoLabelGap - 4,
+            ),
+            SizedBox.square(
+              dimension: 24,
+              child: CupertinoCheckbox(
+                value: value,
+                activeColor: cs.primary,
+                onChanged: (checked) => onChanged(checked ?? false),
+              ),
+            ),
+            const SizedBox(width: 4),
+            Expanded(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => onChanged(!value),
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 3),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(label, style: desktopInfoValueStyle(context)),
+                      Text(
+                        subtitle,
+                        style: desktopInfoNoteStyle(
+                          context,
+                        ).copyWith(fontSize: 11),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
     return Padding(
       padding: const EdgeInsets.only(bottom: 14),
       child: Column(
@@ -142,6 +195,64 @@ class MetadataEditorSelectionField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = colorScheme;
+    if (desktopInfoLayout(context)) {
+      // A label beside a pop-up button showing the choice.
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 6),
+        child: Row(
+          children: [
+            SizedBox(
+              width: metadataEditorLabelWidth,
+              child: Text(
+                label,
+                textAlign: TextAlign.end,
+                style: desktopInfoNoteStyle(context),
+              ),
+            ),
+            const SizedBox(width: desktopInfoLabelGap),
+            Flexible(
+              child: MouseRegion(
+                cursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
+                child: GestureDetector(
+                  onTap: enabled ? onTap : null,
+                  child: Container(
+                    constraints: const BoxConstraints(minHeight: 22),
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    decoration: settingsFormButtonFace(
+                      context,
+                      enabled: enabled,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Flexible(
+                          child: Text(
+                            value,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: desktopInfoValueStyle(context).copyWith(
+                              color: enabled
+                                  ? cs.onSurface
+                                  : cs.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Icon(
+                          CupertinoIcons.chevron_up_chevron_down,
+                          size: 11,
+                          color: cs.onSurfaceVariant,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
     if (context.isMornye) {
       return Padding(
         padding: const EdgeInsets.only(bottom: 14),
@@ -285,6 +396,29 @@ class MetadataEditorSectionCard extends StatelessWidget {
       mornye: MornyeMotion.fast,
     );
     final unfold = AppMotion.surface(context);
+
+    if (desktopInfoLayout(context)) {
+      // A plain group: hairline, 15pt title (a disclosure when it folds)
+      // and the fields, with no card or icon.
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 16),
+        child: DesktopInfoSection(
+          title: title,
+          trailing: collapsible
+              ? DesktopGlyphButton(
+                  icon: expanded
+                      ? CupertinoIcons.chevron_up
+                      : CupertinoIcons.chevron_down,
+                  semanticLabel: title,
+                  iconSize: 13,
+                  onPressed: onHeaderTap,
+                )
+              : null,
+          onHeaderTap: onHeaderTap,
+          children: children,
+        ),
+      );
+    }
 
     final headerRow = Row(
       children: [
