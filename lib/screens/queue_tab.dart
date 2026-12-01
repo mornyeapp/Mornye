@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' show Random;
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:mornye/widgets/open_audio_button.dart';
 import 'package:flutter/foundation.dart'
     show ValueListenable, listEquals, setEquals;
@@ -117,6 +118,7 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/desktop/compact_menu.dart' show CompactMenuPress;
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/home_pin_action.dart';
+import 'package:mornye/widgets/desktop/desktop_download_row.dart';
 import 'package:mornye/widgets/desktop/desktop_selection.dart';
 import 'package:mornye/widgets/desktop/desktop_table_columns.dart';
 import 'package:mornye/widgets/desktop/hover_play_button.dart';
@@ -955,9 +957,16 @@ class _QueueTabState extends ConsumerState<QueueTab> {
         downloadQueueLookupProvider.select((s) => s.notCompletedItemIds),
       );
       final colors = Theme.of(context).colorScheme;
+      // Mornye on a computer keeps the queue's tools in the page toolbar.
+      final desktopList = context.isMornye && isDesktopPlatform;
       return CustomScrollView(
         slivers: [
-          AppSliverHeader.page(title: context.l10n.libraryDownloads),
+          AppSliverHeader.page(
+            title: context.l10n.libraryDownloads,
+            actions: desktopList && ids.isNotEmpty
+                ? _buildDesktopQueueToolbar(context)
+                : null,
+          ),
           _buildQueueHeaderSliver(context, colors),
           // The rows share the header's centered column on wide windows.
           SliverPadding(
@@ -979,7 +988,14 @@ class _QueueTabState extends ConsumerState<QueueTab> {
           if (ids.isEmpty)
             SliverFillRemaining(
               hasScrollBody: false,
-              child: Center(child: Text(context.l10n.libraryNoActiveDownloads)),
+              child: Center(
+                child: Text(
+                  context.l10n.libraryNoActiveDownloads,
+                  style: desktopList
+                      ? TextStyle(fontSize: 13, color: colors.onSurfaceVariant)
+                      : null,
+                ),
+              ),
             ),
           const NavBarSliverSpacer(),
         ],
@@ -1481,6 +1497,54 @@ class _QueueTabState extends ConsumerState<QueueTab> {
     );
   }
 
+  /// The Mornye desktop Downloads toolbar: Retry all while failed downloads
+  /// wait, Pause or Resume, then Clear All, as round toolbar buttons.
+  List<Widget> _buildDesktopQueueToolbar(BuildContext context) => [
+    Consumer(
+      builder: (context, ref, _) {
+        final l10n = context.l10n;
+        final failedCount = ref.watch(
+          downloadQueueProvider.select((state) => state.failedCount),
+        );
+        final isProcessing = ref.watch(
+          downloadQueueProvider.select((state) => state.isProcessing),
+        );
+        final isPaused = ref.watch(
+          downloadQueueProvider.select((state) => state.isPaused),
+        );
+        final notifier = ref.read(downloadQueueProvider.notifier);
+        final colorScheme = Theme.of(context).colorScheme;
+        return Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 9,
+          children: [
+            if (failedCount > 0 && !isProcessing)
+              IconButton(
+                key: const ValueKey('downloads-retry-all'),
+                tooltip: l10n.queueRetryAllFailed(failedCount),
+                icon: const Icon(CupertinoIcons.arrow_clockwise),
+                onPressed: notifier.retryAllFailed,
+              ),
+            IconButton(
+              key: const ValueKey('downloads-pause'),
+              tooltip: isPaused ? l10n.actionResume : l10n.actionPause,
+              icon: Icon(
+                isPaused ? CupertinoIcons.play_fill : CupertinoIcons.pause_fill,
+              ),
+              onPressed: notifier.togglePause,
+            ),
+            IconButton(
+              key: const ValueKey('downloads-clear-all'),
+              tooltip: l10n.queueClearAll,
+              icon: const Icon(CupertinoIcons.trash),
+              onPressed: () => _showClearAllDialog(context, ref, colorScheme),
+            ),
+          ],
+        );
+      },
+    ),
+  ];
+
   Widget _buildQueueHeaderSliver(
     BuildContext context,
     ColorScheme colorScheme,
@@ -1550,6 +1614,35 @@ class _QueueTabState extends ConsumerState<QueueTab> {
               exitCurve: fade.leaving,
               child: queueCount == 0
                   ? const SizedBox(width: double.infinity)
+                  : context.isMornye && isDesktopPlatform
+                  // A section heading, as Home's; the tools sit in the toolbar.
+                  ? Padding(
+                      padding: EdgeInsetsDirectional.fromSTEB(
+                        DesktopDownloadLayout.gutter + wideListInset(context),
+                        10,
+                        DesktopDownloadLayout.gutter + wideListInset(context),
+                        6,
+                      ),
+                      // Full width, so the switcher does not center it.
+                      child: SizedBox(
+                        width: double.infinity,
+                        child: Semantics(
+                          header: true,
+                          child: Text(
+                            title,
+                            key: const ValueKey('downloads-desktop-heading'),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context).textTheme.titleMedium
+                                ?.copyWith(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w600,
+                                  color: colorScheme.onSurface,
+                                ),
+                          ),
+                        ),
+                      ),
+                    )
                   : Padding(
                       padding: EdgeInsetsDirectional.fromSTEB(
                         16 + wideListInset(context),
