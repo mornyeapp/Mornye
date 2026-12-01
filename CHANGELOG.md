@@ -15,7 +15,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 
 ### Improved
 
-- **Clearer Logs for Playback Problems**: With *Detailed Logging* on, the log now shows each automatic pause and play with its reason, the media buttons you press and songs that stopped loading because of a pause.
+- **Clearer Logs for Playback Problems**: With *Detailed Logging* on, the log now shows each automatic pause and play with its reason, the media buttons you press, songs that stopped loading because of a pause and what a DLNA TV did while casting.
 
 ### Fixed
 

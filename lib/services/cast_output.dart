@@ -192,6 +192,18 @@ class CastOutput extends ChangeNotifier {
 
   void _receive(Object? event) {
     if (_disposed || event is! Map<Object?, Object?>) return;
+    if (event['castLog'] case final Map<Object?, Object?> line) {
+      final message = '${line['message']}';
+      switch (line['level']) {
+        case 'warn':
+          _log.w(message);
+        case 'debug':
+          _log.d(message);
+        default:
+          _log.i(message);
+      }
+      return;
+    }
     if (event['devices'] case final List<Object?> list) {
       final devices = list.map(CastDevice.fromMap).nonNulls.toList();
       if (!listEquals(devices, _devices)) {

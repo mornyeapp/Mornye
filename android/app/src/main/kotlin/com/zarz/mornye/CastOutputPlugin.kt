@@ -329,8 +329,22 @@ internal class CastOutputPlugin : FlutterPlugin, ActivityAware, EventChannel.Str
     private fun receiveRust(event: String, payload: Map<*, *>) {
         when (event) {
             "castDevices" -> sink?.success(mapOf("devices" to withoutGoogleCast(payload["devices"])))
+            // Also for Google Cast, whose receivers stream from the Rust media server.
+            "castLog" -> {
+                val line = payload["castLog"] as? Map<*, *> ?: return
+                val message = line["message"] as? String ?: return
+                when (line["level"]) {
+                    "warn" -> Log.w("MornyeCast", message)
+                    "debug" -> Log.d("MornyeCast", message)
+                    else -> Log.i("MornyeCast", message)
+                }
+                sink?.success(payload)
+            }
             "castStatus" -> {
                 val live = payload["connected"] == true
+                if (!live && rustConnected) {
+                    Log.i("MornyeCast", "Cast session ended: ${payload["reason"] ?: "no reason given"}")
+                }
                 rustConnected = live
                 updateWifiLock()
                 if (!live && boundSession == null) handoverLock?.let { if (it.isHeld) it.release() }

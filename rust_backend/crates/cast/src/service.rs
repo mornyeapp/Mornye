@@ -1,6 +1,7 @@
 //! The one object the app talks to, through `call(method, args)` with JSON
-//! arguments and results, and two events: `castStatus` (the session snapshot,
-//! in the Android plugin's shape) and `castDevices` (`{"devices": [...]}`).
+//! arguments and results, and three events: `castStatus` (the session
+//! snapshot, in the Android plugin's shape), `castDevices`
+//! (`{"devices": [...]}`) and `castLog` (`{"castLog": {"level","message"}}`).
 //!
 //! | method       | arguments                          | result            |
 //! |--------------|------------------------------------|-------------------|
@@ -24,7 +25,7 @@
 
 use crate::discovery::{Device, Discovery, Kind, Registry};
 use crate::media::{MediaServer, local_address_towards};
-use crate::sender::Emit;
+use crate::sender::{self, Emit};
 use crate::session::{self, Control, Item, Session};
 use crate::status::Status;
 use serde_json::{Value, json};
@@ -172,9 +173,13 @@ impl CastService {
                 }
                 drop(bound);
                 let media = Arc::clone(&self.media);
+                let emit = Arc::clone(&self.emit);
                 self.wait(async move {
                     let server = MediaServer::bind(local).await.map_err(failed)?;
                     server.set_dlna(dlna.as_deref());
+                    server.set_log(Arc::new(move |level, message| {
+                        sender::log(&emit, level, message);
+                    }));
                     *media.lock().expect("cast media") = Some(server);
                     Ok(Value::Null)
                 })

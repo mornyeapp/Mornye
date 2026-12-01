@@ -329,22 +329,36 @@ async fn session_with(
     fake: &Arc<Mutex<Fake>>,
     timing: Timing,
 ) -> (Remote, Arc<Mutex<Status>>, Events) {
+    let (remote, status, events, _) = logged_session(fake, timing).await;
+    (remote, status, events)
+}
+
+/// A session, with its status snapshots and its log lines apart.
+async fn logged_session(
+    fake: &Arc<Mutex<Fake>>,
+    timing: Timing,
+) -> (Remote, Arc<Mutex<Status>>, Events, Arc<Mutex<Vec<String>>>) {
     let port = renderer(Arc::clone(fake)).await;
     let events = Events::default();
-    let log = Arc::clone(&events);
+    let logs = Arc::<Mutex<Vec<String>>>::default();
+    let (statuses, lines) = (Arc::clone(&events), Arc::clone(&logs));
     let status = Arc::new(Mutex::new(Status::default()));
     let remote = dlna::connect_with(
         device(port),
         Arc::clone(&status),
-        Arc::new(move |name: &str, payload: Value| {
-            assert_eq!(name, "castStatus");
-            log.lock().unwrap().push(payload);
+        Arc::new(move |name: &str, payload: Value| match name {
+            "castStatus" => statuses.lock().unwrap().push(payload),
+            "castLog" => {
+                let message = payload["castLog"]["message"].as_str().unwrap();
+                lines.lock().unwrap().push(message.to_owned());
+            }
+            _ => panic!("unexpected event {name}"),
         }),
         timing,
     )
     .await
     .unwrap();
-    (remote, status, events)
+    (remote, status, events, logs)
 }
 
 fn item(token: i64, mime: &str) -> Box<Item> {
@@ -638,6 +652,50 @@ async fn a_load_and_its_bare_retry_fit_one_budget() {
         "Living Room & Hall could not load the song (error 402)"
     );
     assert_eq!(set_uris(&fake).len(), 1);
+}
+
+#[tokio::test]
+async fn the_log_tells_what_the_renderer_did() {
+    let fake = Fake::new();
+    let (remote, status, _, logs) = logged_session(&fake, timing()).await;
+    let has = |text: &str| logs.lock().unwrap().iter().any(|line| line.contains(text));
+    assert!(
+        has("DLNA Living Room & Hall (Renderer 9) connected; it plays audio/x-flac, audio/mpeg"),
+        "{:?}",
+        logs.lock().unwrap()
+    );
+
+    let refused = remote.ask(Control::Load(item(12, "audio/x-bad"))).await;
+    assert!(refused.is_err());
+    assert!(has(
+        "DLNA SetAVTransportURI refused with error 714 (Refused)"
+    ));
+
+    remote
+        .ask(Control::Load(item(13, "audio/flac")))
+        .await
+        .unwrap();
+    remote.ask(Control::Play).await.unwrap();
+    until(&status, "playing", |s| s["state"] == 2).await;
+    fake.lock().unwrap().position = 60.0;
+    tokio::time::sleep(Duration::from_millis(60)).await;
+    fake.lock().unwrap().transport = "STOPPED";
+    until(&status, "stopped", |s| s["state"] == 1).await;
+    assert!(has("DLNA transport PLAYING (OK) at "));
+    assert!(has("DLNA song stopped on the device at 0:01:00 of 0:03:00"));
+
+    // A failure repeated every poll is logged once.
+    fake.lock().unwrap().silent = true;
+    until(&status, "disconnected", |s| s["connected"] == false).await;
+    let unanswered = logs
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|line| line.starts_with("DLNA GetTransportInfo got no usable answer"))
+        .count();
+    assert_eq!(unanswered, 1);
+    let lines = logs.lock().unwrap().join("\n");
+    assert!(!lines.contains("192.0.2.1"), "no song URLs: {lines}");
 }
 
 #[tokio::test]

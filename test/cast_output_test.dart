@@ -174,6 +174,26 @@ void main() {
       );
     });
 
+    test('log lines go to the app log and leave the session alone', () async {
+      final logging = LogBuffer.loggingEnabled;
+      LogBuffer.loggingEnabled = true;
+      addTearDown(() => LogBuffer.loggingEnabled = logging);
+      await output.initialize();
+      transport.sent.add({'connected': true, 'deviceId': 'dlna:a'});
+      final updates = <Map<Object?, Object?>>[];
+      final subscription = output.updates.listen(updates.add);
+      addTearDown(subscription.cancel);
+      transport.sent.add({
+        'castLog': {'level': 'warn', 'message': 'DLNA Play got no answer'},
+      });
+      expect(output.connected, isTrue);
+      expect(updates, isEmpty);
+      final entry = LogBuffer().entries.last;
+      expect(entry.tag, 'CastOutput');
+      expect(entry.level, 'WARN');
+      expect(entry.message, endsWith('DLNA Play got no answer'));
+    });
+
     test('device lists carry each receiver kind', () async {
       await output.initialize();
       transport.sent.add({

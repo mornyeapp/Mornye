@@ -9,7 +9,7 @@ pub(crate) use soap::sink_mime;
 
 use crate::discovery::{Device, Kind, Registry};
 use crate::http;
-use crate::sender::Emit;
+use crate::sender::{self, Emit};
 use crate::session::{self, Commands, Control, Item, Remote};
 use crate::ssdp::{self, Announce, Message};
 use crate::status::{self, Status, state};
@@ -356,12 +356,28 @@ pub(crate) async fn connect_with(
         play: Playback::default(),
         failures: 0,
         failing_since: None,
+        failed_calls: Mutex::default(),
+        logged_transport: String::new(),
     };
     if let Some(connection) = &actor.renderer.connection
         && let Ok(answer) = soap::call(connection, "GetProtocolInfo", &[], timing.call).await
     {
         actor.sink = value(&answer, "Sink").to_owned();
     }
+    sender::log(
+        &actor.emit,
+        "info",
+        format!(
+            "DLNA {} ({}) connected; it plays {}",
+            actor.name,
+            if device.model.is_empty() {
+                "model not given"
+            } else {
+                &device.model
+            },
+            sink_summary(&actor.sink)
+        ),
+    );
     let volume = actor.read_volume().await;
     {
         let mut status = actor.status.lock().expect("cast status");
@@ -437,6 +453,9 @@ struct Actor {
     play: Playback,
     failures: u32,
     failing_since: Option<Instant>,
+    /// The last failure logged per action, so a repeated one is logged once.
+    failed_calls: Mutex<HashMap<String, String>>,
+    logged_transport: String,
 }
 
 impl Actor {
@@ -494,7 +513,30 @@ impl Actor {
         arguments: &[(&str, &str)],
         timeout: Duration,
     ) -> Result<Answer, Failure> {
-        soap::call(service, action, arguments, timeout).await
+        let result = soap::call(service, action, arguments, timeout).await;
+        let failure = match &result {
+            Ok(_) => None,
+            Err(Failure::Fault(code, description)) => Some(format!(
+                "refused with error {code} ({})",
+                description.chars().take(120).collect::<String>()
+            )),
+            Err(Failure::Unreachable) => Some(format!(
+                "got no usable answer (limit {:.0} s)",
+                timeout.as_secs_f64()
+            )),
+        };
+        let mut failed = self.failed_calls.lock().expect("dlna failed calls");
+        match failure {
+            Some(failure) if failed.get(action) != Some(&failure) => {
+                sender::log(&self.emit, "warn", format!("DLNA {action} {failure}"));
+                failed.insert(action.to_owned(), failure);
+            }
+            Some(_) => {}
+            None => {
+                failed.remove(action);
+            }
+        }
+        result
     }
 
     fn refused(&self, failure: &Failure) -> String {
@@ -562,6 +604,23 @@ impl Actor {
             && let Some(volume) = self.read_volume().await
         {
             self.status.lock().expect("cast status").volume = Some(volume);
+        }
+        let reported = format!(
+            "{transport_state} ({})",
+            value(&info, "CurrentTransportStatus")
+        );
+        if reported != self.logged_transport {
+            let at = |seconds: Option<f64>| seconds.map_or_else(|| "?".into(), soap::time);
+            sender::log(
+                &self.emit,
+                "info",
+                format!(
+                    "DLNA transport {reported} at {} of {}",
+                    at(position),
+                    at(length)
+                ),
+            );
+            self.logged_transport = reported;
         }
         let follow = self.observe(&transport_state, healthy, position, length);
         self.transport = transport_state;
@@ -631,6 +690,10 @@ impl Actor {
         let near_end = move |at: f64| duration <= 0.0 || at >= duration - slack;
         let start_overdue =
             !play.played && play.asked_play.is_some_and(|at| at.elapsed() > start_limit);
+        // For the log: what ended the song, and where.
+        let mut note: Option<String> = None;
+        let at = |seconds: f64| format!("{} of {}", soap::time(seconds), soap::time(duration));
+        let late = format!("{:.0} s", start_limit.as_secs_f64());
         match transport {
             "PLAYING" => {
                 if play.asked_play.is_none() && !play.held_autoplay {
@@ -652,6 +715,7 @@ impl Actor {
                 // One that cannot fetch or decode the song may never leave it.
                 if start_overdue {
                     fail(&mut status, play);
+                    note = Some(format!("failed: still starting {late} after Play"));
                 } else {
                     status.player_state = state::BUFFERING;
                 }
@@ -661,6 +725,7 @@ impl Actor {
                 play.clock_at = None;
                 // A song that ends paused near its end has ended.
                 if play.played && !play.asked_pause && duration > 0.0 && near_end(play.clock) {
+                    note = Some(format!("finished: paused at {}", at(play.clock)));
                     finish(&mut status, play);
                 } else {
                     status.player_state = state::PAUSED;
@@ -678,11 +743,14 @@ impl Actor {
                     };
                 } else if !healthy && (play.played || play.asked_play.is_some()) {
                     fail(&mut status, play);
+                    note = Some("failed: the renderer reported an error".into());
                 } else if play.played {
                     if near_end(reached) {
+                        note = Some(format!("finished: stopped at {}", at(reached)));
                         finish(&mut status, play);
                     } else {
                         // Stopped on the device itself: not the song's end.
+                        note = Some(format!("stopped on the device at {}", at(reached)));
                         play.played = false;
                         play.asked_play = None;
                         play.asked_stop = true;
@@ -690,6 +758,7 @@ impl Actor {
                     }
                 } else if start_overdue {
                     fail(&mut status, play);
+                    note = Some(format!("failed: not playing {late} after Play"));
                 } else {
                     status.player_state = if play.asked_play.is_some() {
                         state::BUFFERING
@@ -700,6 +769,9 @@ impl Actor {
                 }
             }
             _ => {}
+        }
+        if let Some(note) = note {
+            sender::log(&self.emit, "info", format!("DLNA song {note}"));
         }
         None
     }
@@ -945,6 +1017,33 @@ impl Actor {
         (self.emit)("castStatus", status.snapshot());
         Ok(())
     }
+}
+
+/// The types a `SinkProtocolInfo` lists, shortened for the log.
+fn sink_summary(sink: &str) -> String {
+    const SHOWN: usize = 12;
+    let mut types: Vec<&str> = Vec::new();
+    for mime in sink
+        .split(',')
+        .filter_map(|entry| entry.trim().split(':').nth(2))
+    {
+        if !types.contains(&mime) {
+            types.push(mime);
+        }
+    }
+    if types.is_empty() {
+        return "formats it does not list".into();
+    }
+    let mut summary = types
+        .iter()
+        .take(SHOWN)
+        .copied()
+        .collect::<Vec<_>>()
+        .join(", ");
+    if types.len() > SHOWN {
+        summary.push_str(&format!(" and {} more", types.len() - SHOWN));
+    }
+    summary
 }
 
 /// The position to show: the renderer's, unless it reports none or stays at

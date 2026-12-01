@@ -531,7 +531,7 @@ class PlatformBridge {
           final reason = args is Map ? args['reason']?.toString() : null;
           _linkPairingEndedEvents.add(reason ?? 'cancelled');
           return null;
-        case 'castStatus' || 'castDevices':
+        case 'castStatus' || 'castDevices' || 'castLog':
           if (call.arguments case final Map<Object?, Object?> payload) {
             _castEvents.add(payload);
           }

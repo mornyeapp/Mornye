@@ -9,7 +9,7 @@ use futures_util::TryStreamExt;
 use http::header::{
     ACCEPT_ENCODING, ACCEPT_RANGES, ACCESS_CONTROL_ALLOW_HEADERS, ACCESS_CONTROL_ALLOW_METHODS,
     ACCESS_CONTROL_ALLOW_ORIGIN, ACCESS_CONTROL_EXPOSE_HEADERS, CACHE_CONTROL, CONTENT_LENGTH,
-    CONTENT_RANGE, CONTENT_TYPE, HeaderMap, HeaderValue, RANGE,
+    CONTENT_RANGE, CONTENT_TYPE, HeaderMap, HeaderValue, RANGE, USER_AGENT,
 };
 use http::{Method, Request, Response, StatusCode, Uri};
 use http_body_util::combinators::BoxBody;
@@ -61,7 +61,12 @@ struct Shared {
     /// The renderer's `SinkProtocolInfo`, whose spelling of a type the
     /// answer uses, as the DIDL sent to it does.
     sink: Mutex<String>,
+    log: Mutex<Option<MediaLog>>,
+    logged: Mutex<String>,
 }
+
+/// Receives `(level, message)` for each request: `debug`, `info` or `warn`.
+pub type MediaLog = Arc<dyn Fn(&str, &str) + Send + Sync>;
 
 /// DLNA content features of every answer: byte ranges but no time seeking,
 /// not transcoded, streaming and background transfer, DLNA 1.5.
@@ -102,6 +107,8 @@ impl MediaServer {
             client: relay_client()?,
             dlna: AtomicBool::new(false),
             sink: Mutex::default(),
+            log: Mutex::default(),
+            logged: Mutex::default(),
         });
         let shutdown = CancellationToken::new();
         tokio::spawn(accept(listener, Arc::clone(&shared), shutdown.clone()));
@@ -146,6 +153,11 @@ impl MediaServer {
 
     pub fn address(&self) -> SocketAddr {
         self.local
+    }
+
+    /// Logs each request line and its answer, without source paths.
+    pub fn set_log(&self, log: MediaLog) {
+        *self.shared.log.lock().expect("cast media log") = Some(log);
     }
 
     /// Adds the DLNA headers to every answer while a DLNA renderer with
@@ -356,7 +368,63 @@ async fn handle(shared: &Shared, request: Request<Incoming>) -> Response<Body> {
         HeaderValue::from_static("Content-Range, Accept-Ranges"),
     );
     headers.insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    let log = shared.log.lock().expect("cast media log").clone();
+    // Renderers fetch a song in many ranges: one line per kind of request.
+    let kind = format!(
+        "{} {} {}",
+        request.method(),
+        request.uri().path(),
+        response.status()
+    );
+    let mut logged = shared.logged.lock().expect("cast media logged");
+    if let Some(log) = log
+        && *logged != kind
+    {
+        let level = if response.status().is_success() {
+            "debug"
+        } else {
+            "warn"
+        };
+        log(level, &request_line(&request, response.status()));
+        *logged = kind;
+    }
+    drop(logged);
     response
+}
+
+/// `GET /media/1a2b3c4d*.flac HTTP/1.1 [range: bytes=0-] -> 206`, with the
+/// headers that tell renderers apart; the token is cut short.
+fn request_line(request: &Request<Incoming>, answer: StatusCode) -> String {
+    let path = request.uri().path();
+    let path = match path.strip_prefix("/media/") {
+        Some(name) => {
+            let (token, extension) = name.split_once('.').unwrap_or((name, ""));
+            let start: String = token.chars().take(8).collect();
+            let dot = if extension.is_empty() { "" } else { "." };
+            format!("/media/{start}*{dot}{extension}")
+        }
+        None => path.chars().take(40).collect(),
+    };
+    let mut line = format!(
+        "Media server: {} {path} {:?}",
+        request.method(),
+        request.version()
+    );
+    let headers = request.headers();
+    for name in [
+        RANGE.as_str(),
+        TIME_SEEK,
+        TRANSFER_MODE,
+        "getcontentfeatures.dlna.org",
+        USER_AGENT.as_str(),
+    ] {
+        if let Some(value) = headers.get(name).and_then(|value| value.to_str().ok()) {
+            let value: String = value.chars().take(80).collect();
+            line.push_str(&format!(" [{name}: {value}]"));
+        }
+    }
+    line.push_str(&format!(" -> {}", answer.as_u16()));
+    line
 }
 
 async fn respond(shared: &Shared, request: &Request<Incoming>) -> io::Result<Response<Body>> {
