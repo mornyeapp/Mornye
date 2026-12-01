@@ -16,6 +16,16 @@ class CastUnsupportedMedia implements Exception {
   String toString() => 'CastUnsupportedMedia(${kind.name})';
 }
 
+/// The receiver refused a song: its load failed, or it reported that it
+/// could not play it. [format] names the song's format for the notice.
+class CastSongRefused implements Exception {
+  const CastSongRefused(this.format, this.cause);
+  final String format;
+  final Object cause;
+  @override
+  String toString() => '$cause';
+}
+
 /// Plays the queue on a Cast receiver. Songs reach it through the native
 /// media server (`serve`, `register`), which exposes only the registered
 /// files and streams, on the interface that reaches the receiver.
@@ -37,6 +47,7 @@ class CastPlaybackDeck implements PlaybackDeck {
   bool _ready = false;
   // The receiver played the loaded song to its end.
   bool _finished = false;
+  String _format = '';
   Duration _position = Duration.zero, _duration = Duration.zero;
   PlaybackDeckState _state = PlaybackDeckState.stopped;
 
@@ -77,7 +88,10 @@ class CastPlaybackDeck implements PlaybackDeck {
       _ready = false;
       _setState(PlaybackDeckState.paused);
       _states.addError(
-        StateError('The cast device could not play this audio file'),
+        CastSongRefused(
+          _format,
+          StateError('The cast device could not play this audio file'),
+        ),
       );
       return;
     }
@@ -135,10 +149,10 @@ class CastPlaybackDeck implements PlaybackDeck {
     final kind = mediaKindOf(item);
     if (kind.isLive) throw CastUnsupportedMedia(kind);
     final path = Uri.tryParse(source)?.path ?? source;
-    final format = item?.extras?['format'] as String?;
-    final mime = mimeType(
-      format == null || format.isEmpty ? _extension(path) : format,
-    );
+    final named = item?.extras?['format'] as String?;
+    final format = named == null || named.isEmpty ? _extension(path) : named;
+    final mime = mimeType(format);
+    _format = format.toUpperCase();
     final serving = _serving ??= output.command('serve', {
       'host':
           output.host ??
@@ -168,16 +182,20 @@ class CastPlaybackDeck implements PlaybackDeck {
     }
     // A TV that cannot reach the media server answers nothing. The platform
     // gives up first, and its error says why; this limit is the backstop.
-    await output.command('load', {
-      'url': url,
-      'mime': mime,
-      'token': token,
-      'title': item?.title ?? '',
-      'artist': item?.artist ?? '',
-      'album': item?.album ?? '',
-      'duration': _duration.inMilliseconds,
-      'artwork': ?artwork,
-    }, const Duration(seconds: 35));
+    try {
+      await output.command('load', {
+        'url': url,
+        'mime': mime,
+        'token': token,
+        'title': item?.title ?? '',
+        'artist': item?.artist ?? '',
+        'album': item?.album ?? '',
+        'duration': _duration.inMilliseconds,
+        'artwork': ?artwork,
+      }, const Duration(seconds: 35));
+    } on Object catch (error) {
+      throw CastSongRefused(_format, error);
+    }
     if (token != _token || _state == PlaybackDeckState.disposed) return;
     _position = Duration.zero;
     _ready = true;

@@ -22,6 +22,7 @@ import 'package:mornye/services/autoplay_taste.dart';
 import 'package:mornye/services/background_favorites.dart';
 import 'package:mornye/services/cover_store.dart';
 import 'package:mornye/services/cast_output.dart';
+import 'package:mornye/services/cast_playback_deck.dart' show CastSongRefused;
 import 'package:mornye/services/history_database.dart';
 import 'package:mornye/services/library_collections_database.dart';
 import 'package:mornye/services/library_database.dart';
@@ -202,6 +203,38 @@ class _CastDeck extends _Deck {
     await states.close();
     await completions.close();
     await super.dispose();
+  }
+}
+
+/// A receiver that refuses to load the sources in [refused].
+class _RefusingCastDeck extends _CastDeck {
+  _RefusingCastDeck(this.refused);
+
+  final Set<String> refused;
+
+  @override
+  Future<void> setFileSource(
+    String path, {
+    bool preferBitPerfect = false,
+    bool directUsb = false,
+    bool allowDop = false,
+    bool requiresDsd = false,
+    bool allowFixedVolume = false,
+    bool dapExclusive = false,
+    int usbMaxSampleRate = 0,
+    bool usbDitherHighPass = false,
+  }) async {
+    sources.add(path);
+    if (refused.contains(path)) {
+      throw CastSongRefused('FLAC', StateError('TV could not load the song'));
+    }
+  }
+
+  /// The receiver reports that it could not play the loaded song.
+  void fail() {
+    state = PlaybackDeckState.paused;
+    states.add(state);
+    states.addError(CastSongRefused('FLAC', StateError('TV failed')));
   }
 }
 
@@ -1270,6 +1303,122 @@ void main() {
     await runtime.dispose();
     output.dispose();
     await events.close();
+  });
+
+  group('songs a cast device refuses', () {
+    late Directory directory;
+    late List<PlayableMedia> songs;
+    late StreamController<Object?> events;
+    late CastOutput output;
+
+    setUp(() async {
+      directory = await Directory.systemTemp.createTemp('cast-refused-');
+      songs = [
+        for (final name in ['a', 'b', 'c'])
+          PlayableMedia(
+            id: name,
+            source: (await File(
+              p.join(directory.path, '$name.flac'),
+            ).writeAsBytes([1, 2, 3])).path,
+            title: name,
+            artist: 'Artist',
+          ),
+      ];
+      const channel = MethodChannel('refused-cast-test');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(
+        channel,
+        (call) async => call.method == 'state' ? {'connected': false} : null,
+      );
+      events = StreamController<Object?>.broadcast(sync: true);
+      output = CastOutput(channel: channel, events: events.stream);
+      addTearDown(() async {
+        messenger.setMockMethodCallHandler(channel, null);
+        output.dispose();
+        await events.close();
+        await directory.delete(recursive: true);
+      });
+      await output.initialize();
+    });
+
+    Future<void> settle() async {
+      for (var i = 0; i < 30; i++) {
+        await _settle();
+      }
+    }
+
+    test('a refused load plays the next song instead', () async {
+      final tv = _RefusingCastDeck({songs[0].source});
+      final runtime = _runtime(createCastDeck: (_, _) => tv);
+      final handler = MusicPlayerHandler(runtime: runtime, castOutput: output);
+      final notices = <UnplayableSong>[];
+      final subscription = runtime.unplayableSongs.listen(notices.add);
+      await handler.setQueueAndPlay(songs);
+      events.add({'connected': true, 'deviceId': 'tv', 'host': '192.0.2.10'});
+      await settle();
+      expect(tv.sources, [songs[0].source, songs[1].source]);
+      expect(notices, [(format: 'FLAC', skipped: true)]);
+      expect(handler.playbackState.value.queueIndex, 1);
+      expect(handler.playbackState.value.playing, isTrue);
+      expect(
+        handler.playbackState.value.processingState,
+        AudioProcessingState.ready,
+      );
+      await subscription.cancel();
+      await runtime.dispose();
+    });
+
+    test('a song the receiver fails at play gives way to the next', () async {
+      final tv = _RefusingCastDeck({});
+      final runtime = _runtime(createCastDeck: (_, _) => tv);
+      final handler = MusicPlayerHandler(runtime: runtime, castOutput: output);
+      await handler.setQueueAndPlay(songs);
+      events.add({'connected': true, 'deviceId': 'tv', 'host': '192.0.2.10'});
+      await settle();
+      tv.remotePlay();
+      tv.fail();
+      await settle();
+      expect(tv.sources.last, songs[1].source);
+      expect(handler.playbackState.value.queueIndex, 1);
+      expect(handler.playbackState.value.playing, isTrue);
+      // Every song failing at play stops after one pass, not forever.
+      await handler.setRepeatMode(AudioServiceRepeatMode.all);
+      for (var i = 0; i < 6; i++) {
+        tv.remotePlay();
+        tv.fail();
+        await settle();
+      }
+      expect(tv.sources, hasLength(3));
+      expect(
+        handler.playbackState.value.processingState,
+        AudioProcessingState.error,
+      );
+      await runtime.dispose();
+    });
+
+    test('the last refused song stops with an error, never idle, so the '
+        'session keeps its foreground service', () async {
+      final tv = _RefusingCastDeck({songs[2].source});
+      final runtime = _runtime(createCastDeck: (_, _) => tv);
+      final handler = MusicPlayerHandler(runtime: runtime, castOutput: output);
+      final states = <AudioProcessingState>[];
+      final subscription = handler.playbackState.listen(
+        (state) => states.add(state.processingState),
+      );
+      await handler.setQueueAndPlay(songs, initialIndex: 2);
+      states.clear();
+      events.add({'connected': true, 'deviceId': 'tv', 'host': '192.0.2.10'});
+      await settle();
+      expect(
+        handler.playbackState.value.processingState,
+        AudioProcessingState.error,
+      );
+      expect(handler.playbackState.value.playing, isFalse);
+      expect(states, isNot(contains(AudioProcessingState.idle)));
+      await subscription.cancel();
+      await runtime.dispose();
+    });
   });
 
   test('a receiver without a volume level gets no remote volume', () async {

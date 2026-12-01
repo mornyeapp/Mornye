@@ -104,6 +104,30 @@ class _MusicCast {
     }
   }
 
+  /// A song the connected receiver refused gives way to the next one, as an
+  /// unplayable file does. False leaves the failure to the caller.
+  bool skipRefused(
+    PlayableMedia media,
+    Object error,
+    int generation, {
+    required bool startPaused,
+  }) {
+    if (error is! CastSongRefused || !active || output?.connected != true) {
+      return false;
+    }
+    if (!handler._isCurrentPlayRequest(generation, media)) return true;
+    final skip = handler._failures.canSkip(
+      generation,
+      startPaused: startPaused,
+      limit: _MusicFormats._skipLimit,
+    );
+    handler._runtime.notifyUnplayableSong(error.format, skipped: skip);
+    _log.w('The cast device refused ${media.title} (${error.format}): $error');
+    if (!skip) return false;
+    handler._failures.playNext();
+    return true;
+  }
+
   void _showVolume() {
     // A receiver that reports no level would show as muted and step from 0.
     if (_closed || !active || output?.hasVolume != true) return;

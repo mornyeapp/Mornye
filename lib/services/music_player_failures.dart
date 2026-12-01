@@ -16,7 +16,9 @@ class _MusicFailures {
   bool get checking => _checkingGeneration == handler._playRequestGeneration;
 
   void started(PlayableMedia media, String? path) {
-    _failures = 0;
+    // A receiver can take a song and fail it at play: a run of such skips
+    // goes on counting.
+    if (!handler._cast.active) _failures = 0;
     _startedMedia = media;
     _startedPath = path;
   }
@@ -48,17 +50,25 @@ class _MusicFailures {
     handler._sourceReady = false;
     _checkingGeneration = generation;
     try {
+      final startPaused = handler._userPaused || handler._interruptionActive;
       if (await skipMissing(
         media,
         resolved,
         generation,
-        startPaused: handler._userPaused || handler._interruptionActive,
+        startPaused: startPaused,
       )) {
         return;
       }
-      if (handler._isCurrentPlayRequest(generation, media)) {
-        handler._reportPlaybackError(player, error, stack);
+      if (!handler._isCurrentPlayRequest(generation, media) ||
+          handler._cast.skipRefused(
+            media,
+            error,
+            generation,
+            startPaused: startPaused,
+          )) {
+        return;
       }
+      handler._reportPlaybackError(player, error, stack);
     } finally {
       if (_checkingGeneration == generation) _checkingGeneration = null;
     }

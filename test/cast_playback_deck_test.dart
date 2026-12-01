@@ -193,6 +193,26 @@ void main() {
     expect(calls.last.method, 'load');
   });
 
+  test('a load the receiver refuses names the song format', () async {
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call);
+      if (call.method == 'register') return {'url': 'http://192.0.2.2/m/1'};
+      if (call.method == 'load') {
+        throw PlatformException(code: 'CAST_UNAVAILABLE', message: 'refused');
+      }
+      return null;
+    });
+    await expectLater(
+      deck.setFileSource('/song.flac'),
+      throwsA(
+        isA<CastSongRefused>()
+            .having((e) => e.format, 'format', 'FLAC')
+            .having((e) => e.cause, 'cause', isA<PlatformException>()),
+      ),
+    );
+    await expectLater(deck.resume(), throwsStateError);
+  });
+
   test('closing the deck closes the media server it started', () async {
     await deck.setFileSource('/song.flac');
     await deck.dispose();
@@ -241,7 +261,16 @@ void main() {
       async.elapse(const Duration(seconds: 30));
       expect(error, isNull);
       async.elapse(const Duration(seconds: 6));
-      expect(error, isA<TimeoutException>());
+      expect(
+        error,
+        isA<CastSongRefused>()
+            .having(
+              (refused) => refused.cause,
+              'cause',
+              isA<TimeoutException>(),
+            )
+            .having((refused) => refused.format, 'format', 'FLAC'),
+      );
       unawaited(deck.dispose());
       async.flushMicrotasks();
       output.dispose();
@@ -276,7 +305,9 @@ void main() {
       events.add({'token': load['token'], 'state': 2, 'suspended': true});
       expect(deck.state, PlaybackDeckState.paused);
       events.add({'token': load['token'], 'failed': true});
-      expect(errors, hasLength(1));
+      expect(errors, [
+        isA<CastSongRefused>().having((e) => e.format, 'format', 'FLAC'),
+      ]);
       expect(deck.state, isNot(PlaybackDeckState.completed));
     },
   );

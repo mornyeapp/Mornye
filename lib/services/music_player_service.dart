@@ -32,7 +32,7 @@ import 'package:mornye/services/file_access_check.dart';
 import 'package:mornye/services/avplayer_formats.dart';
 import 'package:mornye/services/cast_output.dart';
 import 'package:mornye/services/cast_playback_deck.dart'
-    show CastUnsupportedMedia;
+    show CastSongRefused, CastUnsupportedMedia;
 import 'package:mornye/services/cover_store.dart';
 import 'package:mornye/services/music_player_runtime.dart';
 import 'package:mornye/services/media3_playback_deck.dart'
@@ -3030,6 +3030,9 @@ class MusicPlayerHandler extends BaseAudioHandler
         return;
       }
       if (!_isCurrentPlayRequest(generation, media)) return;
+      if (_cast.skipRefused(media, e, generation, startPaused: startPaused)) {
+        return;
+      }
       _reportPlaybackError(_player, e, stackTrace);
     } finally {
       if (playbackLease != null) {
