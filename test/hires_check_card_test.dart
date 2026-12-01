@@ -16,7 +16,8 @@ import 'package:mornye/widgets/hires_check_card.dart';
 
 import 'support/tooltip_finder.dart';
 
-const _limitedResult = <String, dynamic>{
+/// A sampled check without the whole-file report, as older backends sent it.
+const _sampledResult = <String, dynamic>{
   'supported': true,
   'verdict': 'band_limited',
   'declared_sample_rate': 96000,
@@ -24,6 +25,18 @@ const _limitedResult = <String, dynamic>{
   'declared_bit_depth': 24,
   'effective_bit_depth': 24,
   'analyzed_duration_s': 30,
+};
+
+const _limitedResult = <String, dynamic>{
+  ..._sampledResult,
+  'total_duration_s': 30.0,
+  'report': {
+    'grade': 'limited',
+    'integrity': {'status': 'verified'},
+    'bit_depth': {'status': 'full', 'resolution_bits': 24.0},
+    'bandwidth': {'lowpass_class': 'none'},
+    'lossy': {'status': 'not_found', 'score': 3.4},
+  },
 };
 
 void main() {
@@ -161,7 +174,7 @@ void main() {
       await tester.tap(find.text('Check'));
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
-        find.textContaining('Based on 30.0 seconds'),
+        find.textContaining('Read all 0:30'),
         180,
       );
       expect(tester.takeException(), isNull);
@@ -192,7 +205,7 @@ void main() {
         .setMockMethodCallHandler(
           channel,
           (_) async => {
-            ..._limitedResult,
+            ..._sampledResult,
             'verdict': 'fake_hires',
             'confidence': 'suspect',
           },
@@ -200,7 +213,15 @@ void main() {
     await openCard(tester);
     await tester.tap(find.text('Check'));
     await tester.pumpAndSettle();
-    expect(find.text('Limited bandwidth'), findsOneWidget);
+    expect(find.text('Fake Hi-Res'), findsNothing);
+    expect(find.text('Likely fake Hi-Res'), findsNothing);
+    expect(
+      find.text(
+        'A lower cutoff can come from mastering. It does not, by itself, '
+        'prove upsampling.',
+      ),
+      findsOneWidget,
+    );
     expect(find.textContaining('Declares'), findsNothing);
   });
 }
