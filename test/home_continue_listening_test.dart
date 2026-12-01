@@ -57,6 +57,7 @@ Widget _home({
     extensionProvider.overrideWith(_Extensions.new),
     exploreProvider.overrideWith(_Explore.new),
     downloadHistoryProvider.overrideWith(_History.new),
+    downloadQueueProvider.overrideWith(_Queue.new),
     recentAccessProvider.overrideWith(_Recent.new),
     libraryMixesProvider.overrideWith((ref) async => const []),
     playerUiEnabledProvider.overrideWithValue(true),
@@ -413,6 +414,13 @@ class _Explore extends ExploreNotifier {
 class _History extends DownloadHistoryNotifier {
   @override
   DownloadHistoryState build() => DownloadHistoryState();
+}
+
+/// An idle queue. The real one restores itself and, on a Linux desktop,
+/// runs xdg-user-dir to find the Music folder.
+class _Queue extends DownloadQueueNotifier {
+  @override
+  DownloadQueueState build() => const DownloadQueueState();
 }
 
 class _Recent extends RecentAccessNotifier {
