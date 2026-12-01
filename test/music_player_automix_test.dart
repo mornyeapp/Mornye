@@ -224,6 +224,32 @@ void main() {
     },
   );
 
+  test('Autoplay looks up songs for the last manually queued track', () async {
+    PlayableMedia song(String id, String genre) => PlayableMedia(
+      id: id,
+      source: '/$id.flac',
+      title: id,
+      artist: id,
+      genre: genre,
+    );
+    final rock = song('rock', 'Rock'), jazz = song('jazz', 'Jazz');
+    final seeds = <String>[];
+    autoplayLoader = (seed) async {
+      seeds.add(seed.id);
+      return [song('more rock', 'Rock'), song('more jazz', 'Jazz')];
+    };
+    await handler.setQueueAndPlay([rock, jazz]);
+    setAutoplayEnabled(true);
+    await _until(() => handler.queue.value.length == 4);
+    expect(seeds, ['jazz']);
+    expect(handler.queue.value.map((item) => item.id), [
+      'rock',
+      'jazz',
+      'more jazz',
+      'more rock',
+    ]);
+  });
+
   test('Autoplay remembers a manual play from a replaced queue', () async {
     final played = _tracks.first;
     await handler.setQueueAndPlay([played]);
