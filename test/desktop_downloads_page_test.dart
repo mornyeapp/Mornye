@@ -129,6 +129,20 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('a cancelled download says so on a Mornye computer', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      const [DownloadStatus.skipped],
+      mornye: true,
+      desktop: true,
+    );
+    final status = tester.widget<Text>(find.text('Download cancelled'));
+    expect(status.style?.fontSize, 11);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('Mornye on a computer shows a gray line when nothing waits', (
     tester,
   ) async {

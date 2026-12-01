@@ -376,6 +376,7 @@ extension _QueueTabItemWidgets on _QueueTabState {
           maxLines: 2,
         );
       case DownloadStatus.skipped:
+        return line(l10n.queueCancelledTitle);
       case DownloadStatus.completed:
         return null;
     }
