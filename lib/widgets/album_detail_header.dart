@@ -67,7 +67,11 @@ class AlbumDetailHeader extends StatelessWidget {
     this.immersive = false,
     this.squareArtwork = true,
     this.moreMenu,
+    this.desktopCompactArtworkSize,
   });
+
+  /// Mornye on a computer: a smaller header with the cover at this side.
+  final double? desktopCompactArtworkSize;
 
   /// Desktop only: page actions behind a "More" button in the toolbar.
   final List<List<ContextMenuAction>> Function()? moreMenu;
@@ -301,6 +305,7 @@ class AlbumDetailHeader extends StatelessWidget {
         appBarTitle: appBarTitle,
         leading: leading,
         backgroundColor: backgroundColor,
+        compactArtworkSize: desktopCompactArtworkSize,
       );
 
   Widget _buildMornyeDetails(BuildContext context) => Padding(
