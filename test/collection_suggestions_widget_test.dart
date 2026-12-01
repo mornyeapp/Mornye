@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -187,6 +188,105 @@ void main() {
         },
       );
     }
+  }
+
+  for (final mornye in [false, true]) {
+    testWidgets('suggestions on a computer, Mornye=$mornye', (tester) async {
+      debugDesktopPlatformOverride = true;
+      addTearDown(() => debugDesktopPlatformOverride = null);
+      tester.view.physicalSize = const Size(1000, 700);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final container = ProviderContainer(
+        overrides: [
+          settingsProvider.overrideWith(FixedSettingsNotifier.new),
+          currentMediaItemProvider.overrideWithBuild(
+            (ref, notifier) => Stream.value(null),
+          ),
+          collectionSuggestionsProvider.overrideWith(
+            (ref, request) async =>
+                const CollectionSuggestions(tracks: [_fresh], related: true),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      const own = Track(
+        id: 'own',
+        name: 'Own song',
+        artistName: 'Own artist',
+        albumName: 'Album',
+        duration: 200,
+      );
+      await tester.pumpWidget(
+        _app(
+          container,
+          CustomScrollView(
+            slivers: [
+              TrackListTable(
+                tracks: const [own],
+                ids: const ['own'],
+                isInHistory: const [false],
+                selectedIds: const {},
+                onSelect: (_, _, _) {},
+                onActivate: (_) {},
+                showArtwork: true,
+                showAlbum: true,
+              ),
+              const CollectionSuggestionsSliver(
+                collectionKey: 'playlist:example',
+                tracks: [own],
+              ),
+            ],
+          ),
+          mornye: mornye,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Mornye continues the table above: one column header, no number.
+      expect(find.text('Artist'), mornye ? findsOneWidget : findsNWidgets(2));
+      expect(find.text('1'), mornye ? findsOneWidget : findsNWidgets(2));
+      final title = tester.widget<Text>(find.text('Suggested songs'));
+      expect(title.style?.fontSize, mornye ? 15 : isNot(15));
+      // The columns stay under those of the table above.
+      expect(
+        tester.getTopLeft(find.text('Fresh artist')).dx,
+        mornye
+            ? tester.getTopLeft(find.text('Own artist')).dx
+            : lessThan(tester.getTopLeft(find.text('Own artist')).dx),
+      );
+      if (mornye) {
+        expect(
+          tester.getTopLeft(find.text('Suggested songs')).dx,
+          tester.getTopLeft(find.text('Title')).dx,
+        );
+      }
+
+      // Mornye shows the add button on every row, at the row's end under
+      // the refresh button; Material shows it with the pointer on the row.
+      final add = findByTooltip('Add to playlist');
+      final fade = find.ancestor(
+        of: add,
+        matching: find.byType(AnimatedOpacity),
+      );
+      if (mornye) {
+        expect(fade, findsNothing);
+        expect(
+          tester.getCenter(add).dx,
+          tester.getCenter(findByTooltip('Suggest other songs')).dx,
+        );
+      } else {
+        expect(tester.widget<AnimatedOpacity>(fade.first).opacity, 0);
+      }
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: Offset.zero);
+      addTearDown(mouse.removePointer);
+      await mouse.moveTo(tester.getCenter(find.text('Fresh song')));
+      await tester.pumpAndSettle();
+      // The add button and More fit the row's end.
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    });
   }
 
   testWidgets('playlist membership updates filter already loaded suggestions', (

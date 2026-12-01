@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -36,7 +38,23 @@ class TrackListTable extends ConsumerStatefulWidget {
     this.showPreview = false,
     this.onSaveCover,
     this.rowAction,
+    this.rowActionWidth = 32,
+    this.rowActionPinned = false,
+    this.showHeader = true,
+    this.numbered = true,
   });
+
+  /// The width of [rowAction], which widens the row actions' room.
+  final double rowActionWidth;
+
+  /// Shows [rowAction] on every row rather than only under the pointer.
+  final bool rowActionPinned;
+
+  /// See [SliverTrackTable.showHeader].
+  final bool showHeader;
+
+  /// False leaves the number column empty, for songs in no set order.
+  final bool numbered;
 
   /// See [SliverTrackTable.albumLayout] and [SliverTrackTable.albumArtist].
   final bool albumLayout;
@@ -99,6 +117,8 @@ class _TrackListTableState extends ConsumerState<TrackListTable> {
         widget.showPreview != oldWidget.showPreview ||
         (widget.onSaveCover == null) != (oldWidget.onSaveCover == null) ||
         (widget.rowAction == null) != (oldWidget.rowAction == null) ||
+        widget.rowActionPinned != oldWidget.rowActionPinned ||
+        widget.numbered != oldWidget.numbered ||
         !listEquals(widget.covers, oldWidget.covers) ||
         !listEquals(widget.tracks, oldWidget.tracks) ||
         !listEquals(widget.ids, oldWidget.ids) ||
@@ -123,7 +143,11 @@ class _TrackListTableState extends ConsumerState<TrackListTable> {
       for (var i = 0; i < tracks.length; i++)
         TrackTableRow(
           id: ids[i],
-          number: showArtwork ? i + 1 : tracks[i].trackNumber,
+          number: !widget.numbered
+              ? null
+              : showArtwork
+              ? i + 1
+              : tracks[i].trackNumber,
           disc: tracks[i].discNumber,
           title: tracks[i].name,
           artist: tracks[i].artistName,
@@ -151,11 +175,12 @@ class _TrackListTableState extends ConsumerState<TrackListTable> {
                   ],
                 )
               : badges(i),
+          // Reads the current callback, as the rows outlive it.
+          pinned: widget.rowActionPinned ? widget.rowAction?.call(i) : null,
           trailing: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              // Reads the current callback, as the rows outlive it.
-              ?widget.rowAction?.call(i),
+              if (!widget.rowActionPinned) ?widget.rowAction?.call(i),
               TrackCollectionQuickActions(
                 track: tracks[i],
                 hasLocalPlaybackCandidate: isInHistory[i],
@@ -179,6 +204,11 @@ class _TrackListTableState extends ConsumerState<TrackListTable> {
       sliver: SliverTrackTable(
         rows: rows,
         uniformRowHeight: widget.rowAction == null,
+        showHeader: widget.showHeader,
+        // The More button's own 32 pt, as in the dense quick actions.
+        trailingWidth: widget.rowAction == null
+            ? TrackTableLayout.trailing
+            : math.max(TrackTableLayout.trailing, widget.rowActionWidth + 32),
         columns: [
           TrackTableColumn.number,
           TrackTableColumn.title,

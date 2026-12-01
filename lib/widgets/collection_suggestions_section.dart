@@ -14,6 +14,7 @@ import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/desktop/track_list_table.dart';
+import 'package:mornye/widgets/desktop/track_table.dart';
 import 'package:mornye/widgets/playlist_picker_sheet.dart';
 import 'package:mornye/widgets/preview_button.dart';
 import 'package:mornye/widgets/track_card.dart';
@@ -51,6 +52,10 @@ class CollectionSuggestionsSliver extends ConsumerStatefulWidget {
 
 class _CollectionSuggestionsSliverState
     extends ConsumerState<CollectionSuggestionsSliver> {
+  // With More's 32 pt this fills the table's usual room for row actions,
+  // so the columns stay under those of the table above.
+  static const double _plainAddWidth = 20;
+
   var _round = 0;
   var _selectedIds = const <String>{};
   final _filter = CollectionSuggestionFilter();
@@ -148,10 +153,21 @@ class _CollectionSuggestionsSliverState
         for (final (i, track) in tracks.indexed)
           'suggestion:$i:${track.source}:${track.id}',
       ];
+      // A Mornye computer continues the song table above: no second column
+      // header, no numbers, and an add button on every row.
+      final plain = context.isMornye;
+      final edge = inset + context.tokens.gapXs * 2;
       return SliverMainAxisGroup(
         slivers: [
           SliverPadding(
-            padding: EdgeInsets.fromLTRB(inset, 32, inset, 8),
+            padding: plain
+                ? EdgeInsetsDirectional.fromSTEB(
+                    edge + TrackTableLayout.number + TrackTableLayout.gap,
+                    34,
+                    edge,
+                    6,
+                  )
+                : EdgeInsets.fromLTRB(inset, 32, inset, 8),
             sliver: SliverToBoxAdapter(child: header),
           ),
           TrackListTable(
@@ -173,12 +189,25 @@ class _CollectionSuggestionsSliverState
             showArtwork: true,
             showAlbum: true,
             showPreview: true,
+            showHeader: !plain,
+            numbered: !plain,
+            rowActionPinned: plain,
+            rowActionWidth: plain ? _plainAddWidth : 32,
             rowAction: (index) => AppIconButton(
-              icon: const AppIcon.adaptive(Icons.add_circle_outline, size: 20),
+              icon: AppIcon.adaptive(
+                Icons.add_circle_outline,
+                size: plain ? 17 : 20,
+                color: plain
+                    ? Theme.of(context).colorScheme.onSurfaceVariant
+                    : null,
+              ),
               tooltip: addTooltip,
               onPressed: () => _add(tracks[index]),
               padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+              constraints: BoxConstraints(
+                minWidth: plain ? _plainAddWidth : 32,
+                minHeight: 32,
+              ),
               style: IconButton.styleFrom(
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               ),
@@ -220,6 +249,63 @@ class _SuggestionsHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final textTheme = Theme.of(context).textTheme;
+    final colors = Theme.of(context).colorScheme;
+    final note = related
+        ? l10n.collectionSuggestionsRelated
+        : l10n.collectionSuggestionsByArtists;
+    if (context.isMornye && isDesktopPlatform) {
+      // A section title as on the app's other computer pages, with a small
+      // glyph button for another round.
+      return Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Semantics(
+                  header: true,
+                  child: Text(
+                    l10n.collectionSuggestionsTitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: textTheme.titleMedium?.copyWith(
+                      color: colors.onSurface,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 1),
+                Text(
+                  note,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: textTheme.bodySmall?.copyWith(
+                    color: colors.onSurfaceVariant,
+                    fontSize: 12,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          AppIconButton(
+            icon: AppIcon.adaptive(
+              Icons.refresh,
+              size: 15,
+              color: colors.onSurfaceVariant,
+            ),
+            tooltip: l10n.collectionSuggestionsRefresh,
+            onPressed: onRefresh,
+            padding: EdgeInsets.zero,
+            // As wide as the rows' add buttons below it.
+            constraints: const BoxConstraints(minWidth: 20, minHeight: 28),
+            style: IconButton.styleFrom(
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+          ),
+        ],
+      );
+    }
     return Padding(
       // Lines up with the covers of flat rows; a step inside a filled run.
       padding: EdgeInsetsDirectional.fromSTEB(
@@ -242,11 +328,9 @@ class _SuggestionsHeader extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  related
-                      ? l10n.collectionSuggestionsRelated
-                      : l10n.collectionSuggestionsByArtists,
+                  note,
                   style: textTheme.bodyMedium?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    color: colors.onSurfaceVariant,
                   ),
                 ),
               ],
