@@ -12,6 +12,7 @@ import 'package:mornye/services/audio_route_info.dart';
 import 'package:mornye/services/music_playback_deck.dart';
 import 'package:mornye/services/playback_deck.dart';
 import 'package:mornye/services/playback_equalizer.dart';
+import 'package:mornye/services/saf_siblings.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/audio_info_sheet.dart';
 
@@ -26,6 +27,8 @@ void main() {
     playbackExclusiveOutput.value = false;
     playbackOutputVolume.value = 1;
     playbackEqualizer.value = const EqualizerSettings();
+    // A listing cached by an earlier test belongs to its finished fake zone.
+    SafSiblings.instance.forget();
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(_route, null);
   });
