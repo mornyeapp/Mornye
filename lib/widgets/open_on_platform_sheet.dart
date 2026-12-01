@@ -1,5 +1,10 @@
+import 'package:cupertino_ui/cupertino_ui.dart'
+    show CupertinoColors, CupertinoIcons;
 import 'package:material_ui/material_ui.dart';
+import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
+import 'package:mornye/widgets/desktop/desktop_sheet_controls.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/expressive_button.dart';
@@ -117,12 +122,102 @@ class _OpenOnPlatformSheetState extends State<OpenOnPlatformSheet> {
     if (mounted && !opened) setState(() => _openFailed = true);
   }
 
+  /// Mornye on a computer: 13 pt rows with hairlines and an arrow, quiet
+  /// gray notes, and push buttons at the bottom end.
+  Widget _buildDesktop(
+    BuildContext context,
+    AsyncSnapshot<Map<String, String>> snapshot,
+  ) {
+    final scheme = Theme.of(context).colorScheme;
+    final note = TextStyle(
+      fontSize: 13,
+      height: 16 / 13,
+      color: scheme.onSurfaceVariant,
+    );
+    final done = DesktopPushButton(
+      label: context.l10n.dialogDone,
+      onPressed: () => Navigator.pop(context),
+    );
+    final List<Widget> children;
+    if (snapshot.connectionState != ConnectionState.done) {
+      children = [
+        const Padding(
+          padding: EdgeInsets.symmetric(vertical: 24),
+          child: Center(child: AppLoadingIndicator(size: 16, strokeWidth: 2)),
+        ),
+      ];
+    } else if (snapshot.hasError) {
+      children = [
+        Text(context.l10n.trackOpenOnLoadFailed, style: note),
+        DesktopSheetButtons(
+          children: [
+            done,
+            DesktopPushButton(
+              key: const ValueKey('open-on-retry'),
+              label: context.l10n.dialogRetry,
+              isDefault: true,
+              onPressed: () => setState(_loadLinks),
+            ),
+          ],
+        ),
+      ];
+    } else {
+      final links = snapshot.data ?? const <String, String>{};
+      final entries = links.entries.toList()
+        ..sort((a, b) => _displayName(a.key).compareTo(_displayName(b.key)));
+      final arrow = Icon(
+        CupertinoIcons.arrow_up_right,
+        size: 12,
+        color: scheme.onSurfaceVariant,
+      );
+      children = [
+        if (entries.isEmpty) Text(context.l10n.trackOpenOnNoLinks, style: note),
+        for (final (index, entry) in entries.indexed)
+          DesktopSheetChoiceRow.action(
+            key: ValueKey('open-on-${entry.key}'),
+            label: _displayName(entry.key),
+            trailing: arrow,
+            rule: index < entries.length - 1,
+            onTap: () => _openLink(entry.value),
+          ),
+        if (_openFailed)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Semantics(
+              liveRegion: true,
+              child: Text(
+                context.l10n.announcementUnableToOpenLink,
+                style: const TextStyle(
+                  fontSize: 11,
+                  height: 14 / 11,
+                  color: CupertinoColors.systemRed,
+                ),
+              ),
+            ),
+          ),
+        DesktopSheetButtons(children: [done]),
+      ];
+    }
+    return SingleChildScrollView(
+      key: const ValueKey('open-on-desktop'),
+      padding: const EdgeInsets.fromLTRB(24, 6, 24, 0),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: children,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     return FutureBuilder<Map<String, String>>(
       future: _links,
       builder: (context, snapshot) {
+        if (context.isMornye && isDesktopPlatform) {
+          return _buildDesktop(context, snapshot);
+        }
         if (snapshot.connectionState != ConnectionState.done) {
           return const Padding(
             padding: EdgeInsets.all(32),

@@ -18,7 +18,9 @@ import 'package:mornye/widgets/create_playlist_sheet.dart';
 import 'package:mornye/widgets/desktop/desktop_page_controls.dart';
 import 'package:mornye/widgets/desktop/desktop_plain_row.dart';
 import 'package:audio_service/audio_service.dart' show MediaItem;
-import 'package:flutter/services.dart' show MethodChannel;
+import 'package:flutter/services.dart' show MethodChannel, PlatformException;
+import 'package:mornye/widgets/open_on_platform_sheet.dart';
+import 'package:mornye/widgets/song_share_sheet.dart';
 import 'package:mornye/controllers/player_metadata_controller.dart';
 import 'package:mornye/widgets/audio_info_sheet.dart';
 import 'package:mornye/widgets/playback_tempo_sheet.dart';
@@ -466,6 +468,94 @@ void main() {
           );
           expect(tester.getSize(copy).height, DesktopPushButton.height);
         }
+      });
+    }
+  });
+
+  group('share', () {
+    for (final mornye in [true, false]) {
+      testWidgets('Mornye=$mornye keeps both ways to share', (tester) async {
+        await _pump(
+          tester,
+          mornye: mornye,
+          open: (context, ref) =>
+              showSongShare(context, title: 'A song', artist: 'Someone'),
+        );
+        expect(find.byKey(const ValueKey('song-share-name')), findsOneWidget);
+        expect(find.byKey(const ValueKey('song-share-link')), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('song-share-desktop')),
+          mornye ? findsOneWidget : findsNothing,
+        );
+        if (!mornye) return;
+        expect(find.byType(DesktopPlainRow), findsNWidgets(2));
+        await tester.tap(find.widgetWithText(DesktopPushButton, 'Cancel'));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('song-share-desktop')), findsNothing);
+      });
+    }
+  });
+
+  group('open on', () {
+    const backend = MethodChannel('com.zarz.mornye/backend');
+    for (final failed in [false, true]) {
+      testWidgets('Mornye lists links as plain rows (failed=$failed)', (
+        tester,
+      ) async {
+        var calls = 0;
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(backend, (call) async {
+              calls++;
+              // A reply after the next frame, as a real lookup arrives.
+              await Future<void>.delayed(const Duration(milliseconds: 50));
+              if (failed) throw PlatformException(code: 'offline');
+              return {
+                'platforms': {
+                  'tidal': 'https://example.test/b',
+                  'deezer': 'https://example.test/a',
+                },
+              };
+            });
+        addTearDown(
+          () => TestDefaultBinaryMessengerBinding
+              .instance
+              .defaultBinaryMessenger
+              .setMockMethodCallHandler(backend, null),
+        );
+        Widget app() => MaterialApp(
+          theme: MornyeTheme.build(Brightness.dark),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const Scaffold(body: OpenOnPlatformSheet(isrc: 'XX0000000000')),
+        );
+        // The lookup runs through the mobile channel, which tests can fake.
+        debugDesktopPlatformOverride = false;
+        await tester.pumpWidget(app());
+        await tester.pumpAndSettle();
+        debugDesktopPlatformOverride = true;
+        await tester.pumpWidget(app());
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('open-on-desktop')), findsOneWidget);
+        if (failed) {
+          expect(find.byType(ExpressiveButton), findsNothing);
+          expect(calls, 1);
+          final retry = find.byKey(const ValueKey('open-on-retry'));
+          expect(tester.widget<DesktopPushButton>(retry).isDefault, isTrue);
+          debugDesktopPlatformOverride = false;
+          await tester.tap(retry);
+          await tester.pump();
+          debugDesktopPlatformOverride = true;
+          await tester.pumpAndSettle();
+          expect(calls, 2);
+          return;
+        }
+        final rows = find.byType(DesktopSheetChoiceRow);
+        expect(rows, findsNWidgets(2));
+        expect(
+          tester.getTopLeft(find.text('Deezer')).dy,
+          lessThan(tester.getTopLeft(find.text('TIDAL')).dy),
+        );
+        expect(tester.getSize(rows.first).height, DesktopSheetChoiceRow.height);
       });
     }
   });

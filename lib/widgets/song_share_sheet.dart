@@ -3,9 +3,14 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/track.dart';
 import 'package:mornye/providers/extension_provider.dart';
+import 'package:mornye/theme/mornye_icons.dart';
+import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/cross_extension_share_sheet.dart';
+import 'package:mornye/widgets/desktop/desktop_plain_row.dart';
+import 'package:mornye/widgets/desktop/desktop_sheet_controls.dart';
 import 'package:share_plus/share_plus.dart';
 
 /// The text a song is shared as: its title, then its artist when it has one.
@@ -71,67 +76,112 @@ Future<void> showSongShare(
     backgroundColor: Theme.of(context).colorScheme.surfaceContainerHigh,
     title: context.l10n.trackMetadataShare,
     subtitle: text,
-    builder: (sheetContext) => Padding(
-      padding: const EdgeInsets.only(bottom: 16),
-      child: AppSheetOptions(
-        children: [
-          Builder(
-            builder: (rowContext) => AppSheetOption(
-              key: const ValueKey('song-share-name'),
-              leading: const AppIcon(Icons.short_text_rounded),
-              title: Text(rowContext.l10n.shareSongName),
-              onTap: () {
-                final origin = shareOriginOf(rowContext);
-                Navigator.pop(sheetContext);
-                SharePlus.instance.share(
-                  ShareParams(text: text, sharePositionOrigin: origin),
-                );
-              },
+    builder: (sheetContext) {
+      final desktop = sheetContext.isMornye && isDesktopPlatform;
+      void shareName(BuildContext rowContext) {
+        final origin = shareOriginOf(rowContext);
+        Navigator.pop(sheetContext);
+        SharePlus.instance.share(
+          ShareParams(text: text, sharePositionOrigin: origin),
+        );
+      }
+
+      void shareLink() {
+        Navigator.pop(sheetContext);
+        // The opener's own theme, as the player has, while it lasts.
+        final host = context.mounted ? context : root;
+        if (!host.mounted) return;
+        CrossExtensionShareSheet.show(
+          host,
+          name: title.trim(),
+          artists: artist.trim(),
+          type: album ? 'album' : 'track',
+          sourceExtensionId: '',
+          share: true,
+        );
+      }
+
+      final nameRow = Builder(
+        builder: (rowContext) => desktop
+            ? DesktopPlainRow(
+                key: const ValueKey('song-share-name'),
+                icon: mornyeIconFor(Icons.short_text_rounded),
+                title: rowContext.l10n.shareSongName,
+                onTap: () => shareName(rowContext),
+              )
+            : AppSheetOption(
+                key: const ValueKey('song-share-name'),
+                leading: const AppIcon(Icons.short_text_rounded),
+                title: Text(rowContext.l10n.shareSongName),
+                onTap: () => shareName(rowContext),
+              ),
+      );
+      final linkRow = Consumer(
+        builder: (rowContext, ref, _) {
+          // Greyed with its reason while no service can look a song up.
+          final canLookUp = ref.watch(
+            extensionProvider.select(
+              (state) =>
+                  !state.isInitialized ||
+                  state.extensions.any(
+                    (ext) => ext.enabled && ext.hasMetadataProvider,
+                  ),
             ),
-          ),
-          Consumer(
-            builder: (rowContext, ref, _) {
-              // Greyed with its reason while no service can look a song up.
-              final canLookUp = ref.watch(
-                extensionProvider.select(
-                  (state) =>
-                      !state.isInitialized ||
-                      state.extensions.any(
-                        (ext) => ext.enabled && ext.hasMetadataProvider,
-                      ),
-                ),
-              );
-              return AppSheetOption(
+          );
+          final subtitle = !canLookUp
+              ? rowContext.l10n.shareSongLinkNoServices
+              : album
+              ? rowContext.l10n.shareAlbumLinkSubtitle
+              : rowContext.l10n.shareSongLinkSubtitle;
+          if (desktop) {
+            return Opacity(
+              opacity: canLookUp ? 1 : 0.45,
+              child: DesktopPlainRow(
                 key: const ValueKey('song-share-link'),
-                leading: const AppIcon(Icons.link_rounded),
-                title: Text(rowContext.l10n.shareSongLink),
-                subtitle: Text(
-                  !canLookUp
-                      ? rowContext.l10n.shareSongLinkNoServices
-                      : album
-                      ? rowContext.l10n.shareAlbumLinkSubtitle
-                      : rowContext.l10n.shareSongLinkSubtitle,
-                ),
-                enabled: canLookUp,
-                onTap: () {
-                  Navigator.pop(sheetContext);
-                  // The opener's own theme, as the player has, while it lasts.
-                  final host = context.mounted ? context : root;
-                  if (!host.mounted) return;
-                  CrossExtensionShareSheet.show(
-                    host,
-                    name: title.trim(),
-                    artists: artist.trim(),
-                    type: album ? 'album' : 'track',
-                    sourceExtensionId: '',
-                    share: true,
-                  );
-                },
-              );
-            },
+                icon: mornyeIconFor(Icons.link_rounded),
+                title: rowContext.l10n.shareSongLink,
+                subtitle: subtitle,
+                rule: false,
+                onTap: canLookUp ? shareLink : null,
+              ),
+            );
+          }
+          return AppSheetOption(
+            key: const ValueKey('song-share-link'),
+            leading: const AppIcon(Icons.link_rounded),
+            title: Text(rowContext.l10n.shareSongLink),
+            subtitle: Text(subtitle),
+            enabled: canLookUp,
+            onTap: shareLink,
+          );
+        },
+      );
+      if (desktop) {
+        return Padding(
+          key: const ValueKey('song-share-desktop'),
+          padding: const EdgeInsets.symmetric(horizontal: 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              nameRow,
+              linkRow,
+              DesktopSheetButtons(
+                children: [
+                  DesktopPushButton(
+                    label: sheetContext.l10n.dialogCancel,
+                    onPressed: () => Navigator.pop(sheetContext),
+                  ),
+                ],
+              ),
+            ],
           ),
-        ],
-      ),
-    ),
+        );
+      }
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 16),
+        child: AppSheetOptions(children: [nameRow, linkRow]),
+      );
+    },
   );
 }

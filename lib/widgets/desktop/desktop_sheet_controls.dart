@@ -51,7 +51,21 @@ class DesktopSheetChoiceRow extends StatefulWidget {
     this.labelTrailing,
     this.rule = true,
     this.leadingWidth = 30,
+    this.trailing,
   });
+
+  /// An action row: [trailing] sits at the end in place of a checkmark.
+  const DesktopSheetChoiceRow.action({
+    super.key,
+    required this.label,
+    required this.onTap,
+    this.trailing,
+    this.leading,
+    this.rule = true,
+    this.leadingWidth = 30,
+  }) : selected = null,
+       note = null,
+       labelTrailing = null;
 
   static const double height = 30;
 
@@ -64,7 +78,10 @@ class DesktopSheetChoiceRow extends StatefulWidget {
   final String? note;
   final Widget? leading;
   final Widget? labelTrailing;
-  final bool selected;
+  final Widget? trailing;
+
+  /// Null for an action row, which has no chosen state.
+  final bool? selected;
   final VoidCallback? onTap;
   final bool rule;
 
@@ -179,12 +196,14 @@ class _DesktopSheetChoiceRowState extends State<DesktopSheetChoiceRow> {
                           ),
                         ),
                         const SizedBox(width: 8),
-                        if (widget.selected)
+                        if (widget.selected == true)
                           Icon(
                             CupertinoIcons.checkmark_alt,
                             size: 16,
                             color: scheme.primary,
-                          ),
+                          )
+                        else
+                          ?widget.trailing,
                       ],
                     ),
                   ),
