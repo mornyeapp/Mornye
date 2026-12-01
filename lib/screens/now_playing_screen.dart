@@ -4,8 +4,7 @@ import 'dart:ui' show lerpDouble;
 import 'package:audio_service/audio_service.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
-import 'package:flutter/services.dart'
-    show SystemChrome, SystemUiMode, SystemUiOverlay, SystemUiOverlayStyle;
+import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/controllers/clickable_metadata.dart';
 import 'package:mornye/controllers/player_controls_idle_hide.dart';
@@ -77,6 +76,7 @@ import 'package:mornye/widgets/mornye_motion_glow.dart';
 import 'package:mornye/widgets/mornye_moving_backdrop.dart';
 import 'package:mornye/widgets/mornye_player_artwork.dart';
 import 'package:mornye/providers/player_motion_artwork_provider.dart';
+import 'package:mornye/services/app_status_bar.dart';
 import 'package:mornye/services/motion_artwork_store.dart';
 import 'package:mornye/services/playback_deck.dart' show playbackTempoSupport;
 
@@ -410,9 +410,7 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
     _artworkRoute?.readArtwork = null;
     _lyricsIdleTimer?.cancel();
     _coverControls.dispose();
-    if (_statusBarHidden) {
-      unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
-    }
+    if (_statusBarHidden) AppStatusBar.release();
     _mediaItemSub?.close();
     _lyricsPlayingSub?.close();
     _lyricsAutoHideSub?.close();
@@ -1548,14 +1546,7 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
   void _syncStatusBar(bool hide) {
     if (_statusBarHidden == hide) return;
     _statusBarHidden = hide;
-    unawaited(
-      hide
-          ? SystemChrome.setEnabledSystemUIMode(
-              SystemUiMode.manual,
-              overlays: const [SystemUiOverlay.bottom],
-            )
-          : SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge),
-    );
+    hide ? AppStatusBar.hold() : AppStatusBar.release();
   }
 
   Widget _lyricsSection(

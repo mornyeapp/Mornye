@@ -492,6 +492,10 @@ class AppSettings {
   /// device default".
   final bool forceBackdropBlur;
 
+  /// Phones and tablets: the status bar stays hidden in every screen and
+  /// shows for a moment on a swipe from the top.
+  final bool hideStatusBar;
+
   /// Interface size: scales the whole app, on top of the automatic tablet
   /// and TV scale. 1 is the normal size.
   @JsonKey(fromJson: interfaceScaleFromJson)
@@ -798,6 +802,7 @@ class AppSettings {
     this.autoUpdateExtensions = true,
     this.heroAnimationsEnabled = true,
     this.forceBackdropBlur = false,
+    this.hideStatusBar = false,
     this.interfaceScale = 1,
     this.animationSpeed = 1,
     this.extensionVerificationBrowserMode = 'in_app_first',
@@ -1038,6 +1043,7 @@ class AppSettings {
     bool? autoUpdateExtensions,
     bool? heroAnimationsEnabled,
     bool? forceBackdropBlur,
+    bool? hideStatusBar,
     double? interfaceScale,
     double? animationSpeed,
     String? extensionVerificationBrowserMode,
@@ -1267,6 +1273,7 @@ class AppSettings {
       heroAnimationsEnabled:
           heroAnimationsEnabled ?? this.heroAnimationsEnabled,
       forceBackdropBlur: forceBackdropBlur ?? this.forceBackdropBlur,
+      hideStatusBar: hideStatusBar ?? this.hideStatusBar,
       interfaceScale: interfaceScale ?? this.interfaceScale,
       animationSpeed: animationSpeed ?? this.animationSpeed,
       extensionVerificationBrowserMode:

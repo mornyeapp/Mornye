@@ -3782,6 +3782,14 @@
   "@appearanceForceBlurSubtitle": {
     "description": "Subtitle for the force-blur toggle"
   },
+  "appearanceHideStatusBar": "Hide status bar",
+  "@appearanceHideStatusBar": {
+    "description": "Toggle on phones and tablets that hides the system status bar (clock, battery, signal) in every screen of the app"
+  },
+  "appearanceHideStatusBarSubtitle": "Swipe down from the top of the screen to see it for a moment",
+  "@appearanceHideStatusBarSubtitle": {
+    "description": "Subtitle for the hide status bar toggle; 'it' is the status bar"
+  },
   "appearanceContinueListeningSubtitle": "Show the last song on Home",
   "@appearanceContinueListeningSubtitle": {
     "description": "Subtitle of the switch that shows or hides Home's Continue listening card"

@@ -808,10 +808,14 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
                     title: context.l10n.motionArtworkHideStatusBar,
                     subtitle:
                         context.l10n.motionArtworkHideStatusBarDescription,
-                    value: settings.hideStatusBarInFullScreenMotion,
+                    // Appearance's switch already hides it everywhere.
+                    value:
+                        settings.hideStatusBar ||
+                        settings.hideStatusBarInFullScreenMotion,
                     enabled:
                         settings.motionArtworkEnabled &&
-                        settings.fullScreenMotionArtwork,
+                        settings.fullScreenMotionArtwork &&
+                        !settings.hideStatusBar,
                     onChanged: (value) => ref
                         .read(settingsProvider.notifier)
                         .setHideStatusBarInFullScreenMotion(value),

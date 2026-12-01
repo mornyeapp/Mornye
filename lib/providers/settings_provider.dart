@@ -1285,6 +1285,9 @@ class SettingsNotifier extends Notifier<AppSettings> {
   void setForceBackdropBlur(bool enabled) =>
       _commit(state.copyWith(forceBackdropBlur: enabled));
 
+  void setHideStatusBar(bool hidden) =>
+      _commit(state.copyWith(hideStatusBar: hidden));
+
   void setInterfaceScale(double scale) =>
       _commit(state.copyWith(interfaceScale: interfaceScaleFromJson(scale)));
 
