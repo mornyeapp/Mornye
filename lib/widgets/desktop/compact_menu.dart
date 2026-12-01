@@ -52,8 +52,14 @@ const double _iconSlot = 14;
 const double _textStart = 39.5;
 const double _endPadding = 16;
 
-/// Where a row's text starts in a menu that keeps the check column.
-const double compactMenuCheckedTextStart = _textStart;
+// A menu with checkmarks and no icons keeps a narrower column, as
+// measured: the check's ink at 11.5, the text and separators at 28.5.
+const double _checkStart = 10;
+const double _checkTextStart = 28.5;
+
+/// Where a row's text starts in a menu of checkable rows with no icons,
+/// such as a pop-up's.
+const double compactMenuCheckedTextStart = _checkTextStart;
 
 /// One row of a [CompactMenu].
 class CompactMenuItem {
@@ -481,13 +487,25 @@ class _CompactMenuState extends State<CompactMenu>
     // A checkmark anywhere sets every row's text past the icon column, as a
     // native menu does; otherwise a row without an icon starts at its edge.
     final checkColumn = _items.any((item) => item.checked);
+    final checkOnly = checkColumn && !_items.any((item) => item.icon != null);
     var index = 0;
     final rows = <Widget>[
       const SizedBox(height: compactMenuVerticalPadding),
       for (final (position, group) in groups.indexed) ...[
-        if (position > 0) _Separator(color: palette.separator),
+        if (position > 0)
+          _Separator(
+            color: palette.separator,
+            start: checkOnly ? _checkTextStart : _iconStart,
+          ),
         for (final item in group)
-          _row(index++, item, style, palette, checkColumn: checkColumn),
+          _row(
+            index++,
+            item,
+            style,
+            palette,
+            checkColumn: checkColumn,
+            checkOnly: checkOnly,
+          ),
       ],
       const SizedBox(height: compactMenuVerticalPadding),
     ];
@@ -536,7 +554,10 @@ class _CompactMenuState extends State<CompactMenu>
     TextStyle style,
     _Palette palette, {
     required bool checkColumn,
+    required bool checkOnly,
   }) {
+    final slotStart = checkOnly ? _checkStart : _iconStart;
+    final textStart = checkOnly ? _checkTextStart : _textStart;
     final enabled = item.onPressed != null;
     final lit = enabled && _highlighted == index;
     final color = lit
@@ -600,8 +621,8 @@ class _CompactMenuState extends State<CompactMenu>
                     borderRadius: BorderRadius.circular(_highlightRadius),
                   ),
                   child: Padding(
-                    padding: const EdgeInsetsDirectional.only(
-                      start: _iconStart - _highlightInset,
+                    padding: EdgeInsetsDirectional.only(
+                      start: slotStart - _highlightInset,
                       end: _endPadding - _highlightInset,
                     ),
                     child: Row(
@@ -613,9 +634,7 @@ class _CompactMenuState extends State<CompactMenu>
                                 ? null
                                 : Icon(glyph, size: _iconSlot, color: color),
                           ),
-                          const SizedBox(
-                            width: _textStart - _iconStart - _iconSlot,
-                          ),
+                          SizedBox(width: textStart - slotStart - _iconSlot),
                         ],
                         Flexible(child: label),
                         if (item.disclosure) ...[
@@ -689,14 +708,17 @@ class _Palette {
 }
 
 class _Separator extends StatelessWidget {
-  const _Separator({required this.color});
+  const _Separator({required this.color, required this.start});
 
   final Color color;
 
+  /// Where a row with no icon starts its text.
+  final double start;
+
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsetsDirectional.fromSTEB(
-      _iconStart,
+    padding: EdgeInsetsDirectional.fromSTEB(
+      start,
       (compactMenuSeparatorHeight - 0.5) / 2,
       _endPadding,
       (compactMenuSeparatorHeight - 0.5) / 2,

@@ -232,6 +232,69 @@ void main() {
     expect(icons.map((icon) => icon.icon), [CupertinoIcons.checkmark]);
   });
 
+  testWidgets('a menu of checkable rows with no symbols keeps a narrow '
+      'check column', (tester) async {
+    tester.view.physicalSize = const Size(800, 600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: MornyeTheme.build(Brightness.dark),
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showContextMenu(
+                context,
+                position: const Offset(100, 100),
+                groups: [
+                  [
+                    ContextMenuAction(
+                      icon: Icons.view_column_outlined,
+                      label: 'Album',
+                      checked: true,
+                      onSelected: () {},
+                    ),
+                    ContextMenuAction(
+                      icon: Icons.view_column_outlined,
+                      label: 'Artist',
+                      onSelected: () {},
+                    ),
+                  ],
+                  [
+                    ContextMenuAction(
+                      icon: Icons.tune,
+                      label: 'Options',
+                      onSelected: () {},
+                    ),
+                  ],
+                ],
+              ),
+              child: const Text('Open'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pump();
+
+    // The check's 14 pt slot at 10 pt puts its ink at 11.5 pt; every row's
+    // text and the separator start at 28.5 pt, as measured.
+    final panel = tester.getRect(menu);
+    expect(tester.getRect(find.byIcon(CupertinoIcons.checkmark)).left, 110);
+    for (final label in ['Album', 'Artist', 'Options']) {
+      expect(tester.getRect(find.text(label)).left - panel.left, 28.5);
+    }
+    final separator = find.descendant(
+      of: menu,
+      matching: find.byWidgetPredicate(
+        (widget) => widget is SizedBox && widget.height == 0.5,
+      ),
+    );
+    expect(tester.getRect(separator).left - panel.left, 28.5);
+    expect(compactMenuCheckedTextStart, 28.5);
+  });
+
   double menuOpacity(WidgetTester tester) => tester
       .widget<FadeTransition>(
         find.ancestor(of: menu, matching: find.byType(FadeTransition)).first,
