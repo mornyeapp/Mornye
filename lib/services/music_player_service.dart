@@ -279,6 +279,7 @@ class MusicPlayerHandler extends BaseAudioHandler
   bool _pausedByInterruption = false;
   bool _interruptionActive = false;
   int _usbFocusCheck = 0;
+  int _usbNoisyCheck = 0;
   int _callWait = 0;
   int _deniedFocusRetries = 0;
   bool _userPaused = false;
@@ -1051,15 +1052,15 @@ class MusicPlayerHandler extends BaseAudioHandler
             _log.i('Becoming noisy ignored: Direct USB holds the DAC');
             return;
           }
-          // The same report can arrive while a song load takes the DAC.
-          if (directUsbHandover.holds) {
-            _log.i('Becoming noisy ignored: Direct USB is taking the DAC');
-            return;
-          }
           // Headphones unplugged / output route lost.
           final wasPlaying =
               _player.state == PlaybackDeckState.playing ||
               playbackState.value.playing;
+          // The same report can arrive while a song load takes the DAC.
+          if (directUsbHandover.holds) {
+            unawaited(_noisyWhileUsbOpens(wasPlaying: wasPlaying));
+            return;
+          }
           _pausedByInterruption = false;
           unawaited(
             _pauseForFocusLoss(reason: 'becoming noisy', noisy: wasPlaying),
@@ -1162,6 +1163,31 @@ class MusicPlayerHandler extends BaseAudioHandler
       _player.state == PlaybackDeckState.playing &&
       usbAudioStatus.value.driver == 'usb_direct' &&
       usbAudioStatus.value.reason == 'active';
+
+  /// An unplug report while a Direct USB load takes the DAC counts only if
+  /// the load ends without Direct USB holding it (the DAC really left).
+  Future<void> _noisyWhileUsbOpens({required bool wasPlaying}) async {
+    final generation = _playRequestGeneration;
+    final check = ++_usbNoisyCheck;
+    _log.i('Becoming noisy deferred: Direct USB is taking the DAC');
+    // Two minutes covers the minute a load can wait for USB access.
+    for (var tick = 0; tick < 1200; tick++) {
+      if (!directUsbHandover.holds) break;
+      if (_player.isDirect) {
+        _log.i('Becoming noisy ignored: Direct USB took the DAC');
+        return;
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      if (_disposed ||
+          check != _usbNoisyCheck ||
+          generation != _playRequestGeneration) {
+        return;
+      }
+    }
+    if (directUsbHandover.holds) return;
+    _pausedByInterruption = false;
+    await _pauseForFocusLoss(reason: 'becoming noisy', noisy: wasPlaying);
+  }
 
   /// Keeps playing through a lost focus, unless a call takes it. A call can
   /// set its mode just after taking focus, so it is asked again a second on.

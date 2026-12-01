@@ -3202,15 +3202,38 @@ void main() {
 
     test('Reconnect: an unplug report while it is taken is ignored, so '
         'nothing resumes later', () async {
-      final (handler, session, deck) = await start('after_disconnect');
-      directUsbHandover.claim(owner);
-      session.noisy.add(null);
-      await route(session, {});
-      expect(deck.state, PlaybackDeckState.playing);
-      await handler.pause();
-      directUsbHandover.release(owner);
-      await route(session, {dac('dac-2')});
-      expect(deck.state, PlaybackDeckState.paused);
+      await VirtualTime().run(() async {
+        final (handler, session, deck) = await start('after_disconnect');
+        directUsbHandover.claim(owner);
+        session.noisy.add(null);
+        await route(session, {});
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+        expect(deck.state, PlaybackDeckState.playing);
+        // The load opens its Direct USB output.
+        deck.isDirect = true;
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+        expect(deck.state, PlaybackDeckState.playing);
+        expect(handler.playbackState.value.playing, isTrue);
+        await handler.pause();
+        directUsbHandover.release(owner);
+        await route(session, {dac('dac-2')});
+        expect(deck.state, PlaybackDeckState.paused);
+      });
+    });
+
+    test('an unplug report while it is taken pauses when the load ends '
+        'without Direct USB', () async {
+      await VirtualTime().run(() async {
+        final (handler, session, deck) = await start('after_disconnect');
+        directUsbHandover.claim(owner);
+        session.noisy.add(null);
+        await _settle();
+        // The DAC really left: the load gives up on Direct USB.
+        directUsbHandover.release(owner);
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+        expect(deck.state, PlaybackDeckState.paused);
+        expect(handler.playbackState.value.playing, isFalse);
+      });
     });
 
     test('an unplug report pauses when Direct USB holds nothing', () async {
