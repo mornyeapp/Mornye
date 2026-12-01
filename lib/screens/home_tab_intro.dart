@@ -1492,6 +1492,7 @@ class _HomeShelf extends StatelessWidget {
     required this.itemCount,
     required this.itemBuilder,
     this.coverSize,
+    this.wrap = false,
   });
 
   final double inset;
@@ -1501,10 +1502,21 @@ class _HomeShelf extends StatelessWidget {
   /// Null for the platform's shelf cover size.
   final double? coverSize;
 
+  /// Sets every tile in rows on a Mornye computer, as a page that shows a
+  /// shelf in full.
+  final bool wrap;
+
   @override
   Widget build(BuildContext context) {
     final textScale = MediaQuery.textScalerOf(context).scale(1);
     final coverSize = this.coverSize ?? _homeShelfCoverSizeOf(context);
+    if (wrap && _homeCompactText(context)) {
+      return _HomeShelfRows(
+        inset: inset,
+        gap: _homeMornyeDesktopShelfGap,
+        children: [for (var i = 0; i < itemCount; i++) itemBuilder(context, i)],
+      );
+    }
     return SizedBox(
       height: coverSize + 52 * textScale,
       child: DesktopScrollArrows(
@@ -1525,6 +1537,26 @@ class _HomeShelf extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A shelf's tiles in rows that fill the page's width, [gap] apart both
+/// ways, as the reference app's grid pages set covers.
+class _HomeShelfRows extends StatelessWidget {
+  const _HomeShelfRows({
+    required this.inset,
+    required this.gap,
+    required this.children,
+  });
+
+  final double inset;
+  final double gap;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: EdgeInsets.symmetric(horizontal: inset),
+    child: Wrap(spacing: gap, runSpacing: gap, children: children),
+  );
 }
 
 /// Hands [builder] the shelf cover size, fitting about six covers across a
@@ -1664,6 +1696,7 @@ class _HomeRecommendationsShelf extends StatelessWidget {
     required this.tracks,
     required this.inset,
     this.learns = true,
+    this.wrap = false,
   });
 
   final List<Track> tracks;
@@ -1672,12 +1705,16 @@ class _HomeRecommendationsShelf extends StatelessWidget {
   /// Whether learning logs the songs: only the day's shelf, in Home's order.
   final bool learns;
 
+  /// See [_HomeShelf.wrap].
+  final bool wrap;
+
   @override
   Widget build(BuildContext context) => _HomeShelfSize(
     inset: inset,
     builder: (context, coverSize) => _HomeShelf(
       inset: inset,
       coverSize: coverSize,
+      wrap: wrap,
       itemCount: tracks.length,
       itemBuilder: (context, index) => _HomeRecommendationTile(
         track: tracks[index],
@@ -2390,6 +2427,7 @@ class _HomeTopPicksShelf extends StatefulWidget {
     required this.picks,
     required this.inset,
     required this.drift,
+    this.wrap = false,
   });
 
   /// The cards in their order.
@@ -2398,6 +2436,9 @@ class _HomeTopPicksShelf extends StatefulWidget {
 
   /// Whether the banners' color fields move.
   final bool drift;
+
+  /// See [_HomeShelf.wrap].
+  final bool wrap;
 
   @override
   State<_HomeTopPicksShelf> createState() => _HomeTopPicksShelfState();
@@ -2659,6 +2700,25 @@ class _HomeTopPicksShelfState extends State<_HomeTopPicksShelf> {
             ? ((content + _gap) / 4.6 - _gap).clamp(180.0, 320.0)
             // A phone shows one card and a good part of the next.
             : math.min(constraints.maxWidth * 0.61, 280.0);
+        if (widget.wrap && mornyeDesktop) {
+          // Every card is laid out; the page's own visibility gates the clock.
+          final banners = seedOf.any((seed) => seed != null);
+          if (_bannerInView != banners) {
+            _bannerInView = banners;
+            _syncDrift();
+          }
+          return _HomeShelfRows(
+            inset: inset,
+            gap: gap,
+            children: [
+              for (final (index, pick) in order.indexed)
+                SizedBox(
+                  width: width,
+                  child: _pick(context, pick, seedOf[index], width),
+                ),
+            ],
+          );
+        }
         // ListView keeps neighboring cards in its cache. Start the clock
         // only when some part of an animated card is actually visible.
         void updateBanners(double offset) {

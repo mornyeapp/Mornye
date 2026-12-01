@@ -46,6 +46,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Podcasts on a computer**: In the Mornye style, episodes are compact rows like the song list, with a dot for a new episode, a thin line for one you started, and a download button that shows as you point at a row. The chart is a numbered list, and a downloaded episode's row has a menu.
 - **Audiobooks on a computer**: In the Mornye style, a book's chapters and bookmarks are numbered rows like an album's songs, with a speaker on the chapter that is playing and the time left on a started one. A book with missing files shows one quiet line with Rescan.
 - **New releases on a computer**: In the Mornye style, releases from your favorite artists are the Library's album tiles, grouped by week under a date heading.
+- **Home's "see all" pages on a computer**: In the Mornye style, a shelf's full page lays its covers out in rows instead of one sideways shelf.
 - **Settings on a computer is a list again**: In the Mornye style, Settings shows its categories in a list beside the page, as before 5.5.0, instead of a row of tabs above a centered form.
 - **Faster SMB libraries**: Mornye now reads two files from an SMB share at the same time and keeps folders on a connection of their own. Scanning a NAS library is quicker, and folders open without waiting behind the song that is playing.
 - **Pages scroll under the status bar**: In the Mornye style on a phone, Home, Library, Radio and the other tabs now show their content passing behind the status bar under a soft fade, instead of cutting it off at a solid band.
