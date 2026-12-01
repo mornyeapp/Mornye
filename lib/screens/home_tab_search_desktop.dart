@@ -372,7 +372,6 @@ class _SearchDesktopRow extends StatefulWidget {
     required this.onMenu,
     this.round = false,
     this.explicit = false,
-    this.subtitleColor,
   });
 
   static const artworkSize = 34.0;
@@ -387,7 +386,6 @@ class _SearchDesktopRow extends StatefulWidget {
   /// Clips the cover round, for artists.
   final bool round;
   final bool explicit;
-  final Color? subtitleColor;
 
   @override
   State<_SearchDesktopRow> createState() => _SearchDesktopRowState();
@@ -468,9 +466,7 @@ class _SearchDesktopRowState extends State<_SearchDesktopRow> {
                                 fontSize: 11,
                                 height: 14 / 11,
                                 letterSpacing: 0,
-                                color:
-                                    widget.subtitleColor ??
-                                    scheme.onSurfaceVariant,
+                                color: scheme.onSurfaceVariant,
                               ),
                             ),
                           ],
