@@ -10862,6 +10862,8 @@
   "playbackHeadphonesAlways": "Selalu",
   "playbackHeadphonesOffDescription": "Menghubungkan earphone atau mobil tidak memulai pemutaran.",
   "playbackHeadphonesChoices": "Mati, setelah terputus, atau setiap kali earphone atau mobil terhubung.",
+  "playbackShuffleWhenEmpty": "Acak Koleksi saat antrean kosong",
+  "playbackShuffleWhenEmptyDescription": "Saat mobil, earphone, atau sistem meminta putar dan tidak ada antrean untuk dilanjutkan, putar Koleksi secara acak. Jika mati, tidak ada yang diputar. Permintaan suara tetap memutar. Hanya untuk pemutar bawaan.",
   "appearanceCustomFont": "Font kustom",
   "appearanceCustomFontSubtitle": "Impor file TTF atau OTF (maksimal 10 MB). Menggantikan font tema dan sistem.",
   "appearanceCustomFontInvalid": "Font tidak dapat dimuat. Pilih file TTF atau OTF yang valid, maksimal 10 MB.",

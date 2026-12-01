@@ -719,6 +719,9 @@ class SettingsNotifier extends Notifier<AppSettings> {
     _commit(state.copyWith(headphoneResume: mode));
   }
 
+  void setShuffleLibraryWhenEmpty(bool enabled) =>
+      _commit(state.copyWith(shuffleLibraryWhenEmpty: enabled));
+
   void setGaplessPlayback(bool enabled) =>
       _commit(state.copyWith(gaplessPlayback: enabled));
 

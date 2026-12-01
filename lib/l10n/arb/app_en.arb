@@ -13135,6 +13135,14 @@
   "@playbackHeadphonesChoices": {
     "description": "Settings search summary of the Play when headphones or a car connect choices"
   },
+  "playbackShuffleWhenEmpty": "Shuffle Library when nothing is queued",
+  "@playbackShuffleWhenEmpty": {
+    "description": "Switch in Settings > Playback > Automatic playback: a play request with no queue to resume plays the whole Library shuffled"
+  },
+  "playbackShuffleWhenEmptyDescription": "When a car, headphones or the system asks to play and there is no queue to resume, play your Library shuffled. When off, nothing plays. Voice requests still play. Built-in player only.",
+  "@playbackShuffleWhenEmptyDescription": {
+    "description": "Description of the Shuffle Library when nothing is queued switch; 'the system' means the phone's media controls"
+  },
   "appearanceCustomFont": "Custom font",
   "appearanceCustomFontSubtitle": "Import a TTF or OTF file (up to 10 MB). Overrides the theme and system font.",
   "appearanceCustomFontInvalid": "Could not load this font. Choose a valid TTF or OTF file up to 10 MB.",

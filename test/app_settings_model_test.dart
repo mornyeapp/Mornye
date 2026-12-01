@@ -156,6 +156,14 @@ void main() {
     expect(off.copyWith(locale: 'id').swipeToQueue, isFalse);
   });
 
+  test('Shuffle with nothing queued is on by default and remembers off', () {
+    expect(const AppSettings().shuffleLibraryWhenEmpty, isTrue);
+    expect(AppSettings.fromJson({}).shuffleLibraryWhenEmpty, isTrue);
+    final off = const AppSettings().copyWith(shuffleLibraryWhenEmpty: false);
+    expect(AppSettings.fromJson(off.toJson()).shuffleLibraryWhenEmpty, isFalse);
+    expect(off.copyWith(locale: 'id').shuffleLibraryWhenEmpty, isFalse);
+  });
+
   test('A Library song tap opens details by default and remembers play', () {
     expect(
       const AppSettings().librarySongTap,

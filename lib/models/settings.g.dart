@@ -47,6 +47,7 @@ AppSettings _$AppSettingsFromJson(Map<String, dynamic> json) => AppSettings(
   headphoneResume: readHeadphoneResume(json, 'headphoneResume') == null
       ? 'off'
       : headphoneResumeFromJson(readHeadphoneResume(json, 'headphoneResume')),
+  shuffleLibraryWhenEmpty: json['shuffleLibraryWhenEmpty'] as bool? ?? true,
   gaplessPlayback: json['gaplessPlayback'] as bool? ?? true,
   autoMix: json['autoMix'] as bool? ?? false,
   autoMixDuration: json['autoMixDuration'] == null
@@ -350,6 +351,7 @@ Map<String, dynamic> _$AppSettingsToJson(
   'loudVolumeLevel': instance.loudVolumeLevel,
   'pauseOnMute': instance.pauseOnMute,
   'headphoneResume': instance.headphoneResume,
+  'shuffleLibraryWhenEmpty': instance.shuffleLibraryWhenEmpty,
   'gaplessPlayback': instance.gaplessPlayback,
   'autoMix': instance.autoMix,
   'autoMixDuration': instance.autoMixDuration,

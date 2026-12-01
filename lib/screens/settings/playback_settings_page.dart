@@ -624,11 +624,11 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
                 ),
               ],
             ),
-            // Mute and headphone routes come from mobile system audio.
-            if (!isDesktopPlatform)
-              ...settingsSectionSlivers(
-                title: context.l10n.playbackAutomation,
-                children: [
+            ...settingsSectionSlivers(
+              title: context.l10n.playbackAutomation,
+              children: [
+                // Mute and headphone routes come from mobile system audio.
+                if (!isDesktopPlatform) ...[
                   SettingsSwitchItem(
                     icon: Icons.volume_off_outlined,
                     title: context.l10n.playbackPauseOnMute,
@@ -653,7 +653,19 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
                         .setHeadphoneResume(mode),
                   ),
                 ],
-              ),
+                SettingsSwitchItem(
+                  icon: Icons.shuffle,
+                  title: context.l10n.playbackShuffleWhenEmpty,
+                  subtitle: context.l10n.playbackShuffleWhenEmptyDescription,
+                  value: settings.shuffleLibraryWhenEmpty,
+                  enabled: settings.playerMode == 'internal',
+                  onChanged: (value) => ref
+                      .read(settingsProvider.notifier)
+                      .setShuffleLibraryWhenEmpty(value),
+                  showDivider: false,
+                ),
+              ],
+            ),
             ...settingsSectionSlivers(
               title: context.l10n.playerCoverStyle,
               children: [

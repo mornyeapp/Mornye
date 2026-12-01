@@ -4943,6 +4943,52 @@ void main() {
     expect(handler.playbackState.value.playing, isFalse);
   });
 
+  test('play with nothing queued stays silent with the shuffle off', () async {
+    final runtime = _runtime(
+      settings: const AppSettings(
+        pauseOnMute: false,
+        shuffleLibraryWhenEmpty: false,
+      ),
+      libraryDatabase: _BrowsedLibrary(),
+      historyDatabase: _NoHistory(),
+    );
+    final handler = await runtime.initialize();
+
+    // A car that sends play as it connects.
+    await handler.play();
+
+    expect(handler.queue.value, isEmpty);
+    expect(handler.playbackState.value.playing, isFalse);
+  });
+
+  test(
+    'a spoken request without words shuffles with the shuffle off',
+    () async {
+      final runtime = _runtime(
+        settings: const AppSettings(
+          pauseOnMute: false,
+          shuffleLibraryWhenEmpty: false,
+        ),
+        libraryDatabase: _BrowsedLibrary(),
+        historyDatabase: _NoHistory(),
+      );
+      final handler = await runtime.initialize();
+
+      await handler.playFromSearch('');
+
+      expect(handler.queue.value.map((item) => item.id).toSet(), {
+        'a',
+        'b',
+        'c',
+      });
+      expect(handler.playbackState.value.playing, isTrue);
+      expect(
+        handler.playbackState.value.shuffleMode,
+        AudioServiceShuffleMode.all,
+      );
+    },
+  );
+
   test('the star loves songs until the app shell takes it over', () async {
     final loved = _Loved();
     final runtime = _runtime(

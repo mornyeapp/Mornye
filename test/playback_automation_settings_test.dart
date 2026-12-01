@@ -61,14 +61,21 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(always);
       await tester.pumpAndSettle();
+      final shuffle = find.text('Shuffle Library when nothing is queued');
+      await tester.ensureVisible(shuffle);
+      await tester.pumpAndSettle();
+      await tester.tap(shuffle);
+      await tester.pumpAndSettle();
       expect(container.read(settingsProvider).pauseOnMute, isTrue);
       expect(container.read(settingsProvider).headphoneResume, 'always');
+      expect(container.read(settingsProvider).shuffleLibraryWhenEmpty, isFalse);
       final prefs = await SharedPreferences.getInstance();
       final saved = AppSettings.fromJson(
         jsonDecode(prefs.getString('app_settings')!) as Map<String, dynamic>,
       );
       expect(saved.pauseOnMute, isTrue);
       expect(saved.headphoneResume, 'always');
+      expect(saved.shuffleLibraryWhenEmpty, isFalse);
 
       container.read(settingsProvider.notifier).setPlayerMode('external');
       await tester.pumpAndSettle();
@@ -82,6 +89,7 @@ void main() {
         findsNothing,
       );
       expect(connected, findsNothing);
+      expect(shuffle, findsNothing);
       expect(container.read(settingsProvider).pauseOnMute, isTrue);
       expect(container.read(settingsProvider).headphoneResume, 'always');
       expect(tester.takeException(), isNull);
@@ -107,6 +115,12 @@ void main() {
           (entry) => entry.matches(SettingsSearchQuery('car')),
         ),
         isTrue,
+      );
+      expect(
+        catalog.playback
+            .where((entry) => entry.matches(SettingsSearchQuery('shuffle car')))
+            .map((entry) => entry.title),
+        ['Shuffle Library when nothing is queued'],
       );
     });
 

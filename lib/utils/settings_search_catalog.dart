@@ -683,6 +683,21 @@ class SettingsSearchCatalog {
                ],
              ),
            SettingsSearchEntry(
+             icon: Icons.shuffle,
+             title: l10n.playbackShuffleWhenEmpty,
+             subtitle: l10n.playbackShuffleWhenEmptyDescription,
+             keywords: const [
+               'shuffle',
+               'random',
+               'empty',
+               'queue',
+               'car',
+               'bluetooth',
+               'headphone',
+               'acak',
+             ],
+           ),
+           SettingsSearchEntry(
              icon: Icons.linear_scale,
              title: l10n.gaplessPlayback,
              subtitle: l10n.gaplessPlaybackDescription,

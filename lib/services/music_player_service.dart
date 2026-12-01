@@ -3296,7 +3296,9 @@ class MusicPlayerHandler extends BaseAudioHandler
   }
 
   @override
-  Future<void> play() async {
+  Future<void> play() => _play();
+
+  Future<void> _play({bool spoken = false}) async {
     _playbackAutomation.manualPlaybackRequested();
     final activeOperation = _activePlayOperation;
     if (activeOperation != null) {
@@ -3304,7 +3306,7 @@ class MusicPlayerHandler extends BaseAudioHandler
       return;
     }
 
-    final operation = _playInternal();
+    final operation = _playInternal(spoken: spoken);
     _activePlayOperation = operation;
     try {
       await operation;
@@ -3315,18 +3317,21 @@ class MusicPlayerHandler extends BaseAudioHandler
     }
   }
 
-  Future<void> _playInternal() async {
+  Future<void> _playInternal({required bool spoken}) async {
     final afterInterruption = _pausedByInterruption;
     _pausedByInterruption = false;
     _interruptionActive = false;
     _userPaused = false;
     if (_media.isEmpty) {
       // Play from a car, a headset button or the system with nothing queued:
-      // the saved session comes back first, else the Library plays shuffled.
+      // the saved session comes back first, else the Library plays shuffled
+      // when the setting allows it. A spoken request always does.
       await _runtime.restoreSession();
       if (_disposed) return;
       if (_media.isEmpty) {
-        await _playBrowserQueue(await _runtime.browser.queueForSearch(''));
+        if (spoken || _settings.shuffleLibraryWhenEmpty) {
+          await _playBrowserQueue(await _runtime.browser.queueForSearch(''));
+        }
         return;
       }
     }
@@ -3793,14 +3798,14 @@ class MusicPlayerHandler extends BaseAudioHandler
     if (index >= 0) await _playIndex(index);
   }
 
-  /// Plays a spoken request. Without words it is a plain [play], which
-  /// resumes the queue or shuffles the Library when there is none.
+  /// Plays a spoken request. Without words it resumes the queue, or shuffles
+  /// the Library when there is none, whatever the setting says.
   @override
   Future<void> playFromSearch(
     String query, [
     Map<String, dynamic>? extras,
   ]) async {
-    if (query.trim().isEmpty) return play();
+    if (query.trim().isEmpty) return _play(spoken: true);
     await _playBrowserQueue(
       await _runtime.browser.queueForSearch(query, extras),
     );
