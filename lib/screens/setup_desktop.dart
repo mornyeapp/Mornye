@@ -7,8 +7,8 @@ const double _desktopColumnWidth = 440;
 /// to the step instead of at the bottom of a tall window.
 const double _desktopPanelHeight = 380;
 
-/// Height of the Mornye computer setup's push buttons and fields.
-const double _desktopControlHeight = 28;
+/// Height of the Mornye computer setup's fields, level with its buttons.
+const double _desktopControlHeight = DesktopPushButton.height;
 
 /// Setup on a Mornye computer: one centered panel of small type, a glyph,
 /// a bold title, a gray note and push buttons at the bottom right.
@@ -45,7 +45,7 @@ extension _SetupScreenDesktop on _SetupScreenState {
                   _DesktopStepDots(step: _currentStep, count: _totalSteps),
                   const Spacer(),
                   if (_currentStep > 0) ...[
-                    _DesktopPushButton(
+                    DesktopPushButton(
                       label: MaterialLocalizations.of(
                         context,
                       ).backButtonTooltip,
@@ -53,7 +53,7 @@ extension _SetupScreenDesktop on _SetupScreenState {
                     ),
                     const SizedBox(width: 12),
                   ],
-                  _DesktopPushButton(
+                  DesktopPushButton(
                     accent: true,
                     busy: isLastStep && _isLoading,
                     label: isLastStep
@@ -125,14 +125,14 @@ extension _SetupScreenDesktop on _SetupScreenState {
               children: [
                 Expanded(child: _DesktopPathField(path: directory)),
                 const SizedBox(width: 8),
-                _DesktopPushButton(
+                DesktopPushButton(
                   label: context.l10n.setupChangeFolderTooltip,
                   onPressed: _isLoading ? null : _selectDirectory,
                 ),
               ],
             )
           else
-            _DesktopPushButton(
+            DesktopPushButton(
               label: context.l10n.setupSelectFolder,
               onPressed: _isLoading ? null : _selectDirectory,
             ),
@@ -248,70 +248,6 @@ class _DesktopStepDots extends StatelessWidget {
                 child: const SizedBox.square(dimension: 6),
               ),
             ),
-        ],
-      ),
-    );
-  }
-}
-
-/// A push button: a small gray capsule, or the accent one for the default
-/// action. A press dims it.
-class _DesktopPushButton extends StatelessWidget {
-  const _DesktopPushButton({
-    required this.label,
-    required this.onPressed,
-    this.accent = false,
-    this.busy = false,
-  });
-
-  final String label;
-  final VoidCallback? onPressed;
-  final bool accent;
-  final bool busy;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final dark = theme.brightness == Brightness.dark;
-    final enabled = onPressed != null;
-    // White on the accent in both themes, as a default push button.
-    final foreground = accent
-        ? Colors.white
-        : colors.onSurface.withValues(alpha: enabled ? 1 : 0.35);
-    final fill = accent
-        ? colors.primary
-        : colors.onSurface.withValues(alpha: dark ? 0.10 : 0.06);
-    return CupertinoButton(
-      onPressed: onPressed,
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      minimumSize: Size(
-        72,
-        MediaQuery.textScalerOf(context).scale(_desktopControlHeight),
-      ),
-      borderRadius: BorderRadius.circular(_desktopControlHeight / 2),
-      color: fill,
-      disabledColor: accent
-          ? colors.primary.withValues(alpha: 0.4)
-          : colors.onSurface.withValues(alpha: dark ? 0.06 : 0.04),
-      pressedOpacity: 0.6,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (busy) ...[
-            AppLoadingIndicator(size: 13, strokeWidth: 2, color: foreground),
-            const SizedBox(width: 6),
-          ],
-          Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.bodyMedium?.copyWith(
-              fontSize: 13,
-              fontWeight: accent ? FontWeight.w600 : FontWeight.w400,
-              color: foreground,
-            ),
-          ),
         ],
       ),
     );
