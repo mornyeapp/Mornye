@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/rendering.dart' show OverflowBoxFit;
+import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
@@ -13,6 +14,9 @@ import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/app_bar_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+
+/// The fade a Mornye phone tab root lays over the status bar's band.
+const statusBarFadeKey = ValueKey('app-sliver-header-status-bar-fade');
 
 /// The collapsing header used by every top-level tab and every settings-style
 /// sub-page.
@@ -346,45 +350,85 @@ class AppSliverHeader extends StatelessWidget {
       ),
     );
     if (scrollsAway) {
+      final band = MediaQuery.paddingOf(context).top;
+      // A phone's page shows through the status bar's band, faded so the
+      // status icons stay legible, as it scrolls under iOS's status bar.
+      final seeThrough = titleLed && band > 0;
+      final heading = ClipRect(
+        clipper: _BelowBand(band),
+        child: Stack(
+          children: [
+            PositionedDirectional(
+              start: contentMargin,
+              end: titleEnd,
+              bottom: tokens.gapLg,
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: Semantics(
+                  header: true,
+                  namesRoute: switch (Theme.of(context).platform) {
+                    TargetPlatform.iOS || TargetPlatform.macOS => false,
+                    _ => true,
+                  },
+                  child: Text(
+                    title,
+                    style: Theme.of(
+                      context,
+                    ).textTheme.titleLarge!.merge(expandedTitleStyle),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ),
+            ),
+            if (titleTrailing != null) trailingButton(1),
+          ],
+        ),
+      );
       return SliverAppBar(
         expandedHeight: maxHeight,
         toolbarHeight: 0,
         collapsedHeight: 0,
         pinned: true,
-        backgroundColor: colorScheme.surface,
+        backgroundColor: seeThrough ? Colors.transparent : colorScheme.surface,
         surfaceTintColor: Colors.transparent,
+        elevation: seeThrough ? 0 : null,
+        scrolledUnderElevation: seeThrough ? 0 : null,
+        // A clear bar would read as dark: the icons follow the page instead.
+        systemOverlayStyle: seeThrough
+            ? _statusIconsOver(colorScheme.surface)
+            : null,
         automaticallyImplyLeading: false,
-        flexibleSpace: ClipRect(
-          clipper: _BelowBand(MediaQuery.paddingOf(context).top),
-          child: Stack(
-            children: [
-              PositionedDirectional(
-                start: contentMargin,
-                end: titleEnd,
-                bottom: tokens.gapLg,
-                child: Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: Semantics(
-                    header: true,
-                    namesRoute: switch (Theme.of(context).platform) {
-                      TargetPlatform.iOS || TargetPlatform.macOS => false,
-                      _ => true,
-                    },
-                    child: Text(
-                      title,
-                      style: Theme.of(
-                        context,
-                      ).textTheme.titleLarge!.merge(expandedTitleStyle),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+        flexibleSpace: !seeThrough
+            ? heading
+            : Stack(
+                children: [
+                  Positioned.fill(child: heading),
+                  Positioned(
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    height: band,
+                    child: IgnorePointer(
+                      key: statusBarFadeKey,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            stops: const [0, 0.5, 1],
+                            colors: [
+                              colorScheme.surface.withValues(alpha: 0.92),
+                              colorScheme.surface.withValues(alpha: 0.7),
+                              colorScheme.surface.withValues(alpha: 0),
+                            ],
+                          ),
+                        ),
+                      ),
                     ),
                   ),
-                ),
+                ],
               ),
-              if (titleTrailing != null) trailingButton(1),
-            ],
-          ),
-        ),
       );
     }
     return SliverAppBar(
@@ -737,6 +781,19 @@ class MornyeToolbarDisc extends StatelessWidget {
       icon: AppIcon.adaptive(icon),
       onPressed: onPressed,
     ),
+  );
+}
+
+/// Status bar icons legible over [page], as an app bar of that color sets.
+SystemUiOverlayStyle _statusIconsOver(Color page) {
+  final style = ThemeData.estimateBrightnessForColor(page) == Brightness.dark
+      ? SystemUiOverlayStyle.light
+      : SystemUiOverlayStyle.dark;
+  return SystemUiOverlayStyle(
+    statusBarColor: Colors.transparent,
+    statusBarBrightness: style.statusBarBrightness,
+    statusBarIconBrightness: style.statusBarIconBrightness,
+    systemStatusBarContrastEnforced: style.systemStatusBarContrastEnforced,
   );
 }
 
