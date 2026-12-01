@@ -17,6 +17,10 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 
 - **Radio, Podcasts and Audiobooks in Android Auto**: With the Radio tab on, the car shows your stations, followed shows and audiobooks next to your Library. Episodes and books pick up where you stopped, and search and voice requests find them by name.
 
+### Fixed
+
+- **Sharper full-screen covers in the player**: A cover that fills the top of the player was drawn from a picture only as wide as the screen and then enlarged, so thin lines looked jagged. It now uses a picture as tall as the cover is drawn.
+
 ## [5.5.0] - 2026-12-01
 
 ### Added

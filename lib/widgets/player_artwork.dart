@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:material_ui/material_ui.dart';
@@ -46,11 +47,24 @@ class PlayerArtwork extends StatelessWidget {
     this.songFile,
   });
 
+  // A full-bleed cover is drawn about this tall against the screen's long side.
+  static const _fullBleedHeight = 0.66;
+  static const _transitionCacheMax = 2048;
+
   /// Share one full-size decode while artwork moves between player panels.
-  static int transitionCacheWidth(BuildContext context) =>
-      (MediaQuery.sizeOf(context).shortestSide *
-              MediaQuery.devicePixelRatioOf(context))
-          .round();
+  /// A full-bleed cover is scaled to its box's height and cropped at the
+  /// sides, so the decode must cover that height, not only the width.
+  static int transitionCacheWidth(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    final side = math.max(
+      size.shortestSide,
+      size.longestSide * _fullBleedHeight,
+    );
+    return (side * MediaQuery.devicePixelRatioOf(context)).round().clamp(
+      1,
+      _transitionCacheMax,
+    );
+  }
 
   Widget _placeholder() => Container(
     color: colorScheme.surfaceContainerHighest,

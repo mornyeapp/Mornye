@@ -9,18 +9,16 @@ import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/player_artwork.dart';
 
 void main() {
-  testWidgets('player rotation shares a short-side artwork decode size', (
-    tester,
+  Future<List<int>> transitionWidths(
+    WidgetTester tester,
+    List<Size> sizes,
+    double devicePixelRatio,
   ) async {
     final widths = <int>[];
-    for (final size in [
-      const Size(400, 900),
-      const Size(900, 400),
-      const Size(400, 900),
-    ]) {
+    for (final size in sizes) {
       await tester.pumpWidget(
         MediaQuery(
-          data: MediaQueryData(size: size, devicePixelRatio: 3),
+          data: MediaQueryData(size: size, devicePixelRatio: devicePixelRatio),
           child: Builder(
             builder: (context) {
               widths.add(PlayerArtwork.transitionCacheWidth(context));
@@ -30,7 +28,39 @@ void main() {
         ),
       );
     }
-    expect(widths, [1200, 1200, 1200]);
+    return widths;
+  }
+
+  testWidgets('player rotation shares one artwork decode size', (tester) async {
+    final widths = await transitionWidths(tester, [
+      const Size(400, 900),
+      const Size(900, 400),
+      const Size(400, 900),
+    ], 3);
+    expect(widths, [1782, 1782, 1782]);
+  });
+
+  testWidgets('a full-bleed cover decodes as tall as it is drawn', (
+    tester,
+  ) async {
+    // 0.66 of a 914 dp screen is 603 dp, wider than the 411 dp screen.
+    final widths = await transitionWidths(tester, [
+      const Size(411, 914),
+    ], 2.625);
+    expect(widths.single, greaterThan((411 * 2.625).round()));
+    expect(widths.single, (914 * 0.66 * 2.625).round());
+  });
+
+  testWidgets('a wide window follows its short side when that is larger', (
+    tester,
+  ) async {
+    final widths = await transitionWidths(tester, [const Size(1000, 800)], 1);
+    expect(widths.single, 800);
+  });
+
+  testWidgets('the artwork decode stops at 2048 pixels', (tester) async {
+    final widths = await transitionWidths(tester, [const Size(400, 1000)], 4);
+    expect(widths.single, 2048);
   });
 
   testWidgets(
