@@ -1,12 +1,5 @@
 part of 'setup_screen.dart';
 
-/// Widest the Mornye computer setup column gets, a panel's reading width.
-const double _desktopColumnWidth = 440;
-
-/// Tallest the Mornye computer setup panel gets, so the buttons stay close
-/// to the step instead of at the bottom of a tall window.
-const double _desktopPanelHeight = 380;
-
 /// Height of the Mornye computer setup's fields, level with its buttons.
 const double _desktopControlHeight = DesktopPushButton.height;
 
@@ -18,63 +11,39 @@ extension _SetupScreenDesktop on _SetupScreenState {
     final canGoOn = isLastStep
         ? !_isLoading && _selectedDirectory != null
         : !_isLoading && _isStepCompleted(_currentStep);
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(
-            maxWidth: _desktopColumnWidth,
-            maxHeight: _desktopPanelHeight,
-          ),
-          child: Column(
-            children: [
-              Expanded(
-                child: PageView(
-                  controller: _pageController,
-                  physics: const NeverScrollableScrollPhysics(),
-                  children: [
-                    _buildDesktopWelcomeStep(colorScheme),
-                    _buildDesktopLanguageStep(colorScheme),
-                    _buildDesktopDirectoryStep(colorScheme),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 20),
-              Row(
-                children: [
-                  _DesktopStepDots(step: _currentStep, count: _totalSteps),
-                  const Spacer(),
-                  if (_currentStep > 0) ...[
-                    DesktopPushButton(
-                      label: MaterialLocalizations.of(
-                        context,
-                      ).backButtonTooltip,
-                      onPressed: _isLoading ? null : _prevPage,
-                    ),
-                    const SizedBox(width: 12),
-                  ],
-                  DesktopPushButton(
-                    accent: true,
-                    busy: isLastStep && _isLoading,
-                    label: isLastStep
-                        ? context.l10n.setupGetStarted
-                        : context.l10n.setupNext,
-                    onPressed: canGoOn
-                        ? (isLastStep ? _completeSetup : _nextPage)
-                        : null,
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
+    return DesktopStepPanel(
+      step: _currentStep,
+      count: _totalSteps,
+      body: PageView(
+        controller: _pageController,
+        physics: const NeverScrollableScrollPhysics(),
+        children: [
+          _buildDesktopWelcomeStep(colorScheme),
+          _buildDesktopLanguageStep(colorScheme),
+          _buildDesktopDirectoryStep(colorScheme),
+        ],
       ),
+      actions: [
+        if (_currentStep > 0)
+          DesktopPushButton(
+            label: MaterialLocalizations.of(context).backButtonTooltip,
+            onPressed: _isLoading ? null : _prevPage,
+          ),
+        DesktopPushButton(
+          accent: true,
+          busy: isLastStep && _isLoading,
+          label: isLastStep
+              ? context.l10n.setupGetStarted
+              : context.l10n.setupNext,
+          onPressed: canGoOn ? (isLastStep ? _completeSetup : _nextPage) : null,
+        ),
+      ],
     );
   }
 
   Widget _buildDesktopWelcomeStep(ColorScheme colorScheme) {
     const logoSize = 64.0;
-    return _DesktopStep(
+    return DesktopStep(
       leading: Image.asset(
         'assets/images/logo-transparent.png',
         width: logoSize,
@@ -94,8 +63,8 @@ extension _SetupScreenDesktop on _SetupScreenState {
   Widget _buildDesktopLanguageStep(ColorScheme colorScheme) {
     final languages = supportedLanguageChoices;
     final index = languages.indexWhere((lang) => lang.$1 == _selectedLocale);
-    return _DesktopStep(
-      leading: _DesktopStepGlyph(CupertinoIcons.globe),
+    return DesktopStep(
+      leading: const DesktopStepGlyph(Icon(CupertinoIcons.globe)),
       title: context.l10n.setupLanguageTitle,
       message: context.l10n.setupLanguageDescription,
       child: _DesktopPopUpButton(
@@ -114,8 +83,8 @@ extension _SetupScreenDesktop on _SetupScreenState {
 
   Widget _buildDesktopDirectoryStep(ColorScheme colorScheme) {
     final directory = _selectedDirectory;
-    return _DesktopStep(
-      leading: _DesktopStepGlyph(CupertinoIcons.folder_badge_plus),
+    return DesktopStep(
+      leading: const DesktopStepGlyph(Icon(CupertinoIcons.folder_badge_plus)),
       title: context.l10n.setupFolderChoose,
       message: context.l10n.setupFolderDescription,
       child: Column(
@@ -137,117 +106,6 @@ extension _SetupScreenDesktop on _SetupScreenState {
               onPressed: _isLoading ? null : _selectDirectory,
             ),
           const ExtensionStorageSetting(panel: true),
-        ],
-      ),
-    );
-  }
-}
-
-/// One step of the desktop panel, centered: [leading], a bold title, a gray
-/// note and the step's control.
-class _DesktopStep extends StatelessWidget {
-  const _DesktopStep({
-    required this.leading,
-    required this.title,
-    required this.message,
-    this.titleSize = 17,
-    this.child,
-  });
-
-  final Widget leading;
-  final String title;
-  final double titleSize;
-  final String message;
-  final Widget? child;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    return LayoutBuilder(
-      builder: (context, constraints) => SingleChildScrollView(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(minHeight: constraints.maxHeight),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              leading,
-              const SizedBox(height: 14),
-              Text(
-                title,
-                textAlign: TextAlign.center,
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontSize: titleSize,
-                  fontWeight: FontWeight.w700,
-                  height: 1.2,
-                  color: colors.onSurface,
-                ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                message,
-                textAlign: TextAlign.center,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  fontSize: 13,
-                  height: 1.35,
-                  color: colors.onSurfaceVariant,
-                ),
-              ),
-              if (child case final child?) ...[
-                const SizedBox(height: 20),
-                child,
-              ],
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// A step's small gray glyph, as the Repo's first form shows.
-class _DesktopStepGlyph extends StatelessWidget {
-  const _DesktopStepGlyph(this.icon);
-
-  final IconData icon;
-
-  @override
-  Widget build(BuildContext context) => Icon(
-    icon,
-    size: 40,
-    color: Theme.of(context).colorScheme.onSurfaceVariant,
-  );
-}
-
-/// Where setup stands, as small dots: the current step in the accent.
-class _DesktopStepDots extends StatelessWidget {
-  const _DesktopStepDots({required this.step, required this.count});
-
-  final int step;
-  final int count;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return Semantics(
-      label: '${step + 1}/$count',
-      excludeSemantics: true,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          for (var i = 0; i < count; i++)
-            Padding(
-              padding: EdgeInsetsDirectional.only(end: i < count - 1 ? 6 : 0),
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: i == step
-                      ? colors.primary
-                      : colors.onSurface.withValues(alpha: 0.2),
-                ),
-                child: const SizedBox.square(dimension: 6),
-              ),
-            ),
         ],
       ),
     );

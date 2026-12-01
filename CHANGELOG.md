@@ -55,6 +55,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Speed and pitch on a computer**: In the Mornye style, the panel has thin sliders, the quick speeds as one segmented control, Keep pitch as a checkbox and Reset as a button.
 - **Audio info on a computer**: In the Mornye style, the panel lists its facts as plain rows with gray values and thin lines instead of filled groups.
 - **Share and Open on on a computer**: In the Mornye style, both panels are plain rows with a Done button, and a link lookup that fails shows a gray note with Retry.
+- **Tutorial on a computer**: In the Mornye style, the tutorial after setup continues setup's small panel, with the same step dots and Back and Next buttons, instead of the phone walkthrough in a large window.
 - **Settings on a computer is a list again**: In the Mornye style, Settings shows its categories in a list beside the page, as before 5.5.0, instead of a row of tabs above a centered form.
 - **Faster SMB libraries**: Mornye now reads two files from an SMB share at the same time and keeps folders on a connection of their own. Scanning a NAS library is quicker, and folders open without waiting behind the song that is playing.
 - **Pages scroll under the status bar**: In the Mornye style on a phone, Home, Library, Radio and the other tabs now show their content passing behind the status bar under a soft fade, instead of cutting it off at a solid band.
