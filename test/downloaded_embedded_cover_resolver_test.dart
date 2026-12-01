@@ -937,8 +937,11 @@ void main() {
     );
     expect(
       headerSource,
-      contains(
-        'child: artworkImage(cacheWidth: coverCacheWidth, iconSize: 48)',
+      matches(
+        RegExp(
+          r'child: artworkImage\(\s*cacheWidth: coverCacheWidth,\s*'
+          r'iconSize: 48,',
+        ),
       ),
     );
     expect(headerSource, contains('cacheHeight: backdropCacheWidth'));
