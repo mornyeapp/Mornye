@@ -273,5 +273,7 @@ void main() {
         }
       }
     },
+    // Seven full pagings through a SQLite process take about 28 s locally.
+    timeout: const Timeout(Duration(minutes: 2)),
   );
 }
