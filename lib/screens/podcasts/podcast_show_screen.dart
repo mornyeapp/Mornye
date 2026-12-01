@@ -20,7 +20,9 @@ import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/collection_scaffold.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/desktop/desktop_selection.dart';
+import 'package:mornye/widgets/desktop/desktop_media_row.dart';
 import 'package:mornye/widgets/desktop/detail_header.dart';
+import 'package:mornye/widgets/desktop/network_desktop_list.dart';
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/expressive_button_group.dart';
@@ -374,6 +376,7 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
   ) {
     final l10n = context.l10n;
     final views = listed.value;
+    final desktopList = context.isMornye && isDesktopPlatform;
     if (views == null) {
       if (listed.hasError) {
         return [
@@ -387,7 +390,31 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
           ),
         ];
       }
-      return const [SliverToBoxAdapter(child: TrackListSkeleton(itemCount: 8))];
+      return [
+        SliverToBoxAdapter(
+          child: desktopList
+              ? const AlbumTrackListSkeleton(itemCount: 8, showArtistLine: true)
+              : const TrackListSkeleton(itemCount: 8),
+        ),
+      ];
+    }
+    if (views.isEmpty && desktopList) {
+      // A short gray line, as the desktop's other empty lists.
+      return [
+        SliverToBoxAdapter(
+          child: NetworkDesktopNote(
+            message: switch (_filter) {
+              PodcastEpisodeFilter.unplayed => l10n.podcastFilterUnplayedEmpty,
+              PodcastEpisodeFilter.downloaded =>
+                l10n.podcastDownloadsEmptyTitle,
+              PodcastEpisodeFilter.all => l10n.podcastShowNoEpisodes,
+            },
+            detail: _filter == PodcastEpisodeFilter.downloaded
+                ? l10n.podcastDownloadsEmptyMessage
+                : null,
+          ),
+        ),
+      ];
     }
     if (views.isEmpty) {
       final (icon, title, message) = switch (_filter) {
@@ -417,9 +444,15 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
     final ids = [for (final view in views) view.id];
     return [
       SliverPadding(
-        padding: EdgeInsets.symmetric(
-          horizontal: wideListInset(context),
-        ).copyWith(top: collectionRunTopGap(context)),
+        // A computer lines the rows up with the header's artwork.
+        padding: desktopList
+            ? EdgeInsetsDirectional.only(
+                start: desktopMediaListInset(context, detail: true),
+                end: desktopMediaListInset(context, detail: true) - 8,
+              )
+            : EdgeInsets.symmetric(
+                horizontal: wideListInset(context),
+              ).copyWith(top: collectionRunTopGap(context)),
         sliver: SliverList.builder(
           itemCount: views.length,
           itemBuilder: (context, index) {
@@ -733,17 +766,26 @@ class _FeedError extends StatelessWidget {
   final VoidCallback onRetry;
 
   @override
-  Widget build(BuildContext context) => EmptyState(
-    icon: Icons.cloud_off_outlined,
-    title: context.l10n.podcastFeedErrorTitle,
-    message: podcastFeedErrorText(context, error),
-    action: ExpressiveButton(
-      tonal: true,
-      onPressed: onRetry,
-      icon: const AppIcon(Icons.refresh),
-      child: Text(context.l10n.podcastTryAgain),
-    ),
-  );
+  Widget build(BuildContext context) => context.isMornye && isDesktopPlatform
+      ? NetworkDesktopNote(
+          message: context.l10n.podcastFeedErrorTitle,
+          detail: podcastFeedErrorText(context, error),
+          action: NetworkDesktopCapsule(
+            label: context.l10n.podcastTryAgain,
+            onPressed: onRetry,
+          ),
+        )
+      : EmptyState(
+          icon: Icons.cloud_off_outlined,
+          title: context.l10n.podcastFeedErrorTitle,
+          message: podcastFeedErrorText(context, error),
+          action: ExpressiveButton(
+            tonal: true,
+            onPressed: onRetry,
+            icon: const AppIcon(Icons.refresh),
+            child: Text(context.l10n.podcastTryAgain),
+          ),
+        );
 }
 
 /// Play (or Resume) and Follow under a show's title. Play is the one

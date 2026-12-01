@@ -26,7 +26,6 @@ import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/browse_widgets.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/desktop/desktop_row_grid.dart';
-import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/podcasts/podcast_common.dart';
 import 'package:mornye/widgets/podcasts/podcast_episode_row.dart'
     show PodcastEpisodeGridCell;
@@ -317,7 +316,7 @@ class _PodcastsViewState extends ConsumerState<PodcastsView> {
     if (found.isEmpty) {
       return [
         SliverToBoxAdapter(
-          child: EmptyState(
+          child: PodcastEmptyNote(
             icon: Icons.search_off,
             title: l10n.podcastSearchNoResults(_query),
           ),
