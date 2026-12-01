@@ -16,6 +16,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 ### Added
 
 - **Radio, Podcasts and Audiobooks in Android Auto**: With the Radio tab on, the car shows your stations, followed shows and audiobooks next to your Library. Episodes and books pick up where you stopped, and search and voice requests find them by name.
+- **Download several podcast episodes at once**: On a show's page, choose Select episodes in the menu or Select on an episode, pick the episodes you want and download them all in one go.
 
 ### Fixed
 

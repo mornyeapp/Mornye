@@ -7,22 +7,49 @@ import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/podcast_provider.dart';
 import 'package:mornye/services/playable_media.dart';
 import 'package:mornye/theme/app_tokens.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/editorial_notes.dart' show editorialNotesLine;
 import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_progress_indicator.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/desktop/desktop_row_grid.dart';
+import 'package:mornye/widgets/desktop/desktop_selection.dart';
 import 'package:mornye/widgets/podcasts/podcast_common.dart';
 import 'package:mornye/widgets/podcasts/podcast_episode_details.dart';
 import 'package:mornye/widgets/queue_swipe.dart';
 import 'package:mornye/widgets/track_card.dart';
 import 'package:share_plus/share_plus.dart' show ShareParams, SharePlus;
 
+/// How a row takes part in a list's selection of episodes.
+class PodcastEpisodeSelection {
+  const PodcastEpisodeSelection({
+    required this.active,
+    required this.selected,
+    required this.onStart,
+    required this.onTap,
+    required this.onHold,
+    required this.onModifierClick,
+  });
+
+  /// The list is selecting: a tap runs [onTap], a long press [onHold].
+  final bool active;
+  final bool selected;
+
+  /// Select in the row's menu: starts selecting with this row.
+  final VoidCallback onStart;
+  final VoidCallback onTap;
+  final VoidCallback onHold;
+
+  /// A Cmd/Ctrl or Shift click on a computer while not selecting.
+  final ValueChanged<DesktopClick> onModifierClick;
+}
+
 /// One episode in any list: artwork, title, date and length (or time
 /// left), the new, played and progress marks, and one download control.
 /// A tap plays it with [queue] (the list on screen) as the queue; a long
-/// press or a secondary click opens its menu.
+/// press or a secondary click opens its menu. With [selection], the row
+/// can be selected as well.
 class PodcastEpisodeRow extends ConsumerWidget {
   const PodcastEpisodeRow({
     super.key,
@@ -32,6 +59,7 @@ class PodcastEpisodeRow extends ConsumerWidget {
     this.showShowTitle = false,
     this.canDownload = true,
     this.isNew,
+    this.selection,
   });
 
   final PodcastEpisodeView view;
@@ -48,17 +76,29 @@ class PodcastEpisodeRow extends ConsumerWidget {
   /// it opened with after it clears them.
   final bool? isNew;
 
+  final PodcastEpisodeSelection? selection;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final isCurrent = ref.watch(
       currentMediaItemProvider.select((item) => item.value?.id == view.id),
     );
     final isPlaying = isCurrent && ref.watch(playbackPlayingProvider);
+    final selection = this.selection;
+    final selecting = selection?.active ?? false;
+    // The episode playing pauses or goes on, as a station row does.
+    void play() => ignorePodcastFuture(
+      isCurrent
+          ? ref.read(musicPlayerControllerProvider).togglePlayPause(isPlaying)
+          : ref.read(podcastEpisodePlayerProvider).play(queue, index),
+    );
     return Builder(
       builder: (rowContext) => TrackCard(
         style: collectionTrackCardStyle(context),
         isCurrent: isCurrent,
         isPlaying: isPlaying,
+        isSelectionMode: selecting,
+        isSelected: selecting && selection!.selected,
         leadingArtwork: true,
         leading: PodcastArtwork(
           url: view.episode.imageUrl ?? view.show.imageUrl,
@@ -72,27 +112,34 @@ class PodcastEpisodeRow extends ConsumerWidget {
         ),
         trailing: PodcastDownloadControl(view: view, canDownload: canDownload),
         queueSwipe: mediaQueueSwipe(ref, () async => [_playable(view)]),
-        // The episode playing pauses or goes on, as a station row does.
-        onTap: () => ignorePodcastFuture(
-          isCurrent
-              ? ref
-                    .read(musicPlayerControllerProvider)
-                    .togglePlayPause(isPlaying)
-              : ref.read(podcastEpisodePlayerProvider).play(queue, index),
-        ),
-        onLongPress: () => showPodcastEpisodeMenu(
-          rowContext,
-          ref,
-          view,
-          position: contextMenuOriginOf(rowContext) ?? Offset.zero,
-          canDownload: canDownload,
-        ),
+        onTap: () {
+          if (selection == null) return play();
+          if (selecting) return selection.onTap();
+          // A computer plays on a click and selects on a modifier click.
+          if (!isDesktopPlatform) return play();
+          handleDesktopRowClick(
+            view.id,
+            select: selection.onModifierClick,
+            activate: play,
+          );
+        },
+        onLongPress: selecting
+            ? selection!.onHold
+            : () => showPodcastEpisodeMenu(
+                rowContext,
+                ref,
+                view,
+                position: contextMenuOriginOf(rowContext) ?? Offset.zero,
+                canDownload: canDownload,
+                onSelect: selection?.onStart,
+              ),
         onContextMenu: (position) => showPodcastEpisodeMenu(
           rowContext,
           ref,
           view,
           position: position,
           canDownload: canDownload,
+          onSelect: selecting ? null : selection?.onStart,
         ),
       ),
     );
@@ -402,13 +449,14 @@ Future<void> confirmRemovePodcastDownload(
 }
 
 /// The menu of one episode at [position]: queue, played, download, share
-/// and details.
+/// and details, and Select where the list has [onSelect].
 Future<void> showPodcastEpisodeMenu(
   BuildContext context,
   WidgetRef ref,
   PodcastEpisodeView view, {
   required Offset position,
   bool canDownload = true,
+  VoidCallback? onSelect,
 }) async {
   final l10n = context.l10n;
   final actions = ref.read(podcastActionsProvider);
@@ -498,6 +546,12 @@ Future<void> showPodcastEpisodeMenu(
           ),
       ],
       [
+        if (onSelect != null)
+          ContextMenuAction(
+            icon: Icons.check_circle_outline,
+            label: l10n.podcastSelectEpisode,
+            onSelected: onSelect,
+          ),
         ContextMenuAction(
           icon: Icons.ios_share,
           label: l10n.podcastShareEpisode,

@@ -7403,6 +7403,14 @@
       }
     }
   },
+  "podcastSelectEpisode": "Pilih",
+  "podcastSelectEpisodes": "Pilih episode",
+  "podcastSelectionTapToSelect": "Ketuk episode untuk memilih",
+  "podcastSelectionAllSelected": "Semua episode dipilih",
+  "podcastSelectionDownloadCount": "Unduh ({count})",
+  "podcastSelectionRemoveDownloadCount": "Hapus unduhan ({count})",
+  "podcastSelectionDownloadStarted": "{count, plural, other{Mengunduh {count} episode}}",
+  "podcastSelectionRemoveDownloadMessage": "{count, plural, other{Hapus berkas unduhan {count} episode?}}",
   "podcastDownloadFailed": "Unduhan gagal",
   "@podcastDownloadFailed": {
     "description": "Episode row: the download stopped with an error"

@@ -8272,6 +8272,58 @@
       }
     }
   },
+  "podcastSelectEpisode": "Select",
+  "@podcastSelectEpisode": {
+    "description": "Episode menu on a show page: start selecting episodes with this one"
+  },
+  "podcastSelectEpisodes": "Select episodes",
+  "@podcastSelectEpisodes": {
+    "description": "Show page menu: start selecting episodes"
+  },
+  "podcastSelectionTapToSelect": "Tap episodes to select",
+  "@podcastSelectionTapToSelect": {
+    "description": "Selection toolbar of a show page while not every episode is selected"
+  },
+  "podcastSelectionAllSelected": "All episodes selected",
+  "@podcastSelectionAllSelected": {
+    "description": "Selection toolbar of a show page with every episode selected"
+  },
+  "podcastSelectionDownloadCount": "Download ({count})",
+  "@podcastSelectionDownloadCount": {
+    "description": "Selection toolbar of a show page: download the selected episodes not downloaded yet",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "podcastSelectionRemoveDownloadCount": "Remove download ({count})",
+  "@podcastSelectionRemoveDownloadCount": {
+    "description": "Selection toolbar of a show page: delete the files of the selected downloaded episodes",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "podcastSelectionDownloadStarted": "{count, plural, =1{Downloading 1 episode} other{Downloading {count} episodes}}",
+  "@podcastSelectionDownloadStarted": {
+    "description": "Message after queueing the selected episodes to download",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "podcastSelectionRemoveDownloadMessage": "{count, plural, =1{Remove the downloaded file of 1 episode?} other{Remove the downloaded files of {count} episodes?}}",
+  "@podcastSelectionRemoveDownloadMessage": {
+    "description": "Dialog confirming to delete the files of the selected downloaded episodes",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "podcastDownloadFailed": "Download failed",
   "@podcastDownloadFailed": {
     "description": "Episode row: the download stopped with an error"
