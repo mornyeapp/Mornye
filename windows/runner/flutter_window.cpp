@@ -1,6 +1,6 @@
 #include "flutter_window.h"
 
-#include <commctl.h>
+#include <commctrl.h>
 #include <flutter/standard_method_codec.h>
 #include <shellapi.h>
 #include <tlhelp32.h>
