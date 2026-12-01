@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/logger.dart';
+import 'package:mornye/services/direct_usb_handover.dart';
 import 'package:mornye/services/playback_deck.dart';
 import 'package:mornye/services/playback_equalizer.dart';
 
@@ -672,12 +673,14 @@ class AudioplayersPlaybackDeck implements PlaybackDeck {
       _token = ++_nextToken;
       final preparingToken = _token;
       _preparing = true;
+      if (directUsb) directUsbHandover.claim(this);
       usbAudioStatus.value = const UsbAudioStatus(reason: 'preparing');
       _nativeSubscription ??=
           (_nativeEvents ??= _events.receiveBroadcastStream()).listen(
             _onNativeEvent,
             onError: (Object error) {
               if (_direct && !_disposed) {
+                directUsbHandover.release(this);
                 _routeLost = true;
                 unawaited(pause().catchError((Object _) {}));
                 usbAudioStatus.value = const UsbAudioStatus(
@@ -773,7 +776,13 @@ class AudioplayersPlaybackDeck implements PlaybackDeck {
         if (_disposed || preparingToken != _token) return;
         usbAudioStatus.value = const UsbAudioStatus(reason: 'unsupported');
       } finally {
-        if (preparingToken == _token) _preparing = false;
+        if (preparingToken == _token) {
+          _preparing = false;
+          // No Direct USB output is open, so Android has the DAC.
+          if (!_direct || _preparedStatus.driver != 'usb_direct') {
+            directUsbHandover.release(this);
+          }
+        }
       }
     }
     if (requiresDsd) {
@@ -867,6 +876,8 @@ class AudioplayersPlaybackDeck implements PlaybackDeck {
           'Native output paused: ${event['reason']}'
           '${event['detail'] is String ? ': ${event['detail']}' : ''}',
         );
+        // A failed Direct USB output has closed and handed the DAC back.
+        directUsbHandover.release(this);
         _routeLost = true;
         _timer?.cancel();
         _setState(PlaybackDeckState.paused);
@@ -934,6 +945,7 @@ class AudioplayersPlaybackDeck implements PlaybackDeck {
       _routeLost = true;
       _releasedAt = position ?? Duration.zero;
       await _channel.invokeMethod<void>('endSession');
+      directUsbHandover.release(this);
       if (_disposed || token != _token || !_direct) return;
       usbHardwareVolume.value = null;
       usbAudioStatus.value = const UsbAudioStatus(reason: 'ready');
@@ -1102,7 +1114,11 @@ class AudioplayersPlaybackDeck implements PlaybackDeck {
     if (_direct || _preparing) {
       _token = ++_nextToken;
       _preparing = false;
-      await _channel.invokeMethod<void>('stop');
+      try {
+        await _channel.invokeMethod<void>('stop');
+      } finally {
+        directUsbHandover.release(this);
+      }
       _setState(PlaybackDeckState.stopped);
       _direct = false;
       _volumeBlocked = false;

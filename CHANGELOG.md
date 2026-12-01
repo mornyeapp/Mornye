@@ -16,6 +16,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 ### Fixed
 
 - **Crash When Returning to the App**: On some Android phones Mornye could close as you came back to it from the background. Blurred backgrounds now wait until the screen shows the app again.
+- **USB DAC No Longer Pauses and Plays by Itself**: With the *Direct USB driver* and *Play when headphones or a car connect* on, starting a song no longer makes playback stop and start over and over.
 
 ## [5.5.0] - 2026-12-01
 

@@ -37,6 +37,7 @@ import 'package:mornye/services/link/features/link_remote_playback.dart';
 import 'package:mornye/services/link/features/link_track_refs.dart';
 import 'package:mornye/services/link/features/link_track_resolver.dart';
 import 'package:mornye/services/link/link_protocol.dart';
+import 'package:mornye/services/direct_usb_handover.dart';
 import 'package:mornye/services/media_library_browser.dart';
 import 'package:mornye/services/music_playback_deck.dart'
     show UsbAudioStatus, usbAudioStatus;
@@ -3143,6 +3144,81 @@ void main() {
         await _settle();
         expect(decks.single.state, PlaybackDeckState.paused);
       });
+    });
+  });
+
+  group('a DAC that Direct USB takes and hands back', () {
+    // Android gives the DAC a new id each time it returns.
+    // ignore: experimental_member_use
+    AudioDevice dac(String id) => AudioDevice(
+      id: id,
+      name: 'DAC',
+      isInput: false,
+      isOutput: true,
+      // ignore: experimental_member_use
+      type: AudioDeviceType.usbAudio,
+    );
+    final owner = Object();
+    tearDown(directUsbHandover.reset);
+
+    Future<(MusicPlayerHandler, _Session, _Deck)> start(String mode) async {
+      final session = _Session()..devices = {dac('dac-1')};
+      final decks = <_Deck>[];
+      final handler = await _runtime(
+        settings: AppSettings(pauseOnMute: false, headphoneResume: mode),
+        session: session,
+        decks: decks,
+      ).initialize();
+      await handler.setQueueAndPlay([_track]);
+      await _settle();
+      return (handler, session, decks.single);
+    }
+
+    Future<void> route(_Session session, Set<AudioDevice> devices) async {
+      session.route(devices);
+      await _settle();
+      await _settle();
+    }
+
+    test('Always: taking it plays on, and a pause stays paused when it '
+        'comes back', () async {
+      final (handler, session, deck) = await start('always');
+      directUsbHandover.claim(owner);
+      await route(session, {});
+      expect(deck.state, PlaybackDeckState.playing);
+      await handler.pause();
+      directUsbHandover.release(owner);
+      await route(session, {dac('dac-2')});
+      expect(deck.state, PlaybackDeckState.paused);
+      expect(handler.playbackState.value.playing, isFalse);
+    });
+
+    test('Always: a real unplug still pauses', () async {
+      final (handler, session, deck) = await start('always');
+      await route(session, {});
+      expect(deck.state, PlaybackDeckState.paused);
+      expect(handler.playbackState.value.playing, isFalse);
+    });
+
+    test('Reconnect: an unplug report while it is taken is ignored, so '
+        'nothing resumes later', () async {
+      final (handler, session, deck) = await start('after_disconnect');
+      directUsbHandover.claim(owner);
+      session.noisy.add(null);
+      await route(session, {});
+      expect(deck.state, PlaybackDeckState.playing);
+      await handler.pause();
+      directUsbHandover.release(owner);
+      await route(session, {dac('dac-2')});
+      expect(deck.state, PlaybackDeckState.paused);
+    });
+
+    test('an unplug report pauses when Direct USB holds nothing', () async {
+      final (handler, session, deck) = await start('after_disconnect');
+      session.noisy.add(null);
+      await route(session, {});
+      expect(deck.state, PlaybackDeckState.paused);
+      expect(handler.playbackState.value.playing, isFalse);
     });
   });
 

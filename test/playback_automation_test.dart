@@ -27,8 +27,10 @@ class _Transport {
   int mutedWarnings = 0;
   Completer<void>? pauseGate;
   bool failPause = false;
+  bool handover = false;
   DateTime now = DateTime(2026, 11, 8, 12);
   final List<Object> errors = [];
+  final List<String> logs = [];
 
   late final PlaybackAutomation automation = PlaybackAutomation(
     isPlaying: () => playing,
@@ -45,6 +47,8 @@ class _Transport {
     },
     onError: errors.add,
     onMutedPause: () => mutedWarnings++,
+    usbHandover: () => handover,
+    log: logs.add,
     now: () => now,
   );
 
@@ -541,6 +545,75 @@ void main() {
       expect(transport.pauses, 1);
       await transport.automation.devicesChanged(_bluetooth);
       expect(transport.plays, 1);
+      await transport.automation.dispose();
+    });
+  });
+
+  group('a DAC that Direct USB takes and hands back', () {
+    // Android gives the DAC a new id each time it returns.
+    AudioDevice dac(String id) => device(id, AudioDeviceType.usbAudio);
+
+    test('neither pauses nor plays, in a loop or after a pause', () async {
+      final transport = _Transport();
+      await transport.enable(mute: false, headphones: true);
+      await transport.automation.devicesChanged({dac('dac-1')});
+      for (var round = 2; round < 6; round++) {
+        transport.handover = true;
+        // Taken during a song load: Android drops the DAC's output.
+        await transport.automation.devicesChanged({});
+        expect(transport.pauses, 0);
+        // A pause, then handed back while idle: the output returns.
+        transport.playing = false;
+        await transport.automation.devicesChanged({dac('dac-$round')});
+        expect(transport.plays, 0);
+        transport.playing = true;
+      }
+      // Later reports compare with the DAC Android has now.
+      transport.handover = false;
+      transport.playing = false;
+      await transport.automation.devicesChanged({dac('dac-5')});
+      expect(transport.plays, 0);
+      expect(transport.pauses, 0);
+      expect(
+        transport.logs,
+        everyElement(startsWith('USB output change ignored')),
+      );
+      await transport.automation.dispose();
+    });
+
+    test('a real unplug still pauses, and a real plug still plays', () async {
+      final transport = _Transport();
+      await transport.enable(mute: false, headphones: true);
+      await transport.automation.devicesChanged({dac('dac-1')});
+      await transport.automation.devicesChanged({});
+      expect(transport.pauses, 1);
+      expect(transport.playing, isFalse);
+      await transport.automation.devicesChanged({dac('dac-2')});
+      expect(transport.plays, 1);
+      await transport.automation.dispose();
+    });
+
+    test('other headphones still connect and disconnect meanwhile', () async {
+      final transport = _Transport()..playing = false;
+      await transport.enable(mute: false, headphones: true);
+      await transport.automation.devicesChanged({dac('dac-1')});
+      transport.handover = true;
+      await transport.automation.devicesChanged({dac('dac-1'), ..._bluetooth});
+      expect(transport.plays, 1);
+      // The held DAC still plays, so losing the car is no unplug.
+      await transport.automation.devicesChanged({});
+      expect(transport.pauses, 0);
+      await transport.automation.dispose();
+    });
+
+    test('a route-loss pause does not resume on the DAC coming back', () async {
+      final transport = _Transport();
+      await transport.enable(mute: false, reconnect: true);
+      await transport.automation.devicesChanged({dac('dac-1')});
+      transport.handover = true;
+      await transport.unplugWhilePlaying();
+      await transport.automation.devicesChanged({dac('dac-2')});
+      expect(transport.plays, 0);
       await transport.automation.dispose();
     });
   });

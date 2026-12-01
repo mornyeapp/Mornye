@@ -27,6 +27,7 @@ import 'package:mornye/services/playback_normalization.dart';
 import 'package:mornye/services/playback_automation.dart';
 import 'package:mornye/services/playback_session_writer.dart';
 import 'package:mornye/services/content_uri_playback_cache.dart';
+import 'package:mornye/services/direct_usb_handover.dart';
 import 'package:mornye/services/file_access_check.dart';
 import 'package:mornye/services/avplayer_formats.dart';
 import 'package:mornye/services/cast_output.dart';
@@ -465,6 +466,8 @@ class MusicPlayerHandler extends BaseAudioHandler
       play: play,
       onError: (error) => _log.w('Automatic playback failed: $error'),
       onMutedPause: _runtime.notifyMutedPlayback,
+      usbHandover: () => directUsbHandover.active,
+      log: _log.i,
     );
     _autoMix = _MusicAutoMix(
       this,
@@ -1046,6 +1049,11 @@ class MusicPlayerHandler extends BaseAudioHandler
           // as an unplug. A DAC that really left stops its own output.
           if (_holdsUsbDac) {
             _log.i('Becoming noisy ignored: Direct USB holds the DAC');
+            return;
+          }
+          // The same report can arrive while a song load takes the DAC.
+          if (directUsbHandover.holds) {
+            _log.i('Becoming noisy ignored: Direct USB is taking the DAC');
             return;
           }
           // Headphones unplugged / output route lost.
