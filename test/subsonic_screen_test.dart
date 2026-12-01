@@ -7,6 +7,7 @@ import 'package:mornye/services/network_storage_service.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_action_button.dart';
+import 'package:mornye/widgets/desktop/network_desktop_list.dart';
 import 'package:mornye/widgets/settings_group.dart';
 
 import 'support/tooltip_finder.dart';
@@ -135,13 +136,23 @@ void main() {
             expect(find.text('Add server to Library'), findsOneWidget);
             expect(find.text('Download to this folder'), findsNothing);
             expect(find.text('Search server music...'), findsOneWidget);
-            final artists = find.widgetWithText(SettingsItem, 'Artists');
+            // Mornye on a computer lists compact rows with detail columns.
+            final desk = mornye && !mobile;
+            final artists = find.widgetWithText(
+              desk ? NetworkDesktopRow : SettingsItem,
+              'Artists',
+            );
             await tester.ensureVisible(artists);
             await tester.pumpAndSettle();
             await tester.tap(artists);
             await tester.pumpAndSettle();
             expect(find.text('Song title'), findsOneWidget);
-            expect(find.text('Song artist · FLAC'), findsOneWidget);
+            if (desk) {
+              expect(find.text('Song artist'), findsOneWidget);
+              expect(find.text('FLAC'), findsOneWidget);
+            } else {
+              expect(find.text('Song artist · FLAC'), findsOneWidget);
+            }
             expect(find.text('Add folder to Library'), findsNothing);
             expect(find.textContaining('subsonic/'), findsNothing);
             expect(tester.takeException(), isNull);

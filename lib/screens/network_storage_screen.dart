@@ -12,8 +12,10 @@ import 'package:mornye/services/network_storage_service.dart';
 import 'package:mornye/services/network_storage_error.dart';
 import 'package:mornye/services/network_certificate.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/logger.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
+import 'package:mornye/utils/string_utils.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/app_search_field.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
@@ -26,6 +28,7 @@ import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/app_progress_indicator.dart';
+import 'package:mornye/widgets/desktop/network_desktop_list.dart';
 import 'package:mornye/widgets/discard_changes_dialog.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/expressive_icon_button.dart';
@@ -386,6 +389,17 @@ class _NetworkStorageScreenState extends ConsumerState<NetworkStorageScreen> {
     final visible = _entries
         .where((e) => e.directory || (e.audio && !widget.pickUploadFolder))
         .toList();
+    if (context.isMornye && isDesktopPlatform) {
+      return _buildDesktop(
+        context,
+        connection: connection,
+        title: title,
+        links: links,
+        visible: visible,
+        added: added,
+        isDownloadDestination: isDownloadDestination,
+      );
+    }
     return MornyeSettingsTheme(
       child: Scaffold(
         body: CustomScrollView(
@@ -722,6 +736,272 @@ class _NetworkStorageScreenState extends ConsumerState<NetworkStorageScreen> {
             const NavBarSliverSpacer(),
           ],
         ),
+      ),
+    );
+  }
+
+  /// Mornye on a computer: a file list on the window background, a large
+  /// title with small capsules, and the toolbar's discs.
+  Widget _buildDesktop(
+    BuildContext context, {
+    required NetworkConnection? connection,
+    required String title,
+    required Map<String, String> links,
+    required List<NetworkEntry> visible,
+    required bool added,
+    required bool isDownloadDestination,
+  }) {
+    final l10n = context.l10n;
+    final ready = !_loading && !_failed;
+    final busy = _adding || _selectingDestination;
+    final spinner = busy ? const CupertinoActivityIndicator(radius: 8) : null;
+    // The descriptions become the capsules' help tags.
+    final List<Widget> actions;
+    if (connection == null) {
+      actions = [
+        NetworkDesktopCapsule(
+          prominent: true,
+          label: l10n.networkAddConnection,
+          onPressed: () => _edit(),
+        ),
+      ];
+    } else if (!ready) {
+      actions = const [];
+    } else if (widget.pickUploadFolder) {
+      actions = [
+        if (connection.writable)
+          Tooltip(
+            message: l10n.networkUploadDescription,
+            child: NetworkDesktopCapsule(
+              prominent: true,
+              label: l10n.networkUploadHere,
+              onPressed: _selectingDestination ? null : _chooseUploadFolder,
+            ),
+          ),
+        ?spinner,
+      ];
+    } else if (connection.protocol != NetworkProtocol.http &&
+        (!_subsonic || widget.path.isEmpty)) {
+      actions = [
+        Tooltip(
+          message: _subsonic
+              ? l10n.subsonicLibraryDescription
+              : l10n.networkLibraryDescription,
+          child: NetworkDesktopCapsule(
+            prominent: true,
+            label: added
+                ? (_subsonic
+                      ? l10n.subsonicLibraryAdded
+                      : l10n.networkLibraryAdded)
+                : (_subsonic
+                      ? l10n.subsonicAddToLibrary
+                      : l10n.networkAddToLibrary),
+            onPressed: _adding || added ? null : _addToLibrary,
+          ),
+        ),
+        if (connection.writable)
+          Tooltip(
+            message: l10n.networkDownloadDescription,
+            child: NetworkDesktopCapsule(
+              label: isDownloadDestination
+                  ? l10n.networkDownloadSelected
+                  : l10n.networkUseForDownloads,
+              onPressed: _selectingDestination || isDownloadDestination
+                  ? null
+                  : _useForDownloads,
+            ),
+          ),
+        ?spinner,
+      ];
+    } else {
+      actions = const [];
+    }
+    final scheme = Theme.of(context).colorScheme;
+    final chevron = SizedBox(
+      width: NetworkDesktopGlyphButton.size,
+      child: Icon(
+        CupertinoIcons.chevron_forward,
+        size: 12,
+        color: scheme.onSurfaceVariant,
+      ),
+    );
+    final withArtist = visible.any((e) => e.song != null);
+    final withSize = visible.any((e) => e.size != null);
+    List<NetworkDesktopColumn> fileColumns(NetworkEntry entry) => [
+      if (withArtist)
+        NetworkDesktopColumn(
+          entry.directory ? '' : entry.song?.artist ?? '',
+          200,
+        ),
+      NetworkDesktopColumn(
+        entry.directory ? '' : entry.extension.toUpperCase(),
+        64,
+      ),
+      if (withSize)
+        NetworkDesktopColumn(
+          entry.directory || entry.size == null ? '' : formatBytes(entry.size!),
+          84,
+          end: true,
+        ),
+    ];
+    return Scaffold(
+      body: CustomScrollView(
+        slivers: [
+          AppSliverHeader.page(
+            title: title,
+            actions: [
+              if (_subsonic && widget.path.isEmpty)
+                SizedBox(
+                  width: 220,
+                  child: AppSearchField(
+                    controller: _search,
+                    compact: true,
+                    hintText: l10n.subsonicSearch,
+                    clearTooltip: l10n.dialogClear,
+                    samplesBackdrop: false,
+                    onClear: _load,
+                    onSubmitted: (_) => _load(),
+                  ),
+                ),
+              if (connection == null)
+                IconButton(
+                  tooltip: l10n.networkAddConnection,
+                  onPressed: () => _edit(),
+                  icon: const Icon(CupertinoIcons.add),
+                ),
+              IconButton(
+                tooltip: l10n.networkRefresh,
+                onPressed: _loading ? null : _load,
+                icon: const Icon(CupertinoIcons.refresh),
+              ),
+            ],
+          ),
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(
+              networkDesktopInset,
+              14,
+              networkDesktopInset,
+              32,
+            ),
+            sliver: SliverMainAxisGroup(
+              slivers: [
+                SliverToBoxAdapter(
+                  child: NetworkDesktopHeader(
+                    details: connection == null
+                        ? l10n.networkStorageDescription
+                        : '${_kindLabel(connection, links)} · '
+                              '${connection.root.host}'
+                              '${_subsonic ? '' : ' · /${widget.path}'}',
+                    actions: actions,
+                  ),
+                ),
+                if (connection == null && !widget.pickUploadFolder)
+                  const SliverToBoxAdapter(child: _NetworkUploadStatus()),
+                if (_loading || _starting)
+                  SliverToBoxAdapter(child: _NetworkProgress()),
+                if (_failed)
+                  SliverToBoxAdapter(
+                    child: NetworkDesktopNote(
+                      message: _networkErrorMessage(
+                        context,
+                        _failure,
+                        protocol: connection?.protocol,
+                      ),
+                      action: NetworkDesktopCapsule(
+                        label: l10n.dialogRetry,
+                        onPressed: _load,
+                      ),
+                    ),
+                  ),
+                if (ready && connection == null && _connections.isNotEmpty) ...[
+                  SliverToBoxAdapter(
+                    child: NetworkDesktopHeading(l10n.networkConnections),
+                  ),
+                  SliverList.builder(
+                    itemCount: _connections.length,
+                    itemBuilder: (context, index) {
+                      final c = _connections[index];
+                      final link = links.containsKey(c.id);
+                      return NetworkDesktopRow(
+                        key: ValueKey('network-connection:${c.id}'),
+                        icon: link
+                            ? CupertinoIcons.desktopcomputer
+                            : CupertinoIcons.cloud,
+                        title: c.name,
+                        columns: [
+                          NetworkDesktopColumn(_kindLabel(c, links), 130),
+                          NetworkDesktopColumn(c.root.host, 240),
+                        ],
+                        trailing: [
+                          // Link manages a paired computer, so it is not
+                          // edited here.
+                          if (link)
+                            const SizedBox(
+                              width: NetworkDesktopGlyphButton.size,
+                            )
+                          else
+                            NetworkDesktopGlyphButton(
+                              tooltip: l10n.networkEditConnection,
+                              icon: CupertinoIcons.pencil,
+                              onPressed: () => _edit(c),
+                            ),
+                          chevron,
+                        ],
+                        rule: index < _connections.length - 1,
+                        onTap: () => _open(c),
+                      );
+                    },
+                  ),
+                ],
+                if (ready && connection != null) ...[
+                  if (visible.isEmpty)
+                    SliverToBoxAdapter(
+                      child: NetworkDesktopNote(
+                        message: _searched
+                            ? l10n.searchNoResults
+                            : widget.pickUploadFolder
+                            ? l10n.networkUploadNoFolders
+                            : l10n.networkNoFiles,
+                      ),
+                    )
+                  else
+                    const SliverToBoxAdapter(child: SizedBox(height: 22)),
+                  SliverList.builder(
+                    itemCount: visible.length,
+                    itemBuilder: (context, index) {
+                      final entry = visible[index];
+                      final name = _entryName(entry);
+                      return NetworkDesktopRow(
+                        icon: entry.directory
+                            ? CupertinoIcons.folder
+                            : CupertinoIcons.music_note,
+                        title: name,
+                        columns: fileColumns(entry),
+                        hoverTrailing: entry.directory
+                            ? null
+                            : NetworkDesktopGlyphButton(
+                                tooltip: l10n.tooltipPlay,
+                                icon: CupertinoIcons.play_fill,
+                                onPressed: _starting
+                                    ? null
+                                    : () => _play(entry),
+                              ),
+                        trailing: [if (entry.directory) chevron],
+                        rule: index < visible.length - 1,
+                        onTap: _starting
+                            ? null
+                            : () => entry.directory
+                                  ? _open(connection, entry.path, name)
+                                  : _play(entry),
+                      );
+                    },
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const NavBarSliverSpacer(),
+        ],
       ),
     );
   }
@@ -1346,6 +1626,9 @@ class _NetworkUploadStatus extends ConsumerWidget {
     final progress = status.progress;
     final result = status.result;
     final failed = !status.running && (result == null || result.failed > 0);
+    if (context.isMornye && isDesktopPlatform) {
+      return _desktop(context, ref, status, failed: failed);
+    }
     return SettingsGroup(
       children: [
         SettingsItem(
@@ -1383,6 +1666,115 @@ class _NetworkUploadStatus extends ConsumerWidget {
           showDivider: false,
         ),
       ],
+    );
+  }
+
+  /// A compact row under the page heading on a Mornye computer, with a
+  /// hairline under it.
+  Widget _desktop(
+    BuildContext context,
+    WidgetRef ref,
+    NetworkUploadStatus status, {
+    required bool failed,
+  }) {
+    final l10n = context.l10n;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final progress = status.progress;
+    final running = status.running;
+    final row = Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 30,
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: Icon(
+                running || (status.result?.cancelled ?? false)
+                    ? CupertinoIcons.cloud_upload
+                    : failed
+                    ? CupertinoIcons.exclamationmark_circle
+                    : CupertinoIcons.check_mark_circled,
+                size: 16,
+                color: failed ? scheme.error : scheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  running ? l10n.networkUploading : l10n.networkUploadLast,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontSize: 13,
+                    height: 16 / 13,
+                    color: scheme.onSurface,
+                  ),
+                ),
+                Text(
+                  running
+                      ? [
+                          '${progress.done} / ${progress.total}',
+                          if (progress.title.isNotEmpty) progress.title,
+                        ].join(' · ')
+                      : networkUploadOutcome(
+                          l10n,
+                          result: status.result,
+                          error: status.error,
+                        ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    fontSize: 11,
+                    height: 14 / 11,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+                if (running)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 360),
+                      child: LinkTransferProgressBar(value: progress.fraction),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          if (!running)
+            NetworkDesktopGlyphButton(
+              tooltip: l10n.dialogClear,
+              icon: CupertinoIcons.xmark,
+              onPressed: ref.read(networkUploadProvider.notifier).clear,
+            ),
+        ],
+      ),
+    );
+    return Padding(
+      key: const ValueKey('network-upload-status'),
+      padding: const EdgeInsets.only(top: 18),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          border: Border(
+            top: BorderSide(color: networkDesktopRule(scheme)),
+            bottom: BorderSide(color: networkDesktopRule(scheme)),
+          ),
+        ),
+        child: running
+            ? Semantics(
+                button: true,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => showNetworkUploadProgress(context),
+                  child: row,
+                ),
+              )
+            : row,
+      ),
     );
   }
 }
