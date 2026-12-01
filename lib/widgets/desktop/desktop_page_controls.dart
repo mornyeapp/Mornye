@@ -110,7 +110,8 @@ class DesktopTextAction extends StatelessWidget {
 }
 
 /// A 16 pt checkbox with its 13 pt title and an 11 pt note under it; a click
-/// anywhere on it toggles, and Space toggles it while focused.
+/// anywhere on it toggles, and Space toggles it while focused. With no
+/// [title] it is the bare box, named by [semanticLabel].
 class DesktopCheckRow extends StatefulWidget {
   const DesktopCheckRow({
     super.key,
@@ -118,10 +119,14 @@ class DesktopCheckRow extends StatefulWidget {
     required this.value,
     required this.onChanged,
     this.note,
+    this.titleTrailing,
+    this.semanticLabel,
   });
 
-  final String title;
+  final String? title;
   final String? note;
+  final Widget? titleTrailing;
+  final String? semanticLabel;
   final bool value;
 
   /// Null shows the row disabled.
@@ -162,11 +167,14 @@ class _DesktopCheckRowState extends State<DesktopCheckRow> {
       color: colors.onSurface,
     );
     final note = widget.note;
+    final title = widget.title;
+    final titleTrailing = widget.titleTrailing;
     void toggle() => onChanged?.call(!value);
     return MergeSemantics(
       child: Semantics(
         checked: value,
         enabled: enabled,
+        label: widget.semanticLabel,
         child: Opacity(
           opacity: enabled ? 1 : 0.45,
           child: FocusableActionDetector(
@@ -194,6 +202,9 @@ class _DesktopCheckRowState extends State<DesktopCheckRow> {
                 behavior: HitTestBehavior.opaque,
                 onTap: enabled ? toggle : null,
                 child: Row(
+                  mainAxisSize: title == null
+                      ? MainAxisSize.min
+                      : MainAxisSize.max,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     DecoratedBox(
@@ -227,27 +238,38 @@ class _DesktopCheckRowState extends State<DesktopCheckRow> {
                             : null,
                       ),
                     ),
-                    const SizedBox(width: 7),
-                    Flexible(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(widget.title, style: text),
-                          if (note != null && note.isNotEmpty) ...[
-                            const SizedBox(height: 3),
-                            Text(
-                              note,
-                              style: text.copyWith(
-                                fontSize: 11,
-                                height: 14 / 11,
-                                color: colors.onSurfaceVariant,
-                              ),
+                    if (title != null) ...[
+                      const SizedBox(width: 7),
+                      Flexible(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Flexible(child: Text(title, style: text)),
+                                if (titleTrailing != null) ...[
+                                  const SizedBox(width: 6),
+                                  titleTrailing,
+                                ],
+                              ],
                             ),
+                            if (note != null && note.isNotEmpty) ...[
+                              const SizedBox(height: 3),
+                              Text(
+                                note,
+                                style: text.copyWith(
+                                  fontSize: 11,
+                                  height: 14 / 11,
+                                  color: colors.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
                           ],
-                        ],
+                        ),
                       ),
-                    ),
+                    ],
                   ],
                 ),
               ),

@@ -520,6 +520,9 @@ class _BandEditor extends ConsumerWidget {
       equalizerProvider.select((state) => state.settings.gains.length),
     );
     final frequencies = ref.read(equalizerProvider).settings.frequencies;
+    if (_desktopEqualizer(context)) {
+      return _desktopFaders(context, count, frequencies);
+    }
     return Padding(
       padding: EdgeInsets.symmetric(vertical: tokens.gapLg),
       child: Column(
@@ -609,6 +612,78 @@ class _BandEditor extends ConsumerWidget {
   }
 }
 
+extension on _BandEditor {
+  /// A computer's thin faders, side by side on the window background over a
+  /// faint 0 dB rule; the band count sits in the section heading.
+  Widget _desktopFaders(
+    BuildContext context,
+    int count,
+    List<double> frequencies,
+  ) {
+    const height = 150.0;
+    final colors = Theme.of(context).colorScheme;
+    final l10n = context.l10n;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = math.max(24.0, constraints.maxWidth / count);
+        final scrolls = width * count > constraints.maxWidth + 0.5;
+        final faders = Row(
+          children: [
+            for (var i = 0; i < count; i++)
+              SizedBox(
+                width: width,
+                child: Consumer(
+                  builder: (context, ref, _) {
+                    final (gain, _) = ref.watch(
+                      equalizerProvider.select((state) {
+                        final value = i < state.settings.gains.length
+                            ? state.settings.gains[i]
+                            : 0.0;
+                        return (value, value.isNegative);
+                      }),
+                    );
+                    return _BandFader(
+                      frequency: frequencies[i],
+                      gain: gain,
+                      width: width,
+                      height: height,
+                      resetLabel: l10n.libraryFilterReset,
+                      onChanged: (v) => _setGain(ref, i, v),
+                    );
+                  },
+                ),
+              ),
+          ],
+        );
+        return Stack(
+          children: [
+            Positioned(
+              left: 0,
+              right: 0,
+              top: _BandFader.desktopLabelExtent + height / 2,
+              child: SizedBox(
+                height: 1,
+                child: ColoredBox(
+                  color: colors.onSurface.withValues(alpha: 0.1),
+                ),
+              ),
+            ),
+            scrolls
+                ? DesktopScrollArrows(
+                    builder: (context, controller) => SingleChildScrollView(
+                      controller: controller,
+                      scrollDirection: Axis.horizontal,
+                      child: faders,
+                    ),
+                  )
+                : faders,
+          ],
+        );
+      },
+    );
+  }
+}
+
 class _BandFader extends StatelessWidget {
   const _BandFader({
     required this.frequency,
@@ -630,6 +705,9 @@ class _BandFader extends StatelessWidget {
   /// can align with the faders' centers.
   static const labelExtent = 32.0 + 4;
 
+  /// The same on a computer, whose gain is an 11 pt line.
+  static const desktopLabelExtent = 16.0 + 4;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -638,6 +716,7 @@ class _BandFader extends StatelessWidget {
     final active = gain != 0;
     final mornye = context.isMornye;
     final hz = _frequency(frequency);
+    if (_desktopEqualizer(context)) return _desktop(context, hz);
     final valueStyle = theme.textTheme.labelMedium?.copyWith(
       fontWeight: FontWeight.w600,
       fontFeatures: const [FontFeature.tabularFigures()],
@@ -724,6 +803,71 @@ class _BandFader extends StatelessWidget {
                 color: colors.onSurfaceVariant,
               ),
             ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+extension on _BandFader {
+  /// The gain in 11 pt over a thin fader with a 14.5 pt knob and the band
+  /// in 10 pt gray under it. A click on a changed gain resets the band.
+  Widget _desktop(BuildContext context, String hz) {
+    final colors = Theme.of(context).colorScheme;
+    final note = _desktopNoteStyle(context);
+    final active = gain != 0;
+    return Column(
+      children: [
+        SizedBox(
+          height: 16,
+          child: Semantics(
+            button: active,
+            label: active ? '$resetLabel $hz Hz' : null,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: active ? () => onChanged(0) : null,
+              // Narrow columns keep a gap between neighbouring gains.
+              child: Padding(
+                padding: EdgeInsets.symmetric(horizontal: width < 40 ? 3 : 0),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    _signed(gain),
+                    style: note.copyWith(
+                      fontSize: width < 40 ? 10 : 11,
+                      fontWeight: FontWeight.w500,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                      color: active ? colors.primary : colors.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 4),
+        SizedBox(
+          height: height,
+          child: MornyeLevelSlider(
+            vertical: true,
+            value: gain,
+            min: -15,
+            max: 15,
+            origin: 0,
+            step: 0.5,
+            knobRadius: 7.25,
+            semanticLabel: '$hz Hz',
+            semanticFormatterCallback: (v) => '${v.toStringAsFixed(1)} dB',
+            onChanged: (v) => onChanged(_snap(v, 0.5)),
+          ),
+        ),
+        const SizedBox(height: 6),
+        SizedBox(
+          height: 14,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(hz, style: note.copyWith(fontSize: 10)),
           ),
         ),
       ],
@@ -830,6 +974,62 @@ class _SliderTile extends ConsumerWidget {
     void onChanged(double value) => ref
         .read(equalizerProvider.notifier)
         .update(control.change(ref.read(equalizerProvider).settings, value));
+    if (_desktopEqualizer(context)) {
+      // A computer's row: the name at the start, a thin slider, and the
+      // value in 12 pt gray at the end. A sub-setting starts past the box.
+      final indent = indented ? 23.0 : 0.0;
+      final note = _desktopNoteStyle(context);
+      return SettingsSearchTarget(
+        label: title,
+        child: Padding(
+          padding: EdgeInsetsDirectional.only(start: indent, top: 3, bottom: 3),
+          child: Row(
+            children: [
+              SizedBox(
+                width: 190 - indent,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title, style: _desktopTextStyle(context)),
+                    if (subtitle != null) Text(subtitle, style: note),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: SizedBox(
+                  height: 26,
+                  child: MornyeLevelSlider(
+                    value: value.clamp(min, max),
+                    min: min,
+                    max: max,
+                    origin: centered ? (min + max) / 2 : null,
+                    step: step,
+                    knobRadius: 7.25,
+                    semanticLabel: title,
+                    semanticFormatterCallback: format,
+                    onChanged: (v) => onChanged(_snap(v, step).clamp(min, max)),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              SizedBox(
+                width: 84,
+                child: Text(
+                  format(value),
+                  textAlign: TextAlign.end,
+                  style: note.copyWith(
+                    fontSize: 12,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final tokens = context.tokens;

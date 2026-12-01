@@ -1,0 +1,130 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/models/equalizer_settings.dart';
+import 'package:mornye/providers/equalizer_provider.dart';
+import 'package:mornye/screens/equalizer_screen.dart';
+import 'package:mornye/services/playback_equalizer.dart';
+import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/app_switch.dart';
+import 'package:mornye/widgets/desktop/desktop_page_controls.dart';
+import 'package:mornye/widgets/mornye_level_slider.dart';
+import 'package:mornye/widgets/settings_group.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+Future<ProviderContainer> _pump(
+  WidgetTester tester, {
+  required bool mornye,
+  required bool desktop,
+}) async {
+  debugDesktopPlatformOverride = desktop;
+  addTearDown(() => debugDesktopPlatformOverride = null);
+  tester.view.physicalSize = const Size(1400, 3000);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  final container = ProviderContainer();
+  addTearDown(container.dispose);
+  await tester.pumpWidget(
+    UncontrolledProviderScope(
+      container: container,
+      child: MaterialApp(
+        theme: mornye ? MornyeTheme.build(Brightness.dark) : ThemeData(),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: const EqualizerScreen(),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+  return container;
+}
+
+void main() {
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    playbackEqualizer.value = const EqualizerSettings();
+    playbackEqualizerError.value = null;
+  });
+
+  testWidgets('Mornye on a computer uses checkboxes and no grouped cards', (
+    tester,
+  ) async {
+    final container = await _pump(tester, mornye: true, desktop: true);
+    expect(find.byType(SettingsGroup), findsNothing);
+    expect(find.byType(AppSwitch), findsNothing);
+    // On, headroom, limiter and compressor.
+    expect(find.byType(DesktopCheckRow), findsNWidgets(4));
+    final heading = tester.widget<Text>(find.text('Bands'));
+    expect(heading.style?.fontSize, 15);
+    final faders = tester
+        .widgetList<MornyeLevelSlider>(find.byType(MornyeLevelSlider))
+        .where((slider) => slider.vertical);
+    expect(faders, hasLength(10));
+    expect(faders.every((slider) => slider.knobRadius == 7.25), isTrue);
+    expect(find.text('Reset'), findsOneWidget);
+
+    expect(container.read(equalizerProvider).settings.enabled, isFalse);
+    await tester.tap(find.text('Enable equalizer'));
+    await tester.pump();
+    expect(container.read(equalizerProvider).settings.enabled, isTrue);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Mornye on a computer picks a preset from the pop-up', (
+    tester,
+  ) async {
+    final container = await _pump(tester, mornye: true, desktop: true);
+    // Untouched settings match the Flat preset.
+    await tester.tap(find.text('Flat').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Save preset'), findsOneWidget);
+    expect(find.text('Import preset'), findsOneWidget);
+    final rock = EqualizerPreset.builtIn.firstWhere((p) => p.name == 'Rock');
+    await tester.tap(find.text('Rock').last);
+    await tester.pumpAndSettle();
+    expect(
+      container.read(equalizerProvider).settings.gains,
+      rock.settings.gains,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Mornye on a computer lists filters with checkboxes', (
+    tester,
+  ) async {
+    final container = await _pump(tester, mornye: true, desktop: true);
+    container
+        .read(equalizerProvider.notifier)
+        .update(
+          const EqualizerSettings(
+            parametric: true,
+            filters: [EqualizerFilter(frequency: 220, gain: -2)],
+          ),
+        );
+    await tester.pumpAndSettle();
+    expect(find.text('220 Hz'), findsOneWidget);
+    expect(find.text('Add filter'), findsOneWidget);
+    // The filter's box joins the four page checkboxes.
+    expect(find.byType(DesktopCheckRow), findsNWidgets(5));
+    await tester.tap(find.bySemanticsLabel(RegExp('220 Hz')).first);
+    await tester.pump();
+    expect(
+      container.read(equalizerProvider).settings.filters.single.enabled,
+      isFalse,
+    );
+  });
+
+  for (final (mornye, desktop) in [(true, false), (false, true)]) {
+    testWidgets('mornye $mornye on desktop $desktop keeps its layout', (
+      tester,
+    ) async {
+      await _pump(tester, mornye: mornye, desktop: desktop);
+      expect(find.byType(SettingsGroup), findsWidgets);
+      expect(find.byType(AppSwitch), findsWidgets);
+      expect(find.byType(DesktopCheckRow), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  }
+}
