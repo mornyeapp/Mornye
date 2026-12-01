@@ -2197,7 +2197,7 @@
   "@trackGenre": {
     "description": "Metadata label - music genre"
   },
-  "trackLabel": "Заголовок",
+  "trackLabel": "Лейбл",
   "@trackLabel": {
     "description": "Metadata label - record label"
   },
@@ -5317,7 +5317,7 @@
   "@editMetadataFieldIsrc": {
     "description": "Chip label for ISRC field in auto-fill selector"
   },
-  "editMetadataFieldLabel": "Заголовок",
+  "editMetadataFieldLabel": "Лейбл",
   "@editMetadataFieldLabel": {
     "description": "Chip label for label field in auto-fill selector"
   },
