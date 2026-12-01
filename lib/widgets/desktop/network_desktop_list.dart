@@ -81,17 +81,24 @@ class NetworkDesktopHeading extends StatelessWidget {
 }
 
 /// A short centered gray line for an empty or failed list, with an
-/// optional small button under it.
+/// optional 11 pt line and small button under it.
 class NetworkDesktopNote extends StatelessWidget {
-  const NetworkDesktopNote({super.key, required this.message, this.action});
+  const NetworkDesktopNote({
+    super.key,
+    required this.message,
+    this.detail,
+    this.action,
+  });
 
   final String message;
+  final String? detail;
   final Widget? action;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final action = this.action;
+    final detail = this.detail;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 56),
       child: Center(
@@ -109,6 +116,18 @@ class NetworkDesktopNote extends StatelessWidget {
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
               ),
+              if (detail != null) ...[
+                const SizedBox(height: 4),
+                Text(
+                  detail,
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    fontSize: 11,
+                    height: 14 / 11,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
               if (action != null) ...[const SizedBox(height: 14), action],
             ],
           ),
