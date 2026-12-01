@@ -87,6 +87,57 @@ fn direct_media_does_not_send_metadata_cookies_or_follow_redirects() {
 }
 
 #[test]
+fn request_bytes_sends_a_binary_body_unchanged() {
+    use std::io::{Read, Write};
+    // Not valid UTF-8, so a text body could not carry it.
+    let payload: Vec<u8> = (0..=255u8).rev().cycle().take(70_000).collect();
+    let expected = payload.clone();
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let server = std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        stream
+            .set_read_timeout(Some(Duration::from_secs(3)))
+            .unwrap();
+        let mut head = Vec::new();
+        while !head.ends_with(b"\r\n\r\n") {
+            let mut byte = [0];
+            stream.read_exact(&mut byte).unwrap();
+            head.push(byte[0]);
+            assert!(head.len() < 8192);
+        }
+        let head = String::from_utf8(head).unwrap().to_lowercase();
+        assert!(head.starts_with("put /file.bin "));
+        assert!(head.contains("\r\ncontent-type: application/octet-stream\r\n"));
+        let length = head
+            .split("\r\ncontent-length: ")
+            .nth(1)
+            .and_then(|rest| rest.split("\r\n").next())
+            .and_then(|value| value.parse::<usize>().ok())
+            .unwrap();
+        let mut body = vec![0; length];
+        stream.read_exact(&mut body).unwrap();
+        assert_eq!(body, expected);
+        stream
+            .write_all(b"HTTP/1.1 201 Created\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+            .unwrap();
+    });
+    let service = NetworkService::new().unwrap();
+    service.set_allow_private_network(true);
+    let session = service.native_media_session(Duration::from_secs(3));
+    let request: HttpRequest = serde_json::from_value(serde_json::json!({
+        "url": format!("{base}/file.bin"),
+        "method": "PUT",
+        "body": "ignored",
+        "headers": {"Content-Type": "application/octet-stream"},
+    }))
+    .unwrap();
+    let response = session.request_bytes(request, payload, || Ok(())).unwrap();
+    assert_eq!(response.status, 201);
+    server.join().unwrap();
+}
+
+#[test]
 fn read_limited_matches_the_bounded_read_loops_it_replaced() {
     use std::io::{Read, Write};
     const BODY: &[u8] = b"0123456789";

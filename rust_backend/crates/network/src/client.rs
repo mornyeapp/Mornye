@@ -426,6 +426,25 @@ impl NetworkSession {
         request: HttpRequest,
         check: impl Fn() -> Result<(), String>,
     ) -> Result<HttpResponse, String> {
+        self.request_with(request, None, check)
+    }
+
+    /// `request` with a binary body, for file uploads. `request.body` is ignored.
+    pub fn request_bytes(
+        &self,
+        request: HttpRequest,
+        body: Vec<u8>,
+        check: impl Fn() -> Result<(), String>,
+    ) -> Result<HttpResponse, String> {
+        self.request_with(request, Some(Bytes::from(body)), check)
+    }
+
+    fn request_with(
+        &self,
+        request: HttpRequest,
+        body: Option<Bytes>,
+        check: impl Fn() -> Result<(), String>,
+    ) -> Result<HttpResponse, String> {
         check()?;
         if tokio::runtime::Handle::try_current().is_ok() {
             return Err("blocking HTTP host called from async executor".into());
@@ -441,7 +460,7 @@ impl NetworkSession {
             generation,
             self.timeout,
             check,
-            self.execute(request, &pool),
+            self.execute(request, body, &pool),
         )
     }
 
@@ -488,7 +507,7 @@ impl NetworkSession {
             generation,
             timeout.min(stall_timeout),
             check,
-            self.execute_stream(request, &pool, compression),
+            self.execute_stream(request, None, &pool, compression),
         )?;
         Ok(HttpStream {
             response,
@@ -504,8 +523,13 @@ impl NetworkSession {
         })
     }
 
-    async fn execute(&self, request: HttpRequest, pool: &Pool) -> Result<HttpResponse, String> {
-        let (mut response, body) = self.execute_stream(request, pool, true).await?;
+    async fn execute(
+        &self,
+        request: HttpRequest,
+        body: Option<Bytes>,
+        pool: &Pool,
+    ) -> Result<HttpResponse, String> {
+        let (mut response, body) = self.execute_stream(request, body, pool, true).await?;
         body.reader
             .take((MAX_RESPONSE_BYTES + 1) as u64)
             .read_to_end(&mut response.body)
@@ -522,6 +546,7 @@ impl NetworkSession {
     async fn execute_stream(
         &self,
         request: HttpRequest,
+        bytes: Option<Bytes>,
         pool: &Pool,
         compression: bool,
     ) -> Result<(HttpResponse, ResponseBody), String> {
@@ -532,7 +557,7 @@ impl NetworkSession {
             mut body,
             mut headers,
             explicit_referer,
-        } = self.prepare_request(request, pool)?;
+        } = self.prepare_request(request, bytes, pool)?;
         for redirects in 0..10 {
             let uri = url.request_uri()?;
             let permit = pool.acquire(&uri).await;
@@ -620,6 +645,7 @@ impl NetworkSession {
     fn prepare_request(
         &self,
         request: HttpRequest,
+        bytes: Option<Bytes>,
         pool: &Pool,
     ) -> Result<PreparedRequest, String> {
         let url = self.validate_target(&request.url, pool.allow_private, false)?;
@@ -630,7 +656,7 @@ impl NetworkSession {
             request.method.as_bytes()
         })
         .map_err(|_| format!("net/http: invalid method {:?}", request.method))?;
-        let body = Bytes::from(request.body);
+        let body = bytes.unwrap_or_else(|| Bytes::from(request.body));
         let mut headers = HeaderMap::new();
         for (name, value) in request.headers {
             let name =
