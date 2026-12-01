@@ -108,6 +108,11 @@ cover caches. Playback and Lyrics share in-flight reads and cache results for
 five minutes. Large HTTP files require server byte-range support; a tag read
 failure leaves playback available with filename/folder artwork fallbacks.
 
+An SMB connection keeps up to three logons while it is read: the first serves
+folder listings and file details, and two more, opened after it succeeds, serve
+file reads, so two files stream side by side. A server that refuses the extra
+logons is read over the first alone.
+
 Library songs can be saved for offline playback from their song menu, selection
 toolbar, album, playlist or folder. This copies the original audio file into the
 device's normal download folder, preserving the relative server folder and file

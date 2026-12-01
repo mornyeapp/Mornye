@@ -97,7 +97,6 @@ dependencies:
   xml: ^7.1.0
   html: ^0.15.7
   dart_smb2: 0.5.2
-  synchronized: ^3.6.1
 
   # Notifications
   flutter_local_notifications: ^23.0.0
