@@ -188,10 +188,14 @@ void main() {
       });
       queue.resumeQueue();
       await finished.future.timeout(const Duration(seconds: 10));
+      // The destination, then the album folder check (planned and marked
+      // album), each expand the whole template once.
       expect(formatted, [
-        '{artist}',
-        '{date:%Y-%m-%d} - {album}',
-        'Disc {disc:02}',
+        for (var pass = 0; pass < 3; pass++) ...[
+          '{artist}',
+          '{date:%Y-%m-%d} - {album}',
+          'Disc {disc:02}',
+        ],
       ]);
       expect(requests, hasLength(1));
       final expected = p.join(
