@@ -17,7 +17,10 @@ import 'package:mornye/widgets/album_gap_fill_sheet.dart';
 import 'package:mornye/widgets/create_playlist_sheet.dart';
 import 'package:mornye/widgets/desktop/desktop_page_controls.dart';
 import 'package:mornye/widgets/desktop/desktop_plain_row.dart';
+import 'package:mornye/widgets/playback_tempo_sheet.dart';
 import 'package:mornye/widgets/playlist_picker_sheet.dart';
+import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/models/settings.dart';
 import 'package:mornye/widgets/desktop/desktop_sheet_controls.dart';
 import 'package:mornye/widgets/download_service_picker.dart';
 import 'package:mornye/widgets/expressive_button.dart';
@@ -70,6 +73,7 @@ Future<void> _pump(
   required bool mornye,
   required void Function(BuildContext, WidgetRef) open,
   List<Object> overrides = const [],
+  AppSettings settings = const AppSettings(),
 }) async {
   tester.view.physicalSize = const Size(1200, 800);
   tester.view.devicePixelRatio = 1;
@@ -77,7 +81,7 @@ Future<void> _pump(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
-        settingsProvider.overrideWith(FixedSettingsNotifier.new),
+        settingsProvider.overrideWith(() => FixedSettingsNotifier(settings)),
         extensionProvider.overrideWith(_Extensions.new),
         ...overrides.cast(),
       ],
@@ -342,6 +346,63 @@ void main() {
       );
       expect(find.byType(DesktopPushButton), findsNothing);
       expect(find.byType(ListTile), findsWidgets);
+    });
+  });
+
+  group('speed and pitch', () {
+    const tempo = AppSettings(playbackSpeed: 1.25);
+
+    testWidgets('Mornye computer uses thin sliders, a checkbox and push '
+        'buttons with no cards', (tester) async {
+      await _pump(
+        tester,
+        mornye: true,
+        open: (context, ref) => showPlaybackTempoSheet(context),
+        settings: tempo,
+      );
+      final sheet = find.byKey(const ValueKey('playback-tempo-desktop'));
+      expect(sheet, findsOneWidget);
+      expect(find.byType(DesktopSlider), findsNWidgets(2));
+      expect(
+        tester.getSize(find.byKey(const ValueKey('playback-speed-slider'))),
+        isA<Size>().having((size) => size.height, 'height', 20),
+      );
+      expect(find.byType(SettingsGroup), findsNothing);
+      expect(find.byType(SettingsSwitchItem), findsNothing);
+      expect(find.byType(DesktopCheckRow), findsOneWidget);
+      expect(
+        tester
+            .widget<DesktopPushButton>(
+              find.byKey(const ValueKey('playback-tempo-reset')),
+            )
+            .onPressed,
+        isNotNull,
+      );
+      await tester.tap(find.text('1.5x'));
+      await tester.pump();
+      expect(
+        tester
+            .widget<DesktopSegmentedControl<double>>(
+              find.byType(DesktopSegmentedControl<double>),
+            )
+            .selected,
+        1.5,
+      );
+    });
+
+    testWidgets('Material keeps its grouped rows', (tester) async {
+      await _pump(
+        tester,
+        mornye: false,
+        open: (context, ref) => showPlaybackTempoSheet(context),
+        settings: tempo,
+      );
+      expect(
+        find.byKey(const ValueKey('playback-tempo-desktop')),
+        findsNothing,
+      );
+      expect(find.byType(DesktopSlider), findsNothing);
+      expect(find.byType(SettingsSwitchItem), findsOneWidget);
     });
   });
 

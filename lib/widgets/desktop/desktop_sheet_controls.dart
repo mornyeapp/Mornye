@@ -345,3 +345,358 @@ class DesktopSheetButtons extends StatelessWidget {
     ),
   );
 }
+
+/// A 13 pt label with its value in 12 pt gray at the end, over a control.
+class DesktopValueLabel extends StatelessWidget {
+  const DesktopValueLabel({
+    super.key,
+    required this.title,
+    required this.value,
+    this.enabled = true,
+  });
+
+  final String title;
+  final String value;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Opacity(
+      opacity: enabled ? 1 : 0.45,
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              title,
+              style: TextStyle(
+                fontSize: 13,
+                height: 16 / 13,
+                color: colors.onSurface,
+              ),
+            ),
+          ),
+          Text(
+            value,
+            style: TextStyle(
+              fontSize: 12,
+              height: 15 / 12,
+              color: colors.onSurfaceVariant,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A thin slider: a 4 pt track in the accent and a small white knob, with
+/// no bubble, ticks or halo. [centered] fills from the middle.
+class DesktopSlider extends StatelessWidget {
+  const DesktopSlider({
+    super.key,
+    required this.value,
+    required this.onChanged,
+    this.onChangeEnd,
+    this.min = 0,
+    this.max = 1,
+    this.divisions,
+    this.semanticLabel,
+    this.semanticFormatterCallback,
+    this.centered = false,
+  });
+
+  static const double height = 20;
+  static const Size _knob = Size(20, 14.5);
+
+  final double value;
+  final ValueChanged<double>? onChanged;
+  final ValueChanged<double>? onChangeEnd;
+  final double min;
+  final double max;
+  final int? divisions;
+  final String? semanticLabel;
+  final SemanticFormatterCallback? semanticFormatterCallback;
+  final bool centered;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final slider = SizedBox(
+      height: height,
+      child: SliderTheme(
+        data: SliderTheme.of(context).copyWith(
+          trackHeight: 4,
+          trackGap: 0,
+          trackShape: _ThinTrackShape(_knob.width / 2, centered: centered),
+          thumbShape: const _KnobShape(_knob),
+          overlayShape: SliderComponentShape.noOverlay,
+          tickMarkShape: SliderTickMarkShape.noTickMark,
+          showValueIndicator: ShowValueIndicator.never,
+          activeTrackColor: colors.primary,
+          inactiveTrackColor: colors.onSurface.withValues(alpha: 0.15),
+          disabledActiveTrackColor: colors.onSurface.withValues(alpha: 0.3),
+          disabledInactiveTrackColor: colors.onSurface.withValues(alpha: 0.1),
+        ),
+        child: Slider(
+          padding: EdgeInsets.zero,
+          value: value.clamp(min, max),
+          min: min,
+          max: max,
+          divisions: divisions,
+          semanticFormatterCallback: semanticFormatterCallback,
+          onChanged: onChanged,
+          onChangeEnd: onChangeEnd,
+        ),
+      ),
+    );
+    final label = semanticLabel;
+    if (label == null) return slider;
+    return MergeSemantics(
+      child: Semantics(label: label, child: slider),
+    );
+  }
+}
+
+/// A track across the whole width whose values map [reach] inside it, so
+/// the knob stays on the track at both ends.
+class _ThinTrackShape extends SliderTrackShape {
+  const _ThinTrackShape(this.reach, {required this.centered});
+
+  final double reach;
+  final bool centered;
+
+  @override
+  Rect getPreferredRect({
+    required RenderBox parentBox,
+    Offset offset = Offset.zero,
+    required SliderThemeData sliderTheme,
+    bool isEnabled = false,
+    bool isDiscrete = false,
+  }) {
+    final height = sliderTheme.trackHeight ?? 4;
+    return Rect.fromLTWH(
+      offset.dx + reach,
+      offset.dy + (parentBox.size.height - height) / 2,
+      (parentBox.size.width - 2 * reach).clamp(0.0, double.infinity),
+      height,
+    );
+  }
+
+  @override
+  void paint(
+    PaintingContext context,
+    Offset offset, {
+    required RenderBox parentBox,
+    required SliderThemeData sliderTheme,
+    required Animation<double> enableAnimation,
+    required Offset thumbCenter,
+    Offset? secondaryOffset,
+    bool isEnabled = false,
+    bool isDiscrete = false,
+    required TextDirection textDirection,
+  }) {
+    final mapped = getPreferredRect(
+      parentBox: parentBox,
+      offset: offset,
+      sliderTheme: sliderTheme,
+    );
+    final track = Rect.fromLTRB(
+      mapped.left - reach,
+      mapped.top,
+      mapped.right + reach,
+      mapped.bottom,
+    );
+    final radius = Radius.circular(track.height / 2);
+    final canvas = context.canvas;
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(track, radius),
+      Paint()
+        ..color =
+            (isEnabled
+                ? sliderTheme.inactiveTrackColor
+                : sliderTheme.disabledInactiveTrackColor) ??
+            Colors.white24,
+    );
+    final start = centered
+        ? mapped.center.dx
+        : textDirection == TextDirection.rtl
+        ? track.right
+        : track.left;
+    final from = start < thumbCenter.dx ? start : thumbCenter.dx;
+    final to = start < thumbCenter.dx ? thumbCenter.dx : start;
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTRB(from, track.top, to, track.bottom),
+        radius,
+      ),
+      Paint()
+        ..color =
+            (isEnabled
+                ? sliderTheme.activeTrackColor
+                : sliderTheme.disabledActiveTrackColor) ??
+            Colors.white,
+    );
+  }
+}
+
+class _KnobShape extends SliderComponentShape {
+  const _KnobShape(this.size);
+
+  final Size size;
+
+  @override
+  Size getPreferredSize(bool isEnabled, bool isDiscrete) => size;
+
+  @override
+  void paint(
+    PaintingContext context,
+    Offset center, {
+    required Animation<double> activationAnimation,
+    required Animation<double> enableAnimation,
+    required bool isDiscrete,
+    required TextPainter labelPainter,
+    required RenderBox parentBox,
+    required SliderThemeData sliderTheme,
+    required TextDirection textDirection,
+    required double value,
+    required double textScaleFactor,
+    required Size sizeWithOverflow,
+  }) {
+    final knob = RRect.fromRectAndRadius(
+      Rect.fromCenter(center: center, width: size.width, height: size.height),
+      Radius.circular(size.height / 2),
+    );
+    final canvas = context.canvas;
+    canvas.drawRRect(
+      knob.shift(const Offset(0, 0.5)),
+      Paint()
+        ..color = const Color(0x40000000)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1),
+    );
+    canvas.drawRRect(
+      knob,
+      Paint()
+        ..color = Color.lerp(
+          const Color(0xff9a9a9a),
+          Colors.white,
+          enableAnimation.value,
+        )!,
+    );
+  }
+}
+
+/// A small segmented control: 22 pt high, 12 pt titles, the chosen segment
+/// raised on a quiet bezel.
+class DesktopSegmentedControl<T> extends StatelessWidget {
+  const DesktopSegmentedControl({
+    super.key,
+    required this.options,
+    required this.selected,
+    required this.onChanged,
+    this.semanticLabel,
+  });
+
+  static const double height = 22;
+
+  final List<(T, String)> options;
+  final T? selected;
+
+  /// Null shows the control disabled.
+  final ValueChanged<T>? onChanged;
+  final String? semanticLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final light = theme.brightness == Brightness.light;
+    final onChanged = this.onChanged;
+    return Semantics(
+      label: semanticLabel,
+      container: true,
+      child: Opacity(
+        opacity: onChanged == null ? 0.45 : 1,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: colors.onSurface.withValues(alpha: light ? 0.06 : 0.1),
+            borderRadius: BorderRadius.circular(6),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(1),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final (value, label) in options)
+                  _Segment(
+                    label: label,
+                    selected: value == selected,
+                    onTap: onChanged == null ? null : () => onChanged(value),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Segment extends StatelessWidget {
+  const _Segment({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final light = theme.brightness == Brightness.light;
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: selected
+                ? light
+                      ? Colors.white
+                      : colors.onSurface.withValues(alpha: 0.22)
+                : null,
+            borderRadius: BorderRadius.circular(5),
+            boxShadow: selected && light
+                ? const [BoxShadow(color: Color(0x26000000), blurRadius: 1)]
+                : null,
+          ),
+          child: SizedBox(
+            height: DesktopSegmentedControl.height - 2,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Center(
+                widthFactor: 1,
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 12,
+                    height: 15 / 12,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                    color: colors.onSurface,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
