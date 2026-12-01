@@ -23,7 +23,8 @@ mornye-providers.workspace = true
 base64.workspace = true
 mornye-extensions.workspace = true
 thiserror.workspace = true
-uniffi = { workspace = true, optional = true }
+# UniFFI 0.33 emits the FFI scaffolding only with this feature.
+uniffi = { workspace = true, optional = true, features = ["macro-scaffolding"] }
 serde_json.workspace = true
 serde.workspace = true
 zeroize.workspace = true

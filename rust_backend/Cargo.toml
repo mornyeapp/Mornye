@@ -26,7 +26,7 @@ mornye-network = { path = "crates/network" }
 mornye-providers = { path = "crates/providers" }
 mornye-cast = { path = "crates/cast" }
 # Crates enable `bindgen` per target: rquickjs-sys ships Windows bindings.
-rquickjs = "=0.14.0"
+rquickjs = "=0.15.0"
 base64 = "0.23"
 sha2 = "0.11"
 sha1 = "0.11"
@@ -38,11 +38,11 @@ blowfish = { version = "=0.10.0", features = ["zeroize"] }
 zeroize = "1.8"
 getrandom = "0.4"
 tempfile = "3.27"
-zip = { version = "=9.8.1", default-features = false, features = ["deflate-flate2"] }
+zip = { version = "=9.9.0", default-features = false, features = ["deflate-flate2"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = { version = "1.0", features = ["float_roundtrip", "raw_value"] }
 thiserror = "2.0"
-uniffi = { version = "=0.32.2", default-features = false }
+uniffi = { version = "=0.33.0", default-features = false }
 tokio = { version = "=1.54.1", features = ["rt-multi-thread", "net", "time", "sync", "io-util", "macros"] }
 hyper-util = { version = "=0.1.21", features = ["client-legacy", "http1", "http2", "tokio"] }
 hyper-rustls = { version = "=0.27.10", default-features = false, features = ["http1", "http2", "ring", "tls12"] }
@@ -56,7 +56,7 @@ futures-util = "0.3"
 tokio-util = { version = "0.7", features = ["io"] }
 async-compression = { version = "0.4", features = ["tokio", "gzip"] }
 tower-service = "0.3"
-hickory-proto = { version = "=0.26.3", default-features = false, features = ["std"] }
+hickory-proto = { version = "=0.26.4", default-features = false, features = ["std"] }
 cookie = "0.18"
 url = "2.5"
 # The lazy DFA stays: without it log redaction runs fifty times slower.
@@ -83,7 +83,7 @@ windows-sys = "0.61"
 notify = "=9.0.0"
 # Mornye Link server (crates/link): HTTPS, WebSocket, mDNS, certificates.
 mornye-link = { path = "crates/link" }
-hyper = { version = "=1.12.0", features = ["server", "http1"] }
+hyper = { version = "=1.13.0", features = ["server", "http1"] }
 tokio-rustls = { version = "=0.26.6", default-features = false, features = ["ring", "tls12"] }
 tokio-tungstenite = { version = "=0.30.0", default-features = false, features = ["handshake"] }
 mdns-sd = "=0.22.0"
