@@ -55,19 +55,21 @@ String _paintFingerprint(WidgetTester tester) {
 /// toolbar, the Material desktop value when Home took M3's 24dp window
 /// margin, the Mornye values when blue became the default accent, and all
 /// values after Search became its own tab and Mornye search rows and filter
-/// chips dropped content-layer Liquid Glass. A narrow layout must paint
-/// exactly these.
+/// chips dropped content-layer Liquid Glass. Re-recorded when a short window
+/// kept its title in the toolbar (landscape phones), Mornye tab titles moved
+/// under the status bar and the desktop search bar cleared the title bar.
+/// A narrow layout must paint exactly these.
 /// A deliberate change to
 /// the phone rows records new values; the failure prints the fingerprint.
 const _baseFingerprints = {
   'phone Material': '204a86619c8ca221608ac2b91683b7c6058df265',
-  'phone Mornye': 'ef2c73eedb07c1a280e65fa4bf2c24240551fa8f',
-  'landscape phone Material': 'e77f8703f41dae3c3f99aebb584e0be139e06278',
-  'landscape phone Mornye': 'c21d1b43e558a2a0f3ad09c0a37aeb0d8f573bb1',
+  'phone Mornye': '98181efbfd9a7e2338136557e1425091e8c09205',
+  'landscape phone Material': '48da310e2d21f007e96f312b2f8086afc93a7a37',
+  'landscape phone Mornye': 'd6bff18db5be352d27b0b1509dc9d27523a29ade',
   'portrait tablet Material': '748e753957c7b4d253afdd6e2ba6e97310b05640',
-  'portrait tablet Mornye': '6d63c676d43e71d0bc3660d7ccce31f12b64f19a',
+  'portrait tablet Mornye': 'a2fe8488469fb1247ebbe07d3d1d83ae4c1a527f',
   'narrow desktop window Material': 'c8382dbf1a9de137e68eb17799561f71ddcb3045',
-  'narrow desktop window Mornye': '27e8e8751f82f03a3685b320a202febecbbb5771',
+  'narrow desktop window Mornye': 'b9c63d4a83f42a1402e11c1c98e1ff7d8604a2bd',
 };
 
 void main() {
