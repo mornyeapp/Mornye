@@ -266,7 +266,9 @@ jobs:
             test -f build/ios/iphoneos/Runner.app/Frameworks/discord_partner_sdk.framework/discord_partner_sdk
             test -f build/ios/iphoneos/Runner.app/Frameworks/mornye_discord.framework/Discord-License-Notices.txt
           fi
+          # Flutter 3.50.1 strips Runner's static Rust symbols; read them from its dSYM.
           python3 scripts/check_backend_ios.py build/ios/iphoneos/Runner.app \
+            --dsym build/ios/Release-iphoneos/Runner.app.dSYM \
             --backend rust --archs arm64 --platform ios --release
 
   android:
