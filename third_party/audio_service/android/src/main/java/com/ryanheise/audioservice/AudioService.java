@@ -1144,6 +1144,9 @@ public class AudioService extends MediaBrowserServiceCompat {
                     // These are the "genuine" media button click events
                 case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE:
                 case KeyEvent.KEYCODE_HEADSETHOOK:
+                    if (MediaKeyCommand.isHeldRepeat(event.getKeyCode(), event.getRepeatCount())) {
+                        break;
+                    }
                     if (isMultiPressHeadsetButton(event)) {
                         registerHeadsetClick();
                         break;

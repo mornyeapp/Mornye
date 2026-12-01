@@ -21,4 +21,21 @@ enum MediaKeyCommand {
             return click;
         }
     }
+
+    /**
+     * A key held down repeats its press. A held play/pause key would then
+     * toggle again and again, so only its first press counts.
+     */
+    static boolean isHeldRepeat(int keyCode, int repeatCount) {
+        if (repeatCount <= 0) return false;
+        switch (keyCode) {
+        case KeyEvent.KEYCODE_MEDIA_PLAY:
+        case KeyEvent.KEYCODE_MEDIA_PAUSE:
+        case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE:
+        case KeyEvent.KEYCODE_HEADSETHOOK:
+            return true;
+        default:
+            return false;
+        }
+    }
 }
