@@ -12,12 +12,12 @@
 # and SOURCE.txt (where the build came from, for the LGPL source offer).
 #
 # Sources:
-#   Linux, Windows: BtbN/FFmpeg-Builds static "lgpl" variants (no GPL or
-#     nonfree parts; includes libmp3lame, libopus, libsoxr and TLS). The
-#     archive is checked against the checksums.sha256 file of the same
-#     release. MORNYE_FFMPEG_BTBN_TAG (default: latest) selects the release
-#     and MORNYE_FFMPEG_BTBN_ASSET overrides the archive name, which a dated
-#     autobuild tag needs.
+#   Linux, Windows: FFmpeg-Builds (formerly BtbN) static "lgpl" variants (no
+#     GPL or nonfree parts; includes libmp3lame, libopus, libsoxr and TLS).
+#     The archive is checked against the checksums.sha256 file of the same
+#     release. MORNYE_FFMPEG_BTBN_TAG selects the release, defaulting to a
+#     pinned month-end autobuild, MORNYE_FFMPEG_BTBN_BUILD the build name in
+#     its archives, and MORNYE_FFMPEG_BTBN_ASSET overrides the archive name.
 #   macOS: built from source (FFmpeg, LAME, Opus, SoX Resampler) with pinned
 #     SHA-256 sums. No known prebuilt macOS FFmpeg is LGPL. Needs the Xcode
 #     command line tools, cmake and pkg-config. The FFmpeg configure line is
@@ -49,8 +49,8 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
 
-FFMPEG_VERSION="9.0.2"
-FFMPEG_SHA256="8c3850283eb25fa026482078a04051e0be17347b09ef81a0849bec15a96e002e"
+FFMPEG_VERSION="9.1"
+FFMPEG_SHA256="1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433"
 LAME_VERSION="3.100"
 LAME_SHA256="ddfe36cab873794038ae2c1210557ad34857a4b6bdc515785d1da9e175b1da1e"
 OPUS_VERSION="1.6.1"
@@ -60,8 +60,11 @@ SOXR_SHA256="b111c15fdc8c029989330ff559184198c161100a59312f5dc19ddeb9b5a15889"
 # Build tool for FFmpeg's x86 assembly; not shipped.
 NASM_VERSION="3.02"
 NASM_SHA256="87336eba53b4acfe917424ab5d500d2b0054d9f5148d35c2273ccf2cfb712f0d"
-BTBN_BRANCH="9.0"
-BTBN_TAG="${MORNYE_FFMPEG_BTBN_TAG:-latest}"
+BTBN_BRANCH="9.1"
+# "latest" is replaced daily and drops old branches; month-end autobuilds stay.
+BTBN_TAG="${MORNYE_FFMPEG_BTBN_TAG:-autobuild-2026-11-30-12-45}"
+BTBN_BUILD="${MORNYE_FFMPEG_BTBN_BUILD:-n9.1-7-gb19b76de55}"
+BTBN_REPO="https://github.com/FFmpeg-Builds/FFmpeg-Builds"
 MACOS_MIN_VERSION="12.0"
 
 # Encoders the app requests: conversions and the extension host (aac, alac,
@@ -163,10 +166,10 @@ fetch_btbn() {
     windows-x64) platform=win64 ext=zip ;;
     windows-arm64) platform=winarm64 ext=zip ;;
   esac
-  asset="${MORNYE_FFMPEG_BTBN_ASSET:-ffmpeg-n$BTBN_BRANCH-latest-$platform-lgpl-shared-$BTBN_BRANCH.$ext}"
-  base="https://github.com/BtbN/FFmpeg-Builds/releases/download/$BTBN_TAG"
+  asset="${MORNYE_FFMPEG_BTBN_ASSET:-ffmpeg-$BTBN_BUILD-$platform-lgpl-shared-$BTBN_BRANCH.$ext}"
+  base="$BTBN_REPO/releases/download/$BTBN_TAG"
 
-  # "latest" moves; always fetch the checksums that match the archive.
+  # Always fetch the checksums of the same release as the archive.
   rm -f "$WORK_DIR/$asset" "$WORK_DIR/checksums.sha256"
   download "$base/checksums.sha256" "$WORK_DIR/checksums.sha256"
   download "$base/$asset" "$WORK_DIR/$asset"
@@ -212,10 +215,10 @@ fetch_btbn() {
   fi
   cp "$root/LICENSE.txt" "$OUT_DIR/LICENSE.txt"
   {
-    echo "FFmpeg LGPL build from BtbN/FFmpeg-Builds."
-    echo "Release: https://github.com/BtbN/FFmpeg-Builds/releases/tag/$BTBN_TAG"
+    echo "FFmpeg LGPL build from FFmpeg-Builds/FFmpeg-Builds."
+    echo "Release: $BTBN_REPO/releases/tag/$BTBN_TAG"
     echo "Archive: $asset (sha256 $checksum)"
-    echo "Build scripts: https://github.com/BtbN/FFmpeg-Builds"
+    echo "Build scripts: $BTBN_REPO"
     echo "FFmpeg source: https://ffmpeg.org/download.html (release branch $BTBN_BRANCH)"
   } > "$OUT_DIR/SOURCE.txt"
 }

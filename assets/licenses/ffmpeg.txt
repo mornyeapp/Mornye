@@ -7,7 +7,7 @@ handling. Desktop builds ship unmodified, separately executable `ffmpeg` and
 LAME (LGPL 2.0 or later), the SoX Resampler library (LGPL 2.1 or later) and
 Opus (BSD 3-Clause). The macOS programs are built from source under the GNU
 Lesser General Public License version 2.1 or later (text below). The Linux and
-Windows programs are the BtbN/FFmpeg-Builds "lgpl" variant, configured with
+Windows programs are the FFmpeg-Builds/FFmpeg-Builds "lgpl" variant, configured with
 --enable-version3, and are licensed under the GNU Lesser General Public
 License version 3. Mobile builds include FFmpegKit
 (https://github.com/arthenica/ffmpeg-kit), which is licensed under the GNU
