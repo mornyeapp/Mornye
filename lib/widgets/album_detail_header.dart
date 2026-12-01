@@ -1407,6 +1407,8 @@ class _MornyeHeaderButton extends StatelessWidget {
     final desktop = isDesktopPlatform;
     final filled = prominent && !desktop;
     final inverse = prominent && desktop;
+    final transport =
+        icon == CupertinoIcons.play_fill || icon == CupertinoIcons.pause_fill;
     final foreground = onPressed == null
         ? scheme.onSurfaceVariant
         : inverse
@@ -1445,13 +1447,13 @@ class _MornyeHeaderButton extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               // The inverse pill's triangle is 12 by 13.5 pt, its ink 5 pt
-              // before the label, as measured.
+              // before the label, as measured; other glyphs keep a gap.
               AppIcon(
                 icon,
-                size: desktop ? (inverse ? 20 : 16) : 20,
+                size: desktop ? (inverse && transport ? 20 : 16) : 20,
                 color: foreground,
               ),
-              SizedBox(width: desktop ? (inverse ? 0 : 6) : 8),
+              SizedBox(width: desktop ? (inverse && transport ? 0 : 6) : 8),
               Flexible(
                 child: Text(
                   label,
