@@ -856,6 +856,8 @@ impl SyncBatch {
                 .and_then(|parent| parent.into_std_file().sync_all());
             return;
         };
+        // `st_dev` is u64 on Linux and Android but i32 on Apple platforms.
+        #[allow(clippy::unnecessary_cast)]
         let (device, inode) = (stat.st_dev as u64, stat.st_ino);
         let mut folders = self.folders.lock().expect("sync batch lock");
         if folders
