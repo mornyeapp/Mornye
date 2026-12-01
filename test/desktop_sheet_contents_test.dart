@@ -1,0 +1,267 @@
+import 'dart:async';
+
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoButton;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:mornye/l10n/app_localizations.dart';
+import 'package:mornye/models/track.dart';
+import 'package:mornye/providers/album_gap_fill_provider.dart';
+import 'package:mornye/providers/extension_provider.dart';
+import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/services/album_gap_fill.dart';
+import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/album_gap_fill_sheet.dart';
+import 'package:mornye/widgets/desktop/desktop_plain_row.dart';
+import 'package:mornye/widgets/desktop/desktop_sheet_controls.dart';
+import 'package:mornye/widgets/download_service_picker.dart';
+import 'package:mornye/widgets/expressive_button.dart';
+
+import 'support/fixed_settings.dart';
+
+class _Extensions extends ExtensionNotifier {
+  @override
+  ExtensionState build() => const ExtensionState(
+    extensions: [
+      Extension(
+        id: 'first',
+        name: 'first',
+        displayName: 'First source',
+        version: '1.0.0',
+        description: '',
+        enabled: true,
+        status: 'loaded',
+        hasDownloadProvider: true,
+        qualityOptions: [
+          QualityOption(id: 'LOSSLESS', label: 'Lossless'),
+          QualityOption(id: 'MP3_320', label: 'MP3 320'),
+        ],
+      ),
+      Extension(
+        id: 'second',
+        name: 'second',
+        displayName: 'Second source',
+        version: '1.0.0',
+        description: '',
+        enabled: true,
+        status: 'loaded',
+        hasDownloadProvider: true,
+      ),
+    ],
+  );
+
+  @override
+  void refreshEnabledExtensionHealth({bool force = false}) {}
+
+  @override
+  Future<ExtensionHealthStatus?> checkExtensionHealth(
+    String extensionId, {
+    bool force = false,
+  }) async => null;
+}
+
+Future<void> _pump(
+  WidgetTester tester, {
+  required bool mornye,
+  required void Function(BuildContext, WidgetRef) open,
+  List<Object> overrides = const [],
+}) async {
+  tester.view.physicalSize = const Size(1200, 800);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [
+        settingsProvider.overrideWith(FixedSettingsNotifier.new),
+        extensionProvider.overrideWith(_Extensions.new),
+        ...overrides.cast(),
+      ],
+      child: MaterialApp(
+        theme: mornye
+            ? MornyeTheme.build(Brightness.dark)
+            : ThemeData(platform: TargetPlatform.macOS),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: Consumer(
+            builder: (context, ref, _) => TextButton(
+              onPressed: () => open(context, ref),
+              child: const Text('Open'),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.tap(find.text('Open'));
+  await tester.pumpAndSettle();
+}
+
+/// No filled tonal box may sit behind the sheet's contents.
+void _expectNoFilledButtons(WidgetTester tester, Finder within) {
+  final filled = tester
+      .widgetList<CupertinoButton>(
+        find.descendant(of: within, matching: find.byType(CupertinoButton)),
+      )
+      .where((button) => button.color != null);
+  expect(filled, isEmpty);
+  expect(
+    find.descendant(of: within, matching: find.byType(ExpressiveButton)),
+    findsNothing,
+  );
+}
+
+void main() {
+  setUp(() => debugDesktopPlatformOverride = true);
+  tearDown(() => debugDesktopPlatformOverride = null);
+
+  group('download picker', () {
+    void open(
+      BuildContext context,
+      WidgetRef ref,
+      void Function(String, String) onSelect,
+    ) => DownloadServicePicker.show(
+      context,
+      trackName: 'Example song',
+      artistName: 'Example artist',
+      onSelect: onSelect,
+    );
+
+    testWidgets('Mornye computer lists services and qualities as plain '
+        'rows', (tester) async {
+      (String, String)? chosen;
+      await _pump(
+        tester,
+        mornye: true,
+        open: (context, ref) => open(
+          context,
+          ref,
+          (quality, service) => chosen = (quality, service),
+        ),
+      );
+      final picker = find.byKey(const ValueKey('download-picker-desktop'));
+      expect(picker, findsOneWidget);
+      expect(find.byType(DesktopSheetChoiceRow), findsNWidgets(2));
+      expect(
+        tester.getSize(find.byType(DesktopSheetChoiceRow).first).height,
+        DesktopSheetChoiceRow.height,
+      );
+      expect(find.byType(DesktopPlainRow), findsNWidgets(2));
+      _expectNoFilledButtons(tester, picker);
+      final title = tester.widget<Text>(find.text('Example song'));
+      expect(title.style?.fontSize, 13);
+
+      // A service row chooses; a quality row downloads from it.
+      await tester.tap(find.text('Second source'));
+      await tester.pump();
+      expect(
+        tester
+            .widget<DesktopSheetChoiceRow>(
+              find.widgetWithText(DesktopSheetChoiceRow, 'Second source'),
+            )
+            .selected,
+        isTrue,
+      );
+      await tester.tap(find.byType(DesktopPlainRow).first);
+      await tester.pumpAndSettle();
+      expect(chosen?.$2, 'second');
+      expect(picker, findsNothing);
+    });
+
+    testWidgets('Mornye computer Cancel closes without a choice', (
+      tester,
+    ) async {
+      (String, String)? chosen;
+      await _pump(
+        tester,
+        mornye: true,
+        open: (context, ref) => open(
+          context,
+          ref,
+          (quality, service) => chosen = (quality, service),
+        ),
+      );
+      await tester.tap(find.widgetWithText(DesktopPushButton, 'Cancel'));
+      await tester.pumpAndSettle();
+      expect(find.byType(DownloadServicePicker), findsNothing);
+      expect(chosen, isNull);
+    });
+
+    testWidgets('Material keeps its chips and grouped rows', (tester) async {
+      await _pump(
+        tester,
+        mornye: false,
+        open: (context, ref) => open(context, ref, (_, _) {}),
+      );
+      expect(
+        find.byKey(const ValueKey('download-picker-desktop')),
+        findsNothing,
+      );
+      expect(find.byType(DesktopSheetChoiceRow), findsNothing);
+      expect(find.byType(DesktopPushButton), findsNothing);
+    });
+  });
+
+  group('album gap fill', () {
+    Object finder(AlbumGapFill fill) =>
+        albumGapFinderProvider.overrideWithValue(
+          ({required onProgress, required cancelled}) async => fill,
+        );
+    final found = AlbumGapFill(
+      tracks: [
+        for (var i = 0; i < 3; i++)
+          Track(
+            id: 't$i',
+            name: 'Song $i',
+            artistName: 'Artist',
+            albumName: 'Album',
+            duration: 200,
+          ),
+      ],
+      albums: 2,
+    );
+
+    testWidgets('Mornye computer ends in push buttons, the download one '
+        'last', (tester) async {
+      await _pump(
+        tester,
+        mornye: true,
+        open: (context, ref) => unawaited(showAlbumGapFill(context, ref)),
+        overrides: [finder(found)],
+      );
+      final sheet = find.byKey(const ValueKey('album-gap-fill-desktop'));
+      expect(sheet, findsOneWidget);
+      expect(
+        find.descendant(of: sheet, matching: find.byType(ExpressiveButton)),
+        findsNothing,
+      );
+      final buttons = tester
+          .widgetList<DesktopPushButton>(find.byType(DesktopPushButton))
+          .toList();
+      expect(buttons.map((button) => button.isDefault), [false, true]);
+      expect(
+        tester.getSize(find.byType(DesktopPushButton).last).height,
+        DesktopPushButton.height,
+      );
+      expect(
+        tester.getTopLeft(find.byType(DesktopPushButton).first).dx,
+        lessThan(tester.getTopLeft(find.byType(DesktopPushButton).last).dx),
+      );
+    });
+
+    testWidgets('Material keeps its full-width buttons', (tester) async {
+      await _pump(
+        tester,
+        mornye: false,
+        open: (context, ref) => unawaited(showAlbumGapFill(context, ref)),
+        overrides: [finder(found)],
+      );
+      expect(
+        find.byKey(const ValueKey('album-gap-fill-desktop')),
+        findsNothing,
+      );
+      expect(find.byType(ExpressiveButton), findsNWidgets(2));
+    });
+  });
+}

@@ -6,8 +6,11 @@ import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/track.dart';
 import 'package:mornye/providers/album_gap_fill_provider.dart';
 import 'package:mornye/services/album_gap_fill.dart';
+import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_progress_indicator.dart';
+import 'package:mornye/widgets/desktop/desktop_sheet_controls.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/track_detail_actions.dart';
 
@@ -89,6 +92,9 @@ class _AlbumGapFillSheetState extends ConsumerState<_AlbumGapFillSheet> {
     final fill = _fill;
     final total = _total;
     final songs = fill?.tracks ?? const <Track>[];
+    if (context.isMornye && isDesktopPlatform) {
+      return _buildDesktop(context, fill, total, songs);
+    }
     return Padding(
       padding: const EdgeInsets.fromLTRB(24, 4, 24, 24),
       child: Column(
@@ -143,6 +149,86 @@ class _AlbumGapFillSheetState extends ConsumerState<_AlbumGapFillSheet> {
             child: Text(
               _finished && songs.isEmpty ? l10n.dialogDone : l10n.dialogCancel,
             ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Mornye on a computer: 13 pt lines under the sheet's title and push
+  /// buttons at the bottom end, the download one in the accent.
+  Widget _buildDesktop(
+    BuildContext context,
+    AlbumGapFill? fill,
+    int? total,
+    List<Track> songs,
+  ) {
+    final l10n = context.l10n;
+    final colors = Theme.of(context).colorScheme;
+    final body = TextStyle(
+      fontSize: 13,
+      height: 16 / 13,
+      color: colors.onSurface,
+    );
+    final note = body.copyWith(
+      fontSize: 11,
+      height: 14 / 11,
+      color: colors.onSurfaceVariant,
+    );
+    return Padding(
+      key: const ValueKey('album-gap-fill-desktop'),
+      padding: const EdgeInsets.fromLTRB(24, 2, 24, 0),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (!_finished) ...[
+            Text(
+              total == null
+                  ? l10n.albumGapsDownload
+                  : l10n.albumGapsSearching(
+                      (_done + 1).clamp(1, total == 0 ? 1 : total),
+                      total,
+                    ),
+              style: body,
+            ),
+            const SizedBox(height: 10),
+            AppProgressIndicator.linear(
+              value: total == null || total == 0 ? null : _done / total,
+            ),
+          ] else if (_error != null)
+            Text(context.friendlyError(_error!), style: body)
+          else if (fill == null)
+            Text(l10n.albumGapsNoCatalog, style: body)
+          else ...[
+            Text(
+              songs.isEmpty
+                  ? l10n.albumGapsNone
+                  : l10n.albumGapsFound(songs.length, fill.albums),
+              style: body,
+            ),
+            if (fill.unmatched > 0) ...[
+              const SizedBox(height: 3),
+              Text(l10n.albumGapsUnmatched(fill.unmatched), style: note),
+            ],
+          ],
+          const SizedBox(height: 8),
+          DesktopSheetButtons(
+            children: [
+              DesktopPushButton(
+                label: _finished && songs.isEmpty
+                    ? l10n.dialogDone
+                    : l10n.dialogCancel,
+                isDefault: _finished && songs.isEmpty,
+                onPressed: () => Navigator.pop(context),
+              ),
+              if (songs.isNotEmpty)
+                DesktopPushButton(
+                  label: l10n.albumGapsDownloadCount(songs.length),
+                  isDefault: true,
+                  onPressed: () => Navigator.pop(context, songs),
+                ),
+            ],
           ),
         ],
       ),
