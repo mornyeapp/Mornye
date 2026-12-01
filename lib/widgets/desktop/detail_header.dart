@@ -69,10 +69,13 @@ TextStyle desktopDetailSubtitleStyle(BuildContext context) {
 /// In Material, the artwork and details take the scheme of [paletteSource]
 /// (a cover URL or local path) through [PlayerArtworkTheme] and
 /// [HeaderPalette]; the toolbar and the page below keep the app scheme.
+///
+/// Without [artwork] the details and [actions] stack at the list's inset,
+/// as a page of files rather than an album.
 List<Widget> desktopDetailHeaderSlivers(
   BuildContext context, {
   required String title,
-  required Widget Function(BuildContext context, double size) artwork,
+  required Widget Function(BuildContext context, double size)? artwork,
   String? paletteSource,
   bool circularArtwork = false,
   Widget? subtitle,
@@ -157,6 +160,15 @@ List<Widget> desktopDetailHeaderSlivers(
         ],
       ],
     );
+    if (artwork == null) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          text,
+          if (actions != null) ...[const SizedBox(height: 18), actions],
+        ],
+      );
+    }
     // Mornye sets the details from the artwork's top, Material centers them.
     final textAlignment = mornye
         ? AlignmentDirectional.topStart
