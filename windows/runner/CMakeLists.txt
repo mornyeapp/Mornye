@@ -30,7 +30,7 @@ target_compile_definitions(${BINARY_NAME} PRIVATE "FLUTTER_VERSION_BUILD=${FLUTT
 target_compile_definitions(${BINARY_NAME} PRIVATE "NOMINMAX")
 
 target_link_libraries(${BINARY_NAME} PRIVATE flutter flutter_wrapper_app)
-target_link_libraries(${BINARY_NAME} PRIVATE "dwmapi.lib" "dxgi.lib")
+target_link_libraries(${BINARY_NAME} PRIVATE "dwmapi.lib" "dxgi.lib" "comctl32.lib")
 target_link_libraries(${BINARY_NAME} PRIVATE
   "ole32.lib" "uuid.lib" "gdi32.lib" "advapi32.lib")
 # Media Foundation media engine for Dolby songs (dolby_media_player.cpp).

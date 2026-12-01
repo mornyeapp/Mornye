@@ -1,7 +1,9 @@
 #include "flutter_window.h"
 
+#include <commctl.h>
 #include <flutter/standard_method_codec.h>
 #include <shellapi.h>
+#include <tlhelp32.h>
 #include <windowsx.h>
 
 #include <algorithm>
@@ -26,6 +28,70 @@ constexpr int kMiniPlayerScreenInset = 16;
 constexpr UINT_PTR kStartupRedrawTimer = 0x4D52;
 constexpr UINT kStartupRedrawIntervalMs = 250;
 constexpr int kStartupRedraws = 8;
+
+// Flutter turns semantics on when any program asks the view for an
+// accessibility object, and its bridge can then crash on an update
+// (flutter/flutter#175041). Only a screen reader gets the answer.
+constexpr UINT_PTR kAccessibilityGateId = 0x4D41;
+constexpr ULONGLONG kAssistiveCheckIntervalMs = 2000;
+constexpr LONG kUiaRootObjectId = -25;
+
+bool ProcessIsRunning(const wchar_t* name) {
+  const HANDLE snapshot = ::CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+  if (snapshot == INVALID_HANDLE_VALUE) return false;
+  PROCESSENTRY32W entry = {};
+  entry.dwSize = sizeof(entry);
+  bool found = false;
+  for (BOOL more = ::Process32FirstW(snapshot, &entry); more && !found;
+       more = ::Process32NextW(snapshot, &entry)) {
+    found = ::_wcsicmp(entry.szExeFile, name) == 0;
+  }
+  ::CloseHandle(snapshot);
+  return found;
+}
+
+// NVDA and JAWS set the screen reader flag; Narrator does not.
+bool AssistiveTechnologyIsRunning() {
+  BOOL screen_reader = FALSE;
+  if (::SystemParametersInfoW(SPI_GETSCREENREADER, 0, &screen_reader, 0) &&
+      screen_reader) {
+    return true;
+  }
+  return ProcessIsRunning(L"Narrator.exe") ||
+         ProcessIsRunning(L"VoiceAccess.exe");
+}
+
+// MORNYE_ACCESSIBILITY=1 or 0 overrides the check.
+bool AccessibilityWanted() {
+  wchar_t forced[8];
+  const DWORD length =
+      ::GetEnvironmentVariableW(L"MORNYE_ACCESSIBILITY", forced, 8);
+  if (length == 1 && forced[0] == L'1') return true;
+  if (length == 1 && forced[0] == L'0') return false;
+  static ULONGLONG checked_at = 0;
+  static bool wanted = false;
+  const ULONGLONG now = ::GetTickCount64();
+  if (checked_at == 0 || now - checked_at >= kAssistiveCheckIntervalMs) {
+    wanted = AssistiveTechnologyIsRunning();
+    checked_at = now;
+  }
+  return wanted;
+}
+
+LRESULT CALLBACK AccessibilityGate(HWND window, UINT message, WPARAM wparam,
+                                   LPARAM lparam, UINT_PTR id, DWORD_PTR) {
+  if (message == WM_GETOBJECT) {
+    // Only the lower 32 bits of lparam hold the object id.
+    const DWORD object_id = static_cast<DWORD>(static_cast<DWORD_PTR>(lparam));
+    const bool asks_for_tree =
+        object_id == static_cast<DWORD>(OBJID_CLIENT) ||
+        object_id == static_cast<DWORD>(kUiaRootObjectId);
+    if (asks_for_tree && !AccessibilityWanted()) return 0;
+  } else if (message == WM_NCDESTROY) {
+    ::RemoveWindowSubclass(window, AccessibilityGate, id);
+  }
+  return ::DefSubclassProc(window, message, wparam, lparam);
+}
 
 // Reads a number from the call arguments, or |fallback| when it is missing.
 double NumberArgument(const flutter::EncodableValue* arguments,
@@ -157,6 +223,8 @@ bool FlutterWindow::OnCreate() {
         result->Success();
       });
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
+  ::SetWindowSubclass(flutter_controller_->view()->GetNativeWindow(),
+                      AccessibilityGate, kAccessibilityGateId, 0);
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
     this->Show();
