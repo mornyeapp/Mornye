@@ -12,6 +12,7 @@ import 'package:mornye/screens/audiobooks/audiobook_screen.dart';
 import 'package:mornye/services/media_kind.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
 import 'package:mornye/widgets/app_icon.dart';
@@ -23,8 +24,11 @@ import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/audiobooks/audiobook_add_folder.dart';
 import 'package:mornye/widgets/audiobooks/audiobook_view_data.dart';
 import 'package:mornye/widgets/audiobooks/audiobook_widgets.dart';
+import 'package:mornye/widgets/cover_caption.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
+import 'package:mornye/widgets/desktop/desktop_media_row.dart';
 import 'package:mornye/widgets/desktop/hover_play_button.dart';
+import 'package:mornye/widgets/desktop/network_desktop_list.dart';
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/radio/radio_common.dart' show radioPageInset;
@@ -159,6 +163,7 @@ class _AudiobooksViewState extends ConsumerState<AudiobooksView> {
     final scanning = ref.watch(audiobooksProvider.select((s) => s.isScanning));
     final inset = radioPageInset(context);
     final gutter = (context.isMornye ? 20.0 : context.tokens.gapLg) + inset;
+    final desktop = context.isMornye && isDesktopPlatform;
 
     final List<Widget> body;
     if (!loaded) {
@@ -174,16 +179,26 @@ class _AudiobooksViewState extends ConsumerState<AudiobooksView> {
       body = [
         SliverFillRemaining(
           hasScrollBody: false,
-          child: EmptyState(
-            icon: audiobookIcon(mornye: context.isMornye),
-            title: context.l10n.audiobookEmptyTitle,
-            message: context.l10n.audiobookEmptyMessage,
-            action: ExpressiveButton(
-              onPressed: _add,
-              icon: const AppIcon.adaptive(Icons.add),
-              child: Text(context.l10n.audiobookAddFolder),
-            ),
-          ),
+          child: desktop
+              ? NetworkDesktopNote(
+                  message: context.l10n.audiobookEmptyTitle,
+                  detail: context.l10n.audiobookEmptyMessage,
+                  action: NetworkDesktopCapsule(
+                    label: context.l10n.audiobookAddFolder,
+                    prominent: true,
+                    onPressed: _add,
+                  ),
+                )
+              : EmptyState(
+                  icon: audiobookIcon(mornye: context.isMornye),
+                  title: context.l10n.audiobookEmptyTitle,
+                  message: context.l10n.audiobookEmptyMessage,
+                  action: ExpressiveButton(
+                    onPressed: _add,
+                    icon: const AppIcon.adaptive(Icons.add),
+                    child: Text(context.l10n.audiobookAddFolder),
+                  ),
+                ),
         ),
       ];
     } else if (count == 0) {
@@ -194,17 +209,26 @@ class _AudiobooksViewState extends ConsumerState<AudiobooksView> {
         else
           SliverFillRemaining(
             hasScrollBody: false,
-            child: EmptyState(
-              icon: audiobookIcon(mornye: context.isMornye),
-              title: context.l10n.audiobookNoBooksTitle,
-              message: context.l10n.audiobookNoBooksMessage,
-              action: ExpressiveButton(
-                tonal: true,
-                onPressed: _rescan,
-                icon: const AppIcon.adaptive(Icons.refresh),
-                child: Text(context.l10n.audiobookRescan),
-              ),
-            ),
+            child: desktop
+                ? NetworkDesktopNote(
+                    message: context.l10n.audiobookNoBooksTitle,
+                    detail: context.l10n.audiobookNoBooksMessage,
+                    action: NetworkDesktopCapsule(
+                      label: context.l10n.audiobookRescan,
+                      onPressed: _rescan,
+                    ),
+                  )
+                : EmptyState(
+                    icon: audiobookIcon(mornye: context.isMornye),
+                    title: context.l10n.audiobookNoBooksTitle,
+                    message: context.l10n.audiobookNoBooksMessage,
+                    action: ExpressiveButton(
+                      tonal: true,
+                      onPressed: _rescan,
+                      icon: const AppIcon.adaptive(Icons.refresh),
+                      child: Text(context.l10n.audiobookRescan),
+                    ),
+                  ),
           ),
       ];
     } else {
@@ -300,7 +324,13 @@ class _AudiobooksViewState extends ConsumerState<AudiobooksView> {
           ),
         ),
         SliverPadding(
-          padding: EdgeInsets.symmetric(horizontal: inset),
+          // On a computer the covers line up with the grid's.
+          padding: context.isMornye && isDesktopPlatform
+              ? EdgeInsetsDirectional.only(
+                  start: gutter - DesktopMediaRowLayout.coverMark,
+                  end: gutter - 8,
+                )
+              : EdgeInsets.symmetric(horizontal: inset),
           sliver: SliverList.builder(
             itemCount: shown.length,
             itemBuilder: (context, index) => TrackCardSegment.at(
@@ -553,6 +583,28 @@ class _ContinueRow extends ConsumerWidget {
     );
     void menu(Offset position) =>
         unawaited(_showBookMenu(context, ref, book, position));
+    Future<void> tap() => current
+        ? ref.read(musicPlayerControllerProvider).togglePlayPause(playing)
+        : playBook(ref, book);
+    if (context.isMornye && isDesktopPlatform) {
+      final segment = context
+          .dependOnInheritedWidgetOfExactType<TrackCardSegment>();
+      return DesktopMediaRow(
+        title: book.title,
+        mark: current ? DesktopMediaSpeaker(playing: playing) : null,
+        cover: AudiobookCover(
+          book: book,
+          size: DesktopMediaRowLayout.cover,
+          radius: 0,
+        ),
+        subtitle: book.author.isEmpty ? null : Text(book.author),
+        figure: DesktopMediaProgress(fraction: progress.fraction, label: left),
+        rule: !(segment?.last ?? false),
+        onTap: () => unawaited(tap()),
+        onLongPress: () => menu(contextMenuOriginOf(context) ?? Offset.zero),
+        onMenu: menu,
+      );
+    }
     return TrackCard(
       style: collectionTrackCardStyle(context),
       leading: AudiobookCover(book: book, size: context.tokens.coverList),
@@ -584,9 +636,7 @@ class _ContinueRow extends ConsumerWidget {
           ),
         ),
       ),
-      onTap: () => current
-          ? ref.read(musicPlayerControllerProvider).togglePlayPause(playing)
-          : playBook(ref, book),
+      onTap: tap,
       onContextMenu: menu,
     );
   }
@@ -639,24 +689,31 @@ class _BookTile extends ConsumerWidget {
                   ],
                 ),
               ),
-              const SizedBox(height: 8),
+              SizedBox(height: coverCaptionGap(context)),
               Text(
                 book.title,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: mornye
-                    ? textTheme.bodyLarge?.copyWith(fontSize: 16)
-                    : textTheme.bodyMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
+                // A computer sets 12 pt captions, as under the shelf covers.
+                style: coverCaptionStyle(
+                  context,
+                  mornye
+                      ? textTheme.bodyLarge?.copyWith(fontSize: 16)
+                      : textTheme.bodyMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                ),
               ),
               if (book.author.isNotEmpty)
                 Text(
                   book.author,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: (mornye ? textTheme.bodyMedium : textTheme.bodySmall)
-                      ?.copyWith(color: muted),
+                  style: coverCaptionStyle(
+                    context,
+                    (mornye ? textTheme.bodyMedium : textTheme.bodySmall)
+                        ?.copyWith(color: muted),
+                  ),
                 ),
               const SizedBox(height: 6),
               if (finished)
