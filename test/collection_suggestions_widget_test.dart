@@ -14,6 +14,7 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/collection_suggestions_section.dart';
 import 'package:mornye/widgets/desktop/track_list_table.dart';
+import 'package:mornye/widgets/desktop/track_table.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 
 import 'support/fixed_settings.dart';
@@ -288,6 +289,60 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
   }
+
+  testWidgets('under an album list a Mornye computer follows its insets', (
+    tester,
+  ) async {
+    debugDesktopPlatformOverride = true;
+    addTearDown(() => debugDesktopPlatformOverride = null);
+    tester.view.physicalSize = const Size(1000, 700);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final container = ProviderContainer(
+      overrides: [
+        settingsProvider.overrideWith(FixedSettingsNotifier.new),
+        currentMediaItemProvider.overrideWithBuild(
+          (ref, notifier) => Stream.value(null),
+        ),
+        collectionSuggestionsProvider.overrideWith(
+          (ref, request) async =>
+              const CollectionSuggestions(tracks: [_fresh], related: true),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      _app(
+        container,
+        const CustomScrollView(
+          slivers: [
+            CollectionSuggestionsSliver(
+              collectionKey: 'album:example',
+              tracks: [],
+              albumLayout: true,
+            ),
+          ],
+        ),
+        mornye: true,
+      ),
+    );
+    await tester.pumpAndSettle();
+    // The heading starts with the album's song titles, and the add button
+    // sits under the album rows' More buttons.
+    expect(
+      tester.getTopLeft(find.text('Suggested songs')).dx,
+      TrackTableLayout.albumTitleStart,
+    );
+    expect(
+      tester.getCenter(findByTooltip('Add to playlist')).dx,
+      1000 -
+          TrackTableLayout.albumListInset -
+          TrackTableLayout.albumMoreEnd -
+          TrackTableLayout.albumMore / 2,
+    );
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
 
   testWidgets('playlist membership updates filter already loaded suggestions', (
     tester,

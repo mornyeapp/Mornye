@@ -748,6 +748,15 @@ class TrackTableLayout {
   static double headerHeightFor(BuildContext context) =>
       MediaQuery.textScalerOf(context).scale(20) + 16;
 
+  /// Where the plain table's title column starts, from the table's edge,
+  /// for headings and notes that line up with the song titles.
+  static double titleStartFor(BuildContext context) =>
+      context.tokens.gapXs * 2 + number + gap;
+
+  /// The same for an album page's list.
+  static const double albumTitleStart =
+      albumListInset + albumNumber + albumTitleGap;
+
   /// The library layout's 22pt rows and 23pt header (a 22pt fill over its
   /// 1pt line), taller only for larger text.
   static double libraryRowHeightFor(BuildContext context) =>

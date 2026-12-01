@@ -394,6 +394,7 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
             ], albumLayout: true),
           if (!_loadingTracks && !showsSelectionBar)
             CollectionSuggestionsSliver(
+              albumLayout: true,
               collectionKey:
                   'local-album:${widget.artistName}:${widget.albumName}',
               tracks: [

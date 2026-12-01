@@ -529,6 +529,7 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
             CollectionSuggestionsSliver(
               collectionKey: 'album:${widget.extensionId}:${widget.albumId}',
               tracks: tracks,
+              albumLayout: true,
             ),
           if (!isSelectionMode)
             CatalogAlbumRelatedShelves(

@@ -353,6 +353,7 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
             ], albumLayout: true),
           if (!showsSelectionBar)
             CollectionSuggestionsSliver(
+              albumLayout: true,
               collectionKey:
                   'downloaded-album:${widget.artistName}:${widget.albumName}',
               tracks: [

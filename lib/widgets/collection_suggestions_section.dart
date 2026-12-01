@@ -33,7 +33,12 @@ class CollectionSuggestionsSliver extends ConsumerStatefulWidget {
     required this.collectionKey,
     required this.tracks,
     this.playlistId,
+    this.albumLayout = false,
   });
+
+  /// The page lists its songs in the computer's album layout, whose insets
+  /// the section then follows in Mornye.
+  final bool albumLayout;
 
   /// Identifies the collection across rebuilds, such as `album:<id>`.
   final String collectionKey;
@@ -156,64 +161,79 @@ class _CollectionSuggestionsSliverState
       // A Mornye computer continues the song table above: no second column
       // header, no numbers, and an add button on every row.
       final plain = context.isMornye;
-      final edge = inset + context.tokens.gapXs * 2;
-      return SliverMainAxisGroup(
-        slivers: [
-          SliverPadding(
-            padding: plain
-                ? EdgeInsetsDirectional.fromSTEB(
-                    edge + TrackTableLayout.number + TrackTableLayout.gap,
-                    34,
-                    edge,
-                    6,
-                  )
-                : EdgeInsets.fromLTRB(inset, 32, inset, 8),
-            sliver: SliverToBoxAdapter(child: header),
+      final edge = context.tokens.gapXs * 2;
+      final titleStart = TrackTableLayout.titleStartFor(context);
+      // Under an album's list the covers start with its song titles and
+      // the add buttons sit under its More buttons.
+      final shift = plain && widget.albumLayout
+          ? EdgeInsetsDirectional.only(
+              start: TrackTableLayout.albumTitleStart - titleStart,
+              end:
+                  TrackTableLayout.albumListInset +
+                  TrackTableLayout.albumMoreEnd +
+                  TrackTableLayout.albumMore / 2 -
+                  (edge + _plainAddWidth / 2),
+            )
+          : EdgeInsetsDirectional.zero;
+      final table = TrackListTable(
+        tracks: tracks,
+        ids: ids,
+        isInHistory: List.filled(tracks.length, false),
+        selectedIds: _selectedIds,
+        onSelect: (id, _, _) => setState(() => _selectedIds = {id}),
+        onActivate: (index) => TrackListTile.activate(
+          context,
+          ref,
+          tracks[index],
+          isInHistory: false,
+          onDownload: ({bool forceQualityPicker = false}) =>
+              _download(tracks[index], forceQualityPicker: forceQualityPicker),
+        ),
+        showArtwork: true,
+        showAlbum: true,
+        showPreview: true,
+        showHeader: !plain,
+        numbered: !plain,
+        rowActionPinned: plain,
+        rowActionWidth: plain ? _plainAddWidth : 32,
+        rowAction: (index) => AppIconButton(
+          icon: AppIcon.adaptive(
+            Icons.add_circle_outline,
+            size: plain ? 17 : 20,
+            color: plain
+                ? Theme.of(context).colorScheme.onSurfaceVariant
+                : null,
           ),
-          TrackListTable(
-            tracks: tracks,
-            ids: ids,
-            isInHistory: List.filled(tracks.length, false),
-            selectedIds: _selectedIds,
-            onSelect: (id, _, _) => setState(() => _selectedIds = {id}),
-            onActivate: (index) => TrackListTile.activate(
-              context,
-              ref,
-              tracks[index],
-              isInHistory: false,
-              onDownload: ({bool forceQualityPicker = false}) => _download(
-                tracks[index],
-                forceQualityPicker: forceQualityPicker,
-              ),
-            ),
-            showArtwork: true,
-            showAlbum: true,
-            showPreview: true,
-            showHeader: !plain,
-            numbered: !plain,
-            rowActionPinned: plain,
-            rowActionWidth: plain ? _plainAddWidth : 32,
-            rowAction: (index) => AppIconButton(
-              icon: AppIcon.adaptive(
-                Icons.add_circle_outline,
-                size: plain ? 17 : 20,
-                color: plain
-                    ? Theme.of(context).colorScheme.onSurfaceVariant
-                    : null,
-              ),
-              tooltip: addTooltip,
-              onPressed: () => _add(tracks[index]),
-              padding: EdgeInsets.zero,
-              constraints: BoxConstraints(
-                minWidth: plain ? _plainAddWidth : 32,
-                minHeight: 32,
-              ),
-              style: IconButton.styleFrom(
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              ),
-            ),
+          tooltip: addTooltip,
+          onPressed: () => _add(tracks[index]),
+          padding: EdgeInsets.zero,
+          constraints: BoxConstraints(
+            minWidth: plain ? _plainAddWidth : 32,
+            minHeight: 32,
           ),
-        ],
+          style: IconButton.styleFrom(
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          ),
+        ),
+      );
+      return SliverPadding(
+        padding: shift,
+        sliver: SliverMainAxisGroup(
+          slivers: [
+            SliverPadding(
+              padding: plain
+                  ? EdgeInsetsDirectional.fromSTEB(
+                      inset + titleStart,
+                      34,
+                      inset + edge,
+                      6,
+                    )
+                  : EdgeInsets.fromLTRB(inset, 32, inset, 8),
+              sliver: SliverToBoxAdapter(child: header),
+            ),
+            table,
+          ],
+        ),
       );
     }
     return SliverPadding(
