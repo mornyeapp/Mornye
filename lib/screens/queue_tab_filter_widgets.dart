@@ -271,7 +271,7 @@ extension _QueueTabFilterWidgets on _QueueTabState {
         built.sort((a, b) {
           final first = collectionState.playlists[a];
           final second = collectionState.playlists[b];
-          return switch (_sortMode) {
+          return switch (firstLibrarySortMode(_sortMode)) {
             'a-z' => first.name.toLowerCase().compareTo(
               second.name.toLowerCase(),
             ),

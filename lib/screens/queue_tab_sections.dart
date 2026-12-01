@@ -42,14 +42,123 @@ const _dateSorts = {'latest', 'oldest'};
 const _releaseSorts = {'release-newest', 'release-oldest'};
 
 extension _QueueTabSections on _QueueTabState {
+  /// The sort that decides the order of the page, the first of a combined
+  /// choice. Section headers follow it.
+  String get _primarySortMode => firstLibrarySortMode(_sortMode);
+
+  /// The sort button's label: the first sort, and how many more follow it.
+  String _sortSummary(BuildContext context, String sortMode) {
+    final modes = parseLibrarySortModes(sortMode);
+    final first = _sortLabel(context, modes.first);
+    return modes.length == 1 ? first : '$first +${modes.length - 1}';
+  }
+
+  /// The page the sort applies to: a Library section, or the page chosen on
+  /// the Library tab.
+  String get _sortSection =>
+      widget.librarySection ?? ref.read(settingsProvider).historyFilterMode;
+
+  /// The album and song lists combine sorts. Every other page sorts by one
+  /// mode, which is also what `_sortMode` gives it.
+  bool get _sortAllowsCombining =>
+      const {'all', 'singles', 'albums'}.contains(_sortSection);
+
   Iterable<String> get _availableLibrarySortModes {
-    final mode =
-        widget.librarySection ?? ref.read(settingsProvider).historyFilterMode;
-    return mode == 'playlists'
-        ? librarySortModes.where(
-            (sort) => !sort.startsWith('size-') && !sort.startsWith('year-'),
+    final section = _sortSection;
+    final modes = [
+      for (final sort in librarySortModes)
+        if (sort != libraryTrackNumberSortMode &&
+            !(section == 'playlists' &&
+                (sort.startsWith('size-') || sort.startsWith('year-'))))
+          sort,
+    ];
+    // Track Number orders songs, so only the song lists offer it.
+    return section == 'all' || section == 'singles'
+        ? [...modes, libraryTrackNumberSortMode]
+        : modes;
+  }
+
+  /// The picks the sort UIs start from: the sorts of the saved choice that
+  /// this page offers, or its one sort where the page does not combine.
+  List<String> get _sortPicks {
+    if (!_sortAllowsCombining) return [firstLibrarySortMode(_sortMode)];
+    final available = _availableLibrarySortModes.toSet();
+    final picks = [
+      for (final mode in parseLibrarySortModes(_sortMode))
+        if (available.contains(mode)) mode,
+    ];
+    return picks.isEmpty ? const ['latest'] : picks;
+  }
+
+  /// [current], a joined choice, after a tap on [mode]. Where the page does
+  /// not combine, the tap is the choice. The default Latest is no pick at all
+  /// (it never leaves a tie), so the first tap replaces it.
+  String _pickSort(String current, String mode) {
+    if (!_sortAllowsCombining) return mode;
+    final picks = parseLibrarySortModes(current);
+    if (picks.length == 1 && picks.first == 'latest' && mode != 'latest') {
+      return mode;
+    }
+    return joinLibrarySortModes(toggleLibrarySortMode(picks, mode));
+  }
+
+  /// The label of [mode], led by its place among the picks of [sortMode] once
+  /// two or more are combined.
+  String _numberedSortLabel(
+    BuildContext context,
+    String mode,
+    String sortMode,
+  ) {
+    final label = _sortLabel(context, mode);
+    if (!_sortAllowsCombining) return label;
+    final picks = parseLibrarySortModes(sortMode);
+    final index = picks.indexOf(mode);
+    return index < 0 || picks.length < 2 ? label : '${index + 1}. $label';
+  }
+
+  /// One row of the combined sort sheet: a check for a lone pick, its number
+  /// among several.
+  Widget _sortPickRow(
+    BuildContext context, {
+    required String mode,
+    required List<String> picks,
+    required bool last,
+    required VoidCallback onTap,
+  }) {
+    final index = picks.indexOf(mode);
+    final theme = Theme.of(context);
+    final Widget? mark = index < 0
+        ? null
+        : picks.length > 1
+        ? Text(
+            '${index + 1}',
+            style: theme.textTheme.titleMedium?.copyWith(
+              color: theme.colorScheme.primary,
+              fontWeight: FontWeight.w600,
+            ),
           )
-        : librarySortModes;
+        : AppIcon(Icons.check, color: theme.colorScheme.primary);
+    if (context.isMornye) {
+      return SettingsItem(
+        title: _sortLabel(context, mode),
+        selected: index >= 0,
+        trailing: mark ?? const SizedBox.shrink(),
+        showDivider: !last,
+        onTap: onTap,
+      );
+    }
+    return ListTile(
+      dense: true,
+      minTileHeight: context.tokens.minTouchTarget,
+      contentPadding: EdgeInsets.symmetric(
+        horizontal: context.tokens.rowPaddingH,
+      ),
+      titleTextStyle: theme.textTheme.bodyLarge,
+      title: Text(_sortLabel(context, mode)),
+      selected: index >= 0,
+      trailing: mark,
+      onTap: onTap,
+    );
   }
 
   String _sortLabel(BuildContext context, String mode) {
@@ -70,6 +179,7 @@ extension _QueueTabSections on _QueueTabState {
       'release-oldest' => l10n.searchSortDateOldest,
       'genre-asc' => l10n.libraryFilterSortGenreAsc,
       'genre-desc' => l10n.libraryFilterSortGenreDesc,
+      libraryTrackNumberSortMode => l10n.collectionSortTrackNumber,
       _ => l10n.libraryFilterSortLatest,
     };
   }
@@ -77,16 +187,16 @@ extension _QueueTabSections on _QueueTabState {
   /// Section label of [item] under the current sort, or null when the sort
   /// has no readable sections (genre and release dates are not loaded).
   String? _trackSectionLabel(BuildContext context, UnifiedLibraryItem item) {
-    if (_alphabeticalSorts.contains(_sortMode)) {
+    if (_alphabeticalSorts.contains(_primarySortMode)) {
       return _sectionInitial(item.trackName);
     }
-    if (_artistSorts.contains(_sortMode)) {
+    if (_artistSorts.contains(_primarySortMode)) {
       return _sectionInitial(item.artistName);
     }
-    if (_albumSorts.contains(_sortMode)) {
+    if (_albumSorts.contains(_primarySortMode)) {
       return _sectionInitial(item.albumName);
     }
-    if (_dateSorts.contains(_sortMode)) {
+    if (_dateSorts.contains(_primarySortMode)) {
       return _monthYearFormat(context).format(item.addedAt);
     }
     if (_releaseSorts.contains(_sortMode)) {
@@ -123,12 +233,12 @@ extension _QueueTabSections on _QueueTabState {
     required String artist,
     required DateTime added,
   }) {
-    if (_alphabeticalSorts.contains(_sortMode) ||
-        _albumSorts.contains(_sortMode)) {
+    if (_alphabeticalSorts.contains(_primarySortMode) ||
+        _albumSorts.contains(_primarySortMode)) {
       return _sectionInitial(album);
     }
-    if (_artistSorts.contains(_sortMode)) return _sectionInitial(artist);
-    if (_dateSorts.contains(_sortMode)) {
+    if (_artistSorts.contains(_primarySortMode)) return _sectionInitial(artist);
+    if (_dateSorts.contains(_primarySortMode)) {
       return _monthYearFormat(context).format(added);
     }
     return null;
@@ -146,7 +256,9 @@ extension _QueueTabSections on _QueueTabState {
     }
     final sections = <_LibrarySection>[];
     // Date labels name only the month, so each month is formatted once.
-    final monthLabels = _dateSorts.contains(_sortMode) ? <int, String>{} : null;
+    final monthLabels = _dateSorts.contains(_primarySortMode)
+        ? <int, String>{}
+        : null;
     String? label;
     var start = 0;
     for (var i = 0; i < items.length; i++) {
@@ -207,7 +319,7 @@ extension _QueueTabSections on _QueueTabState {
       onPressed: () => _showSortSheet(context),
       icon: const AppIcon(Icons.sort, size: 18),
       style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
-      child: Text(_sortLabel(context, _sortMode)),
+      child: Text(_sortSummary(context, _sortMode)),
     ),
   );
 
@@ -287,7 +399,7 @@ extension _QueueTabSections on _QueueTabState {
             ),
           ToolButton(
             icon: const AppIcon(Icons.sort),
-            label: _sortLabel(context, _sortMode),
+            label: _sortSummary(context, _sortMode),
             // The menu anchors below the button but opens from the page, so
             // it does not inherit the button's text and icon styles.
             onPressed: (button) => _showSortSheet(context, anchor: button),
@@ -376,6 +488,11 @@ extension _QueueTabSections on _QueueTabState {
     BuildContext context, {
     BuildContext? anchor,
   }) async {
+    // A menu closes after each tap and cannot hold several picks.
+    if (_sortAllowsCombining) {
+      await _showCombinedSortSheet(context);
+      return;
+    }
     if (_showSortMenu(context, anchor: anchor)) return;
     final selected = await _showLibraryOptionsSheet<String>(
       context,
@@ -421,6 +538,63 @@ extension _QueueTabSections on _QueueTabState {
             ],
           ),
         ),
+      ),
+    );
+    if (selected != null) _setSortMode(selected);
+  }
+
+  /// Sorts of the song and album lists, picked in order and saved together.
+  /// A tap adds a sort with its number or takes it back, and nothing changes
+  /// before Save.
+  Future<void> _showCombinedSortSheet(BuildContext context) async {
+    final initial = joinLibrarySortModes(_sortPicks);
+    var picked = initial;
+    final selected = await _showLibraryOptionsSheet<String>(
+      context,
+      builder: (sheetContext, scrollController) => StatefulBuilder(
+        builder: (sheetContext, setSheetState) {
+          final modes = _availableLibrarySortModes.toList();
+          final picks = parseLibrarySortModes(picked);
+          return AppBottomSheet(
+            title: sheetContext.l10n.libraryFilterSort,
+            child: SingleChildScrollView(
+              controller: scrollController,
+              padding: EdgeInsets.only(bottom: sheetContext.tokens.gapLg),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SettingsGroup(
+                    children: [
+                      for (final mode in modes)
+                        _sortPickRow(
+                          sheetContext,
+                          mode: mode,
+                          picks: picks,
+                          last: mode == modes.last,
+                          onTap: () => setSheetState(
+                            () => picked = _pickSort(picked, mode),
+                          ),
+                        ),
+                    ],
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                    child: SizedBox(
+                      width: double.infinity,
+                      child: AppDialogAction(
+                        filled: true,
+                        onPressed: picked == initial
+                            ? null
+                            : () => Navigator.pop(sheetContext, picked),
+                        child: Text(sheetContext.l10n.dialogSave),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
       ),
     );
     if (selected != null) _setSortMode(selected);

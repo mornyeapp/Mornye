@@ -365,6 +365,11 @@ void main() {
       await tester.pump(const Duration(milliseconds: 400));
       await tester.tap(find.text('Genre (Z-A)').hitTestable());
       await tester.pump(const Duration(milliseconds: 400));
+      // The picks are saved with Save, which closes the sheet.
+      await tester.ensureVisible(find.text('Save'));
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.tap(find.text('Save').hitTestable());
+      await tester.pump(const Duration(milliseconds: 400));
       await _waitFor(tester, find.text('Shell navigation').hitTestable());
       expect(find.text('Genre (Z-A)').hitTestable(), findsOneWidget);
       await tester.tap(find.text('Filters').hitTestable());

@@ -1,9 +1,13 @@
 import 'package:sqflite/sqflite.dart';
+import 'package:mornye/models/library_sort.dart';
 import 'package:mornye/services/sqlite_helpers.dart' as sqlite;
 import 'package:mornye/utils/file_access.dart';
 
-bool isLibrarySizeSort(String mode) =>
-    mode == 'size-desc' || mode == 'size-asc';
+/// Whether [sortMode], a single mode or several joined by commas, sorts by
+/// file size.
+bool isLibrarySizeSort(String sortMode) => parseLibrarySortModes(
+  sortMode,
+).any((mode) => mode == 'size-desc' || mode == 'size-asc');
 
 /// A derived index shared by paged Library reads. Native writers keep owning
 /// their existing row schemas; triggers invalidate sizes after replacement,

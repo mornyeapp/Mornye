@@ -1,5 +1,6 @@
 import 'package:sqflite/sqflite.dart';
 import 'package:mornye/models/library_database_models.dart';
+import 'package:mornye/models/library_sort.dart';
 import 'package:mornye/services/album_completeness.dart';
 import 'package:mornye/services/library_schema.dart';
 import 'package:mornye/services/library_file_sizes.dart';
@@ -19,11 +20,15 @@ bool _isReleaseSort(String mode) =>
     mode == 'release-newest' || mode == 'release-oldest';
 
 /// The song sorts that keep an album's songs together, in track order.
-bool isAlbumOrderSort(String mode) =>
-    _isReleaseSort(mode) ||
-    mode.startsWith('artist-') ||
-    mode.startsWith('album-') ||
-    mode.startsWith('year-');
+bool isAlbumOrderSort(String sortMode) {
+  // The last sort settles what the sorts before it leave, so it is the one
+  // that decides whether an album's songs are kept together.
+  final mode = parseLibrarySortModes(sortMode).last;
+  return _isReleaseSort(mode) ||
+      mode.startsWith('artist-') ||
+      mode.startsWith('album-') ||
+      mode.startsWith('year-');
+}
 
 class _QueueOrderTerm {
   final String column;
@@ -63,13 +68,10 @@ class LibraryQueueStore {
       _queuePage(
         request,
         _queueOrderTerms(
-          switch (request.sortMode) {
-            'album-asc' => 'a-z',
-            'album-desc' => 'z-a',
-            final sortMode => sortMode,
-          },
+          request.sortMode,
           'sort_album',
           'album_key',
+          albums: true,
         ),
         _queueAlbumUnionSql,
         (row) => row,
@@ -566,7 +568,7 @@ class LibraryQueueStore {
           h.sort_album,
           h.sort_genre,
           ${_releaseSortColumn(request.sortMode, 'h')},
-          h.sort_added
+          h.sort_added${_trackNumberSortColumns(request.sortMode, 'h')}
           ${_trackSizeColumns(request.sortMode)}
           ${_albumOrderColumns(request.sortMode, 'h')}
         FROM history_db.history h
@@ -647,7 +649,7 @@ class LibraryQueueStore {
           l.album_name_norm AS sort_album,
           l.sort_genre,
           ${_releaseSortColumn(request.sortMode, 'l')},
-          l.sort_added
+          l.sort_added${_trackNumberSortColumns(request.sortMode, 'l')}
           ${_trackSizeColumns(request.sortMode)}
           ${_albumOrderColumns(request.sortMode, 'l')}
         FROM ${LibrarySchema.visibleView} l
@@ -713,9 +715,9 @@ class LibraryQueueStore {
           NULL AS sort_album,
           NULL AS sort_genre,
           NULL AS sort_release,
-          NULL AS sort_added
+          NULL AS sort_added${_trackNumberSortColumns(request.sortMode)}
           ${isLibrarySizeSort(request.sortMode) ? ', NULL AS file_size_bytes, 1 AS sort_size_unknown, 0 AS sort_size' : ''}
-          ${isAlbumOrderSort(request.sortMode) ? ', 0 AS sort_disc, 999 AS sort_track_number' : ''}
+          ${isAlbumOrderSort(request.sortMode) && !_picksTrackNumber(request.sortMode) ? ', 0 AS sort_disc, 999 AS sort_track_number' : ''}
         WHERE 0
       ''';
     }
@@ -1284,7 +1286,7 @@ class LibraryQueueStore {
   /// sorts, so an album's songs stay in track order and the keyset cursor
   /// keeps working. A missing track number sorts after the numbered tracks.
   String _albumOrderColumns(String sortMode, String alias) =>
-      isAlbumOrderSort(sortMode)
+      isAlbumOrderSort(sortMode) && !_picksTrackNumber(sortMode)
       ? ', COALESCE($alias.disc_number, 0) AS sort_disc, '
             'COALESCE($alias.track_number, 999) AS sort_track_number'
       : '';
@@ -1299,18 +1301,23 @@ class LibraryQueueStore {
     String alias, {
     bool album = false,
   }) {
-    if (_isReleaseSort(sortMode)) {
+    final modes = parseLibrarySortModes(sortMode);
+    final releaseMode = modes.where(_isReleaseSort).firstOrNull;
+    if (releaseMode != null) {
       // Undated items sort after every dated one in both directions: the
       // newest-first run ends on '', the oldest-first run on a date no real
       // release can reach.
-      final unknown = sortMode == 'release-oldest' ? "'9999-12-31'" : "''";
+      final unknown = releaseMode == 'release-oldest' ? "'9999-12-31'" : "''";
       return album
           ? "COALESCE(MAX(NULLIF(TRIM($alias.release_date), '')), $unknown) "
                 'AS sort_release'
           : "COALESCE(NULLIF(TRIM($alias.sort_release), ''), $unknown) "
                 'AS sort_release';
     }
-    if (sortMode != 'year-asc' && sortMode != 'year-desc') {
+    final yearMode = modes
+        .where((mode) => mode == 'year-asc' || mode == 'year-desc')
+        .firstOrNull;
+    if (yearMode == null) {
       return album
           ? "COALESCE(MAX($alias.release_date), '') AS sort_release"
           : '$alias.sort_release';
@@ -1324,68 +1331,134 @@ class LibraryQueueStore {
         AND (LENGTH($date) = 4 OR SUBSTR($date, 5, 1) = '-')
       THEN CAST($year AS INTEGER) END''';
     // Both sentinels put undated items after every valid four-digit year.
-    final unknown = sortMode == 'year-asc' ? 10000 : 0;
+    final unknown = yearMode == 'year-asc' ? 10000 : 0;
     return 'COALESCE(${album ? 'MAX($value)' : value}, $unknown) AS sort_release';
   }
 
-  /// Leading sort terms, then [nameColumn], the source and [keyColumn] as the
-  /// unique tie-breakers that keyset cursors seek on. A [songs] list keeps
-  /// each album together in track order under an album-order sort.
-  List<_QueueOrderTerm> _queueOrderTerms(
-    String sortMode,
-    String nameColumn,
-    String keyColumn, {
-    bool songs = false,
+  /// Whether Track Number is among the sorts of [sortMode].
+  bool _picksTrackNumber(String sortMode) =>
+      parseLibrarySortModes(sortMode).contains(libraryTrackNumberSortMode);
+
+  /// Where a song sits on its disc, as sort keys. A missing or not positive
+  /// disc is disc 1 and a missing or not positive number comes last. Only
+  /// added when Track Number is among the sorts; the other album order sorts
+  /// get their columns from [_albumOrderColumns]. Without an [alias] the
+  /// columns are empty, for a query with no rows.
+  String _trackNumberSortColumns(String sortMode, [String? alias]) {
+    if (!_picksTrackNumber(sortMode)) return '';
+    if (alias == null) return ', NULL AS sort_disc, NULL AS sort_track_number';
+    return ', CASE WHEN $alias.disc_number > 0 THEN $alias.disc_number '
+        'ELSE 1 END AS sort_disc, '
+        'CASE WHEN $alias.track_number > 0 THEN $alias.track_number '
+        'ELSE 1073741824 END AS sort_track_number';
+  }
+
+  /// How one sort [mode] orders rows: the [lead] terms that rank them, and the
+  /// [tail] terms that settle its ties when it is the last sort chosen, as it
+  /// has always done alone. A [songs] list keeps each album together in track
+  /// order behind the sorts that group by album. Albums have no track numbers,
+  /// so Track Number adds nothing there, and the album list's own name column
+  /// is [nameColumn].
+  ({List<_QueueOrderTerm> lead, List<_QueueOrderTerm> tail}) _modeOrderTerms(
+    String mode,
+    String nameColumn, {
+    required bool albums,
+    required bool songs,
   }) {
+    // The album list orders Album like its own name.
+    final sort = albums
+        ? switch (mode) {
+            'album-asc' => 'a-z',
+            'album-desc' => 'z-a',
+            _ => mode,
+          }
+        : mode;
+    final descending =
+        sort.endsWith('-desc') || sort == 'z-a' || sort == 'release-newest';
     final name = _QueueOrderTerm(nameColumn);
-    final albumOrder = songs && isAlbumOrderSort(sortMode);
     final inTrackOrder = [
-      if (albumOrder) ...const [
+      if (songs) ...const [
         _QueueOrderTerm('sort_disc'),
         _QueueOrderTerm('sort_track_number'),
       ],
       name,
     ];
     final inAlbumOrder = [
-      if (albumOrder) const _QueueOrderTerm('sort_album'),
+      if (songs) const _QueueOrderTerm('sort_album'),
       ...inTrackOrder,
     ];
-    return [
-      ...switch (sortMode) {
-        'size-asc' || 'size-desc' => [
+    return switch (sort) {
+      'size-asc' || 'size-desc' => (
+        lead: [
           const _QueueOrderTerm('sort_size_unknown'),
-          _QueueOrderTerm('sort_size', descending: sortMode == 'size-desc'),
-          name,
+          _QueueOrderTerm('sort_size', descending: descending),
         ],
-        'a-z' || 'z-a' => [
-          _QueueOrderTerm(nameColumn, descending: sortMode == 'z-a'),
-          _QueueOrderTerm('sort_artist', descending: sortMode == 'z-a'),
+        tail: [name],
+      ),
+      'a-z' || 'z-a' => (
+        lead: [_QueueOrderTerm(nameColumn, descending: descending)],
+        tail: [_QueueOrderTerm('sort_artist', descending: descending)],
+      ),
+      'oldest' => (lead: [const _QueueOrderTerm('sort_added')], tail: [name]),
+      'artist-asc' || 'artist-desc' => (
+        lead: [_QueueOrderTerm('sort_artist', descending: descending)],
+        tail: inAlbumOrder,
+      ),
+      'album-asc' || 'album-desc' => (
+        lead: [_QueueOrderTerm('sort_album', descending: descending)],
+        tail: inTrackOrder,
+      ),
+      'year-asc' || 'year-desc' || 'release-oldest' || 'release-newest' => (
+        lead: [_QueueOrderTerm('sort_release', descending: descending)],
+        tail: inAlbumOrder,
+      ),
+      'genre-asc' || 'genre-desc' => (
+        lead: [_QueueOrderTerm('sort_genre', descending: descending)],
+        tail: [name],
+      ),
+      libraryTrackNumberSortMode when !albums => (
+        lead: [
+          const _QueueOrderTerm('sort_disc'),
+          const _QueueOrderTerm('sort_track_number'),
         ],
-        'oldest' => [const _QueueOrderTerm('sort_added'), name],
-        'artist-asc' || 'artist-desc' => [
-          _QueueOrderTerm('sort_artist', descending: sortMode == 'artist-desc'),
-          ...inAlbumOrder,
-        ],
-        'album-asc' || 'album-desc' => [
-          _QueueOrderTerm('sort_album', descending: sortMode == 'album-desc'),
-          ...inTrackOrder,
-        ],
-        'year-asc' || 'year-desc' || 'release-oldest' || 'release-newest' => [
-          _QueueOrderTerm(
-            'sort_release',
-            descending: sortMode == 'release-newest' || sortMode == 'year-desc',
-          ),
-          ...inAlbumOrder,
-        ],
-        'genre-asc' || 'genre-desc' => [
-          _QueueOrderTerm('sort_genre', descending: sortMode == 'genre-desc'),
-          name,
-        ],
-        _ => [const _QueueOrderTerm('sort_added', descending: true), name],
-      },
+        tail: [name],
+      ),
+      libraryTrackNumberSortMode => (lead: const [], tail: const []),
+      _ => (
+        lead: [const _QueueOrderTerm('sort_added', descending: true)],
+        tail: [name],
+      ),
+    };
+  }
+
+  /// The order of [sortMode], a single mode or several joined by commas: the
+  /// leading terms of every mode in the order they were picked, then the tail
+  /// of the last one, then [nameColumn], the source and [keyColumn] as the
+  /// unique tie-breakers that keyset cursors seek on. A column is used once,
+  /// at its first place. A [songs] list keeps each album together in track
+  /// order under the sorts that group by album, when they come last.
+  List<_QueueOrderTerm> _queueOrderTerms(
+    String sortMode,
+    String nameColumn,
+    String keyColumn, {
+    bool albums = false,
+    bool songs = false,
+  }) {
+    final orders = [
+      for (final mode in parseLibrarySortModes(sortMode))
+        _modeOrderTerms(mode, nameColumn, albums: albums, songs: songs),
+    ];
+    final terms = <_QueueOrderTerm>[];
+    for (final term in [
+      for (final order in orders) ...order.lead,
+      ...orders.last.tail,
+      _QueueOrderTerm(nameColumn),
       const _QueueOrderTerm('queue_source'),
       _QueueOrderTerm(keyColumn),
-    ];
+    ]) {
+      if (terms.every((used) => used.column != term.column)) terms.add(term);
+    }
+    return terms;
   }
 
   String _queueOrderBy(List<_QueueOrderTerm> terms) => terms

@@ -112,7 +112,7 @@ class _LibraryTracksFolderScreenState
   /// use whatever sort the page shows.
   List<CollectionTrackEntry> _savedEntries = const [];
   List<CollectionTrackEntry>? _sortedFrom;
-  CollectionTrackSort? _sortedBy;
+  List<CollectionTrackSort>? _sortedBy;
   List<CollectionTrackEntry> _sorted = const [];
 
   String get _sortKey => switch (widget.mode) {
@@ -123,15 +123,16 @@ class _LibraryTracksFolderScreenState
     ),
   };
 
-  /// [entries] in the page's sort, the same list until either changes.
+  /// [entries] in the page's sorts, the same list until either changes. A
+  /// collection keeps the same sorts list until its sorts change.
   List<CollectionTrackEntry> _sortedEntries(
     List<CollectionTrackEntry> entries,
-    CollectionTrackSort sort,
+    List<CollectionTrackSort> sorts,
   ) {
-    if (!identical(entries, _sortedFrom) || sort != _sortedBy) {
+    if (!identical(entries, _sortedFrom) || !identical(sorts, _sortedBy)) {
       _sortedFrom = entries;
-      _sortedBy = sort;
-      _sorted = sortCollectionEntries(entries, sort);
+      _sortedBy = sorts;
+      _sorted = sortCollectionEntries(entries, sorts);
     }
     return _sorted;
   }
@@ -411,12 +412,12 @@ class _LibraryTracksFolderScreenState
         };
 
     _savedEntries = entries;
-    final sort = ref.watch(
+    final sorts = ref.watch(
       collectionTrackSortsProvider.select(
-        (sorts) => sorts[_sortKey] ?? CollectionTrackSort.custom,
+        (all) => collectionTrackSortsIn(all, _sortKey),
       ),
     );
-    entries = _orderDraft ?? _sortedEntries(entries, sort);
+    entries = _orderDraft ?? _sortedEntries(entries, sorts);
     _folderData.update(entries);
     pruneSelection(_folderData.keys);
 
