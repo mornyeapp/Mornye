@@ -30,6 +30,8 @@ import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/desktop/desktop_info_section.dart';
+import 'package:mornye/widgets/desktop/desktop_page_controls.dart'
+    show DesktopCheckRow;
 import 'package:mornye/widgets/discard_changes_dialog.dart';
 import 'package:mornye/widgets/settings_form.dart' show SettingsFormPushButton;
 import 'package:mornye/widgets/lyrics_provider_picker.dart';
