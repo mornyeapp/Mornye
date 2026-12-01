@@ -1205,7 +1205,7 @@
   "@setupLanguageDescription": {
     "description": "Description for the language selection step in setup"
   },
-  "setupLanguageSystemDefault": "Idioma predeterminado",
+  "setupLanguageSystemDefault": "Predeterminado del sistema",
   "@setupLanguageSystemDefault": {
     "description": "Option to use the system language"
   },

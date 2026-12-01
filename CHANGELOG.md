@@ -133,6 +133,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Share on Linux**: *Share lyrics* and *Share profile* now offer *Save* only, since sharing an image always failed there.
 - **Screen Readers**: A Library collection card is read once, with the count it shows, and the button that loads more search results is called *Show more*.
 - **Download Location on iPhone and iPad**: The *Download Directory* choices now mark the folder you picked in Files.
+- **Wrong Words in Four Languages**: In Korean the idle player bar on a computer said "Now playing". In Ukrainian and Russian the *Label* field was named as a cover or a title. In Spanish (Spain) *System Default* read as "Default language".
 
 ## [5.4.5] - 2026-11-24
 

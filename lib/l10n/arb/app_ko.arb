@@ -9058,7 +9058,7 @@
       }
     }
   },
-  "desktopPlayerIdle": "지금 재생 중",
+  "desktopPlayerIdle": "재생 중이 아님",
   "@desktopPlayerIdle": {
     "description": "Desktop player bar text when no track is loaded"
   },
