@@ -5,6 +5,8 @@
 mod description;
 mod soap;
 
+pub(crate) use soap::sink_mime;
+
 use crate::discovery::{Device, Kind, Registry};
 use crate::http;
 use crate::sender::Emit;
@@ -364,6 +366,7 @@ pub(crate) async fn connect_with(
     {
         let mut status = actor.status.lock().expect("cast status");
         status.start(device, volume);
+        status.sink = Some(actor.sink.clone());
         (actor.emit)("castStatus", status.snapshot());
     }
     let (remote, commands) = Remote::channel();

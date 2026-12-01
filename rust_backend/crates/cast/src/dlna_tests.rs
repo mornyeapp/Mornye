@@ -378,6 +378,8 @@ async fn a_renderer_loads_plays_seeks_and_tells_a_natural_end_from_a_stop() {
     assert_eq!(connected["kind"], "dlna");
     assert_eq!(connected["deviceId"], "dlna:uuid:renderer-1");
     assert_eq!(connected["volume"], 0.5, "30 of a 60 step volume");
+    let sink = status.lock().unwrap().sink.clone().unwrap();
+    assert!(sink.starts_with("http-get:*:audio/x-flac:*"), "{sink}");
 
     remote
         .ask(Control::Load(item(42, "audio/flac")))

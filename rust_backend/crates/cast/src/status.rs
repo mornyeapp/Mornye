@@ -37,6 +37,9 @@ pub(crate) struct Status {
     pub(crate) idle_reason: Option<String>,
     /// Why the session ended, for the app's log.
     pub(crate) end_reason: Option<String>,
+    /// A DLNA renderer's `SinkProtocolInfo`, which the media server spells
+    /// its types by.
+    pub(crate) sink: Option<String>,
 }
 
 impl Status {

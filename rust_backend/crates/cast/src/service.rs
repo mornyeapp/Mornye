@@ -108,7 +108,6 @@ impl CastService {
                     .get(&id)
                     .cloned()
                     .ok_or_else(|| gone(&id))?;
-                let kind = device.kind;
                 let (slot, status, emit) = (
                     Arc::clone(&self.session),
                     Arc::clone(&self.status),
@@ -125,7 +124,7 @@ impl CastService {
                 if result.is_ok()
                     && let Some(server) = self.media.lock().expect("cast media").as_ref()
                 {
-                    server.set_dlna(kind == Kind::Dlna);
+                    server.set_dlna(self.dlna_sink().as_deref());
                 }
                 result
             }
@@ -160,13 +159,7 @@ impl CastService {
                 let failed =
                     |error: std::io::Error| format!("Could not share audio with the TV: {error}");
                 let local = local_address_towards(host).map_err(failed)?;
-                // Only a live DLNA session; an ended one says nothing of
-                // the receiver the app serves now.
-                let dlna = {
-                    let status = self.status.lock().expect("cast status");
-                    status.connected
-                        && status.device.as_ref().map(|device| device.kind) == Some(Kind::Dlna)
-                };
+                let dlna = self.dlna_sink();
                 // This device's address changes with its network; a server
                 // kept on the old one would answer nobody.
                 let bound = self.media.lock().expect("cast media");
@@ -174,14 +167,14 @@ impl CastService {
                     .as_ref()
                     .filter(|server| server.address().ip() == local)
                 {
-                    server.set_dlna(dlna);
+                    server.set_dlna(dlna.as_deref());
                     return Ok(Value::Null);
                 }
                 drop(bound);
                 let media = Arc::clone(&self.media);
                 self.wait(async move {
                     let server = MediaServer::bind(local).await.map_err(failed)?;
-                    server.set_dlna(dlna);
+                    server.set_dlna(dlna.as_deref());
                     *media.lock().expect("cast media") = Some(server);
                     Ok(Value::Null)
                 })
@@ -208,6 +201,15 @@ impl CastService {
             }
             _ => Err(format!("Unknown Cast method {method}")),
         }
+    }
+
+    /// The `SinkProtocolInfo` of a live DLNA session; an ended one says
+    /// nothing of the receiver the app serves now.
+    fn dlna_sink(&self) -> Option<String> {
+        let status = self.status.lock().expect("cast status");
+        let dlna = status.connected
+            && status.device.as_ref().map(|device| device.kind) == Some(Kind::Dlna);
+        dlna.then(|| status.sink.clone().unwrap_or_default())
     }
 
     /// The kind of the session's receiver, also after it disconnected.

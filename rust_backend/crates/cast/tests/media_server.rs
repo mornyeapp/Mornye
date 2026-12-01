@@ -208,8 +208,29 @@ async fn dlna_renderers_get_their_headers_and_cast_receivers_do_not() {
 
         let timed = fetch_with(&song, "GET", &[("TimeSeekRange.dlna.org", "npt=10.0-")]);
         assert_eq!(timed.status, 406, "only byte ranges are offered");
+        let from_start = fetch_with(&song, "GET", &[("TimeSeekRange.dlna.org", "npt=0-")]);
+        assert_eq!(from_start.status, 200, "a range from the start is the file");
+        assert_eq!(from_start.body.len(), 5000);
 
-        server.set_dlna(true);
+        // Names in title case, for renderers that compare them exactly.
+        let names: Vec<&str> = from_start
+            .headers
+            .iter()
+            .map(|(name, _)| name.as_str())
+            .collect();
+        for name in ["Content-Type", "Content-Length", "Accept-Ranges"] {
+            assert!(names.contains(&name), "{name} in {names:?}");
+        }
+        assert!(song.ends_with(".flac"), "{song}");
+        assert!(cover.ends_with(".jpg"), "{cover}");
+
+        server.set_dlna(Some("http-get:*:audio/x-flac:*,http-get:*:image/jpeg:*"));
+        let spelled = fetch(&song, "HEAD", None);
+        assert_eq!(
+            spelled.header("content-type"),
+            Some("audio/x-flac"),
+            "the type as the renderer lists it, as in the DIDL"
+        );
         let image = fetch(&cover, "GET", None);
         assert_eq!(image.header("transferMode.dlna.org"), Some("Interactive"));
         assert!(
