@@ -145,6 +145,8 @@ import 'package:mornye/widgets/library_radio_art.dart';
 import 'package:mornye/widgets/local_library_artwork_builder.dart';
 import 'package:mornye/widgets/player_artwork.dart';
 import 'package:mornye/widgets/error_card.dart';
+import 'package:mornye/widgets/album_detail_header.dart'
+    show HeaderFilledButton;
 import 'package:mornye/widgets/in_library_badge.dart';
 import 'package:mornye/widgets/preview_button.dart';
 import 'package:mornye/widgets/app_search_field.dart';
@@ -166,6 +168,7 @@ import 'package:mornye/screens/library_directory_screen.dart';
 export 'package:mornye/screens/extension_collection_screens.dart';
 
 part 'home_tab_context.dart';
+part 'home_tab_desktop.dart';
 part 'home_tab_helpers.dart';
 part 'home_tab_explore.dart';
 part 'home_tab_recent.dart';

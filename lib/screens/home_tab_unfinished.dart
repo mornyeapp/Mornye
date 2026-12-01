@@ -20,6 +20,64 @@ class _HomeUnfinishedSection extends ConsumerWidget {
     );
     void open(Widget page) => pushPage<void>(context, (_) => page);
     final rows = unfinished.rows;
+    if (_homeMornyeDesktop(context)) {
+      return _HomeSection(
+        title: l10n.homeUnfinishedTitle,
+        inset: inset,
+        child: _HomeDesktopRows(
+          rows: [
+            for (final row in rows)
+              if (unfinished.countOf(row) case final count)
+                switch (row) {
+                  HomeUnfinishedRow.wishlist => _HomeDesktopRow(
+                    icon: Icons.add_circle_outline,
+                    title: l10n.homeUnfinishedWishlist(count),
+                    onTap: () => open(
+                      const LibraryTracksFolderScreen(
+                        mode: LibraryTracksFolderMode.wishlist,
+                      ),
+                    ),
+                  ),
+                  HomeUnfinishedRow.incompleteAlbums => _HomeDesktopRow(
+                    icon: Icons.rule,
+                    title: l10n.homeUnfinishedAlbums(count),
+                    trailing: _HomeDesktopGlyphButton(
+                      key: const ValueKey('home-unfinished-fill-albums'),
+                      icon: Icons.download,
+                      label: l10n.albumGapsDownload,
+                      onPressed: () => showAlbumGapFill(context, ref),
+                    ),
+                    onTap: () => open(const _HomeIncompleteAlbumsPage()),
+                  ),
+                  HomeUnfinishedRow.recognized => _HomeDesktopRow(
+                    icon: Icons.mic,
+                    title: l10n.homeUnfinishedRecognized(count),
+                    onTap: () => _openRecognition(context),
+                  ),
+                  HomeUnfinishedRow.failedDownloads => _HomeDesktopRow(
+                    icon: Icons.error_outline,
+                    title: l10n.homeUnfinishedFailed(count),
+                    trailing: queueRuns
+                        ? null
+                        : _HomeDesktopGlyphButton(
+                            key: const ValueKey('home-unfinished-retry'),
+                            icon: Icons.replay_rounded,
+                            label: l10n.queueRetryAllFailed(count),
+                            onPressed: () => ref
+                                .read(downloadQueueProvider.notifier)
+                                .retryAllFailed(),
+                          ),
+                    onTap: () => open(
+                      const Scaffold(
+                        body: QueueTab(librarySection: 'downloads'),
+                      ),
+                    ),
+                  ),
+                },
+          ],
+        ),
+      );
+    }
     final items = [
       for (final (index, row) in rows.indexed)
         if (unfinished.countOf(row) case final count)

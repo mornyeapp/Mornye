@@ -794,19 +794,31 @@ class _HomeSections extends ConsumerWidget {
         constraints: BoxConstraints(
           minHeight: MediaQuery.sizeOf(context).height * (mornye ? 0.5 : 0.3),
         ),
-        child: EmptyState(
-          icon: Icons.music_note,
-          title: l10n.homeNothingYetTitle,
-          // With another app playing, nothing played is recorded here.
-          message: showPlayer
-              ? l10n.homeNothingYetMessage
-              : l10n.homeNothingYetMessageNoPlayer,
-          action: ExpressiveButton(
-            onPressed: () => ShellNavigationService.requestTab(ShellTab.search),
-            icon: const Icon(Icons.search),
-            child: Text(l10n.homeFindMusic),
-          ),
-        ),
+        // With another app playing, nothing played is recorded here.
+        child: _homeMornyeDesktop(context)
+            ? _HomeDesktopEmpty(
+                title: l10n.homeNothingYetTitle,
+                message: showPlayer
+                    ? l10n.homeNothingYetMessage
+                    : l10n.homeNothingYetMessageNoPlayer,
+                actionIcon: Icons.search,
+                actionLabel: l10n.homeFindMusic,
+                onAction: () =>
+                    ShellNavigationService.requestTab(ShellTab.search),
+              )
+            : EmptyState(
+                icon: Icons.music_note,
+                title: l10n.homeNothingYetTitle,
+                message: showPlayer
+                    ? l10n.homeNothingYetMessage
+                    : l10n.homeNothingYetMessageNoPlayer,
+                action: ExpressiveButton(
+                  onPressed: () =>
+                      ShellNavigationService.requestTab(ShellTab.search),
+                  icon: const Icon(Icons.search),
+                  child: Text(l10n.homeFindMusic),
+                ),
+              ),
       );
       if (mornye && sections.isEmpty) return nothingYet;
     }
@@ -819,17 +831,26 @@ class _HomeSections extends ConsumerWidget {
         constraints: BoxConstraints(
           minHeight: MediaQuery.sizeOf(context).height * (mornye ? 0.5 : 0.3),
         ),
-        child: EmptyState(
-          icon: Icons.visibility_off_outlined,
-          title: l10n.homeAllHiddenTitle,
-          message: l10n.homeAllHiddenMessage,
-          action: ExpressiveButton(
-            onPressed: () =>
-                pushPage<void>(context, (_) => const HomeLayoutPage()),
-            icon: const Icon(Icons.tune),
-            child: Text(l10n.homeEdit),
-          ),
-        ),
+        child: _homeMornyeDesktop(context)
+            ? _HomeDesktopEmpty(
+                title: l10n.homeAllHiddenTitle,
+                message: l10n.homeAllHiddenMessage,
+                actionIcon: Icons.tune,
+                actionLabel: l10n.homeEdit,
+                onAction: () =>
+                    pushPage<void>(context, (_) => const HomeLayoutPage()),
+              )
+            : EmptyState(
+                icon: Icons.visibility_off_outlined,
+                title: l10n.homeAllHiddenTitle,
+                message: l10n.homeAllHiddenMessage,
+                action: ExpressiveButton(
+                  onPressed: () =>
+                      pushPage<void>(context, (_) => const HomeLayoutPage()),
+                  icon: const Icon(Icons.tune),
+                  child: Text(l10n.homeEdit),
+                ),
+              ),
       );
       if (mornye) return allHidden;
     }
@@ -877,12 +898,22 @@ class _HomeEditButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Center(
-    child: ExpressiveButton(
-      text: true,
-      onPressed: () => pushPage<void>(context, (_) => const HomeLayoutPage()),
-      icon: const Icon(Icons.tune),
-      child: Text(context.l10n.homeEdit),
-    ),
+    // A neutral capsule on a computer, as beside an album's Play.
+    child: _homeMornyeDesktop(context)
+        ? HeaderFilledButton(
+            icon: Icons.tune,
+            label: context.l10n.homeEdit,
+            tonal: true,
+            onPressed: () =>
+                pushPage<void>(context, (_) => const HomeLayoutPage()),
+          )
+        : ExpressiveButton(
+            text: true,
+            onPressed: () =>
+                pushPage<void>(context, (_) => const HomeLayoutPage()),
+            icon: const Icon(Icons.tune),
+            child: Text(context.l10n.homeEdit),
+          ),
   );
 }
 
@@ -1205,6 +1236,98 @@ class _HomeContinueListeningCardState
       ),
     );
 
+    if (_homeMornyeDesktop(context)) {
+      // No card on a computer: the cover and text sit on the page, with the
+      // album page's Play capsule as the one action.
+      const coverSize = 120.0;
+      final VoidCallback? open = isLoading
+          ? null
+          : current == null
+          ? () => _resume(openPlayer: true)
+          : _openPlayer;
+      return Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: Padding(
+          padding: const EdgeInsetsDirectional.only(start: 8),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              maxWidth: _homeDesktopRowsMaxWidth,
+            ),
+            child: Row(
+              children: [
+                _HomeDesktopPress(
+                  onTap: open,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: SizedBox.square(
+                      dimension: coverSize,
+                      child: artwork(coverSize),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _HomeDesktopPress(
+                        onTap: open,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              mediaItem.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: textTheme.bodyMedium?.copyWith(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w600,
+                                letterSpacing: 0,
+                                color: colorScheme.onSurface,
+                              ),
+                            ),
+                            if (artist.isNotEmpty || album.isNotEmpty)
+                              Text(
+                                [
+                                  artist,
+                                  if (album != mediaItem.title) album,
+                                ].where((part) => part.isNotEmpty).join(' · '),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: textTheme.bodySmall?.copyWith(
+                                  fontSize: 13,
+                                  letterSpacing: 0,
+                                  color: colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      SizedBox(width: 200, child: progress),
+                      const SizedBox(height: 16),
+                      HeaderFilledButton(
+                        icon: isPlaying ? Icons.pause : Icons.play_arrow,
+                        label: isPlaying
+                            ? context.l10n.actionPause
+                            : context.l10n.tooltipPlay,
+                        onPressed: isLoading
+                            ? null
+                            : current == null
+                            ? _resume
+                            : () => controller.togglePlayPause(isPlaying),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
     final Widget content;
     if (hero) {
       content = Padding(
@@ -1331,6 +1454,14 @@ class _HomeContinueListeningProgress extends ConsumerWidget {
     final progress = durationMs > 0
         ? (positionMs / durationMs).clamp(0.0, 1.0)
         : 0.0;
+    if (_homeMornyeDesktop(context)) {
+      return RepaintBoundary(
+        child: Directionality(
+          textDirection: TextDirection.ltr,
+          child: _HomeDesktopProgress(value: progress),
+        ),
+      );
+    }
     // Repaints on every position tick without repainting the sections.
     return RepaintBoundary(
       child: Directionality(
