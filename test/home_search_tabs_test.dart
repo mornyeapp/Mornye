@@ -84,7 +84,10 @@ void main() {
               .value,
           closeTo(23 / 180, 0.001),
         );
-        await tester.tap(findByTooltip('Play'));
+        // A Mornye computer labels the button instead of giving it a tooltip.
+        await tester.tap(
+          desktop && mornye ? find.text('Play') : findByTooltip('Play'),
+        );
         await tester.pumpAndSettle();
         expect(controller.resumes, 1);
         expect(tester.takeException(), isNull);
