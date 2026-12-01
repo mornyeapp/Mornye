@@ -12,6 +12,8 @@ import 'package:mornye/screens/music_recognition_screen.dart';
 import 'package:mornye/services/music_recognition.dart';
 import 'package:mornye/services/music_recognition_library.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/settings_group.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 RecognizedSong song({
@@ -757,6 +759,79 @@ void main() {
         expect(find.text('Microphone access is off'), findsOneWidget);
       });
     }
+
+    testWidgets('a Mornye computer sets a calm centered state in small type', (
+      tester,
+    ) async {
+      SharedPreferences.setMockInitialValues({});
+      debugDesktopPlatformOverride = true;
+      addTearDown(() => debugDesktopPlatformOverride = null);
+      tester.view.physicalSize = const Size(1200, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final mic = FakeMicrophone();
+      final recognizer = FakeRecognizer();
+      final theme = MornyeTheme.build(Brightness.dark);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            recognitionMicrophoneProvider.overrideWithValue(mic),
+            musicRecognizerProvider.overrideWithValue(recognizer),
+            recognitionLibraryProvider.overrideWithValue(FakeLibrary()),
+            playbackPlayingProvider.overrideWith((ref) => false),
+          ],
+          child: MaterialApp(
+            theme: theme,
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const MusicRecognitionScreen(listenOnOpen: false),
+          ),
+        ),
+      );
+      await settle(tester);
+      // The window keeps its own gray instead of the black settings page.
+      expect(
+        tester.widget<Scaffold>(find.byType(Scaffold)).backgroundColor ??
+            Theme.of(
+              tester.element(find.byType(Scaffold)),
+            ).scaffoldBackgroundColor,
+        theme.scaffoldBackgroundColor,
+      );
+      final title = tester.widget<Text>(find.text("What's playing?"));
+      expect(title.style?.fontSize, 15);
+      expect(
+        tester.getSize(find.bySemanticsLabel('Start listening')).width,
+        96,
+      );
+
+      await tester.tap(find.bySemanticsLabel('Start listening'));
+      await settle(tester);
+      mic.feed(4);
+      await settle(tester);
+      recognizer.reply(
+        RecognitionMatched(
+          RecognizedSong(
+            key: '9',
+            title: 'Found Song',
+            artist: 'Found Artist',
+            album: 'Found Album',
+            recognizedAt: DateTime.utc(2026),
+          ),
+        ),
+      );
+      await settle(tester);
+      expect(find.text('Search in Mornye'), findsOneWidget);
+      expect(find.text('Open in Shazam'), findsOneWidget);
+      expect(find.text('Listen Again'), findsOneWidget);
+      expect(find.text('Found Album'), findsOneWidget);
+      // Details and history sit on hairlines, not in filled groups.
+      expect(find.byType(SettingsGroup), findsNothing);
+      expect(find.byType(ListTile), findsNothing);
+      expect(find.text('Recently Identified'), findsOneWidget);
+      final history = tester.widget<Text>(find.text('Found Song').last);
+      expect(history.style?.fontSize, 13);
+      expect(tester.takeException(), isNull);
+    });
   });
 }
 
