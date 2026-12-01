@@ -15,6 +15,7 @@ import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/expressive_button_group.dart';
 import 'package:mornye/widgets/home_pin_action.dart';
 import 'package:mornye/theme/app_tokens.dart';
+import 'package:mornye/theme/mornye_icons.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/page_transitions.dart';
 import 'package:mornye/widgets/song_row_tap.dart';
@@ -1083,13 +1084,21 @@ class _LibraryTracksFolderScreenState
         : null;
 
     final cacheWidth = detailHeaderCoverCacheWidth(context);
+    // A Mornye computer draws the empty cover's glyph in its own icon set.
+    final coverGlyph = isDesktopPlatform && context.isMornye
+        ? mornyeIconFor(
+            widget.mode == LibraryTracksFolderMode.playlist
+                ? Icons.queue_music_rounded
+                : _modeIcon(),
+          )
+        : _modeIcon();
     final coverFallback = Container(
       color: colorScheme.surfaceContainerHighest,
-      child: Icon(_modeIcon(), size: 80, color: colorScheme.onSurfaceVariant),
+      child: Icon(coverGlyph, size: 80, color: colorScheme.onSurfaceVariant),
     );
     Widget squarePlaceholder() => Container(
       color: colorScheme.surfaceContainerHighest,
-      child: Icon(_modeIcon(), size: 48, color: colorScheme.onSurfaceVariant),
+      child: Icon(coverGlyph, size: 48, color: colorScheme.onSurfaceVariant),
     );
 
     final Widget background = hasCustomCover
@@ -1149,12 +1158,34 @@ class _LibraryTracksFolderScreenState
         ),
     ];
 
+    // A Mornye computer sets this header as the album pages': no title in
+    // the toolbar at rest, the small back button, and the action row from
+    // the title's edge.
+    final plain = isDesktopPlatform && context.isMornye;
+    Widget back({double? buttonSize, double iconSize = 22}) =>
+        HeaderCircleButton(
+          icon: isSelectionMode || _editingOrder
+              ? Icons.close
+              : Icons.arrow_back,
+          tooltip: isSelectionMode || _editingOrder
+              ? MaterialLocalizations.of(context).closeButtonTooltip
+              : MaterialLocalizations.of(context).backButtonTooltip,
+          buttonSize: buttonSize,
+          iconSize: iconSize,
+          onPressed: _editingOrder
+              ? _cancelOrder
+              : isSelectionMode
+              ? exitSelectionMode
+              : () => Navigator.pop(context),
+        );
     return AlbumDetailHeader(
       title: title,
       appBarTitle: _editingOrder
           ? context.l10n.playlistEditOrder
           : isSelectionMode
           ? context.l10n.selectionSelected(selectedIds.length)
+          : plain
+          ? null
           : title,
       expandedHeight: expandedHeight,
       showTitleInAppBar: false,
@@ -1194,52 +1225,54 @@ class _LibraryTracksFolderScreenState
               items: [
                 HeaderMetaItem(
                   context.l10n.tracksCount(entries.length),
-                  icon: _modeIcon(),
+                  icon: plain ? null : _modeIcon(),
                 ),
               ],
             )
           : null,
       // Play is the one wide action, between Download All and Shuffle.
-      actions: entries.isNotEmpty && !_editingOrder
-          ? ExpressiveButtonGroup(
+      actions: entries.isEmpty || _editingOrder
+          ? null
+          : plain
+          // Shuffle, Play, then Download All, as the album pages order them.
+          ? Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 12,
+              children: [
+                _buildShuffleButton(),
+                _buildPlayAllCenterButton(_folderData.tracks),
+                _buildDownloadAllCenterButton(_folderData.tracks),
+              ],
+            )
+          : ExpressiveButtonGroup(
               flexible: const {1},
               spacing: 8,
               children: [
                 _buildDownloadAllCenterButton(_folderData.tracks),
                 _buildPlayAllCenterButton(_folderData.tracks),
-                HeaderCircleButton(
-                  key: const ValueKey('collection-shuffle'),
-                  icon: Icons.shuffle,
-                  tooltip: context.l10n.actionShuffle,
-                  tonal: true,
-                  onPressed: () => _shuffleAll(_folderData.tracks),
-                ),
+                _buildShuffleButton(),
               ],
-            )
-          : null,
+            ),
       appBarActions: [
         if (toolbarActions.isNotEmpty)
           HeaderToolbarGroup(children: toolbarActions),
       ],
       moreMenu: moreMenu,
-      // Centered so the tight leading slot cannot stretch it.
-      leading: Center(
-        child: HeaderCircleButton(
-          icon: isSelectionMode || _editingOrder
-              ? Icons.close
-              : Icons.arrow_back,
-          tooltip: isSelectionMode || _editingOrder
-              ? MaterialLocalizations.of(context).closeButtonTooltip
-              : MaterialLocalizations.of(context).backButtonTooltip,
-          onPressed: _editingOrder
-              ? _cancelOrder
-              : isSelectionMode
-              ? exitSelectionMode
-              : () => Navigator.pop(context),
-        ),
-      ),
+      // Centered so the tight leading slot cannot stretch it; the computer
+      // header of Mornye places its 36 pt button itself.
+      leading: plain
+          ? back(buttonSize: 36, iconSize: 18)
+          : Center(child: back()),
     );
   }
+
+  Widget _buildShuffleButton() => HeaderCircleButton(
+    key: const ValueKey('collection-shuffle'),
+    icon: Icons.shuffle,
+    tooltip: context.l10n.actionShuffle,
+    tonal: true,
+    onPressed: () => _shuffleAll(_folderData.tracks),
+  );
 
   Widget _buildPlayAllCenterButton(List<Track> tracks) {
     return HeaderFilledButton(

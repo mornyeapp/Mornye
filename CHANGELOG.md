@@ -25,6 +25,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 ### Improved
 
 - **Suggested songs on a computer**: In the Mornye style, the suggested songs under a playlist or album now continue the song list above them: a small heading, the same columns without a second header, and an add button on every row. On a computer in either style, the add button and the menu button of a suggested song no longer run past the end of the row.
+- **Playlist pages on a computer match album pages**: In the Mornye style, a playlist, Loved and Wishlist page now set Shuffle, Play and Download All from the title's edge as an album page does, with the small back button and no second title in the toolbar.
 - **Settings on a computer is a list again**: In the Mornye style, Settings shows its categories in a list beside the page, as before 5.5.0, instead of a row of tabs above a centered form.
 - **Faster SMB libraries**: Mornye now reads two files from an SMB share at the same time and keeps folders on a connection of their own. Scanning a NAS library is quicker, and folders open without waiting behind the song that is playing.
 - **Pages scroll under the status bar**: In the Mornye style on a phone, Home, Library, Radio and the other tabs now show their content passing behind the status bar under a soft fade, instead of cutting it off at a solid band.

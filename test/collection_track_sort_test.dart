@@ -324,4 +324,43 @@ void main() {
     expect(findByTooltip('Sort Songs'), findsNothing);
     expect(tester.takeException(), isNull);
   });
+
+  for (final mornye in [false, true]) {
+    testWidgets('a playlist header on a computer, Mornye=$mornye', (
+      tester,
+    ) async {
+      await _open(tester, desktop: true, mornye: mornye);
+      double x(Finder finder) => tester.getCenter(finder).dx;
+      final shuffle = x(find.byKey(const ValueKey('collection-shuffle')));
+      final play = x(find.text('Play'));
+      final download = x(find.byKey(const ValueKey('collection-download-all')));
+      final toolbarTitle = tester.widget<AnimatedOpacity>(
+        find
+            .ancestor(
+              of: find.text('My mix'),
+              matching: find.byType(AnimatedOpacity),
+            )
+            .first,
+      );
+      if (mornye) {
+        // As on an album page: Shuffle, Play, then Download All, from the
+        // title's edge, and no second title in the toolbar.
+        expect(shuffle, lessThan(play));
+        expect(play, lessThan(download));
+        expect(
+          tester
+              .getTopLeft(find.byKey(const ValueKey('collection-shuffle')))
+              .dx,
+          tester.getTopLeft(find.text('My mix').last).dx,
+        );
+        expect(toolbarTitle.opacity, 0);
+        expect(tester.getSize(findByTooltip('Back')), const Size(36, 36));
+      } else {
+        expect(download, lessThan(play));
+        expect(play, lessThan(shuffle));
+        expect(toolbarTitle.opacity, 1);
+      }
+      expect(tester.takeException(), isNull);
+    });
+  }
 }
