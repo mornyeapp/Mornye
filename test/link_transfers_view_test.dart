@@ -171,7 +171,9 @@ void main() {
       await _pump(
         tester,
         mornye: mornye,
-        transfers: [_running, _queued, _done, _failed],
+        // A 400 tall window keeps the title in the toolbar, so the list
+        // needs every kind of transfer to scroll past 100.
+        transfers: [_running, _queued, _done, _cancelled, _failed],
       );
       tester.view.physicalSize = const Size(800, 400);
       await _settle(tester);
