@@ -1,3 +1,4 @@
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,6 +7,8 @@ import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/services/playlist_sources.dart';
+import 'package:mornye/theme/mornye_icons.dart';
+import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_folders.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/logger.dart';
@@ -15,6 +18,8 @@ import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/animation_utils.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
+import 'package:mornye/widgets/desktop/desktop_plain_row.dart';
+import 'package:mornye/widgets/desktop/desktop_sheet_controls.dart';
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/playlist_picker_sheet.dart';
 
@@ -29,48 +34,54 @@ Future<void> showCreatePlaylistSheet(
   WidgetRef ref,
 ) async {
   final l10n = context.l10n;
+  final sources = [
+    (
+      _PlaylistSource.empty,
+      Icons.playlist_add,
+      l10n.playlistCreateEmpty,
+      l10n.playlistCreateEmptySubtitle,
+    ),
+    (
+      _PlaylistSource.folder,
+      Icons.folder_outlined,
+      l10n.playlistCreateFromFolder,
+      l10n.playlistCreateFromFolderSubtitle,
+    ),
+    (
+      _PlaylistSource.file,
+      Icons.file_open_outlined,
+      l10n.playlistImportFile,
+      l10n.playlistImportFileSubtitle,
+    ),
+  ];
   final source = await showAppScrollableBottomSheet<_PlaylistSource>(
     context: context,
     title: l10n.collectionCreatePlaylist,
-    builder: (sheetContext, controller) => SingleChildScrollView(
-      controller: controller,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          AppSheetOptions(
-            children: [
-              for (final (source, icon, title, subtitle) in [
-                (
-                  _PlaylistSource.empty,
-                  Icons.playlist_add,
-                  l10n.playlistCreateEmpty,
-                  l10n.playlistCreateEmptySubtitle,
-                ),
-                (
-                  _PlaylistSource.folder,
-                  Icons.folder_outlined,
-                  l10n.playlistCreateFromFolder,
-                  l10n.playlistCreateFromFolderSubtitle,
-                ),
-                (
-                  _PlaylistSource.file,
-                  Icons.file_open_outlined,
-                  l10n.playlistImportFile,
-                  l10n.playlistImportFileSubtitle,
-                ),
-              ])
-                AppSheetOption(
-                  leading: AppIcon(icon),
-                  title: Text(title),
-                  subtitle: Text(subtitle),
-                  onTap: () => Navigator.pop(sheetContext, source),
-                ),
-            ],
-          ),
-          const SizedBox(height: 16),
-        ],
-      ),
-    ),
+    builder: (sheetContext, controller) {
+      if (sheetContext.isMornye && isDesktopPlatform) {
+        return _DesktopSourceList(controller: controller, sources: sources);
+      }
+      return SingleChildScrollView(
+        controller: controller,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            AppSheetOptions(
+              children: [
+                for (final (source, icon, title, subtitle) in sources)
+                  AppSheetOption(
+                    leading: AppIcon(icon),
+                    title: Text(title),
+                    subtitle: Text(subtitle),
+                    onTap: () => Navigator.pop(sheetContext, source),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 16),
+          ],
+        ),
+      );
+    },
   );
   if (source == null || !context.mounted) return;
   switch (source) {
@@ -201,6 +212,52 @@ Future<void> _importFile(BuildContext context, WidgetRef ref) async {
   );
 }
 
+/// The ways to start a playlist for Mornye on a computer: plain rows with
+/// hairlines under the sheet's title, then Cancel at the bottom end.
+class _DesktopSourceList extends StatelessWidget {
+  const _DesktopSourceList({required this.controller, required this.sources});
+
+  final ScrollController controller;
+  final List<(_PlaylistSource, IconData, String, String)> sources;
+
+  @override
+  Widget build(BuildContext context) {
+    final chevron = Icon(
+      CupertinoIcons.chevron_forward,
+      size: 12,
+      color: Theme.of(context).colorScheme.onSurfaceVariant,
+    );
+    return SingleChildScrollView(
+      key: const ValueKey('create-playlist-desktop'),
+      controller: controller,
+      padding: const EdgeInsets.symmetric(horizontal: 24),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final (i, (source, icon, title, subtitle)) in sources.indexed)
+            DesktopPlainRow(
+              icon: mornyeIconFor(icon),
+              title: title,
+              subtitle: subtitle,
+              trailing: chevron,
+              rule: i < sources.length - 1,
+              onTap: () => Navigator.pop(context, source),
+            ),
+          DesktopSheetButtons(
+            children: [
+              DesktopPushButton(
+                label: context.l10n.dialogCancel,
+                onPressed: () => Navigator.pop(context),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _FolderList extends StatefulWidget {
   const _FolderList({required this.folders, required this.controller});
 
@@ -264,6 +321,9 @@ class _FolderListState extends State<_FolderList> {
         final folders = snapshot.hasError
             ? const <LibraryFolder>[]
             : snapshot.data;
+        if (context.isMornye && isDesktopPlatform) {
+          return _buildDesktop(context, folders);
+        }
         if (folders == null) {
           // Skeleton rows in the geometry of the folder rows below.
           return SingleChildScrollView(
@@ -367,6 +427,75 @@ class _FolderListState extends State<_FolderList> {
           },
         );
       },
+    );
+  }
+
+  /// Mornye on a computer: Browse and the Library's folders as plain rows,
+  /// a small spinner while they load and a gray line when there are none.
+  Widget _buildDesktop(BuildContext context, List<LibraryFolder>? folders) {
+    final l10n = context.l10n;
+    final colors = Theme.of(context).colorScheme;
+    final rows = <Widget>[
+      DesktopPlainRow(
+        key: const ValueKey('create-playlist-browse'),
+        icon: CupertinoIcons.folder_open,
+        title: l10n.playlistBrowseFolder,
+        subtitle: _browseNotice ?? l10n.playlistBrowseFolderSubtitle,
+        trailing: _browsing
+            ? const AppLoadingIndicator(size: 16, strokeWidth: 2)
+            : null,
+        rule: folders != null && folders.isNotEmpty,
+        onTap: _browsing ? null : _browse,
+      ),
+      for (final (i, folder) in (folders ?? const <LibraryFolder>[]).indexed)
+        if (l10n.tracksCount(folder.ids.length) case final count)
+          DesktopPlainRow(
+            icon: CupertinoIcons.folder,
+            title: folder.name,
+            subtitle: folder.path.isEmpty ? count : '$count · ${folder.path}',
+            rule: i < folders!.length - 1,
+            onTap: () => Navigator.pop(context, folder),
+          ),
+    ];
+    return ListView(
+      key: const ValueKey('create-playlist-folders-desktop'),
+      controller: widget.controller,
+      padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
+      children: [
+        ...rows,
+        if (folders == null)
+          const Padding(
+            padding: EdgeInsets.all(18),
+            child: Center(child: AppLoadingIndicator(size: 16, strokeWidth: 2)),
+          )
+        else if (folders.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 18),
+            child: Column(
+              spacing: 3,
+              children: [
+                Text(
+                  l10n.playlistFolderPickerEmptyTitle,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 13,
+                    height: 16 / 13,
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+                Text(
+                  l10n.playlistFolderPickerEmpty,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 11,
+                    height: 14 / 11,
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
     );
   }
 }

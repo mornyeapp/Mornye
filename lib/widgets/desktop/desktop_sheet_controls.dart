@@ -50,11 +50,15 @@ class DesktopSheetChoiceRow extends StatefulWidget {
     this.note,
     this.labelTrailing,
     this.rule = true,
+    this.leadingWidth = 30,
   });
 
   static const double height = 30;
 
   final String label;
+
+  /// Where the label starts; 30 lines it up with a [DesktopPlainRow]'s title.
+  final double leadingWidth;
 
   /// An 11 pt gray note after the label.
   final String? note;
@@ -84,8 +88,7 @@ class _DesktopSheetChoiceRowState extends State<DesktopSheetChoiceRow> {
     final leading = widget.leading;
     final note = widget.note;
     final labelTrailing = widget.labelTrailing;
-    // The text lines up with a [DesktopPlainRow]'s title.
-    final indent = leading == null ? 0.0 : 30.0;
+    final indent = leading == null ? 0.0 : widget.leadingWidth;
     return FocusableActionDetector(
       enabled: onTap != null,
       onShowFocusHighlight: (value) => setState(() => _focused = value),
@@ -135,10 +138,7 @@ class _DesktopSheetChoiceRowState extends State<DesktopSheetChoiceRow> {
                             width: indent,
                             child: Align(
                               alignment: AlignmentDirectional.centerStart,
-                              child: SizedBox.square(
-                                dimension: 16,
-                                child: leading,
-                              ),
+                              child: leading,
                             ),
                           ),
                         Expanded(

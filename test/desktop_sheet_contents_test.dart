@@ -12,8 +12,12 @@ import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/services/album_gap_fill.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/widgets/album_gap_fill_sheet.dart';
+import 'package:mornye/widgets/create_playlist_sheet.dart';
+import 'package:mornye/widgets/desktop/desktop_page_controls.dart';
 import 'package:mornye/widgets/desktop/desktop_plain_row.dart';
+import 'package:mornye/widgets/playlist_picker_sheet.dart';
 import 'package:mornye/widgets/desktop/desktop_sheet_controls.dart';
 import 'package:mornye/widgets/download_service_picker.dart';
 import 'package:mornye/widgets/expressive_button.dart';
@@ -263,5 +267,113 @@ void main() {
       );
       expect(find.byType(ExpressiveButton), findsNWidgets(2));
     });
+  });
+
+  group('playlist picker', () {
+    const track = Track(
+      id: 'song',
+      name: 'Song',
+      artistName: 'Artist',
+      albumName: 'Album',
+      duration: 180,
+    );
+    final summaries = libraryPlaylistPickerSummariesProvider.overrideWith(
+      (ref, request) async => const [
+        PlaylistPickerSummary(
+          id: 'a',
+          name: 'Evening',
+          trackCount: 3,
+          containsAllRequestedTracks: false,
+        ),
+        PlaylistPickerSummary(
+          id: 'b',
+          name: 'Focus',
+          trackCount: 8,
+          containsAllRequestedTracks: true,
+        ),
+      ],
+    );
+
+    testWidgets('Mornye computer lists playlists as 48 pt rows with '
+        'checkboxes', (tester) async {
+      await _pump(
+        tester,
+        mornye: true,
+        open: (context, ref) =>
+            showAddTracksToPlaylistSheet(context, ref, [track]),
+        overrides: [summaries],
+      );
+      expect(
+        find.byKey(const ValueKey('playlist-picker-desktop')),
+        findsOneWidget,
+      );
+      final evening = find.byKey(const ValueKey('playlist-picker-a'));
+      expect(tester.getSize(evening).height, 48);
+      DesktopCheckRow box(String id) => tester.widget<DesktopCheckRow>(
+        find.descendant(
+          of: find.byKey(ValueKey('playlist-picker-$id')),
+          matching: find.byType(DesktopCheckRow),
+        ),
+      );
+      // A playlist that holds the song already stays checked and disabled.
+      expect(box('b').value, isTrue);
+      expect(box('b').onChanged, isNull);
+      expect(box('a').value, isFalse);
+      await tester.tap(evening);
+      await tester.pump();
+      expect(box('a').value, isTrue);
+      final done = tester.widget<DesktopPushButton>(
+        find.byType(DesktopPushButton),
+      );
+      expect(done.isDefault, isTrue);
+    });
+
+    testWidgets('Material keeps its list tiles', (tester) async {
+      await _pump(
+        tester,
+        mornye: false,
+        open: (context, ref) =>
+            showAddTracksToPlaylistSheet(context, ref, [track]),
+        overrides: [summaries],
+      );
+      expect(
+        find.byKey(const ValueKey('playlist-picker-desktop')),
+        findsNothing,
+      );
+      expect(find.byType(DesktopPushButton), findsNothing);
+      expect(find.byType(ListTile), findsWidgets);
+    });
+  });
+
+  group('create playlist', () {
+    for (final mornye in [true, false]) {
+      testWidgets('Mornye=$mornye offers the same three sources', (
+        tester,
+      ) async {
+        await _pump(
+          tester,
+          mornye: mornye,
+          open: (context, ref) => showCreatePlaylistSheet(context, ref),
+        );
+        final desktop = find.byKey(const ValueKey('create-playlist-desktop'));
+        expect(desktop, mornye ? findsOneWidget : findsNothing);
+        expect(
+          find.byType(DesktopPlainRow),
+          mornye ? findsNWidgets(3) : findsNothing,
+        );
+        for (final title in [
+          'Empty playlist',
+          'From a folder',
+          'Import playlist file',
+        ]) {
+          expect(find.text(title), findsOneWidget);
+        }
+        if (mornye) {
+          await tester.tap(find.widgetWithText(DesktopPushButton, 'Cancel'));
+          await tester.pumpAndSettle();
+          expect(desktop, findsNothing);
+        }
+      });
+    }
   });
 }
