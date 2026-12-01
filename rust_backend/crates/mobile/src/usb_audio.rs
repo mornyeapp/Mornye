@@ -9,6 +9,8 @@ mod framing;
 #[cfg(any(test, target_os = "android"))]
 mod losses;
 mod resample;
+#[cfg(any(test, target_os = "android"))]
+mod settle;
 #[cfg(target_os = "android")]
 #[allow(unsafe_code)] // libusb ownership is confined to this worker module.
 mod transport;

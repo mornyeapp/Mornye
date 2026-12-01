@@ -4,6 +4,7 @@ use super::{
     UsbHardwareVolume, UsbOutputFormat,
     descriptors::{self, Alternate, Endpoint, PacketClock},
     losses::{self, Losses, Outcome},
+    settle,
     volume::{self, Volume},
 };
 use libusb1_sys as usb;
@@ -577,7 +578,9 @@ impl Session {
         };
         check(unsafe { usb::libusb_handle_events_timeout(self.context, &timeout) })
     }
-    fn drain(&mut self) {
+    /// Cancels every pending transfer. False when libusb did not confirm them
+    /// all within [`settle::LIMIT`]; those transfers are then leaked.
+    fn drain(&mut self) -> bool {
         for slot in self.slots.iter_mut().chain(self.feedback_slot.iter_mut()) {
             if slot.pending {
                 unsafe {
@@ -587,14 +590,30 @@ impl Session {
         }
         // Cancellation is asynchronous. Keep every buffer and the context alive
         // until libusb acknowledges it, including USB detach and error paths.
-        while self
-            .slots
-            .iter()
-            .chain(self.feedback_slot.iter())
-            .any(|s| s.pending)
-        {
-            let _ = self.events();
+        let settled = settle::settle(
+            settle::LIMIT,
+            || {
+                self.slots
+                    .iter()
+                    .chain(self.feedback_slot.iter())
+                    .any(|s| s.pending)
+            },
+            || {
+                let _ = self.events();
+            },
+        );
+        if !settled {
+            // Never freed: libusb may still hold them, so closing cannot hang.
+            let (pending, kept) = std::mem::take(&mut self.slots)
+                .into_iter()
+                .partition::<Vec<_>, _>(|s| s.pending);
+            self.slots = kept;
+            std::mem::forget(pending);
+            if self.feedback_slot.as_ref().is_some_and(|s| s.pending) {
+                std::mem::forget(self.feedback_slot.take());
+            }
         }
+        settled
     }
     fn run(&mut self, shared: &Shared) -> Result<(), String> {
         let frame = self.format.subslot as usize * self.format.channels as usize;
@@ -634,7 +653,9 @@ impl Session {
             }
             if s.flush != s.flushed {
                 drop(s);
-                self.drain();
+                if !self.drain() {
+                    return Err("USB cancellation timed out".into());
+                }
                 s = shared.0.lock().unwrap();
                 s.bytes.clear();
                 s.frames = 0;
