@@ -112,6 +112,8 @@ public:
                 ->setPerformanceMode(oboe::PerformanceMode::LowLatency)
                 ->setUsage(oboe::Usage::Media)
                 ->setContentType(oboe::ContentType::Music)
+                // Oboe 1.11.2 defaults to Auto; a spatializer would alter bit-perfect output.
+                ->setSpatializationBehavior(oboe::SpatializationBehavior::Never)
                 ->setSampleRate(rate)->setChannelCount(channels)->setFormat(format)
                 ->setDeviceId(device)->setDataCallback(this)
                 ->setChannelConversionAllowed(false)->setFormatConversionAllowed(false)

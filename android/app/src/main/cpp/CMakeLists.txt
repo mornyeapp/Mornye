@@ -78,8 +78,8 @@ set(WAVPACK_ENABLE_ASM OFF CACHE BOOL "" FORCE)
 
 # Immutable releases plus checksums keep local and CI builds identical.
 FetchContent_Declare(oboe
-    URL https://github.com/google/oboe/archive/refs/tags/1.11.0.tar.gz
-    URL_HASH SHA256=0ccf2110640a2b4489f1c93a404f2978656b434d8c5dc9cb6258f9cc95c79b15)
+    URL https://github.com/google/oboe/archive/refs/tags/1.11.2.tar.gz
+    URL_HASH SHA256=fcd94c23221770dd720c458c0f49794c4adbb94568ccdf5aaa05a3bcb1e46bf6)
 FetchContent_Declare(wavpack
     URL https://github.com/dbry/WavPack/archive/refs/tags/5.9.0.tar.gz
     URL_HASH SHA256=2a53e50aefd8c9f04a0828a0e1ef77b6f4c17b0ef6964ad234ab295f313b7d6d)

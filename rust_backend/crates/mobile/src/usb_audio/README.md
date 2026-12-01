@@ -100,9 +100,9 @@ tests and successful ARM32/ARM64 builds do not establish DAC compatibility.
 
 ## DAP PCM hi-res
 
-The separate **DAP hi-res (AAudio exclusive)** option uses Oboe 1.11.0 on Android
+The separate **DAP hi-res (AAudio exclusive)** option uses Oboe 1.11.2 on Android
 8.1+. It opens at the source rate/channels and sufficient precision, with Oboe
-conversion disabled. Integer PCM is padded losslessly when necessary; float
+conversion and spatialization disabled. Integer PCM is padded losslessly when necessary; float
 output is allowed only for <=24-bit sources with exact representation. A bounded
 single-producer/single-consumer queue feeds the audio callback without allocation,
 locking or file I/O. Hardware timestamps exclude inserted silence from position.

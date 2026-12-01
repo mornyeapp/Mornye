@@ -261,7 +261,7 @@ flutter {
 }
 
 dependencies {
-    compileOnly("org.checkerframework:checker-qual:3.43.0")
+    compileOnly("org.checkerframework:checker-qual:4.4.0")
     val discordSdk = file("../../third_party/mornye_discord/sdk/discord_partner_sdk.aar")
     if (discordSdkEnabled && discordSdk.exists()) {
         implementation(files(discordSdk))
