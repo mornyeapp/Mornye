@@ -376,6 +376,39 @@ class HiResSpectrumOverlay extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final l10n = context.l10n;
+    if (desktopInfoLayout(context)) {
+      // On the window like the single report: system axis text, caption under.
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Semantics(
+            label: l10n.hiResBatchSpectrumSemantics(lines.length),
+            child: SizedBox(
+              height: 132,
+              width: double.infinity,
+              child: CustomPaint(
+                painter: _SpectrumPainter(
+                  lines: lines,
+                  grid: Color.lerp(cs.surface, cs.onSurface, 0.3)!,
+                  label: cs.onSurfaceVariant,
+                  marker: cs.onSurfaceVariant,
+                  textScaler: MediaQuery.textScalerOf(context),
+                  labelSize: 10,
+                  fontFamily: Theme.of(context).textTheme.bodySmall?.fontFamily,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 4),
+          ExcludeSemantics(
+            child: Text(
+              l10n.hiResReportSpectrum,
+              style: desktopInfoNoteStyle(context),
+            ),
+          ),
+        ],
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
