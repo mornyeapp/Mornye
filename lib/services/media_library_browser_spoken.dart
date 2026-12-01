@@ -240,7 +240,7 @@ class _SpokenBrowser {
   static Future<String?> _downloaded(PodcastEpisodeRecord record) async {
     final path = record.downloadedPath;
     if (path == null || path.isEmpty) return null;
-    return await File(path).exists() ? path : null;
+    return await fileExists(path) ? path : null;
   }
 
   Future<List<PlayableMedia>> _episodePlayables(

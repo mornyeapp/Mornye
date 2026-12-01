@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -18,6 +17,7 @@ import 'package:mornye/services/podcasts/podcast_opml.dart';
 import 'package:mornye/services/podcasts/podcast_refresher.dart';
 import 'package:mornye/services/podcasts/podcast_repository.dart';
 import 'package:mornye/services/spoken_playables.dart';
+import 'package:mornye/utils/file_access.dart' show fileExists;
 import 'package:mornye/utils/logger.dart';
 
 export 'package:mornye/services/podcasts/podcast_database.dart'
@@ -60,6 +60,11 @@ final podcastDownloadsProvider = Provider<PodcastDownloads>((ref) {
   ref.listen<String>(
     settingsProvider.select((settings) => settings.downloadNetworkMode),
     (_, mode) => downloads.networkMode = mode,
+    fireImmediately: true,
+  );
+  ref.listen<String>(
+    settingsProvider.select((settings) => settings.podcastFolder),
+    (_, folder) => downloads.folder = folder,
     fireImmediately: true,
   );
   unawaited(downloads.load());
@@ -758,7 +763,7 @@ class PodcastActions {
     if (candidates.isEmpty) return const {};
     final entries = candidates.entries.toList(growable: false);
     final exists = await Future.wait([
-      for (final entry in entries) File(entry.value).exists(),
+      for (final entry in entries) fileExists(entry.value),
     ]);
     return {
       for (var i = 0; i < entries.length; i++)

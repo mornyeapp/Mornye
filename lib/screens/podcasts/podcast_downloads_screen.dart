@@ -1,11 +1,10 @@
-import 'dart:io';
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/podcast_provider.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
+import 'package:mornye/utils/file_access.dart' show fileStat;
 import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/utils/string_utils.dart';
 import 'package:mornye/widgets/animation_utils.dart';
@@ -51,11 +50,8 @@ final podcastDownloadEntriesProvider =
                   record.downloadState == 'done'
             ? record.downloadedPath
             : null;
-        int? bytes;
-        if (path != null) {
-          final file = File(path);
-          bytes = await file.exists() ? await file.length() : null;
-        }
+        final stat = path == null ? null : await fileStat(path);
+        final bytes = stat == null ? null : stat.size ?? 0;
         entries.add(
           PodcastDownloadEntry(
             view: PodcastEpisodeView(

@@ -11498,6 +11498,22 @@
   "@settingsPodcastRemovePlayedSubtitle": {
     "description": "Explanation under the Remove downloads after listening switch"
   },
+  "settingsPodcastFolder": "Folder episode",
+  "@settingsPodcastFolder": {
+    "description": "Settings row that picks the folder downloaded podcast episodes are saved to"
+  },
+  "settingsPodcastFolderApp": "Di dalam aplikasi, hanya bisa diputar di Mornye",
+  "@settingsPodcastFolderApp": {
+    "description": "Episode folder row when no folder is chosen and downloads stay in the app's private storage"
+  },
+  "settingsPodcastFolderUseApp": "Simpan episode baru di aplikasi",
+  "@settingsPodcastFolderUseApp": {
+    "description": "Settings row that stops saving new episode downloads to the chosen folder; files already saved stay there"
+  },
+  "settingsPodcastFolderInLibrary": "Folder ini bagian dari library, jadi episodenya akan muncul sebagai lagu. Pilih folder di luar library.",
+  "@settingsPodcastFolderInLibrary": {
+    "description": "Message when the chosen episode folder is inside a music library folder"
+  },
   "settingsPodcastDownloads": "Unduhan episode",
   "@settingsPodcastDownloads": {
     "description": "Settings row showing the space downloaded podcast episodes take; it opens the Podcasts page"

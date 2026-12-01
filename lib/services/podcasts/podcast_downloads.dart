@@ -6,10 +6,13 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:mornye/services/connectivity_monitor.dart';
 import 'package:mornye/services/media_progress.dart';
+import 'package:mornye/services/folder_path_template.dart';
 import 'package:mornye/services/notification_service.dart';
 import 'package:mornye/services/podcasts/podcast_database.dart';
 import 'package:mornye/services/podcasts/podcast_feed_parser.dart';
+import 'package:mornye/services/podcasts/podcast_folder.dart';
 import 'package:mornye/services/podcasts/podcast_models.dart';
+import 'package:mornye/utils/mime_utils.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
@@ -168,7 +171,8 @@ PodcastByteOpener httpPodcastByteOpener([http.Client? client]) {
 
 /// Downloads episodes to `<root>/podcasts/<show hash>/<episode hash>.<ext>`,
 /// at most [maxRunning] at a time. Each one is written to a `.part` file
-/// that a later attempt resumes with a range request.
+/// that a later attempt resumes with a range request. With a [folder] set,
+/// a finished file moves to `<folder>/<show title>/<episode title>.<ext>`.
 class PodcastDownloads {
   PodcastDownloads({
     PodcastDatabase? database,
@@ -179,6 +183,7 @@ class PodcastDownloads {
     Future<void> Function(String title)? beginWork,
     Future<void> Function()? endWork,
     MediaProgressStore? progress,
+    PodcastFolderWriter? folderWriter,
     this.maxRunning = 2,
     this.idleTimeout = const Duration(seconds: 60),
   }) : _database = database ?? PodcastDatabase.instance,
@@ -188,7 +193,8 @@ class PodcastDownloads {
        _connectivityChanges = connectivityChanges,
        _beginWork = beginWork ?? _beginBackgroundWork,
        _endWork = endWork ?? _endBackgroundWork,
-       _progress = progress ?? MediaProgressStore.instance;
+       _progress = progress ?? MediaProgressStore.instance,
+       _files = folderWriter ?? const PodcastFolderWriter();
 
   static final instance = PodcastDownloads();
 
@@ -203,8 +209,14 @@ class PodcastDownloads {
   final Future<void> Function(String title) _beginWork;
   final Future<void> Function() _endWork;
   final MediaProgressStore _progress;
+  final PodcastFolderWriter _files;
   final int maxRunning;
   final Duration idleTimeout;
+
+  /// The app's `podcastFolder`: empty keeps finished files in the app's own
+  /// folder. Files already saved stay where they are when it changes.
+  String folder = '';
+  Future<Object?> _placing = Future.value();
 
   final _states = <String, ValueNotifier<PodcastDownloadState>>{};
   final _summary = ValueNotifier(const PodcastDownloadsSummary());
@@ -274,13 +286,14 @@ class PodcastDownloads {
       switch (record.downloadState) {
         case 'done':
           final path = record.downloadedPath;
-          if (path != null && await File(path).exists()) {
+          final size = path == null ? null : await _files.size(path);
+          if (path != null && size != null) {
             _set(
               id,
               PodcastDownloadState(
                 phase: PodcastDownloadPhase.done,
                 path: path,
-                received: await File(path).length(),
+                received: size,
               ),
             );
           } else {
@@ -313,7 +326,7 @@ class PodcastDownloads {
     final path = state.phase == PodcastDownloadPhase.done
         ? state.path
         : (await _database.episode(episodeId))?.downloadedPath;
-    if (path == null || !await File(path).exists()) return null;
+    if (path == null || !await _files.exists(path)) return null;
     return path;
   }
 
@@ -371,7 +384,7 @@ class PodcastDownloads {
     final file = await fileFor(episode);
     final saved = (await _database.episode(episode.id))?.downloadedPath;
     for (final path in {file.path, ?saved, ?_state(episode.id).path}) {
-      await _deleteFile(File(path));
+      await _deletePath(path);
     }
     await _deletePart(episode);
     _set(episode.id, PodcastDownloadState.none);
@@ -386,6 +399,11 @@ class PodcastDownloads {
     ];
     for (final id in ids) {
       await cancel(id);
+    }
+    // Files saved to the listener's folder live outside the show folder.
+    final saved = await _database.downloadedPathsOfShow(showId);
+    for (final path in saved.values) {
+      await _deletePath(path);
     }
     for (final entry in _states.entries) {
       final hash = podcastShowHash(showId);
@@ -422,19 +440,26 @@ class PodcastDownloads {
     return removed;
   }
 
-  /// Bytes all episode downloads take on disk, partial files included.
+  /// Bytes all episode downloads take on disk, partial files and those in
+  /// the listener's folder included.
   Future<int> sizeOnDisk() async {
     final folder = Directory(p.join((await _root()).path, 'podcasts'));
-    if (!await folder.exists()) return 0;
     var total = 0;
-    await for (final entity in folder.list(recursive: true)) {
-      if (entity is File) {
-        try {
-          total += await entity.length();
-        } on FileSystemException {
-          // Removed while counting.
+    if (await folder.exists()) {
+      await for (final entity in folder.list(recursive: true)) {
+        if (entity is File) {
+          try {
+            total += await entity.length();
+          } on FileSystemException {
+            // Removed while counting.
+          }
         }
       }
+    }
+    for (final record in await _database.downloads(state: 'done')) {
+      final path = record.downloadedPath;
+      if (path == null || p.isWithin(folder.path, path)) continue;
+      total += await _files.size(path) ?? 0;
     }
     return total;
   }
@@ -707,16 +732,45 @@ class PodcastDownloads {
   Future<void> _finish(_Job job, File part, File target, int size) async {
     if (await target.exists()) await target.delete();
     await part.rename(target.path);
+    final path = await _place(job.episode, target);
     _set(
       job.id,
       PodcastDownloadState(
         phase: PodcastDownloadPhase.done,
         received: size,
         total: size,
-        path: target.path,
+        path: path,
       ),
     );
-    await _database.setDownload(job.id, state: 'done', path: target.path);
+    await _database.setDownload(job.id, state: 'done', path: path);
+  }
+
+  /// Moves [file] into the listener's [folder] when one is set. A folder
+  /// that cannot take it leaves the file in the app's own folder.
+  Future<String> _place(PodcastEpisode episode, File file) {
+    // One at a time, so two episodes of one title get distinct names.
+    final placed = _placing.then((_) => _placeNow(episode, file));
+    _placing = placed;
+    return placed;
+  }
+
+  Future<String> _placeNow(PodcastEpisode episode, File file) async {
+    final destination = folder;
+    if (destination.isEmpty) return file.path;
+    final name = podcastEpisodeFileName(episode);
+    try {
+      final show = await _database.show(episode.showId);
+      return await _files.place(
+        file,
+        folder: destination,
+        showName: FolderPathTemplate.sanitizeComponent(show?.title ?? ''),
+        fileName: name,
+        mimeType: audioMimeTypeForPath(name),
+      );
+    } on Object catch (error) {
+      debugPrint('Episode stays in the app folder: $error');
+      return file.path;
+    }
   }
 
   Future<void> _fail(
@@ -747,6 +801,15 @@ class PodcastDownloads {
     try {
       if (await file.exists()) await file.delete();
     } on FileSystemException catch (error) {
+      debugPrint('Podcast file could not be deleted: $error');
+    }
+  }
+
+  /// Deletes [path], a file or a content URI in the listener's folder.
+  Future<void> _deletePath(String path) async {
+    try {
+      await _files.delete(path);
+    } on Object catch (error) {
       debugPrint('Podcast file could not be deleted: $error');
     }
   }
@@ -787,6 +850,11 @@ String podcastFileExtension(PodcastEpisode episode) {
     _ => 'mp3',
   };
 }
+
+/// The readable file name of [episode] in the listener's folder.
+String podcastEpisodeFileName(PodcastEpisode episode) =>
+    '${FolderPathTemplate.sanitizeComponent(episode.title)}'
+    '.${podcastFileExtension(episode)}';
 
 enum _Stop { cancel, pause }
 

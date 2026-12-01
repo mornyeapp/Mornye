@@ -922,6 +922,22 @@
   "@settingsPodcastRemovePlayedSubtitle": {
     "description": "Explanation under the Remove downloads after listening switch"
   },
+  "settingsPodcastFolder": "Episode folder",
+  "@settingsPodcastFolder": {
+    "description": "Settings row that picks the folder downloaded podcast episodes are saved to"
+  },
+  "settingsPodcastFolderApp": "Inside the app, where only Mornye plays them",
+  "@settingsPodcastFolderApp": {
+    "description": "Episode folder row when no folder is chosen and downloads stay in the app's private storage"
+  },
+  "settingsPodcastFolderUseApp": "Keep new episodes in the app",
+  "@settingsPodcastFolderUseApp": {
+    "description": "Settings row that stops saving new episode downloads to the chosen folder; files already saved stay there"
+  },
+  "settingsPodcastFolderInLibrary": "This folder is part of your library, so its episodes would show up as songs. Pick a folder outside it.",
+  "@settingsPodcastFolderInLibrary": {
+    "description": "Message when the chosen episode folder is inside a music library folder"
+  },
   "settingsPodcastDownloads": "Episode downloads",
   "@settingsPodcastDownloads": {
     "description": "Settings row showing the space downloaded podcast episodes take; it opens the Podcasts page"

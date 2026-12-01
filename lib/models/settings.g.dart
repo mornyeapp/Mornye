@@ -94,6 +94,8 @@ AppSettings _$AppSettingsFromJson(Map<String, dynamic> json) => AppSettings(
   podcastAutoDownload: json['podcastAutoDownload'] as bool? ?? false,
   podcastRemovePlayedDownloads:
       json['podcastRemovePlayedDownloads'] as bool? ?? true,
+  podcastFolder: json['podcastFolder'] as String? ?? '',
+  podcastFolderLabel: json['podcastFolderLabel'] as String? ?? '',
   discordRichPresenceEnabled:
       json['discordRichPresenceEnabled'] as bool? ?? false,
   usbBitPerfect: json['usbBitPerfect'] as bool? ?? false,
@@ -367,6 +369,8 @@ Map<String, dynamic> _$AppSettingsToJson(
   'podcastNewEpisodeNotice': instance.podcastNewEpisodeNotice,
   'podcastAutoDownload': instance.podcastAutoDownload,
   'podcastRemovePlayedDownloads': instance.podcastRemovePlayedDownloads,
+  'podcastFolder': instance.podcastFolder,
+  'podcastFolderLabel': instance.podcastFolderLabel,
   'discordRichPresenceEnabled': instance.discordRichPresenceEnabled,
   'usbBitPerfect': instance.usbBitPerfect,
   'usbDirect': instance.usbDirect,

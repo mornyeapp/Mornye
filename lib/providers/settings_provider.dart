@@ -137,6 +137,8 @@ AppSettings resetInstallationBoundSettings(AppSettings settings) {
     downloadDirectoryBookmark: '',
     storageMode: 'app',
     downloadTreeUri: '',
+    podcastFolder: '',
+    podcastFolderLabel: '',
     isFirstLaunch: true,
     useAllFilesAccess: false,
     localLibraryEnabled: false,
@@ -492,6 +494,8 @@ class SettingsNotifier extends Notifier<AppSettings> {
       downloadDirectoryBookmark: current.downloadDirectoryBookmark,
       storageMode: current.storageMode,
       downloadTreeUri: current.downloadTreeUri,
+      podcastFolder: current.podcastFolder,
+      podcastFolderLabel: current.podcastFolderLabel,
       embeddedCoverMaxDimension: _normalizeEmbeddedCoverMaxDimension(
         restored.embeddedCoverMaxDimension,
       ),
@@ -782,6 +786,15 @@ class SettingsNotifier extends Notifier<AppSettings> {
 
   void setPodcastRemovePlayedDownloads(bool enabled) =>
       _commit(state.copyWith(podcastRemovePlayedDownloads: enabled));
+
+  /// Saves new episode downloads to [folder]; empty returns them to the
+  /// app's own folder.
+  void setPodcastFolder(String folder, {String label = ''}) => _commit(
+    state.copyWith(
+      podcastFolder: folder,
+      podcastFolderLabel: folder.isEmpty ? '' : label,
+    ),
+  );
 
   void resetPlaybackTempo() => _commit(
     state.copyWith(playbackSpeed: 1, playbackKeepPitch: true, playbackPitch: 0),

@@ -290,6 +290,13 @@ class AppSettings {
 
   /// Delete an episode's download once the episode was heard.
   final bool podcastRemovePlayedDownloads;
+
+  /// Where finished episode downloads go: empty keeps them in the app's own
+  /// folder, else a folder path or an Android storage tree URI.
+  final String podcastFolder;
+
+  /// The name [podcastFolder] is shown by.
+  final String podcastFolderLabel;
   AutoMixOptions get autoMixOptions => AutoMixOptions(
     durationSeconds: autoMixDuration,
     effect: autoMixEffect,
@@ -709,6 +716,8 @@ class AppSettings {
     this.podcastNewEpisodeNotice = false,
     this.podcastAutoDownload = false,
     this.podcastRemovePlayedDownloads = true,
+    this.podcastFolder = '',
+    this.podcastFolderLabel = '',
     this.discordRichPresenceEnabled = false,
     this.usbBitPerfect = false,
     this.usbDirect = false,
@@ -949,6 +958,8 @@ class AppSettings {
     bool? podcastNewEpisodeNotice,
     bool? podcastAutoDownload,
     bool? podcastRemovePlayedDownloads,
+    String? podcastFolder,
+    String? podcastFolderLabel,
     bool? discordRichPresenceEnabled,
     bool? usbBitPerfect,
     bool? usbDirect,
@@ -1154,6 +1165,8 @@ class AppSettings {
       podcastAutoDownload: podcastAutoDownload ?? this.podcastAutoDownload,
       podcastRemovePlayedDownloads:
           podcastRemovePlayedDownloads ?? this.podcastRemovePlayedDownloads,
+      podcastFolder: podcastFolder ?? this.podcastFolder,
+      podcastFolderLabel: podcastFolderLabel ?? this.podcastFolderLabel,
       discordRichPresenceEnabled:
           discordRichPresenceEnabled ?? this.discordRichPresenceEnabled,
       usbBitPerfect: usbBitPerfect ?? this.usbBitPerfect,

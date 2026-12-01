@@ -15,6 +15,7 @@ import 'package:mornye/widgets/app_progress_indicator.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/desktop/desktop_row_grid.dart';
 import 'package:mornye/widgets/desktop/desktop_selection.dart';
+import 'package:mornye/widgets/desktop/reveal_action.dart';
 import 'package:mornye/widgets/podcasts/podcast_common.dart';
 import 'package:mornye/widgets/podcasts/podcast_episode_details.dart';
 import 'package:mornye/widgets/queue_swipe.dart';
@@ -468,6 +469,11 @@ Future<void> showPodcastEpisodeMenu(
   final downloaded =
       state.phase == PodcastDownloadPhase.done ||
       (state.phase == PodcastDownloadPhase.none && view.isDownloaded);
+  final savedPath = !downloaded
+      ? null
+      : state.phase == PodcastDownloadPhase.done
+      ? state.path
+      : view.downloadedPath;
   final active = state.isActive;
   final link = view.episode.link ?? view.episode.audioUrl;
   void queue({required bool playNext}) {
@@ -523,15 +529,16 @@ Future<void> showPodcastEpisodeMenu(
             label: l10n.podcastDownloadNeedsFollow,
             onSelected: null,
           )
-        else if (downloaded)
+        else if (downloaded) ...[
+          ?revealMenuAction(context, savedPath),
           ContextMenuAction(
             icon: Icons.delete_outline,
             label: l10n.podcastRemoveDownload,
             destructive: true,
             onSelected: () =>
                 ignorePodcastFuture(actions.removeDownload(view.episode)),
-          )
-        else if (active)
+          ),
+        ] else if (active)
           ContextMenuAction(
             icon: Icons.close,
             label: l10n.podcastDownloadCancel,

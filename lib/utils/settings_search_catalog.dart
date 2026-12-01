@@ -881,6 +881,13 @@ class SettingsSearchCatalog {
            subtitle: l10n.settingsPodcastRemovePlayedSubtitle,
            keywords: const ['podcast', 'storage', 'space', 'clean'],
          ),
+         if (isDesktopPlatform ||
+             defaultTargetPlatform == TargetPlatform.android)
+           SettingsSearchEntry(
+             icon: Icons.folder_outlined,
+             title: l10n.settingsPodcastFolder,
+             keywords: const ['podcast', 'folder', 'location', 'files'],
+           ),
          SettingsSearchEntry(
            icon: Icons.sd_storage_outlined,
            title: l10n.settingsPodcastDownloads,
