@@ -42,6 +42,7 @@ import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
+import 'package:mornye/widgets/desktop/desktop_album_grid.dart';
 import 'package:mornye/widgets/desktop/desktop_window.dart'
     show desktopTitleBarHeightFor;
 import 'package:mornye/widgets/desktop/hover_play_button.dart';
@@ -930,7 +931,12 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
     double top = 30,
   }) => SliverPadding(
     padding: isDesktopPlatform
-        ? EdgeInsets.fromLTRB(33.5 + listInset, top, 33.5 + listInset, 0)
+        ? EdgeInsets.fromLTRB(
+            DesktopAlbumGrid.edge + listInset,
+            top,
+            DesktopAlbumGrid.edge + listInset,
+            0,
+          )
         : EdgeInsets.symmetric(horizontal: 24 + listInset),
     sliver: SliverLayoutInfoBuilder(
       select: (constraints) => constraints.crossAxisExtent,
@@ -939,23 +945,19 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
         // covers on tablets. Desktop windows take ~200pt covers 20pt apart
         // (209 at a 1400pt window, as the reference app), with two caption
         // lines for the title.
-        final desktop = isDesktopPlatform;
         final spacing = 20.0;
-        final columns = desktop
-            ? ((crossAxisExtent + spacing) / 221).floor().clamp(2, 12)
-            : (crossAxisExtent / 160).floor().clamp(2, 8);
+        final columns = (crossAxisExtent / 160).floor().clamp(2, 8);
         final width = (crossAxisExtent - spacing * (columns - 1)) / columns;
         final scaler = MediaQuery.textScalerOf(context);
-        final textHeight = desktop
-            ? scaler.scale(16) * 3 + 9
-            : scaler.scale(16) * 3.2 + 24;
         return SliverGrid.builder(
-          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: columns,
-            crossAxisSpacing: spacing,
-            mainAxisSpacing: 16,
-            mainAxisExtent: width + textHeight,
-          ),
+          gridDelegate: isDesktopPlatform
+              ? DesktopAlbumGrid.delegate(context, crossAxisExtent)
+              : SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: columns,
+                  crossAxisSpacing: spacing,
+                  mainAxisSpacing: 16,
+                  mainAxisExtent: width + scaler.scale(16) * 3.2 + 24,
+                ),
           itemCount: rows.length,
           itemBuilder: (context, index) {
             final entry = rows[index];
@@ -1746,25 +1748,32 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
   Widget _buildAlbumTile(LibraryBrowseEntry entry, ColorScheme colors) {
     // On desktop a click opens the album with no ring; a press held past
     // the long-press time rings the cover on release instead.
-    final desktop = isDesktopPlatform;
-    final selected = desktop && _selectedAlbum == entry.key;
-    // Dark desktop grids set the title in full white over a brighter artist
-    // than the system labels; #a9a9a9 renders at the reference's #b8b8b8.
-    final desktopDark = desktop && colors.brightness == Brightness.dark;
+    Future<void> open() async {
+      await _openAlbum(entry);
+      if (mounted && _selectedAlbum != null) {
+        setState(() => _selectedAlbum = null);
+      }
+    }
+
+    if (isDesktopPlatform) {
+      return DesktopAlbumTile(
+        cover: LibraryBrowseArtwork(entry: entry),
+        title: entry.name,
+        subtitle: entry.artist,
+        selected: _selectedAlbum == entry.key,
+        badge: entry.completeness == null
+            ? null
+            : _buildCompletenessBadge(entry.completeness!),
+        onTap: open,
+        onLongPressUp: () => setState(() => _selectedAlbum = entry.key),
+      );
+    }
     return Semantics(
       button: true,
-      selected: selected,
+      selected: false,
       child: TvTapTarget(
         behavior: HitTestBehavior.opaque,
-        onTap: () async {
-          await _openAlbum(entry);
-          if (mounted && _selectedAlbum != null) {
-            setState(() => _selectedAlbum = null);
-          }
-        },
-        onLongPressUp: desktop
-            ? () => setState(() => _selectedAlbum = entry.key)
-            : null,
+        onTap: open,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -1777,15 +1786,6 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
                     borderRadius: BorderRadius.circular(8),
                     child: LibraryBrowseArtwork(entry: entry),
                   ),
-                  if (selected)
-                    IgnorePointer(
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          border: Border.all(color: colors.primary, width: 4),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                      ),
-                    ),
                   if (entry.completeness != null)
                     PositionedDirectional(
                       end: 8,
@@ -1795,32 +1795,18 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
                 ],
               ),
             ),
-            // Measured: 13pt lines 16pt apart, capitals 8.5pt under the cover.
-            SizedBox(height: desktop ? 5 : 8),
+            const SizedBox(height: 8),
             Text(
               entry.name,
-              maxLines: desktop ? 2 : 1,
+              maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: desktop
-                  ? TextStyle(
-                      fontSize: 13,
-                      height: 16 / 13,
-                      fontWeight: FontWeight.w500,
-                      color: desktopDark ? Colors.white : null,
-                    )
-                  : const TextStyle(fontSize: 16),
+              style: const TextStyle(fontSize: 16),
             ),
             Text(
               entry.artist,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: desktop ? 13 : 14,
-                height: desktop ? 16 / 13 : null,
-                color: desktopDark
-                    ? const Color(0xffa9a9a9)
-                    : colors.onSurfaceVariant,
-              ),
+              style: TextStyle(fontSize: 14, color: colors.onSurfaceVariant),
             ),
           ],
         ),
