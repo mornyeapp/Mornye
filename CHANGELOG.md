@@ -49,6 +49,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Home's "see all" pages on a computer**: In the Mornye style, a shelf's full page lays its covers out in rows instead of one sideways shelf.
 - **A page that fails to load on a computer**: In the Mornye style, an album, playlist or artist page from a source that fails keeps the window's toolbar and says so in one gray line with Retry, instead of a red card.
 - **Incomplete albums on a computer**: In the Mornye style, the page is the Library's album grid with "3 of 12 songs" under each cover.
+- **Confirmations and alerts on a computer**: In the Mornye style, every confirmation, error and small prompt is the same compact alert panel as the update prompt: a bold title, a short gray message and push buttons at the bottom right, with the destructive choice in red.
 - **Settings on a computer is a list again**: In the Mornye style, Settings shows its categories in a list beside the page, as before 5.5.0, instead of a row of tabs above a centered form.
 - **Faster SMB libraries**: Mornye now reads two files from an SMB share at the same time and keeps folders on a connection of their own. Scanning a NAS library is quicker, and folders open without waiting behind the song that is playing.
 - **Pages scroll under the status bar**: In the Mornye style on a phone, Home, Library, Radio and the other tabs now show their content passing behind the status bar under a soft fade, instead of cutting it off at a solid band.

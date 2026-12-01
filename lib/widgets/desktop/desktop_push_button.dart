@@ -1,4 +1,5 @@
-import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoButton;
+import 'package:cupertino_ui/cupertino_ui.dart'
+    show CupertinoButton, CupertinoColors;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 
@@ -7,18 +8,26 @@ import 'package:mornye/widgets/app_loading_indicator.dart';
 class DesktopPushButton extends StatelessWidget {
   const DesktopPushButton({
     super.key,
-    required this.label,
+    this.label,
+    this.child,
     required this.onPressed,
     this.accent = false,
+    this.destructive = false,
     this.busy = false,
-  });
+  }) : assert((label == null) != (child == null), 'Pass label or child.');
 
   /// The capsule's height before text scaling.
   static const double height = 28;
 
-  final String label;
+  final String? label;
+
+  /// Any content in place of [label], drawn in the label's text style.
+  final Widget? child;
   final VoidCallback? onPressed;
   final bool accent;
+
+  /// Draws the label in system red on the gray capsule.
+  final bool destructive;
 
   /// Shows a small spinner before the label while the action runs.
   final bool busy;
@@ -32,7 +41,17 @@ class DesktopPushButton extends StatelessWidget {
     // White on the accent in both themes, as a default push button.
     final foreground = accent
         ? Colors.white
+        : destructive
+        ? (dark
+                  ? CupertinoColors.systemRed.darkColor
+                  : CupertinoColors.systemRed.highContrastColor)
+              .withValues(alpha: enabled ? 1 : 0.35)
         : colors.onSurface.withValues(alpha: enabled ? 1 : 0.35);
+    final style = theme.textTheme.bodyMedium?.copyWith(
+      fontSize: 13,
+      fontWeight: accent ? FontWeight.w600 : FontWeight.w400,
+      color: foreground,
+    );
     return CupertinoButton(
       onPressed: onPressed,
       padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -53,16 +72,22 @@ class DesktopPushButton extends StatelessWidget {
             const SizedBox(width: 6),
           ],
           Flexible(
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                fontSize: 13,
-                fontWeight: accent ? FontWeight.w600 : FontWeight.w400,
-                color: foreground,
-              ),
-            ),
+            child: label != null
+                ? Text(
+                    label!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: style,
+                  )
+                : DefaultTextStyle(
+                    style: style ?? TextStyle(color: foreground),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    child: IconTheme(
+                      data: IconThemeData(color: foreground, size: 15),
+                      child: child!,
+                    ),
+                  ),
           ),
         ],
       ),

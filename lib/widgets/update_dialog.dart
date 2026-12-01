@@ -384,13 +384,7 @@ class _UpdateDialogState extends State<UpdateDialog> {
     return PopScope(
       canPop: !widget.forced,
       child: DesktopAlertPanel(
-        icon: Image.asset(
-          'assets/images/logo-transparent.png',
-          width: 44,
-          height: 44,
-          color: colorScheme.primary,
-          fit: BoxFit.contain,
-        ),
+        icon: const DesktopAlertAppMark(),
         title: widget.forced
             ? context.l10n.updateRequiredTitle
             : context.l10n.updateAvailable,

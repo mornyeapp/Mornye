@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_progress_indicator.dart';
 
@@ -118,6 +120,42 @@ class _BatchProgressDialogState extends State<BatchProgressDialog> {
     final current = widget._progressNotifier.value.current;
     final detail = widget._progressNotifier.value.detail;
     final progress = widget.total > 0 ? current / widget.total : 0.0;
+
+    if (context.isMornye && isDesktopPlatform) {
+      // A computer progress panel: the title, a thin bar, the count and the
+      // current item in small gray text, and Cancel at the bottom right.
+      return AppAlertDialog(
+        title: Text(widget.title),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            AppProgressIndicator.linear(
+              value: progress > 0 ? progress : null,
+              trackColor: colorScheme.onSurface.withValues(alpha: 0.1),
+              minHeight: 6,
+              borderRadius: BorderRadius.circular(3),
+              wavy: false,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              '$current / ${widget.total}',
+              style: const TextStyle(
+                fontFeatures: [FontFeature.tabularFigures()],
+              ),
+            ),
+            if (detail != null && detail.isNotEmpty)
+              Text(detail, maxLines: 1, overflow: TextOverflow.ellipsis),
+          ],
+        ),
+        actions: [
+          AppDialogAction(
+            onPressed: widget.onCancel,
+            child: Text(context.l10n.dialogCancel),
+          ),
+        ],
+      );
+    }
 
     return AppAlertDialog(
       backgroundColor: colorScheme.surfaceContainerHigh,
