@@ -131,6 +131,10 @@ import 'package:mornye/screens/local_album_screen.dart';
 import 'package:mornye/widgets/download_service_picker.dart';
 import 'package:mornye/widgets/track_collection_quick_actions.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
+import 'package:mornye/widgets/desktop/desktop_selection.dart'
+    show applyDesktopClickTo;
+import 'package:mornye/widgets/desktop/track_list_table.dart';
+import 'package:mornye/widgets/mornye_squircle_border.dart';
 import 'package:mornye/widgets/album_gap_fill_sheet.dart';
 import 'package:mornye/widgets/animation_utils.dart';
 import 'package:mornye/widgets/header_toolbar_actions.dart';
@@ -176,6 +180,7 @@ part 'home_tab_import.dart';
 part 'home_tab_intro.dart';
 part 'home_tab_pins.dart';
 part 'home_tab_quick.dart';
+part 'home_tab_search_desktop.dart';
 part 'home_tab_search_results.dart';
 part 'home_tab_search_wide.dart';
 part 'home_tab_shelf_pages.dart';
@@ -263,6 +268,10 @@ class _HomeTabState extends ConsumerState<HomeTab>
   HomeSearchSortOption? _sortedCollectionsMode;
   final Map<List<Track>, List<Track>> _sortedCollectionsCache =
       Map<List<Track>, List<Track>>.identity();
+
+  /// The marked rows of the Mornye desktop song table.
+  final Set<String> _searchSelectedIds = {};
+  String? _searchSelectionAnchor;
 
   double _exploreCardSize(BuildContext context) {
     // Six phone-sized cards across an iPad made the feed look like a desktop
@@ -1285,6 +1294,20 @@ class _HomeTabState extends ConsumerState<HomeTab>
 
   Widget _buildLibraryPromptSliver() {
     final colorScheme = Theme.of(context).colorScheme;
+    // A computer prompts in a short gray line, without an illustration.
+    if (searchMornyeDesktop(context)) {
+      return SliverFillRemaining(
+        hasScrollBody: false,
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 96),
+            child: _SearchDesktopNotice(
+              title: context.l10n.searchLibraryPrompt,
+            ),
+          ),
+        ),
+      );
+    }
     return SliverFillRemaining(
       hasScrollBody: false,
       child: Center(
@@ -1405,8 +1428,10 @@ class _HomeTabState extends ConsumerState<HomeTab>
           );
           // Wide results keep Sort and the view button here, clear of each
           // section's Show all.
+          // A Mornye computer keeps one compact bar at every width.
+          final mornyeDesktop = searchMornyeDesktop(context);
           final showTools =
-              wide &&
+              (wide || mornyeDesktop) &&
               ref.watch(trackProvider.select((s) => s.tracks.isNotEmpty));
           final grid =
               ref.watch(settingsProvider.select((s) => s.searchViewMode)) ==
@@ -1424,7 +1449,7 @@ class _HomeTabState extends ConsumerState<HomeTab>
           );
           // Section headers are shortcuts; the compact filter menu keeps
           // every extension-declared filter reachable, even without results.
-          final noChips = wide && isDesktopPlatform && context.isMornye;
+          final noChips = mornyeDesktop;
           final showBack = noChips && displayFilter != 'all';
           if (!showTools && !showBack && searchFilters.isEmpty) {
             return const SliverToBoxAdapter(child: SizedBox.shrink());
@@ -1435,7 +1460,10 @@ class _HomeTabState extends ConsumerState<HomeTab>
                   children: _buildSearchResultTools(
                     colorScheme,
                     showSortButton: true,
-                    viewToggle: _buildSearchViewToggle(grid: grid),
+                    // Covers need a wide pane, so a narrow one has no toggle.
+                    viewToggle: wide
+                        ? _buildSearchViewToggle(grid: grid)
+                        : null,
                   ),
                 )
               : null;
@@ -1649,6 +1677,15 @@ class _HomeTabState extends ConsumerState<HomeTab>
   /// "No search providers yet" with a way to the Extensions page; also
   /// stands in for an empty result that nothing could have searched.
   Widget _buildNoSearchProviderMessage(ColorScheme colorScheme) {
+    if (searchMornyeDesktop(context)) {
+      return _SearchDesktopNotice(
+        title: context.l10n.homeEmptyTitle,
+        message: context.l10n.homeEmptySubtitle,
+        actionIcon: Icons.extension_outlined,
+        actionLabel: context.l10n.searchGetExtensions,
+        onAction: () => pushPage<void>(context, (_) => const ExtensionsPage()),
+      );
+    }
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [

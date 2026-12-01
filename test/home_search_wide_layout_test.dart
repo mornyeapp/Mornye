@@ -10,7 +10,6 @@ import 'package:mornye/widgets/animation_utils.dart';
 import 'package:mornye/widgets/desktop/desktop_scroll_arrows.dart';
 
 import 'support/search_results_fixture.dart';
-import 'support/tooltip_finder.dart';
 
 // Tall enough for every section of the All view.
 const _desktop = Size(1280, 1800);
@@ -22,15 +21,18 @@ const _grid = AppSettings(
   searchViewMode: 'grid',
 );
 
-/// The list or grid view tool: a tooltip button on Mornye, a tool in the
-/// grouped toolbar on Material.
+/// The list or grid view tool: a labeled glyph without a tooltip on a Mornye
+/// computer, a tool in the grouped toolbar on Material.
 Finder _viewTool(String tooltip) => find
     .byWidgetPredicate(
       (widget) =>
-          (widget is Tooltip && widget.message == tooltip) ||
+          (widget is Semantics && widget.properties.label == tooltip) ||
           (widget is M3EButton && widget.tooltip == tooltip),
     )
     .hitTestable();
+
+/// The Mornye desktop filter menu glyph, read by its label.
+Finder _filtersButton() => find.bySemanticsLabel('Filters').hitTestable();
 
 Future<void> _rightClick(WidgetTester tester, Finder finder) async {
   final gesture = await tester.startGesture(
@@ -117,7 +119,7 @@ void main() {
         ],
       );
       expect(find.text('Albums'), findsNothing);
-      await tester.tap(findByTooltip('Filters'));
+      await tester.tap(_filtersButton());
       await tester.pumpAndSettle();
       expect(find.text('All'), findsOneWidget);
       expect(find.text('All entries'), findsNothing);
@@ -126,7 +128,7 @@ void main() {
       expect(results.requestedFilters.last, 'album');
 
       // The previous search has no results, but other filters remain usable.
-      await tester.tap(findByTooltip('Filters'));
+      await tester.tap(_filtersButton());
       await tester.pumpAndSettle();
       await tester.tap(find.text('Spoken audio'));
       await tester.pumpAndSettle();
@@ -153,7 +155,7 @@ void main() {
     expect(card('top-playlist-playlist-0'), findsOneWidget);
     final album = tester.getRect(card('top-album-album-0'));
     final playlist = tester.getRect(card('top-playlist-playlist-0'));
-    expect(album.height, searchTopResultHeight);
+    expect(album.height, searchDesktopRowHeight);
     expect(album.top, lessThan(playlist.top));
     expect(playlist.left, greaterThan(album.left));
     final segments = find.textContaining(' · ');

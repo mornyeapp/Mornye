@@ -60,6 +60,31 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
         ? null
         : () => _performSearch(_urlController.text.trim());
 
+    // A computer says it in a short gray line, with Retry as a capsule.
+    if (searchMornyeDesktop(context)) {
+      final (title, message) = isRateLimit
+          ? (l10n.errorRateLimited, l10n.errorRateLimitedMessage)
+          : isUrlNotRecognized
+          ? (l10n.errorUrlNotRecognized, l10n.errorUrlNotRecognizedMessage)
+          : (
+              looksLikeUrlOrSpotifyUri(_urlController.text.trim())
+                  ? l10n.errorUrlFetchFailed
+                  : l10n.searchFailed,
+              null,
+            );
+      return Center(
+        child: _SearchDesktopNotice(
+          key: const ValueKey('search-desktop-error'),
+          title: title,
+          message: message,
+          actionLabel: isUrlNotRecognized || retry == null
+              ? null
+              : l10n.dialogRetry,
+          onAction: retry,
+        ),
+      );
+    }
+
     if (isRateLimit) {
       return ErrorCard(error: error, colorScheme: colorScheme, onRetry: retry);
     }
@@ -136,6 +161,16 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
         extensions,
       ),
     );
+    final emptyTitle = filter == 'track'
+        ? context.l10n.errorNoTracksFound
+        : context.l10n.searchNoResults;
+    if (searchMornyeDesktop(context)) {
+      return _SearchDesktopNotice(
+        key: const ValueKey('search-desktop-empty'),
+        title: emptyTitle,
+        message: context.l10n.searchEmptyResultSubtitle,
+      );
+    }
     return ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 340),
       child: Column(
@@ -153,9 +188,7 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
           ),
           const SizedBox(height: 16),
           Text(
-            filter == 'track'
-                ? context.l10n.errorNoTracksFound
-                : context.l10n.searchNoResults,
+            emptyTitle,
             textAlign: TextAlign.center,
             style: Theme.of(context).textTheme.titleMedium?.copyWith(
               color: colorScheme.onSurface,
@@ -306,6 +339,64 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
       colorScheme: colorScheme,
     );
 
+    // A computer sets collections as flat rows under 15 pt headings and the
+    // songs as the song table.
+    if (searchMornyeDesktop(context)) {
+      for (final (items, kind, title, open) in [
+        (
+          artistItems,
+          'artist',
+          context.l10n.searchArtists,
+          _navigateToExtensionArtist,
+        ),
+        (
+          albumItems,
+          'album',
+          context.l10n.searchAlbums,
+          _navigateToExtensionAlbum,
+        ),
+        (
+          playlistItems,
+          'playlist',
+          context.l10n.searchPlaylists,
+          _navigateToExtensionPlaylist,
+        ),
+      ]) {
+        if (items.isEmpty) continue;
+        final sorted = _sortCollectionResults(items);
+        slivers
+          ..add(SliverToBoxAdapter(child: _SearchDesktopHeading(title: title)))
+          ..add(
+            _buildSearchDesktopRows(
+              sorted.length,
+              (context, index) => _searchDesktopCollectionRow(
+                sorted[index],
+                key: ValueKey('$kind-${sorted[index].id}'),
+                onOpen: () => open(sorted[index]),
+              ),
+            ),
+          );
+      }
+      if (sortedTracks.isNotEmpty) {
+        slivers
+          ..add(
+            SliverToBoxAdapter(
+              child: _SearchDesktopHeading(title: context.l10n.searchSongs),
+            ),
+          )
+          ..add(
+            _buildSearchDesktopSongTable(
+              resultsRef: resultsRef,
+              tracks: sortedTracks,
+              indexes: sortedTrackIndexes,
+              showLocalLibraryIndicator: showLocalLibraryIndicator,
+            ),
+          );
+      }
+      slivers.add(const SliverToBoxAdapter(child: SizedBox(height: 16)));
+      return slivers;
+    }
+
     // Phone results sort from the first section.
     bool sortButtonShown = toolsBesideFilters;
 
@@ -379,7 +470,9 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
       if (error != null)
         SliverToBoxAdapter(
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+            padding: searchMornyeDesktop(context)
+                ? const EdgeInsets.only(top: 72, bottom: 24)
+                : const EdgeInsets.symmetric(horizontal: 16),
             child: _buildErrorWidget(error, colorScheme),
           ),
         ),
@@ -534,6 +627,32 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
     final sortLabel = sorted
         ? _sortOptionLabel(_searchSortOption)
         : context.l10n.libraryFilterSort;
+    // A computer sets Sort as small gray text that opens a compact menu, and
+    // the view switch as a gray glyph, neither with a tooltip.
+    if (searchMornyeDesktop(context)) {
+      return [
+        if (showSortButton)
+          Builder(
+            builder: (anchorContext) => _SearchDesktopTextAction(
+              label: sortLabel,
+              color: sorted
+                  ? colorScheme.primary
+                  : colorScheme.onSurfaceVariant,
+              onPressed: () => _showSearchSortMenu(anchorContext),
+            ),
+          ),
+        if (viewToggle != null) ...[
+          const SizedBox(width: 6),
+          _HomeDesktopGlyphButton(
+            icon: viewToggle.tooltip == context.l10n.appearanceHistoryViewList
+                ? Icons.view_list
+                : Icons.grid_view,
+            label: viewToggle.tooltip ?? '',
+            onPressed: () => viewToggle.onPressed(context),
+          ),
+        ],
+      ];
+    }
     return [
       if (!mornye && (showSortButton || viewToggle != null))
         ToolButtonGroup(
@@ -586,6 +705,24 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
     VoidCallback? onShowAll,
   }) {
     final mornye = context.isMornye;
+    if (searchMornyeDesktop(context)) {
+      return SliverToBoxAdapter(
+        child: _SearchDesktopHeading(
+          title: title,
+          onShowAll: onShowAll,
+          semanticsLabel: context.l10n.searchShowAllCategory(title),
+          trailing: showSortButton
+              ? Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: _buildSearchResultTools(
+                    colorScheme,
+                    showSortButton: true,
+                  ),
+                )
+              : null,
+        ),
+      );
+    }
     // The title and chevron both open the section's complete results.
     if (mornye && onShowAll != null) {
       return SliverToBoxAdapter(
@@ -890,13 +1027,13 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
     Widget? tools,
   }) {
     return Padding(
-      padding: EdgeInsets.symmetric(horizontal: 20 + homeContentInset(context)),
+      padding: EdgeInsets.symmetric(horizontal: searchCoverEdge(context)),
       child: Row(
         children: [
           if (showBack)
             CupertinoButton(
               padding: EdgeInsets.zero,
-              minimumSize: const Size(0, 36),
+              minimumSize: const Size(0, 28),
               onPressed: () => _selectSearchFilter('all'),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
@@ -919,9 +1056,10 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
           const Spacer(),
           if (filters.isNotEmpty)
             Builder(
-              builder: (buttonContext) => AppIconButton(
-                tooltip: context.l10n.libraryFilterTitle,
-                icon: const Icon(CupertinoIcons.line_horizontal_3_decrease),
+              // A gray glyph without a tooltip, as the desktop toolbars set.
+              builder: (buttonContext) => _HomeDesktopGlyphButton(
+                label: context.l10n.libraryFilterTitle,
+                icon: CupertinoIcons.line_horizontal_3_decrease,
                 onPressed: () async {
                   final selected = await showMornyeContextMenu<String>(
                     context: buttonContext,
@@ -959,7 +1097,7 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
                 },
               ),
             ),
-          ?tools,
+          if (tools != null) ...[const SizedBox(width: 6), tools],
         ],
       ),
     );

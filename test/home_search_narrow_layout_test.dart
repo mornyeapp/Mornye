@@ -69,7 +69,7 @@ const _baseFingerprints = {
   'portrait tablet Material': '748e753957c7b4d253afdd6e2ba6e97310b05640',
   'portrait tablet Mornye': 'a2fe8488469fb1247ebbe07d3d1d83ae4c1a527f',
   'narrow desktop window Material': 'c8382dbf1a9de137e68eb17799561f71ddcb3045',
-  'narrow desktop window Mornye': 'b9c63d4a83f42a1402e11c1c98e1ff7d8604a2bd',
+  'narrow desktop window Mornye': '33bb3406c812c00ab7afe723d66162e63c173939',
 };
 
 void main() {
@@ -91,7 +91,11 @@ void main() {
           desktop: desktop,
         );
         expect(find.text('Found artist 0'), findsOneWidget);
-        expect(find.byType(SliverGrid), findsNothing);
+        // A Mornye computer sets collections as flat rows in columns.
+        expect(
+          find.byType(SliverGrid),
+          desktop && mornye ? findsWidgets : findsNothing,
+        );
 
         final fingerprint = _paintFingerprint(tester);
         final hash = sha1.convert(utf8.encode(fingerprint)).toString();

@@ -270,15 +270,40 @@ const double searchTopResultHeight = 80;
 /// Mornye Top Results cards across a pane [width] wide.
 int searchTopResultColumns(double width) => width >= 840 ? 3 : 2;
 
+/// Whether Search takes the Mornye computer layout: Home's shelf measures,
+/// flat rows and 15 pt headings.
+bool searchMornyeDesktop(BuildContext context) =>
+    context.isMornye && isDesktopPlatform;
+
+/// A flat result row on a Mornye computer, as an Up Next row measures.
+const double searchDesktopRowHeight = 48;
+
+/// The space between columns of flat result rows, as desktop row grids set.
+const double searchDesktopRowGap = 26;
+
+/// Columns of flat result rows across a pane [width] wide.
+int searchDesktopRowColumns(double width) => width >= 840
+    ? 3
+    : width >= 520
+    ? 2
+    : 1;
+
+/// The space between covers of a search shelf: Home's 20 pt on a Mornye
+/// computer.
+double searchShelfGap(BuildContext context) =>
+    searchMornyeDesktop(context) ? 20 : searchCoverGap;
+
 /// The cover side of a search shelf in a pane [paneWidth] wide. Mornye sizes
 /// covers to the pane with the next one peeking: a little over
-/// four albums or five artists.
+/// four albums or five artists. A Mornye computer takes Home's 204 pt
+/// covers, with five artists in the room of four albums.
 double searchShelfExtentFor(
   BuildContext context,
   double paneWidth, {
   required bool round,
 }) {
   if (!context.isMornye) return searchCoverShelfExtent;
+  if (isDesktopPlatform) return round ? 160 : 204;
   final content = paneWidth - 2 * searchCoverEdge(context);
   final perPane = round ? 5.2 : 4.17;
   return ((content + searchCoverGap) / perPane - searchCoverGap).clamp(
@@ -306,6 +331,8 @@ double searchCoverTextHeight(BuildContext context) {
   final scaler = MediaQuery.textScalerOf(context);
   double line(TextStyle? style, double fallback) =>
       scaler.scale(style?.fontSize ?? fallback) * (style?.height ?? 1.3);
+  // Home's cover captions: two 12 pt lines on 15 pt, 7 pt under the cover.
+  if (searchMornyeDesktop(context)) return 7 + 2 * scaler.scale(15) + 4;
   // The cover gap, both lines with the gap between them, and slack for
   // fonts whose line box runs past their nominal height.
   return 8 +
@@ -318,7 +345,12 @@ double searchCoverTextHeight(BuildContext context) {
 /// The side margin of search result grids and shelves: the section titles'
 /// inset, so covers line up under them.
 double searchCoverEdge(BuildContext context) =>
-    (context.isMornye ? 20 : 16) + homeContentInset(context);
+    (searchMornyeDesktop(context)
+        ? 24
+        : context.isMornye
+        ? 20
+        : 16) +
+    homeContentInset(context);
 
 /// Scales fixed sizes with the shortest screen side, clamped to [min]..[max].
 double responsiveScale({

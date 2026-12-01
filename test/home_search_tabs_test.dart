@@ -22,6 +22,7 @@ import 'package:mornye/screens/settings/extensions_page.dart';
 import 'package:mornye/services/library_search.dart';
 import 'package:mornye/services/music_player_service.dart'
     show PlayableMedia, PlaybackResumePreview;
+import 'package:mornye/utils/adaptive_layout.dart' show searchDesktopRowHeight;
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/app_theme.dart';
@@ -1350,6 +1351,23 @@ void main() {
     final second = tester.getRect(find.text('Recent artist 1'));
     expect(second.top, closeTo(first.top, 1));
     expect(second.left, greaterThan(first.right));
+    // Recents are flat 48 pt rows under a 15 pt heading.
+    expect(
+      tester.getSize(find.byKey(const ValueKey('artist:recent-0'))).height,
+      searchDesktopRowHeight,
+    );
+    expect(
+      find.ancestor(
+        of: find.text('Recent artist 0'),
+        matching: find.byType(Card),
+      ),
+      findsNothing,
+    );
+    expect(
+      tester.widget<Text>(find.text('Recently Searched')).style?.fontSize,
+      15,
+    );
+    expect(tester.widget<Text>(find.text('Clear All')).style?.fontSize, 13);
 
     expect(find.text('Browse'), findsOneWidget);
     expect(find.text('Empty section'), findsNothing);

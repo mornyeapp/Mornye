@@ -599,6 +599,21 @@ extension _HomeTabExploreUI on _HomeTabState {
           if (!failed) {
             return const SliverToBoxAdapter(child: SizedBox.shrink());
           }
+          if (searchMornyeDesktop(context)) {
+            return SliverPadding(
+              padding: const EdgeInsets.only(top: 48, bottom: 12),
+              sliver: SliverToBoxAdapter(
+                child: Center(
+                  child: _SearchDesktopNotice(
+                    title: context.l10n.searchFeedLoadFailed,
+                    actionLabel: context.l10n.dialogRetry,
+                    onAction: () =>
+                        ref.read(exploreProvider.notifier).refresh(),
+                  ),
+                ),
+              ),
+            );
+          }
           return SliverPadding(
             padding: EdgeInsets.fromLTRB(inset, 16, inset, 12),
             sliver: SliverToBoxAdapter(
@@ -623,30 +638,22 @@ extension _HomeTabExploreUI on _HomeTabState {
                 .where((url) => url.isNotEmpty)
                 .firstWhere(used.add, orElse: () => ''),
         ];
+        // Home's heading, edge and shelf gap.
+        final edge = searchCoverEdge(context);
+        final gap = searchShelfGap(context);
         return SliverMainAxisGroup(
           slivers: [
-            SliverPadding(
-              padding: EdgeInsets.fromLTRB(inset, 16, inset, 12),
-              sliver: SliverToBoxAdapter(
-                child: Semantics(
-                  header: true,
-                  child: Text(
-                    context.l10n.searchBrowse,
-                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ),
+            SliverToBoxAdapter(
+              child: _SearchDesktopHeading(title: context.l10n.searchBrowse),
             ),
             SliverPadding(
-              padding: EdgeInsets.fromLTRB(inset, 0, inset, 24),
+              padding: EdgeInsets.fromLTRB(edge, 0, edge, 24),
               sliver: SliverGrid.builder(
-                gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
                   maxCrossAxisExtent: 260,
                   childAspectRatio: 16 / 10,
-                  mainAxisSpacing: 16,
-                  crossAxisSpacing: 16,
+                  mainAxisSpacing: gap,
+                  crossAxisSpacing: gap,
                 ),
                 itemCount: sections.length,
                 itemBuilder: (context, index) => KeyedSubtree(
@@ -688,10 +695,12 @@ extension _HomeTabExploreUI on _HomeTabState {
           excludeSemantics: true,
           child: Material(
             color: fill,
-            borderRadius: BorderRadius.circular(tokens.radiusCard),
+            // Home's cover corners; no ink, as shelf tiles on a computer.
+            borderRadius: BorderRadius.circular(_homeShelfRadiusOf(context)),
             clipBehavior: Clip.antiAlias,
-            child: InkWell(
+            child: ShelfTileInk(
               onTap: () => _openExploreSection(section),
+              borderRadius: BorderRadius.circular(_homeShelfRadiusOf(context)),
               child: LayoutBuilder(
                 builder: (context, constraints) {
                   final coverSize = constraints.maxHeight * 0.5;
@@ -706,6 +715,7 @@ extension _HomeTabExploreUI on _HomeTabState {
                           style: Theme.of(context).textTheme.titleMedium
                               ?.copyWith(
                                 color: onFill,
+                                fontSize: 15,
                                 fontWeight: FontWeight.w700,
                               ),
                         ),
