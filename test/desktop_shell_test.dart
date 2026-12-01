@@ -1457,6 +1457,40 @@ void main() {
       expect(tester.widget<FadeTransition>(fade.first).opacity.value, 1);
     });
 
+    testWidgets('the volume pill of a station stays clear of More', (
+      tester,
+    ) async {
+      await pumpShell(
+        tester,
+        mornye: true,
+        width: 1400,
+        item: const MediaItem(
+          id: 'station',
+          title: 'A station',
+          extras: {'kind': 'radio'},
+        ),
+      );
+      expect(find.byKey(const ValueKey('desktop-player-lyrics')), findsNothing);
+      final speaker = find.byKey(const ValueKey('desktop-player-volume'));
+      tester
+          .widget<IconButton>(
+            find.descendant(of: speaker, matching: find.byType(IconButton)),
+          )
+          .onPressed!();
+      await tester.pumpAndSettle();
+
+      final pill = tester.getRect(
+        find.byWidgetPredicate(
+          (widget) => widget is MornyeGlassPanel && widget.radius == 20,
+        ),
+      );
+      expect(pill.width, 113);
+      final more = tester.getRect(
+        find.byKey(const ValueKey('desktop-player-more')),
+      );
+      expect(pill.left, greaterThanOrEqualTo(more.right - 1));
+    });
+
     testWidgets('a key opens and closes the capsule volume pill', (
       tester,
     ) async {
