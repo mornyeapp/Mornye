@@ -250,6 +250,97 @@ Future<void> _invokeWindow(String method, [Object? arguments]) async {
   }
 }
 
+/// Overrides [desktopNativeTitleBarColored] in tests.
+bool? debugDesktopNativeTitleBarColoredOverride;
+
+/// Whether the window keeps a native title bar that takes the app's color.
+/// Windows does (`windows/runner/flutter_window.cpp`): left alone, the bar
+/// follows the system theme and parts from the app under it.
+bool get desktopNativeTitleBarColored =>
+    debugDesktopNativeTitleBarColoredOverride ??
+    (isDesktopPlatform && Platform.isWindows);
+
+/// Gives the native title bar the color of what shows under it, so the
+/// window reads as one piece. The highest [layer] mounted wins, then the
+/// newest: the shell covers the app's page color and Now Playing covers the
+/// shell.
+class DesktopTitleBarColor extends StatefulWidget {
+  const DesktopTitleBarColor({
+    super.key,
+    required this.color,
+    this.layer = 0,
+    required this.child,
+  });
+
+  final Color color;
+  final int layer;
+  final Widget child;
+
+  static final _mounted = <_DesktopTitleBarColorState>[];
+  static int? _sent;
+  static bool _scheduled = false;
+
+  /// Forgets the color the runner has, so the next one is sent again.
+  @visibleForTesting
+  static void debugReset() => _sent = null;
+
+  static void _changed() {
+    if (!desktopNativeTitleBarColored || _scheduled) return;
+    _scheduled = true;
+    // After the frame, so a page swap sends only the color it ends on.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _scheduled = false;
+      _DesktopTitleBarColorState? top;
+      for (final state in _mounted) {
+        if (top == null || state.widget.layer >= top.widget.layer) top = state;
+      }
+      if (top == null) return;
+      final color = top.widget.color;
+      final rgb = color.toARGB32() & 0xffffff;
+      if (rgb == _sent) return;
+      _sent = rgb;
+      final luminance = color.computeLuminance();
+      unawaited(
+        _invokeWindow('setTitleBarColor', {
+          'color': rgb,
+          // A dark bar takes the light title and caption buttons.
+          'dark': (luminance + 0.05) * (luminance + 0.05) <= 0.15,
+        }),
+      );
+    });
+  }
+
+  @override
+  State<DesktopTitleBarColor> createState() => _DesktopTitleBarColorState();
+}
+
+class _DesktopTitleBarColorState extends State<DesktopTitleBarColor> {
+  @override
+  void initState() {
+    super.initState();
+    DesktopTitleBarColor._mounted.add(this);
+    DesktopTitleBarColor._changed();
+  }
+
+  @override
+  void didUpdateWidget(DesktopTitleBarColor oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.color != widget.color || oldWidget.layer != widget.layer) {
+      DesktopTitleBarColor._changed();
+    }
+  }
+
+  @override
+  void dispose() {
+    DesktopTitleBarColor._mounted.remove(this);
+    DesktopTitleBarColor._changed();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
 /// Part of the title bar row: dragging it moves the window and, with
 /// [zoomOnDoubleClick], a double click zooms it like a native title bar.
 /// Widgets inside or behind it keep their clicks. Without a title bar in

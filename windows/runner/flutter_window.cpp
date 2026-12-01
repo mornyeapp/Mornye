@@ -1,6 +1,7 @@
 #include "flutter_window.h"
 
 #include <commctrl.h>
+#include <dwmapi.h>
 #include <flutter/standard_method_codec.h>
 #include <shellapi.h>
 #include <tlhelp32.h>
@@ -28,6 +29,12 @@ constexpr int kMiniPlayerScreenInset = 16;
 constexpr UINT_PTR kStartupRedrawTimer = 0x4D52;
 constexpr UINT kStartupRedrawIntervalMs = 250;
 constexpr int kStartupRedraws = 8;
+
+// DWM window attributes, by number so older SDKs build. The two colors need
+// Windows 11; earlier systems refuse them and keep their own caption.
+constexpr DWORD kDwmUseImmersiveDarkMode = 20;
+constexpr DWORD kDwmBorderColor = 34;
+constexpr DWORD kDwmCaptionColor = 35;
 
 // Flutter turns semantics on when any program asks the view for an
 // accessibility object, and its bridge can then crash on an update
@@ -369,6 +376,13 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     case WM_FONTCHANGE:
       flutter_controller_->engine()->ReloadSystemFonts();
       break;
+    case WM_DWMCOLORIZATIONCOLORCHANGED:
+      // A system theme change would put the system's caption back.
+      if (title_bar_color_) {
+        ApplyTitleBarColor();
+        return 0;
+      }
+      break;
     case WM_GETMINMAXINFO: {
       // The mini player is far smaller than the full layouts' minimum.
       if (mini_player_ || window_mode_ == "fullscreen") {
@@ -421,6 +435,11 @@ void FlutterWindow::HandleWindowCall(
     result->Success();
   } else if (method == "zoomWindow" || method == "titleBarDoubleClick") {
     ZoomWindow();
+    result->Success();
+  } else if (method == "setTitleBarColor") {
+    SetTitleBarColor(
+        static_cast<int>(NumberArgument(call.arguments(), "color", 0)),
+        BoolArgument(call.arguments(), "dark"));
     result->Success();
   } else if (method == "closeWindow") {
     result->Success();
@@ -605,4 +624,29 @@ void FlutterWindow::ZoomWindow() {
   if (window_mode_ != "fullscreen" && !mini_player_) {
     ShowWindow(GetHandle(), IsZoomed(GetHandle()) ? SW_RESTORE : SW_MAXIMIZE);
   }
+}
+
+void FlutterWindow::SetTitleBarColor(int rgb, bool dark) {
+  const bool repaint = !title_bar_color_ || title_bar_dark_ != dark;
+  title_bar_color_ = RGB((rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF);
+  title_bar_dark_ = dark;
+  ApplyTitleBarColor();
+  // Windows 10 repaints its caption only when the frame changes.
+  if (repaint && GetHandle() != nullptr) {
+    SetWindowPos(GetHandle(), nullptr, 0, 0, 0, 0,
+                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE |
+                     SWP_FRAMECHANGED);
+  }
+}
+
+void FlutterWindow::ApplyTitleBarColor() {
+  const HWND hwnd = GetHandle();
+  if (hwnd == nullptr || !title_bar_color_) {
+    return;
+  }
+  const BOOL dark = title_bar_dark_ ? TRUE : FALSE;
+  const COLORREF color = *title_bar_color_;
+  DwmSetWindowAttribute(hwnd, kDwmUseImmersiveDarkMode, &dark, sizeof(dark));
+  DwmSetWindowAttribute(hwnd, kDwmCaptionColor, &color, sizeof(color));
+  DwmSetWindowAttribute(hwnd, kDwmBorderColor, &color, sizeof(color));
 }

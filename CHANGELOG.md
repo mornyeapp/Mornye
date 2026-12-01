@@ -23,6 +23,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 
 - **Faster SMB libraries**: Mornye now reads two files from an SMB share at the same time and keeps folders on a connection of their own. Scanning a NAS library is quicker, and folders open without waiting behind the song that is playing.
 - **Pages scroll under the status bar**: In the Mornye style on a phone, Home, Library, Radio and the other tabs now show their content passing behind the status bar under a soft fade, instead of cutting it off at a solid band.
+- **Windows title bar matches the app**: On Windows 11 the title bar and the window's border take the color of Mornye's sidebar, and of the Now Playing page while it is open, instead of the system's gray or accent color. On Windows 10 the bar turns dark or light with the app.
 
 ### Fixed
 

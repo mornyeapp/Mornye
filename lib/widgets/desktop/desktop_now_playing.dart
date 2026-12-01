@@ -21,6 +21,7 @@ import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/equalizer_screen.dart';
 import 'package:mornye/services/playback_deck.dart' show playbackTempoSupport;
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/cover_palette.dart' show CoverSourceColorBuilder;
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/player_artwork_theme.dart';
 import 'package:mornye/utils/playback_seek_preview.dart';
@@ -135,14 +136,35 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
   @override
   Widget build(BuildContext context) {
     final mediaItem = ref.watch(currentMediaItemProvider).value;
-    if (context.isMornye) return _buildPlayer(context, mediaItem);
+    if (context.isMornye) {
+      final player = _buildPlayer(context, mediaItem);
+      if (!desktopNativeTitleBarColored) return player;
+      // A native title bar takes the color the page's gradient starts on.
+      return CoverSourceColorBuilder(
+        imageSource: mediaItem?.artUri?.toString(),
+        builder: (context, sourceColor) => DesktopTitleBarColor(
+          layer: 2,
+          color: mornyePlayerGradient(
+            sourceColor,
+            fullBleed: false,
+          ).colors.first,
+          child: player,
+        ),
+      );
+    }
     // Material takes the track's artwork scheme. Providers are read above,
     // so the scoped builder reads none. The scheme swaps in one step and
     // only the page background moves, as on the phone player.
     return PlayerArtworkTheme(
       artUri: mediaItem?.artUri?.toString(),
       fadesSurfaceOnly: true,
-      child: Builder(builder: (context) => _buildPlayer(context, mediaItem)),
+      child: Builder(
+        builder: (context) => DesktopTitleBarColor(
+          layer: 2,
+          color: Theme.of(context).colorScheme.surface,
+          child: _buildPlayer(context, mediaItem),
+        ),
+      ),
     );
   }
 

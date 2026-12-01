@@ -205,6 +205,26 @@ void main() {
     libraryCollectionsProvider.overrideWith(_Collections.new),
   ];
 
+  /// The colors asked of a native title bar, as on Windows.
+  List<int> titleBarColors(WidgetTester tester) {
+    final sent = <int>[];
+    const channel = MethodChannel('com.zarz.mornye/window');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    debugDesktopNativeTitleBarColoredOverride = true;
+    DesktopTitleBarColor.debugReset();
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'setTitleBarColor') {
+        sent.add((call.arguments as Map)['color'] as int);
+      }
+      return null;
+    });
+    addTearDown(() {
+      debugDesktopNativeTitleBarColoredOverride = null;
+      messenger.setMockMethodCallHandler(channel, null);
+    });
+    return sent;
+  }
+
   Future<void> pumpShell(
     WidgetTester tester, {
     required bool mornye,
@@ -618,6 +638,17 @@ void main() {
   }
 
   group('Material shell', () {
+    testWidgets('a native title bar takes the rail color', (tester) async {
+      final sent = titleBarColors(tester);
+      await pumpShell(tester, mornye: false, width: 1400);
+      await tester.pump();
+
+      final rail = Theme.of(
+        tester.element(find.byType(DesktopNavigationRail)),
+      ).colorScheme.surfaceContainer;
+      expect(sent.last, rail.toARGB32() & 0xffffff);
+    });
+
     for (final width in [800.0, 900.0]) {
       for (final playing in [false, true]) {
         for (final link in [false, true]) {
@@ -1229,6 +1260,29 @@ void main() {
   });
 
   group('Mornye shell', () {
+    testWidgets('a native title bar takes the sidebar color and its tint', (
+      tester,
+    ) async {
+      final sent = titleBarColors(tester);
+      addTearDown(() => ShellNavigationService.chromeSurface.value = null);
+      await pumpShell(tester, mornye: true, width: 1400);
+      await tester.pump();
+
+      final sidebar = tester.element(find.byType(DesktopSidebar));
+      expect(sent.last, 0xefeff3);
+
+      // An artist page tints the sidebar, and the bar with it.
+      const tint = Color(0xffc02040);
+      ShellNavigationService.chromeSurface.value = tint;
+      await tester.pump();
+      await tester.pump();
+      expect(
+        sent.last,
+        DesktopSidebar.panelColor(sidebar, tint).toARGB32() & 0xffffff,
+      );
+      expect(sent.last, isNot(0xefeff3));
+    });
+
     for (final width in [900.0, 1400.0]) {
       testWidgets('shows the sidebar and player bar at $width', (tester) async {
         await pumpShell(tester, mornye: true, width: width);

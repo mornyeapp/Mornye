@@ -252,9 +252,26 @@ class DesktopShellLayout extends ConsumerWidget {
           nowPlaying: nowPlaying,
         ),
         child: _WindowBreakpoints(
-          builder: (context, breakpoints) =>
-              _shell(context, showPlayer, breakpoints),
+          builder: (context, breakpoints) => _titleBarColored(
+            context,
+            _shell(context, showPlayer, breakpoints),
+          ),
         ),
+      );
+
+  /// A native title bar takes the navigation's color, so the two read as one
+  /// frame around the content.
+  Widget _titleBarColored(BuildContext context, Widget shell) =>
+      ValueListenableBuilder<Color?>(
+        valueListenable: ShellNavigationService.chromeSurface,
+        builder: (context, tint, shell) => DesktopTitleBarColor(
+          layer: 1,
+          color: context.isMornye
+              ? DesktopSidebar.panelColor(context, tint)
+              : Theme.of(context).colorScheme.surfaceContainer,
+          child: shell!,
+        ),
+        child: shell,
       );
 
   Widget _shell(
