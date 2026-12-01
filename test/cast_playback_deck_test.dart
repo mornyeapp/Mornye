@@ -133,6 +133,23 @@ void main() {
     },
   );
 
+  test('a receiver idle without finishing shows as paused', () async {
+    var completed = 0;
+    final subscription = deck.onPlayerComplete.listen((_) => completed++);
+    addTearDown(subscription.cancel);
+    await deck.setFileSource('/song.flac');
+    await deck.resume();
+    events.add({'token': load['token'], 'state': 4});
+    expect(deck.state, PlaybackDeckState.playing, reason: 'still buffering');
+    // Stopped on the TV's own remote mid-song.
+    events.add({'token': load['token'], 'state': 1, 'position': 42000});
+    expect(deck.state, PlaybackDeckState.paused);
+    expect(completed, 0);
+    await deck.resume();
+    expect(deck.state, PlaybackDeckState.playing);
+    expect(calls.where((call) => call.method == 'play'), hasLength(2));
+  });
+
   test('the next song loads after the TV finished one', () async {
     // A receiver that finished has no media session left to stop or pause.
     var idle = false;

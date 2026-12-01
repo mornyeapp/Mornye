@@ -115,7 +115,8 @@ class CastPlaybackDeck implements PlaybackDeck {
       _setState(PlaybackDeckState.paused);
     } else if (event['state'] == 2) {
       _setState(PlaybackDeckState.playing);
-    } else if (event['state'] == 3) {
+    } else if (event['state'] == 3 || event['state'] == 1) {
+      // Idle without finishing: stopped on the receiver itself.
       _setState(PlaybackDeckState.paused);
     }
   }
