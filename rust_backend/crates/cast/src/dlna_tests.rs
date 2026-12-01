@@ -52,6 +52,8 @@ struct Fake {
     silent: bool,
     /// Accepts play and stays stopped, as one that cannot fetch the song.
     stuck: bool,
+    /// Accepts play and stays transitioning, as one that cannot decode it.
+    transitioning: bool,
 }
 
 impl Fake {
@@ -66,6 +68,7 @@ impl Fake {
             autoplay: false,
             silent: false,
             stuck: false,
+            transitioning: false,
         }))
     }
 
@@ -127,7 +130,9 @@ fn act(fake: &mut Fake, action: &str, arguments: &BTreeMap<String, String>) -> (
             String::new()
         }
         "Play" => {
-            if !fake.stuck {
+            if fake.transitioning {
+                fake.transport = "TRANSITIONING";
+            } else if !fake.stuck {
                 fake.transport = "PLAYING";
             }
             String::new()
@@ -529,6 +534,67 @@ async fn a_renderer_that_never_starts_fails_the_song() {
     remote.ask(Control::Play).await.unwrap();
     until(&status, "buffering", |s| s["state"] == 4).await;
     until(&status, "failed", |s| s["failed"] == true).await;
+    assert_eq!(status.lock().unwrap().snapshot()["finished"], false);
+}
+
+#[tokio::test]
+async fn a_renderer_stuck_transitioning_fails_the_song() {
+    let fake = Fake::new();
+    let (remote, status, _) = session(&fake).await;
+    fake.lock().unwrap().transitioning = true;
+    remote
+        .ask(Control::Load(item(6, "audio/flac")))
+        .await
+        .unwrap();
+    remote.ask(Control::Play).await.unwrap();
+    until(&status, "buffering", |s| s["state"] == 4).await;
+    until(&status, "failed", |s| s["failed"] == true).await;
+    assert_eq!(status.lock().unwrap().snapshot()["finished"], false);
+}
+
+#[tokio::test]
+async fn songs_ending_paused_finish_and_a_stop_on_the_device_does_not() {
+    let fake = Fake::new();
+    let (remote, status, _) = session(&fake).await;
+    let play = async |token| {
+        remote
+            .ask(Control::Load(item(token, "audio/flac")))
+            .await
+            .unwrap();
+        remote.ask(Control::Play).await.unwrap();
+        until(&status, "playing", |s| {
+            s["state"] == 2 && s["token"] == token
+        })
+        .await;
+    };
+
+    // Paused by the renderer within the variable bit rate slack of the end.
+    play(7).await;
+    fake.lock().unwrap().position = 165.0;
+    tokio::time::sleep(Duration::from_millis(60)).await;
+    fake.lock().unwrap().transport = "PAUSED_PLAYBACK";
+    until(&status, "finished paused", |s| s["finished"] == true).await;
+
+    // Stopped on the device's own remote mid-song: idle, not finished.
+    play(8).await;
+    fake.lock().unwrap().position = 60.0;
+    tokio::time::sleep(Duration::from_millis(60)).await;
+    fake.lock().unwrap().transport = "STOPPED";
+    until(&status, "stopped", |s| s["state"] == 1).await;
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let snapshot = status.lock().unwrap().snapshot();
+    assert_eq!(
+        (snapshot["finished"].clone(), snapshot["failed"].clone()),
+        (json!(false), json!(false))
+    );
+
+    // Paused on the device mid-song stays paused.
+    play(9).await;
+    fake.lock().unwrap().position = 60.0;
+    tokio::time::sleep(Duration::from_millis(60)).await;
+    fake.lock().unwrap().transport = "PAUSED_PLAYBACK";
+    until(&status, "paused", |s| s["state"] == 3).await;
+    tokio::time::sleep(Duration::from_millis(100)).await;
     assert_eq!(status.lock().unwrap().snapshot()["finished"], false);
 }
 

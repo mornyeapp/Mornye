@@ -598,7 +598,11 @@ impl Actor {
         // Where a playing song got to by now, by the renderer or the clock.
         let reached = play.clock + play.clock_at.map_or(0.0, |at| at.elapsed().as_secs_f64());
         let duration = status.duration;
-        let near_end = move |at: f64, slack: f64| duration <= 0.0 || at >= duration - slack;
+        // Lengths of variable bit rate songs are estimates.
+        let slack = (duration * 0.1).max(10.0);
+        let near_end = move |at: f64| duration <= 0.0 || at >= duration - slack;
+        let start_overdue =
+            !play.played && play.asked_play.is_some_and(|at| at.elapsed() > start_limit);
         match transport {
             "PLAYING" => {
                 if play.asked_play.is_none() && !play.held_autoplay {
@@ -617,13 +621,18 @@ impl Actor {
             "TRANSITIONING" => {
                 play.clock = trusted.unwrap_or(reached);
                 play.clock_at = None;
-                status.player_state = state::BUFFERING;
+                // One that cannot fetch or decode the song may never leave it.
+                if start_overdue {
+                    fail(&mut status, play);
+                } else {
+                    status.player_state = state::BUFFERING;
+                }
             }
             "PAUSED_PLAYBACK" | "PAUSED_RECORDING" => {
                 play.clock = trusted.unwrap_or(reached);
                 play.clock_at = None;
-                // A song that ends paused at its last second has ended.
-                if play.played && !play.asked_pause && duration > 0.0 && near_end(play.clock, 2.0) {
+                // A song that ends paused near its end has ended.
+                if play.played && !play.asked_pause && duration > 0.0 && near_end(play.clock) {
                     finish(&mut status, play);
                 } else {
                     status.player_state = state::PAUSED;
@@ -642,8 +651,7 @@ impl Actor {
                 } else if !healthy && (play.played || play.asked_play.is_some()) {
                     fail(&mut status, play);
                 } else if play.played {
-                    // Lengths of variable bit rate songs are estimates.
-                    if near_end(reached, (duration * 0.1).max(10.0)) {
+                    if near_end(reached) {
                         finish(&mut status, play);
                     } else {
                         // Stopped on the device itself: not the song's end.
@@ -652,7 +660,7 @@ impl Actor {
                         play.asked_stop = true;
                         status.player_state = state::IDLE;
                     }
-                } else if play.asked_play.is_some_and(|at| at.elapsed() > start_limit) {
+                } else if start_overdue {
                     fail(&mut status, play);
                 } else {
                     status.player_state = if play.asked_play.is_some() {

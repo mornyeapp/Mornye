@@ -22,7 +22,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Crash When Returning to the App**: On some Android phones Mornye could close as you came back to it from the background. Blurred backgrounds now wait until the screen shows the app again.
 - **USB DAC No Longer Pauses and Plays by Itself**: With the *Direct USB driver* and *Play when headphones or a car connect* on, starting a song no longer makes playback stop and start over and over.
 - **Casting Skips Songs the Receiver Refuses**: When a TV or speaker can't play a song, the next one plays instead of the queue stopping.
-- **DLNA TVs**: A song stopped with the TV's own remote shows as paused.
+- **DLNA TVs**: A TV that never starts a song, or pauses itself at a song's end, no longer leaves playback stuck. A song stopped with the TV's own remote shows as paused.
 - **Holding the Play Button**: Holding play/pause on headphones, a cable remote or a DAC no longer pauses and plays again and again.
 - **Direct USB Stuck on Stop**: Stopping or skipping no longer hangs when a DAC stops answering.
 
