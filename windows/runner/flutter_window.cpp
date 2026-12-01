@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <optional>
 #include <string>
 #include <variant>
@@ -43,44 +44,83 @@ constexpr UINT_PTR kAccessibilityGateId = 0x4D41;
 constexpr ULONGLONG kAssistiveCheckIntervalMs = 2000;
 constexpr LONG kUiaRootObjectId = -25;
 
-bool ProcessIsRunning(const wchar_t* name) {
+// Narrator, Voice Access, NVDA, JAWS and ZoomText, by process name. The
+// system's screen reader flag is not trusted: it can stay set with none.
+constexpr const wchar_t* kScreenReaders[] = {
+    L"Narrator.exe", L"VoiceAccess.exe", L"nvda.exe", L"jfw.exe", L"Zt.exe"};
+
+// The first of |kScreenReaders| that runs, or null.
+const wchar_t* RunningScreenReader() {
   const HANDLE snapshot = ::CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-  if (snapshot == INVALID_HANDLE_VALUE) return false;
+  if (snapshot == INVALID_HANDLE_VALUE) return nullptr;
   PROCESSENTRY32W entry = {};
   entry.dwSize = sizeof(entry);
-  bool found = false;
-  for (BOOL more = ::Process32FirstW(snapshot, &entry); more && !found;
-       more = ::Process32NextW(snapshot, &entry)) {
-    found = ::_wcsicmp(entry.szExeFile, name) == 0;
+  const wchar_t* found = nullptr;
+  for (BOOL more = ::Process32FirstW(snapshot, &entry);
+       more && found == nullptr; more = ::Process32NextW(snapshot, &entry)) {
+    for (const wchar_t* reader : kScreenReaders) {
+      if (::_wcsicmp(entry.szExeFile, reader) == 0) found = reader;
+    }
   }
   ::CloseHandle(snapshot);
   return found;
 }
 
-// NVDA and JAWS set the screen reader flag; Narrator does not.
-bool AssistiveTechnologyIsRunning() {
-  BOOL screen_reader = FALSE;
-  if (::SystemParametersInfoW(SPI_GETSCREENREADER, 0, &screen_reader, 0) &&
-      screen_reader) {
-    return true;
+// Appends a line to mornye-accessibility.log in the temp folder, so a crash
+// report can say what the gate decided and why.
+void LogAccessibility(const std::wstring& text) {
+  wchar_t path[MAX_PATH];
+  const DWORD length = ::GetTempPathW(MAX_PATH, path);
+  if (length == 0 || length > MAX_PATH - 32) return;
+  ::wcscat_s(path, L"mornye-accessibility.log");
+  const HANDLE file =
+      ::CreateFileW(path, FILE_APPEND_DATA, FILE_SHARE_READ, nullptr,
+                    OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+  if (file == INVALID_HANDLE_VALUE) return;
+  SYSTEMTIME now;
+  ::GetSystemTime(&now);
+  char line[320];
+  const int size = ::_snprintf_s(
+      line, sizeof(line), _TRUNCATE,
+      "%04hu-%02hu-%02huT%02hu:%02hu:%02huZ %ls\r\n", now.wYear, now.wMonth,
+      now.wDay, now.wHour, now.wMinute, now.wSecond, text.c_str());
+  DWORD written = 0;
+  if (size > 0) {
+    ::WriteFile(file, line, static_cast<DWORD>(size), &written, nullptr);
   }
-  return ProcessIsRunning(L"Narrator.exe") ||
-         ProcessIsRunning(L"VoiceAccess.exe");
+  ::CloseHandle(file);
 }
 
 // MORNYE_ACCESSIBILITY=1 or 0 overrides the check.
 bool AccessibilityWanted() {
+  static ULONGLONG checked_at = 0;
+  static bool wanted = false;
+  static std::wstring logged;
+  const ULONGLONG now = ::GetTickCount64();
+  if (checked_at != 0 && now - checked_at < kAssistiveCheckIntervalMs) {
+    return wanted;
+  }
+  checked_at = now;
   wchar_t forced[8];
   const DWORD length =
       ::GetEnvironmentVariableW(L"MORNYE_ACCESSIBILITY", forced, 8);
-  if (length == 1 && forced[0] == L'1') return true;
-  if (length == 1 && forced[0] == L'0') return false;
-  static ULONGLONG checked_at = 0;
-  static bool wanted = false;
-  const ULONGLONG now = ::GetTickCount64();
-  if (checked_at == 0 || now - checked_at >= kAssistiveCheckIntervalMs) {
-    wanted = AssistiveTechnologyIsRunning();
-    checked_at = now;
+  std::wstring reason;
+  if (length == 1 && (forced[0] == L'1' || forced[0] == L'0')) {
+    wanted = forced[0] == L'1';
+    reason = wanted ? L"MORNYE_ACCESSIBILITY=1" : L"MORNYE_ACCESSIBILITY=0";
+  } else {
+    const wchar_t* reader = RunningScreenReader();
+    wanted = reader != nullptr;
+    reason = wanted ? reader : L"no screen reader";
+  }
+  BOOL flag = FALSE;
+  ::SystemParametersInfoW(SPI_GETSCREENREADER, 0, &flag, 0);
+  const std::wstring entry =
+      std::wstring(wanted ? L"answered: " : L"refused: ") + reason +
+      (flag ? L", screen reader flag on" : L", screen reader flag off");
+  if (entry != logged) {
+    logged = entry;
+    LogAccessibility(entry);
   }
   return wanted;
 }
@@ -230,8 +270,10 @@ bool FlutterWindow::OnCreate() {
         result->Success();
       });
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
-  ::SetWindowSubclass(flutter_controller_->view()->GetNativeWindow(),
-                      AccessibilityGate, kAccessibilityGateId, 0);
+  const BOOL gated =
+      ::SetWindowSubclass(flutter_controller_->view()->GetNativeWindow(),
+                          AccessibilityGate, kAccessibilityGateId, 0);
+  LogAccessibility(gated ? L"gate installed" : L"gate not installed");
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
     this->Show();
