@@ -189,82 +189,165 @@ class _HomeIncompleteAlbumsPage extends ConsumerWidget {
       libraryBrowseProvider(_homeIncompleteAlbumsRequest),
     );
     final entries = albums.value?.entries ?? const <LibraryBrowseEntry>[];
-    return MornyeSettingsTheme(
-      child: Scaffold(
-        body: NotificationListener<ScrollNotification>(
-          onNotification: (notification) {
-            if (notification.metrics.extentAfter < 500 &&
-                (albums.value?.hasMore ?? false)) {
-              unawaited(
-                ref
-                    .read(
-                      libraryBrowseProvider(
-                        _homeIncompleteAlbumsRequest,
-                      ).notifier,
-                    )
-                    .loadMore(),
-              );
-            }
-            return false;
-          },
-          child: CustomScrollView(
-            slivers: [
-              AppSliverHeader.page(
-                title: l10n.libraryFilterIncompleteAlbums,
-                actions: [
-                  if (entries.isNotEmpty)
-                    HeaderToolbarActions(
-                      actions: (context, ref) => [
-                        ContextMenuAction(
-                          icon: Icons.download,
-                          label: l10n.albumGapsDownload,
-                          onSelected: () => showAlbumGapFill(context, ref),
-                        ),
-                      ],
-                    ),
-                ],
-              ),
-              const SliverToBoxAdapter(child: SizedBox(height: 8)),
-              if (!albums.hasValue && !albums.isLoading && albums.hasError)
-                SliverPadding(
-                  padding: EdgeInsets.symmetric(horizontal: inset),
-                  sliver: SliverToBoxAdapter(
-                    child: ErrorCard(
-                      error: '${albums.error}',
-                      colorScheme: Theme.of(context).colorScheme,
-                      onRetry: () => ref.invalidate(
-                        libraryBrowseProvider(_homeIncompleteAlbumsRequest),
-                      ),
-                    ),
+    // A Mornye computer lists them as the Library's album grid on the window
+    // background, with short gray lines for the other states.
+    final desktop = _homeMornyeDesktop(context);
+    final desktopEdge = wideListInset(context) + DesktopAlbumGrid.edge;
+    Widget note(String text, {Widget? action}) => SliverFillRemaining(
+      hasScrollBody: false,
+      child: Center(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(32, 0, 32, 64),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  text,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 13,
+                    height: 18 / 13,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
-                )
-              else if (!albums.hasValue)
-                const SliverFillRemaining(
-                  hasScrollBody: false,
-                  child: Center(child: AppLoadingIndicator()),
-                )
-              else if (entries.isEmpty)
-                SliverFillRemaining(
-                  hasScrollBody: false,
-                  child: EmptyState(
-                    icon: Icons.rule,
-                    title: l10n.homeUnfinishedAlbumsNone,
-                  ),
-                )
-              else
-                SliverSettingsGroup(
-                  margin: EdgeInsets.symmetric(horizontal: inset),
-                  itemCount: entries.length,
-                  itemBuilder: (context, index) =>
-                      _HomeIncompleteAlbumRow(album: entries[index]),
                 ),
-              const NavBarSliverSpacer(),
-            ],
+                if (action != null) ...[const SizedBox(height: 8), action],
+              ],
+            ),
           ),
         ),
       ),
     );
+    void retry() =>
+        ref.invalidate(libraryBrowseProvider(_homeIncompleteAlbumsRequest));
+    final Widget body;
+    if (!albums.hasValue && !albums.isLoading && albums.hasError) {
+      body = desktop
+          ? note(
+              '${albums.error}',
+              action: DesktopTextAction(
+                label: l10n.dialogRetry,
+                onPressed: retry,
+              ),
+            )
+          : SliverPadding(
+              padding: EdgeInsets.symmetric(horizontal: inset),
+              sliver: SliverToBoxAdapter(
+                child: ErrorCard(
+                  error: '${albums.error}',
+                  colorScheme: Theme.of(context).colorScheme,
+                  onRetry: retry,
+                ),
+              ),
+            );
+    } else if (!albums.hasValue) {
+      body = const SliverFillRemaining(
+        hasScrollBody: false,
+        child: Center(child: AppLoadingIndicator()),
+      );
+    } else if (entries.isEmpty) {
+      body = desktop
+          ? note(l10n.homeUnfinishedAlbumsNone)
+          : SliverFillRemaining(
+              hasScrollBody: false,
+              child: EmptyState(
+                icon: Icons.rule,
+                title: l10n.homeUnfinishedAlbumsNone,
+              ),
+            );
+    } else if (desktop) {
+      body = SliverPadding(
+        padding: EdgeInsets.fromLTRB(desktopEdge, 22, desktopEdge, 48),
+        sliver: SliverDesktopAlbumGrid(
+          itemCount: entries.length,
+          itemBuilder: (context, index) =>
+              _HomeIncompleteAlbumTile(album: entries[index]),
+        ),
+      );
+    } else {
+      body = SliverSettingsGroup(
+        margin: EdgeInsets.symmetric(horizontal: inset),
+        itemCount: entries.length,
+        itemBuilder: (context, index) =>
+            _HomeIncompleteAlbumRow(album: entries[index]),
+      );
+    }
+    final page = Scaffold(
+      body: NotificationListener<ScrollNotification>(
+        onNotification: (notification) {
+          if (notification.metrics.extentAfter < 500 &&
+              (albums.value?.hasMore ?? false)) {
+            unawaited(
+              ref
+                  .read(
+                    libraryBrowseProvider(
+                      _homeIncompleteAlbumsRequest,
+                    ).notifier,
+                  )
+                  .loadMore(),
+            );
+          }
+          return false;
+        },
+        child: CustomScrollView(
+          slivers: [
+            AppSliverHeader.page(
+              title: l10n.libraryFilterIncompleteAlbums,
+              actions: [
+                if (entries.isNotEmpty)
+                  HeaderToolbarActions(
+                    actions: (context, ref) => [
+                      ContextMenuAction(
+                        icon: Icons.download,
+                        label: l10n.albumGapsDownload,
+                        onSelected: () => showAlbumGapFill(context, ref),
+                      ),
+                    ],
+                  ),
+              ],
+            ),
+            if (!desktop) const SliverToBoxAdapter(child: SizedBox(height: 8)),
+            body,
+            const NavBarSliverSpacer(),
+          ],
+        ),
+      ),
+    );
+    return desktop ? page : MornyeSettingsTheme(child: page);
   }
+}
+
+/// An incomplete album on a Mornye computer: the Library's album tile with
+/// how many of its songs are kept after the artist.
+class _HomeIncompleteAlbumTile extends StatelessWidget {
+  const _HomeIncompleteAlbumTile({required this.album});
+
+  final LibraryBrowseEntry album;
+
+  @override
+  Widget build(BuildContext context) {
+    final progress = _homeIncompleteAlbumProgress(context.l10n, album);
+    return DesktopAlbumTile(
+      cover: LibraryBrowseArtwork(entry: album),
+      title: album.name,
+      subtitle: album.artist.isEmpty ? progress : '${album.artist} · $progress',
+      onTap: () => _openHomeLibraryAlbum(context, album),
+    );
+  }
+}
+
+/// "7 of 12 songs", or the kept count when the full length is unknown.
+String _homeIncompleteAlbumProgress(
+  AppLocalizations l10n,
+  LibraryBrowseEntry album,
+) {
+  final completeness = album.completeness;
+  final expected = completeness?.expected;
+  final present = completeness?.present ?? album.trackCount;
+  return expected == null
+      ? l10n.homeUnfinishedAlbumSomeMissing(present)
+      : l10n.homeUnfinishedAlbumProgress(present, expected);
 }
 
 class _HomeIncompleteAlbumRow extends StatelessWidget {
@@ -279,12 +362,7 @@ class _HomeIncompleteAlbumRow extends StatelessWidget {
     final l10n = context.l10n;
     final colorScheme = Theme.of(context).colorScheme;
     final radius = BorderRadius.circular(context.tokens.radiusThumb);
-    final completeness = album.completeness;
-    final expected = completeness?.expected;
-    final present = completeness?.present ?? album.trackCount;
-    final progress = expected == null
-        ? l10n.homeUnfinishedAlbumSomeMissing(present)
-        : l10n.homeUnfinishedAlbumProgress(present, expected);
+    final progress = _homeIncompleteAlbumProgress(l10n, album);
     final cacheWidth = (_coverSize * MediaQuery.devicePixelRatioOf(context))
         .round();
     return ListTile(
