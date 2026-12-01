@@ -45,6 +45,7 @@ void main() {
     int number, {
     String artist = 'Artist',
     String title = 'Song',
+    String? albumArtist,
     String? path,
     String? origin,
   }) async {
@@ -54,7 +55,7 @@ void main() {
       'track_name': title,
       'artist_name': artist,
       'album_name': album,
-      'album_artist': artist,
+      'album_artist': albumArtist ?? artist,
       'file_path': file,
       'origin_file_path': origin,
       'downloaded_at': '2026-01-01',
@@ -70,7 +71,7 @@ void main() {
       'sort_track': title.toLowerCase(),
       'sort_artist': artist.toLowerCase(),
       'sort_album': album.toLowerCase(),
-      'sort_album_artist': artist.toLowerCase(),
+      'sort_album_artist': (albumArtist ?? artist).toLowerCase(),
       'sort_genre': 'pop',
       'sort_release': '2026',
       'sort_added': 1,
@@ -759,6 +760,33 @@ void main() {
         ),
         ['downloaded:literal'],
       );
+    },
+  );
+
+  test(
+    'collaborative artist credits create separate artist entries',
+    () async {
+      await addHistory(
+        'collab-download',
+        'Collaboration',
+        1,
+        artist: '21 Savage, Metro Boomin',
+      );
+      await addHistory(
+        'album-collab',
+        'Album Collaboration',
+        1,
+        artist: 'Jawan',
+        albumArtist: '21 Savage, Jawan',
+      );
+
+      final artists = await store.artistPage(const QueueLibraryDbQuery());
+      final byName = {
+        for (final artist in artists) artist['artist_name']: artist,
+      };
+      expect(byName, containsAll(['21 Savage', 'Metro Boomin', 'Jawan']));
+      expect(byName, isNot(contains('21 Savage, Metro Boomin')));
+      expect(byName, isNot(contains('21 Savage, Jawan')));
     },
   );
 
