@@ -55,6 +55,8 @@ import 'package:mornye/widgets/mornye_player_favorite_button.dart';
 import 'package:mornye/widgets/mornye_player_details_sheet.dart';
 import 'package:mornye/widgets/mornye_metadata_row.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
+import 'package:mornye/widgets/mornye_cover_glow.dart';
+import 'package:mornye/widgets/mornye_motion_glow.dart';
 import 'package:mornye/widgets/mornye_player_background.dart';
 import 'package:mornye/widgets/mornye_player_artwork.dart';
 import 'package:mornye/widgets/mornye_artwork_contrast.dart';
@@ -996,6 +998,33 @@ void main() {
     await settlePlayer(tester);
     expect(player(), same(failed));
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Mornye starts the background tint under the opaque blur '
+      'at each cover fade length', (tester) async {
+    await pumpNowPlaying(
+      tester,
+      theme: MornyeTheme.build(Brightness.dark),
+      size: const Size(390, 844),
+    );
+    final settings = ProviderScope.containerOf(
+      tester.element(find.byType(NowPlayingScreen)),
+    ).read(settingsProvider.notifier);
+    settings.setPlayerCoverStyle('fullscreen');
+    mediaItems.add(item('first').copyWith(artUri: Uri.file('/covers/one.png')));
+    for (final length in ['short', 'medium', 'long']) {
+      settings.setPlayerCoverFade(length);
+      await settlePlayer(tester);
+      final glow = tester.widget<MornyeCoverGlow>(find.byType(MornyeCoverGlow));
+      final background = tester.widget<MornyePlayerBackground>(
+        find.byType(MornyePlayerBackground),
+      );
+      expect(glow.visible, isTrue);
+      expect(
+        (background.fadeStart - glow.fadeStart) / (1 - glow.fadeStart),
+        closeTo(MornyeMotionGlow.colourStart, 0.001),
+      );
+    }
   });
 
   for (final mornye in [false, true]) {

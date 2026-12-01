@@ -1114,6 +1114,9 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
       stillFullBleed ? 0.72 : 0.58,
       coverFade,
     );
+    final hasGlow = stillFullBleed
+        ? mediaItem.artUri != null
+        : motionArtwork != null && ref.watch(mornyeLiquidGlassProvider);
     return HeroMode(
       // A route Hero renders outside the panel's gradient and slide, briefly
       // exposing a detached rectangle. Keep Mornye artwork inside its panel.
@@ -1133,6 +1136,11 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
                   _fullScreenCoverFadeStart,
                   immersion,
                 )!;
+                // Tinting the sharp art under a growing blur makes it darken
+                // and then brighten again. Wait until the blur is opaque.
+                final backgroundFadeStart = hasGlow
+                    ? lerpDouble(coverFade, 1, MornyeMotionGlow.colourStart)!
+                    : fadeStart;
                 return Stack(
                   fit: StackFit.expand,
                   children: [
@@ -1162,7 +1170,7 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
                             artUri: mediaItem.artUri,
                             squareArtwork: squareArtwork,
                             artworkAspectRatio: artworkRatio,
-                            fadeStart: fadeStart,
+                            fadeStart: backgroundFadeStart,
                             immersion: immersion,
                             artwork: showsFullArtwork
                                 ? PlayerTransitionArtwork(
