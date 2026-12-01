@@ -53,6 +53,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Download choices on a computer**: In the Mornye style, the "download from" and quality panel and the missing album songs panel are plain rows under small bold headings, with a check on the chosen source and a Cancel button.
 - **Add to Playlist and New Playlist on a computer**: In the Mornye style, the playlist list is compact rows with a small cover and a checkbox, and the new playlist panel is plain rows with Cancel.
 - **Speed and pitch on a computer**: In the Mornye style, the panel has thin sliders, the quick speeds as one segmented control, Keep pitch as a checkbox and Reset as a button.
+- **Audio info on a computer**: In the Mornye style, the panel lists its facts as plain rows with gray values and thin lines instead of filled groups.
 - **Settings on a computer is a list again**: In the Mornye style, Settings shows its categories in a list beside the page, as before 5.5.0, instead of a row of tabs above a centered form.
 - **Faster SMB libraries**: Mornye now reads two files from an SMB share at the same time and keeps folders on a connection of their own. Scanning a NAS library is quicker, and folders open without waiting behind the song that is playing.
 - **Pages scroll under the status bar**: In the Mornye style on a phone, Home, Library, Radio and the other tabs now show their content passing behind the status bar under a soft fade, instead of cutting it off at a solid band.

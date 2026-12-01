@@ -17,6 +17,10 @@ import 'package:mornye/widgets/album_gap_fill_sheet.dart';
 import 'package:mornye/widgets/create_playlist_sheet.dart';
 import 'package:mornye/widgets/desktop/desktop_page_controls.dart';
 import 'package:mornye/widgets/desktop/desktop_plain_row.dart';
+import 'package:audio_service/audio_service.dart' show MediaItem;
+import 'package:flutter/services.dart' show MethodChannel;
+import 'package:mornye/controllers/player_metadata_controller.dart';
+import 'package:mornye/widgets/audio_info_sheet.dart';
 import 'package:mornye/widgets/playback_tempo_sheet.dart';
 import 'package:mornye/widgets/playlist_picker_sheet.dart';
 import 'package:mornye/widgets/settings_group.dart';
@@ -404,6 +408,66 @@ void main() {
       expect(find.byType(DesktopSlider), findsNothing);
       expect(find.byType(SettingsSwitchItem), findsOneWidget);
     });
+  });
+
+  group('audio info', () {
+    for (final mornye in [true, false]) {
+      testWidgets('Mornye=$mornye lists the same facts', (tester) async {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(
+              const MethodChannel('com.zarz.mornye/audio_route'),
+              (call) async => null,
+            );
+        addTearDown(
+          () => TestDefaultBinaryMessengerBinding
+              .instance
+              .defaultBinaryMessenger
+              .setMockMethodCallHandler(
+                const MethodChannel('com.zarz.mornye/audio_route'),
+                null,
+              ),
+        );
+        final metadata = PlayerMetadataController(
+          readMetadata: (_) async => const {'format': 'mp3'},
+        );
+        addTearDown(metadata.dispose);
+        await metadata.load(
+          const MediaItem(
+            id: 'track',
+            title: 'Track',
+            extras: {'source': 'https://example.test/song.mp3'},
+          ),
+        );
+        await _pump(
+          tester,
+          mornye: mornye,
+          open: (context, ref) =>
+              showAudioInfoSheet(context, metadata: metadata),
+        );
+        expect(find.text('Volume normalization'), findsOneWidget);
+        final copy = find.byKey(const ValueKey('audio-info-copy'));
+        expect(copy, mornye ? findsOneWidget : findsNothing);
+        expect(
+          find.byType(DesktopSheetHeading),
+          mornye ? findsWidgets : findsNothing,
+        );
+        if (mornye) {
+          // No filled group sits behind the rows.
+          final row = find.text('Volume normalization');
+          final fill = MornyeTheme.controlFill(tester.element(row));
+          expect(
+            find.ancestor(
+              of: row,
+              matching: find.byWidgetPredicate(
+                (widget) => widget is Material && widget.color == fill,
+              ),
+            ),
+            findsNothing,
+          );
+          expect(tester.getSize(copy).height, DesktopPushButton.height);
+        }
+      });
+    }
   });
 
   group('create playlist', () {

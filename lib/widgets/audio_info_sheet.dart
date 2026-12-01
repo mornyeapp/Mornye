@@ -18,12 +18,15 @@ import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/services/playback_equalizer.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/int_utils.dart';
 import 'package:mornye/utils/string_utils.dart';
 import 'package:mornye/utils/usb_output_status_label.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/audio_analysis_widget.dart';
+import 'package:mornye/widgets/desktop/desktop_page_controls.dart';
+import 'package:mornye/widgets/desktop/desktop_sheet_controls.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/hires_check_card.dart';
 import 'package:mornye/widgets/settings_group.dart';
@@ -235,7 +238,9 @@ class _AudioInfoSheetState extends State<_AudioInfoSheet>
           : context.l10n.audioInfoCopied;
       return SingleChildScrollView(
         controller: widget.controller,
-        padding: EdgeInsets.only(bottom: context.tokens.gapLg),
+        padding: EdgeInsets.only(
+          bottom: _desktop(context) ? 0 : context.tokens.gapLg,
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -266,34 +271,49 @@ class _AudioInfoSheetState extends State<_AudioInfoSheet>
                 ),
               ),
             ],
-            SizedBox(height: context.tokens.gapLg),
-            if (context.isMornye)
-              _FactGroup(
-                children: [
-                  CupertinoButton(
-                    minimumSize: Size.square(context.tokens.minTouchTarget),
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                    onPressed: () => _copy(context, sections),
-                    child: Text(
-                      copyLabel,
-                      style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                        color: Theme.of(context).colorScheme.primary,
+            if (_desktop(context))
+              Padding(
+                padding: EdgeInsets.symmetric(horizontal: _groupInset(context)),
+                child: DesktopSheetButtons(
+                  children: [
+                    DesktopPushButton(
+                      key: const ValueKey('audio-info-copy'),
+                      label: copyLabel,
+                      onPressed: () => _copy(context, sections),
+                    ),
+                  ],
+                ),
+              )
+            else ...[
+              SizedBox(height: context.tokens.gapLg),
+              if (context.isMornye)
+                _FactGroup(
+                  children: [
+                    CupertinoButton(
+                      minimumSize: Size.square(context.tokens.minTouchTarget),
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      onPressed: () => _copy(context, sections),
+                      child: Text(
+                        copyLabel,
+                        style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                          color: Theme.of(context).colorScheme.primary,
+                        ),
                       ),
                     ),
+                  ],
+                )
+              else
+                Center(
+                  child: ExpressiveButton(
+                    tonal: true,
+                    icon: AppIcon(
+                      _copiedTimer == null ? Icons.copy_rounded : Icons.check,
+                    ),
+                    onPressed: () => _copy(context, sections),
+                    child: Text(copyLabel),
                   ),
-                ],
-              )
-            else
-              Center(
-                child: ExpressiveButton(
-                  tonal: true,
-                  icon: AppIcon(
-                    _copiedTimer == null ? Icons.copy_rounded : Icons.check,
-                  ),
-                  onPressed: () => _copy(context, sections),
-                  child: Text(copyLabel),
                 ),
-              ),
+            ],
           ],
         ),
       );
@@ -328,6 +348,10 @@ class _AudioInfoSheetState extends State<_AudioInfoSheet>
 double _groupInset(BuildContext context) =>
     context.isMornye ? context.tokens.gapXl : context.tokens.gapLg;
 
+/// Mornye on a computer lists the facts as a small info panel: bold 13 pt
+/// headings, 13 pt rows with gray values and hairlines, no filled groups.
+bool _desktop(BuildContext context) => context.isMornye && isDesktopPlatform;
+
 /// A section's header, on the row text of the group under it.
 class _SectionHeader extends StatelessWidget {
   const _SectionHeader({required this.title});
@@ -335,12 +359,20 @@ class _SectionHeader extends StatelessWidget {
   final String title;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: EdgeInsets.symmetric(
-      horizontal: _groupInset(context) - context.tokens.gapLg,
-    ),
-    child: SettingsSectionHeader(title: title),
-  );
+  Widget build(BuildContext context) {
+    if (_desktop(context)) {
+      return Padding(
+        padding: EdgeInsets.symmetric(horizontal: _groupInset(context)),
+        child: DesktopSheetHeading(title),
+      );
+    }
+    return Padding(
+      padding: EdgeInsets.symmetric(
+        horizontal: _groupInset(context) - context.tokens.gapLg,
+      ),
+      child: SettingsSectionHeader(title: title),
+    );
+  }
 }
 
 /// Mornye sheets are glass, so a settings cell color would vanish into them;
@@ -354,6 +386,12 @@ class _FactGroup extends StatelessWidget {
   Widget build(BuildContext context) {
     if (!context.isMornye) {
       return SettingsGroup(connected: true, children: children);
+    }
+    if (_desktop(context)) {
+      return Padding(
+        padding: EdgeInsets.symmetric(horizontal: _groupInset(context)),
+        child: Column(mainAxisSize: MainAxisSize.min, children: children),
+      );
     }
     return Padding(
       padding: EdgeInsets.symmetric(
@@ -403,6 +441,7 @@ class _FactRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    if (_desktop(context)) return _buildDesktop(colors);
     final tokens = context.tokens;
     final mornye = context.isMornye;
     // Mornye rows line up with the section header, as in iOS inset lists.
@@ -469,6 +508,83 @@ class _FactRow extends StatelessWidget {
                   ? MornyeTheme.metadataDividerColor(context)
                   : colors.outlineVariant.withValues(alpha: 0.3),
             ),
+        ],
+      ),
+    );
+  }
+}
+
+extension on _FactRow {
+  /// A 13 pt label with its value in gray at the end, an 11 pt detail
+  /// under them and a hairline below unless [last].
+  Widget _buildDesktop(ColorScheme colors) {
+    final detail = fact.detail;
+    return MergeSemantics(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 28),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  LayoutBuilder(
+                    builder: (context, constraints) => Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            fact.label,
+                            style: TextStyle(
+                              fontSize: 13,
+                              height: 16 / 13,
+                              color: colors.onSurface,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxWidth: constraints.maxWidth * 0.55,
+                          ),
+                          child: Text.rich(
+                            _FactRow._withTabularDigits(fact.value),
+                            textAlign: TextAlign.end,
+                            style: TextStyle(
+                              fontSize: 13,
+                              height: 16 / 13,
+                              color: fact.emphasis
+                                  ? colors.primary
+                                  : colors.onSurfaceVariant,
+                              fontWeight: fact.emphasis
+                                  ? FontWeight.w600
+                                  : null,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (detail != null) ...[
+                    const SizedBox(height: 3),
+                    Text(
+                      detail,
+                      style: TextStyle(
+                        fontSize: 11,
+                        height: 14 / 11,
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          if (!last) const DesktopHairline(),
         ],
       ),
     );
