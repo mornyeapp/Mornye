@@ -110,6 +110,25 @@ fn track(id: &str, path: &str) -> Value {
 }
 
 #[test]
+fn nas_full_import_keeps_m4a_beside_downloaded_flac() {
+    let fixture = Fixture::new();
+    let flac = "network://nas/Album/Song.flac";
+    let history = Connection::open(fixture.request["history_path"].as_str().unwrap()).unwrap();
+    for key in path_keys::build(flac, true).unwrap() {
+        history
+            .execute("INSERT INTO history_path_keys VALUES('download',?)", [key])
+            .unwrap();
+    }
+    let rows = [
+        track("flac", flac),
+        track("m4a", "network://nas/Album/Song.m4a"),
+    ];
+    let result = fixture.scan(&rows, 2, 0, &|| Ok(())).unwrap();
+    assert_eq!(result["skipped"], 1);
+    assert_eq!(fixture.ids(), ["m4a"]);
+}
+
+#[test]
 fn full_import_persists_network_file_versions_and_cached_flags() {
     let fixture = Fixture::new();
     let mut row = track("network", "network://nas/song.flac");

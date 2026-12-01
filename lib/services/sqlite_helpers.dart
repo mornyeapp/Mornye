@@ -679,8 +679,9 @@ Future<Map<String, String>> findPhysicalFileRowIdsByPath(
 Future<void> backfillPathKeys(
   Database db,
   String sourceTable,
-  String keyTable,
-) async {
+  String keyTable, {
+  bool networkOnly = false,
+}) async {
   // One SAF path can expand into dozens of aliases. A library-wide batch
   // duplicates all of them in Dart and the platform channel during upgrades.
   // Keep reads/writes bounded and leave correct keys untouched to avoid
@@ -688,10 +689,14 @@ Future<void> backfillPathKeys(
   const pageSize = 250;
   String? lastId;
   while (true) {
+    final conditions = [
+      if (networkOnly) "file_path GLOB 'network://*'",
+      if (lastId != null) 'id > ?',
+    ];
     final rows = await db.query(
       sourceTable,
       columns: ['id', 'file_path'],
-      where: lastId == null ? null : 'id > ?',
+      where: conditions.isEmpty ? null : conditions.join(' AND '),
       whereArgs: lastId == null ? null : [lastId],
       orderBy: 'id',
       limit: pageSize,
