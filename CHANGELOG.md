@@ -29,6 +29,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Home on a computer**: In the Mornye style, Continue listening, Finish your collection, the Link line, the download queue and the empty states are plain rows on the page instead of cards, in the same sizes as the song lists.
 - **Downloads page on a computer**: In the Mornye style, each download is a compact row with a thin progress line, and Retry all, Pause and Clear All sit in the page's toolbar.
 - **Extension Repo on a computer**: In the Mornye style, extensions are compact rows under category headings with a small Install or Update button, the search field sits in the toolbar, and an extension's page is laid out like an album page.
+- **Listening statistics on a computer**: In the Mornye style, the page shows a compact period switcher, the total as one large figure, recent days as thin bars, and the top artists and songs as ranked rows side by side.
 - **Settings on a computer is a list again**: In the Mornye style, Settings shows its categories in a list beside the page, as before 5.5.0, instead of a row of tabs above a centered form.
 - **Faster SMB libraries**: Mornye now reads two files from an SMB share at the same time and keeps folders on a connection of their own. Scanning a NAS library is quicker, and folders open without waiting behind the song that is playing.
 - **Pages scroll under the status bar**: In the Mornye style on a phone, Home, Library, Radio and the other tabs now show their content passing behind the status bar under a soft fade, instead of cutting it off at a solid band.
