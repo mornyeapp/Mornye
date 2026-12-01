@@ -6,6 +6,7 @@ import 'dart:ui' as ui;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/services/cover_store.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/utils/raster_snapshots.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/mornye_artwork_contrast.dart'
     show mornyeLabelBackgroundLuminance;
@@ -129,7 +130,17 @@ class _MornyeCoverGlowState extends State<MornyeCoverGlow>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    RasterSnapshots.readiness.addListener(_snapshotsChanged);
     _resolve();
+  }
+
+  bool _redrawOnSurface = false;
+
+  void _snapshotsChanged() {
+    if (!RasterSnapshots.ready || !mounted) return;
+    final redraw = _redrawOnSurface;
+    _redrawOnSurface = false;
+    setState(redraw ? _dropGlow : () {});
   }
 
   @override
@@ -140,18 +151,25 @@ class _MornyeCoverGlowState extends State<MornyeCoverGlow>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    // A hidden surface may lose its GPU context. Draw the glow again.
+    // A hidden surface may lose its GPU context. Draw the glow again, once a
+    // surface shows the app; until then the old glow stays.
     if (state != AppLifecycleState.resumed || !mounted) return;
-    setState(() {
-      _resizeSettle?.cancel();
-      _dropOutgoing();
-      _glow?.image.dispose();
-      _glow = null;
-      _glowArt = null;
-      _glowPage = null;
-      _glowFadeStart = null;
-      _glowDpr = null;
-    });
+    if (RasterSnapshots.ready) {
+      setState(_dropGlow);
+    } else {
+      _redrawOnSurface = true;
+    }
+  }
+
+  void _dropGlow() {
+    _resizeSettle?.cancel();
+    _dropOutgoing();
+    _glow?.image.dispose();
+    _glow = null;
+    _glowArt = null;
+    _glowPage = null;
+    _glowFadeStart = null;
+    _glowDpr = null;
   }
 
   /// Requests the decode the mini player already holds: the glow shows
@@ -240,6 +258,7 @@ class _MornyeCoverGlowState extends State<MornyeCoverGlow>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    RasterSnapshots.readiness.removeListener(_snapshotsChanged);
     _resizeSettle?.cancel();
     _stream?.removeListener(_listener);
     _fade.dispose();
@@ -416,7 +435,9 @@ class _MornyeCoverGlowState extends State<MornyeCoverGlow>
           _glowArtworkShape != artworkShape ||
           drawnPage == null ||
           !_stretches(drawnPage, page);
-      if (needsRender) {
+      if (needsRender && !RasterSnapshots.ready) {
+        // Drawn when the surface shows the app again (_snapshotsChanged).
+      } else if (needsRender) {
         _resizeSettle?.cancel();
         _glow?.image.dispose();
         _glow = (

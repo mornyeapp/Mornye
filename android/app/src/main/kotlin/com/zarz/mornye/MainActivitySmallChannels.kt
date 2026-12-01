@@ -2,6 +2,8 @@ package com.zarz.mornye
 
 import android.content.Intent
 import android.os.Build
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.embedding.engine.renderer.FlutterUiDisplayListener
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodChannel
 
@@ -59,4 +61,39 @@ internal fun MainActivity.registerAudioOutputChannel(messenger: BinaryMessenger)
             }
         }
     }
+}
+
+// Tells Dart whether a surface shows the app; Impeller GLES can crash on a
+// raster snapshot without one (RasterSnapshots in Dart).
+internal fun MainActivity.registerSurfaceChannel(flutterEngine: FlutterEngine) {
+    val renderer = flutterEngine.renderer
+    val channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.zarz.mornye/surface")
+    channel.setMethodCallHandler { call, result ->
+        if (call.method == "displayed") {
+            result.success(renderer.isDisplayingFlutterUi)
+        } else {
+            result.notImplemented()
+        }
+    }
+    val listener = object : FlutterUiDisplayListener {
+        override fun onFlutterUiDisplayed() {
+            channel.invokeMethod("displayed", true)
+        }
+
+        override fun onFlutterUiNoLongerDisplayed() {
+            channel.invokeMethod("displayed", false)
+        }
+    }
+    renderer.addIsDisplayingFlutterUiListener(listener)
+    surfaceChannel = channel
+    surfaceRenderer = renderer
+    surfaceListener = listener
+}
+
+internal fun MainActivity.unregisterSurfaceChannel() {
+    surfaceListener?.let { surfaceRenderer?.removeIsDisplayingFlutterUiListener(it) }
+    surfaceChannel?.setMethodCallHandler(null)
+    surfaceChannel = null
+    surfaceRenderer = null
+    surfaceListener = null
 }

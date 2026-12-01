@@ -11,6 +11,12 @@ first: the dialog stops at 2000 characters in versions before 5.4.5 and at
 Versions 4.9.7 to 5.4.0 have their notes on the
 [releases page](https://github.com/mornyeapp/Mornye/releases).
 
+## [Unreleased]
+
+### Fixed
+
+- **Crash When Returning to the App**: On some Android phones Mornye could close as you came back to it from the background. Blurred backgrounds now wait until the screen shows the app again.
+
 ## [5.5.0] - 2026-12-01
 
 ### Added

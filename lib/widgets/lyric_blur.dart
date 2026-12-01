@@ -4,6 +4,8 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
+import '../utils/raster_snapshots.dart';
+
 /// Defocus blur for one lyric line.
 ///
 /// While [sigma] is still easing the blur is composited live, as an
@@ -148,7 +150,12 @@ class RenderLyricBlurSnapshot extends RenderProxyBox
 
   bool get _canSnapshot {
     final state = WidgetsBinding.instance.lifecycleState;
-    return state == null || state == AppLifecycleState.resumed;
+    return (state == null || state == AppLifecycleState.resumed) &&
+        RasterSnapshots.ready;
+  }
+
+  void _snapshotsChanged() {
+    if (RasterSnapshots.ready) markNeedsPaint();
   }
 
   // Keeps the line on its own layer, like the boundary a live blur needs.
@@ -216,6 +223,7 @@ class RenderLyricBlurSnapshot extends RenderProxyBox
   void attach(PipelineOwner owner) {
     super.attach(owner);
     WidgetsBinding.instance.addObserver(this);
+    RasterSnapshots.readiness.addListener(_snapshotsChanged);
     markNeedsPaint();
   }
 
@@ -229,6 +237,7 @@ class RenderLyricBlurSnapshot extends RenderProxyBox
   @override
   void detach() {
     WidgetsBinding.instance.removeObserver(this);
+    RasterSnapshots.readiness.removeListener(_snapshotsChanged);
     _unchanged = false;
     _live.layer = null;
     _disposeSnapshot();

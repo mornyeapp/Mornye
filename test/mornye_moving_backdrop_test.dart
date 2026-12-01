@@ -3,9 +3,11 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/models/settings.dart';
+import 'package:mornye/utils/raster_snapshots.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/decorative_phase.dart';
 import 'package:mornye/widgets/mornye_artwork_contrast.dart';
@@ -225,6 +227,50 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     expect(opacity(tester), 0);
     expect(DecorativePhase.debugClockRunning, isFalse);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('waits for a shown surface to draw, keeping the old colours', (
+    tester,
+  ) async {
+    const surface = MethodChannel('com.zarz.mornye/surface');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    Future<void> display(bool displayed) => messenger.handlePlatformMessage(
+      surface.name,
+      surface.codec.encodeMethodCall(MethodCall('displayed', displayed)),
+      (_) {},
+    );
+    messenger.setMockMethodCallHandler(surface, (_) async => true);
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(surface, null);
+      RasterSnapshots.debugReset();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    });
+    await RasterSnapshots.start();
+    final red = await _cover(tester, directory, const Color(0xffd02020));
+    final blue = await _cover(tester, directory, const Color(0xff2040d0));
+    await pumpBackdrop(tester, artUri: red);
+    await tester.pump(const Duration(seconds: 1));
+
+    // Back from the background: the first frames draw the old fields.
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    await display(false);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    expect(opacity(tester), 1);
+    var [r, _, b, _] = pixel(await painted(tester), 200, 400);
+    expect(r, greaterThan(b * 2));
+
+    // The next song's cover waits too, then fades in.
+    await pumpBackdrop(tester, artUri: blue);
+    await tester.pump(const Duration(seconds: 1));
+    [r, _, b, _] = pixel(await painted(tester), 200, 400);
+    expect(r, greaterThan(b * 2));
+    await display(true);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    [r, _, b, _] = pixel(await painted(tester), 200, 400);
+    expect(b, greaterThan(r * 2));
     expect(tester.takeException(), isNull);
   });
 

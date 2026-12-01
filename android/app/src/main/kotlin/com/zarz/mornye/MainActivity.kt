@@ -20,6 +20,8 @@ import io.flutter.embedding.android.RenderMode
 import io.flutter.embedding.android.TransparencyMode
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.embedding.engine.FlutterShellArgs
+import io.flutter.embedding.engine.renderer.FlutterRenderer
+import io.flutter.embedding.engine.renderer.FlutterUiDisplayListener
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
 import com.ryanheise.audioservice.AudioServicePlugin
@@ -63,6 +65,9 @@ class MainActivity: FlutterFragmentActivity() {
     internal var backendChannel: MethodChannel? = null
     internal var audioOutputChannel: MethodChannel? = null
     internal var concertCalendarChannel: MethodChannel? = null
+    internal var surfaceChannel: MethodChannel? = null
+    internal var surfaceRenderer: FlutterRenderer? = null
+    internal var surfaceListener: FlutterUiDisplayListener? = null
     internal val coreBackend: CoreBackend by lazy { createCoreBackend(applicationContext) }
     private val nativeBackendMethods = setOf(
         "isAndroidTv",
@@ -489,6 +494,7 @@ class MainActivity: FlutterFragmentActivity() {
         concertCalendarChannel = null
         audioOutputChannel?.setMethodCallHandler(null)
         audioOutputChannel = null
+        unregisterSurfaceChannel()
         libraryStorageReceiver?.let {
             try {
                 unregisterReceiver(it)
@@ -524,6 +530,7 @@ class MainActivity: FlutterFragmentActivity() {
         val messenger = flutterEngine.dartExecutor.binaryMessenger
         registerConcertCalendarChannel(messenger)
         registerAudioOutputChannel(messenger)
+        registerSurfaceChannel(flutterEngine)
 
         attachProgressStreams(messenger)
 

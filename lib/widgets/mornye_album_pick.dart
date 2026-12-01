@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mornye/services/cover_store.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/utils/raster_snapshots.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/mornye_artwork_contrast.dart'
@@ -163,6 +164,7 @@ class _MornyeAlbumPickState extends State<MornyeAlbumPick>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    RasterSnapshots.readiness.addListener(_snapshotsChanged);
   }
 
   @override
@@ -183,11 +185,25 @@ class _MornyeAlbumPickState extends State<MornyeAlbumPick>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    // A hidden surface may lose its GPU context. Draw the soft copy again;
-    // the dim read from the same cover holds.
+    // A hidden surface may lose its GPU context. Draw the soft copy again,
+    // once a surface shows the app; the dim read from the same cover holds.
     if (state != AppLifecycleState.resumed || !mounted) return;
-    _clearSoftCache();
-    setState(_dropSoft);
+    if (RasterSnapshots.ready) {
+      _clearSoftCache();
+      setState(_dropSoft);
+    } else {
+      _redrawOnSurface = true;
+    }
+  }
+
+  bool _redrawOnSurface = false;
+
+  void _snapshotsChanged() {
+    if (!RasterSnapshots.ready || !mounted) return;
+    final redraw = _redrawOnSurface;
+    _redrawOnSurface = false;
+    if (redraw) _clearSoftCache();
+    setState(redraw ? _dropSoft : () {});
   }
 
   Timer? _resizeSettle;
@@ -304,6 +320,7 @@ class _MornyeAlbumPickState extends State<MornyeAlbumPick>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    RasterSnapshots.readiness.removeListener(_snapshotsChanged);
     _resizeSettle?.cancel();
     _stream?.removeListener(_listener);
     _art?.dispose();
@@ -401,7 +418,10 @@ class _MornyeAlbumPickState extends State<MornyeAlbumPick>
     if (info != null && art != null) {
       final dpr = MediaQuery.devicePixelRatioOf(context);
       final inputs = (art, width, dpr);
-      if (_soft == null || _softArt != art || _softDpr != dpr) {
+      final stale = _soft == null || _softArt != art || _softDpr != dpr;
+      if (stale && !RasterSnapshots.ready) {
+        // Drawn once the surface shows the app (_snapshotsChanged).
+      } else if (stale) {
         _resizeSettle?.cancel();
         _dropSoft();
         final scale = dpr / 4;

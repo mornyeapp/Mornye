@@ -8,6 +8,7 @@ import 'package:flutter/rendering.dart';
 import 'package:mornye/routes/now_playing_route.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/player_artwork_theme.dart';
+import 'package:mornye/utils/raster_snapshots.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/mornye_player_artwork.dart';
 import 'package:mornye/widgets/player_artwork.dart';
@@ -364,7 +365,12 @@ class _BlurredCoverState extends State<_BlurredCover>
   @override
   void initState() {
     super.initState();
+    RasterSnapshots.readiness.addListener(_snapshotsChanged);
     _resolve();
+  }
+
+  void _snapshotsChanged() {
+    if (RasterSnapshots.ready && mounted) setState(() {});
   }
 
   @override
@@ -417,6 +423,7 @@ class _BlurredCoverState extends State<_BlurredCover>
 
   @override
   void dispose() {
+    RasterSnapshots.readiness.removeListener(_snapshotsChanged);
     _stream?.removeListener(_listener);
     _resizeSettle?.cancel();
     _fade.dispose();
@@ -473,6 +480,15 @@ class _BlurredCoverState extends State<_BlurredCover>
 
   static final _liveBlur = ui.ImageFilter.blur(sigmaX: _sigma, sigmaY: _sigma);
 
+  Widget _liveCover() => ImageFiltered(
+    imageFilter: _liveBlur,
+    child: PlayerArtwork(
+      artUri: widget.artUri,
+      colorScheme: widget.colorScheme,
+      cacheWidth: _artWidth,
+    ),
+  );
+
   static Widget _image(ui.Image? image) => RawImage(
     image: image,
     fit: BoxFit.fill,
@@ -492,14 +508,7 @@ class _BlurredCoverState extends State<_BlurredCover>
         blurred = PlayerArtworkSurface(surface: surface);
       } else {
         // Blur live briefly while the cover decodes.
-        blurred = ImageFiltered(
-          imageFilter: _liveBlur,
-          child: PlayerArtwork(
-            artUri: widget.artUri,
-            colorScheme: widget.colorScheme,
-            cacheWidth: _artWidth,
-          ),
-        );
+        blurred = _liveCover();
       }
     } else {
       final dpr = MediaQuery.devicePixelRatioOf(context);
@@ -508,9 +517,14 @@ class _BlurredCoverState extends State<_BlurredCover>
           final size = constraints.biggest;
           final inputs = (art, dpr);
           final drawn = _blurSize;
-          if (inputs != _blurInputs ||
+          final stale =
+              inputs != _blurInputs ||
               drawn == null ||
-              !_stretches(drawn, size)) {
+              !_stretches(drawn, size);
+          if (stale && !RasterSnapshots.ready) {
+            // Drawn once the surface shows the app (_snapshotsChanged).
+            if (_blur == null) return _liveCover();
+          } else if (stale) {
             _resizeSettle?.cancel();
             _blur?.dispose();
             _blur = _render(art, size, dpr);

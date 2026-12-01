@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/services/cover_store.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/utils/raster_snapshots.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/decorative_phase.dart';
 import 'package:mornye/widgets/mornye_artwork_contrast.dart'
@@ -93,6 +94,7 @@ class _MornyeMovingBackdropState extends State<MornyeMovingBackdrop>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    RasterSnapshots.readiness.addListener(_snapshotsChanged);
     _resolve();
   }
 
@@ -115,15 +117,37 @@ class _MornyeMovingBackdropState extends State<MornyeMovingBackdrop>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    // A hidden surface may lose its GPU context. Draw the fields again.
+    // A hidden surface may lose its GPU context. Draw the fields again, once
+    // a surface shows the app; until then the old fields stay.
     if (state != AppLifecycleState.resumed || !mounted) return;
+    if (RasterSnapshots.ready) {
+      setState(_redraw);
+    } else {
+      _redrawOnSurface = true;
+    }
+  }
+
+  void _redraw() {
     final art = _art;
-    setState(() {
-      _dropOutgoing();
-      _fade.value = 1;
-      _fields?.dispose();
-      _fields = art == null ? null : _draw(art.image);
-    });
+    _dropOutgoing();
+    _fade.value = 1;
+    _fields?.dispose();
+    _fields = art == null ? null : _draw(art.image);
+  }
+
+  // Draws that wait for a surface that shows the app.
+  bool _artOnSurface = false;
+  bool _redrawOnSurface = false;
+
+  void _snapshotsChanged() {
+    if (!RasterSnapshots.ready || !mounted) return;
+    final redraw = _redrawOnSurface;
+    _redrawOnSurface = false;
+    if (_artOnSurface) {
+      _showArt();
+    } else if (redraw) {
+      setState(_redraw);
+    }
   }
 
   void _syncDrift() {
@@ -165,6 +189,17 @@ class _MornyeMovingBackdropState extends State<MornyeMovingBackdrop>
     }
     _art?.dispose();
     _art = art;
+    // A cover decoded while no surface shows the app waits for one.
+    if (art != null && !RasterSnapshots.ready) {
+      _artOnSurface = true;
+      return;
+    }
+    _showArt();
+  }
+
+  void _showArt() {
+    _artOnSurface = false;
+    final art = _art;
     setState(() {
       final previous = _fields;
       _fields = art == null ? null : _draw(art.image);
@@ -191,6 +226,7 @@ class _MornyeMovingBackdropState extends State<MornyeMovingBackdrop>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    RasterSnapshots.readiness.removeListener(_snapshotsChanged);
     _stream?.removeListener(_listener);
     _fade.dispose();
     _drift.dispose();
