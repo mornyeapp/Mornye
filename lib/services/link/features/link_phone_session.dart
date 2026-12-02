@@ -32,7 +32,9 @@ class LinkPhoneSession {
     int Function()? nowMs,
     this.debounce = const Duration(milliseconds: 250),
     this.heartbeat = const Duration(seconds: 15),
-  }) : _nowMs = nowMs ?? (() => DateTime.now().millisecondsSinceEpoch);
+  }) : _nowMs = nowMs ?? (() => DateTime.now().millisecondsSinceEpoch) {
+    handoff.onPlaybackMoved = pushState;
+  }
 
   final LinkClientApi client;
   final LinkPhonePlayer player;
@@ -86,6 +88,9 @@ class LinkPhoneSession {
 
   void dispose() {
     _disposed = true;
+    if (handoff.onPlaybackMoved == pushState) {
+      handoff.onPlaybackMoved = null;
+    }
     lyricsTranslations?.dispose();
     _debounceTimer?.cancel();
     _heartbeatTimer?.cancel();
@@ -281,6 +286,12 @@ class LinkPhoneSession {
         _log.w('Unknown desktop command ${command.action}');
         return;
     }
-    _schedule();
+    final last = _lastSent;
+    final snapshot = player.snapshot;
+    if (last == null ||
+        !identical(snapshot.queue, _sentQueue) ||
+        _differs(last, snapshot)) {
+      _schedule();
+    }
   }
 }
