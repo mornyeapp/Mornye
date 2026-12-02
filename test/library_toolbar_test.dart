@@ -34,6 +34,8 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_search_field.dart';
 import 'package:mornye/widgets/animated_library_sliver_grid.dart';
 import 'package:mornye/widgets/library_directory_view.dart';
+import 'package:mornye/widgets/settings_form_choice.dart'
+    show SettingsFormPopUp;
 import 'package:mornye/widgets/song_row_tap.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
@@ -306,6 +308,37 @@ void main() {
         .hitTestable();
   }
 
+  /// Picks a sort choice in the open sheet. Mornye on a computer keeps the
+  /// choices in the filter form's Sort pop-up.
+  Future<void> chooseSort(
+    WidgetTester tester,
+    String label, {
+    required bool desktop,
+    required bool mornye,
+  }) async {
+    if (desktop && mornye) {
+      await tester.tap(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is SettingsFormPopUp &&
+              widget.semanticLabel == l10nOf(tester).libraryFilterSort,
+        ),
+      );
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      await tester.tap(find.text(label).last);
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      return;
+    }
+    final choice = find.text(label);
+    await tester.ensureVisible(choice);
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(choice);
+  }
+
   Finder toolButton(String? tooltip, {String? label}) => find
       .byWidgetPredicate(
         (widget) =>
@@ -469,10 +502,12 @@ void main() {
         for (var i = 0; i < 10; i++) {
           await tester.pump(const Duration(milliseconds: 50));
         }
-        final choice = find.text(l10n.searchSortTitleAZ);
-        await tester.ensureVisible(choice);
-        await tester.pump(const Duration(milliseconds: 300));
-        await tester.tap(choice);
+        await chooseSort(
+          tester,
+          l10n.searchSortTitleAZ,
+          desktop: desktop,
+          mornye: mornye,
+        );
         if (mornye) {
           await tester.ensureVisible(find.text(l10n.libraryFilterApply));
           await tester.pump(const Duration(milliseconds: 300));
@@ -522,14 +557,21 @@ void main() {
         for (var i = 0; i < 10; i++) {
           await tester.pump(const Duration(milliseconds: 50));
         }
-        if (mornye) {
+        if (mornye && !desktop) {
           await tester.ensureVisible(
             find.text(l10n.libraryFilterSortSizeLargest),
           );
         }
-        expect(find.text(l10n.libraryFilterSortSizeLargest), findsOneWidget);
-        expect(find.text(l10n.libraryFilterSortSizeSmallest), findsOneWidget);
-        await tester.tap(find.text(l10n.libraryFilterSortSizeLargest));
+        if (!(mornye && desktop)) {
+          expect(find.text(l10n.libraryFilterSortSizeLargest), findsOneWidget);
+          expect(find.text(l10n.libraryFilterSortSizeSmallest), findsOneWidget);
+        }
+        await chooseSort(
+          tester,
+          l10n.libraryFilterSortSizeLargest,
+          desktop: desktop,
+          mornye: mornye,
+        );
         if (mornye) {
           await tester.ensureVisible(find.text(l10n.libraryFilterApply));
           await tester.tap(find.text(l10n.libraryFilterApply));
@@ -646,10 +688,7 @@ void main() {
           for (var i = 0; i < 10; i++) {
             await tester.pump(const Duration(milliseconds: 50));
           }
-          final choice = find.text(label);
-          await tester.ensureVisible(choice);
-          await tester.pump(const Duration(milliseconds: 300));
-          await tester.tap(choice);
+          await chooseSort(tester, label, desktop: desktop, mornye: mornye);
           if (mornye) {
             await tester.ensureVisible(find.text(l10n.libraryFilterApply));
             await tester.pump(const Duration(milliseconds: 300));
