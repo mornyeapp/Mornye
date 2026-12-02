@@ -4,6 +4,13 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/widgets/app_action_button.dart';
 import 'package:mornye/widgets/app_choice_chip.dart';
+import 'package:mornye/widgets/desktop/desktop_info_section.dart';
+import 'package:mornye/widgets/desktop/desktop_page_controls.dart'
+    show DesktopCheckRow;
+import 'package:mornye/widgets/settings_form.dart'
+    show SettingsFormSegments, SettingsFormSlider;
+import 'package:mornye/widgets/settings_form_choice.dart'
+    show SettingsFormPopUp;
 import 'package:mornye/widgets/app_slider.dart';
 import 'package:mornye/widgets/slider_value_header.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
@@ -134,20 +141,7 @@ class _BatchConvertSheetState extends State<BatchConvertSheet> {
                 values: widget.formats,
                 labelOf: (format) => format,
                 selected: _selectedFormat,
-                onSelect: (format) {
-                  _selectedFormat = format;
-                  _isLosslessTarget = isLosslessConversionTarget(format);
-                  if (!_isLosslessTarget) {
-                    _selectedBitrate = _defaultBitrateForFormat(format);
-                  } else {
-                    _selectedMaxBitDepth = null;
-                    _selectedMaxSampleRate = null;
-                    _selectedDither = 'auto';
-                    _smartDitherHighPass = false;
-                    _selectedResampler = 'swr';
-                    _selectedResamplerQuality = null;
-                  }
-                },
+                onSelect: _selectFormat,
               ),
 
               if (!_isLosslessTarget)
@@ -299,41 +293,25 @@ class _BatchConvertSheetState extends State<BatchConvertSheet> {
               SizedBox(
                 width: double.infinity,
                 child: AppActionButton(
-                  onPressed: () => widget.onConvert(
-                    _selectedFormat,
-                    _selectedBitrate,
-                    LosslessConversionQuality(
-                      maxBitDepth: _selectedMaxBitDepth,
-                      maxSampleRate: _selectedMaxSampleRate,
-                    ),
-                    LosslessConversionProcessing(
-                      dither: _selectedDither,
-                      resampler: _selectedResampler,
-                      resamplerQuality: _selectedResamplerQuality,
-                      highPass: _smartDitherHighPass,
-                    ),
-                    _keepOriginal,
-                  ),
+                  onPressed: _convert,
                   icon: const Icon(Icons.swap_horiz),
                   style: FilledButton.styleFrom(
                     padding: const EdgeInsets.symmetric(vertical: 16),
                   ),
-                  label: Text(
-                    widget.confirmLabelBuilder?.call(
-                          _selectedFormat,
-                          _selectedBitrate,
-                          _isLosslessTarget,
-                          LosslessConversionQuality(
-                            maxBitDepth: _selectedMaxBitDepth,
-                            maxSampleRate: _selectedMaxSampleRate,
-                          ),
-                        ) ??
-                        widget.confirmLabel!,
-                  ),
+                  label: Text(_confirmLabel()),
                 ),
               ),
             ],
           ),
+        ),
+      ),
+    );
+    final desktopSheet = AppScrollableSheet(
+      builder: (context, scrollController) => _sheetSurface(
+        child: SingleChildScrollView(
+          controller: scrollController,
+          padding: const EdgeInsets.all(20),
+          child: _desktopBody(bitDepthOptions, sampleRateOptions),
         ),
       ),
     );
@@ -342,8 +320,296 @@ class _BatchConvertSheetState extends State<BatchConvertSheet> {
         padding: EdgeInsets.only(
           bottom: MediaQuery.viewInsetsOf(context).bottom,
         ),
-        child: sheet,
+        child: desktopInfoLayout(context) ? desktopSheet : sheet,
       ),
+    );
+  }
+
+  LosslessConversionQuality get _quality => LosslessConversionQuality(
+    maxBitDepth: _selectedMaxBitDepth,
+    maxSampleRate: _selectedMaxSampleRate,
+  );
+
+  String _confirmLabel() =>
+      widget.confirmLabelBuilder?.call(
+        _selectedFormat,
+        _selectedBitrate,
+        _isLosslessTarget,
+        _quality,
+      ) ??
+      widget.confirmLabel!;
+
+  void _convert() => widget.onConvert(
+    _selectedFormat,
+    _selectedBitrate,
+    _quality,
+    LosslessConversionProcessing(
+      dither: _selectedDither,
+      resampler: _selectedResampler,
+      resamplerQuality: _selectedResamplerQuality,
+      highPass: _smartDitherHighPass,
+    ),
+    _keepOriginal,
+  );
+
+  void _selectFormat(String format) {
+    _selectedFormat = format;
+    _isLosslessTarget = isLosslessConversionTarget(format);
+    if (!_isLosslessTarget) {
+      _selectedBitrate = _defaultBitrateForFormat(format);
+    } else {
+      _selectedMaxBitDepth = null;
+      _selectedMaxSampleRate = null;
+      _selectedDither = 'auto';
+      _smartDitherHighPass = false;
+      _selectedResampler = 'swr';
+      _selectedResamplerQuality = null;
+    }
+  }
+
+  /// The options as an info window form on a computer: right-aligned 12pt
+  /// labels, pop-ups in place of chips and the default button at the end.
+  Widget _desktopBody(List<int> bitDepthOptions, List<int> sampleRateOptions) {
+    final l10n = context.l10n;
+    final cs = Theme.of(context).colorScheme;
+    final labels = l10n.losslessConversionLabels;
+    final note = desktopInfoNoteStyle(context);
+    Widget field(String? label, List<Widget> children) => Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: desktopInfoLabelWidth,
+            child: label == null
+                ? null
+                : Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text(label, textAlign: TextAlign.end, style: note),
+                  ),
+          ),
+          const SizedBox(width: desktopInfoLabelGap),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 6,
+              children: children,
+            ),
+          ),
+        ],
+      ),
+    );
+    Widget popUp<T>(
+      String label, {
+      required List<T> values,
+      required String Function(T value) labelOf,
+      required T selected,
+      required void Function(T value) onSelect,
+      List<Widget> below = const [],
+    }) => field(label, [
+      SettingsFormPopUp(
+        labels: [for (final value in values) labelOf(value)],
+        selectedIndex: values.indexOf(selected),
+        semanticLabel: label,
+        onChanged: (index) => setState(() => onSelect(values[index])),
+      ),
+      ...below,
+    ]);
+
+    final resamplerLevels = losslessResamplerQualityOptionsFor(
+      _selectedResampler,
+    );
+    final resamplerQuality =
+        _selectedResamplerQuality ??
+        defaultLosslessResamplerQuality(_selectedResampler);
+    final resamplerLabel = l10n.losslessResamplerQualityLabel(resamplerQuality);
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(widget.title, style: desktopInfoHeadingStyle(context)),
+        if (widget.subtitle != null) ...[
+          const SizedBox(height: 4),
+          Text(widget.subtitle!, style: note),
+        ],
+        const SizedBox(height: 16),
+        popUp(
+          l10n.trackConvertTargetFormat,
+          values: widget.formats,
+          labelOf: (format) => format,
+          selected: _selectedFormat,
+          onSelect: _selectFormat,
+        ),
+        if (!_isLosslessTarget)
+          popUp(
+            l10n.trackConvertBitrate,
+            values: _bitrates,
+            labelOf: (br) => br,
+            selected: _selectedBitrate,
+            onSelect: (br) => _selectedBitrate = br,
+          ),
+        if (_isLosslessTarget && bitDepthOptions.isNotEmpty)
+          popUp<int?>(
+            l10n.audioAnalysisBitDepth,
+            values: [null, ...bitDepthOptions],
+            labelOf: (depth) =>
+                losslessBitDepthLabel(depth, originalLabel: labels.original),
+            selected: _selectedMaxBitDepth,
+            onSelect: (depth) {
+              _selectedMaxBitDepth = depth;
+              if (depth == null) _selectedDither = 'auto';
+            },
+          ),
+        if (_isLosslessTarget && sampleRateOptions.isNotEmpty)
+          popUp<int?>(
+            l10n.audioAnalysisSampleRate,
+            values: [null, ...sampleRateOptions],
+            labelOf: (rate) =>
+                losslessSampleRateLabel(rate, originalLabel: labels.original),
+            selected: _selectedMaxSampleRate,
+            onSelect: (rate) {
+              _selectedMaxSampleRate = rate;
+              if (rate == null) {
+                _selectedResampler = 'swr';
+                _selectedResamplerQuality = null;
+              }
+            },
+          ),
+        if (_isLosslessTarget && _selectedMaxBitDepth != null) ...[
+          popUp(
+            l10n.trackConvertDithering,
+            values: losslessDitherOptions,
+            labelOf: l10n.losslessDitherOptionLabel,
+            selected: _selectedDither,
+            onSelect: (mode) => _selectedDither = mode,
+            below: [
+              if (_selectedDither == 'auto')
+                Text(l10n.trackConvertDitherSmartDescription, style: note),
+            ],
+          ),
+          if (_selectedDither == 'auto')
+            field(l10n.trackConvertDitherSmartType, [
+              SettingsFormSegments(
+                key: const ValueKey('smart-dither-type'),
+                labels: [
+                  l10n.trackConvertDitherTriangular,
+                  l10n.trackConvertDitherTriangularHp,
+                ],
+                selectedIndex: _smartDitherHighPass ? 1 : 0,
+                onChanged: (index) =>
+                    setState(() => _smartDitherHighPass = index == 1),
+              ),
+              Text(
+                _smartDitherHighPass
+                    ? l10n.trackConvertDitherHighPassDescription
+                    : l10n.trackConvertDitherPlainDescription,
+                style: note,
+              ),
+            ]),
+        ],
+        if (_isLosslessTarget && _selectedMaxSampleRate != null) ...[
+          popUp(
+            l10n.trackConvertResampler,
+            values: losslessResamplerOptions,
+            labelOf: l10n.losslessResamplerOptionLabel,
+            selected: _selectedResampler,
+            onSelect: (mode) {
+              if (mode == _selectedResampler) return;
+              _selectedResampler = mode;
+              // Each resampler has its own levels and default.
+              _selectedResamplerQuality = null;
+            },
+          ),
+          field(l10n.trackConvertResamplerQuality, [
+            Row(
+              children: [
+                SizedBox(
+                  width: 220,
+                  child: Semantics(
+                    label: l10n.trackConvertResamplerQuality,
+                    child: SettingsFormSlider(
+                      key: const ValueKey('resampler-quality'),
+                      value: resamplerLevels
+                          .indexOf(resamplerQuality)
+                          .toDouble(),
+                      max: (resamplerLevels.length - 1).toDouble(),
+                      divisions: resamplerLevels.length - 1,
+                      semanticFormatterCallback: (value) =>
+                          l10n.losslessResamplerQualityLabel(
+                            resamplerLevels[value.round()],
+                          ),
+                      onChanged: (value) => setState(
+                        () => _selectedResamplerQuality =
+                            resamplerLevels[value.round()],
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Text(resamplerLabel, style: desktopInfoValueStyle(context)),
+              ],
+            ),
+            Text(
+              l10n.losslessResamplerQualityDetail(
+                _selectedResampler,
+                resamplerQuality,
+              ),
+              style: note,
+            ),
+            Text(l10n.trackConvertResamplerQualityDescription, style: note),
+          ]),
+        ],
+        if (_isLosslessTarget && widget.sourceIsLossless)
+          field(null, [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(top: 1),
+                  child: Icon(
+                    CupertinoIcons.checkmark_seal,
+                    size: 13,
+                    color: cs.primary,
+                  ),
+                ),
+                const SizedBox(width: 5),
+                Expanded(
+                  child: Text(
+                    _selectedMaxBitDepth == null &&
+                            _selectedMaxSampleRate == null
+                        ? l10n.trackConvertLosslessHint
+                        : l10n.trackConvertLosslessOutputWithCap(
+                            losslessQualityLabel(
+                              _quality,
+                              originalLabel: labels.original,
+                              originalQualityLabel: labels.originalQuality,
+                            ),
+                          ),
+                    style: note,
+                  ),
+                ),
+              ],
+            ),
+          ]),
+        const SizedBox(height: 4),
+        field(null, [
+          DesktopCheckRow(
+            title: l10n.trackConvertKeepOriginal,
+            note: l10n.trackConvertKeepOriginalDescription,
+            value: _keepOriginal,
+            onChanged: (value) => setState(() => _keepOriginal = value),
+          ),
+        ]),
+        const SizedBox(height: 10),
+        // A Row so the button keeps its own width at the end.
+        Row(
+          mainAxisAlignment: MainAxisAlignment.end,
+          children: [
+            DesktopDefaultButton(title: _confirmLabel(), onPressed: _convert),
+          ],
+        ),
+      ],
     );
   }
 
