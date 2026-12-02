@@ -81,6 +81,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Extension repositories on a computer**: In the Mornye style, the repositories are plain rows with the link and the extension count in gray and a small red remove button, and Add Repository sits in the toolbar.
 - **Adding a radio station on a computer**: In the Mornye style, the link and the name are a small labeled form, the result of the check is one line under it, and the panel ends in Cancel and one button that checks the link and then adds the station.
 - **Extension forms on a computer**: In the Mornye style, a form an extension asks you to fill in uses small rimmed fields with the label on the rim, and a field with choices shows a pop-up mark.
+- **Sharing a link from another service on a computer**: In the Mornye style, the services are small ruled rows with the extension's icon, its name, the link in gray and a copy button.
 - **Settings on a computer is a list again**: In the Mornye style, Settings shows its categories in a list beside the page, as before 5.5.0, instead of a row of tabs above a centered form.
 - **Faster SMB libraries**: Mornye now reads two files from an SMB share at the same time and keeps folders on a connection of their own. Scanning a NAS library is quicker, and folders open without waiting behind the song that is playing.
 - **Pages scroll under the status bar**: In the Mornye style on a phone, Home, Library, Radio and the other tabs now show their content passing behind the status bar under a soft fade, instead of cutting it off at a solid band.

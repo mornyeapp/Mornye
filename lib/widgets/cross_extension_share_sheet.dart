@@ -1,7 +1,12 @@
 import 'dart:io';
 
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:material_ui/material_ui.dart';
+import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
+import 'package:mornye/widgets/desktop/desktop_page_controls.dart'
+    show DesktopGlyphButton;
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:flutter/services.dart';
@@ -166,6 +171,23 @@ class _CrossExtensionShareSheetState
           );
         }
 
+        if (context.isMornye && isDesktopPlatform) {
+          // Plain ruled rows; the option rows inset themselves to the title.
+          return SingleChildScrollView(
+            padding: const EdgeInsets.only(bottom: 16),
+            child: AppSheetOptions(
+              children: [
+                for (final result in results)
+                  _CrossExtensionShareTile(
+                    result: result,
+                    iconPath: _iconPathFor(result.extensionId),
+                    share: widget.share,
+                  ),
+              ],
+            ),
+          );
+        }
+
         return ListView.builder(
           shrinkWrap: true,
           padding: const EdgeInsets.only(bottom: 16, top: 4),
@@ -206,6 +228,49 @@ class _CrossExtensionShareTile extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
     final url = result.url;
     final hasUrl = result.found && url != null && url.isNotEmpty;
+    final desktop = context.isMornye && isDesktopPlatform;
+    void copyLink() {
+      Clipboard.setData(ClipboardData(text: url!));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(context.l10n.shareSheetLinkCopied(result.displayName)),
+        ),
+      );
+    }
+
+    if (desktop) {
+      // A 20 pt icon, the option row's own 13 and 11 pt text, a gray glyph.
+      final tile = AppSheetOption(
+        leading: ClipRRect(
+          borderRadius: BorderRadius.circular(5),
+          child: SizedBox.square(
+            dimension: 20,
+            child: _buildIcon(context, colorScheme, size: 20),
+          ),
+        ),
+        title: Text(
+          result.displayName,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+        subtitle: Text(
+          hasUrl
+              ? (result.itemName?.isNotEmpty == true ? result.itemName! : url)
+              : context.l10n.shareSheetNotFound,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+        trailing: hasUrl
+            ? DesktopGlyphButton(
+                icon: CupertinoIcons.doc_on_doc,
+                label: context.l10n.shareSheetCopyLink,
+                onPressed: copyLink,
+              )
+            : null,
+        onTap: hasUrl ? () => _open(context, url) : null,
+      );
+      return hasUrl ? tile : Opacity(opacity: 0.5, child: tile);
+    }
 
     final tile = AppSheetOption(
       contentPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 4),
@@ -240,41 +305,37 @@ class _CrossExtensionShareTile extends StatelessWidget {
               tooltip: context.l10n.shareSheetCopyLink,
               icon: const Icon(Icons.copy_rounded, size: 20),
               color: colorScheme.onSurfaceVariant,
-              onPressed: () {
-                Clipboard.setData(ClipboardData(text: url));
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(
-                      context.l10n.shareSheetLinkCopied(result.displayName),
-                    ),
-                  ),
-                );
-              },
+              onPressed: copyLink,
             )
           : null,
-      onTap: hasUrl
-          ? () {
-              if (share) {
-                final origin = shareOriginOf(context);
-                Navigator.pop(context);
-                SharePlus.instance.share(
-                  ShareParams(text: url, sharePositionOrigin: origin),
-                );
-                return;
-              }
-              Navigator.pop(context);
-              ShareIntentService().injectUrl(url);
-            }
-          : null,
+      onTap: hasUrl ? () => _open(context, url) : null,
     );
 
     if (hasUrl) return tile;
     return Opacity(opacity: 0.5, child: tile);
   }
 
-  Widget _buildIcon(BuildContext context, ColorScheme colorScheme) {
+  void _open(BuildContext context, String url) {
+    if (share) {
+      final origin = shareOriginOf(context);
+      Navigator.pop(context);
+      SharePlus.instance.share(
+        ShareParams(text: url, sharePositionOrigin: origin),
+      );
+      return;
+    }
+    Navigator.pop(context);
+    ShareIntentService().injectUrl(url);
+  }
+
+  Widget _buildIcon(
+    BuildContext context,
+    ColorScheme colorScheme, {
+    double size = 44,
+  }) {
     final fallbackIcon = Icon(
       Icons.extension_rounded,
+      size: size < 44 ? 16 : null,
       color: colorScheme.onSurfaceVariant,
     );
 
@@ -283,11 +344,11 @@ class _CrossExtensionShareTile extends StatelessWidget {
 
     return Image.file(
       File(path),
-      width: 44,
-      height: 44,
+      width: size,
+      height: size,
       fit: BoxFit.cover,
-      cacheWidth: (44 * MediaQuery.devicePixelRatioOf(context)).round(),
-      cacheHeight: (44 * MediaQuery.devicePixelRatioOf(context)).round(),
+      cacheWidth: (size * MediaQuery.devicePixelRatioOf(context)).round(),
+      cacheHeight: (size * MediaQuery.devicePixelRatioOf(context)).round(),
       filterQuality: FilterQuality.low,
       errorBuilder: (_, _, _) => fallbackIcon,
     );
