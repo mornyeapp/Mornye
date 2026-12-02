@@ -219,13 +219,13 @@ class _AlbumGapFillSheetState extends ConsumerState<_AlbumGapFillSheet> {
                 label: _finished && songs.isEmpty
                     ? l10n.dialogDone
                     : l10n.dialogCancel,
-                isDefault: _finished && songs.isEmpty,
+                accent: _finished && songs.isEmpty,
                 onPressed: () => Navigator.pop(context),
               ),
               if (songs.isNotEmpty)
                 DesktopPushButton(
                   label: l10n.albumGapsDownloadCount(songs.length),
-                  isDefault: true,
+                  accent: true,
                   onPressed: () => Navigator.pop(context, songs),
                 ),
             ],

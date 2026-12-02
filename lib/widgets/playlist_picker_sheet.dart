@@ -552,7 +552,7 @@ class _PlaylistPickerSheetContentState
             children: [
               DesktopPushButton(
                 label: l10n.dialogDone,
-                isDefault: true,
+                accent: true,
                 onPressed: _isSubmitting ? null : onDone,
               ),
             ],

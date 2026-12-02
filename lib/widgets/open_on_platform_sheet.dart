@@ -155,7 +155,7 @@ class _OpenOnPlatformSheetState extends State<OpenOnPlatformSheet> {
             DesktopPushButton(
               key: const ValueKey('open-on-retry'),
               label: context.l10n.dialogRetry,
-              isDefault: true,
+              accent: true,
               onPressed: () => setState(_loadLinks),
             ),
           ],

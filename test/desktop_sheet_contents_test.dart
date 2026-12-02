@@ -112,13 +112,19 @@ Future<void> _pump(
   await tester.pumpAndSettle();
 }
 
-/// No filled tonal box may sit behind the sheet's contents.
+/// No filled tonal box may sit behind the sheet's contents. The panel's own
+/// push buttons are the only filled capsules.
 void _expectNoFilledButtons(WidgetTester tester, Finder within) {
+  final pushed = find.descendant(
+    of: find.byType(DesktopPushButton),
+    matching: find.byType(CupertinoButton),
+  );
   final filled = tester
       .widgetList<CupertinoButton>(
         find.descendant(of: within, matching: find.byType(CupertinoButton)),
       )
-      .where((button) => button.color != null);
+      .where((button) => button.color != null)
+      .where((button) => !tester.widgetList(pushed).contains(button));
   expect(filled, isEmpty);
   expect(
     find.descendant(of: within, matching: find.byType(ExpressiveButton)),
@@ -253,7 +259,7 @@ void main() {
       final buttons = tester
           .widgetList<DesktopPushButton>(find.byType(DesktopPushButton))
           .toList();
-      expect(buttons.map((button) => button.isDefault), [false, true]);
+      expect(buttons.map((button) => button.accent), [false, true]);
       expect(
         tester.getSize(find.byType(DesktopPushButton).last).height,
         DesktopPushButton.height,
@@ -335,7 +341,7 @@ void main() {
       final done = tester.widget<DesktopPushButton>(
         find.byType(DesktopPushButton),
       );
-      expect(done.isDefault, isTrue);
+      expect(done.accent, isTrue);
     });
 
     testWidgets('Material keeps its list tiles', (tester) async {
@@ -540,7 +546,7 @@ void main() {
           expect(find.byType(ExpressiveButton), findsNothing);
           expect(calls, 1);
           final retry = find.byKey(const ValueKey('open-on-retry'));
-          expect(tester.widget<DesktopPushButton>(retry).isDefault, isTrue);
+          expect(tester.widget<DesktopPushButton>(retry).accent, isTrue);
           debugDesktopPlatformOverride = false;
           await tester.tap(retry);
           await tester.pump();

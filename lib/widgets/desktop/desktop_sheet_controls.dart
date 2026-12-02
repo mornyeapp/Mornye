@@ -1,7 +1,8 @@
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
-import 'package:flutter/gestures.dart' show kPrimaryButton;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/widgets/desktop/desktop_plain_row.dart';
+
+export 'package:mornye/widgets/desktop/desktop_push_button.dart';
 
 // The parts of the app's own sheets for Mornye on a computer, where a sheet
 // is a small panel: bold 13 pt headings, plain rows, checkmarks for a
@@ -208,137 +209,6 @@ class _DesktopSheetChoiceRowState extends State<DesktopSheetChoiceRow> {
                     ),
                   ),
                 ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// A small capsule push button with a 13 pt title. The [isDefault] one is
-/// filled with the accent; a press darkens (or lightens) it at once.
-class DesktopPushButton extends StatefulWidget {
-  const DesktopPushButton({
-    super.key,
-    required this.label,
-    required this.onPressed,
-    this.isDefault = false,
-    this.icon,
-  });
-
-  static const double height = 24;
-
-  final String label;
-  final bool isDefault;
-  final IconData? icon;
-
-  /// Null shows the button disabled.
-  final VoidCallback? onPressed;
-
-  @override
-  State<DesktopPushButton> createState() => _DesktopPushButtonState();
-}
-
-class _DesktopPushButtonState extends State<DesktopPushButton> {
-  bool _held = false;
-  bool _focused = false;
-
-  void _hold(bool value) {
-    if (value != _held) setState(() => _held = value);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final onPressed = widget.onPressed;
-    final enabled = onPressed != null;
-    final accent = widget.isDefault && enabled;
-    final base = accent
-        ? scheme.primary
-        : scheme.onSurface.withValues(
-            alpha: !enabled
-                ? 0.04
-                : theme.brightness == Brightness.dark
-                ? 0.14
-                : 0.08,
-          );
-    final fill = _held
-        ? Color.alphaBlend(
-            (accent ? Colors.black : scheme.onSurface).withValues(alpha: 0.12),
-            base,
-          )
-        : base;
-    // A default button's title is white on any accent, as the system draws it.
-    final foreground = accent
-        ? Colors.white
-        : scheme.onSurface.withValues(alpha: enabled ? 1 : 0.35);
-    final icon = widget.icon;
-    return Semantics(
-      button: true,
-      enabled: enabled,
-      child: FocusableActionDetector(
-        enabled: enabled,
-        onShowFocusHighlight: (value) => setState(() => _focused = value),
-        actions: {
-          ActivateIntent: CallbackAction<ActivateIntent>(
-            onInvoke: (_) {
-              onPressed?.call();
-              return null;
-            },
-          ),
-        },
-        child: Listener(
-          onPointerDown: (event) {
-            if (enabled && event.buttons & kPrimaryButton != 0) _hold(true);
-          },
-          onPointerUp: (_) => _hold(false),
-          onPointerCancel: (_) => _hold(false),
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: onPressed,
-            child: DecoratedBox(
-              decoration: ShapeDecoration(
-                color: fill,
-                shape: const StadiumBorder(),
-                shadows: _focused
-                    ? [
-                        BoxShadow(
-                          color: scheme.primary.withValues(alpha: 0.5),
-                          spreadRadius: 3,
-                        ),
-                      ]
-                    : null,
-              ),
-              child: SizedBox(
-                height: DesktopPushButton.height,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (icon != null) ...[
-                        Icon(icon, size: 13, color: foreground),
-                        const SizedBox(width: 5),
-                      ],
-                      Flexible(
-                        child: Text(
-                          widget.label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            fontSize: 13,
-                            height: 16 / 13,
-                            fontWeight: FontWeight.w500,
-                            color: foreground,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
               ),
             ),
           ),
