@@ -1,10 +1,17 @@
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:material_ui/material_ui.dart';
 import 'package:html/dom.dart' as dom;
+import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/editorial_notes.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
+import 'package:mornye/widgets/desktop/desktop_page_controls.dart'
+    show DesktopHairline, DesktopTextAction;
+import 'package:mornye/widgets/desktop/desktop_push_button.dart';
+import 'package:mornye/widgets/desktop/desktop_sheet_controls.dart'
+    show DesktopSheetButtons;
 
 /// A short editorial preview below the album controls, with a full reading sheet.
 class AlbumDescription extends StatefulWidget {
@@ -98,6 +105,9 @@ class _AlbumDescriptionState extends State<AlbumDescription> {
       useRootNavigator: true,
       builder: (context) {
         final theme = Theme.of(context);
+        if (context.isMornye && isDesktopPlatform) {
+          return _desktopPanel(context, text);
+        }
         // As tall as the text, up to most of the screen.
         return ConstrainedBox(
           constraints: BoxConstraints(
@@ -160,6 +170,92 @@ class _AlbumDescriptionState extends State<AlbumDescription> {
     );
   }
 
+  /// A computer's reading panel: the 15 pt title, 13 pt text and a Close
+  /// capsule at the end.
+  Widget _desktopPanel(BuildContext context, TextSpan text) {
+    final theme = Theme.of(context);
+    final edge = context.tokens.gapXl;
+    return AppBottomSheet(
+      key: const ValueKey('album-description-desktop'),
+      title: widget.title,
+      maxHeightFactor: 0.8,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Flexible(
+            child: SingleChildScrollView(
+              padding: EdgeInsets.fromLTRB(edge, 4, edge, 0),
+              child: SelectionArea(
+                child: Text.rich(
+                  text,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontSize: 13,
+                    height: 1.45,
+                    color: theme.colorScheme.onSurface,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: edge),
+            child: DesktopSheetButtons(
+              children: [
+                DesktopPushButton(
+                  label: MaterialLocalizations.of(context).closeButtonLabel,
+                  onPressed: () => Navigator.of(context).pop(),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// The page's preview on a computer: 13 pt gray lines with a small More
+  /// text link at the end, no ink, over a hairline.
+  Widget _desktopPreview(
+    BuildContext context,
+    TextSpan text,
+    TextStyle? style,
+    String more,
+    bool hasMore,
+  ) {
+    final open = hasMore ? () => _showFullDescription(context, text) : null;
+    return Column(
+      key: const ValueKey('album-description-desktop-preview'),
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Expanded(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: open,
+                  child: Text.rich(
+                    text,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: style,
+                  ),
+                ),
+              ),
+              if (hasMore) ...[
+                const SizedBox(width: 8),
+                DesktopTextAction(label: more, onPressed: open),
+              ],
+            ],
+          ),
+        ),
+        const DesktopHairline(),
+      ],
+    );
+  }
+
   bool _measureHasMore(
     BuildContext context,
     double maxWidth,
@@ -206,11 +302,18 @@ class _AlbumDescriptionState extends State<AlbumDescription> {
     final text = _parsedSpan;
     final theme = Theme.of(context);
     final more = MaterialLocalizations.of(context).moreButtonTooltip;
-    final previewStyle = theme.textTheme.bodyLarge?.copyWith(
-      fontSize: context.isMornye ? 17 : 16,
-      height: 1.4,
-      color: theme.colorScheme.onSurfaceVariant,
-    );
+    final desktop = context.isMornye && isDesktopPlatform;
+    final previewStyle = desktop
+        ? theme.textTheme.bodyMedium?.copyWith(
+            fontSize: 13,
+            height: 1.35,
+            color: theme.colorScheme.onSurfaceVariant,
+          )
+        : theme.textTheme.bodyLarge?.copyWith(
+            fontSize: context.isMornye ? 17 : 16,
+            height: 1.4,
+            color: theme.colorScheme.onSurfaceVariant,
+          );
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20),
       child: LayoutBuilder(
@@ -220,6 +323,9 @@ class _AlbumDescriptionState extends State<AlbumDescription> {
             constraints.maxWidth,
             previewStyle,
           );
+          if (desktop) {
+            return _desktopPreview(context, text, previewStyle, more, hasMore);
+          }
           return Column(
             children: [
               InkWell(

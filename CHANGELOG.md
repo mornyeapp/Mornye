@@ -85,6 +85,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **A song without lyrics on a computer**: In the Mornye style, the lyrics panel says so in one small gray line, with Search online and Write lyrics as small buttons under it.
 - **Library filters on a computer**: In the Mornye style, source, quality, format, metadata and sort are pop-up menus beside their labels, with Reset at the left and Cancel and Apply at the right.
 - **Splitting a CUE sheet on a computer**: In the Mornye style, the tracks are plain numbered rows with their time at the end, under the album and artist in gray, and the panel ends in Cancel and Split into Tracks.
+- **Album and show notes on a computer**: In the Mornye style, the notes on a page are small gray text with a More link, and the full notes open in a panel with a Close button.
 - **Settings on a computer is a list again**: In the Mornye style, Settings shows its categories in a list beside the page, as before 5.5.0, instead of a row of tabs above a centered form.
 - **Faster SMB libraries**: Mornye now reads two files from an SMB share at the same time and keeps folders on a connection of their own. Scanning a NAS library is quicker, and folders open without waiting behind the song that is playing.
 - **Pages scroll under the status bar**: In the Mornye style on a phone, Home, Library, Radio and the other tabs now show their content passing behind the status bar under a soft fade, instead of cutting it off at a solid band.
