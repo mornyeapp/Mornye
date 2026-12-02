@@ -26,6 +26,7 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_choice_chip.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/desktop/desktop_media_row.dart';
+import 'package:mornye/widgets/desktop/desktop_push_button.dart';
 import 'package:mornye/widgets/library_search_results.dart';
 import 'package:mornye/widgets/song_row_tap.dart';
 import 'package:mornye/widgets/track_card.dart';
@@ -1124,6 +1125,53 @@ void main() {
       expect(requests.last.kind, LibrarySearchKind.albums);
       expect(find.text('Found songs 0'), findsNothing);
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a failed kind offers retry as a push button only on a '
+        'Mornye computer ($mornye)', (tester) async {
+      debugDesktopPlatformOverride = true;
+      addTearDown(() => debugDesktopPlatformOverride = null);
+      SharedPreferences.setMockInitialValues({});
+      tester.view.physicalSize = const Size(1280, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      var calls = 0;
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            librarySearchProvider.overrideWith((ref, request) async {
+              if (request.kind == LibrarySearchKind.songs) {
+                calls++;
+                throw StateError('search failed');
+              }
+              return [_hit(request.kind, 0)];
+            }),
+          ],
+          child: MaterialApp(
+            theme: mornye ? MornyeTheme.build(Brightness.dark) : ThemeData(),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(
+              body: CustomScrollView(
+                slivers: [
+                  LibrarySearchResults(query: 'Found', onOpenArtist: (_) {}),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final retry = find.text('Songs · Retry');
+      expect(retry, findsOneWidget);
+      expect(
+        find.ancestor(of: retry, matching: find.byType(DesktopPushButton)),
+        mornye ? findsOneWidget : findsNothing,
+      );
+      final before = calls;
+      await tester.tap(retry);
+      await tester.pumpAndSettle();
+      expect(calls, greaterThan(before));
     });
   }
 }

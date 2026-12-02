@@ -29,6 +29,7 @@ import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/desktop/desktop_media_row.dart';
+import 'package:mornye/widgets/desktop/desktop_push_button.dart';
 import 'package:mornye/widgets/desktop/hover_play_button.dart';
 import 'package:mornye/widgets/desktop/library_track_menu.dart';
 import 'package:mornye/widgets/error_card.dart';
@@ -1202,18 +1203,23 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
           slivers.add(
             SliverToBoxAdapter(
               child: Center(
-                child: ExpressiveButton(
-                  text: true,
-                  icon: const Icon(Icons.refresh),
-                  onPressed: () {
-                    if (_lyricsSearch) {
-                      ref.invalidate(libraryLyricsIndexProvider);
-                      ref.invalidate(libraryLyricsSearchProvider(request));
-                    } else {
-                      ref.invalidate(metadataProvider(request));
-                    }
-                  },
-                  child: Text('${_label(kind)} · ${context.l10n.dialogRetry}'),
+                // A Mornye computer draws it as a small push button.
+                child: DesktopPushButtonScope(
+                  child: ExpressiveButton(
+                    text: true,
+                    icon: const Icon(Icons.refresh),
+                    onPressed: () {
+                      if (_lyricsSearch) {
+                        ref.invalidate(libraryLyricsIndexProvider);
+                        ref.invalidate(libraryLyricsSearchProvider(request));
+                      } else {
+                        ref.invalidate(metadataProvider(request));
+                      }
+                    },
+                    child: Text(
+                      '${_label(kind)} · ${context.l10n.dialogRetry}',
+                    ),
+                  ),
                 ),
               ),
             ),
