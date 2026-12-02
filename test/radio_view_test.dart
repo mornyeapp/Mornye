@@ -12,6 +12,7 @@ import 'package:mornye/screens/radio/radio_screen.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/app_search_field.dart';
 import 'package:mornye/widgets/browse_widgets.dart';
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/expressive_button.dart';
@@ -740,6 +741,10 @@ void main() {
         width: 1200,
       );
       expect(find.byType(ChoiceChipRow), findsNothing);
+      // The search is a short toolbar field, not a bar across the page.
+      final search = tester.getSize(find.byType(AppSearchField));
+      expect(search.height, AppSearchField.compactHeight);
+      expect(search.width, lessThanOrEqualTo(320));
       // Section titles take Home's size on a computer.
       expect(
         tester.widget<Text>(find.text('Popular near you')).style?.fontSize,

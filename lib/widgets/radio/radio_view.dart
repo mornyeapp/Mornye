@@ -231,11 +231,14 @@ class _RadioViewState extends ConsumerState<RadioView> {
   Widget _searchField(BuildContext context) {
     final l10n = context.l10n;
     final tokens = context.tokens;
+    // A computer keeps the search a short field at the start of the row.
+    final desktop = context.isMornye && isDesktopPlatform;
     final field = AppSearchField(
       controller: _search,
       hintText: l10n.radioSearchHint,
       clearTooltip: l10n.dialogClear,
       samplesBackdrop: false,
+      compact: desktop,
       // Level with the Add and More buttons after it.
       besideToolbar: !widget.showHeader,
       onChanged: _onSearchChanged,
@@ -245,6 +248,15 @@ class _RadioViewState extends ConsumerState<RadioView> {
       },
       onClear: _clearSearch,
     );
+    final Widget shown = desktop
+        ? Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 320),
+              child: field,
+            ),
+          )
+        : field;
     return SliverPadding(
       padding: EdgeInsets.symmetric(horizontal: radioPageInset(context)),
       sliver: SliverToBoxAdapter(
@@ -256,10 +268,10 @@ class _RadioViewState extends ConsumerState<RadioView> {
             0,
           ),
           child: widget.showHeader
-              ? field
+              ? shown
               : Row(
                   children: [
-                    Expanded(child: field),
+                    Expanded(child: shown),
                     SizedBox(width: tokens.gapSm),
                     HeaderToolbarGroup(
                       children: [
