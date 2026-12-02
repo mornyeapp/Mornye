@@ -6,6 +6,8 @@ import 'package:mornye/models/theme_settings.dart';
 import 'package:mornye/providers/runtime_profile_provider.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/desktop/desktop_push_button.dart'
+    show DesktopScopeCapsule;
 import 'package:mornye/widgets/mornye_glass_press.dart';
 import 'package:mornye/widgets/mornye_selection_pill.dart';
 import 'package:mornye/widgets/mornye_liquid_backdrop.dart';
@@ -575,6 +577,23 @@ class MornyeFilterChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    if (isDesktopPlatform) {
+      // A computer's scope capsule: small and gray, the chosen one darker.
+      return Semantics(
+        selected: selected,
+        child: DesktopScopeCapsule(
+          selected: selected,
+          onPressed: onTap,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (icon != null) ...[Icon(icon), const SizedBox(width: 5)],
+              Flexible(child: Text(label)),
+            ],
+          ),
+        ),
+      );
+    }
     final content = Semantics(
       button: true,
       selected: selected,

@@ -15,6 +15,57 @@ class DesktopPushButtonScope extends InheritedWidget {
   bool updateShouldNotify(DesktopPushButtonScope oldWidget) => false;
 }
 
+/// One choice of a Mornye computer's scope row (the filters above search
+/// results): a 24 pt gray capsule with 12 pt text, darker when chosen.
+class DesktopScopeCapsule extends StatelessWidget {
+  const DesktopScopeCapsule({
+    super.key,
+    required this.selected,
+    required this.onPressed,
+    required this.child,
+  });
+
+  static const double height = 24;
+
+  final bool selected;
+  final VoidCallback? onPressed;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
+    final foreground = colors.onSurface.withValues(
+      alpha: onPressed == null ? 0.35 : 1,
+    );
+    return CupertinoButton(
+      onPressed: onPressed,
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      minimumSize: Size(0, MediaQuery.textScalerOf(context).scale(height)),
+      borderRadius: BorderRadius.circular(height / 2),
+      color: colors.onSurface.withValues(
+        alpha: selected ? (dark ? 0.24 : 0.16) : (dark ? 0.10 : 0.06),
+      ),
+      disabledColor: colors.onSurface.withValues(alpha: dark ? 0.06 : 0.04),
+      pressedOpacity: 0.6,
+      child: DefaultTextStyle(
+        style: (theme.textTheme.bodyMedium ?? const TextStyle()).copyWith(
+          fontSize: 12,
+          fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+          color: foreground,
+        ),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        child: IconTheme(
+          data: IconThemeData(color: foreground, size: 13),
+          child: child,
+        ),
+      ),
+    );
+  }
+}
+
 /// A Mornye computer push button: a small gray capsule, or the accent one
 /// for a panel's default action. A press dims it.
 class DesktopPushButton extends StatelessWidget {
