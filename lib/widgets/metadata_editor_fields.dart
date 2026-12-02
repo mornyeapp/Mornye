@@ -409,8 +409,9 @@ class MetadataEditorSectionCard extends StatelessWidget {
                   icon: expanded
                       ? CupertinoIcons.chevron_up
                       : CupertinoIcons.chevron_down,
-                  semanticLabel: title,
-                  iconSize: 13,
+                  label: title,
+                  size: 22,
+                  glyphSize: 13,
                   onPressed: onHeaderTap,
                 )
               : null,

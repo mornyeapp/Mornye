@@ -144,12 +144,14 @@ class _HiResCheckCardState extends State<HiResCheckCard> {
                   if (onShare != null)
                     DesktopGlyphButton(
                       icon: CupertinoIcons.share,
-                      semanticLabel: l10n.hiResReportShare,
+                      label: l10n.hiResReportShare,
+                      size: 22,
                       onPressed: onShare,
                     ),
                   DesktopGlyphButton(
                     icon: CupertinoIcons.refresh,
-                    semanticLabel: l10n.audioAnalysisRescan,
+                    label: l10n.audioAnalysisRescan,
+                    size: 22,
                     onPressed: _check,
                   ),
                 ],

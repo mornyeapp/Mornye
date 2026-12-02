@@ -44,7 +44,8 @@ class _AudioInfoCard extends StatelessWidget {
           ? null
           : DesktopGlyphButton(
               icon: CupertinoIcons.refresh,
-              semanticLabel: l10n.audioAnalysisRescan,
+              label: l10n.audioAnalysisRescan,
+              size: 22,
               onPressed: onRescan,
             ),
       children: [

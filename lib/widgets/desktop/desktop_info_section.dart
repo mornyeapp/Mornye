@@ -4,6 +4,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 
+export 'package:mornye/widgets/desktop/desktop_page_controls.dart'
+    show DesktopGlyphButton;
+
 /// Whether a song's details take the desktop info layout: plain groups of
 /// labeled rows instead of filled cards. Mornye on a computer only.
 bool desktopInfoLayout(BuildContext context) =>
@@ -326,71 +329,4 @@ InputDecoration desktopInfoFieldDecoration(
       borderSide: BorderSide(color: colors.primary, width: 2),
     ),
   );
-}
-
-/// A bare gray glyph that dims while pressed: no fill, no ripple.
-class DesktopGlyphButton extends StatefulWidget {
-  const DesktopGlyphButton({
-    super.key,
-    required this.icon,
-    required this.semanticLabel,
-    required this.onPressed,
-    this.size = 22,
-    this.iconSize = 15,
-  });
-
-  final IconData icon;
-  final String semanticLabel;
-  final VoidCallback? onPressed;
-  final double size;
-  final double iconSize;
-
-  @override
-  State<DesktopGlyphButton> createState() => _DesktopGlyphButtonState();
-}
-
-class _DesktopGlyphButtonState extends State<DesktopGlyphButton> {
-  bool _held = false;
-
-  void _hold(bool held) {
-    if (held != _held) setState(() => _held = held);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final enabled = widget.onPressed != null;
-    final color = Theme.of(context).colorScheme.onSurfaceVariant;
-    return Semantics(
-      button: true,
-      enabled: enabled,
-      label: widget.semanticLabel,
-      excludeSemantics: true,
-      child: MouseRegion(
-        cursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
-        child: Listener(
-          onPointerDown: (event) {
-            if (enabled && event.buttons & kPrimaryButton != 0) _hold(true);
-          },
-          onPointerUp: (_) => _hold(false),
-          onPointerCancel: (_) => _hold(false),
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: widget.onPressed,
-            child: SizedBox.square(
-              dimension: widget.size,
-              child: Icon(
-                widget.icon,
-                size: widget.iconSize,
-                color: !enabled
-                    ? color.withValues(alpha: 0.35)
-                    : _held
-                    ? color.withValues(alpha: 0.5)
-                    : color,
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 }

@@ -227,7 +227,8 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
       trailing: hasDisplayLyrics
           ? DesktopGlyphButton(
               icon: CupertinoIcons.doc_on_doc,
-              semanticLabel: l10n.trackCopyLyrics,
+              label: l10n.trackCopyLyrics,
+              size: 22,
               onPressed: () => _copyToClipboard(context, _lyrics!),
             )
           : null,

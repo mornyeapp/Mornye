@@ -77,7 +77,8 @@ class _SpectrogramView extends StatelessWidget {
                   DesktopGlyphButton(
                     key: const ValueKey('audio-analysis-save-spectrogram'),
                     icon: CupertinoIcons.arrow_down_to_line,
-                    semanticLabel: l10n.audioAnalysisSaveSpectrogram,
+                    label: l10n.audioAnalysisSaveSpectrogram,
+                    size: 22,
                     onPressed: onSave,
                   ),
               ],
