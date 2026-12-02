@@ -7,6 +7,7 @@ import 'package:mornye/services/network_storage_service.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_action_button.dart';
+import 'package:mornye/widgets/app_search_field.dart';
 import 'package:mornye/widgets/desktop/desktop_push_button.dart';
 import 'package:mornye/widgets/desktop/network_desktop_list.dart';
 import 'package:mornye/widgets/settings_form_choice.dart';
@@ -148,6 +149,13 @@ void main() {
             expect(find.text('Add server to Library'), findsOneWidget);
             expect(find.text('Download to this folder'), findsNothing);
             expect(find.text('Search server music...'), findsOneWidget);
+            // A Mornye computer keeps the search a short field at the start.
+            final search = tester.getSize(find.byType(AppSearchField));
+            if (desk) {
+              expect(search.width, lessThanOrEqualTo(320));
+            } else if (!mobile) {
+              expect(search.width, greaterThan(320));
+            }
             final artists = find.widgetWithText(
               desk ? NetworkDesktopRow : SettingsItem,
               'Artists',

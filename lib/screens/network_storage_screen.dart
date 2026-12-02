@@ -439,14 +439,33 @@ class _NetworkStorageScreenState extends ConsumerState<NetworkStorageScreen> {
                   if (_subsonic && widget.path.isEmpty)
                     SliverToBoxAdapter(
                       child: Padding(
-                        padding: EdgeInsets.all(context.tokens.gapLg),
-                        child: AppSearchField(
-                          controller: _search,
-                          hintText: context.l10n.subsonicSearch,
-                          clearTooltip: context.l10n.dialogClear,
-                          samplesBackdrop: false,
-                          onClear: _load,
-                          onSubmitted: (_) => _load(),
+                        padding: context.isMornye && isDesktopPlatform
+                            ? const EdgeInsets.fromLTRB(
+                                networkDesktopInset,
+                                4,
+                                networkDesktopInset,
+                                10,
+                              )
+                            : EdgeInsets.all(context.tokens.gapLg),
+                        // A Mornye computer keeps the search a short field.
+                        child: Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: ConstrainedBox(
+                            constraints: BoxConstraints(
+                              maxWidth: context.isMornye && isDesktopPlatform
+                                  ? 320
+                                  : double.infinity,
+                            ),
+                            child: AppSearchField(
+                              controller: _search,
+                              hintText: context.l10n.subsonicSearch,
+                              clearTooltip: context.l10n.dialogClear,
+                              samplesBackdrop: false,
+                              compact: context.isMornye && isDesktopPlatform,
+                              onClear: _load,
+                              onSubmitted: (_) => _load(),
+                            ),
+                          ),
                         ),
                       ),
                     ),

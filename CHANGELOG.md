@@ -99,6 +99,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Library search results on a computer**: In the Mornye style, results are compact rows with a small cover, a 13 pt title and a gray line under small headings, instead of the phone's tall rows. An album without an artist no longer starts its line with a stray dot.
 - **Radio genres and countries on a computer**: In the Mornye style, both lists are plain rows with a small gray mark, the station count in gray and a short filter field, instead of the phone's tall rows.
 - **Radio station lists on a computer**: In the Mornye style, a list of stations uses compact rows with a small station icon, the details in a gray line, a small heart and the More dots.
+- **Audiobook and server search fields on a computer**: In the Mornye style, the audiobook filter and the music server search are short fields at the start of the page instead of a bar across the window.
 - **Settings on a computer is a list again**: In the Mornye style, Settings shows its categories in a list beside the page, as before 5.5.0, instead of a row of tabs above a centered form.
 - **Faster SMB libraries**: Mornye now reads two files from an SMB share at the same time and keeps folders on a connection of their own. Scanning a NAS library is quicker, and folders open without waiting behind the song that is playing.
 - **Pages scroll under the status bar**: In the Mornye style on a phone, Home, Library, Radio and the other tabs now show their content passing behind the status bar under a soft fade, instead of cutting it off at a solid band.

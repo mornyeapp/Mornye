@@ -303,16 +303,28 @@ class _AudiobooksViewState extends ConsumerState<AudiobooksView> {
               gutter,
               tokens.gapSm,
             ),
-            child: AppSearchField(
-              controller: _search,
-              hintText: context.l10n.audiobookSearchHint,
-              clearTooltip: context.l10n.dialogClear,
-              samplesBackdrop: false,
-              onChanged: (value) => setState(() => _query = value),
-              onClear: () {
-                _search.clear();
-                setState(() => _query = '');
-              },
+            // A Mornye computer keeps the filter a short field at the start.
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: context.isMornye && isDesktopPlatform
+                      ? 320
+                      : double.infinity,
+                ),
+                child: AppSearchField(
+                  controller: _search,
+                  hintText: context.l10n.audiobookSearchHint,
+                  clearTooltip: context.l10n.dialogClear,
+                  samplesBackdrop: false,
+                  compact: context.isMornye && isDesktopPlatform,
+                  onChanged: (value) => setState(() => _query = value),
+                  onClear: () {
+                    _search.clear();
+                    setState(() => _query = '');
+                  },
+                ),
+              ),
             ),
           ),
         ),
