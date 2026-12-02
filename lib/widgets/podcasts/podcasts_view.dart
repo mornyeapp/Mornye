@@ -215,16 +215,28 @@ class _PodcastsViewState extends ConsumerState<PodcastsView> {
             child: Row(
               children: [
                 Expanded(
-                  child: AppSearchField(
-                    controller: _search,
-                    hintText: l10n.podcastSearchHint,
-                    clearTooltip: l10n.podcastSearchClear,
-                    onChanged: _onSearchChanged,
-                    onSubmitted: _onSearchChanged,
-                    onClear: _clearSearch,
-                    samplesBackdrop: false,
-                    // Level with the More button after it.
-                    besideToolbar: !widget.showHeader,
+                  // A computer keeps the search a short field at the start.
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: context.isMornye && isDesktopPlatform
+                            ? 320
+                            : double.infinity,
+                      ),
+                      child: AppSearchField(
+                        controller: _search,
+                        hintText: l10n.podcastSearchHint,
+                        clearTooltip: l10n.podcastSearchClear,
+                        onChanged: _onSearchChanged,
+                        onSubmitted: _onSearchChanged,
+                        onClear: _clearSearch,
+                        samplesBackdrop: false,
+                        compact: context.isMornye && isDesktopPlatform,
+                        // Level with the More button after it.
+                        besideToolbar: !widget.showHeader,
+                      ),
+                    ),
                   ),
                 ),
                 if (!widget.showHeader) ...[
