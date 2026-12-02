@@ -10434,5 +10434,18 @@
         "type": "String"
       }
     }
-  }
+  },
+  "linkPairUsePin": "Dùng PIN",
+  "@linkPairUsePin": {"description": "Label for pairing with the entered PIN"},
+  "linkPairWithoutPin": "Ghép nối không cần PIN",
+  "@linkPairWithoutPin": {"description": "Starts pairing without entering a PIN"},
+  "linkPairRequestPending": "Chấp thuận yêu cầu này trên máy tính để hoàn tất ghép nối.",
+  "@linkPairRequestPending": {"description": "Prompt shown while the computer approves pairing"},
+  "linkPairRequestDenied": "Máy tính đã từ chối yêu cầu ghép nối.",
+  "@linkPairRequestDenied": {"description": "Shown when the computer denies pairing"},
+  "linkPairRequestExpired": "Yêu cầu ghép nối đã hết hạn. Hãy thử lại.",
+  "@linkPairRequestExpired": {"description": "Shown when a pairing request expires"},
+  "linkPairFingerprint": "Kiểm tra dấu vân tay của máy tính: {fingerprint}",
+  "@linkPairFingerprint": {"description": "The short certificate fingerprint to verify before approval-based pairing", "placeholders": {"fingerprint": {"type": "String"}}}
+
 }

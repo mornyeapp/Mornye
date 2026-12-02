@@ -75,6 +75,9 @@ enum LinkPairingError {
 
   /// The desktop answered 429.
   tooManyAttempts,
+  requestDenied,
+  requestExpired,
+  cancelled,
   localNetworkPermission,
   unreachable,
   timeout,
@@ -102,7 +105,38 @@ abstract interface class LinkPairingApi {
     required String pin,
     required LinkDeviceIdentity device,
   });
+
+  /// Asks the host to pair this device without a PIN, waiting for approval
+  /// when the host returns `pending`.
+  Future<LinkPairingResult> pairWithoutPin(
+    LinkPairingTarget target, {
+    required LinkDeviceIdentity device,
+    required LinkPairingCancellation cancellation,
+    void Function(bool pending)? onPending,
+  });
 }
+
+/// Cancels an outstanding `pair/request` or `pair/wait` HTTP request.
+class LinkPairingCancellation {
+  HttpClient? _client;
+  bool _cancelled = false;
+
+  bool get isCancelled => _cancelled;
+
+  void _attach(HttpClient client) {
+    _client = client;
+    if (_cancelled) client.close(force: true);
+  }
+
+  void cancel() {
+    _cancelled = true;
+    _client?.close(force: true);
+  }
+}
+
+/// `pair/wait` holds a request for 25 seconds; give the response a little
+/// additional time to arrive over the network.
+const linkPairWaitTimeout = Duration(seconds: 35);
 
 final _pinPattern = RegExp(r'^\d{6}$');
 
@@ -214,33 +248,143 @@ class LinkPairingClient implements LinkPairingApi {
       if (!response.ok || body is! Map) {
         throw const LinkPairingException(LinkPairingError.failed);
       }
-      final apiKey = body['apiKey'];
-      final serverId = body['serverId'];
-      final fingerprint = body['fingerprint'];
-      if (apiKey is! String || apiKey.isEmpty) {
-        throw const LinkPairingException(LinkPairingError.failed);
-      }
-      if (serverId is String && serverId != target.info.serverId) {
-        throw const LinkPairingException(LinkPairingError.incompatible);
-      }
-      if (fingerprint is String &&
-          fingerprint.toLowerCase() != target.fingerprint) {
-        throw const LinkPairingException(LinkPairingError.certificateMismatch);
-      }
-      final name = body['name'];
-      return LinkPairingResult(
-        apiKey: apiKey,
-        serverId: target.info.serverId,
-        name: name is String && name.trim().isNotEmpty
-            ? name.trim()
-            : target.info.name,
-        fingerprint: target.fingerprint,
-      );
+      return _pairingResult(body, target);
     } catch (error) {
       throw _classify(error);
     } finally {
       client.close(force: true);
     }
+  }
+
+  @override
+  Future<LinkPairingResult> pairWithoutPin(
+    LinkPairingTarget target, {
+    required LinkDeviceIdentity device,
+    required LinkPairingCancellation cancellation,
+    void Function(bool pending)? onPending,
+  }) async {
+    if (target.info.features?.contains(LinkHostFeatures.pairRequest) != true) {
+      throw const LinkPairingException(LinkPairingError.incompatible);
+    }
+    final origin = Uri.parse(target.address);
+    final client = _pinnedClient(target.fingerprint);
+    cancellation._attach(client);
+    try {
+      await _ensureAccess(origin);
+      _throwIfCancelled(cancellation);
+      final response = await linkHttpSend(
+        client,
+        'POST',
+        origin.replace(path: '$linkApiPath/pair/request'),
+        json: {
+          'deviceId': device.deviceId,
+          'name': device.name,
+          'platform': device.platform,
+        },
+        timeout: _timeout,
+      );
+      _checkPinnedResponse(response, target);
+      if (response.statusCode == 429) {
+        throw const LinkPairingException(LinkPairingError.tooManyAttempts);
+      }
+      if (response.statusCode == 400) {
+        throw const LinkPairingException(LinkPairingError.failed);
+      }
+      if (response.statusCode == 200) {
+        return _pairingResult(response.body, target);
+      }
+      if (response.statusCode != 202 || response.body is! Map) {
+        throw const LinkPairingException(LinkPairingError.failed);
+      }
+      final requestId = (response.body as Map)['requestId'];
+      if (requestId is! String || requestId.isEmpty) {
+        throw const LinkPairingException(LinkPairingError.failed);
+      }
+      onPending?.call(true);
+      while (true) {
+        _throwIfCancelled(cancellation);
+        final wait = await linkHttpSend(
+          client,
+          'POST',
+          origin.replace(path: '$linkApiPath/pair/wait'),
+          json: {'requestId': requestId, 'deviceId': device.deviceId},
+          timeout: linkPairWaitTimeout,
+        );
+        _checkPinnedResponse(wait, target);
+        if (wait.statusCode == 404) {
+          throw const LinkPairingException(LinkPairingError.requestExpired);
+        }
+        final status = wait.body is Map ? (wait.body as Map)['status'] : null;
+        switch (status) {
+          case 'approved':
+            onPending?.call(false);
+            return _pairingResult(wait.body, target);
+          case 'pending':
+            continue;
+          case 'denied':
+            throw const LinkPairingException(LinkPairingError.requestDenied);
+          case 'expired':
+            throw const LinkPairingException(LinkPairingError.requestExpired);
+          default:
+            throw const LinkPairingException(LinkPairingError.failed);
+        }
+      }
+    } catch (error) {
+      if (cancellation.isCancelled) {
+        throw const LinkPairingException(LinkPairingError.cancelled);
+      }
+      throw _classify(error);
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  static void _throwIfCancelled(LinkPairingCancellation cancellation) {
+    if (cancellation.isCancelled) {
+      throw const LinkPairingException(LinkPairingError.cancelled);
+    }
+  }
+
+  static void _checkPinnedResponse(
+    LinkHttpResponse response,
+    LinkPairingTarget target,
+  ) {
+    final observed = response.certificateFingerprint;
+    if (observed != null && observed != target.fingerprint) {
+      throw const LinkPairingException(LinkPairingError.certificateMismatch);
+    }
+  }
+
+  static LinkPairingResult _pairingResult(
+    Object? body,
+    LinkPairingTarget target,
+  ) {
+    if (body is! Map ||
+        (body['status'] != null && body['status'] != 'approved')) {
+      throw const LinkPairingException(LinkPairingError.failed);
+    }
+    final apiKey = body['apiKey'];
+    final serverId = body['serverId'];
+    final fingerprint = body['fingerprint'];
+    if (apiKey is! String || apiKey.isEmpty) {
+      throw const LinkPairingException(LinkPairingError.failed);
+    }
+    if (serverId is String && serverId != target.info.serverId) {
+      throw const LinkPairingException(LinkPairingError.incompatible);
+    }
+    if (fingerprint is String &&
+        fingerprint.toLowerCase() != target.fingerprint) {
+      throw const LinkPairingException(LinkPairingError.certificateMismatch);
+    }
+    final name = body['name'];
+    return LinkPairingResult(
+      apiKey: apiKey,
+      serverId: target.info.serverId,
+      name: name is String && name.trim().isNotEmpty
+          ? name.trim()
+          : target.info.name,
+      fingerprint: target.fingerprint,
+    );
   }
 
   static LinkPairingException _classify(Object error) => switch (error) {

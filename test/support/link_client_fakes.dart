@@ -22,6 +22,7 @@ LinkPairingTarget linkTestTarget(
   String serverId, {
   String host = '10.0.0.2',
   bool pairing = true,
+  List<String>? features,
 }) => LinkPairingTarget(
   address: 'https://$host:47710',
   info: LinkServerInfo(
@@ -31,6 +32,7 @@ LinkPairingTarget linkTestTarget(
     appVersion: '5.3.0',
     fingerprint: linkTestFingerprint(serverId),
     pairing: pairing,
+    features: features,
   ),
 );
 
@@ -212,9 +214,12 @@ class FakeLinkPairing implements LinkPairingApi {
   final probes = <({Uri address, String? expectedFingerprint})>[];
   final pins = <String>[];
   final devices = <LinkDeviceIdentity>[];
+  final requestCancellations = <LinkPairingCancellation>[];
+  final requestPending = <bool>[];
   String key = 'key-1';
   LinkPairingError? probeError;
   LinkPairingError? error;
+  LinkPairingError? requestError;
 
   @override
   Future<LinkPairingTarget> probe(
@@ -239,6 +244,28 @@ class FakeLinkPairing implements LinkPairingApi {
     pins.add(pin);
     devices.add(device);
     if (error case final error?) throw LinkPairingException(error);
+    return LinkPairingResult(
+      apiKey: key,
+      serverId: target.info.serverId,
+      name: target.info.name,
+      fingerprint: target.fingerprint,
+    );
+  }
+
+  @override
+  Future<LinkPairingResult> pairWithoutPin(
+    LinkPairingTarget target, {
+    required LinkDeviceIdentity device,
+    required LinkPairingCancellation cancellation,
+    void Function(bool pending)? onPending,
+  }) async {
+    devices.add(device);
+    requestCancellations.add(cancellation);
+    onPending?.call(true);
+    requestPending.add(true);
+    if (requestError case final error?) throw LinkPairingException(error);
+    onPending?.call(false);
+    requestPending.add(false);
     return LinkPairingResult(
       apiKey: key,
       serverId: target.info.serverId,

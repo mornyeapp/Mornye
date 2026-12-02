@@ -856,6 +856,9 @@ abstract final class LinkHostFeatures {
   /// The host runs file changes on its songs ([LinkOps.libraryJobs]).
   static const libraryJobs = 'library.jobs';
 
+  /// Pairing that asks the host for approval instead of requiring a PIN.
+  static const pairRequest = 'pair.request';
+
   static const all = [downloads, open, libraryJobs];
 }
 

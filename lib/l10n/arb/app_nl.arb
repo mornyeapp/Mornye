@@ -10434,5 +10434,18 @@
         "type": "String"
       }
     }
-  }
+  },
+  "linkPairUsePin": "PIN gebruiken",
+  "@linkPairUsePin": {"description": "Label for pairing with the entered PIN"},
+  "linkPairWithoutPin": "Koppelen zonder pincode",
+  "@linkPairWithoutPin": {"description": "Starts pairing without entering a PIN"},
+  "linkPairRequestPending": "Sta dit verzoek op de computer toe om het koppelen te voltooien.",
+  "@linkPairRequestPending": {"description": "Prompt shown while the computer approves pairing"},
+  "linkPairRequestDenied": "De computer heeft het koppelverzoek geweigerd.",
+  "@linkPairRequestDenied": {"description": "Shown when the computer denies pairing"},
+  "linkPairRequestExpired": "Het koppelverzoek is verlopen. Probeer het opnieuw.",
+  "@linkPairRequestExpired": {"description": "Shown when a pairing request expires"},
+  "linkPairFingerprint": "Controleer de vingerafdruk van de computer: {fingerprint}",
+  "@linkPairFingerprint": {"description": "The short certificate fingerprint to verify before approval-based pairing", "placeholders": {"fingerprint": {"type": "String"}}}
+
 }

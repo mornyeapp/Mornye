@@ -159,6 +159,50 @@ void main() {
     expect(await LinkClientStore().servers(), isEmpty);
   });
 
+  test('pair.request saves an approved, fingerprint-pinned host', () async {
+    final harness = await _started();
+    final target = linkTestTarget(
+      'a',
+      features: const [LinkHostFeatures.pairRequest],
+    );
+
+    final record = await harness.controller.pairWithoutPin(
+      target,
+      cancellation: LinkPairingCancellation(),
+    );
+    await pumpEventQueue();
+
+    expect(harness.pairing.pins, isEmpty);
+    expect(harness.pairing.devices.single.deviceId, isNotEmpty);
+    expect(harness.pairing.requestPending, [true, false]);
+    expect(record.fingerprint, target.fingerprint);
+    expect(harness.bridge.connections[record.connectionId]?.apiKey, 'key-1');
+    expect(harness.state.activeServerId, 'a');
+  });
+
+  test(
+    'pair.request is rejected unless info explicitly announced it',
+    () async {
+      final harness = await _started();
+
+      await expectLater(
+        harness.controller.pairWithoutPin(
+          linkTestTarget('a'),
+          cancellation: LinkPairingCancellation(),
+        ),
+        throwsA(
+          isA<LinkPairingException>().having(
+            (error) => error.error,
+            'error',
+            LinkPairingError.incompatible,
+          ),
+        ),
+      );
+      expect(harness.pairing.requestCancellations, isEmpty);
+      expect(harness.bridge.calls, isEmpty);
+    },
+  );
+
   test('re-pairing replaces the key and keeps the connection', () async {
     final harness = await _started();
     final first = await harness.controller.pair(linkTestTarget('a'), '111111');

@@ -10434,5 +10434,18 @@
         "type": "String"
       }
     }
-  }
+  },
+  "linkPairUsePin": "PIN का उपयोग करें",
+  "@linkPairUsePin": {"description": "Label for pairing with the entered PIN"},
+  "linkPairWithoutPin": "PIN के बिना जोड़ें",
+  "@linkPairWithoutPin": {"description": "Starts pairing without entering a PIN"},
+  "linkPairRequestPending": "पेयरिंग पूरी करने के लिए कंप्यूटर पर इस अनुरोध को मंज़ूरी दें।",
+  "@linkPairRequestPending": {"description": "Prompt shown while the computer approves pairing"},
+  "linkPairRequestDenied": "कंप्यूटर ने पेयरिंग अनुरोध अस्वीकार कर दिया।",
+  "@linkPairRequestDenied": {"description": "Shown when the computer denies pairing"},
+  "linkPairRequestExpired": "पेयरिंग अनुरोध की अवधि समाप्त हो गई। फिर से कोशिश करें।",
+  "@linkPairRequestExpired": {"description": "Shown when a pairing request expires"},
+  "linkPairFingerprint": "कंप्यूटर का फ़िंगरप्रिंट जांचें: {fingerprint}",
+  "@linkPairFingerprint": {"description": "The short certificate fingerprint to verify before approval-based pairing", "placeholders": {"fingerprint": {"type": "String"}}}
+
 }
