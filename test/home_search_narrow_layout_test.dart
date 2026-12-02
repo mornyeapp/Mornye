@@ -69,7 +69,7 @@ const _baseFingerprints = {
   'portrait tablet Material': '748e753957c7b4d253afdd6e2ba6e97310b05640',
   'portrait tablet Mornye': 'a2fe8488469fb1247ebbe07d3d1d83ae4c1a527f',
   'narrow desktop window Material': 'c8382dbf1a9de137e68eb17799561f71ddcb3045',
-  'narrow desktop window Mornye': '33bb3406c812c00ab7afe723d66162e63c173939',
+  'narrow desktop window Mornye': 'e851920fd474f7aedab6ef95098845b178f96dd6',
 };
 
 void main() {
