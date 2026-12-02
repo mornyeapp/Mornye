@@ -33,7 +33,9 @@ import 'package:mornye/widgets/desktop/desktop_inspector.dart';
 import 'package:mornye/widgets/desktop/desktop_navigation.dart';
 import 'package:mornye/widgets/desktop/desktop_now_playing.dart';
 import 'package:mornye/widgets/desktop/desktop_player_bar.dart';
+import 'package:mornye/widgets/desktop/desktop_sheet_controls.dart';
 import 'package:mornye/widgets/desktop/desktop_shortcuts.dart';
+import 'package:mornye/widgets/settings_group.dart' show SettingsItem;
 import 'package:mornye/widgets/desktop/desktop_window.dart';
 import 'package:mornye/widgets/desktop/track_table.dart';
 import 'package:mornye/widgets/expressive_navigation_bar.dart';
@@ -2155,6 +2157,10 @@ void main() {
     expect(links, ['downloads']);
     // The sleep timer opens from the menu and sets its stop.
     await choose('Sleep timer');
+    // Its choices are the panel's small rows, not the phone's group.
+    final timerRow = find.byKey(const ValueKey('sleep-timer-30'));
+    expect(tester.getSize(timerRow).height, DesktopSheetChoiceRow.height);
+    expect(find.byType(SettingsItem), findsNothing);
     await tester.tap(find.text('30 minutes'));
     await tester.pumpAndSettle();
     expect(controller.calls, ['sleep 30']);
