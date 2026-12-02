@@ -8,7 +8,8 @@ import 'package:cupertino_ui/cupertino_ui.dart'
 import 'package:flutter/physics.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:mornye/controllers/clickable_metadata.dart' show pushPage;
+import 'package:mornye/controllers/clickable_metadata.dart'
+    show pushViaPreferredNavigator;
 import 'package:mornye/controllers/player_metadata_controller.dart';
 import 'package:mornye/controllers/player_track_navigation.dart';
 import 'package:mornye/l10n/l10n.dart';
@@ -1076,7 +1077,8 @@ Future<void> showDesktopPlayerMoreMenu(
         ),
       );
     case 'equalizer':
-      await pushPage<void>(context, (_) => const EqualizerScreen());
+      // In the content pane, beside the sidebar, as the album page opens.
+      pushViaPreferredNavigator(context, (_) => const EqualizerScreen());
     case 'tempo':
       await showPlaybackTempoSheet(context);
     case 'sleep':
