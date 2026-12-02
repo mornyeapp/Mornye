@@ -9,7 +9,12 @@ import 'package:mornye/services/library_database.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/audio_quality_badges.dart';
+import 'package:mornye/widgets/desktop/desktop_page_controls.dart';
+import 'package:mornye/widgets/desktop/desktop_sheet_controls.dart';
 import 'package:mornye/widgets/duplicate_review_sheet.dart';
+import 'package:mornye/widgets/expressive_button.dart';
+import 'package:mornye/widgets/settings_group.dart';
 
 import 'support/fixed_settings.dart';
 
@@ -70,6 +75,91 @@ void main() {
       );
       expect(tester.takeException(), isNull);
     });
+  }
+
+  for (final computer in [true, false]) {
+    testWidgets(
+      computer
+          ? 'a Mornye computer lists copies as plain rows'
+          : 'a Mornye phone keeps its grouped cards',
+      (tester) async {
+        debugDesktopPlatformOverride = computer;
+        addTearDown(() => debugDesktopPlatformOverride = null);
+        tester.view.physicalSize = const Size(1400, 1000);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              settingsProvider.overrideWith(FixedSettingsNotifier.new),
+              localLibraryProvider.overrideWith(_Library.new),
+              duplicateReviewGroupsLoaderProvider.overrideWithValue(
+                () async => _groups(TargetPlatform.macOS, count: 2),
+              ),
+            ],
+            child: MaterialApp(
+              theme: MornyeTheme.build(Brightness.light),
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              home: Scaffold(
+                body: Builder(
+                  builder: (context) => TextButton(
+                    onPressed: () => DuplicateReviewSheet.show(context),
+                    child: const Text('Review'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.tap(find.text('Review'));
+        await tester.pumpAndSettle();
+        final desktop = find.byKey(const ValueKey('duplicate-review-desktop'));
+        if (!computer) {
+          expect(desktop, findsNothing);
+          expect(find.byType(SettingsGroup), findsNWidgets(2));
+          return;
+        }
+        expect(desktop, findsOneWidget);
+        expect(find.byType(SettingsGroup), findsNothing);
+        expect(find.byType(ExpressiveButton), findsNothing);
+        expect(find.byType(AudioQualityBadge), findsNothing);
+        final keepAll = tester.widget<DesktopPushButton>(
+          find.widgetWithText(DesktopPushButton, 'Keep best for all'),
+        );
+        expect(keepAll.destructive, isTrue);
+        expect(keepAll.accent, isFalse);
+        expect(
+          tester
+              .widget<DesktopPushButton>(
+                find.widgetWithText(DesktopPushButton, 'Done'),
+              )
+              .accent,
+          isTrue,
+        );
+        expect(tester.widget<Text>(find.text('Track 0')).style?.fontSize, 13);
+        expect(
+          tester.widget<Text>(find.text('16/44.1 FLAC').first).style?.fontSize,
+          13,
+        );
+        // One delete glyph per copy, and a Keep best per song.
+        expect(find.byType(DesktopGlyphButton), findsNWidgets(4));
+        expect(
+          find.widgetWithText(DesktopTextAction, 'Keep best'),
+          findsNWidgets(2),
+        );
+
+        await tester.tap(find.text('Keep best for all'));
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(find.textContaining('2 tracks'), findsOneWidget);
+        await tester.tap(find.text('Cancel'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Done'));
+        await tester.pumpAndSettle();
+        expect(desktop, findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
   }
 
   for (final platform in [TargetPlatform.windows, TargetPlatform.linux]) {
