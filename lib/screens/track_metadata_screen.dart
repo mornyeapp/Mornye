@@ -93,6 +93,11 @@ import 'package:mornye/widgets/album_detail_header.dart'
         HeaderFilledButton;
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/desktop/desktop_info_section.dart';
+import 'package:mornye/widgets/desktop/desktop_page_controls.dart'
+    show DesktopHairline;
+import 'package:mornye/widgets/desktop/desktop_push_button.dart';
+import 'package:mornye/widgets/desktop/desktop_sheet_controls.dart'
+    show DesktopSheetButtons;
 import 'package:mornye/widgets/desktop/track_table.dart' show TrackTableLayout;
 import 'package:mornye/widgets/settings_form.dart' show SettingsFormPushButton;
 import 'package:mornye/utils/reveal_in_file_manager.dart';
