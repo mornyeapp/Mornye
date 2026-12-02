@@ -765,10 +765,9 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
     final scaler = MediaQuery.textScalerOf(context);
     double line(TextStyle? style, double fontSize) =>
         scaler.scale(style?.fontSize ?? fontSize) * (style?.height ?? 1.3);
-    // A Mornye computer sets a 13 pt title over an 11 pt gray line.
+    // A Mornye computer sets the Library album grid's two 13 pt lines.
     if (context.isMornye && isDesktopPlatform) {
-      return scaler.scale(13) * 16 / 13 +
-          (artist ? 0 : scaler.scale(11) * 14 / 11);
+      return scaler.scale(13) * 16 / 13 * (artist ? 1 : 2);
     }
     return line(textTheme.bodyLarge, 17) +
         (artist ? 0 : line(textTheme.bodyMedium, 15));
@@ -882,6 +881,7 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
                       ? textTheme.bodyMedium?.copyWith(
                           fontSize: 13,
                           height: 16 / 13,
+                          fontWeight: FontWeight.w500,
                           color: colorScheme.onSurface,
                         )
                       : textTheme.bodyLarge,
@@ -895,8 +895,8 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
                     overflow: TextOverflow.ellipsis,
                     style: context.isMornye && isDesktopPlatform
                         ? textTheme.bodyMedium?.copyWith(
-                            fontSize: 11,
-                            height: 14 / 11,
+                            fontSize: 13,
+                            height: 16 / 13,
                             color: colorScheme.onSurfaceVariant,
                           )
                         : textTheme.bodyMedium?.copyWith(
