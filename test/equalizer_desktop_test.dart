@@ -1,3 +1,4 @@
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -10,6 +11,9 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_switch.dart';
 import 'package:mornye/widgets/desktop/desktop_page_controls.dart';
+import 'package:mornye/widgets/desktop/desktop_push_button.dart';
+import 'package:mornye/widgets/desktop/desktop_sheet_controls.dart'
+    show DesktopSlider, DesktopValueLabel;
 import 'package:mornye/widgets/mornye_level_slider.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -116,7 +120,60 @@ void main() {
     );
   });
 
+  testWidgets('Mornye on a computer edits a filter in a compact panel', (
+    tester,
+  ) async {
+    final container = await _pump(tester, mornye: true, desktop: true);
+    container
+        .read(equalizerProvider.notifier)
+        .update(
+          const EqualizerSettings(
+            parametric: true,
+            filters: [EqualizerFilter(frequency: 220, gain: -2)],
+          ),
+        );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('220 Hz'));
+    await tester.pumpAndSettle();
+    // Thin sliders under 13 pt labels with a small pencil each.
+    expect(find.byType(DesktopSlider), findsNWidgets(3));
+    expect(find.byType(DesktopValueLabel), findsNWidgets(3));
+    final pencils = find.byWidgetPredicate(
+      (w) => w is DesktopGlyphButton && w.icon == CupertinoIcons.pencil,
+    );
+    expect(pencils, findsNWidgets(3));
+    expect(tester.getSize(pencils.first), const Size(22, 22));
+    final buttons = find.byType(DesktopPushButton);
+    expect(buttons, findsNWidgets(2));
+    expect(tester.widget<DesktopPushButton>(buttons.first).destructive, isTrue);
+    expect(tester.widget<DesktopPushButton>(buttons.last).accent, isTrue);
+    await tester.tap(buttons.last);
+    await tester.pumpAndSettle();
+    expect(find.byType(DesktopSlider), findsNothing);
+    expect(container.read(equalizerProvider).settings.filters, hasLength(1));
+    expect(tester.takeException(), isNull);
+  });
+
   for (final (mornye, desktop) in [(true, false), (false, true)]) {
+    testWidgets('mornye $mornye on desktop $desktop edits a filter with '
+        'its own sliders', (tester) async {
+      final container = await _pump(tester, mornye: mornye, desktop: desktop);
+      container
+          .read(equalizerProvider.notifier)
+          .update(
+            const EqualizerSettings(
+              parametric: true,
+              filters: [EqualizerFilter(frequency: 220, gain: -2)],
+            ),
+          );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('220 Hz'));
+      await tester.pumpAndSettle();
+      expect(find.byType(DesktopSlider), findsNothing);
+      expect(find.byType(DesktopPushButton), findsNothing);
+      expect(find.text('Remove filter'), findsOneWidget);
+    });
+
     testWidgets('mornye $mornye on desktop $desktop keeps its layout', (
       tester,
     ) async {

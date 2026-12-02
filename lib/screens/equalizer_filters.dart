@@ -438,14 +438,17 @@ class _FilterSheet extends ConsumerWidget {
     final l10n = context.l10n;
     final tokens = context.tokens;
     const types = EqualizerFilterType.values;
+    final desktop = _desktopEqualizer(context);
     return SingleChildScrollView(
       child: Padding(
-        padding: EdgeInsets.fromLTRB(
-          tokens.rowPaddingH,
-          tokens.gapSm,
-          tokens.rowPaddingH,
-          tokens.gapLg,
-        ),
+        padding: desktop
+            ? EdgeInsets.fromLTRB(tokens.gapXl, 4, tokens.gapXl, 0)
+            : EdgeInsets.fromLTRB(
+                tokens.rowPaddingH,
+                tokens.gapSm,
+                tokens.rowPaddingH,
+                tokens.gapLg,
+              ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -454,10 +457,11 @@ class _FilterSheet extends ConsumerWidget {
               labels: [for (final type in types) _filterTypeLabel(l10n, type)],
               selected: types.indexOf(filter.type),
               semanticLabel: l10n.equalizerFilterNumber(index + 1),
+              compact: desktop,
               onChanged: (value) =>
                   _change(ref, filter.copyWith(type: types[value])),
             ),
-            SizedBox(height: tokens.gapLg),
+            SizedBox(height: desktop ? 16 : tokens.gapLg),
             _FilterSlider(
               title: l10n.equalizerFilterFrequency,
               label: _filterHz(filter.frequency),
@@ -523,22 +527,43 @@ class _FilterSheet extends ConsumerWidget {
               ),
               onTyped: (value) => _change(ref, filter.copyWith(q: value)),
             ),
-            SizedBox(height: tokens.gapSm),
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: ExpressiveButton(
-                text: true,
-                onPressed: () => _remove(context, ref),
-                icon: AppIcon(
-                  Icons.delete_outline,
-                  color: Theme.of(context).colorScheme.error,
-                ),
-                child: Text(
-                  l10n.equalizerRemoveFilter,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+            // Edits play at once, so Done only closes the panel.
+            if (desktop)
+              DesktopSheetButtons(
+                children: [
+                  DesktopPushButton(
+                    label: l10n.equalizerRemoveFilter,
+                    destructive: true,
+                    onPressed: () => _remove(context, ref),
+                  ),
+                  const Spacer(),
+                  DesktopPushButton(
+                    label: l10n.dialogDone,
+                    accent: true,
+                    onPressed: () => Navigator.pop(context),
+                  ),
+                ],
+              )
+            else ...[
+              SizedBox(height: tokens.gapSm),
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: ExpressiveButton(
+                  text: true,
+                  onPressed: () => _remove(context, ref),
+                  icon: AppIcon(
+                    Icons.delete_outline,
+                    color: Theme.of(context).colorScheme.error,
+                  ),
+                  child: Text(
+                    l10n.equalizerRemoveFilter,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
                 ),
               ),
-            ),
+            ],
           ],
         ),
       ),
@@ -590,6 +615,42 @@ class _FilterSlider extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final value = position.clamp(min, max);
+    final typeLabel = '${context.l10n.equalizerFilterTypeValue}: $title';
+    if (_desktopEqualizer(context)) {
+      // A 13 pt label and gray value, a small pencil, then a thin slider.
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: DesktopValueLabel(title: title, value: label),
+                ),
+                const SizedBox(width: 6),
+                DesktopGlyphButton(
+                  icon: CupertinoIcons.pencil,
+                  label: typeLabel,
+                  size: 22,
+                  onPressed: () => _type(context),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            DesktopSlider(
+              value: value,
+              min: min,
+              max: max,
+              centered: centered,
+              semanticLabel: title,
+              semanticFormatterCallback: (_) => label,
+              onChanged: onSlide,
+            ),
+          ],
+        ),
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -597,7 +658,7 @@ class _FilterSlider extends StatelessWidget {
           title: title,
           value: label,
           trailing: IconButton(
-            tooltip: '${context.l10n.equalizerFilterTypeValue}: $title',
+            tooltip: typeLabel,
             icon: const AppIcon(Icons.edit_outlined),
             onPressed: () => _type(context),
           ),
