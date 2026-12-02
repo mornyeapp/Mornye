@@ -207,21 +207,12 @@ class _HomeDesktopGlyphButton extends StatelessWidget {
   final VoidCallback onPressed;
 
   @override
-  Widget build(BuildContext context) => _HomeDesktopPress(
-    onTap: onPressed,
-    child: Semantics(
-      label: label,
-      child: SizedBox.square(
-        dimension: 28,
-        child: Center(
-          child: AppIcon.adaptive(
-            icon,
-            size: 16,
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
-          ),
-        ),
-      ),
-    ),
+  Widget build(BuildContext context) => DesktopGlyphButton(
+    icon: icon,
+    label: label,
+    onPressed: onPressed,
+    size: 28,
+    glyphSize: 16,
   );
 }
 
