@@ -18,6 +18,7 @@ import 'package:mornye/providers/system_volume_provider.dart';
 import 'package:mornye/services/playback_deck.dart';
 import 'package:mornye/services/link/desktop/link_desktop_host.dart';
 import 'package:mornye/services/remote_playback.dart';
+import 'package:mornye/services/music_player_service.dart' show SleepTimerMode;
 import 'package:mornye/services/shell_navigation_service.dart';
 import 'package:mornye/services/user_profile_store.dart';
 import 'package:mornye/theme/app_theme.dart';
@@ -73,6 +74,22 @@ class _FakeController implements MusicPlayerController {
   @override
   Future<void> setRepeatMode(AudioServiceRepeatMode mode) async =>
       calls.add('repeat ${mode.name}');
+
+  @override
+  SleepTimerMode get sleepTimerMode => SleepTimerMode.off;
+
+  @override
+  bool get sleepAtEndOfSong => false;
+
+  @override
+  DateTime? get sleepTimerEndsAt => null;
+
+  @override
+  bool get canSleepAtItemEnd => true;
+
+  @override
+  void setSleepTimer(Duration duration) =>
+      calls.add('sleep ${duration.inMinutes}');
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -2136,8 +2153,16 @@ void main() {
 
     await choose('Downloads');
     expect(links, ['downloads']);
+    // The sleep timer opens from the menu and sets its stop.
+    await choose('Sleep timer');
+    await tester.tap(find.text('30 minutes'));
+    await tester.pumpAndSettle();
+    expect(controller.calls, ['sleep 30']);
+    // Its confirmation leaves before the next click on the capsule.
+    await tester.pump(const Duration(seconds: 10));
+    await tester.pumpAndSettle();
     await choose('Dismiss');
-    expect(controller.calls, ['dismiss']);
+    expect(controller.calls, ['sleep 30', 'dismiss']);
     expect(desktopPlayerDismissed.value, isTrue);
     expect(tester.takeException(), isNull);
   });

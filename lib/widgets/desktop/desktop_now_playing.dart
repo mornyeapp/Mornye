@@ -48,6 +48,7 @@ import 'package:mornye/widgets/player_kinds/player_chapters_sheet.dart';
 import 'package:mornye/widgets/player_kinds/player_kind_actions.dart';
 import 'package:mornye/widgets/player_kinds/player_kind_state.dart';
 import 'package:mornye/widgets/player_kinds/player_kind_widgets.dart';
+import 'package:mornye/widgets/player_kinds/player_sleep_timer.dart';
 import 'package:mornye/widgets/player_lyrics_section.dart';
 import 'package:mornye/widgets/player_metadata_title.dart';
 import 'package:mornye/widgets/playback_source_label.dart';
@@ -917,6 +918,14 @@ Future<void> showDesktopPlayerMoreMenu(
           mediaCollectionOf(mediaItem) ?? mediaItem.id,
         ),
       );
+  final player = ref.read(musicPlayerControllerProvider);
+  // The sleep timer, with when it stops playback while one runs.
+  MornyeMenuAction sleepRow(BuildContext menuContext) => row(
+    menuContext,
+    'sleep',
+    l10n.nowPlayingSleepTimer,
+    subtitle: playerSleepTimerSubtitle(context, player, kind: kind),
+  );
   List<MornyeMenuAction> extraGroup(BuildContext menuContext) => [
     for (final (index, extra) in extras.indexed)
       row(menuContext, 'extra:$index', extra.label),
@@ -943,6 +952,7 @@ Future<void> showDesktopPlayerMoreMenu(
     ],
     [
       row(menuContext, 'equalizer', l10n.equalizerTitle),
+      sleepRow(menuContext),
       if (kind.isSpoken)
         row(
           menuContext,
@@ -993,6 +1003,7 @@ Future<void> showDesktopPlayerMoreMenu(
                     support: playbackTempoSupport.value,
                   ),
                 ),
+                sleepRow(menuContext),
               ],
               [
                 if ((mediaItem.album ?? '').trim().isNotEmpty)
@@ -1068,6 +1079,14 @@ Future<void> showDesktopPlayerMoreMenu(
       await pushPage<void>(context, (_) => const EqualizerScreen());
     case 'tempo':
       await showPlaybackTempoSheet(context);
+    case 'sleep':
+      await showPlayerSleepTimerSheet(
+        context,
+        player,
+        colorScheme,
+        kind: kind,
+        chapters: ref.read(playerChaptersProvider).isNotEmpty,
+      );
     case 'album':
       await openPlayingAlbum(
         context,
