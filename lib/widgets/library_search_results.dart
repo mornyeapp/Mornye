@@ -913,7 +913,10 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
 
   Widget _shelf(LibrarySearchKind kind, List<LibrarySearchHit> hits) {
     final artist = kind == LibrarySearchKind.artists;
-    final size = artist ? 160.0 : 180.0;
+    // A Mornye computer takes the online search's shelf covers (Home's).
+    final size = context.isMornye && isDesktopPlatform
+        ? searchShelfExtentFor(context, 0, round: artist)
+        : (artist ? 160.0 : 180.0);
     return SizedBox(
       height: size + 8 + _tileTextHeight(artist: artist) + 16,
       // Shelves have no paging arrows, so they keep the desktop scrollbar

@@ -959,6 +959,9 @@ void main() {
     await tester.tap(findByTooltip('Grid'));
     await tester.pumpAndSettle();
     expect(find.text('Open'), findsNothing);
+    // Shelf covers take the online search's sizes on a computer.
+    expect(tester.getSize(find.byKey(const ValueKey('albums::0'))).width, 204);
+    expect(tester.getSize(find.byKey(const ValueKey('artists::0'))).width, 160);
 
     final gesture = await tester.startGesture(
       tester.getCenter(find.byKey(const ValueKey('albums::0'))),
