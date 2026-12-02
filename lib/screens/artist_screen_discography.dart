@@ -19,37 +19,41 @@ extension _ArtistScreenDiscography on _ArtistScreenState {
     );
     final singleTracks = singles.fold<int>(0, (sum, a) => sum + a.totalTracks);
     final pageContext = context;
+    // A computer's panel takes the window's theme and the shared title.
+    final desktopPanel = context.isMornye && isDesktopPlatform;
 
     Widget buildSheet(BuildContext context) => AppBottomSheet(
       maxHeightFactor: 0.85,
+      title: desktopPanel ? context.l10n.discographyDownload : null,
       child: SingleChildScrollView(
         padding: const EdgeInsets.symmetric(vertical: 8),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
-              child: Row(
-                children: [
-                  if (!context.isMornye) ...[
-                    Icon(Icons.download, color: colorScheme.primary),
-                    const SizedBox(width: 12),
-                  ],
-                  Expanded(
-                    child: Text(
-                      context.l10n.discographyDownload,
-                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                        fontWeight: context.isMornye
-                            ? FontWeight.w600
-                            : FontWeight.bold,
+            if (!desktopPanel)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
+                child: Row(
+                  children: [
+                    if (!context.isMornye) ...[
+                      Icon(Icons.download, color: colorScheme.primary),
+                      const SizedBox(width: 12),
+                    ],
+                    Expanded(
+                      child: Text(
+                        context.l10n.discographyDownload,
+                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                          fontWeight: context.isMornye
+                              ? FontWeight.w600
+                              : FontWeight.bold,
+                        ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
             // Material sheets separate the header by space; dividers are Mornye's.
-            if (context.isMornye) const Divider(height: 1),
+            if (context.isMornye && !desktopPanel) const Divider(height: 1),
             ..._discographyOptions(context, [
               if (albums.isNotEmpty)
                 _DiscographyOptionTile(
@@ -111,9 +115,10 @@ extension _ArtistScreenDiscography on _ArtistScreenState {
       context: context,
       useRootNavigator: true,
       isScrollControlled: true,
-      // The sheet forces the dark theme on its own glass.
-      mornyeGlass: false,
-      builder: (sheetContext) => sheetContext.isMornye
+      // A phone's sheet forces the dark theme on its own glass; a computer's
+      // panel keeps the window's theme on the dialog's glass.
+      mornyeGlass: desktopPanel,
+      builder: (sheetContext) => sheetContext.isMornye && !desktopPanel
           ? Theme(
               data: MornyeTheme.fromContext(
                 sheetContext,
@@ -400,9 +405,14 @@ String discographyFetchMessage(
       : outcome;
 }
 
-/// The options as Mornye's plain list or as one Material connected group.
+/// The options as Mornye's plain list, a computer's ruled panel rows, or as
+/// one Material connected group.
 List<Widget> _discographyOptions(BuildContext context, List<Widget> rows) =>
-    context.isMornye ? rows : [SettingsGroup(connected: true, children: rows)];
+    context.isMornye
+    ? isDesktopPlatform
+          ? [AppSheetOptions(children: rows)]
+          : rows
+    : [SettingsGroup(connected: true, children: rows)];
 
 class _DiscographyOptionTile extends StatelessWidget {
   final IconData icon;
@@ -422,6 +432,15 @@ class _DiscographyOptionTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    if (context.isMornye && isDesktopPlatform) {
+      // A computer's panel row: gray glyph, title and a gray note.
+      return AppSheetOption(
+        leading: Icon(icon),
+        title: Text(title),
+        subtitle: Text(subtitle),
+        onTap: onTap,
+      );
+    }
     if (context.isMornye) {
       final textTheme = Theme.of(context).textTheme;
       return Padding(
