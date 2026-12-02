@@ -78,18 +78,32 @@ Future<void> showListeningRewind(BuildContext context) async {
     title: context.l10n.listeningRewindChoosePeriod,
     builder: (sheetContext) => Padding(
       padding: EdgeInsets.only(bottom: sheetContext.tokens.gapLg),
-      child: SettingsGroup(
-        children: [
-          for (final period in ListeningRewindPeriod.values)
-            SettingsItem(
-              icon: icons[period],
-              showIconInMornye: true,
-              title: listeningRewindPeriodLabel(sheetContext, period),
-              showDivider: period != ListeningRewindPeriod.values.last,
-              onTap: () => Navigator.pop(sheetContext, period),
+      // A computer's panel lists the windows as its small option rows.
+      child: sheetContext.isMornye && isDesktopPlatform
+          ? AppSheetOptions(
+              children: [
+                for (final period in ListeningRewindPeriod.values)
+                  AppSheetOption(
+                    leading: Icon(icons[period]),
+                    title: Text(
+                      listeningRewindPeriodLabel(sheetContext, period),
+                    ),
+                    onTap: () => Navigator.pop(sheetContext, period),
+                  ),
+              ],
+            )
+          : SettingsGroup(
+              children: [
+                for (final period in ListeningRewindPeriod.values)
+                  SettingsItem(
+                    icon: icons[period],
+                    showIconInMornye: true,
+                    title: listeningRewindPeriodLabel(sheetContext, period),
+                    showDivider: period != ListeningRewindPeriod.values.last,
+                    onTap: () => Navigator.pop(sheetContext, period),
+                  ),
+              ],
             ),
-        ],
-      ),
     ),
   );
   if (period == null || !context.mounted) return;

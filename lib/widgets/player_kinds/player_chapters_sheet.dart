@@ -2,7 +2,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/music_player_provider.dart';
+import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
+import 'package:mornye/widgets/desktop/desktop_sheet_controls.dart'
+    show DesktopSheetChoiceRow;
 import 'package:mornye/widgets/player_kinds/player_kind_state.dart';
 import 'package:mornye/widgets/settings_group.dart';
 
@@ -25,6 +29,10 @@ Future<void> showPlayerChaptersSheet(BuildContext context) =>
       builder: (sheetContext, controller) => PlayerChaptersList(
         controller: controller,
         onJumped: () => Navigator.of(sheetContext).maybePop(),
+        // A computer's rows line up with the panel's title.
+        padding: sheetContext.isMornye && isDesktopPlatform
+            ? const EdgeInsets.fromLTRB(24, 0, 24, 16)
+            : const EdgeInsets.fromLTRB(16, 0, 16, 16),
       ),
     );
 
@@ -48,6 +56,39 @@ class PlayerChaptersList extends ConsumerWidget {
     final chapters = ref.watch(playerChaptersProvider);
     final current = ref.watch(playerChapterIndexProvider);
     final l10n = context.l10n;
+    if (context.isMornye && isDesktopPlatform) {
+      // A computer lists chapters as small rows: title, time, a check.
+      return ListView.builder(
+        key: const ValueKey('player-chapters-list'),
+        controller: controller,
+        shrinkWrap: true,
+        padding: padding,
+        itemCount: chapters.length,
+        itemBuilder: (context, index) {
+          final chapter = chapters[index];
+          return DesktopSheetChoiceRow(
+            key: ValueKey('player-chapter-$index'),
+            label: playerChapterTitle(l10n, chapter, index),
+            selected: index == current,
+            rule: index < chapters.length - 1,
+            trailing: Text(
+              formatPlayerClock(chapter.start.inSeconds),
+              style: TextStyle(
+                fontSize: 11,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+            onTap: () async {
+              await ref
+                  .read(musicPlayerControllerProvider)
+                  .skipToChapter(index);
+              onJumped?.call();
+            },
+          );
+        },
+      );
+    }
     return CustomScrollView(
       key: const ValueKey('player-chapters-list'),
       controller: controller,
