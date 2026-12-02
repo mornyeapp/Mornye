@@ -1337,6 +1337,29 @@ void main() {
     });
   }
 
+  testWidgets('a Mornye computer searches Playlists from the toolbar', (
+    tester,
+  ) async {
+    await pumpLibrary(
+      tester,
+      desktop: true,
+      mornye: true,
+      librarySection: 'playlists',
+    );
+    final l10n = l10nOf(tester);
+    // One short field named after the page, and no bar across it.
+    final field = find.byType(AppSearchField);
+    expect(field, findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('library-toolbar-search')),
+      findsOneWidget,
+    );
+    expect(tester.getSize(field).width, 220);
+    expect(tester.getSize(field).height, AppSearchField.compactHeight);
+    expect(find.text(l10n.libraryFindIn(l10n.searchPlaylists)), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('Material counts Loved with the playlists it leads', (
     tester,
   ) async {

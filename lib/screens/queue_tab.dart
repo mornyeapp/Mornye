@@ -654,26 +654,32 @@ class _QueueTabState extends ConsumerState<QueueTab> {
       ),
       // Ready to type in, as on Albums, but it never takes focus by itself.
       if (showSearchField)
-        SizedBox(
-          width: 220,
-          child: AppSearchField(
-            key: const ValueKey('songs-toolbar-search'),
-            controller: _searchController,
-            focusNode: _searchFocusNode,
-            compact: true,
-            // Named after the page, as the reference's toolbar fields.
-            hintText: l10n.libraryFindIn(l10n.searchSongs),
-            clearTooltip: l10n.dialogClear,
-            samplesBackdrop: false,
-            onChanged: _onSearchChanged,
-            onClear: () {
-              _clearSearch();
-              FocusScope.of(context).unfocus();
-            },
-          ),
+        _toolbarSearchField(
+          const ValueKey('songs-toolbar-search'),
+          l10n.searchSongs,
         ),
     ];
   }
+
+  /// A computer's short toolbar search, named after its page as the
+  /// reference's toolbar fields.
+  Widget _toolbarSearchField(Key key, String section) => SizedBox(
+    width: 220,
+    child: AppSearchField(
+      key: key,
+      controller: _searchController,
+      focusNode: _searchFocusNode,
+      compact: true,
+      hintText: context.l10n.libraryFindIn(section),
+      clearTooltip: context.l10n.dialogClear,
+      samplesBackdrop: false,
+      onChanged: _onSearchChanged,
+      onClear: () {
+        _clearSearch();
+        FocusScope.of(context).unfocus();
+      },
+    ),
+  );
 
   void _resetLibraryPaging() {
     _pageRefresh++;
@@ -1236,6 +1242,12 @@ class _QueueTabState extends ConsumerState<QueueTab> {
         hasActiveSearch;
     final showSearchField = shouldShowLibraryControls || hasQueueItems;
     final songsTable = _songsTableLayout(context, historyFilterMode);
+    // A computer's other section pages keep the search in the toolbar too.
+    final toolbarSearch =
+        context.isMornye &&
+        isDesktopPlatform &&
+        widget.librarySection != null &&
+        !songsTable;
     final listInset = wideListInset(context);
     if (!searchingLibrary) {
       _scheduleBlankLibraryRepair(
@@ -1316,10 +1328,20 @@ class _QueueTabState extends ConsumerState<QueueTab> {
                     title: widget.librarySection == 'playlists'
                         ? context.l10n.searchPlaylists
                         : context.l10n.searchSongs,
-                    actions: [if (showSearchField) _buildSearchAction()],
+                    actions: [
+                      if (showSearchField && toolbarSearch)
+                        _toolbarSearchField(
+                          const ValueKey('library-toolbar-search'),
+                          widget.librarySection == 'playlists'
+                              ? context.l10n.searchPlaylists
+                              : context.l10n.searchSongs,
+                        )
+                      else if (showSearchField)
+                        _buildSearchAction(),
+                    ],
                   ),
 
-                if (showSearchField && !songsTable)
+                if (showSearchField && !songsTable && !toolbarSearch)
                   SliverToBoxAdapter(
                     key: _searchFieldKey,
                     child: Padding(
