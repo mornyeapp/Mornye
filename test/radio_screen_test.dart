@@ -11,6 +11,10 @@ import 'package:mornye/screens/radio/radio_screen.dart';
 import 'package:mornye/screens/radio/radio_station_list_screen.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/app_search_field.dart';
+import 'package:mornye/widgets/desktop/desktop_plain_row.dart';
+import 'package:mornye/widgets/track_card.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/fixed_settings.dart';
@@ -266,6 +270,45 @@ void main() {
         await tester.tap(find.text('Done'));
         await tester.pumpAndSettle();
         expect(find.text('Drag stations to change their order.'), findsNothing);
+      });
+
+      testWidgets('a computer lists genres as plain rows only in Mornye', (
+        tester,
+      ) async {
+        debugDesktopPlatformOverride = true;
+        addTearDown(() => debugDesktopPlatformOverride = null);
+        final directory = _Directory(total: 2);
+        await _pump(
+          tester,
+          const RadioGenresScreen(),
+          mornye: mornye,
+          radio: _Radio(),
+          directory: directory,
+        );
+        final rows = find.byType(DesktopPlainRow);
+        if (!mornye) {
+          expect(rows, findsNothing);
+          expect(find.byType(TrackCard), findsNWidgets(2));
+          return;
+        }
+        expect(find.byType(TrackCard), findsNothing);
+        expect(
+          tester.widgetList<DesktopPlainRow>(rows).map((row) => row.rule),
+          [true, false],
+        );
+        expect(find.text('5 stations'), findsOneWidget);
+        // The filter is the short toolbar field.
+        expect(
+          tester.getSize(find.byType(AppSearchField)).height,
+          AppSearchField.compactHeight,
+        );
+        await tester.enterText(find.byType(EditableText), 'ne');
+        await tester.pumpAndSettle();
+        expect(find.text('Jazz'), findsNothing);
+        await tester.tap(find.text('News'));
+        await tester.pumpAndSettle();
+        expect(directory.queries.single.tag, 'news');
+        expect(tester.takeException(), isNull);
       });
     });
   }
