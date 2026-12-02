@@ -15,6 +15,9 @@ class LinkServerRecord {
     this.typedAddress = false,
     this.platform = '',
     this.features,
+    this.publicAddress,
+    this.suggestedPublicAddress,
+    this.publicAddressInvalid = false,
   });
 
   final String serverId;
@@ -39,6 +42,16 @@ class LinkServerRecord {
   /// which has all of them.
   final List<String>? features;
 
+  /// Public HTTPS origin explicitly configured by the person for this host.
+  final String? publicAddress;
+
+  /// The latest host advertisement, shown only as an editor suggestion.
+  final String? suggestedPublicAddress;
+
+  /// The configured URL failed the public identity sanity check and stays
+  /// disabled until the person edits it.
+  final bool publicAddressInvalid;
+
   /// Whether the host has the optional ability [feature].
   bool supports(String feature) => features?.contains(feature) ?? true;
 
@@ -51,6 +64,9 @@ class LinkServerRecord {
     bool? typedAddress,
     String? platform,
     Object? features = _keepFeatures,
+    Object? publicAddress = _keepPublicAddress,
+    Object? suggestedPublicAddress = _keepPublicAddress,
+    bool? publicAddressInvalid,
   }) => LinkServerRecord(
     serverId: serverId,
     name: name ?? this.name,
@@ -62,15 +78,31 @@ class LinkServerRecord {
     features: identical(features, _keepFeatures)
         ? this.features
         : features as List<String>?,
+    publicAddress: identical(publicAddress, _keepPublicAddress)
+        ? this.publicAddress
+        : publicAddress as String?,
+    suggestedPublicAddress:
+        identical(suggestedPublicAddress, _keepPublicAddress)
+        ? this.suggestedPublicAddress
+        : suggestedPublicAddress as String?,
+    publicAddressInvalid: publicAddressInvalid ?? this.publicAddressInvalid,
   );
 
   /// The same record with what the host announced in [info] or a welcome.
   LinkServerRecord announced({
     required String platform,
     required List<String>? features,
-  }) => platform == this.platform && listEquals(features, this.features)
+    String? suggestedPublicAddress,
+  }) =>
+      platform == this.platform &&
+          listEquals(features, this.features) &&
+          suggestedPublicAddress == this.suggestedPublicAddress
       ? this
-      : copyWith(platform: platform, features: features);
+      : copyWith(
+          platform: platform,
+          features: features,
+          suggestedPublicAddress: suggestedPublicAddress,
+        );
 
   Map<String, dynamic> toJson() => {
     'serverId': serverId,
@@ -81,6 +113,9 @@ class LinkServerRecord {
     if (typedAddress) 'typedAddress': true,
     if (platform.isNotEmpty) 'platform': platform,
     'features': ?features,
+    'publicAddress': ?publicAddress,
+    'suggestedPublicAddress': ?suggestedPublicAddress,
+    if (publicAddressInvalid) 'publicAddressInvalid': true,
   };
 
   static LinkServerRecord? fromJson(Object? json) {
@@ -104,11 +139,15 @@ class LinkServerRecord {
       typedAddress: json['typedAddress'] == true,
       platform: json['platform'] as String? ?? '',
       features: linkHostFeaturesFromJson(json['features']),
+      publicAddress: linkPublicUrl(json['publicAddress']),
+      suggestedPublicAddress: linkPublicUrl(json['suggestedPublicAddress']),
+      publicAddressInvalid: json['publicAddressInvalid'] == true,
     );
   }
 }
 
 const Object _keepFeatures = Object();
+const Object _keepPublicAddress = Object();
 
 enum LinkConnectionState { disconnected, connecting, connected }
 
@@ -142,6 +181,14 @@ abstract interface class LinkClientApi {
     File file, {
     void Function(int sent)? onProgress,
   });
+}
+
+/// A session whose current HTTP and WebSocket origin can change between the
+/// configured LAN address and its public TLS endpoint.
+abstract interface class LinkPublicOriginClient {
+  Uri get activeOrigin;
+
+  bool get activeOriginUsesSystemTrust;
 }
 
 /// The phone's session with the desktop it is linked to, or null when none

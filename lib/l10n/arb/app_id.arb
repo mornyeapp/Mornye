@@ -12055,5 +12055,13 @@
   "albumSortSongs": "Urutkan Lagu",
   "albumSortAlbumOrder": "Urutan Album",
   "albumSortMostPlayed": "Paling Sering Diputar",
-  "albumSortCustom": "Urutan Sendiri"
+  "albumSortCustom": "Urutan Sendiri",
+  "linkPublicUrlTitle": "Alamat publik",
+  "linkPublicUrlHint": "https://music.example.net",
+  "linkPublicUrlSuggested": "Saran dari komputer ini: {url}",
+  "@linkPublicUrlSuggested": {"description": "Host-provided public URL suggestion", "placeholders": {"url": {"type": "String"}}},
+  "linkPublicUrlError": "Masukkan origin HTTPS tanpa path.",
+  "linkPublicIdentityTitle": "Identitas endpoint publik berubah",
+  "linkPublicIdentityMessage": "Alamat ini tidak lagi mengidentifikasi host Link yang dipasangkan. Ubah atau hapus alamat publik; sidik jari Link yang tersimpan tetap dipertahankan."
+
 }

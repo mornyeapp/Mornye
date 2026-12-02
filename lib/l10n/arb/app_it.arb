@@ -10434,5 +10434,13 @@
         "type": "String"
       }
     }
-  }
+  },
+  "linkPublicUrlTitle": "Indirizzo pubblico",
+  "linkPublicUrlHint": "https://music.example.net",
+  "linkPublicUrlSuggested": "Suggerito da questo computer: {url}",
+  "@linkPublicUrlSuggested": {"description": "Host-provided public URL suggestion", "placeholders": {"url": {"type": "String"}}},
+  "linkPublicUrlError": "Inserisci un’origine HTTPS senza percorso.",
+  "linkPublicIdentityTitle": "Identità dell’endpoint pubblico cambiata",
+  "linkPublicIdentityMessage": "Questo indirizzo non identifica più l’host Link abbinato. Modifica o rimuovi l’indirizzo pubblico; l’impronta Link salvata è stata conservata."
+
 }

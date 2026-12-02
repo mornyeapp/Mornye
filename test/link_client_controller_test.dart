@@ -159,6 +159,99 @@ void main() {
     expect(await LinkClientStore().servers(), isEmpty);
   });
 
+  test(
+    'public URL advertisements only prefill the per-host user setting',
+    () async {
+      final harness = await _started();
+      final target = linkTestTarget(
+        'a',
+        publicEndpoint: const LinkPublicEndpoint(
+          url: 'https://music.example.net',
+        ),
+      );
+      final paired = await harness.controller.pair(target, '123456');
+
+      expect(paired.address, target.address);
+      expect(paired.publicAddress, isNull);
+      expect(paired.suggestedPublicAddress, 'https://music.example.net');
+
+      await harness.controller.setPublicAddress(
+        paired.serverId,
+        paired.suggestedPublicAddress,
+      );
+      expect(
+        harness.state.activeServer?.publicAddress,
+        'https://music.example.net',
+      );
+      expect(harness.state.activeServer?.address, target.address);
+
+      await harness.controller.setPublicAddress(paired.serverId, null);
+      expect(harness.state.activeServer?.publicAddress, isNull);
+      expect(
+        harness.state.activeServer?.suggestedPublicAddress,
+        'https://music.example.net',
+      );
+    },
+  );
+
+  test('a mismatched public URL is disabled while LAN stays paired', () async {
+    final harness = await _started();
+    final paired = await harness.controller.pair(linkTestTarget('a'), '123456');
+    await harness.controller.setPublicAddress(
+      paired.serverId,
+      'https://music.example.net',
+    );
+    final session = harness.sessions.single;
+    session.server = session.server.copyWith(publicAddressInvalid: true);
+    session.emit(
+      LinkConnectionState.connected,
+      LinkSessionIssue.identityMismatch,
+    );
+    await pumpEventQueue();
+
+    final saved = harness.state.activeServer!;
+    expect(saved.publicAddress, 'https://music.example.net');
+    expect(saved.publicAddressInvalid, isTrue);
+    expect(saved.address, paired.address);
+    expect(session.server.address, paired.address);
+  });
+
+  test(
+    'the Library follows public TLS and restores the LAN certificate pin',
+    () async {
+      final harness = await _started();
+      final paired = await harness.controller.pair(
+        linkTestTarget('a'),
+        '123456',
+      );
+      await harness.controller.setPublicAddress(
+        paired.serverId,
+        'https://music.example.net',
+      );
+      final session = harness.sessions.single
+        ..publicOrigin = Uri.parse('https://music.example.net')
+        ..usingSystemTrust = true;
+      session.emit(LinkConnectionState.connected);
+      await pumpEventQueue();
+      expect(
+        harness.bridge.calls,
+        contains(
+          'address ${paired.connectionId} https://music.example.net unpinned',
+        ),
+      );
+
+      session
+        ..publicOrigin = null
+        ..usingSystemTrust = false;
+      session.emit(LinkConnectionState.disconnected);
+      await pumpEventQueue();
+      expect(
+        harness.bridge.calls,
+        contains('address ${paired.connectionId} ${paired.address} pinned'),
+      );
+    },
+  );
+
   test('re-pairing replaces the key and keeps the connection', () async {
     final harness = await _started();
     final first = await harness.controller.pair(linkTestTarget('a'), '111111');

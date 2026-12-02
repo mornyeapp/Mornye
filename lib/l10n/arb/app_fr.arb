@@ -10434,5 +10434,13 @@
         "type": "String"
       }
     }
-  }
+  },
+  "linkPublicUrlTitle": "Adresse publique",
+  "linkPublicUrlHint": "https://music.example.net",
+  "linkPublicUrlSuggested": "Suggestion de cet ordinateur : {url}",
+  "@linkPublicUrlSuggested": {"description": "Host-provided public URL suggestion", "placeholders": {"url": {"type": "String"}}},
+  "linkPublicUrlError": "Saisissez une origine HTTPS sans chemin.",
+  "linkPublicIdentityTitle": "L’identité du point de terminaison public a changé",
+  "linkPublicIdentityMessage": "Cette adresse ne correspond plus à l’hôte Link associé. Modifiez ou effacez l’adresse publique ; l’empreinte Link enregistrée est conservée."
+
 }

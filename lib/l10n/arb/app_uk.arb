@@ -10434,5 +10434,13 @@
         "type": "String"
       }
     }
-  }
+  },
+  "linkPublicUrlTitle": "Публічна адреса",
+  "linkPublicUrlHint": "https://music.example.net",
+  "linkPublicUrlSuggested": "Пропозиція цього комп’ютера: {url}",
+  "@linkPublicUrlSuggested": {"description": "Host-provided public URL suggestion", "placeholders": {"url": {"type": "String"}}},
+  "linkPublicUrlError": "Введіть HTTPS-адресу без шляху.",
+  "linkPublicIdentityTitle": "Ідентичність публічної точки доступу змінилася",
+  "linkPublicIdentityMessage": "Ця адреса більше не відповідає спареному вузлу Link. Змініть або очистьте публічну адресу; збережений відбиток Link не змінено."
+
 }

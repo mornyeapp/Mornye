@@ -10434,5 +10434,13 @@
         "type": "String"
       }
     }
-  }
+  },
+  "linkPublicUrlTitle": "Openbaar adres",
+  "linkPublicUrlHint": "https://music.example.net",
+  "linkPublicUrlSuggested": "Voorgesteld door deze computer: {url}",
+  "@linkPublicUrlSuggested": {"description": "Host-provided public URL suggestion", "placeholders": {"url": {"type": "String"}}},
+  "linkPublicUrlError": "Voer een HTTPS-origin zonder pad in.",
+  "linkPublicIdentityTitle": "Identiteit van openbaar eindpunt gewijzigd",
+  "linkPublicIdentityMessage": "Dit adres verwijst niet meer naar de gekoppelde Link-host. Bewerk of wis het openbare adres; de opgeslagen Link-vingerafdruk blijft behouden."
+
 }

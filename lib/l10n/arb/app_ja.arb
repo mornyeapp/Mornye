@@ -10434,5 +10434,13 @@
         "type": "String"
       }
     }
-  }
+  },
+  "linkPublicUrlTitle": "公開アドレス",
+  "linkPublicUrlHint": "https://music.example.net",
+  "linkPublicUrlSuggested": "このパソコンからの候補: {url}",
+  "@linkPublicUrlSuggested": {"description": "Host-provided public URL suggestion", "placeholders": {"url": {"type": "String"}}},
+  "linkPublicUrlError": "パスのない HTTPS オリジンを入力してください。",
+  "linkPublicIdentityTitle": "公開エンドポイントの識別情報が変更されました",
+  "linkPublicIdentityMessage": "このアドレスはペア設定した Link ホストを識別できなくなりました。公開アドレスを編集または削除してください。保存済みの Link フィンガープリントは保持されています。"
+
 }

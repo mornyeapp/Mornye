@@ -10434,5 +10434,13 @@
         "type": "String"
       }
     }
-  }
+  },
+  "linkPublicUrlTitle": "公共地址",
+  "linkPublicUrlHint": "https://music.example.net",
+  "linkPublicUrlSuggested": "此电脑建议：{url}",
+  "@linkPublicUrlSuggested": {"description": "Host-provided public URL suggestion", "placeholders": {"url": {"type": "String"}}},
+  "linkPublicUrlError": "请输入不带路径的 HTTPS 源站地址。",
+  "linkPublicIdentityTitle": "公共端点身份已更改",
+  "linkPublicIdentityMessage": "此地址不再对应已配对的 Link 主机。请编辑或清除公共地址；已保存的 Link 指纹保持不变。"
+
 }

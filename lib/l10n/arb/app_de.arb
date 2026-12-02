@@ -10434,5 +10434,13 @@
         "type": "String"
       }
     }
-  }
+  },
+  "linkPublicUrlTitle": "Öffentliche Adresse",
+  "linkPublicUrlHint": "https://music.example.net",
+  "linkPublicUrlSuggested": "Vorschlag dieses Computers: {url}",
+  "@linkPublicUrlSuggested": {"description": "Host-provided public URL suggestion", "placeholders": {"url": {"type": "String"}}},
+  "linkPublicUrlError": "Gib einen HTTPS-Ursprung ohne Pfad ein.",
+  "linkPublicIdentityTitle": "Identität des öffentlichen Endpunkts geändert",
+  "linkPublicIdentityMessage": "Diese Adresse verweist nicht mehr auf den gekoppelten Link-Host. Bearbeite oder lösche die öffentliche Adresse. Der gespeicherte Link-Fingerabdruck bleibt erhalten."
+
 }

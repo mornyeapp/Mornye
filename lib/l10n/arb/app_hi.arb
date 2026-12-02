@@ -10434,5 +10434,13 @@
         "type": "String"
       }
     }
-  }
+  },
+  "linkPublicUrlTitle": "सार्वजनिक पता",
+  "linkPublicUrlHint": "https://music.example.net",
+  "linkPublicUrlSuggested": "इस कंप्यूटर का सुझाव: {url}",
+  "@linkPublicUrlSuggested": {"description": "Host-provided public URL suggestion", "placeholders": {"url": {"type": "String"}}},
+  "linkPublicUrlError": "बिना पाथ वाला HTTPS origin दर्ज करें।",
+  "linkPublicIdentityTitle": "सार्वजनिक endpoint की पहचान बदल गई",
+  "linkPublicIdentityMessage": "यह पता अब पेयर किए गए Link होस्ट की पहचान नहीं करता। सार्वजनिक पता बदलें या हटाएँ; सहेजा गया Link फ़िंगरप्रिंट सुरक्षित रखा गया है।"
+
 }
