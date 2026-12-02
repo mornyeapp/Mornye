@@ -28,6 +28,7 @@ import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
+import 'package:mornye/widgets/desktop/desktop_album_grid.dart';
 import 'package:mornye/widgets/desktop/desktop_media_row.dart';
 import 'package:mornye/widgets/desktop/desktop_push_button.dart';
 import 'package:mornye/widgets/desktop/hover_play_button.dart';
@@ -946,12 +947,18 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
       sliver: SliverLayoutInfoBuilder<double>(
         select: (constraints) => constraints.crossAxisExtent,
         builder: (context, width) {
-          final extent = searchCoverGridExtent(width);
+          // A Mornye computer takes the Library album grid's columns.
+          final desktop = context.isMornye && isDesktopPlatform;
+          final columns = desktop
+              ? DesktopAlbumGrid.columns(width)
+              : searchCoverGridColumns(width);
+          final gap = desktop ? DesktopAlbumGrid.spacing : searchCoverGap;
+          final extent = (width - gap * (columns - 1)) / columns;
           return SliverGrid.builder(
             gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: searchCoverGridColumns(width),
-              mainAxisSpacing: searchCoverGap,
-              crossAxisSpacing: searchCoverGap,
+              crossAxisCount: columns,
+              mainAxisSpacing: gap,
+              crossAxisSpacing: gap,
               mainAxisExtent: extent + 8 + _tileTextHeight(artist: artist) + 4,
             ),
             itemCount: hits.length,
