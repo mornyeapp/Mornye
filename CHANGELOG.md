@@ -67,6 +67,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Identified song actions on a computer**: In the Mornye style, Play, Open in Shazam and Listen Again stay on one line under the found song.
 - **Fetching an artist's discography on a computer**: In the Mornye style, the progress prompt is the same small panel as other progress prompts, with a thin bar and the count in gray.
 - **Reviewing metadata changes on a computer**: In the Mornye style, each song lists its changes as rows with the old value in gray beside the new one, a checkbox per field, and Cancel and Apply changes at the bottom right.
+- **Choosing a metadata result on a computer**: In the Mornye style, the results are plain rows with a small cover and two gray lines under small headings, with Cancel as a push button.
 - **Settings on a computer is a list again**: In the Mornye style, Settings shows its categories in a list beside the page, as before 5.5.0, instead of a row of tabs above a centered form.
 - **Faster SMB libraries**: Mornye now reads two files from an SMB share at the same time and keeps folders on a connection of their own. Scanning a NAS library is quicker, and folders open without waiting behind the song that is playing.
 - **Pages scroll under the status bar**: In the Mornye style on a phone, Home, Library, Radio and the other tabs now show their content passing behind the status bar under a soft fade, instead of cutting it off at a solid band.
