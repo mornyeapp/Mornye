@@ -184,7 +184,7 @@ extension _ArtistScreenDiscography on _ArtistScreenState {
       showAppDialog<void>(
         context: context,
         barrierDismissible: false,
-        builder: (ctx) => _FetchingProgressDialog(
+        builder: (ctx) => DiscographyFetchingDialog(
           key: progressDialogKey,
           totalAlbums: albums.length,
           onCancel: () {
@@ -475,22 +475,24 @@ class _DiscographyOptionTile extends StatelessWidget {
   }
 }
 
-class _FetchingProgressDialog extends StatefulWidget {
+/// The progress of fetching an artist's albums before they download.
+@visibleForTesting
+class DiscographyFetchingDialog extends StatefulWidget {
   final int totalAlbums;
   final VoidCallback onCancel;
 
-  const _FetchingProgressDialog({
+  const DiscographyFetchingDialog({
     super.key,
     required this.totalAlbums,
     required this.onCancel,
   });
 
   @override
-  State<_FetchingProgressDialog> createState() =>
+  State<DiscographyFetchingDialog> createState() =>
       _FetchingProgressDialogState();
 }
 
-class _FetchingProgressDialogState extends State<_FetchingProgressDialog> {
+class _FetchingProgressDialogState extends State<DiscographyFetchingDialog> {
   int _current = 0;
   int _total = 0;
 
@@ -513,6 +515,40 @@ class _FetchingProgressDialogState extends State<_FetchingProgressDialog> {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final progress = _total > 0 ? _current / _total : 0.0;
+
+    if (context.isMornye && isDesktopPlatform) {
+      // As the batch progress panel: the title, a thin bar and the count in
+      // small gray text, with Cancel at the bottom right.
+      return AppAlertDialog(
+        title: Text(context.l10n.discographyFetchingTracks),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            AppProgressIndicator.linear(
+              value: progress > 0 ? progress : null,
+              trackColor: colorScheme.onSurface.withValues(alpha: 0.1),
+              minHeight: 6,
+              borderRadius: BorderRadius.circular(3),
+              wavy: false,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              context.l10n.discographyFetchingAlbum(_current, _total),
+              style: const TextStyle(
+                fontFeatures: [FontFeature.tabularFigures()],
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          AppDialogAction(
+            onPressed: widget.onCancel,
+            child: Text(context.l10n.dialogCancel),
+          ),
+        ],
+      );
+    }
 
     return AppAlertDialog(
       backgroundColor: colorScheme.surfaceContainerHigh,

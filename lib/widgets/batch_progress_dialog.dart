@@ -12,7 +12,7 @@ class _BatchProgress {
 }
 
 /// A reusable progress dialog for batch operations like conversion and
-/// re-enrich. Follows the same visual style as [_FetchingProgressDialog] in
+/// re-enrich. Follows the same visual style as `DiscographyFetchingDialog` in
 /// artist_screen_discography.dart.
 ///
 /// Uses a static [ValueNotifier] so callers do not need the dialog's

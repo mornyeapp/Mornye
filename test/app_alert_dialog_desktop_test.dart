@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/screens/artist_screen.dart'
+    show DiscographyFetchingDialog;
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
@@ -295,6 +297,44 @@ void main() {
     BatchProgressDialog.dismiss(_page);
     await tester.pumpAndSettle();
   }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+  for (final desktop in [true, false]) {
+    testWidgets('fetching a discography reads as batch progress '
+        '(computer: $desktop)', (tester) async {
+      debugDesktopPlatformOverride = desktop;
+      await _pump(tester);
+      var cancelled = 0;
+      final key = GlobalKey();
+      showAppDialog<void>(
+        context: _page,
+        builder: (_) => DiscographyFetchingDialog(
+          key: key,
+          totalAlbums: 12,
+          onCancel: () => cancelled++,
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      (key.currentState! as dynamic).updateProgress(4, 12);
+      await tester.pump();
+      expect(find.text('Fetching 4 of 12...'), findsOneWidget);
+      final ring = find.byWidgetPredicate(
+        (w) => w is Icon && w.icon == Icons.library_music,
+      );
+      if (desktop) {
+        // The title, a thin bar and the count; no ring or glyph.
+        expect(find.byType(DesktopAlertPanel), findsOneWidget);
+        expect(ring, findsNothing);
+        expect(find.text('Fetching tracks...'), findsOneWidget);
+        await tester.tap(_push('Cancel'));
+      } else {
+        expect(find.byType(DesktopAlertPanel), findsNothing);
+        expect(ring, findsOneWidget);
+        await tester.tap(find.text('Cancel'));
+      }
+      expect(cancelled, 1);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+  }
 
   for (final mornye in [false, true]) {
     testWidgets('other layouts keep their dialogs (Mornye: $mornye)', (
