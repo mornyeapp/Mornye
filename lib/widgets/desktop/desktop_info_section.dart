@@ -281,8 +281,9 @@ class _DesktopDefaultButtonState extends State<DesktopDefaultButton> {
               maxLines: 1,
               style: desktopInfoValueStyle(context).copyWith(
                 height: 1.25,
+                // White on the accent in both themes, as a default button.
                 color: enabled
-                    ? colors.onPrimary
+                    ? Colors.white
                     : colors.onSurface.withValues(alpha: 0.35),
               ),
             ),

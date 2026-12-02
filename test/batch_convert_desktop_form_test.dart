@@ -5,8 +5,8 @@ import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/batch_convert_sheet.dart';
-import 'package:mornye/widgets/desktop/desktop_info_section.dart';
 import 'package:mornye/widgets/desktop/desktop_page_controls.dart';
+import 'package:mornye/widgets/desktop/desktop_push_button.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_form_choice.dart';
@@ -77,7 +77,7 @@ void main() {
     await tester.tap(
       find.ancestor(
         of: find.text('Convert now'),
-        matching: find.byType(DesktopDefaultButton),
+        matching: find.byType(DesktopPushButton),
       ),
     );
     expect(converted, 'MP3 320k');
@@ -105,6 +105,6 @@ void main() {
 
     expect(find.byType(MornyeFilterChip), findsWidgets);
     expect(find.byType(SettingsFormPopUp), findsNothing);
-    expect(find.byType(DesktopDefaultButton), findsNothing);
+    expect(find.byType(DesktopPushButton), findsNothing);
   });
 }

@@ -5,6 +5,7 @@ import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/widgets/app_action_button.dart';
 import 'package:mornye/widgets/app_choice_chip.dart';
 import 'package:mornye/widgets/desktop/desktop_info_section.dart';
+import 'package:mornye/widgets/desktop/desktop_push_button.dart';
 import 'package:mornye/widgets/desktop/desktop_page_controls.dart'
     show DesktopCheckRow;
 import 'package:mornye/widgets/settings_form.dart'
@@ -606,7 +607,11 @@ class _BatchConvertSheetState extends State<BatchConvertSheet> {
         Row(
           mainAxisAlignment: MainAxisAlignment.end,
           children: [
-            DesktopDefaultButton(title: _confirmLabel(), onPressed: _convert),
+            DesktopPushButton(
+              label: _confirmLabel(),
+              onPressed: _convert,
+              accent: true,
+            ),
           ],
         ),
       ],
