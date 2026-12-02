@@ -41,6 +41,9 @@ class SubsonicFixture {
   String? failAlbum;
   bool mediaError = false;
   bool disconnect = false;
+
+  /// Drops the connection of the next request for this method only.
+  String? disconnectMethod;
   int albumCount = 1;
   bool repeatPage = false;
   String? redirect;
@@ -62,6 +65,7 @@ class SubsonicFixture {
   /// The `lyricsList` answered by getLyricsBySongId; without one the server
   /// lacks the songLyrics extension.
   Map<String, dynamic>? lyricsList;
+  List<Map<String, dynamic>>? openSubsonicExtensions;
   final song = <String, dynamic>{
     'id': 'song / 日本語?&',
     'title': 'A song',
@@ -116,7 +120,8 @@ class SubsonicFixture {
     }
     final response = request.response;
     try {
-      if (disconnect) {
+      if (disconnect || disconnectMethod == method) {
+        if (disconnectMethod == method) disconnectMethod = null;
         (await response.detachSocket()).destroy();
         return;
       }
@@ -251,6 +256,9 @@ class SubsonicFixture {
           'getSong' => {'song': song},
           'getLyricsBySongId' when lyricsList != null => {
             'lyricsList': lyricsList,
+          },
+          'getOpenSubsonicExtensions' => {
+            'openSubsonicExtensions': openSubsonicExtensions ?? [],
           },
           'search3' => {
             'searchResult3': {
