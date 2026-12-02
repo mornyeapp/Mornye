@@ -25,6 +25,8 @@ import 'package:mornye/services/audio_file_open_service.dart'
     show openAudioExtensions;
 import 'package:mornye/services/network_audio_analysis_input.dart';
 import 'package:mornye/widgets/desktop/desktop_info_section.dart';
+import 'package:mornye/widgets/desktop/desktop_page_controls.dart';
+import 'package:mornye/widgets/desktop/desktop_sheet_controls.dart';
 import 'package:mornye/widgets/settings_form.dart' show SettingsFormPushButton;
 import 'package:mornye/widgets/settings_form_choice.dart'
     show SettingsFormPopUp;

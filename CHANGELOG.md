@@ -90,6 +90,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Downloading a discography on a computer**: In the Mornye style, the choices are small ruled rows in a panel that follows the window's light or dark look.
 - **Custom song order on a computer**: In the Mornye style, the songs of an album's Custom Order are small ruled rows with a gray grip to drag.
 - **Editing lyrics on a computer**: In the Mornye style, the lines are small ruled rows with the time in gray, and the timing tools, Cancel and Save are small buttons along the bottom.
+- **Comparing two files on a computer**: In the Mornye style, the comparison is a plain panel: the verdict and the summary as small text with thin rules, a thin progress bar, a small channel switch, and a failure as one red line with Retry.
 - **Settings on a computer is a list again**: In the Mornye style, Settings shows its categories in a list beside the page, as before 5.5.0, instead of a row of tabs above a centered form.
 - **Faster SMB libraries**: Mornye now reads two files from an SMB share at the same time and keeps folders on a connection of their own. Scanning a NAS library is quicker, and folders open without waiting behind the song that is playing.
 - **Pages scroll under the status bar**: In the Mornye style on a phone, Home, Library, Radio and the other tabs now show their content passing behind the status bar under a soft fade, instead of cutting it off at a solid band.
