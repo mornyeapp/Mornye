@@ -156,6 +156,17 @@ void main() {
     expect(tester.widget<DesktopPushButton>(share).accent, isTrue);
     expect(find.byType(AppActionButton), findsNothing);
     expect(glyphButton(CupertinoIcons.chevron_right), findsNothing);
+
+    // Its panel ends in two capsules, the card as the accent one.
+    await tester.tap(share);
+    await tester.pumpAndSettle();
+    final card = find.widgetWithText(DesktopPushButton, 'Share summary card');
+    final slide = find.widgetWithText(DesktopPushButton, 'Share this slide');
+    expect(tester.widget<DesktopPushButton>(card).accent, isTrue);
+    expect(tester.widget<DesktopPushButton>(slide).accent, isFalse);
+    expect(tester.getCenter(card).dy, tester.getCenter(slide).dy);
+    expect(tester.getRect(slide).right, lessThan(tester.getRect(card).left));
+    expect(find.byType(AppActionButton), findsNothing);
   });
 
   testWidgets('an empty Rewind says so in a short gray line', (tester) async {
