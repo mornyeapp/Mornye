@@ -146,7 +146,9 @@ class AppBottomSheet extends StatelessWidget {
               subtitle!,
               maxLines: 3,
               overflow: TextOverflow.ellipsis,
+              // A Mornye computer panel's note is 12 pt.
               style: theme.textTheme.bodyMedium?.copyWith(
+                fontSize: isDesktopPlatform && context.isMornye ? 12 : null,
                 color: theme.colorScheme.onSurfaceVariant,
               ),
             ),
