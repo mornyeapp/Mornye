@@ -27,6 +27,12 @@ class MetadataTextField extends StatelessWidget {
   final int maxLines;
   final List<TextInputFormatter>? inputFormatters;
 
+  /// Used by the desktop info layout only.
+  final ValueChanged<String>? onSubmitted;
+  final TextInputAction? textInputAction;
+  final bool autofocus;
+  final bool autocorrect;
+
   const MetadataTextField(
     this.colorScheme,
     this.label,
@@ -36,6 +42,10 @@ class MetadataTextField extends StatelessWidget {
     this.keyboard,
     this.maxLines = 1,
     this.inputFormatters,
+    this.onSubmitted,
+    this.textInputAction,
+    this.autofocus = false,
+    this.autocorrect = true,
   });
 
   @override
@@ -70,6 +80,10 @@ class MetadataTextField extends StatelessWidget {
                 inputFormatters: inputFormatters,
                 maxLines: maxLines,
                 minLines: 1,
+                onSubmitted: onSubmitted,
+                textInputAction: textInputAction,
+                autofocus: autofocus,
+                autocorrect: autocorrect,
                 cursorColor: cs.primary,
                 style: desktopInfoValueStyle(context),
                 decoration: desktopInfoFieldDecoration(context, hintText: hint),
