@@ -7,6 +7,7 @@ import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
+import 'package:mornye/widgets/desktop/desktop_download_row.dart';
 import 'package:mornye/widgets/error_card.dart' show EmptyState;
 import 'package:mornye/widgets/link/link_transfer_tile.dart';
 import 'package:mornye/widgets/link/link_transfers_view.dart';
@@ -573,6 +574,39 @@ void main() {
           findsOneWidget,
         );
         expect(find.text('Sending 12 songs to Studio'), findsOneWidget);
+        if (mornye) {
+          // Downloads rows on the panel: no group fill, a 3 pt bar and
+          // small gray glyph buttons.
+          expect(find.byType(DecoratedSliver), findsNothing);
+          expect(find.byType(LinkTransferGlyph), findsNothing);
+          expect(find.byType(DesktopDownloadBar), findsNWidgets(2));
+          expect(
+            tester.getSize(find.byType(DesktopDownloadBar).first).height,
+            DesktopDownloadLayout.barHeight,
+          );
+          expect(
+            find.byWidgetPredicate(
+              (w) =>
+                  w is DesktopDownloadGlyphButton &&
+                  w.key == const ValueKey('link-transfer-stop'),
+            ),
+            findsNWidgets(2),
+          );
+          final title = tester.widget<Text>(
+            find.text('Sending 12 songs to Studio'),
+          );
+          expect(title.style?.fontSize, 13);
+          expect(
+            tester.widget<Text>(find.text('Connection lost')).style?.fontSize,
+            11,
+          );
+          expect(
+            tester.getSize(_tile('12 songs to Studio')).height,
+            DesktopDownloadLayout.rowHeight,
+          );
+        } else {
+          expect(find.byType(DesktopDownloadBar), findsNothing);
+        }
 
         await tester.tap(find.text('Sending 12 songs to Studio'));
         await _settle(tester);
