@@ -957,23 +957,24 @@ class _ResultStageState extends ConsumerState<_ResultStage> {
           ),
         ),
         const SizedBox(height: 20),
-        Wrap(
-          alignment: WrapAlignment.center,
+        // One line, as an album page's actions: the inverse capsule, then
+        // round buttons.
+        Row(
+          mainAxisSize: MainAxisSize.min,
           spacing: 12,
-          runSpacing: 10,
           children: [
-            primary,
+            Flexible(child: primary),
             if (webUrl != null)
-              HeaderFilledButton(
+              HeaderCircleButton(
                 tonal: true,
                 icon: CupertinoIcons.arrow_up_right_square,
-                label: l10n.recognizeOpenInShazam,
+                tooltip: l10n.recognizeOpenInShazam,
                 onPressed: () => _openInShazam(webUrl),
               ),
-            HeaderFilledButton(
+            HeaderCircleButton(
               tonal: true,
               icon: CupertinoIcons.mic,
-              label: l10n.recognizeListenAgain,
+              tooltip: l10n.recognizeListenAgain,
               onPressed: widget.onListenAgain,
             ),
           ],

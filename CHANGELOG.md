@@ -64,6 +64,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Adding a network connection on a computer**: In the Mornye style, the add and edit connection page is a labeled form with small rimmed fields, the protocol as a pop-up, Remove at the bottom left and Cancel and Connect and save at the bottom right.
 - **Link transfers on a computer**: In the Mornye style, a transfer is a row like a download, with a thin progress bar and a small stop button, and its songs open as compact rows under it.
 - **Audiobook folders on a computer**: In the Mornye style, the folders are a plain list with the place and book count under each name, instead of settings cards.
+- **Identified song actions on a computer**: In the Mornye style, Play, Open in Shazam and Listen Again stay on one line under the found song.
 - **Settings on a computer is a list again**: In the Mornye style, Settings shows its categories in a list beside the page, as before 5.5.0, instead of a row of tabs above a centered form.
 - **Faster SMB libraries**: Mornye now reads two files from an SMB share at the same time and keeps folders on a connection of their own. Scanning a NAS library is quicker, and folders open without waiting behind the song that is playing.
 - **Pages scroll under the status bar**: In the Mornye style on a phone, Home, Library, Radio and the other tabs now show their content passing behind the status bar under a soft fade, instead of cutting it off at a solid band.

@@ -16,6 +16,8 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'support/tooltip_finder.dart';
+
 RecognizedSong song({
   String key = '1',
   String title = 'Song',
@@ -821,8 +823,20 @@ void main() {
       );
       await settle(tester);
       expect(find.text('Search in Mornye'), findsOneWidget);
-      expect(find.text('Open in Shazam'), findsOneWidget);
-      expect(find.text('Listen Again'), findsOneWidget);
+      // One line as an album page's actions: the capsule, then round
+      // buttons named by their help tags.
+      final shazam = findByTooltip('Open in Shazam');
+      final again = findByTooltip('Listen Again');
+      expect(shazam, findsOneWidget);
+      expect(again, findsOneWidget);
+      expect(find.text('Open in Shazam'), findsNothing);
+      final line = tester.getCenter(find.text('Search in Mornye')).dy;
+      expect(tester.getCenter(shazam).dy, moreOrLessEquals(line, epsilon: 1));
+      expect(tester.getCenter(again).dy, moreOrLessEquals(line, epsilon: 1));
+      expect(
+        tester.getCenter(find.text('Search in Mornye')).dx,
+        lessThan(tester.getCenter(shazam).dx),
+      );
       expect(find.text('Found Album'), findsOneWidget);
       // Details and history sit on hairlines, not in filled groups.
       expect(find.byType(SettingsGroup), findsNothing);
