@@ -665,8 +665,10 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
         ],
       ],
     );
-    return Padding(
-      padding: const EdgeInsetsDirectional.fromSTEB(20, 14, 12, 6),
+    // Every heading is as tall as the one that carries the view toggle.
+    return Container(
+      constraints: const BoxConstraints(minHeight: 40),
+      padding: const EdgeInsetsDirectional.fromSTEB(20, 6, 12, 0),
       child: Row(
         children: [
           Expanded(
@@ -709,6 +711,9 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
   }
 
   Widget _shelfHeader(LibrarySearchKind kind, {Widget? trailing}) {
+    if (context.isMornye && isDesktopPlatform) {
+      return _desktopHeading(kind, trailing);
+    }
     final header = Align(
       alignment: AlignmentDirectional.centerStart,
       child: Semantics(
@@ -759,6 +764,11 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
     final scaler = MediaQuery.textScalerOf(context);
     double line(TextStyle? style, double fontSize) =>
         scaler.scale(style?.fontSize ?? fontSize) * (style?.height ?? 1.3);
+    // A Mornye computer sets a 13 pt title over an 11 pt gray line.
+    if (context.isMornye && isDesktopPlatform) {
+      return scaler.scale(13) * 16 / 13 +
+          (artist ? 0 : scaler.scale(11) * 14 / 11);
+    }
     return line(textTheme.bodyLarge, 17) +
         (artist ? 0 : line(textTheme.bodyMedium, 15));
   }
@@ -867,7 +877,13 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   textAlign: artist ? TextAlign.center : TextAlign.start,
-                  style: textTheme.bodyLarge,
+                  style: context.isMornye && isDesktopPlatform
+                      ? textTheme.bodyMedium?.copyWith(
+                          fontSize: 13,
+                          height: 16 / 13,
+                          color: colorScheme.onSurface,
+                        )
+                      : textTheme.bodyLarge,
                 ),
                 if (!artist)
                   Text(
@@ -876,9 +892,15 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
                         : hit.artist,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: textTheme.bodyMedium?.copyWith(
-                      color: colorScheme.onSurfaceVariant,
-                    ),
+                    style: context.isMornye && isDesktopPlatform
+                        ? textTheme.bodyMedium?.copyWith(
+                            fontSize: 11,
+                            height: 14 / 11,
+                            color: colorScheme.onSurfaceVariant,
+                          )
+                        : textTheme.bodyMedium?.copyWith(
+                            color: colorScheme.onSurfaceVariant,
+                          ),
                   ),
               ],
             ),
