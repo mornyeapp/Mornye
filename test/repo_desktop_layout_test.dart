@@ -128,8 +128,8 @@ Future<_Repo> _pump(
 }
 
 void main() {
-  testWidgets('Mornye desktop store lists rows under category headings with '
-      'small capsules and no cards', (tester) async {
+  testWidgets('Mornye desktop store lists rows in one list with small '
+      'capsules and no cards', (tester) async {
     final repo = await _pump(
       tester,
       const RepoTab(),
@@ -142,15 +142,19 @@ void main() {
     expect(find.byType(ExtensionRepoCard), findsNothing);
     expect(find.byType(Card), findsNothing);
     expect(find.byKey(const ValueKey('store-toolbar-search')), findsOneWidget);
-    // Category headings at 15 pt.
-    for (final heading in ['Metadata', 'Download', 'Lyrics']) {
-      final text = tester.widget<Text>(
+    // One list: a row names its category in its gray line, with no
+    // heading per category.
+    expect(find.byKey(const ValueKey('store-desktop-list')), findsOneWidget);
+    expect(find.byType(RadioSectionHeading), findsNothing);
+    for (final category in ['Metadata', 'Download', 'Lyrics']) {
+      expect(
         find.descendant(
-          of: find.byType(RadioSectionHeading),
-          matching: find.text(heading),
+          of: find.byType(RepoDesktopRow),
+          matching: find.textContaining('$category · v'),
         ),
+        findsOneWidget,
+        reason: category,
       );
-      expect(text.style?.fontSize, 15, reason: heading);
     }
     final row = find.byType(RepoDesktopRow).first;
     expect(tester.getSize(row).height, RepoDesktopRow.height);

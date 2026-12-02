@@ -316,7 +316,7 @@ class _RepoTabState extends ConsumerState<RepoTab> {
                   edge: edge,
                   downloadingId: downloadingId,
                   showRepository: showRepository,
-                  headings: selectedCategory == null,
+                  showCategory: selectedCategory == null,
                   categoryIcon: (category) =>
                       mornyeIconFor(_getCategoryIcon(category)),
                   onInstall: _installExtension,

@@ -4,7 +4,6 @@ import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/repo_provider.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/extension_row.dart';
-import 'package:mornye/widgets/radio/radio_common.dart';
 import 'package:mornye/widgets/sliver_layout_info_builder.dart';
 
 /// The name of a store [category], as its filter and detail page say it.
@@ -29,16 +28,16 @@ const repoCategoryOrder = [
   RepoCategory.integration,
 ];
 
-/// The store as a Mornye computer lists it: a 15 pt heading per category over
-/// rows in up to three columns, hairlines between them, on the page itself.
-/// Without [headings] (one category chosen) the rows stand alone.
+/// The store as a Mornye computer lists it: one list of rows in up to three
+/// columns, in category order, hairlines between them, on the page itself.
+/// With [showCategory] (no category chosen) a row names its category.
 List<Widget> repoDesktopCatalogSlivers(
   BuildContext context, {
   required List<RepoExtension> extensions,
   required double edge,
   required String? downloadingId,
   required bool showRepository,
-  required bool headings,
+  required bool showCategory,
   required IconData Function(String category) categoryIcon,
   required ValueChanged<RepoExtension> onInstall,
   required ValueChanged<RepoExtension> onUpdate,
@@ -50,36 +49,29 @@ List<Widget> repoDesktopCatalogSlivers(
   for (final ext in extensions) {
     (groups[ext.category] ??= []).add(ext);
   }
+  final ordered = [for (final rows in groups.values) ...rows];
   final actionWidth = RepoStoreCapsule.slotWidth(context);
   return [
-    for (final MapEntry(key: category, value: rows) in groups.entries)
-      if (rows.isNotEmpty) ...[
-        if (headings)
-          SliverToBoxAdapter(
-            child: RadioSectionHeading(
-              title: repoCategoryLabel(context, category),
-              inset: edge,
-            ),
-          )
-        else
-          const SliverToBoxAdapter(child: SizedBox(height: 16)),
-        _RepoDesktopGrid(
-          key: ValueKey('store-desktop-section-$category'),
-          edge: edge,
-          extensions: rows,
-          itemBuilder: (ext, last) => RepoDesktopRow(
-            extension: ext,
-            fallbackIcon: categoryIcon(ext.category),
-            showRepository: showRepository,
-            isDownloading: downloadingId == ext.id,
-            actionWidth: actionWidth,
-            showRule: !last,
-            onInstall: () => onInstall(ext),
-            onUpdate: () => onUpdate(ext),
-            onTap: () => onOpen(ext),
-          ),
-        ),
-      ],
+    const SliverToBoxAdapter(child: SizedBox(height: 16)),
+    _RepoDesktopGrid(
+      key: const ValueKey('store-desktop-list'),
+      edge: edge,
+      extensions: ordered,
+      itemBuilder: (ext, last) => RepoDesktopRow(
+        extension: ext,
+        fallbackIcon: categoryIcon(ext.category),
+        category: showCategory
+            ? repoCategoryLabel(context, ext.category)
+            : null,
+        showRepository: showRepository,
+        isDownloading: downloadingId == ext.id,
+        actionWidth: actionWidth,
+        showRule: !last,
+        onInstall: () => onInstall(ext),
+        onUpdate: () => onUpdate(ext),
+        onTap: () => onOpen(ext),
+      ),
+    ),
     // The count closes the list in quiet gray, as an album's song count does.
     SliverToBoxAdapter(
       child: Padding(
@@ -156,6 +148,7 @@ class RepoDesktopRow extends StatelessWidget {
     super.key,
     required this.extension,
     required this.fallbackIcon,
+    this.category,
     required this.showRepository,
     required this.isDownloading,
     required this.actionWidth,
@@ -169,6 +162,9 @@ class RepoDesktopRow extends StatelessWidget {
 
   final RepoExtension extension;
   final IconData fallbackIcon;
+
+  /// The category's name, leading the gray details line, or null.
+  final String? category;
   final bool showRepository;
   final bool isDownloading;
   final double actionWidth;
@@ -186,6 +182,7 @@ class RepoDesktopRow extends StatelessWidget {
     final ext = extension;
     final gray = colors.onSurfaceVariant;
     final details = [
+      ?category,
       'v${ext.version}',
       if (showRepository && !ext.sourceMissing && ext.registryName.isNotEmpty)
         ext.registryName,
