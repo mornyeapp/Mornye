@@ -920,38 +920,39 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
     double bottomPadding,
   ) {
     final selectedCount = selectedIds.length;
+    final addToPlaylist = SelectionActionButton(
+      icon: Icons.playlist_add,
+      label: barContext.l10n.collectionAddToPlaylist,
+      colorScheme: colorScheme,
+      onPressed: selectedCount == 0
+          ? null
+          : () {
+              final selected = _selectedTracks(tracks);
+              exitSelectionMode();
+              showAddTracksToPlaylistSheet(context, ref, selected);
+            },
+    );
+    final download = SelectionActionButton(
+      icon: Icons.download_rounded,
+      label: '${barContext.l10n.dialogDownload} ($selectedCount)',
+      onPressed: selectedCount == 0
+          ? null
+          : () => _downloadSelected(context, tracks),
+      colorScheme: colorScheme,
+    );
     return buildSelectionBar(
       ids: ids,
       bottomPadding: bottomPadding,
-      children: [
-        SizedBox(
-          width: double.infinity,
-          child: SelectionActionButton(
-            icon: Icons.playlist_add,
-            label: barContext.l10n.collectionAddToPlaylist,
-            colorScheme: colorScheme,
-            onPressed: selectedCount == 0
-                ? null
-                : () {
-                    final selected = _selectedTracks(tracks);
-                    exitSelectionMode();
-                    showAddTracksToPlaylistSheet(context, ref, selected);
-                  },
-          ),
-        ),
-        const SizedBox(height: 8),
-        SizedBox(
-          width: double.infinity,
-          child: SelectionActionButton(
-            icon: Icons.download_rounded,
-            label: '${barContext.l10n.dialogDownload} ($selectedCount)',
-            onPressed: selectedCount == 0
-                ? null
-                : () => _downloadSelected(context, tracks),
-            colorScheme: colorScheme,
-          ),
-        ),
-      ],
+      // A Mornye computer lays the capsules in one row, as the Library's.
+      children: barContext.isMornye && isDesktopPlatform
+          ? [
+              SelectionActionGrid(children: [addToPlaylist, download]),
+            ]
+          : [
+              SizedBox(width: double.infinity, child: addToPlaylist),
+              const SizedBox(height: 8),
+              SizedBox(width: double.infinity, child: download),
+            ],
     );
   }
 

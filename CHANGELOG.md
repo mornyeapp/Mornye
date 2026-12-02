@@ -93,6 +93,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Comparing two files on a computer**: In the Mornye style, the comparison is a plain panel: the verdict and the summary as small text with thin rules, a thin progress bar, a small channel switch, and a failure as one red line with Retry.
 - **Writing a lyrics translation on a computer**: In the Mornye style, each line is a plain ruled row with the original in gray above its field, and the panel ends in Cancel and Save.
 - **Sharing your Rewind on a computer**: In the Mornye style, the share panel ends in two small buttons at the right, Share this slide and Share summary card.
+- **Selecting songs on a computer**: In the Mornye style, the bar that appears while songs are selected is compact: a small close mark, the count, Select All as a link and the actions as small buttons in a row, with Delete in red text.
 - **Settings on a computer is a list again**: In the Mornye style, Settings shows its categories in a list beside the page, as before 5.5.0, instead of a row of tabs above a centered form.
 - **Faster SMB libraries**: Mornye now reads two files from an SMB share at the same time and keeps folders on a connection of their own. Scanning a NAS library is quicker, and folders open without waiting behind the song that is playing.
 - **Pages scroll under the status bar**: In the Mornye style on a phone, Home, Library, Radio and the other tabs now show their content passing behind the status bar under a soft fade, instead of cutting it off at a solid band.

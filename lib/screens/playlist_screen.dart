@@ -108,19 +108,21 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
     double bottomPadding,
   ) {
     final selectedCount = selectedIds.length;
+    final download = SelectionActionButton(
+      icon: Icons.download_rounded,
+      label: '${context.l10n.dialogDownload} ($selectedCount)',
+      onPressed: selectedCount == 0 ? null : _downloadSelected,
+      colorScheme: colorScheme,
+    );
     return buildSelectionBar(
       ids: ids,
       bottomPadding: bottomPadding,
+      // A Mornye computer keeps the capsule at its own width.
       children: [
-        SizedBox(
-          width: double.infinity,
-          child: SelectionActionButton(
-            icon: Icons.download_rounded,
-            label: '${context.l10n.dialogDownload} ($selectedCount)',
-            onPressed: selectedCount == 0 ? null : _downloadSelected,
-            colorScheme: colorScheme,
-          ),
-        ),
+        if (context.isMornye && isDesktopPlatform)
+          SelectionActionGrid(children: [download])
+        else
+          SizedBox(width: double.infinity, child: download),
       ],
     );
   }
