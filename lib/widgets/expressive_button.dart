@@ -4,7 +4,9 @@ import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/material_expressive.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_icon.dart';
+import 'package:mornye/widgets/desktop/desktop_push_button.dart';
 
 /// Expressive actions retain caller colors, disabled states and flexible labels.
 class ExpressiveButton extends StatelessWidget {
@@ -50,6 +52,18 @@ class ExpressiveButton extends StatelessWidget {
     final icon = this.icon == null ? null : symbolIconWidget(this.icon!);
     final style = _inThemeFont(context, this.style);
     if (context.isMornye) {
+      // A desktop block that asks for it gets the capsule push button,
+      // unless the caller chose the button's colors.
+      if (isDesktopPlatform &&
+          DesktopPushButtonScope.of(context) &&
+          style?.backgroundColor == null &&
+          style?.foregroundColor == null) {
+        return DesktopPushButton(
+          onPressed: onPressed,
+          accent: !(tonal || outlined || text),
+          child: child,
+        );
+      }
       return _buildMornye(context, icon: icon, style: style);
     }
     if (!materialExpressiveEnabled(context)) {

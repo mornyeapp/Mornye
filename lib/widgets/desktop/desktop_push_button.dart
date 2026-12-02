@@ -3,6 +3,18 @@ import 'package:cupertino_ui/cupertino_ui.dart'
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 
+/// Under this, a Mornye computer draws the app's shared buttons as push
+/// buttons, for a phone-built action shown in a desktop block.
+class DesktopPushButtonScope extends InheritedWidget {
+  const DesktopPushButtonScope({super.key, required super.child});
+
+  static bool of(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<DesktopPushButtonScope>() != null;
+
+  @override
+  bool updateShouldNotify(DesktopPushButtonScope oldWidget) => false;
+}
+
 /// A Mornye computer push button: a small gray capsule, or the accent one
 /// for a panel's default action. A press dims it.
 class DesktopPushButton extends StatelessWidget {
