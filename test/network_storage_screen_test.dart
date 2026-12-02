@@ -28,7 +28,10 @@ import 'package:mornye/services/music_player_service.dart'
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_action_button.dart';
+import 'package:mornye/widgets/desktop/desktop_info_section.dart';
+import 'package:mornye/widgets/desktop/desktop_push_button.dart';
 import 'package:mornye/widgets/desktop/network_desktop_list.dart';
+import 'package:mornye/widgets/settings_form_choice.dart';
 import 'package:mornye/widgets/settings_group.dart';
 
 import 'support/tooltip_finder.dart';
@@ -192,6 +195,52 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Album'), findsOneWidget);
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('the connection form is a labeled form with push buttons', (
+      tester,
+    ) async {
+      await pumpFolder(tester, MornyeTheme.build(Brightness.dark));
+      await tester.tap(
+        find.widgetWithText(NetworkDesktopCapsule, 'Add connection'),
+      );
+      await tester.pumpAndSettle();
+      // Plain groups on the window: no cards, chips or full-width button.
+      expect(find.byType(SettingsGroup), findsNothing);
+      expect(find.byType(AppActionButton), findsNothing);
+      expect(find.byType(DesktopInfoSection), findsNWidgets(2));
+      final name = find.byKey(const ValueKey('Name'));
+      expect(tester.getSize(name).height, lessThan(30));
+      final label = find.text('Name');
+      expect(tester.widget<Text>(label).style?.fontSize, 12);
+      expect(tester.widget<Text>(label).textAlign, TextAlign.end);
+      expect(
+        tester.getTopRight(label).dx,
+        lessThan(tester.getTopLeft(name).dx),
+      );
+      final save = find.widgetWithText(DesktopPushButton, 'Connect and save');
+      final cancel = find.widgetWithText(DesktopPushButton, 'Cancel');
+      expect(tester.widget<DesktopPushButton>(save).accent, isTrue);
+      expect(tester.getCenter(cancel).dx, lessThan(tester.getCenter(save).dx));
+      expect(find.text('Encrypt connection (SMB3)'), findsOneWidget);
+
+      // The protocol pop-up switches the fields as the chips did.
+      await tester.tap(find.byType(SettingsFormPopUp));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Subsonic').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Encrypt connection (SMB3)'), findsNothing);
+      expect(find.byType(SettingsFormPopUp), findsNWidgets(2));
+
+      // Required fields still validate, and Cancel leaves without edits.
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(find.text('Enter a value.'), findsWidgets);
+      await tester.enterText(name, 'NAS');
+      await tester.pumpAndSettle();
+      await tester.tap(cancel);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Discard'), findsWidgets);
     });
 
     testWidgets('Material on a computer keeps its group', (tester) async {

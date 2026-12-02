@@ -28,6 +28,8 @@ import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/app_progress_indicator.dart';
+import 'package:mornye/widgets/desktop/desktop_info_section.dart';
+import 'package:mornye/widgets/desktop/desktop_push_button.dart';
 import 'package:mornye/widgets/desktop/network_desktop_list.dart';
 import 'package:mornye/widgets/discard_changes_dialog.dart';
 import 'package:mornye/widgets/expressive_button.dart';
@@ -35,6 +37,8 @@ import 'package:mornye/widgets/expressive_icon_button.dart';
 import 'package:mornye/widgets/link/link_transfer_tile.dart';
 import 'package:mornye/widgets/network_upload_actions.dart';
 import 'package:mornye/widgets/settings_form.dart';
+import 'package:mornye/widgets/settings_form_choice.dart'
+    show SettingsFormPopUp;
 import 'package:mornye/widgets/settings_group.dart';
 
 class NetworkStorageScreen extends ConsumerStatefulWidget {
@@ -1184,6 +1188,34 @@ class _NetworkConnectionFormState extends State<_NetworkConnectionForm> {
         required && (value == null || value.trim().isEmpty)
         ? context.l10n.extensionAccountRequiredValue
         : null;
+    if (desktopInfoLayout(context)) {
+      // A right-aligned label beside a thin-rimmed field.
+      return _desktopRow(
+        label,
+        Semantics(
+          label: label,
+          child: TextFormField(
+            key: ValueKey(label),
+            controller: controller,
+            enabled: !_busy,
+            obscureText: secret,
+            autocorrect: false,
+            enableSuggestions: false,
+            cursorColor: Theme.of(context).colorScheme.primary,
+            style: desktopInfoValueStyle(context),
+            decoration: desktopInfoFieldDecoration(context, hintText: hint)
+                .copyWith(
+                  errorStyle: desktopInfoNoteStyle(
+                    context,
+                  ).copyWith(fontSize: 11, color: _desktopRed(context)),
+                ),
+            validator: validate,
+            textInputAction: TextInputAction.next,
+          ),
+        ),
+        labelTop: 1,
+      );
+    }
     if (context.isMornye) {
       return Padding(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
@@ -1277,6 +1309,311 @@ class _NetworkConnectionFormState extends State<_NetworkConnectionForm> {
     );
   }
 
+  /// System red, as destructive and error text on a computer.
+  Color _desktopRed(BuildContext context) =>
+      Theme.of(context).brightness == Brightness.dark
+      ? CupertinoColors.systemRed.darkColor
+      : CupertinoColors.systemRed.highContrastColor;
+
+  /// A form row on a Mornye computer: the gray [label] right-aligned in the
+  /// label column, then [control]. An empty label leaves the column blank.
+  /// [labelTop] centers the 12pt label on a 22pt pop-up; fields pass less.
+  Widget _desktopRow(String label, Widget control, {double labelTop = 3.5}) =>
+      Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(
+              width: desktopInfoLabelWidth,
+              child: Padding(
+                padding: EdgeInsets.only(top: labelTop),
+                child: Text(
+                  label,
+                  textAlign: TextAlign.end,
+                  style: desktopInfoNoteStyle(context),
+                ),
+              ),
+            ),
+            const SizedBox(width: desktopInfoLabelGap),
+            Expanded(child: control),
+          ],
+        ),
+      );
+
+  /// A pop-up of [labels] on the control column, unusable while busy.
+  Widget _desktopChoice(
+    String label,
+    List<String> labels,
+    int selected,
+    ValueChanged<int> onChanged,
+  ) => _desktopRow(
+    label,
+    Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: SettingsFormPopUp(
+        labels: labels,
+        selectedIndex: selected,
+        enabled: !_busy,
+        semanticLabel: label.isEmpty ? null : label,
+        onChanged: onChanged,
+      ),
+    ),
+  );
+
+  /// Mornye on a computer: a labeled form on the window background, as the
+  /// song info editor, with Cancel and Save at the bottom right.
+  Widget _buildDesktopPage(BuildContext context) {
+    final l10n = context.l10n;
+    final colors = Theme.of(context).colorScheme;
+    final subsonic = _protocol == NetworkProtocol.subsonic;
+    final certificate = _pendingCertificate;
+    final apiKey = subsonic && _auth == SubsonicAuth.apiKey;
+    return Scaffold(
+      body: CustomScrollView(
+        slivers: [
+          AppSliverHeader.page(
+            title: widget.connection == null
+                ? l10n.networkAddConnection
+                : l10n.networkEditConnection,
+            onBack: _changedShown ? _leave : null,
+          ),
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(
+              networkDesktopInset,
+              14,
+              networkDesktopInset,
+              32,
+            ),
+            sliver: SliverToBoxAdapter(
+              child: Align(
+                alignment: AlignmentDirectional.topStart,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 600),
+                  child: Form(
+                    key: _form,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        NetworkDesktopHeader(
+                          details: l10n.networkStorageDescription,
+                        ),
+                        const SizedBox(height: 18),
+                        DesktopInfoSection(
+                          title: l10n.networkServer,
+                          children: [
+                            _desktopChoice(
+                              l10n.networkProtocol,
+                              [
+                                for (final protocol in NetworkProtocol.values)
+                                  protocol == NetworkProtocol.http
+                                      ? 'HTTP(S)'
+                                      : _protocolLabel(protocol),
+                              ],
+                              _protocol.index,
+                              (index) => setState(
+                                () => _protocol = NetworkProtocol.values[index],
+                              ),
+                            ),
+                            _field(
+                              _name,
+                              l10n.networkConnectionName,
+                              required: true,
+                            ),
+                            _field(
+                              _address,
+                              l10n.networkAddress,
+                              required: true,
+                              hint: _protocol == NetworkProtocol.smb
+                                  ? 'smb://server/Music/'
+                                  : subsonic
+                                  ? 'https://server/navidrome/'
+                                  : 'https://server/music/',
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 14),
+                        DesktopInfoSection(
+                          title: subsonic
+                              ? l10n.subsonicAuthentication
+                              : l10n.networkCredentials,
+                          children: [
+                            if (subsonic)
+                              _desktopChoice(
+                                '',
+                                [
+                                  for (final auth in SubsonicAuth.values)
+                                    switch (auth) {
+                                      SubsonicAuth.saltedToken =>
+                                        l10n.subsonicToken,
+                                      SubsonicAuth.password =>
+                                        l10n.subsonicPasswordAuth,
+                                      SubsonicAuth.apiKey =>
+                                        l10n.subsonicApiKey,
+                                    },
+                                ],
+                                _auth.index,
+                                (index) => setState(
+                                  () => _auth = SubsonicAuth.values[index],
+                                ),
+                              ),
+                            if (apiKey)
+                              _field(
+                                _apiKey,
+                                l10n.subsonicApiKey,
+                                required: true,
+                                secret: true,
+                              )
+                            else ...[
+                              _field(
+                                _user,
+                                subsonic
+                                    ? l10n.subsonicUsername
+                                    : l10n.networkUsername,
+                                required: subsonic,
+                              ),
+                              _field(
+                                _password,
+                                subsonic
+                                    ? l10n.subsonicPassword
+                                    : l10n.networkPassword,
+                                secret: true,
+                                required: subsonic,
+                              ),
+                            ],
+                            if (_protocol == NetworkProtocol.smb) ...[
+                              _field(_domain, l10n.networkDomain),
+                              _desktopRow(
+                                '',
+                                Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    SettingsFormCheckRow(
+                                      title: l10n.networkSmbEncrypt,
+                                      value: _smbEncrypt,
+                                      onChanged: _busy
+                                          ? null
+                                          : (value) => setState(
+                                              () => _smbEncrypt = value,
+                                            ),
+                                    ),
+                                    Padding(
+                                      // Under the checkbox's title.
+                                      padding: const EdgeInsetsDirectional.only(
+                                        start:
+                                            SettingsFormMetrics.box +
+                                            SettingsFormMetrics.boxGap,
+                                      ),
+                                      child: Text(
+                                        l10n.networkSmbEncryptDescription,
+                                        style: desktopInfoNoteStyle(
+                                          context,
+                                        ).copyWith(fontSize: 11),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                        if (_failed) ...[
+                          const SizedBox(height: 10),
+                          _desktopRow(
+                            '',
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 1),
+                                  child: Icon(
+                                    CupertinoIcons.exclamationmark_circle_fill,
+                                    size: 14,
+                                    color: _desktopRed(context),
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: Text(
+                                    switch (certificate) {
+                                      final certificate? =>
+                                        '${l10n.networkCertificatePrompt}\n\n'
+                                            '${certificate.origin}\nSHA-256:\n'
+                                            '${certificate.fingerprint}',
+                                      null => _networkErrorMessage(
+                                        context,
+                                        _failure,
+                                        protocol: _protocol,
+                                      ),
+                                    },
+                                    style: desktopInfoNoteStyle(
+                                      context,
+                                    ).copyWith(color: colors.onSurface),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          if (certificate != null)
+                            _desktopRow(
+                              '',
+                              Align(
+                                alignment: AlignmentDirectional.centerStart,
+                                child: DesktopPushButton(
+                                  label: l10n.networkTrustCertificate,
+                                  onPressed: _busy
+                                      ? null
+                                      : () {
+                                          _trustedCertificate =
+                                              certificate.fingerprint;
+                                          _trustedOrigin = certificate.origin;
+                                          _save();
+                                        },
+                                ),
+                              ),
+                            ),
+                        ],
+                        const SizedBox(height: 14),
+                        Container(
+                          height: 1,
+                          color: MornyeTheme.metadataDividerColor(context),
+                        ),
+                        const SizedBox(height: 16),
+                        Row(
+                          children: [
+                            if (widget.connection != null)
+                              DesktopPushButton(
+                                label: l10n.networkRemoveConnection,
+                                destructive: true,
+                                onPressed: _busy ? null : _remove,
+                              ),
+                            const Spacer(),
+                            DesktopPushButton(
+                              label: l10n.dialogCancel,
+                              onPressed: () => Navigator.maybePop(context),
+                            ),
+                            const SizedBox(width: 12),
+                            DesktopPushButton(
+                              label: l10n.networkConnectSave,
+                              accent: true,
+                              busy: _busy,
+                              onPressed: _busy ? null : _save,
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const NavBarSliverSpacer(),
+        ],
+      ),
+    );
+  }
+
   Future<void> _leave() async {
     if (await showDiscardChangesDialog(context) && mounted) {
       Navigator.pop(context);
@@ -1295,223 +1632,241 @@ class _NetworkConnectionFormState extends State<_NetworkConnectionForm> {
     );
   }
 
-  Widget _buildPage(BuildContext context) => Scaffold(
-    body: CustomScrollView(
-      slivers: [
-        AppSliverHeader.page(
-          title: widget.connection == null
-              ? context.l10n.networkAddConnection
-              : context.l10n.networkEditConnection,
-          // The arrow asks like the system back does.
-          onBack: _changedShown ? _leave : null,
-        ),
-        SliverPadding(
-          // Centered at the reading width on tablets, under the title.
-          padding: EdgeInsets.symmetric(horizontal: wideListInset(context)),
-          sliver: SliverToBoxAdapter(
-            child: Form(
-              key: _form,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  SettingsSectionHeader(title: context.l10n.networkProtocol),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: AbsorbPointer(
-                      absorbing: _busy,
-                      child: SettingsChoiceGrid(
-                        children: [
-                          for (final protocol in NetworkProtocol.values)
-                            SettingsChoiceChip(
-                              label: protocol == NetworkProtocol.http
-                                  ? 'HTTP(S)'
-                                  : _protocolLabel(protocol),
-                              isSelected: _protocol == protocol,
-                              onTap: () => setState(() => _protocol = protocol),
+  Widget _buildPage(BuildContext context) => desktopInfoLayout(context)
+      ? _buildDesktopPage(context)
+      : Scaffold(
+          body: CustomScrollView(
+            slivers: [
+              AppSliverHeader.page(
+                title: widget.connection == null
+                    ? context.l10n.networkAddConnection
+                    : context.l10n.networkEditConnection,
+                // The arrow asks like the system back does.
+                onBack: _changedShown ? _leave : null,
+              ),
+              SliverPadding(
+                // Centered at the reading width on tablets, under the title.
+                padding: EdgeInsets.symmetric(
+                  horizontal: wideListInset(context),
+                ),
+                sliver: SliverToBoxAdapter(
+                  child: Form(
+                    key: _form,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        SettingsSectionHeader(
+                          title: context.l10n.networkProtocol,
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          child: AbsorbPointer(
+                            absorbing: _busy,
+                            child: SettingsChoiceGrid(
+                              children: [
+                                for (final protocol in NetworkProtocol.values)
+                                  SettingsChoiceChip(
+                                    label: protocol == NetworkProtocol.http
+                                        ? 'HTTP(S)'
+                                        : _protocolLabel(protocol),
+                                    isSelected: _protocol == protocol,
+                                    onTap: () =>
+                                        setState(() => _protocol = protocol),
+                                  ),
+                              ],
                             ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  SettingsSectionHeader(title: context.l10n.networkServer),
-                  SettingsGroup(
-                    children: [
-                      _field(
-                        _name,
-                        context.l10n.networkConnectionName,
-                        required: true,
-                      ),
-                      _field(
-                        _address,
-                        context.l10n.networkAddress,
-                        required: true,
-                        hint: _protocol == NetworkProtocol.smb
-                            ? 'smb://server/Music/'
-                            : _protocol == NetworkProtocol.subsonic
-                            ? 'https://server/navidrome/'
-                            : 'https://server/music/',
-                      ),
-                      const SizedBox(height: 12),
-                    ],
-                  ),
-                  SettingsSectionHeader(
-                    title: _protocol == NetworkProtocol.subsonic
-                        ? context.l10n.subsonicAuthentication
-                        : context.l10n.networkCredentials,
-                  ),
-                  if (_protocol == NetworkProtocol.subsonic)
-                    Padding(
-                      padding: EdgeInsets.symmetric(
-                        horizontal: context.tokens.gapLg,
-                      ),
-                      child: AbsorbPointer(
-                        absorbing: _busy,
-                        child: SettingsChoiceGrid(
+                          ),
+                        ),
+                        SettingsSectionHeader(
+                          title: context.l10n.networkServer,
+                        ),
+                        SettingsGroup(
                           children: [
-                            for (final auth in SubsonicAuth.values)
-                              SettingsChoiceChip(
-                                label: switch (auth) {
-                                  SubsonicAuth.saltedToken =>
-                                    context.l10n.subsonicToken,
-                                  SubsonicAuth.password =>
-                                    context.l10n.subsonicPasswordAuth,
-                                  SubsonicAuth.apiKey =>
-                                    context.l10n.subsonicApiKey,
-                                },
-                                isSelected: auth == _auth,
-                                onTap: () => setState(() => _auth = auth),
+                            _field(
+                              _name,
+                              context.l10n.networkConnectionName,
+                              required: true,
+                            ),
+                            _field(
+                              _address,
+                              context.l10n.networkAddress,
+                              required: true,
+                              hint: _protocol == NetworkProtocol.smb
+                                  ? 'smb://server/Music/'
+                                  : _protocol == NetworkProtocol.subsonic
+                                  ? 'https://server/navidrome/'
+                                  : 'https://server/music/',
+                            ),
+                            const SizedBox(height: 12),
+                          ],
+                        ),
+                        SettingsSectionHeader(
+                          title: _protocol == NetworkProtocol.subsonic
+                              ? context.l10n.subsonicAuthentication
+                              : context.l10n.networkCredentials,
+                        ),
+                        if (_protocol == NetworkProtocol.subsonic)
+                          Padding(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: context.tokens.gapLg,
+                            ),
+                            child: AbsorbPointer(
+                              absorbing: _busy,
+                              child: SettingsChoiceGrid(
+                                children: [
+                                  for (final auth in SubsonicAuth.values)
+                                    SettingsChoiceChip(
+                                      label: switch (auth) {
+                                        SubsonicAuth.saltedToken =>
+                                          context.l10n.subsonicToken,
+                                        SubsonicAuth.password =>
+                                          context.l10n.subsonicPasswordAuth,
+                                        SubsonicAuth.apiKey =>
+                                          context.l10n.subsonicApiKey,
+                                      },
+                                      isSelected: auth == _auth,
+                                      onTap: () => setState(() => _auth = auth),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        SettingsGroup(
+                          children: [
+                            if (_protocol == NetworkProtocol.subsonic &&
+                                _auth == SubsonicAuth.apiKey)
+                              _field(
+                                _apiKey,
+                                context.l10n.subsonicApiKey,
+                                required: true,
+                                secret: true,
+                              )
+                            else ...[
+                              _field(
+                                _user,
+                                _protocol == NetworkProtocol.subsonic
+                                    ? context.l10n.subsonicUsername
+                                    : context.l10n.networkUsername,
+                                required: _protocol == NetworkProtocol.subsonic,
+                              ),
+                              _field(
+                                _password,
+                                _protocol == NetworkProtocol.subsonic
+                                    ? context.l10n.subsonicPassword
+                                    : context.l10n.networkPassword,
+                                secret: true,
+                                required: _protocol == NetworkProtocol.subsonic,
+                              ),
+                            ],
+                            if (_protocol == NetworkProtocol.smb)
+                              _field(_domain, context.l10n.networkDomain),
+                            const SizedBox(height: 12),
+                            if (_protocol == NetworkProtocol.smb)
+                              SettingsSwitchItem(
+                                title: context.l10n.networkSmbEncrypt,
+                                subtitle:
+                                    context.l10n.networkSmbEncryptDescription,
+                                value: _smbEncrypt,
+                                enabled: !_busy,
+                                showDivider: false,
+                                onChanged: (value) =>
+                                    setState(() => _smbEncrypt = value),
                               ),
                           ],
                         ),
-                      ),
-                    ),
-                  SettingsGroup(
-                    children: [
-                      if (_protocol == NetworkProtocol.subsonic &&
-                          _auth == SubsonicAuth.apiKey)
-                        _field(
-                          _apiKey,
-                          context.l10n.subsonicApiKey,
-                          required: true,
-                          secret: true,
-                        )
-                      else ...[
-                        _field(
-                          _user,
-                          _protocol == NetworkProtocol.subsonic
-                              ? context.l10n.subsonicUsername
-                              : context.l10n.networkUsername,
-                          required: _protocol == NetworkProtocol.subsonic,
-                        ),
-                        _field(
-                          _password,
-                          _protocol == NetworkProtocol.subsonic
-                              ? context.l10n.subsonicPassword
-                              : context.l10n.networkPassword,
-                          secret: true,
-                          required: _protocol == NetworkProtocol.subsonic,
-                        ),
-                      ],
-                      if (_protocol == NetworkProtocol.smb)
-                        _field(_domain, context.l10n.networkDomain),
-                      const SizedBox(height: 12),
-                      if (_protocol == NetworkProtocol.smb)
-                        SettingsSwitchItem(
-                          title: context.l10n.networkSmbEncrypt,
-                          subtitle: context.l10n.networkSmbEncryptDescription,
-                          value: _smbEncrypt,
-                          enabled: !_busy,
-                          showDivider: false,
-                          onChanged: (value) =>
-                              setState(() => _smbEncrypt = value),
-                        ),
-                    ],
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Text(
-                      context.l10n.networkStorageDescription,
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ),
-                  if (_failed)
-                    _NetworkMessage(
-                      icon: context.isMornye
-                          ? CupertinoIcons.exclamationmark_circle
-                          : Icons.error_outline,
-                      message: switch (_pendingCertificate) {
-                        final certificate? =>
-                          '${context.l10n.networkCertificatePrompt}\n\n'
-                              '${certificate.origin}\nSHA-256:\n'
-                              '${certificate.fingerprint}',
-                        null => _networkErrorMessage(
-                          context,
-                          _failure,
-                          protocol: _protocol,
-                        ),
-                      },
-                    ),
-                  if (_pendingCertificate != null)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(24, 0, 24, 12),
-                      child: AppActionButton(
-                        onPressed: _busy
-                            ? null
-                            : () {
-                                final certificate = _pendingCertificate!;
-                                _trustedCertificate = certificate.fingerprint;
-                                _trustedOrigin = certificate.origin;
-                                _save();
-                              },
-                        icon: const Icon(Icons.verified_user_outlined),
-                        label: Text(context.l10n.networkTrustCertificate),
-                      ),
-                    ),
-                  if (_busy) _NetworkProgress(),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(24, 8, 24, 12),
-                    child: AppActionButton(
-                      onPressed: _busy ? null : _save,
-                      icon: const Icon(Icons.check),
-                      label: Text(context.l10n.networkConnectSave),
-                    ),
-                  ),
-                  if (widget.connection != null)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
-                      child: context.isMornye
-                          ? CupertinoButton(
-                              onPressed: _busy ? null : _remove,
-                              child: Text(
-                                context.l10n.networkRemoveConnection,
-                                style: TextStyle(
-                                  color: Theme.of(context).colorScheme.error,
+                        Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: Text(
+                            context.l10n.networkStorageDescription,
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(
+                                  color: Theme.of(
+                                    context,
+                                  ).colorScheme.onSurfaceVariant,
                                 ),
+                          ),
+                        ),
+                        if (_failed)
+                          _NetworkMessage(
+                            icon: context.isMornye
+                                ? CupertinoIcons.exclamationmark_circle
+                                : Icons.error_outline,
+                            message: switch (_pendingCertificate) {
+                              final certificate? =>
+                                '${context.l10n.networkCertificatePrompt}\n\n'
+                                    '${certificate.origin}\nSHA-256:\n'
+                                    '${certificate.fingerprint}',
+                              null => _networkErrorMessage(
+                                context,
+                                _failure,
+                                protocol: _protocol,
                               ),
-                            )
-                          : ExpressiveButton(
-                              text: true,
-                              onPressed: _busy ? null : _remove,
-                              icon: const Icon(Icons.link_off),
-                              style: TextButton.styleFrom(
-                                foregroundColor: Theme.of(
-                                  context,
-                                ).colorScheme.error,
-                              ),
-                              child: Text(context.l10n.networkRemoveConnection),
+                            },
+                          ),
+                        if (_pendingCertificate != null)
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(24, 0, 24, 12),
+                            child: AppActionButton(
+                              onPressed: _busy
+                                  ? null
+                                  : () {
+                                      final certificate = _pendingCertificate!;
+                                      _trustedCertificate =
+                                          certificate.fingerprint;
+                                      _trustedOrigin = certificate.origin;
+                                      _save();
+                                    },
+                              icon: const Icon(Icons.verified_user_outlined),
+                              label: Text(context.l10n.networkTrustCertificate),
                             ),
+                          ),
+                        if (_busy) _NetworkProgress(),
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(24, 8, 24, 12),
+                          child: AppActionButton(
+                            onPressed: _busy ? null : _save,
+                            icon: const Icon(Icons.check),
+                            label: Text(context.l10n.networkConnectSave),
+                          ),
+                        ),
+                        if (widget.connection != null)
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
+                            child: context.isMornye
+                                ? CupertinoButton(
+                                    onPressed: _busy ? null : _remove,
+                                    child: Text(
+                                      context.l10n.networkRemoveConnection,
+                                      style: TextStyle(
+                                        color: Theme.of(
+                                          context,
+                                        ).colorScheme.error,
+                                      ),
+                                    ),
+                                  )
+                                : ExpressiveButton(
+                                    text: true,
+                                    onPressed: _busy ? null : _remove,
+                                    icon: const Icon(Icons.link_off),
+                                    style: TextButton.styleFrom(
+                                      foregroundColor: Theme.of(
+                                        context,
+                                      ).colorScheme.error,
+                                    ),
+                                    child: Text(
+                                      context.l10n.networkRemoveConnection,
+                                    ),
+                                  ),
+                          ),
+                      ],
                     ),
-                ],
+                  ),
+                ),
               ),
-            ),
+              const NavBarSliverSpacer(),
+            ],
           ),
-        ),
-        const NavBarSliverSpacer(),
-      ],
-    ),
-  );
+        );
 }
 
 /// Browses [connection] for a folder to upload into: the folder's

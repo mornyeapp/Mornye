@@ -7,7 +7,9 @@ import 'package:mornye/services/network_storage_service.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_action_button.dart';
+import 'package:mornye/widgets/desktop/desktop_push_button.dart';
 import 'package:mornye/widgets/desktop/network_desktop_list.dart';
+import 'package:mornye/widgets/settings_form_choice.dart';
 import 'package:mornye/widgets/settings_group.dart';
 
 import 'support/tooltip_finder.dart';
@@ -86,10 +88,24 @@ void main() {
             await tester.pumpAndSettle();
             await tester.tap(findByTooltip('Add connection'));
             await tester.pumpAndSettle();
-            await tester.tap(
-              find.widgetWithText(SettingsChoiceChip, 'Subsonic'),
-            );
-            await tester.pumpAndSettle();
+            // Mornye on a computer lists compact rows with detail columns
+            // and sets the form's choices as pop-up buttons.
+            final desk = mornye && !mobile;
+            Future<void> choose(String option, int popUp) async {
+              if (!desk) {
+                final chip = find.widgetWithText(SettingsChoiceChip, option);
+                await tester.ensureVisible(chip);
+                await tester.pumpAndSettle();
+                await tester.tap(chip);
+              } else {
+                await tester.tap(find.byType(SettingsFormPopUp).at(popUp));
+                await tester.pumpAndSettle();
+                await tester.tap(find.text(option).last);
+              }
+              await tester.pumpAndSettle();
+            }
+
+            await choose('Subsonic', 0);
             Future<void> field(String label, String value) async {
               final finder = find.byKey(ValueKey(label));
               await tester.ensureVisible(finder);
@@ -105,15 +121,11 @@ void main() {
 
             await field('Name', 'Personal music');
             await field('Server or audio URL', 'https://example.test/music/');
-            final apiKey = find.widgetWithText(SettingsChoiceChip, 'API key');
-            await tester.ensureVisible(apiKey);
-            await tester.pumpAndSettle();
-            await tester.tap(apiKey);
-            await tester.pumpAndSettle();
+            await choose('API key', 1);
             expect(find.byKey(const ValueKey('Username')), findsNothing);
             await field('API key', 'test-secret');
             final save = find.widgetWithText(
-              AppActionButton,
+              desk ? DesktopPushButton : AppActionButton,
               'Connect and save',
             );
             await tester.ensureVisible(save);
@@ -136,8 +148,6 @@ void main() {
             expect(find.text('Add server to Library'), findsOneWidget);
             expect(find.text('Download to this folder'), findsNothing);
             expect(find.text('Search server music...'), findsOneWidget);
-            // Mornye on a computer lists compact rows with detail columns.
-            final desk = mornye && !mobile;
             final artists = find.widgetWithText(
               desk ? NetworkDesktopRow : SettingsItem,
               'Artists',
