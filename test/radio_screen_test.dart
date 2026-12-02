@@ -313,6 +313,28 @@ void main() {
         expect(tester.takeException(), isNull);
       });
 
+      if (mornye) {
+        testWidgets('a loading genre row has the plain row height', (
+          tester,
+        ) async {
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: MornyeTheme.build(Brightness.dark),
+              home: const Scaffold(
+                body: Column(
+                  children: [RadioPlainRowSkeleton(index: 0, count: 2)],
+                ),
+              ),
+            ),
+          );
+          expect(
+            tester.getSize(find.byType(RadioPlainRowSkeleton)).height,
+            DesktopPlainRow.minHeight,
+          );
+          expect(tester.takeException(), isNull);
+        });
+      }
+
       testWidgets('a computer lists stations as small rows only in Mornye', (
         tester,
       ) async {

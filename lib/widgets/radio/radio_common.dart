@@ -10,7 +10,7 @@ import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/desktop/desktop_media_row.dart'
     show DesktopMediaRowLayout;
 import 'package:mornye/widgets/desktop/desktop_plain_row.dart'
-    show desktopPlainRule;
+    show DesktopPlainRow, desktopPlainRule;
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/settings_group.dart';
@@ -413,6 +413,75 @@ Widget radioStationSkeletonSliver(BuildContext context, {int count = 6}) =>
             RadioStationSkeleton(index: index, count: count),
       ),
     );
+
+/// A loading genre or country row of a Mornye computer, in the measures of
+/// its plain row: 44 pt, a 16 pt glyph, two lines and a hairline.
+class RadioPlainRowSkeleton extends StatelessWidget {
+  const RadioPlainRowSkeleton({
+    super.key,
+    required this.index,
+    required this.count,
+  });
+
+  final int index;
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: DesktopPlainRow.minHeight,
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: ShimmerLoading(
+              surface: Theme.of(context).scaffoldBackgroundColor,
+              child: Row(
+                children: [
+                  const SizedBox(width: 2),
+                  const SkeletonBox(width: 16, height: 16, borderRadius: 4),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        FractionallySizedBox(
+                          alignment: AlignmentDirectional.centerStart,
+                          widthFactor: 0.16 + (index % 3) * 0.05,
+                          child: const SkeletonBox(
+                            width: double.infinity,
+                            height: 11,
+                            borderRadius: 3,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        const SkeletonBox(
+                          width: 64,
+                          height: 9,
+                          borderRadius: 3,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (index != count - 1)
+            PositionedDirectional(
+              start: 30,
+              end: 0,
+              bottom: 0,
+              height: 1,
+              child: ColoredBox(
+                color: desktopPlainRule(Theme.of(context).colorScheme),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
 
 /// A directory tag as a label: "jazz" reads "Jazz".
 String radioTagLabel(String tag) {

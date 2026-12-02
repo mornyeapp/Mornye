@@ -175,6 +175,16 @@ class _RadioBrowsePageState extends State<_RadioBrowsePage> {
           onRetry: widget.onRetry,
         ),
       );
+    } else if (desktop) {
+      // Loading rows in the plain row's measures, so the list does not jump.
+      body = SliverPadding(
+        padding: EdgeInsets.symmetric(horizontal: inset),
+        sliver: SliverList.builder(
+          itemCount: 10,
+          itemBuilder: (context, index) =>
+              RadioPlainRowSkeleton(index: index, count: 10),
+        ),
+      );
     } else {
       body = radioStationSkeletonSliver(context, count: 10);
     }
