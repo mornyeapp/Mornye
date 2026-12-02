@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/services/link/features/link_handoff.dart';
+import 'package:mornye/services/link/features/link_connect_devices.dart';
 import 'package:mornye/services/link/features/link_phone_features.dart';
 import 'package:mornye/services/link/features/link_remote_playback.dart';
 import 'package:mornye/services/link/link_client_api.dart';
@@ -148,7 +149,11 @@ class LinkPlayTogether extends Notifier<LinkTogetherState> {
     }
     final generation = ++_generation;
     final session = _newSession();
-    final peer = LinkClientTogetherPeer(client, session);
+    final peer = LinkClientTogetherPeer(
+      client,
+      session,
+      target: handoff.target,
+    );
     final clock = LinkTogetherCoordinator.linkTogetherClock();
     final deck = ref.read(linkTogetherPhoneDeckProvider);
     var started = false;
@@ -341,7 +346,10 @@ class LinkPlayTogether extends Notifier<LinkTogetherState> {
     LinkHandoff handoff,
   ) async {
     final current = LinkHandoffQueue.fromJson(
-      await client.get(LinkOps.handoffCurrent),
+      await client.get(
+        LinkOps.handoffCurrent,
+        linkTargetQuery(const {}, handoff.target),
+      ),
     );
     if (current.queue.isEmpty) return false;
     final result = await handoff.play(

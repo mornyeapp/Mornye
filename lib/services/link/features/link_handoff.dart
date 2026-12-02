@@ -8,6 +8,7 @@ import 'package:mornye/services/link/features/link_track_refs.dart';
 import 'package:mornye/services/link/features/link_track_resolver.dart';
 import 'package:mornye/services/link/link_client_api.dart';
 import 'package:mornye/services/link/link_protocol.dart';
+import 'package:mornye/services/link/features/link_connect_devices.dart';
 import 'package:mornye/services/playable_media.dart';
 import 'package:mornye/utils/logger.dart';
 
@@ -261,6 +262,7 @@ class LinkHandoff {
     this.aheadSongsCharging = linkHandoffAheadSongsCharging,
     this.isCharging,
     this.nowMs = _wallClockMs,
+    this.target,
   });
 
   final LinkClientApi client;
@@ -283,6 +285,9 @@ class LinkHandoff {
   final Future<bool> Function()? isCharging;
 
   final int Function() nowMs;
+
+  /// Optional device selected by a `connect.devices` host.
+  final String? target;
 
   /// The song [playOnDesktop] moved to the desktop, and when.
   ({TrackRef track, int sentMs})? _arriving;
@@ -324,6 +329,7 @@ class LinkHandoff {
   /// ahead of the one the desktop plays; ones before the current song are
   /// not sent.
   Future<LinkHandoffResult?> playOnDesktop({
+    String? target,
     void Function(int sent, int total)? onSending,
   }) async {
     final snapshot = player.snapshot;
@@ -339,6 +345,7 @@ class LinkHandoff {
       current: songs.index,
       positionMs: () => player.snapshot.positionMs,
       movesPlayback: true,
+      target: target,
       onSending: onSending,
     );
   }
@@ -411,10 +418,13 @@ class LinkHandoff {
         await files.upload(client, phoneFiles[i]!, onProgress: onSending);
       }
     }
-    final reply = await client.post(LinkOps.queueAdd, {
-      'queue': [for (final ref in queue) ref.toJson()],
-      'next': playNext,
-    });
+    final reply = await client.post(
+      LinkOps.queueAdd,
+      linkTargetBody({
+        'queue': [for (final ref in queue) ref.toJson()],
+        'next': playNext,
+      }, target),
+    );
     final resolved = reply is Map ? reply['resolved'] : null;
     return resolved is num ? resolved.toInt() : 0;
   }
@@ -440,17 +450,21 @@ class LinkHandoff {
     List<TrackRef> queue,
     List<LinkPhoneFile?> phoneFiles, {
     required int current,
+    String? target,
   }) async {
     if (files == null || phoneFiles.every((file) => file == null)) return {};
-    final check = await client.post(LinkOps.handoffPlay, {
-      ...LinkHandoffQueue(
-        queue: queue,
-        index: current,
-        positionMs: 0,
-        playing: true,
-      ).toJson(),
-      'check': true,
-    });
+    final check = await client.post(
+      LinkOps.handoffPlay,
+      linkTargetBody({
+        ...LinkHandoffQueue(
+          queue: queue,
+          index: current,
+          positionMs: 0,
+          playing: true,
+        ).toJson(),
+        'check': true,
+      }, target ?? this.target),
+    );
     return {
       for (final i in _indexes(check, 'missing'))
         if (i >= 0 && i < queue.length && phoneFiles[i] != null) i,
@@ -464,13 +478,20 @@ class LinkHandoff {
     LinkPlayerState? modes,
     bool movesPlayback = false,
     bool desktopPlays = true,
+    String? target,
     void Function(int sent, int total)? onSending,
   }) async {
+    final requestTarget = target ?? this.target;
     final files = this.files;
     final run = files?.begin();
     final (:queue, :phoneFiles) = await _refs(items);
 
-    final pending = await _missing(queue, phoneFiles, current: current);
+    final pending = await _missing(
+      queue,
+      phoneFiles,
+      current: current,
+      target: requestTarget,
+    );
     ({LinkUploadStart? start, Future<void> whole})? upload;
     if (pending.remove(current)) {
       final duration = items[current].duration?.inMilliseconds ?? 0;
@@ -500,23 +521,28 @@ class LinkHandoff {
     final played = queue.sublist(first, last + 1);
     final arriving = upload?.start;
     final localModes = player.snapshot;
-    final reply = await client.post(LinkOps.handoffPlay, {
-      ...LinkHandoffQueue(
-        queue: played,
-        index: current - first,
-        positionMs: positionMs(),
-        playing: desktopPlays,
-        shuffle: modes?.shuffle ?? localModes.shuffle,
-        repeat: modes?.repeat ?? localModes.repeat,
-        // A shared queue leaves the desktop's saved choices alone.
-        autoplay: desktopPlays ? modes?.autoplay ?? localModes.autoplay : null,
-        autoMix: desktopPlays ? modes?.autoMix ?? localModes.autoMix : null,
-      ).toJson(),
-      if (arriving != null)
-        'arriving': [
-          {'name': arriving.name, 'size': arriving.size},
-        ],
-    });
+    final reply = await client.post(
+      LinkOps.handoffPlay,
+      linkTargetBody({
+        ...LinkHandoffQueue(
+          queue: played,
+          index: current - first,
+          positionMs: positionMs(),
+          playing: desktopPlays,
+          shuffle: modes?.shuffle ?? localModes.shuffle,
+          repeat: modes?.repeat ?? localModes.repeat,
+          // A shared queue leaves the desktop's saved choices alone.
+          autoplay: desktopPlays
+              ? modes?.autoplay ?? localModes.autoplay
+              : null,
+          autoMix: desktopPlays ? modes?.autoMix ?? localModes.autoMix : null,
+        ).toJson(),
+        if (arriving != null)
+          'arriving': [
+            {'name': arriving.name, 'size': arriving.size},
+          ],
+      }, requestTarget),
+    );
     final resolved = reply is Map ? reply['resolved'] : null;
     final handoffId = reply is Map ? reply['handoffId'] : null;
     final result = LinkHandoffResult(
@@ -664,7 +690,10 @@ class LinkHandoff {
   /// the listener asked to continue here.
   Future<LinkContinueResult> continueOnPhone() async {
     final current = LinkHandoffQueue.fromJson(
-      await client.get(LinkOps.handoffCurrent),
+      await client.get(
+        LinkOps.handoffCurrent,
+        linkTargetQuery(const {}, target),
+      ),
     );
     final result = await play(
       LinkHandoffQueue(
@@ -681,9 +710,12 @@ class LinkHandoff {
     if (result.started) {
       await client.post(
         LinkOps.command,
-        const LinkCommand(LinkActions.pause, {
-          'continueOnPhone': true,
-        }).toJson(),
+        linkTargetBody(
+          const LinkCommand(LinkActions.pause, {
+            'continueOnPhone': true,
+          }).toJson(),
+          target,
+        ),
       );
     }
     return result;

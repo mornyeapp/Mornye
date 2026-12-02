@@ -247,6 +247,217 @@ void main() {
         expect(tester.takeException(), isNull);
       });
 
+      testWidgets(
+        'connect.devices highlights the phone and hands off locally',
+        (tester) async {
+          final client = FakeLinkClient(
+            server: linkTestServer.copyWith(
+              features: const [LinkHostFeatures.connectDevices],
+            ),
+            onGet: (op, _) => switch (op) {
+              LinkOps.devices => {
+                'activeId': 'phone-1',
+                'targetId': 'cast-1',
+                'devices': [
+                  {
+                    'id': 'phone-1',
+                    'name': 'Phone',
+                    'kind': 'phone',
+                    'canPlay': true,
+                    'active': true,
+                    'self': true,
+                  },
+                  {
+                    'id': 'cast-1',
+                    'name': 'Living Room',
+                    'kind': 'cast',
+                    'canPlay': true,
+                    'active': false,
+                    'self': false,
+                  },
+                  {
+                    'id': 'future-1',
+                    'name': 'Future Device',
+                    'kind': 'future-kind',
+                    'canPlay': true,
+                    'active': false,
+                    'self': false,
+                  },
+                ],
+              },
+              LinkOps.state => _desktopState(),
+              LinkOps.downloads => _downloads(),
+              _ => null,
+            },
+            onPost: (op, body) => op == LinkOps.transfer
+                ? {
+                    'activeId': 'cast-1',
+                    'targetId': 'cast-1',
+                    'devices': const <Object?>[],
+                  }
+                : {'resolved': 1, 'missing': <int>[]},
+          );
+          await tester.pumpWidget(
+            host(
+              theme: theme,
+              client: client,
+              item: phoneItem,
+              phonePlaying: true,
+            ),
+          );
+          await open(tester);
+
+          expect(find.text('This phone'), findsOneWidget);
+          expect(find.text('Living Room'), findsOneWidget);
+          expect(find.text('Future Device'), findsOneWidget);
+          final phone = tester.widget<SettingsItem>(
+            find.byKey(const ValueKey('link-connect-device-phone-1')),
+          );
+          final cast = tester.widget<SettingsItem>(
+            find.byKey(const ValueKey('link-connect-device-cast-1')),
+          );
+          expect(phone.selected, isTrue);
+          expect(phone.onTap, isNull);
+          expect(cast.onTap, isNotNull);
+          final future = tester.widget<SettingsItem>(
+            find.byKey(const ValueKey('link-connect-device-future-1')),
+          );
+          expect(future.icon, Icons.devices_other);
+
+          await tester.tap(
+            find.byKey(const ValueKey('link-connect-device-cast-1')),
+          );
+          await tester.pump();
+          await tester.pump();
+
+          expect(client.posts.single.op, LinkOps.handoffPlay);
+          expect(client.posts.single.body['target'], 'cast-1');
+          expect(client.posts.single.body['queue'], isNotEmpty);
+          expect(tester.takeException(), isNull);
+        },
+      );
+
+      testWidgets(
+        'connect.devices with nothing active hands the phone queue off',
+        (tester) async {
+          final client = FakeLinkClient(
+            server: linkTestServer.copyWith(
+              features: const [LinkHostFeatures.connectDevices],
+            ),
+            onGet: (op, _) => switch (op) {
+              LinkOps.devices => {
+                'activeId': null,
+                'targetId': 'cast-1',
+                'devices': [
+                  {
+                    'id': 'phone-1',
+                    'name': 'Phone',
+                    'kind': 'phone',
+                    'canPlay': true,
+                    'active': false,
+                    'self': true,
+                  },
+                  {
+                    'id': 'cast-1',
+                    'name': 'Living Room',
+                    'kind': 'cast',
+                    'canPlay': true,
+                    'active': false,
+                    'self': false,
+                  },
+                ],
+              },
+              LinkOps.state => _desktopState(),
+              LinkOps.downloads => _downloads(),
+              _ => null,
+            },
+            onPost: (op, body) => op == LinkOps.handoffPlay
+                ? {'resolved': 1, 'missing': <int>[]}
+                : null,
+          );
+          await tester.pumpWidget(
+            host(
+              theme: theme,
+              client: client,
+              item: phoneItem,
+              phonePlaying: true,
+            ),
+          );
+          await open(tester);
+          await tester.tap(
+            find.byKey(const ValueKey('link-connect-device-cast-1')),
+          );
+          await tester.pump();
+          await tester.pump();
+
+          expect(client.posts.single.op, LinkOps.handoffPlay);
+          expect(client.posts.single.body['target'], 'cast-1');
+          expect(tester.takeException(), isNull);
+        },
+      );
+
+      testWidgets(
+        'connect.devices ends Play together before handing off to another device',
+        (tester) async {
+          final together = _Together(initial: _active);
+          final client = FakeLinkClient(
+            server: linkTestServer.copyWith(
+              features: const [LinkHostFeatures.connectDevices],
+            ),
+            onGet: (op, _) => switch (op) {
+              LinkOps.devices => {
+                'activeId': 'phone-1',
+                'targetId': 'cast-1',
+                'devices': [
+                  {
+                    'id': 'phone-1',
+                    'name': 'Phone',
+                    'kind': 'phone',
+                    'canPlay': true,
+                    'active': true,
+                    'self': true,
+                  },
+                  {
+                    'id': 'cast-1',
+                    'name': 'Living Room',
+                    'kind': 'cast',
+                    'canPlay': true,
+                    'active': false,
+                    'self': false,
+                  },
+                ],
+              },
+              LinkOps.state => _desktopState(),
+              LinkOps.downloads => _downloads(),
+              _ => null,
+            },
+            onPost: (op, body) => op == LinkOps.handoffPlay
+                ? {'resolved': 1, 'missing': <int>[]}
+                : null,
+          );
+          await tester.pumpWidget(
+            host(
+              theme: theme,
+              client: client,
+              item: phoneItem,
+              phonePlaying: true,
+              together: together,
+            ),
+          );
+          await open(tester);
+          await tester.tap(
+            find.byKey(const ValueKey('link-connect-device-cast-1')),
+          );
+          await tester.pump();
+          await tester.pump();
+
+          expect(together.calls, ['stop on desktop']);
+          expect(client.posts.single.op, LinkOps.handoffPlay);
+          expect(client.posts.single.body['target'], 'cast-1');
+          expect(tester.takeException(), isNull);
+        },
+      );
+
       testWidgets('choosing the desktop moves what the phone plays there', (
         tester,
       ) async {

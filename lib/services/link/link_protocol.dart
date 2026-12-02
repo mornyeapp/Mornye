@@ -112,6 +112,10 @@ abstract final class LinkOps {
   static const history = 'history';
   static const historyArtwork = 'history/artwork';
 
+  /// Devices that can play through this host and the selected playback target.
+  static const devices = 'devices';
+  static const transfer = 'transfer';
+
   /// A phone's songs for the desktop's Library: GET `{"version"}` held,
   /// POST one page of [LinkPhoneSong]s.
   static const phoneCatalog = 'phone/catalog';
@@ -158,6 +162,7 @@ abstract final class LinkMessageTypes {
   /// Desktop to phone: delete a shared catalog song by {requestId, name}.
   /// Paths supplied by the desktop are never accepted.
   static const filesDeleteRequest = 'files.delete.request';
+  static const devices = 'devices';
 
   /// Phone to desktop: {requestId, name, deleted} or {error}.
   static const filesDeleted = 'files.deleted';
@@ -855,6 +860,10 @@ abstract final class LinkHostFeatures {
 
   /// The host runs file changes on its songs ([LinkOps.libraryJobs]).
   static const libraryJobs = 'library.jobs';
+
+  /// The host exposes a multi-device playback target ([LinkOps.devices]).
+  /// This is opt-in: hosts must not treat a missing feature list as support.
+  static const connectDevices = 'connect.devices';
 
   static const all = [downloads, open, libraryJobs];
 }
