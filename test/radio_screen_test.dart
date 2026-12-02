@@ -15,6 +15,7 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_search_field.dart';
 import 'package:mornye/widgets/desktop/desktop_media_row.dart';
 import 'package:mornye/widgets/desktop/desktop_plain_row.dart';
+import 'package:mornye/widgets/radio/radio_common.dart';
 import 'package:mornye/widgets/track_card.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -348,6 +349,29 @@ void main() {
         await tester.tap(find.text('Station 2'));
         await tester.pumpAndSettle();
         expect(radio.played.single, hasLength(3));
+        expect(tester.takeException(), isNull);
+      });
+
+      testWidgets('a loading station row has its row height on a computer', (
+        tester,
+      ) async {
+        debugDesktopPlatformOverride = true;
+        addTearDown(() => debugDesktopPlatformOverride = null);
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: mornye
+                ? MornyeTheme.build(Brightness.dark)
+                : AppTheme.light(),
+            home: const Scaffold(
+              body: Column(
+                children: [RadioStationSkeleton(index: 0, count: 2)],
+              ),
+            ),
+          ),
+        );
+        final height = tester.getSize(find.byType(RadioStationSkeleton)).height;
+        // Mornye matches its 48 pt desktop row; Material keeps its card row.
+        expect(height, mornye ? 48 : greaterThan(48));
         expect(tester.takeException(), isNull);
       });
     });

@@ -7,6 +7,10 @@ import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/animation_utils.dart';
 import 'package:mornye/widgets/app_icon.dart';
+import 'package:mornye/widgets/desktop/desktop_media_row.dart'
+    show DesktopMediaRowLayout;
+import 'package:mornye/widgets/desktop/desktop_plain_row.dart'
+    show desktopPlainRule;
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/settings_group.dart';
@@ -238,6 +242,71 @@ class RadioStationSkeleton extends StatelessWidget {
     final fill = mornye
         ? Theme.of(context).scaffoldBackgroundColor
         : settingsGroupColor(context);
+    if (mornye && isDesktopPlatform) {
+      // The measures of a computer's station row, so the list does not
+      // jump when it loads.
+      final textStart = DesktopMediaRowLayout.textStart(cover: true);
+      return SizedBox(
+        height: DesktopMediaRowLayout.coverHeight,
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: ShimmerLoading(
+                surface: fill,
+                child: Row(
+                  children: [
+                    const SizedBox(width: DesktopMediaRowLayout.coverMark),
+                    const SkeletonBox(
+                      width: DesktopMediaRowLayout.cover,
+                      height: DesktopMediaRowLayout.cover,
+                      borderRadius: 4,
+                    ),
+                    const SizedBox(width: DesktopMediaRowLayout.coverGap),
+                    Expanded(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          FractionallySizedBox(
+                            alignment: AlignmentDirectional.centerStart,
+                            widthFactor: 0.2 + (index % 3) * 0.06,
+                            child: const SkeletonBox(
+                              width: double.infinity,
+                              height: 11,
+                              borderRadius: 3,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          FractionallySizedBox(
+                            alignment: AlignmentDirectional.centerStart,
+                            widthFactor: 0.3 + (index % 2) * 0.08,
+                            child: const SkeletonBox(
+                              width: double.infinity,
+                              height: 9,
+                              borderRadius: 3,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            if (index != count - 1)
+              PositionedDirectional(
+                start: textStart,
+                end: 0,
+                bottom: 0,
+                height: 0.5,
+                child: ColoredBox(
+                  color: desktopPlainRule(Theme.of(context).colorScheme),
+                ),
+              ),
+          ],
+        ),
+      );
+    }
     final row = ShimmerLoading(
       surface: fill,
       child: Row(
