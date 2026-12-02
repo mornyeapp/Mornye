@@ -96,6 +96,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Selecting songs on a computer**: In the Mornye style, the bar that appears while songs are selected is compact: a small close mark, the count, Select All as a link and the actions as small buttons in a row, with Delete in red text.
 - **Filter chips on a computer**: In the Mornye style, the filters above search results, extension categories, radio and equalizer presets are small gray capsules, with the chosen one darker.
 - **Importing a playlist file on a computer**: In the Mornye style, the import prompt asks whether to skip downloaded songs with a small check box instead of a phone switch.
+- **Library search results on a computer**: In the Mornye style, results are compact rows with a small cover, a 13 pt title and a gray line under small headings, instead of the phone's tall rows. An album without an artist no longer starts its line with a stray dot.
 - **Settings on a computer is a list again**: In the Mornye style, Settings shows its categories in a list beside the page, as before 5.5.0, instead of a row of tabs above a centered form.
 - **Faster SMB libraries**: Mornye now reads two files from an SMB share at the same time and keeps folders on a connection of their own. Scanning a NAS library is quicker, and folders open without waiting behind the song that is playing.
 - **Pages scroll under the status bar**: In the Mornye style on a phone, Home, Library, Radio and the other tabs now show their content passing behind the status bar under a soft fade, instead of cutting it off at a solid band.

@@ -25,6 +25,7 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_choice_chip.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
+import 'package:mornye/widgets/desktop/desktop_media_row.dart';
 import 'package:mornye/widgets/library_search_results.dart';
 import 'package:mornye/widgets/song_row_tap.dart';
 import 'package:mornye/widgets/track_card.dart';
@@ -239,10 +240,12 @@ void main() {
           expect(started, 1);
           expect(find.textContaining('8 songs checked'), findsOneWidget);
           expect(find.text('Matching songs 0'), findsOneWidget);
-          expect(find.byType(TrackCard), findsWidgets);
+          // A Mornye computer draws its own list row.
+          final rowType = desktop && mornye ? DesktopMediaRow : TrackCard;
+          expect(find.byType(rowType), findsWidgets);
           var rowBuilds = 0;
           debugOnRebuildDirtyWidget = (element, _) {
-            if (element.widget is TrackCard) rowBuilds++;
+            if (element.widget.runtimeType == rowType) rowBuilds++;
           };
           addTearDown(() => debugOnRebuildDirtyWidget = null);
           for (final checked in [16, 24, 32]) {
@@ -1058,6 +1061,68 @@ void main() {
         unorderedEquals([LibrarySearchKind.songs, LibrarySearchKind.artists]),
       );
       expect(find.text('Try another keyword'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  for (final mornye in [false, true]) {
+    testWidgets('a computer lists results as small rows only in Mornye '
+        '($mornye)', (tester) async {
+      debugDesktopPlatformOverride = true;
+      addTearDown(() => debugDesktopPlatformOverride = null);
+      SharedPreferences.setMockInitialValues({});
+      FlutterSecureStorage.setMockInitialValues({});
+      tester.view.physicalSize = const Size(1280, 1600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final requests = <LibrarySearchRequest>[];
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            librarySearchProvider.overrideWith((ref, request) async {
+              requests.add(request);
+              return [for (var i = 0; i < 3; i++) _hit(request.kind, i)];
+            }),
+          ],
+          child: MaterialApp(
+            theme: mornye ? MornyeTheme.build(Brightness.dark) : ThemeData(),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(
+              body: CustomScrollView(
+                slivers: [
+                  LibrarySearchResults(query: 'Found', onOpenArtist: (_) {}),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      if (!mornye) {
+        expect(find.byType(DesktopMediaRow), findsNothing);
+        expect(find.byType(TrackCard), findsWidgets);
+        return;
+      }
+      expect(find.byType(TrackCard), findsNothing);
+      final rows = find.byType(DesktopMediaRow);
+      expect(rows, findsWidgets);
+      // A 34 pt cover in a 48 pt row, under a 15 pt semibold heading.
+      expect(tester.getSize(rows.first).height, 48);
+      final heading = tester.widget<Text>(find.text('Songs').last);
+      expect(heading.style?.fontSize, 15);
+      expect(heading.style?.fontWeight, FontWeight.w600);
+      // The last row of a kind draws no rule.
+      final songs = tester
+          .widgetList<DesktopMediaRow>(rows)
+          .where((row) => row.title.startsWith('Found songs'))
+          .toList();
+      expect(songs.map((row) => row.rule), [true, true, false]);
+      // The heading opens its kind alone, as the phone's does.
+      await tester.tap(find.text('Albums').last);
+      await tester.pumpAndSettle();
+      expect(requests.last.kind, LibrarySearchKind.albums);
+      expect(find.text('Found songs 0'), findsNothing);
       expect(tester.takeException(), isNull);
     });
   }

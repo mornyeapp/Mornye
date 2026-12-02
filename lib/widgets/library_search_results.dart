@@ -28,6 +28,7 @@ import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
+import 'package:mornye/widgets/desktop/desktop_media_row.dart';
 import 'package:mornye/widgets/desktop/hover_play_button.dart';
 import 'package:mornye/widgets/desktop/library_track_menu.dart';
 import 'package:mornye/widgets/error_card.dart';
@@ -476,7 +477,8 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
     final subtitle = hit.kind == LibrarySearchKind.songs
         ? hit.artist
         : [
-            if (hit.kind == LibrarySearchKind.albums) hit.artist,
+            if (hit.kind == LibrarySearchKind.albums && hit.artist.isNotEmpty)
+              hit.artist,
             context.l10n.queueTrackCount(hit.trackCount),
           ].join(' · ');
     Widget fallback(BuildContext context) => ColoredBox(
@@ -490,6 +492,75 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
               .read(musicPlayerControllerProvider)
               .togglePlayPause(playback!.isPlaying)
         : () => _open(hit, play: true);
+    if (context.isMornye && isDesktopPlatform) {
+      // A computer's list row: a 34 pt cover, 13 pt title, 11 pt gray line.
+      final gray = Theme.of(context).colorScheme.onSurfaceVariant;
+      final hasCover = hit.cover?.isNotEmpty == true;
+      Widget emptyCover(BuildContext context) => ColoredBox(
+        color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.08),
+        child: Center(child: Icon(icon, size: 16, color: gray)),
+      );
+      final art = hasCover
+          ? LocalOrNetworkCoverImage(
+              url: hit.cover!,
+              placeholder: emptyCover,
+              songFile: hit.samplePath,
+            )
+          : emptyCover(context);
+      Widget row({MediaPlaybackUi? playback}) => Builder(
+        key: playback == null ? key : null,
+        builder: (context) => Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: DesktopMediaRow(
+            title: hit.title,
+            mark: playback?.isCurrent ?? false
+                ? DesktopMediaSpeaker(playing: playback!.isPlaying)
+                : null,
+            cover: hit.kind == LibrarySearchKind.artists
+                ? ClipOval(child: art)
+                : art,
+            subtitle: subtitle.isEmpty ? null : Text(subtitle),
+            selected: song && _selected.containsKey(_itemId(hit)),
+            rule:
+                !(context
+                        .dependOnInheritedWidgetOfExactType<TrackCardSegment>()
+                        ?.last ??
+                    false),
+            actions: song
+                ? null
+                : (_) => [
+                    AppIcon.adaptive(
+                      Icons.chevron_right,
+                      size: 13,
+                      color: gray,
+                    ),
+                  ],
+            onTap: !_selecting
+                ? song
+                      ? songRowTap(
+                          ref,
+                          openDetails: () => _open(hit),
+                          play: play(playback),
+                        )
+                      : () => _open(hit)
+                : song
+                ? () => _toggleSelection(hit)
+                : null,
+            onLongPress: song ? () => _toggleSelection(hit) : null,
+            onMenu: (position) => _showHitMenu(hit, position),
+          ),
+        ),
+      );
+      if (!song) return row();
+      return Consumer(
+        key: key,
+        builder: (context, ref, _) => row(
+          playback: ref.watch(
+            mediaItemPlaybackUiProvider((id: hit.id, path: hit.samplePath)),
+          ),
+        ),
+      );
+    }
     Widget card({MediaPlaybackUi? playback, QueueSwipeActions? swipe}) =>
         TrackCard(
           key: playback == null ? key : null,
@@ -563,6 +634,57 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
           mediaItemPlaybackUiProvider((id: hit.id, path: hit.samplePath)),
         ),
         swipe: resolvedLibraryItemQueueSwipe(ref, () => _resolve(hit)),
+      ),
+    );
+  }
+
+  /// A kind's heading above its rows on a Mornye computer: 15 pt semibold,
+  /// with a small gray chevron while it opens that kind alone.
+  Widget _desktopHeading(LibrarySearchKind kind, Widget? viewToggle) {
+    final theme = Theme.of(context);
+    final gray = theme.colorScheme.onSurfaceVariant;
+    final open = _kind == null;
+    final label = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Flexible(
+          child: Text(
+            _label(kind),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              fontSize: 15,
+              fontWeight: FontWeight.w600,
+              color: theme.colorScheme.onSurface,
+            ),
+          ),
+        ),
+        if (open) ...[
+          const SizedBox(width: 3),
+          AppIcon.adaptive(Icons.chevron_right, size: 13, color: gray),
+        ],
+      ],
+    );
+    return Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(20, 14, 12, 6),
+      child: Row(
+        children: [
+          Expanded(
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: Semantics(
+                header: true,
+                button: open,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: open ? () => _select(kind) : null,
+                  child: label,
+                ),
+              ),
+            ),
+          ),
+          ?viewToggle,
+        ],
       ),
     );
   }
@@ -999,28 +1121,31 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
             final viewToggle = takeToggle();
             slivers.add(
               SliverToBoxAdapter(
-                child: ListTile(
-                  contentPadding: context.isMornye
-                      ? null
-                      : const EdgeInsetsDirectional.only(
-                          start: connectedRunTitleInset,
-                          end: connectedRunTrailingInset,
+                child: context.isMornye && isDesktopPlatform
+                    ? _desktopHeading(kind, viewToggle)
+                    : ListTile(
+                        contentPadding: context.isMornye
+                            ? null
+                            : const EdgeInsetsDirectional.only(
+                                start: connectedRunTitleInset,
+                                end: connectedRunTrailingInset,
+                              ),
+                        title: Text(
+                          _label(kind),
+                          style: Theme.of(context).textTheme.titleLarge,
                         ),
-                  title: Text(
-                    _label(kind),
-                    style: Theme.of(context).textTheme.titleLarge,
-                  ),
-                  trailing: viewToggle == null && _kind != null
-                      ? null
-                      : Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            ?viewToggle,
-                            if (_kind == null) const Icon(Icons.chevron_right),
-                          ],
-                        ),
-                  onTap: _kind == null ? () => _select(kind) : null,
-                ),
+                        trailing: viewToggle == null && _kind != null
+                            ? null
+                            : Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  ?viewToggle,
+                                  if (_kind == null)
+                                    const Icon(Icons.chevron_right),
+                                ],
+                              ),
+                        onTap: _kind == null ? () => _select(kind) : null,
+                      ),
               ),
             );
           }
