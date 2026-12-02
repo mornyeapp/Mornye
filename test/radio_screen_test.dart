@@ -13,6 +13,7 @@ import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_search_field.dart';
+import 'package:mornye/widgets/desktop/desktop_media_row.dart';
 import 'package:mornye/widgets/desktop/desktop_plain_row.dart';
 import 'package:mornye/widgets/track_card.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -308,6 +309,45 @@ void main() {
         await tester.tap(find.text('News'));
         await tester.pumpAndSettle();
         expect(directory.queries.single.tag, 'news');
+        expect(tester.takeException(), isNull);
+      });
+
+      testWidgets('a computer lists stations as small rows only in Mornye', (
+        tester,
+      ) async {
+        debugDesktopPlatformOverride = true;
+        addTearDown(() => debugDesktopPlatformOverride = null);
+        final radio = _Radio(favorites: [_station(1)]);
+        await _pump(
+          tester,
+          const RadioStationListScreen(
+            title: 'Jazz',
+            query: RadioStationQuery(tag: 'jazz'),
+          ),
+          mornye: mornye,
+          radio: radio,
+          directory: _Directory(total: 3),
+        );
+        final rows = find.byType(DesktopMediaRow);
+        if (!mornye) {
+          expect(rows, findsNothing);
+          expect(find.byType(TrackCard), findsNWidgets(3));
+          return;
+        }
+        expect(find.byType(TrackCard), findsNothing);
+        expect(rows, findsNWidgets(3));
+        expect(tester.getSize(rows.first).height, 48);
+        expect(
+          tester.widgetList<DesktopMediaRow>(rows).map((row) => row.rule),
+          [true, true, false],
+        );
+        // The saved station's heart offers to remove it; the others to add.
+        expect(findByTooltip('Remove from your stations'), findsOneWidget);
+        expect(findByTooltip('Add to your stations'), findsNWidgets(2));
+        // A click plays the station with the list as its queue.
+        await tester.tap(find.text('Station 2'));
+        await tester.pumpAndSettle();
+        expect(radio.played.single, hasLength(3));
         expect(tester.takeException(), isNull);
       });
     });
