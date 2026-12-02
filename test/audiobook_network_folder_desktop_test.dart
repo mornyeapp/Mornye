@@ -13,14 +13,13 @@ import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/settings_group.dart';
 
 class _Storage extends NetworkStorageService {
-  _Storage({this.servers = 2, this.fail = false});
+  _Storage({this.fail = false});
 
-  final int servers;
   final bool fail;
 
   @override
   Future<List<NetworkConnection>> connections() async => [
-    for (var index = 0; index < servers; index++)
+    for (var index = 0; index < 2; index++)
       NetworkConnection(
         id: 'server-$index',
         name: 'Server $index',
