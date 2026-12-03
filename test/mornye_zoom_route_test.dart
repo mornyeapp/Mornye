@@ -159,7 +159,8 @@ void main() {
       _page(tester),
       Rect.lerp(_onCard, Offset.zero & _screen, route.animation!.value)!,
     );
-    expect(_opacity(tester), lessThan(0.2));
+    // Gone before the spring's slow last stretch onto the card.
+    expect(_opacity(tester), 0);
     await tester.pumpAndSettle();
     expect(find.text('page'), findsNothing);
   });

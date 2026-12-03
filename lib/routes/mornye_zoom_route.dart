@@ -130,6 +130,10 @@ class MornyeZoomPageRoute<T> extends PageRoute<T> with SteadyStartRoute<T> {
   /// How far along the opening page is solid, about 70 ms into the spring.
   static const double _solidAt = 0.35;
 
+  /// How close to the card a closing page is gone, so its slow last stretch
+  /// does not linger as a ghost over the cards below.
+  static const double _goneAt = 0.1;
+
   /// The corner radius of a page on its way, at its roundest.
   static const double _roundest = 32;
 
@@ -321,7 +325,7 @@ class MornyeZoomPageRoute<T> extends PageRoute<T> with SteadyStartRoute<T> {
     0,
   );
 
-  _Pose _zoomPose(double t, Rect card, Size size) {
+  _Pose _zoomPose(double t, Rect card, Size size, {bool closing = false}) {
     final rect = Rect.lerp(_cardPose(card, size).rect, Offset.zero & size, t)!;
     // Rounder as it grows, and square where it meets the screen's edges.
     var inset = math.min(
@@ -334,7 +338,12 @@ class MornyeZoomPageRoute<T> extends PageRoute<T> with SteadyStartRoute<T> {
       lerpDouble(cardRadius, _roundest, t)!,
       math.max(inset, cardRadius * (1 - t)),
     );
-    return _Pose(rect, math.max(radius, 0), (t / _solidAt).clamp(0.0, 1.0));
+    final from = closing ? _goneAt : 0.0;
+    return _Pose(
+      rect,
+      math.max(radius, 0),
+      ((t - from) / (_solidAt - from)).clamp(0.0, 1.0),
+    );
   }
 
   /// The page under a back swipe: smaller as the finger goes, its trailing
@@ -372,7 +381,14 @@ class MornyeZoomPageRoute<T> extends PageRoute<T> with SteadyStartRoute<T> {
       );
     }
     final released = _releasedAt;
-    if (released == null) return _zoomPose(t, card, size);
+    if (released == null) {
+      return _zoomPose(
+        t,
+        card,
+        size,
+        closing: controller.status == AnimationStatus.reverse,
+      );
+    }
     final swiped = _swipePose(released, size, direction);
     if (controller.status == AnimationStatus.forward) {
       return _Pose.lerp(
