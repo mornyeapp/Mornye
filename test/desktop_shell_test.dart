@@ -1257,6 +1257,53 @@ void main() {
       expect(selections, [ShellTab.library]);
     });
 
+    testWidgets('a right click on a Mornye sidebar playlist opens its menu', (
+      tester,
+    ) async {
+      final opened = <String>[];
+      await pumpShell(
+        tester,
+        mornye: true,
+        width: 1400,
+        libraryLinks: _libraryLinks,
+        onOpenLibraryLink: opened.add,
+      );
+
+      Future<void> rightClick(String label) async {
+        final gesture = await tester.startGesture(
+          tester.getCenter(find.text(label)),
+          kind: PointerDeviceKind.mouse,
+          buttons: kSecondaryMouseButton,
+        );
+        await gesture.up();
+        await tester.pumpAndSettle();
+      }
+
+      // All Playlists is a page, not a playlist: it has no menu.
+      await rightClick('All Playlists');
+      expect(find.byType(CompactMenu), findsNothing);
+
+      await rightClick('Road trip');
+      final menu = find.byType(CompactMenu);
+      for (final row in [
+        'Play',
+        'Shuffle',
+        'Open',
+        'Rename playlist',
+        'Pin to Home',
+        'Delete playlist',
+      ]) {
+        expect(
+          find.descendant(of: menu, matching: find.text(row)),
+          findsOneWidget,
+        );
+      }
+      await tester.tap(find.descendant(of: menu, matching: find.text('Open')));
+      await tester.pumpAndSettle();
+      expect(opened, ['playlist:mix']);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('expanded rail pills span the rail and take the clicks', (
       tester,
     ) async {

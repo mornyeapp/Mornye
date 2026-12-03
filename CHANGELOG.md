@@ -15,6 +15,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 
 ### Added
 
+- **A menu for the sidebar's playlists on a computer**: In the Mornye style, right-click a playlist in the sidebar to play or shuffle it, open it, rename it, pin it to Home or delete it.
 - **Sleep timer on a computer**: The menu of the playing song now has *Sleep timer*. Stop playback after 15 to 60 minutes or at the end of the song, episode or chapter; while a timer runs, the menu shows when it stops.
 - **Share or delete the playing song's file on a computer**: The menu of the playing song now has *Share File*, which sends the audio file itself (Windows and macOS), and *Delete Song*, which removes the file after you confirm and moves on to the next song.
 - **Radio, Podcasts and Audiobooks in Android Auto**: With the Radio tab on, the car shows your stations, followed shows and audiobooks next to your Library. Episodes and books pick up where you stopped, and search and voice requests find them by name.

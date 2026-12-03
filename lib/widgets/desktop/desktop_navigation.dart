@@ -15,11 +15,13 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
+import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/desktop/desktop_commands.dart';
 import 'package:mornye/widgets/desktop/desktop_inspector.dart';
 import 'package:mornye/widgets/desktop/desktop_now_playing.dart';
 import 'package:mornye/widgets/desktop/desktop_player_bar.dart';
 import 'package:mornye/widgets/desktop/desktop_row_ink.dart';
+import 'package:mornye/widgets/desktop/desktop_sidebar_playlist_menu.dart';
 import 'package:mornye/widgets/desktop/desktop_window.dart';
 import 'package:mornye/widgets/profile_avatar.dart';
 import 'package:mornye/widgets/no_scrollbars.dart';
@@ -1653,11 +1655,28 @@ class DesktopSidebar extends ConsumerWidget {
                   ),
                 ),
                 for (final playlist in playlists)
-                  linkRow(
-                    DesktopSidebarLink(
-                      id: DesktopSidebarLink.playlistId(playlist.id),
-                      icon: CupertinoIcons.music_note_list,
-                      label: playlist.name,
+                  DesktopContextMenuRegion(
+                    onContextMenu: (position) => showSidebarPlaylistMenu(
+                      context,
+                      ref,
+                      playlist,
+                      position,
+                      onOpen: () =>
+                          openLink(DesktopSidebarLink.playlistId(playlist.id)),
+                      // Its open page would be left showing nothing.
+                      onDeleted: () {
+                        if (desktopSidebarLink.value ==
+                            DesktopSidebarLink.playlistId(playlist.id)) {
+                          openLink(DesktopSidebarLink.allPlaylistsId);
+                        }
+                      },
+                    ),
+                    child: linkRow(
+                      DesktopSidebarLink(
+                        id: DesktopSidebarLink.playlistId(playlist.id),
+                        icon: CupertinoIcons.music_note_list,
+                        label: playlist.name,
+                      ),
                     ),
                   ),
               ],
