@@ -132,6 +132,10 @@ class MornyeGlassPanel extends ConsumerWidget {
     this.glassProgress = 1,
   }) : strongTint = true;
 
+  /// The [tintOpacity] of a computer's panel: nearly solid, so its text
+  /// reads over a colorful page.
+  static const double desktopPanelTint = 1;
+
   final Widget child;
   final double radius;
   final bool firstInGroup;

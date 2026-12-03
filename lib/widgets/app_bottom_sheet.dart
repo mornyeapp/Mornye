@@ -649,7 +649,13 @@ class AppSheetDialog extends StatelessWidget {
       ),
     );
     if (mornye && mornyeGlass) {
-      content = MornyeGlassPanel.overlay(radius: radius, child: content);
+      content = isDesktopPlatform
+          ? MornyeGlassPanel.overlay(
+              radius: radius,
+              tintOpacity: MornyeGlassPanel.desktopPanelTint,
+              child: content,
+            )
+          : MornyeGlassPanel.overlay(radius: radius, child: content);
     } else if (!mornye) {
       // Desktop scrollbars normally fade out when idle. In a dialog the
       // body's bar stays visible, so a cut-off list reads as scrollable.

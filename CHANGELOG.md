@@ -110,6 +110,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 
 ### Fixed
 
+- **Panels on a computer**: In the Mornye style, a panel such as Details or Speed and pitch let the page behind it show through, so its text was hard to read over colorful covers, most of all in the light theme. Panels are now nearly solid.
 - **Editing lyrics in the light theme**: In the Mornye style, the bar that shows where the song is was white on the light sheet and could not be seen. It is now dark there.
 - **Lyrics beside the page in the light theme**: In the Mornye style on a computer, the lines that are not being sung were white on the light side panel and could not be read. They are now dark, like the line being sung.
 - **Moving playback to your computer with network music**: Songs from a network source such as WebDAV now play on the computer when you move your phone's queue there. Before, the computer answered that it had none of the tracks.
