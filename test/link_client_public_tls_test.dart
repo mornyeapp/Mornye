@@ -325,5 +325,52 @@ void main() {
         }
       },
     );
+
+    test(
+      'a socket drop on the LAN keeps the pinned HTTP client and its requests',
+      () async {
+        final pinnedClients = <HttpClient>[];
+        final sockets = <_Socket>[];
+        final session = LinkClientSession(
+          server: _record(),
+          apiKey: 'secret-key',
+          device: _device,
+          httpClient: (_) {
+            final client = HttpClient();
+            pinnedClients.add(client);
+            return client;
+          },
+          ensureAccess: (_) async {},
+          connectSocket: (_, _, _) async {
+            final socket = _Socket('server-1');
+            sockets.add(socket);
+            return socket;
+          },
+        );
+        addTearDown(session.dispose);
+
+        session.start();
+        await session.connectionStates.firstWhere(
+          (state) => state == LinkConnectionState.connected,
+        );
+        expect(pinnedClients, hasLength(1));
+
+        // The computer closes the link; the phone reconnects.
+        final dropped = session.connectionStates.firstWhere(
+          (state) => state == LinkConnectionState.disconnected,
+        );
+        await sockets.single.incoming.close();
+        await dropped;
+        final back = session.connectionStates.firstWhere(
+          (state) => state == LinkConnectionState.connected,
+        );
+        session.reconnectNow();
+        await back;
+
+        expect(sockets, hasLength(2));
+        expect(pinnedClients, hasLength(1));
+        expect(session.activeOriginUsesSystemTrust, isFalse);
+      },
+    );
   });
 }

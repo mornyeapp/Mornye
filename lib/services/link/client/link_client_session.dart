@@ -271,8 +271,14 @@ class LinkClientSession implements LinkSession, LinkPublicOriginClient {
     final socket = _socket;
     _socket = null;
     unawaited(socket?.close(code).catchError((Object _) {}));
-    _http?.close(force: true);
-    _http = null;
+    // Requests on the pinned LAN client outlive the socket, as before public
+    // origins: an upload in flight goes on through a WebSocket blip. Only a
+    // public client is dropped, since the next connect may pick another
+    // origin.
+    if (_activePublic) {
+      _http?.close(force: true);
+      _http = null;
+    }
     _activeOrigin = null;
     _activePublic = false;
     _setState(LinkConnectionState.disconnected);
@@ -417,7 +423,11 @@ class LinkClientSession implements LinkSession, LinkPublicOriginClient {
               _server = _server.copyWith(
                 suggestedPublicAddress: suggestedPublicAddress,
               );
+              // The LAN client is not needed while the public origin is in
+              // use; requests already on it may finish.
+              final previous = _http;
               _http = publicClient;
+              if (!identical(previous, publicClient)) previous?.close();
               _activeOrigin = publicOrigin;
               _activePublic = true;
               reply = await openSocketAt(
@@ -454,8 +464,7 @@ class LinkClientSession implements LinkSession, LinkPublicOriginClient {
       if (reply == null) {
         await _ensureAccess(localOrigin);
         if (attempt != _attempt) return;
-        final client = _createHttpClient(_server);
-        _http = client;
+        final client = _http ??= _createHttpClient(_server);
         _activeOrigin = localOrigin;
         _activePublic = false;
         reply = await openSocketAt(localOrigin, client, publicEndpoint: false);
