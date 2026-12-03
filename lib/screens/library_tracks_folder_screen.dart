@@ -9,6 +9,7 @@ import 'package:mornye/widgets/collection_scaffold.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/desktop/desktop_link_transfer_actions.dart';
+import 'package:mornye/widgets/desktop/desktop_push_button.dart';
 import 'package:mornye/widgets/desktop/desktop_selection.dart';
 import 'package:mornye/widgets/desktop/track_list_table.dart';
 import 'package:mornye/widgets/desktop/track_table.dart' show TrackTableLayout;
@@ -1144,13 +1145,16 @@ class _LibraryTracksFolderScreenState
     final sortable = !_editingOrder && !isSelectionMode && entries.length > 1;
     final toolbarActions = <Widget>[
       if (_editingOrder)
-        ExpressiveButton(
-          key: const ValueKey('collection-order-save'),
-          text: true,
-          onPressed: !_orderChanged || _savingOrder || _draggingOrder
-              ? null
-              : _saveOrder,
-          child: Text(context.l10n.dialogSave),
+        // A Mornye computer saves from an accent capsule push button.
+        DesktopPushButtonScope(
+          child: ExpressiveButton(
+            key: const ValueKey('collection-order-save'),
+            text: !(context.isMornye && isDesktopPlatform),
+            onPressed: !_orderChanged || _savingOrder || _draggingOrder
+                ? null
+                : _saveOrder,
+            child: Text(context.l10n.dialogSave),
+          ),
         ),
       if (sortable && isDesktopPlatform)
         CollectionTrackSortButton(sortKey: _sortKey),
