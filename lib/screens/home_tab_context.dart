@@ -107,7 +107,9 @@ class _HomeLinkSection extends ConsumerWidget {
       );
     }
     return Padding(
-      padding: EdgeInsets.symmetric(horizontal: inset),
+      padding: EdgeInsets.symmetric(
+        horizontal: context.isMornye ? inset + 8 : inset,
+      ),
       child: SettingsGroup(
         margin: EdgeInsets.zero,
         children: [

@@ -1045,7 +1045,12 @@ class _HomeSection extends StatelessWidget {
           child
         else
           Padding(
-            padding: EdgeInsets.symmetric(horizontal: inset),
+            padding: EdgeInsets.symmetric(
+              // A Mornye phone's cards start under the heading.
+              horizontal: context.isMornye && !isDesktopPlatform
+                  ? inset + 8
+                  : inset,
+            ),
             child: child,
           ),
       ],

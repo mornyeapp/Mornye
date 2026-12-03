@@ -37,7 +37,9 @@ class _HomeStatusLine extends ConsumerWidget {
           () => _openHomeDownloads(context),
         ),
     ];
-    final inset = 24 + homeContentInset(context);
+    final inset =
+        (context.isMornye ? mornyePageMargin() : 24) +
+        homeContentInset(context);
     return _HomeTabState._resizeSection(
       AppMotion.surface(context),
       parts.isEmpty

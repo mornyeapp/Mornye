@@ -1401,14 +1401,17 @@ class _HomeTabState extends ConsumerState<HomeTab>
   }
 
   Widget _buildSearchBarSliver() {
+    final mornyePhone = context.isMornye && !isDesktopPlatform;
+    final side =
+        (mornyePhone ? mornyePageMargin() : 16) + homeContentInset(context);
     return SliverToBoxAdapter(
       child: Padding(
         // Centered with the search results on tablets.
         padding: EdgeInsets.fromLTRB(
-          16 + homeContentInset(context),
+          side,
           // A Mornye phone's field sits right under the large title.
-          context.isMornye && !isDesktopPlatform ? 0 : 8,
-          16 + homeContentInset(context),
+          mornyePhone ? 0 : 8,
+          side,
           8,
         ),
         child: _buildSearchBar(),
@@ -1509,7 +1512,12 @@ class _HomeTabState extends ConsumerState<HomeTab>
         sectionMotion,
         !_showsHome
             ? const SizedBox.shrink()
-            : _HomeSections(inset: 16 + homeContentInset(context)),
+            : _HomeSections(
+                // Mornye's sections add 8 to reach its page margin.
+                inset:
+                    (context.isMornye ? mornyePageMargin() - 8 : 16) +
+                    homeContentInset(context),
+              ),
       ),
     );
   }

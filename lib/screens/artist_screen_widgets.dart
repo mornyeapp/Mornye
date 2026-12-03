@@ -1,7 +1,7 @@
 // ignore_for_file: invalid_use_of_protected_member
 part of 'artist_screen.dart';
 
-const double _mornyeSectionInset = 24;
+double get _mornyeSectionInset => mornyePageMargin();
 
 const double _mornyeHighlightGap = 16;
 
@@ -762,9 +762,7 @@ extension _ArtistScreenSections on _ArtistScreenState {
                 physics: _ColumnSnapPhysics(
                   extent: width + _mornyeHighlightGap,
                 ),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: _mornyeSectionInset,
-                ),
+                padding: EdgeInsets.symmetric(horizontal: _mornyeSectionInset),
                 itemCount: columns.length,
                 separatorBuilder: (_, _) =>
                     const SizedBox(width: _mornyeHighlightGap),
@@ -1278,7 +1276,7 @@ extension _ArtistScreenSections on _ArtistScreenState {
             headingStyle: Theme.of(
               context,
             ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
-            headingPadding: const EdgeInsets.fromLTRB(
+            headingPadding: EdgeInsets.fromLTRB(
               _mornyeSectionInset,
               28,
               _mornyeSectionInset,

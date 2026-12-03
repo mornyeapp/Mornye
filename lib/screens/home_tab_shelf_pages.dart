@@ -41,7 +41,9 @@ class _HomeTopPicksPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
-    final inset = 16 + homeContentInset(context);
+    final inset =
+        (context.isMornye ? mornyePageMargin() - 8 : 16) +
+        homeContentInset(context);
     // As on Home: mixes need the built-in player, releases a network.
     final mixes = ref.watch(playerUiEnabledProvider)
         ? ref.watch(libraryMixesProvider.select((s) => s.value)) ??
@@ -130,7 +132,9 @@ class _HomeRecommendedPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
-    final inset = 16 + homeContentInset(context);
+    final inset =
+        (context.isMornye ? mornyePageMargin() - 8 : 16) +
+        homeContentInset(context);
     final shelfInset = context.isMornye ? inset + 8 : inset;
     final daily =
         ref.watch(homeRecommendationsProvider.select((s) => s.value)) ??

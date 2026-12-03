@@ -378,7 +378,8 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
     final layout = ref.watch(settingsProvider.select((s) => s.libraryLayout));
     final sections = _editShown ? layout.sections : layout.shownSections;
     final padding = EdgeInsets.symmetric(
-      horizontal: 24 - MornyeLibrarySectionRow.padding + listInset,
+      horizontal:
+          mornyePageMargin() - MornyeLibrarySectionRow.padding + listInset,
     );
     return [
       SliverPadding(
@@ -937,7 +938,7 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
             DesktopAlbumGrid.edge + listInset,
             0,
           )
-        : EdgeInsets.symmetric(horizontal: 24 + listInset),
+        : EdgeInsets.symmetric(horizontal: mornyePageMargin() + listInset),
     sliver: SliverLayoutInfoBuilder(
       select: (constraints) => constraints.crossAxisExtent,
       builder: (context, crossAxisExtent) {
@@ -1092,7 +1093,12 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
     final toolbarSearch = widget.toolbarSearch;
     if (toolbarSearch != null) actions.add(toolbarSearch);
     final searchField = Padding(
-      padding: EdgeInsets.fromLTRB(24 + listInset, 8, 24 + listInset, 16),
+      padding: EdgeInsets.fromLTRB(
+        mornyePageMargin() + listInset,
+        8,
+        mornyePageMargin() + listInset,
+        16,
+      ),
       child: AppSearchField(
         controller: _search,
         autofocus: true,
@@ -1194,9 +1200,9 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
                 SliverPadding(
                   // Rows center at the reading width on tablets.
                   padding: EdgeInsets.fromLTRB(
-                    24 + listInset,
+                    mornyePageMargin() + listInset,
                     0,
-                    24 + listInset,
+                    mornyePageMargin() + listInset,
                     20,
                   ),
                   sliver: SliverList.list(
@@ -1278,9 +1284,9 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
                   SliverToBoxAdapter(
                     child: ListeningRewindBanner(
                       margin: EdgeInsets.fromLTRB(
-                        24 + listInset,
+                        mornyePageMargin() + listInset,
                         0,
-                        24 + listInset,
+                        mornyePageMargin() + listInset,
                         16,
                       ),
                     ),
@@ -1291,9 +1297,9 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
                   SliverToBoxAdapter(
                     child: Padding(
                       padding: EdgeInsets.fromLTRB(
-                        24 + listInset,
+                        mornyePageMargin() + listInset,
                         8,
-                        24 + listInset,
+                        mornyePageMargin() + listInset,
                         16,
                       ),
                       child: Semantics(
@@ -1436,7 +1442,8 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
                                   )
                                 : ListTile(
                                     contentPadding: EdgeInsets.symmetric(
-                                      horizontal: 24 + listInset,
+                                      horizontal:
+                                          mornyePageMargin() + listInset,
                                       vertical: 8,
                                     ),
                                     leading: leading,
@@ -1459,7 +1466,8 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
                                 ? colors.onSurface.withValues(alpha: 0.13)
                                 : null,
                             indent: (desktop ? 64 : 96) + listInset,
-                            endIndent: (desktop ? 19 : 24) + listInset,
+                            endIndent:
+                                (desktop ? 19 : mornyePageMargin()) + listInset,
                           ),
                         ],
                       );
@@ -1617,7 +1625,9 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
         : l10n.libraryEmptyCollection;
     return Center(
       child: Padding(
-        padding: EdgeInsets.symmetric(horizontal: 24 + wideListInset(context)),
+        padding: EdgeInsets.symmetric(
+          horizontal: mornyePageMargin() + wideListInset(context),
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [

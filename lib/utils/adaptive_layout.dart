@@ -232,6 +232,10 @@ double homeContentInset(BuildContext context) => isDesktopPlatform
     ? (context.isMornye ? wideListInset(context) + 10 : 8)
     : wideListInset(context);
 
+/// A Mornye page's side margin: the reference phone's 20 pt on a phone or
+/// tablet. A computer keeps its own 24.
+double mornyePageMargin() => isDesktopPlatform ? 24 : 20;
+
 const double desktopContentMaxWidth = 1600;
 
 /// The M3 large window class starts at 1200dp; the extra 80dp leaves room

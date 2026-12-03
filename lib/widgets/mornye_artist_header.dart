@@ -9,6 +9,7 @@ import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/cover_palette.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/services/shell_navigation_service.dart';
+import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/image_cache_utils.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
@@ -406,7 +407,12 @@ class MornyeArtistHeader extends StatelessWidget {
                   Align(
                     alignment: Alignment.bottomCenter,
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(24, 0, 24, 32),
+                      padding: EdgeInsets.fromLTRB(
+                        mornyePageMargin(),
+                        0,
+                        mornyePageMargin(),
+                        32,
+                      ),
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [

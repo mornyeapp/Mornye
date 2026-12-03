@@ -58,16 +58,18 @@ String _paintFingerprint(WidgetTester tester) {
 /// chips dropped content-layer Liquid Glass. Re-recorded when a short window
 /// kept its title in the toolbar (landscape phones), Mornye tab titles moved
 /// under the status bar and the desktop search bar cleared the title bar.
+/// The Mornye phone and tablet values were re-recorded for the reference
+/// phone's 20pt margin, 44pt search field and higher tab title.
 /// A narrow layout must paint exactly these.
 /// A deliberate change to
 /// the phone rows records new values; the failure prints the fingerprint.
 const _baseFingerprints = {
   'phone Material': '204a86619c8ca221608ac2b91683b7c6058df265',
-  'phone Mornye': '98181efbfd9a7e2338136557e1425091e8c09205',
+  'phone Mornye': '369a1e52dab54be7c111c77ca4a8492835e977df',
   'landscape phone Material': '48da310e2d21f007e96f312b2f8086afc93a7a37',
-  'landscape phone Mornye': 'd6bff18db5be352d27b0b1509dc9d27523a29ade',
+  'landscape phone Mornye': '4de032059aa7e963f099582911381f895a73f210',
   'portrait tablet Material': '748e753957c7b4d253afdd6e2ba6e97310b05640',
-  'portrait tablet Mornye': 'a2fe8488469fb1247ebbe07d3d1d83ae4c1a527f',
+  'portrait tablet Mornye': '527db0c4d98ad9d1f0ab3aa0b72916f44ee5714e',
   'narrow desktop window Material': 'c8382dbf1a9de137e68eb17799561f71ddcb3045',
   'narrow desktop window Mornye': 'e851920fd474f7aedab6ef95098845b178f96dd6',
 };

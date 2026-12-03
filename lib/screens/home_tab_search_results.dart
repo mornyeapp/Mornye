@@ -1004,7 +1004,11 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
             ),
     );
     return Padding(
-      padding: EdgeInsets.symmetric(horizontal: 16 + homeContentInset(context)),
+      padding: EdgeInsets.symmetric(
+        horizontal:
+            (context.isMornye && !isDesktopPlatform ? mornyePageMargin() : 16) +
+            homeContentInset(context),
+      ),
       child: tools == null
           ? chipRow
           : Row(
