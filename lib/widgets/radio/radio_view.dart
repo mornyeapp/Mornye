@@ -23,6 +23,7 @@ import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/browse_widgets.dart';
 import 'package:mornye/widgets/desktop/compact_menu.dart' show CompactMenuPress;
 import 'package:mornye/widgets/desktop/context_menu.dart';
+import 'package:mornye/widgets/desktop/desktop_push_button.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/header_toolbar_actions.dart';
 import 'package:mornye/widgets/mornye_context_menu.dart'
@@ -338,7 +339,9 @@ class _RadioViewState extends ConsumerState<RadioView> {
               shelf
                   ? l10n.radioYourStationsEmptyMenuMessage
                   : l10n.radioYourStationsEmptyMessage,
+              // A computer's notes are 13 pt, as its other gray lines.
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                fontSize: context.isMornye && isDesktopPlatform ? 13 : null,
                 color: Theme.of(context).colorScheme.onSurfaceVariant,
               ),
             ),
@@ -567,29 +570,35 @@ class _RadioViewState extends ConsumerState<RadioView> {
     final selected = _genreTags.indexOf(tag) + 1;
     final country = Semantics(
       hint: l10n.radioChangeCountry,
-      child: ExpressiveButton(
-        text: true,
-        // Mornye's sits after the heading, where a glyph would crowd it.
-        icon: mornye ? null : const Icon(Icons.public),
-        onPressed: () => _chooseCountry(context, code),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ConstrainedBox(
-              // The heading's line has a little more room than the chip row.
-              constraints: BoxConstraints(maxWidth: mornye ? 136 : 112),
-              child: Text(
-                countryLabel,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+      // A computer's pull-down is a small gray capsule.
+      child: _desktopPullDown(
+        ExpressiveButton(
+          text: true,
+          // Mornye's sits after the heading, where a glyph would crowd it.
+          icon: mornye ? null : const Icon(Icons.public),
+          onPressed: () => _chooseCountry(context, code),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ConstrainedBox(
+                // The heading's line has a little more room than the chip row.
+                constraints: BoxConstraints(maxWidth: mornye ? 136 : 112),
+                child: Text(
+                  countryLabel,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
-            ),
-            const SizedBox(width: 4),
-            if (mornye)
-              const Icon(CupertinoIcons.chevron_up_chevron_down, size: 14)
-            else
-              const AppIcon.adaptive(Icons.expand_more, size: 18),
-          ],
+              const SizedBox(width: 4),
+              if (mornye)
+                Icon(
+                  CupertinoIcons.chevron_up_chevron_down,
+                  size: isDesktopPlatform ? 11 : 14,
+                )
+              else
+                const AppIcon.adaptive(Icons.expand_more, size: 18),
+            ],
+          ),
         ),
       ),
     );
@@ -714,21 +723,32 @@ class _RadioViewState extends ConsumerState<RadioView> {
     return Builder(
       builder: (button) => CompactMenuPress(
         onOpen: () => choose(button),
-        builder: (context, onPressed) => ExpressiveButton(
-          text: true,
-          onPressed: onPressed,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(tag.isEmpty ? l10n.radioGenres : radioTagLabel(tag)),
-              const SizedBox(width: 4),
-              const Icon(CupertinoIcons.chevron_up_chevron_down, size: 14),
-            ],
+        builder: (context, onPressed) => _desktopPullDown(
+          ExpressiveButton(
+            text: true,
+            onPressed: onPressed,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(tag.isEmpty ? l10n.radioGenres : radioTagLabel(tag)),
+                const SizedBox(width: 4),
+                Icon(
+                  CupertinoIcons.chevron_up_chevron_down,
+                  size: context.isMornye && isDesktopPlatform ? 11 : 14,
+                ),
+              ],
+            ),
           ),
         ),
       ),
     );
   }
+
+  /// On a Mornye computer [button] draws as the gray capsule push button.
+  Widget _desktopPullDown(Widget button) =>
+      context.isMornye && isDesktopPlatform
+      ? DesktopPushButtonScope(child: button)
+      : button;
 
   Future<void> _chooseCountry(BuildContext context, String current) async {
     final chosen = await showRadioCountryPicker(context, selected: current);

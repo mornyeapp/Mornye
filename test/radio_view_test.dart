@@ -13,6 +13,7 @@ import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_search_field.dart';
+import 'package:mornye/widgets/desktop/desktop_push_button.dart';
 import 'package:mornye/widgets/browse_widgets.dart';
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/expressive_button.dart';
@@ -763,6 +764,9 @@ void main() {
       expect(third.dx, first.dx);
       expect(third.dy, greaterThan(first.dy));
 
+      // The genre and country pull-downs are small capsule push buttons.
+      expect(find.byType(DesktopPushButton), findsNWidgets(2));
+      expect(find.widgetWithText(DesktopPushButton, 'Genres'), findsOneWidget);
       await tester.tap(find.text('Genres'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Jazz').last);
