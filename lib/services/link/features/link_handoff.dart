@@ -687,12 +687,14 @@ class LinkHandoff {
 
   /// Takes over what the desktop plays (`GET handoff/current`), then pauses
   /// the desktop. The phone starts playing even when the desktop was paused:
-  /// the listener asked to continue here.
-  Future<LinkContinueResult> continueOnPhone() async {
+  /// the listener asked to continue here. [target] names the
+  /// `connect.devices` device to take over; without it the host's default.
+  Future<LinkContinueResult> continueOnPhone({String? target}) async {
+    final routed = target ?? this.target;
     final current = LinkHandoffQueue.fromJson(
       await client.get(
         LinkOps.handoffCurrent,
-        linkTargetQuery(const {}, target),
+        linkTargetQuery(const {}, routed),
       ),
     );
     final result = await play(
@@ -714,7 +716,7 @@ class LinkHandoff {
           const LinkCommand(LinkActions.pause, {
             'continueOnPhone': true,
           }).toJson(),
-          target,
+          routed,
         ),
       );
     }

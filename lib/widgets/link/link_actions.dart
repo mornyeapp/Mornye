@@ -96,13 +96,17 @@ Future<void> linkPlayOnDesktop(
 }
 
 /// "Continue on this phone": takes over what the desktop plays.
-Future<void> linkContinueOnPhone(BuildContext context, WidgetRef ref) async {
+Future<void> linkContinueOnPhone(
+  BuildContext context,
+  WidgetRef ref, {
+  String? target,
+}) async {
   final handoff = ref.read(linkHandoffProvider);
   if (handoff == null) return;
-  final target = ref.read(linkPlaysOnDesktopProvider.notifier);
+  final playback = ref.read(linkPlaysOnDesktopProvider.notifier);
   try {
-    final result = await handoff.continueOnPhone();
-    if (result.started) target.set(false);
+    final result = await handoff.continueOnPhone(target: target);
+    if (result.started) playback.set(false);
     if (!context.mounted) return;
     final l10n = context.l10n;
     if (!result.started) {

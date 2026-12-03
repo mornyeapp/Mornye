@@ -176,7 +176,10 @@ class LinkDevicesSheet extends ConsumerWidget {
         children: [
           SettingsGroup(
             children: [
-              if (connectDevices.enabled) ...[
+              // Until the host lists its devices (or when it could not), the
+              // phone and the paired computer stay choosable as before.
+              if (connectDevices.enabled &&
+                  connectDevices.devices.isNotEmpty) ...[
                 for (final device in connectDevices.devices)
                   SettingsItem(
                     key: ValueKey('link-connect-device-${device.id}'),
@@ -332,7 +335,13 @@ Future<void> _chooseConnectDevice(
   }
   if (!context.mounted) return;
   if (device.self) {
-    await linkContinueOnPhone(context, ref);
+    // Take over the device that plays, which need not be the host's default
+    // routing target.
+    await linkContinueOnPhone(
+      context,
+      ref,
+      target: active == null || active.self ? null : active.id,
+    );
   } else if (active == null || active.self) {
     // Nothing plays elsewhere: what the phone holds moves there, with the
     // songs only the phone has. `transfer` would find nothing to move.
