@@ -19,7 +19,9 @@ import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/runtime_profile_provider.dart'
     show lowEndDeviceProvider;
 import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/providers/song_lyrics_offset_provider.dart';
 import 'package:mornye/screens/equalizer_screen.dart';
+import 'package:mornye/screens/lyrics_share_screen.dart';
 import 'package:mornye/services/playback_deck.dart' show playbackTempoSupport;
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/cover_palette.dart' show CoverSourceColorBuilder;
@@ -863,6 +865,52 @@ class DesktopPlayerMenuExtra {
 
 /// Opens the playing song's actions, including the desktop Equalizer entry,
 /// above the button at [context] or [anchor]; [extras] end the menu.
+/// Opens the lyric card page for the playing song, with the line being sung
+/// selected. Reads the lyrics first when no lyrics panel has.
+Future<void> _sharePlayingLyrics(
+  BuildContext context,
+  WidgetRef ref,
+  MediaItem mediaItem,
+  PlayerMetadataController metadata,
+) async {
+  if (metadata.lyrics.isEmpty) {
+    await metadata.load(mediaItem, inspectUnresolvedContentUri: true);
+    if (metadata.loading) {
+      final loaded = Completer<void>();
+      void listener() {
+        if (metadata.loading || loaded.isCompleted) return;
+        loaded.complete();
+      }
+
+      metadata.addListener(listener);
+      await loaded.future.timeout(
+        const Duration(seconds: 10),
+        onTimeout: () {},
+      );
+      metadata.removeListener(listener);
+    }
+  }
+  if (!context.mounted ||
+      ref.read(currentMediaItemProvider).value?.id != mediaItem.id) {
+    return;
+  }
+  if (metadata.lyrics.isEmpty) {
+    showAppSnackBar(context, content: Text(context.l10n.nowPlayingNoLyrics));
+    return;
+  }
+  await openLyricsShare(
+    context,
+    mediaItem: mediaItem,
+    lyrics: metadata.lyrics,
+    position: ref.read(playbackStateProvider).value?.position,
+    offset: Duration(
+      milliseconds: ref.read(
+        lyricsOffsetMsForSongProvider(songLyricsOffsetKeyOf(mediaItem)),
+      ),
+    ),
+  );
+}
+
 Future<void> showDesktopPlayerMoreMenu(
   BuildContext context,
   WidgetRef ref, {
@@ -1020,6 +1068,7 @@ Future<void> showDesktopPlayerMoreMenu(
                   icon: CupertinoIcons.share,
                   disclosure: true,
                 ),
+                row(menuContext, 'shareLyrics', l10n.lyricsShareTitle),
                 if (songFile != null && playerFileShareSupported)
                   row(
                     menuContext,
@@ -1104,6 +1153,8 @@ Future<void> showDesktopPlayerMoreMenu(
         title: mediaItem.title,
         artist: mediaItem.artist ?? '',
       );
+    case 'shareLyrics':
+      await _sharePlayingLyrics(context, ref, mediaItem, metadata);
     case 'shareFile':
       if (songFile != null) {
         await sharePlayingSongFile(context, mediaItem, songFile);

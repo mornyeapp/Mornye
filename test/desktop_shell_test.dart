@@ -2155,6 +2155,11 @@ void main() {
 
     await choose('Downloads');
     expect(links, ['downloads']);
+    // Share lyrics is offered, and says so when the song has none.
+    await choose('Share lyrics');
+    expect(find.text('No lyrics in this file'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 10));
+    await tester.pumpAndSettle();
     // The sleep timer opens from the menu and sets its stop.
     await choose('Sleep timer');
     // Its choices are the panel's small rows, not the phone's group.
