@@ -7,6 +7,8 @@ import 'package:mornye/services/network_playback_cache.dart';
 import 'package:mornye/services/source_deletion_events.dart';
 import 'package:path/path.dart' as p;
 
+import 'support/async_utils.dart' show until;
+
 const _a = 'network://nas/Album/01.flac';
 const _b = 'network://nas/Album/02.flac';
 const _c = 'network://nas/Album/03.flac';
@@ -354,8 +356,14 @@ void main() {
       expect(await first.ready(_a, _wait), isTrue);
       first.want([]);
       final kept = p.basename((await first.lookup(_a))!);
-      await Future<void>.delayed(const Duration(milliseconds: 20));
       final directory = p.join(root.path, 'cache');
+      final index = File(p.join(directory, 'index.json'));
+      await until(() {
+        if (!index.existsSync()) return false;
+        final entries =
+            (jsonDecode(index.readAsStringSync()) as Map)['entries'] as List;
+        return entries.any((entry) => (entry as Map)['file'] == kept);
+      }, 'the downloaded copy to be saved in the cache index');
       await File(p.join(directory, 'stale.part')).writeAsString('half');
       await File(p.join(directory, 'orphan.flac')).writeAsString('old');
 
