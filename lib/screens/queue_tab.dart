@@ -117,6 +117,7 @@ import 'package:mornye/widgets/two_finger_pinch_listener.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/desktop/compact_menu.dart' show CompactMenuPress;
 import 'package:mornye/widgets/desktop/context_menu.dart';
+import 'package:mornye/widgets/desktop/desktop_album_grid.dart';
 import 'package:mornye/widgets/home_pin_action.dart';
 import 'package:mornye/widgets/desktop/desktop_download_row.dart';
 import 'package:mornye/widgets/desktop/desktop_info_section.dart'
@@ -1329,6 +1330,16 @@ class _QueueTabState extends ConsumerState<QueueTab> {
                         ? context.l10n.searchPlaylists
                         : context.l10n.searchSongs,
                     actions: [
+                      // A computer makes playlists from the toolbar.
+                      if (toolbarSearch &&
+                          widget.librarySection == 'playlists' &&
+                          !_isPlaylistSelectionMode)
+                        IconButton(
+                          key: const ValueKey('playlists-toolbar-create'),
+                          tooltip: context.l10n.collectionCreatePlaylist,
+                          icon: const AppIcon.adaptive(Icons.add),
+                          onPressed: () => _showCreatePlaylistDialog(context),
+                        ),
                       if (showSearchField && toolbarSearch)
                         _toolbarSearchField(
                           const ValueKey('library-toolbar-search'),

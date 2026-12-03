@@ -32,6 +32,7 @@ import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_search_field.dart';
+import 'package:mornye/widgets/desktop/desktop_album_grid.dart';
 import 'package:mornye/widgets/animated_library_sliver_grid.dart';
 import 'package:mornye/widgets/library_directory_view.dart';
 import 'package:mornye/widgets/settings_form_choice.dart'
@@ -1357,6 +1358,53 @@ void main() {
     expect(tester.getSize(field).width, 220);
     expect(tester.getSize(field).height, AppSearchField.compactHeight);
     expect(find.text(l10n.libraryFindIn(l10n.searchPlaylists)), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a Mornye computer sets playlists in the album grid', (
+    tester,
+  ) async {
+    final now = DateTime(2026);
+    await pumpLibrary(
+      tester,
+      desktop: true,
+      mornye: true,
+      librarySection: 'playlists',
+      playlists: [
+        for (final name in ['First list', 'Second list'])
+          UserPlaylistCollection(
+            id: name,
+            name: name,
+            createdAt: now,
+            updatedAt: now,
+            tracks: const [],
+          ),
+      ],
+    );
+    final l10n = l10nOf(tester);
+    // No count row or text button: Create playlist is a toolbar button.
+    expect(find.text(l10n.queuePlaylistCount(2)), findsNothing);
+    expect(find.text(l10n.collectionCreatePlaylist), findsNothing);
+    expect(
+      find.byKey(const ValueKey('playlists-toolbar-create')),
+      findsOneWidget,
+    );
+    // Tiles keep the album grid's margin, gap and 13 pt captions.
+    final first = tester.getTopLeft(
+      find.byKey(const ValueKey('plgrid_First list')),
+    );
+    final second = tester.getTopLeft(
+      find.byKey(const ValueKey('plgrid_Second list')),
+    );
+    final width = tester
+        .getSize(find.byKey(const ValueKey('plgrid_First list')))
+        .width;
+    expect(first.dx, DesktopAlbumGrid.edge);
+    expect(
+      second.dx - first.dx - width,
+      moreOrLessEquals(DesktopAlbumGrid.spacing),
+    );
+    expect(tester.widget<Text>(find.text('First list')).style?.fontSize, 13);
     expect(tester.takeException(), isNull);
   });
 
