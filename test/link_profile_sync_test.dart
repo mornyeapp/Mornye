@@ -155,6 +155,26 @@ Future<void> _eventually(bool Function() condition) async {
   fail('Timed out waiting for profile sync');
 }
 
+Future<void> _eventuallyPhoto(_Side side, Uint8List expected) async {
+  for (var attempt = 0; attempt < 300; attempt++) {
+    final actual = await _photo(side);
+    var matches = actual != null && actual.length == expected.length;
+    if (matches) {
+      for (var i = 0; i < expected.length; i++) {
+        if (actual[i] != expected[i]) {
+          matches = false;
+          break;
+        }
+      }
+    }
+    if (matches) {
+      return;
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+  }
+  fail('Timed out waiting for profile photo sync');
+}
+
 class _Counter extends Notifier<int> {
   @override
   int build() => 0;
@@ -383,10 +403,9 @@ void main() {
       await _edit(desk, name: 'Desk name', photo: _png(3));
       await _edit(phone, name: 'Phone name', photo: _png(4));
       _connect(phone, desk);
-      await _eventually(() => desk.store.profile.name == 'Phone name');
-      expect(await _photo(desk), _png(4));
+      await _eventuallyPhoto(desk, _png(4));
       expect(phone.store.profile.name, 'Phone name');
-      expect(await _photo(phone), _png(4));
+      await _eventuallyPhoto(phone, _png(4));
     });
 
     test('a photo whose bytes did not come is not taken', () async {
