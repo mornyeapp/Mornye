@@ -698,6 +698,12 @@ class MornyeTabBar extends ConsumerWidget {
   /// Side of the circle the glass folds into.
   static const double foldedSize = 52;
 
+  /// A floating tab's least height; with the pill's padding the glass capsule
+  /// is the reference phone's 56 pt. The frosted bar keeps 64, which the
+  /// fold's 60 pt compact row must stay under.
+  static const double floatingItemHeight = 46;
+  static const double floatingCapsuleHeight = floatingItemHeight + 10;
+
   final List<NavigationDestination> destinations;
   final int selectedIndex;
   final ValueChanged<int> onSelected;
@@ -802,7 +808,9 @@ class MornyeTabBar extends ConsumerWidget {
           ],
         ),
         itemBuilder: (context, index, selected) => ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 54),
+          constraints: BoxConstraints(
+            minHeight: floating ? floatingItemHeight : 54,
+          ),
           child: Padding(
             padding: EdgeInsets.symmetric(vertical: floating ? 0 : 6),
             child: Column(
