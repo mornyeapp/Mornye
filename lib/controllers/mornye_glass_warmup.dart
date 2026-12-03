@@ -87,8 +87,8 @@ Future<void> _rasterize(ui.FlutterView view) async {
             data: MediaQueryData(
               size: size,
               devicePixelRatio: view.devicePixelRatio,
-              disableAnimations:
-                  accessibility.disableAnimations || accessibility.reduceMotion,
+              disableAnimations: accessibility.disableAnimations,
+              reduceMotion: accessibility.reduceMotion,
             ),
             child: Theme(
               data: MornyeTheme.build(Brightness.dark),
