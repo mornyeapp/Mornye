@@ -297,6 +297,11 @@ final linkProfileSyncRunnerProvider =
       () => LinkPreferenceSyncRunner(linkProfileSyncGroup),
     );
 
+final linkProfileSyncRunnerForServerProvider =
+    NotifierProvider.family<LinkPreferenceSyncRunner, void, String>(
+      (serverId) => LinkPreferenceSyncRunner(linkProfileSyncGroup, serverId),
+    );
+
 /// Registers the profile exchange on the host's [router] and watches this
 /// device's own profile edits.
 void registerLinkProfileSyncHandlers(

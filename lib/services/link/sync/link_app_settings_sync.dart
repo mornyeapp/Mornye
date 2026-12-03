@@ -121,6 +121,12 @@ final linkAppSettingsSyncRunnerProvider =
       () => LinkPreferenceSyncRunner(linkAppSettingsSyncGroup),
     );
 
+final linkAppSettingsSyncRunnerForServerProvider =
+    NotifierProvider.family<LinkPreferenceSyncRunner, void, String>(
+      (serverId) =>
+          LinkPreferenceSyncRunner(linkAppSettingsSyncGroup, serverId),
+    );
+
 /// Registers the app settings exchange on the host's [router] and watches
 /// this device's own edits of them.
 void registerLinkAppSettingsSyncHandlers(

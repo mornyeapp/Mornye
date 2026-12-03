@@ -287,10 +287,25 @@ class MornyeApp extends ConsumerWidget {
     // remote control features running.
     if (ref.read(linkClientSupportedProvider)) {
       ref.listen(linkClientControllerProvider, (_, _) {});
-      ref.listen(linkSyncRunnerProvider, (_, _) {});
-      ref.listen(linkSoundSyncRunnerProvider, (_, _) {});
-      ref.listen(linkProfileSyncRunnerProvider, (_, _) {});
-      ref.listen(linkAppSettingsSyncRunnerProvider, (_, _) {});
+      for (final server in ref.read(linkClientControllerProvider).servers) {
+        ref.read(linkSyncRunnerForServerProvider(server.serverId));
+        ref.read(linkSoundSyncRunnerForServerProvider(server.serverId));
+        ref.read(linkProfileSyncRunnerForServerProvider(server.serverId));
+        ref.read(linkAppSettingsSyncRunnerForServerProvider(server.serverId));
+      }
+      ref.listen(
+        linkClientControllerProvider.select((state) => state.servers),
+        (_, servers) {
+          for (final server in servers) {
+            ref.read(linkSyncRunnerForServerProvider(server.serverId));
+            ref.read(linkSoundSyncRunnerForServerProvider(server.serverId));
+            ref.read(linkProfileSyncRunnerForServerProvider(server.serverId));
+            ref.read(
+              linkAppSettingsSyncRunnerForServerProvider(server.serverId),
+            );
+          }
+        },
+      );
       ref.listen(linkPhoneFeaturesProvider, (_, _) {});
       ref.listen(linkTransferOfferNoticesProvider, (_, _) {});
       // Hides a computer's songs while it is not connected.

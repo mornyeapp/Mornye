@@ -156,6 +156,9 @@ class LinkActiveClient extends Notifier<LinkClientApi?> {
 final linkActiveClientProvider =
     NotifierProvider<LinkActiveClient, LinkClientApi?>(LinkActiveClient.new);
 
+/// Resolves a live Link session by owning computer id. Unlike
+/// [linkActiveClientProvider], this never follows the playback destination.
+
 /// Requests a background session on platforms that otherwise suspend an idle
 /// Link session. Android already keeps paired phones available through its
 /// connected-device service. The app root sets this while the desktop plays

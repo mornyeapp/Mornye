@@ -200,8 +200,7 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
 
   String _status(LinkClientState state, LinkServerRecord record) {
     final l10n = context.l10n;
-    if (record.serverId != state.activeServerId) return l10n.linkStateInactive;
-    return switch (state.connection) {
+    return switch (state.connectionFor(record.serverId)) {
       LinkConnectionState.connected => l10n.linkStateConnected,
       LinkConnectionState.connecting => l10n.linkStateConnecting,
       LinkConnectionState.disconnected => l10n.linkStateDisconnected,
@@ -210,7 +209,6 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
 
   List<Widget> _notices(LinkClientState state) {
     final l10n = context.l10n;
-    final active = state.activeServer;
     final permissionDenied =
         state.discovery == LinkDiscoveryStatus.permissionDenied ||
         state.issue == LinkSessionIssue.localNetworkPermission;
@@ -235,61 +233,73 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
           title: l10n.linkWifiOffTitle,
           message: l10n.linkWifiOffMessage,
         ),
-      if (active != null &&
-          state.connection != LinkConnectionState.connected &&
-          (state.issue == LinkSessionIssue.certificate ||
-              state.certificateChanged(active)))
-        SettingsInfoCard(
-          tone: SettingsInfoTone.error,
-          icon: Icons.gpp_maybe_outlined,
-          title: l10n.linkErrorCertificateTitle,
-          message: l10n.linkIssueCertificate(active.name),
-          action: AppActionButton(
-            onPressed: _busy ? null : () => _pairAgain(active),
-            icon: const Icon(Icons.link),
-            label: Text(l10n.linkPairAgain),
-            tonal: true,
+      for (final record in state.servers)
+        if (state.connectionFor(record.serverId) !=
+                LinkConnectionState.connected &&
+            (state.issueFor(record.serverId) == LinkSessionIssue.certificate ||
+                state.certificateChanged(record)))
+          SettingsInfoCard(
+            tone: SettingsInfoTone.error,
+            icon: Icons.gpp_maybe_outlined,
+            title: l10n.linkErrorCertificateTitle,
+            message: l10n.linkIssueCertificate(record.name),
+            action: AppActionButton(
+              onPressed: _busy ? null : () => _pairAgain(record),
+              icon: const Icon(Icons.link),
+              label: Text(l10n.linkPairAgain),
+              tonal: true,
+            ),
+          )
+        else if (state.connectionFor(record.serverId) !=
+                LinkConnectionState.connected &&
+            state.issueFor(record.serverId) == LinkSessionIssue.unauthorized)
+          SettingsInfoCard(
+            tone: SettingsInfoTone.error,
+            icon: Icons.link_off,
+            message: l10n.linkIssueUnauthorized(record.name),
+            action: AppActionButton(
+              onPressed: _busy ? null : () => _pairAgain(record),
+              icon: const Icon(Icons.link),
+              label: Text(l10n.linkPairAgain),
+              tonal: true,
+            ),
+          )
+        else if (state.connectionFor(record.serverId) !=
+                LinkConnectionState.connected &&
+            state.issueFor(record.serverId) == LinkSessionIssue.incompatible)
+          SettingsInfoCard(
+            tone: SettingsInfoTone.warning,
+            icon: Icons.system_update_outlined,
+            message: l10n.linkIssueIncompatible(record.name),
           ),
-        )
-      else if (active != null &&
-          state.connection != LinkConnectionState.connected &&
-          state.issue == LinkSessionIssue.unauthorized)
-        SettingsInfoCard(
-          tone: SettingsInfoTone.error,
-          icon: Icons.link_off,
-          message: l10n.linkIssueUnauthorized(active.name),
-          action: AppActionButton(
-            onPressed: _busy ? null : () => _pairAgain(active),
-            icon: const Icon(Icons.link),
-            label: Text(l10n.linkPairAgain),
-            tonal: true,
-          ),
-        )
-      else if (active != null &&
-          state.connection != LinkConnectionState.connected &&
-          state.issue == LinkSessionIssue.incompatible)
-        SettingsInfoCard(
-          tone: SettingsInfoTone.warning,
-          icon: Icons.system_update_outlined,
-          message: l10n.linkIssueIncompatible(active.name),
-        ),
     ];
   }
 
   Widget _pairedRow(LinkClientState state, LinkServerRecord record) {
     final l10n = context.l10n;
     final active = record.serverId == state.activeServerId;
+    final connection = state.connectionFor(record.serverId);
+    final issue = state.issueFor(record.serverId);
     final scheme = Theme.of(context).colorScheme;
     return SettingsItem(
       icon: record.isPhone ? Icons.phone_android : Icons.computer,
       showIconInMornye: true,
-      iconColor: active && state.connection == LinkConnectionState.connected
+      iconColor: issue != null
+          ? scheme.error
+          : connection == LinkConnectionState.connected
           ? scheme.primary
           : null,
       title: record.name,
-      titleTrailing: active && state.servers.length > 1
+      titleTrailing: active
           ? Text(
               l10n.linkActive,
+              style: Theme.of(
+                context,
+              ).textTheme.labelMedium?.copyWith(color: scheme.primary),
+            )
+          : connection == LinkConnectionState.connected
+          ? Text(
+              l10n.linkStateInactive,
               style: Theme.of(
                 context,
               ).textTheme.labelMedium?.copyWith(color: scheme.primary),
@@ -299,8 +309,8 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
       onTap: _busy
           ? null
           : active
-          ? (state.connection == LinkConnectionState.disconnected
-                ? _controller.retry
+          ? (connection == LinkConnectionState.disconnected
+                ? () => _controller.retryServer(record.serverId)
                 : null)
           : () => _controller.setActive(record.serverId),
       trailing: LinkRowAction(

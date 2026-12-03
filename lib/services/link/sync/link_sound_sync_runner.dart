@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mornye/providers/equalizer_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/song_lyrics_offset_provider.dart';
+import 'package:mornye/services/link/client/link_client_controller.dart';
 import 'package:mornye/services/link/link_client_api.dart';
 import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/services/link/sync/link_sound_sync_protocol.dart';
@@ -184,9 +185,10 @@ final linkSoundSyncGroup = LinkSyncGroup(
 ///
 /// App-lifetime on phones: the app root keeps it alive.
 class LinkPreferenceSyncRunner extends Notifier<void> {
-  LinkPreferenceSyncRunner(this._group);
+  LinkPreferenceSyncRunner(this._group, [this._serverId]);
 
   final LinkSyncGroup _group;
+  final String? _serverId;
 
   LinkClientApi? _client;
   StreamSubscription<LinkConnectionState>? _states;
@@ -202,6 +204,15 @@ class LinkPreferenceSyncRunner extends Notifier<void> {
   @override
   void build() {
     ref.onDispose(_detach);
+    if (_serverId != null) {
+      final client = ref.watch(linkClientForServerProvider(_serverId));
+      _attach(client);
+      ref.listen(
+        linkClientForServerProvider(_serverId),
+        (_, client) => _attach(client),
+      );
+      return;
+    }
     ref.listen(linkActiveClientProvider, (_, client) => _attach(client));
     ref.listen(_group.option, (previous, option) {
       if (previous?.enabled == option.enabled) return;
@@ -366,9 +377,14 @@ class LinkPreferenceSyncRunner extends Notifier<void> {
 }
 
 class LinkSoundSyncRunner extends LinkPreferenceSyncRunner {
-  LinkSoundSyncRunner() : super(linkSoundSyncGroup);
+  LinkSoundSyncRunner([String? serverId]) : super(linkSoundSyncGroup, serverId);
 }
 
 final linkSoundSyncRunnerProvider = NotifierProvider<LinkSoundSyncRunner, void>(
   LinkSoundSyncRunner.new,
 );
+
+final linkSoundSyncRunnerForServerProvider =
+    NotifierProvider.family<LinkSoundSyncRunner, void, String>(
+      (serverId) => LinkSoundSyncRunner(serverId),
+    );

@@ -65,12 +65,17 @@ PlayableMedia? linkDesktopPlayable(TrackRef ref, LinkServerRecord? server) {
 /// seconds, then title and artist with the duration within two seconds),
 /// else the desktop song streamed through [server]'s Subsonic connection.
 class LinkTrackResolver {
-  const LinkTrackResolver({required this.lookup, this.server});
+  const LinkTrackResolver({
+    required this.lookup,
+    this.server,
+    this.servers = const {},
+  });
 
   final LinkLibraryLookup lookup;
 
   /// The paired desktop, whose song ids the phone can stream.
   final LinkServerRecord? server;
+  final Map<String, LinkServerRecord> servers;
 
   static const durationToleranceMs = 2000;
 
@@ -112,12 +117,16 @@ class LinkTrackResolver {
       if (media != null) return media;
     }
 
-    final desktop = linkDesktopPlayable(ref, server);
+    final owner = ref.serverId == null
+        ? server
+        : servers[ref.serverId!] ??
+              (server?.serverId == ref.serverId ? server : null);
+    final desktop = linkDesktopPlayable(ref, owner);
     if (desktop != null) {
       // A row scanned from this desktop already carries its cover and tags.
       for (final track in network) {
         if (track.media.source == desktop.source ||
-            linkDesktopSongId(track.media.source, server!) == ref.songId) {
+            linkDesktopSongId(track.media.source, owner!) == ref.songId) {
           return track.media;
         }
       }
@@ -136,10 +145,15 @@ class LinkTrackResolver {
 /// one is looked up once in the phone's records and remembered; until then
 /// the ref built from the item alone stands in.
 class LinkTrackRefCache {
-  LinkTrackRefCache({required this.lookup, this.server});
+  LinkTrackRefCache({
+    required this.lookup,
+    this.server,
+    this.servers = const {},
+  });
 
   final LinkLibraryLookup lookup;
   final LinkServerRecord? server;
+  final Map<String, LinkServerRecord> servers;
   final _refs = <String, TrackRef>{};
 
   static const _limit = 2000;

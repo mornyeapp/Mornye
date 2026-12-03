@@ -103,7 +103,9 @@ class LinkDesktopRemote extends Notifier<LinkRemoteState> {
     final client = _client = ref.watch(linkPhoneClientProvider);
     if (client == null) return const LinkRemoteState();
     final messages = client.messages.listen((message) {
-      if (_client == client) _onMessage(message);
+      if (_client == client && ref.read(linkPhoneClientProvider) == client) {
+        _onMessage(message);
+      }
     });
     final connections = client.connectionStates.listen((connection) {
       if (!ref.mounted || _client != client) return;

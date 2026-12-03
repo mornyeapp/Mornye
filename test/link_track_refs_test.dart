@@ -57,6 +57,29 @@ void main() {
       expect(foreign.serverId, isNull);
     });
 
+    test('a song owned by host B keeps host B in its TrackRef', () {
+      const other = LinkServerRecord(
+        serverId: 'server-2',
+        name: 'Other',
+        connectionId: 'conn-2',
+        address: 'https://192.0.2.11:8443',
+        fingerprint: 'ef',
+      );
+      final media = PlayableMedia(
+        id: 'network-b',
+        source: linkDesktopSongSource(other, 'song-b'),
+        title: 'Host B',
+        artist: 'Artist',
+      );
+      final ref = linkTrackRefFromMedia(media, server: other);
+      expect(ref.serverId, 'server-2');
+      expect(ref.songId, 'song-b');
+      expect(
+        linkDesktopPlayable(ref, other)?.source,
+        linkDesktopSongSource(other, 'song-b'),
+      );
+    });
+
     test('queue items, history, Library rows and search tracks', () {
       final item = linkMediaItem(linkDesktopMedia('s1', title: 'One'));
       final fromItem = linkTrackRefFromMediaItem(item, server: linkTestServer);

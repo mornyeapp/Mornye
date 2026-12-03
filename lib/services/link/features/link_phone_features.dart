@@ -14,6 +14,7 @@ import 'package:mornye/providers/system_volume_provider.dart';
 import 'package:mornye/services/history_database.dart';
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/services/notification_service.dart';
+import 'package:mornye/services/link/client/link_client_controller.dart';
 import 'package:mornye/services/link/features/link_auto_keep.dart';
 import 'package:mornye/services/link/features/link_handoff.dart';
 import 'package:mornye/services/link/features/link_library_lookup.dart';
@@ -77,19 +78,25 @@ final linkPhonePlayerProvider = Provider<LinkPhonePlayer>(
 );
 
 /// Queue item refs for the paired desktop, remembered for its session.
-final linkTrackRefCacheProvider = Provider<LinkTrackRefCache>(
-  (ref) => LinkTrackRefCache(
+final linkTrackRefCacheProvider = Provider<LinkTrackRefCache>((ref) {
+  final state = ref.watch(linkClientControllerProvider);
+  final servers = {for (final server in state.servers) server.serverId: server};
+  return LinkTrackRefCache(
     lookup: ref.watch(linkLibraryLookupProvider),
     server: ref.watch(linkPhoneClientProvider)?.server,
-  ),
-);
+    servers: servers,
+  );
+});
 
-final linkTrackResolverProvider = Provider<LinkTrackResolver>(
-  (ref) => LinkTrackResolver(
+final linkTrackResolverProvider = Provider<LinkTrackResolver>((ref) {
+  final state = ref.watch(linkClientControllerProvider);
+  final servers = {for (final server in state.servers) server.serverId: server};
+  return LinkTrackResolver(
     lookup: ref.watch(linkLibraryLookupProvider),
     server: ref.watch(linkPhoneClientProvider)?.server,
-  ),
-);
+    servers: servers,
+  );
+});
 
 /// Sends this phone's song files to the paired desktop. One instance for the
 /// app, so a new handoff stops the uploads of the one before.
