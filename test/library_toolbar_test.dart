@@ -1408,6 +1408,52 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets(
+    'a Mornye computer keeps Loved with the playlists, not on Songs',
+    (tester) async {
+      final now = DateTime(2026);
+      final loved = [
+        CollectionTrackEntry(
+          key: 'example:1',
+          addedAt: now,
+          track: Track(
+            id: 'example:1',
+            name: 'Loved song',
+            artistName: 'Example Artist',
+            albumName: 'Example Album',
+            duration: 180,
+            source: 'example',
+          ),
+        ),
+      ];
+      await pumpLibrary(
+        tester,
+        desktop: true,
+        mornye: true,
+        librarySection: 'playlists',
+        loved: loved,
+      );
+      final l10n = l10nOf(tester);
+      expect(
+        find.byKey(const ValueKey('plgrid_special_loved')),
+        findsOneWidget,
+      );
+      expect(find.text(l10n.collectionLoved), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await pumpLibrary(
+        tester,
+        desktop: true,
+        mornye: true,
+        librarySection: 'songs',
+        loved: loved,
+      );
+      // The Songs table lists songs alone.
+      expect(find.text(l10n.collectionLoved), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('Material counts Loved with the playlists it leads', (
     tester,
   ) async {

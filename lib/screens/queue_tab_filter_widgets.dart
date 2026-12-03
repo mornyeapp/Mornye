@@ -232,11 +232,17 @@ extension _QueueTabFilterWidgets on _QueueTabState {
     // The tab-root Library keeps Songs to songs: collections live on the
     // Playlists page. Section pages opened from Mornye keep them inline.
     final rootLibrary = widget.librarySection == null;
-    final collectionEntries = filterMode == 'all' && !rootLibrary
+    // A Mornye computer's Songs table is songs alone as well: its
+    // collections lead All Playlists.
+    final desktopSections =
+        context.isMornye && isDesktopPlatform && !rootLibrary;
+    final collectionEntries =
+        filterMode == 'all' && !rootLibrary && !desktopSections
         ? _getVisibleCollectionEntries(collectionState)
         : const <_CollectionEntry>[];
     final collectionCount = collectionEntries.length;
-    final specialEntries = filterMode == 'playlists' && rootLibrary
+    final specialEntries =
+        filterMode == 'playlists' && (rootLibrary || desktopSections)
         ? _getVisibleCollectionEntries(collectionState)
               .where((entry) => entry.type != _CollectionEntryType.playlist)
               .toList(growable: false)
@@ -293,8 +299,7 @@ extension _QueueTabFilterWidgets on _QueueTabState {
     }
 
     // A computer sets playlists in the album grid's columns and margin.
-    final desktopPlaylistGrid =
-        context.isMornye && isDesktopPlatform && !rootLibrary;
+    final desktopPlaylistGrid = desktopSections;
 
     // Wishlist, Loved and Favorite artists lead the playlists grid.
     Widget playlistGridCell(BuildContext context, int index) {
