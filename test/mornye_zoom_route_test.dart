@@ -318,4 +318,35 @@ void main() {
     expect(find.text('page'), findsNothing);
     expect(_navigatorKey.currentState!.userGestureInProgress, isFalse);
   });
+
+  testWidgets('a page pushed over the zoomed page moves it aside, a card '
+      'zoomed over it leaves it in place', (tester) async {
+    await _pumpApp(tester);
+    await tester.tap(find.byKey(_cardKey));
+    await tester.pumpAndSettle();
+    final navigator = _navigatorKey.currentState!;
+
+    navigator.push(
+      SteadyPageRoute<void>(builder: (_) => const Scaffold(body: Text('next'))),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(_page(tester).left, lessThan(0));
+    await tester.pumpAndSettle();
+    navigator.pop();
+    await tester.pumpAndSettle();
+    expect(_page(tester).left, 0);
+
+    navigator.push(
+      MornyeZoomPageRoute<void>(
+        builder: (_) => const Scaffold(body: Text('next')),
+        cardBounds: () => _card,
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(tester.getRect(find.byKey(_pageKey, skipOffstage: false)).left, 0);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
 }
