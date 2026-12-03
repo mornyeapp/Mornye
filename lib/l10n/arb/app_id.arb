@@ -11769,6 +11769,7 @@
   "linkPhoneHostRevokeMessage": "Perangkat ini harus dipasangkan lagi sebelum dapat terhubung ke ponsel ini.",
   "playlistEditOrder": "Ubah urutan",
   "playlistEditOrderDescription": "Seret lagu lewat pegangannya, atau sentuh lama, untuk memindahkannya.",
+  "playlistEditOrderDescriptionPointer": "Seret lagu lewat pegangannya untuk memindahkannya.",
   "playlistEditOrderSaved": "Urutan playlist disimpan",
   "collectionOrderSaved": "Urutan lagu disimpan",
   "collectionOrderChanged": "Koleksi ini berubah saat diedit. Silakan atur ulang urutannya.",
