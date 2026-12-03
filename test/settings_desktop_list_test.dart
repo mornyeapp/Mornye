@@ -7,6 +7,7 @@ import 'package:mornye/widgets/app_action_button.dart';
 import 'package:mornye/widgets/app_slider.dart';
 import 'package:mornye/widgets/app_switch.dart';
 import 'package:mornye/widgets/desktop/desktop_push_button.dart';
+import 'package:mornye/widgets/reorderable_priority_item.dart';
 import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_group.dart';
 
@@ -157,4 +158,74 @@ void main() {
     expect(find.byType(DesktopPushButton), findsNothing);
     expect(tester.takeException(), isNull);
   });
+
+  for (final desktop in [true, false]) {
+    testWidgets(
+      'an order row is ${desktop ? 'plain on a computer' : 'a card '
+                'on a phone'}',
+      (tester) async {
+        debugDesktopPlatformOverride = desktop;
+        addTearDown(() => debugDesktopPlatformOverride = null);
+        tester.view.physicalSize = const Size(900, 1200);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        await tester.pumpWidget(
+          ProviderScope(
+            child: MaterialApp(
+              theme: MornyeTheme.build(Brightness.light),
+              home: MornyeSettingsTheme(
+                child: Scaffold(
+                  body: Builder(
+                    builder: (context) => CustomScrollView(
+                      slivers: [
+                        SliverPriorityPadding(
+                          sliver: SliverReorderableList(
+                            proxyDecorator: priorityDragProxy(context),
+                            itemCount: 2,
+                            itemBuilder: (context, index) =>
+                                ReorderablePriorityItem(
+                                  key: ValueKey(index),
+                                  index: index,
+                                  isFirst: index == 0,
+                                  isLast: index == 1,
+                                  icon: Icons.extension,
+                                  iconColor: Colors.blue,
+                                  name: 'Example source ${index + 1}',
+                                  subtitle: 'Example note',
+                                ),
+                            onReorderItem: (_, _) {},
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle(const Duration(milliseconds: 16));
+
+        final fills = find.descendant(
+          of: find.byType(ReorderablePriorityItem),
+          matching: find.byType(Material),
+        );
+        final rules = find.descendant(
+          of: find.byType(ReorderablePriorityItem),
+          matching: find.byType(Divider),
+        );
+        if (desktop) {
+          expect(fills, findsNothing);
+          // One hairline, between the two rows.
+          expect(rules, findsOneWidget);
+          // The column's edge, the row's padding and the number's slot.
+          expect(tester.getTopLeft(find.text('Example source 1')).dx, 34);
+        } else {
+          expect(fills, findsNWidgets(2));
+          expect(rules, findsNothing);
+        }
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
 }

@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/widgets/app_icon.dart';
@@ -22,8 +23,14 @@ Widget formDragProxy(Widget child, int index, Animation<double> animation) =>
 
 /// How a priority list's dragged row looks: scaled on a phone, lifted in
 /// the desktop form.
-ReorderItemProxyDecorator priorityDragProxy(BuildContext context) =>
-    MornyeSettingsForm.of(context) ? formDragProxy : ScaledDragProxy.plain;
+ReorderItemProxyDecorator priorityDragProxy(BuildContext context) {
+  if (MornyeSettingsForm.of(context)) return formDragProxy;
+  if (!MornyeSettingsTheme.desktopList(context)) return ScaledDragProxy.plain;
+  // The dragged row builds outside the page, so it takes the page's themes.
+  final themes = InheritedTheme.capture(from: context, to: null);
+  return (child, index, animation) =>
+      themes.wrap(formDragProxy(child, index, animation));
+}
 
 /// Pads a priority list's rows: the phone's side margins, or the desktop
 /// form's control column with the row numbers just before it.
@@ -34,6 +41,14 @@ class SliverPriorityPadding extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (MornyeSettingsTheme.desktopList(context)) {
+      return SliverPadding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: MornyeSettingsTheme.desktopColumnEdge,
+        ),
+        sliver: sliver,
+      );
+    }
     if (!MornyeSettingsForm.of(context)) {
       return SliverPadding(
         padding: EdgeInsets.symmetric(horizontal: 16 + wideListInset(context)),
@@ -192,9 +207,76 @@ class ReorderablePriorityItem extends StatelessWidget {
     );
   }
 
+  /// A computer's Settings row: a gray number, the name over its note, a
+  /// small handle and a hairline below; the whole row drags.
+  Widget _desktopRow(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final tokens = context.tokens;
+    final trailing = this.trailing;
+    return ReorderableDragStartListener(
+      index: index,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.grab,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: tokens.rowPaddingH,
+                vertical: tokens.rowPaddingV,
+              ),
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: 16,
+                    child: Text(
+                      '${index + 1}',
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(name, style: theme.textTheme.bodyLarge),
+                        Text(
+                          subtitle,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (trailing != null) ...[trailing, const SizedBox(width: 8)],
+                  AppIcon.adaptive(
+                    Icons.drag_handle,
+                    size: 14,
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                ],
+              ),
+            ),
+            if (!isLast)
+              Divider(
+                height: 1,
+                indent: tokens.rowPaddingH,
+                endIndent: tokens.rowPaddingH,
+                color: colorScheme.outlineVariant,
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     if (form) return _formRow(context);
+    if (MornyeSettingsTheme.desktopList(context)) return _desktopRow(context);
     final colorScheme = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
