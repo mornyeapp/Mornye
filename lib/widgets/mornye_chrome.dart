@@ -37,7 +37,9 @@ class MornyeSegmentedControl extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (MornyeSettingsForm.of(context)) {
+    // A computer's Settings takes the small segmented control as well.
+    if (MornyeSettingsForm.of(context) ||
+        MornyeSettingsTheme.desktopList(context)) {
       return SettingsFormSegments(
         labels: labels,
         selectedIndex: selectedIndex,

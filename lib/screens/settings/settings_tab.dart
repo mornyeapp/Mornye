@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' show min;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -836,17 +837,29 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
                       return LayoutBuilder(
                         builder: (context, constraints) {
                           final mediaQuery = MediaQuery.of(context);
+                          // A computer's page keeps to a column at the
+                          // pane's leading edge.
+                          final width = MornyeSettingsTheme.desktopList(context)
+                              ? min(
+                                  constraints.maxWidth,
+                                  MornyeSettingsTheme.desktopColumnWidth,
+                                )
+                              : constraints.maxWidth;
                           // Pages measure the detail pane, not the window.
-                          return MediaQuery(
-                            data: mediaQuery.copyWith(
-                              size: Size(
-                                constraints.maxWidth,
-                                constraints.maxHeight,
+                          return Align(
+                            alignment: AlignmentDirectional.centerStart,
+                            child: SizedBox(
+                              width: width,
+                              child: MediaQuery(
+                                data: mediaQuery.copyWith(
+                                  size: Size(width, constraints.maxHeight),
+                                ),
+                                // A semantics container keeps the detail
+                                // routes' modal barriers from hiding the
+                                // category list.
+                                child: detailChild,
                               ),
                             ),
-                            // A semantics container keeps the detail routes'
-                            // modal barriers from hiding the category list.
-                            child: detailChild,
                           );
                         },
                       );
@@ -913,6 +926,7 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
           hintText: context.l10n.settingsSearchHint,
           clearTooltip: context.l10n.dialogClear,
           samplesBackdrop: false,
+          compact: MornyeSettingsTheme.desktopList(context),
           onChanged: (value) => setState(() => _query = value),
           onClear: () => setState(() => _query = ''),
         ),
@@ -930,7 +944,11 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
             leading: ProfileAvatar(
               name: profile?.name ?? '',
               photoPath: profile?.photoPath,
-              size: mornye ? 36 : 40,
+              size: MornyeSettingsTheme.desktopList(context)
+                  ? 28
+                  : mornye
+                  ? 36
+                  : 40,
             ),
             title: named ? profile!.name : context.l10n.profileSetUp,
             subtitle: traits ?? context.l10n.profileEdit,
@@ -943,7 +961,15 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
 
     if (query.isEmpty) {
       for (final group in groups) {
-        children.add(SizedBox(height: mornye ? 16 : 12));
+        children.add(
+          SizedBox(
+            height: MornyeSettingsTheme.desktopList(context)
+                ? 10
+                : mornye
+                ? 16
+                : 12,
+          ),
+        );
         final last = group.destinations.length - 1;
         for (final (index, destination) in group.destinations.indexed) {
           children.add(
@@ -1240,6 +1266,8 @@ class _CategoryRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final mornye = context.isMornye;
+    // A computer's row is the app sidebar's: 13 pt in a 30 pt row.
+    final desktop = MornyeSettingsTheme.desktopList(context);
     final colorScheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
     final radius = mornye
@@ -1276,7 +1304,13 @@ class _CategoryRow extends StatelessWidget {
                 : null,
             onTap: onTap,
             child: ConstrainedBox(
-              constraints: BoxConstraints(minHeight: mornye ? 36 : 56),
+              constraints: BoxConstraints(
+                minHeight: desktop
+                    ? 30
+                    : mornye
+                    ? 36
+                    : 56,
+              ),
               child: Padding(
                 padding: EdgeInsets.symmetric(
                   horizontal: mornye ? 8 : 16,
@@ -1288,7 +1322,13 @@ class _CategoryRow extends StatelessWidget {
                       data: IconThemeData(color: foreground),
                       child: leading,
                     ),
-                    SizedBox(width: mornye ? 10 : 12),
+                    SizedBox(
+                      width: desktop
+                          ? 8
+                          : mornye
+                          ? 10
+                          : 12,
+                    ),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1297,7 +1337,9 @@ class _CategoryRow extends StatelessWidget {
                           Text(
                             title,
                             style:
-                                (mornye
+                                (desktop
+                                        ? textTheme.bodyLarge
+                                        : mornye
                                         ? textTheme.bodyMedium
                                         : textTheme.labelLarge)
                                     ?.copyWith(
@@ -1363,15 +1405,20 @@ class _CategoryIcon extends StatelessWidget {
             : colorScheme.onSurfaceVariant,
       );
     }
+    final desktop = MornyeSettingsTheme.desktopList(context);
     return Container(
-      width: 24,
-      height: 24,
+      width: desktop ? 20 : 24,
+      height: desktop ? 20 : 24,
       decoration: BoxDecoration(
         color: color[600],
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: BorderRadius.circular(desktop ? 5 : 6),
       ),
       alignment: Alignment.center,
-      child: AppIcon.adaptive(icon, size: 15, color: Colors.white),
+      child: AppIcon.adaptive(
+        icon,
+        size: desktop ? 13 : 15,
+        color: Colors.white,
+      ),
     );
   }
 }

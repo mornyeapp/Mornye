@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_action_button.dart';
+import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
@@ -406,6 +407,15 @@ class _CacheManagementPageState extends ConsumerState<CacheManagementPage> {
   Widget _overviewSurface({required Widget child}) {
     final scheme = Theme.of(context).colorScheme;
     final mornye = context.isMornye;
+    if (MornyeSettingsTheme.desktopList(context)) {
+      // A computer states the estimate as text at the top of the column.
+      final edge =
+          MornyeSettingsTheme.desktopColumnEdge + context.tokens.rowPaddingH;
+      return Padding(
+        padding: EdgeInsets.fromLTRB(edge, 14, edge, 4),
+        child: child,
+      );
+    }
     final content = Padding(padding: const EdgeInsets.all(16), child: child);
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),

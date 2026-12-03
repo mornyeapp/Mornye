@@ -47,12 +47,22 @@ class AppSwitch extends StatelessWidget {
       return Switch(value: value, onChanged: onChanged);
     }
 
-    return _MornyeSwitch(
+    final toggle = _MornyeSwitch(
       value: value,
       onChanged: onChanged,
       semanticLabel: semanticLabel,
     );
+    // A computer's Settings takes the small switch.
+    return MornyeSettingsTheme.desktopList(context)
+        ? SizedBox(
+            height: desktopHeight,
+            child: FittedBox(child: toggle),
+          )
+        : toggle;
   }
+
+  /// The switch's height in a computer's Settings.
+  static const double desktopHeight = 22;
 }
 
 class _MornyeSwitch extends StatefulWidget {

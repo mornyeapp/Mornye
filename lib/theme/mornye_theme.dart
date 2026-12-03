@@ -5,6 +5,8 @@ import 'package:mornye/models/theme_settings.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/page_transitions.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/desktop/desktop_push_button.dart'
+    show DesktopPushButtonScope;
 import 'package:mornye/widgets/mornye_page_sheet.dart'
     show MornyePageSheetScope, mornyePageSheetColor;
 import 'package:mornye/widgets/settings_form.dart' show MornyeSettingsForm;
@@ -538,8 +540,24 @@ extension MornyeThemeContext on BuildContext {
   bool get isMornye => Theme.of(this).extension<MornyeTheme>() != null;
 }
 
+/// Marks a computer's Settings list. Sheets and dialogs capture the themes
+/// they open from; as the nearest one, this hands them the theme outside it.
+class _DesktopSettingsScope extends InheritedTheme {
+  const _DesktopSettingsScope({required this.outside, required super.child});
+
+  final ThemeData outside;
+
+  @override
+  Widget wrap(BuildContext context, Widget child) =>
+      Theme(data: outside, child: child);
+
+  @override
+  bool updateShouldNotify(_DesktopSettingsScope oldWidget) => false;
+}
+
 /// Settings uses iOS's inset grouped surfaces while the music library keeps
-/// its artwork-led, plain background.
+/// its artwork-led, plain background. On a computer it is a plain list in
+/// the desktop's small type instead ([desktopList]).
 class MornyeSettingsTheme extends StatelessWidget {
   const MornyeSettingsTheme({super.key, required this.child});
 
@@ -548,12 +566,74 @@ class MornyeSettingsTheme extends StatelessWidget {
   // Reusing the derived theme keeps rebuilds from notifying the whole page.
   static final _themes = Expando<ThemeData>();
   static final _sheetThemes = Expando<ThemeData>();
+  static final _desktopThemes = Expando<ThemeData>();
+
+  /// Whether Settings draws as a computer's list here: plain rows parted by
+  /// hairlines on the page's own background, in the desktop's small type.
+  static bool desktopList(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<_DesktopSettingsScope>() != null;
+
+  /// The widest a computer's Settings page runs, from its pane's leading
+  /// edge: rows read across a short line, not across a full-screen window.
+  static const double desktopColumnWidth = 740;
+
+  /// A group's inset from the page's edge on a computer.
+  static const double desktopColumnEdge = 10;
+
+  static ThemeData _desktopTheme(ThemeData theme) {
+    final text = theme.textTheme;
+    TextStyle? sized(TextStyle? style, double size, [FontWeight? weight]) =>
+        style?.copyWith(
+          fontSize: size,
+          fontWeight: weight,
+          letterSpacing: 0,
+          height: 1.25,
+        );
+    return theme.copyWith(
+      textTheme: text.copyWith(
+        titleLarge: sized(text.titleLarge, 15, FontWeight.w600),
+        titleMedium: sized(text.titleMedium, 13, FontWeight.w600),
+        titleSmall: sized(text.titleSmall, 12, FontWeight.w600),
+        bodyLarge: sized(text.bodyLarge, 13),
+        bodyMedium: sized(text.bodyMedium, 11),
+        bodySmall: sized(text.bodySmall, 11),
+        labelLarge: sized(text.labelLarge, 13),
+        labelMedium: sized(text.labelMedium, 11),
+      ),
+      extensions: [
+        for (final extension in theme.extensions.values)
+          if (extension is AppTokens)
+            extension.copyWith(
+              rowPaddingH: 8,
+              rowPaddingV: 6,
+              rowPaddingVCompact: 6,
+              rowMinHeight: 22,
+              rowChevronSize: 12,
+              minTouchTarget: 24,
+            )
+          else
+            extension,
+      ],
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     // The desktop Settings form keeps the window's plain background.
     if (!context.isMornye || MornyeSettingsForm.of(context)) return child;
     final theme = Theme.of(context);
+    if (isDesktopPlatform && MornyePageSheetScope.maybeOf(context) == null) {
+      // A page inside Settings is already in the list.
+      if (desktopList(context)) return child;
+      return Theme(
+        data: _desktopThemes[theme] ??= _desktopTheme(theme),
+        child: _DesktopSettingsScope(
+          outside: theme,
+          // The pages' own buttons become capsule push buttons.
+          child: DesktopPushButtonScope(child: child),
+        ),
+      );
+    }
     final dark = theme.brightness == Brightness.dark;
     // A page sheet sits one level up, so its groups take the next fill.
     final inSheet = MornyePageSheetScope.maybeOf(context) != null;

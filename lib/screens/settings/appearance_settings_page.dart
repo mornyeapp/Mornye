@@ -79,8 +79,9 @@ class AppearanceSettingsPage extends ConsumerWidget {
             ),
 
             // The preview draws a phone's tab bar, which the desktop window
-            // does not have, so the Settings form leaves it out.
-            if (!MornyeSettingsForm.of(context))
+            // does not have, so a computer's Settings leaves it out.
+            if (!MornyeSettingsForm.of(context) &&
+                !MornyeSettingsTheme.desktopList(context))
               SliverToBoxAdapter(
                 child: Padding(
                   padding: EdgeInsets.symmetric(

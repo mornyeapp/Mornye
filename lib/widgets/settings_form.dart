@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:flutter/gestures.dart' show kPrimaryButton;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_tokens.dart';
+import 'package:mornye/theme/mornye_theme.dart' show MornyeSettingsTheme;
 import 'package:mornye/widgets/app_icon.dart';
 
 /// Sets the desktop Settings pane in the Mornye style. Inside it the shared
@@ -118,12 +119,15 @@ abstract final class SettingsFormMetrics {
 
 /// A hand-built settings row's padding: [elsewhere] outside the form, and
 /// the form rows' 5 pt above and below inside it, where the group already
-/// sets the row on the control column.
+/// sets the row on the control column. A computer's Settings list starts
+/// the row where its plain rows start.
 EdgeInsetsGeometry settingsRowPadding(
   BuildContext context,
   EdgeInsetsGeometry elsewhere,
 ) => MornyeSettingsForm.of(context)
     ? const EdgeInsets.symmetric(vertical: 5)
+    : MornyeSettingsTheme.desktopList(context)
+    ? EdgeInsets.symmetric(horizontal: context.tokens.rowPaddingH, vertical: 8)
     : elsewhere;
 
 TextStyle _text(BuildContext context, {Color? color, double? size}) {

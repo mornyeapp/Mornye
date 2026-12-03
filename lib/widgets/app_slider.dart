@@ -64,7 +64,10 @@ class AppSlider extends StatelessWidget {
   }
 
   Widget _buildSlider(BuildContext context) {
-    if (!vertical && MornyeSettingsForm.of(context)) {
+    // A computer's Settings takes the thin slider with the small knob.
+    if (!vertical &&
+        (MornyeSettingsForm.of(context) ||
+            MornyeSettingsTheme.desktopList(context))) {
       return SettingsFormSlider(
         value: value,
         min: min,

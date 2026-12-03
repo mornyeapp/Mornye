@@ -9,6 +9,8 @@ import 'package:mornye/theme/material_expressive.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/app_switch.dart';
+import 'package:mornye/widgets/desktop/desktop_push_button.dart'
+    show DesktopScopeCapsule;
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
@@ -210,6 +212,10 @@ double settingsHorizontalInset(BuildContext context, double maxWidth) {
   if (maxWidth.isFinite && MornyeSettingsForm.of(context)) {
     return settingsFormColumn(maxWidth).left + SettingsFormMetrics.edge;
   }
+  if (MornyeSettingsTheme.desktopList(context)) {
+    // With the row's own inset the text starts under the page title.
+    return MornyeSettingsTheme.desktopColumnEdge;
+  }
   return 16 +
       (maxWidth.isFinite
           ? min(wideInsetForWidth(maxWidth), wideListInset(context))
@@ -310,6 +316,11 @@ class SettingsGroup extends StatelessWidget {
               child: child,
             ),
           );
+
+    if (MornyeSettingsTheme.desktopList(context)) {
+      // A computer's rows sit on the page itself, parted by their hairlines.
+      return inset(child);
+    }
 
     if (glass && context.isMornye) {
       // Groups scroll over the opaque page color, where a backdrop pass
@@ -666,7 +677,9 @@ class SettingsItem extends StatelessWidget {
                       AppIcon.adaptive(
                         icon!,
                         color: iconColor ?? colorScheme.onSurfaceVariant,
-                        size: 24,
+                        size: MornyeSettingsTheme.desktopList(context)
+                            ? 16
+                            : 24,
                       ),
                       SizedBox(width: context.tokens.rowIconGap),
                     ],
@@ -900,26 +913,30 @@ class SettingsSectionHeader extends StatelessWidget {
         child: SettingsFormHeader(title: title),
       );
     }
+    final desktop = MornyeSettingsTheme.desktopList(context);
     final label = Text(
       title,
-      style:
-          (context.isMornye
-                  ? Theme.of(context).textTheme.bodyLarge
-                  : Theme.of(context).textTheme.titleSmall)
-              ?.copyWith(
-                color: context.isMornye
-                    ? Theme.of(context).colorScheme.onSurfaceVariant
-                    : Theme.of(context).colorScheme.primary,
-                fontWeight: FontWeight.w600,
-              ),
+      style: desktop
+          // A computer's section heading: 15 pt semibold in the page's ink.
+          ? Theme.of(context).textTheme.titleLarge
+          : (context.isMornye
+                    ? Theme.of(context).textTheme.bodyLarge
+                    : Theme.of(context).textTheme.titleSmall)
+                ?.copyWith(
+                  color: context.isMornye
+                      ? Theme.of(context).colorScheme.onSurfaceVariant
+                      : Theme.of(context).colorScheme.primary,
+                  fontWeight: FontWeight.w600,
+                ),
     );
     // Aligned with the row content of the groups below at any width.
     final content = LayoutBuilder(
       builder: (context, constraints) {
         final inset =
-            settingsHorizontalInset(context, constraints.maxWidth) + 16;
+            settingsHorizontalInset(context, constraints.maxWidth) +
+            (desktop ? context.tokens.rowPaddingH : 16);
         return Padding(
-          padding: EdgeInsets.fromLTRB(inset, 24, inset, 8),
+          padding: EdgeInsets.fromLTRB(inset, desktop ? 22 : 24, inset, 8),
           child: Semantics(header: true, child: label),
         );
       },
@@ -973,6 +990,24 @@ class SettingsChoiceChip extends StatelessWidget {
         onChanged: enabled ? (_) => onTap() : null,
       );
       return expand ? Expanded(child: row) : row;
+    }
+    if (MornyeSettingsTheme.desktopList(context)) {
+      // A computer's choice is a small gray capsule, darker when chosen.
+      final capsule = Align(
+        alignment: AlignmentDirectional.centerStart,
+        widthFactor: 1,
+        heightFactor: 1,
+        child: Semantics(
+          selected: isSelected,
+          inMutuallyExclusiveGroup: true,
+          child: DesktopScopeCapsule(
+            selected: isSelected,
+            onPressed: enabled ? onTap : null,
+            child: Text(label),
+          ),
+        ),
+      );
+      return expand ? Flexible(child: capsule) : capsule;
     }
     final tokens = context.tokens;
     final theme = Theme.of(context);
@@ -1135,7 +1170,8 @@ class SettingsSegmentedChoice<T> extends StatelessWidget {
         ),
       );
     }
-    if (MornyeSettingsForm.of(context)) {
+    if (MornyeSettingsForm.of(context) ||
+        MornyeSettingsTheme.desktopList(context)) {
       return SettingsFormSegments(
         labels: [for (final option in options) option.label],
         selectedIndex: options.indexWhere((option) => option.value == selected),
@@ -1244,6 +1280,12 @@ class SettingsSegmentedRow extends StatelessWidget {
                 SettingsSegmentOption(value: key, label: value),
             ],
           );
+    // A computer sets the choice at the row's end, beside its title.
+    final beside = MornyeSettingsTheme.desktopList(context);
+    final control = IgnorePointer(
+      ignoring: !enabled,
+      child: ExcludeSemantics(excluding: !enabled, child: choice),
+    );
     final content = Opacity(
       opacity: enabled ? 1 : 0.5,
       child: Padding(
@@ -1290,14 +1332,17 @@ class SettingsSegmentedRow extends StatelessWidget {
                     ],
                   ),
                 ),
+                if (beside) ...[
+                  const SizedBox(width: 12),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 420),
+                    child: IntrinsicWidth(child: control),
+                  ),
+                ],
               ],
             ),
-            const SizedBox(height: 12),
-            IgnorePointer(
-              ignoring: !enabled,
-              child: ExcludeSemantics(excluding: !enabled, child: choice),
-            ),
-            if (footer != null) ...[const SizedBox(height: 12), footer!],
+            if (!beside) ...[const SizedBox(height: 12), control],
+            if (footer != null) ...[SizedBox(height: beside ? 6 : 12), footer!],
           ],
         ),
       ),
@@ -1342,6 +1387,15 @@ class SettingsChoiceGrid extends StatelessWidget {
       );
     }
     final spacing = context.tokens.gapSm;
+    if (MornyeSettingsTheme.desktopList(context)) {
+      // A computer's capsules keep their own width and wrap from the edge.
+      return LayoutBuilder(
+        builder: (context, constraints) => SizedBox(
+          width: constraints.maxWidth,
+          child: Wrap(spacing: 8, runSpacing: 8, children: children),
+        ),
+      );
+    }
     return LayoutBuilder(
       builder: (context, constraints) {
         final columns = (constraints.maxWidth / 320).floor().clamp(2, 4);
@@ -1397,12 +1451,39 @@ class SettingsInfoCard extends StatelessWidget {
   /// The desktop form's note: a small glyph in the tone's color, the title
   /// and message as plain text on the control column, without a card.
   Widget _formNote(BuildContext context) {
+    final note = _plainNote(context);
+    // Inside a form group the row is on the control column already.
+    if (SettingsFormLabelColumn.maybeOf(context) != null) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 5),
+        child: note,
+      );
+    }
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final column = settingsFormColumn(constraints.maxWidth);
+        return Padding(
+          padding: EdgeInsetsDirectional.fromSTEB(
+            column.controls,
+            8,
+            column.right,
+            8,
+          ),
+          child: note,
+        );
+      },
+    );
+  }
+
+  /// The note with no card: a small glyph in the tone's color before the
+  /// title and message.
+  Widget _plainNote(BuildContext context, {Color? messageColor}) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final icon = this.icon;
     final title = this.title;
     final action = this.action;
-    final note = Row(
+    return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (icon != null) ...[
@@ -1432,7 +1513,12 @@ class SettingsInfoCard extends StatelessWidget {
                     fontWeight: FontWeight.w600,
                   ),
                 ),
-              Text(message, style: theme.textTheme.bodyMedium),
+              Text(
+                message,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: messageColor,
+                ),
+              ),
               if (action != null) ...[
                 const SizedBox(height: 6),
                 Align(
@@ -1445,32 +1531,23 @@ class SettingsInfoCard extends StatelessWidget {
         ),
       ],
     );
-    // Inside a form group the row is on the control column already.
-    if (SettingsFormLabelColumn.maybeOf(context) != null) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 5),
-        child: note,
-      );
-    }
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final column = settingsFormColumn(constraints.maxWidth);
-        return Padding(
-          padding: EdgeInsetsDirectional.fromSTEB(
-            column.controls,
-            8,
-            column.right,
-            8,
-          ),
-          child: note,
-        );
-      },
-    );
   }
 
   @override
   Widget build(BuildContext context) {
     if (MornyeSettingsForm.of(context)) return _formNote(context);
+    if (MornyeSettingsTheme.desktopList(context)) {
+      // A computer's note is plain text under the rows it explains.
+      final edge =
+          MornyeSettingsTheme.desktopColumnEdge + context.tokens.rowPaddingH;
+      return Padding(
+        padding: EdgeInsets.symmetric(horizontal: edge, vertical: 8),
+        child: _plainNote(
+          context,
+          messageColor: Theme.of(context).colorScheme.onSurfaceVariant,
+        ),
+      );
+    }
     final tokens = context.tokens;
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
