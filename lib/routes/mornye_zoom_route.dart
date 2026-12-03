@@ -2,7 +2,8 @@ import 'dart:async' show scheduleMicrotask;
 import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
-import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoPageTransition;
+import 'package:cupertino_ui/cupertino_ui.dart'
+    show CupertinoPageTransition, CupertinoRouteTransitionMixin;
 import 'package:flutter/gestures.dart' show HorizontalDragGestureRecognizer;
 import 'package:flutter/physics.dart'
     show Simulation, SpringSimulation, Tolerance;
@@ -223,10 +224,14 @@ class MornyeZoomPageRoute<T> extends PageRoute<T> with SteadyStartRoute<T> {
     ),
   );
 
-  // A card opened over this page zooms while the page stays where it is.
+  // Only a page sliding in moves this one; a card zooming over it or the
+  // player growing over it leaves it where it is.
   @override
   bool canTransitionTo(TransitionRoute<dynamic> nextRoute) =>
-      nextRoute is! MornyeZoomPageRoute && super.canTransitionTo(nextRoute);
+      nextRoute is PageRoute &&
+      !nextRoute.fullscreenDialog &&
+      (nextRoute is MaterialRouteTransitionMixin ||
+          nextRoute is CupertinoRouteTransitionMixin);
 
   @override
   bool didPop(T? result) {

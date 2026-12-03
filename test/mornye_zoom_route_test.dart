@@ -321,7 +321,7 @@ void main() {
   });
 
   testWidgets('a page pushed over the zoomed page moves it aside, a card '
-      'zoomed over it leaves it in place', (tester) async {
+      'or a player route over it leaves it in place', (tester) async {
     await _pumpApp(tester);
     await tester.tap(find.byKey(_cardKey));
     await tester.pumpAndSettle();
@@ -342,6 +342,19 @@ void main() {
       MornyeZoomPageRoute<void>(
         builder: (_) => const Scaffold(body: Text('next')),
         cardBounds: () => _card,
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(tester.getRect(find.byKey(_pageKey, skipOffstage: false)).left, 0);
+    await tester.pumpAndSettle();
+    navigator.pop();
+    await tester.pumpAndSettle();
+
+    // A route with its own transition, as the player's, slides nothing.
+    navigator.push(
+      PageRouteBuilder<void>(
+        pageBuilder: (_, _, _) => const Scaffold(body: Text('player')),
       ),
     );
     await tester.pump();
