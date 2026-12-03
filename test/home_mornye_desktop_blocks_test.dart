@@ -34,6 +34,7 @@ import 'package:mornye/widgets/album_detail_header.dart';
 import 'package:mornye/widgets/app_content_card.dart';
 import 'package:mornye/widgets/app_crash_banner.dart';
 import 'package:mornye/widgets/app_progress_indicator.dart';
+import 'package:mornye/widgets/desktop/desktop_push_button.dart';
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -302,14 +303,18 @@ void main() {
       expect(progress.value, closeTo(0.42, 0.001));
     });
 
-    testWidgets('says Home is empty in gray text with a capsule', (
-      tester,
-    ) async {
+    testWidgets('says Home is empty as every page does', (tester) async {
       await _open(tester, _home());
       expect(tester.takeException(), isNull);
-      expect(find.byType(EmptyState), findsNothing);
+      // The shared gray notice: a 13 pt title and one accent capsule.
+      expect(find.byType(EmptyState), findsOneWidget);
       expect(
         find.widgetWithText(HeaderFilledButton, 'Find music'),
+        findsNothing,
+      );
+      expect(_fontSize(tester, 'Nothing here yet'), 13);
+      expect(
+        find.widgetWithText(DesktopPushButton, 'Find music'),
         findsOneWidget,
       );
     });

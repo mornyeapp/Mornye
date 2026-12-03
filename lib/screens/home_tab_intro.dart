@@ -794,31 +794,20 @@ class _HomeSections extends ConsumerWidget {
         constraints: BoxConstraints(
           minHeight: MediaQuery.sizeOf(context).height * (mornye ? 0.5 : 0.3),
         ),
-        // With another app playing, nothing played is recorded here.
-        child: _homeMornyeDesktop(context)
-            ? _HomeDesktopEmpty(
-                title: l10n.homeNothingYetTitle,
-                message: showPlayer
-                    ? l10n.homeNothingYetMessage
-                    : l10n.homeNothingYetMessageNoPlayer,
-                actionIcon: Icons.search,
-                actionLabel: l10n.homeFindMusic,
-                onAction: () =>
-                    ShellNavigationService.requestTab(ShellTab.search),
-              )
-            : EmptyState(
-                icon: Icons.music_note,
-                title: l10n.homeNothingYetTitle,
-                message: showPlayer
-                    ? l10n.homeNothingYetMessage
-                    : l10n.homeNothingYetMessageNoPlayer,
-                action: ExpressiveButton(
-                  onPressed: () =>
-                      ShellNavigationService.requestTab(ShellTab.search),
-                  icon: const Icon(Icons.search),
-                  child: Text(l10n.homeFindMusic),
-                ),
-              ),
+        // With another app playing, nothing played is recorded here. A
+        // Mornye computer draws it as every page's gray notice.
+        child: EmptyState(
+          icon: Icons.music_note,
+          title: l10n.homeNothingYetTitle,
+          message: showPlayer
+              ? l10n.homeNothingYetMessage
+              : l10n.homeNothingYetMessageNoPlayer,
+          action: ExpressiveButton(
+            onPressed: () => ShellNavigationService.requestTab(ShellTab.search),
+            icon: const Icon(Icons.search),
+            child: Text(l10n.homeFindMusic),
+          ),
+        ),
       );
       if (mornye && sections.isEmpty) return nothingYet;
     }
@@ -831,26 +820,17 @@ class _HomeSections extends ConsumerWidget {
         constraints: BoxConstraints(
           minHeight: MediaQuery.sizeOf(context).height * (mornye ? 0.5 : 0.3),
         ),
-        child: _homeMornyeDesktop(context)
-            ? _HomeDesktopEmpty(
-                title: l10n.homeAllHiddenTitle,
-                message: l10n.homeAllHiddenMessage,
-                actionIcon: Icons.tune,
-                actionLabel: l10n.homeEdit,
-                onAction: () =>
-                    pushPage<void>(context, (_) => const HomeLayoutPage()),
-              )
-            : EmptyState(
-                icon: Icons.visibility_off_outlined,
-                title: l10n.homeAllHiddenTitle,
-                message: l10n.homeAllHiddenMessage,
-                action: ExpressiveButton(
-                  onPressed: () =>
-                      pushPage<void>(context, (_) => const HomeLayoutPage()),
-                  icon: const Icon(Icons.tune),
-                  child: Text(l10n.homeEdit),
-                ),
-              ),
+        child: EmptyState(
+          icon: Icons.visibility_off_outlined,
+          title: l10n.homeAllHiddenTitle,
+          message: l10n.homeAllHiddenMessage,
+          action: ExpressiveButton(
+            onPressed: () =>
+                pushPage<void>(context, (_) => const HomeLayoutPage()),
+            icon: const Icon(Icons.tune),
+            child: Text(l10n.homeEdit),
+          ),
+        ),
       );
       if (mornye) return allHidden;
     }
