@@ -1,0 +1,321 @@
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:mornye/routes/mornye_zoom_route.dart';
+import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/theme/page_transitions.dart';
+import 'package:mornye/utils/desktop_platform.dart';
+
+final _navigatorKey = GlobalKey<NavigatorState>();
+const _cardKey = Key('card');
+const _plainKey = Key('plain');
+const _pageKey = Key('page');
+
+const _screen = Size(400, 800);
+const _card = Rect.fromLTWH(20, 200, 160, 200);
+
+Future<void> _pumpApp(
+  WidgetTester tester, {
+  ThemeData? theme,
+  bool reducedMotion = false,
+}) async {
+  tester.view.physicalSize = _screen;
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  Widget open(Key key) => Builder(
+    builder: (context) => GestureDetector(
+      key: key,
+      onTap: () => pushCardPage<void>(
+        context,
+        (_) => const Scaffold(
+          body: SizedBox.expand(key: _pageKey, child: Text('page')),
+        ),
+      ),
+      child: const ColoredBox(color: Color(0xFF2050C0)),
+    ),
+  );
+  await tester.pumpWidget(
+    MaterialApp(
+      navigatorKey: _navigatorKey,
+      theme: (theme ?? MornyeTheme.build(Brightness.light)).copyWith(
+        platform: TargetPlatform.iOS,
+      ),
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(disableAnimations: reducedMotion),
+        child: child!,
+      ),
+      home: Scaffold(
+        body: Stack(
+          children: [
+            Positioned.fromRect(
+              rect: _card,
+              child: MornyeZoomSource(radius: 12, child: open(_cardKey)),
+            ),
+            Positioned(
+              left: 220,
+              top: 200,
+              width: 160,
+              height: 200,
+              child: open(_plainKey),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+ModalRoute<dynamic> _pageRoute(WidgetTester tester) =>
+    ModalRoute.of(tester.element(find.byKey(_pageKey)))!;
+
+Rect _page(WidgetTester tester) => tester.getRect(find.byKey(_pageKey));
+
+double _opacity(WidgetTester tester) => tester
+    .widgetList<Opacity>(
+      find.ancestor(of: find.byKey(_pageKey), matching: find.byType(Opacity)),
+    )
+    .fold(1.0, (opacity, widget) => opacity * widget.opacity);
+
+/// Frames that come on time: a longer step reads as a late frame.
+Future<void> _frames(WidgetTester tester, int count) async {
+  for (var i = 0; i < count; i++) {
+    await tester.pump(const Duration(milliseconds: 16));
+  }
+}
+
+/// The page at the card's width with its top on the card's.
+Rect get _onCard => Rect.fromLTWH(
+  _card.left,
+  _card.top,
+  _card.width,
+  _screen.height * _card.width / _screen.width,
+);
+
+void _expectRect(Rect actual, Rect expected, {double epsilon = 0.5}) {
+  expect(actual.left, moreOrLessEquals(expected.left, epsilon: epsilon));
+  expect(actual.top, moreOrLessEquals(expected.top, epsilon: epsilon));
+  expect(actual.width, moreOrLessEquals(expected.width, epsilon: epsilon));
+  expect(actual.height, moreOrLessEquals(expected.height, epsilon: epsilon));
+}
+
+void main() {
+  testWidgets('a tapped card opens its page as a zoom from the card', (
+    tester,
+  ) async {
+    await _pumpApp(tester);
+    await tester.tap(find.byKey(_cardKey));
+    await tester.pump();
+    // Laid out offstage for its first frame, as every pushed page.
+    await tester.pump(const Duration(milliseconds: 16));
+
+    final route = _pageRoute(tester);
+    expect(route, isA<MornyeZoomPageRoute<void>>());
+    expect((route as MornyeZoomPageRoute<void>).cardRadius, 12);
+    // The whole page, scaled to the card's width, starts over the card and
+    // fades in.
+    final start = route.animation!.value;
+    expect(start, lessThan(0.1));
+    _expectRect(
+      _page(tester),
+      Rect.lerp(_onCard, Offset.zero & _screen, start)!,
+    );
+    expect(_opacity(tester), lessThan(0.3));
+
+    await _frames(tester, 4);
+    final value = route.animation!.value;
+    expect(value, inExclusiveRange(0.3, 0.7));
+    _expectRect(
+      _page(tester),
+      Rect.lerp(_onCard, Offset.zero & _screen, value)!,
+    );
+    expect(_opacity(tester), 1);
+    // The page below stays where it is, under a light scrim.
+    expect(tester.getRect(find.byKey(_cardKey)), _card);
+
+    await tester.pumpAndSettle();
+    _expectRect(_page(tester), Offset.zero & _screen, epsilon: 0);
+    expect(route.animation!.value, 1);
+  });
+
+  testWidgets('closing shrinks the page back onto its card', (tester) async {
+    await _pumpApp(tester);
+    await tester.tap(find.byKey(_cardKey));
+    await tester.pumpAndSettle();
+    final route = _pageRoute(tester);
+
+    _navigatorKey.currentState!.pop();
+    await tester.pump();
+    await _frames(tester, 3);
+    final closing = _page(tester);
+    expect(closing.width, inExclusiveRange(_card.width, _screen.width));
+    expect(closing.left, inExclusiveRange(0, _card.left));
+
+    while (route.animation!.value > 0.05) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    _expectRect(
+      _page(tester),
+      Rect.lerp(_onCard, Offset.zero & _screen, route.animation!.value)!,
+    );
+    expect(_opacity(tester), lessThan(0.2));
+    await tester.pumpAndSettle();
+    expect(find.text('page'), findsNothing);
+  });
+
+  testWidgets('Material, a computer and a tap outside a card slide', (
+    tester,
+  ) async {
+    await _pumpApp(tester, theme: AppTheme.light());
+    await tester.tap(find.byKey(_cardKey));
+    await tester.pumpAndSettle();
+    expect(_pageRoute(tester), isA<SteadyPageRoute<void>>());
+    _navigatorKey.currentState!.pop();
+    await tester.pumpAndSettle();
+
+    await _pumpApp(tester);
+    await tester.tap(find.byKey(_plainKey));
+    await tester.pumpAndSettle();
+    expect(_pageRoute(tester), isA<SteadyPageRoute<void>>());
+    _navigatorKey.currentState!.pop();
+    await tester.pumpAndSettle();
+
+    debugDesktopPlatformOverride = true;
+    addTearDown(() => debugDesktopPlatformOverride = null);
+    await tester.tap(find.byKey(_cardKey));
+    await tester.pumpAndSettle();
+    expect(_pageRoute(tester), isA<SteadyPageRoute<void>>());
+  });
+
+  testWidgets('reduced motion opens and closes the page at once', (
+    tester,
+  ) async {
+    await _pumpApp(tester, reducedMotion: true);
+    await tester.tap(find.byKey(_cardKey));
+    await tester.pump();
+    expect(_pageRoute(tester), isA<MornyeZoomPageRoute<void>>());
+    _expectRect(_page(tester), Offset.zero & _screen, epsilon: 0);
+    expect(_opacity(tester), 1);
+
+    _navigatorKey.currentState!.pop();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(find.text('page'), findsNothing);
+  });
+
+  testWidgets('a slower animation speed opens the page more slowly', (
+    tester,
+  ) async {
+    addTearDown(() => MotionPace.speed = 1);
+    Future<double> openedAfterFiveFrames() async {
+      await tester.tap(find.byKey(_cardKey));
+      await tester.pump();
+      await _frames(tester, 5);
+      final value = _pageRoute(tester).animation!.value;
+      await tester.pumpAndSettle();
+      _navigatorKey.currentState!.pop();
+      await tester.pumpAndSettle();
+      return value;
+    }
+
+    await _pumpApp(tester);
+    final usual = await openedAfterFiveFrames();
+    MotionPace.speed = 0.5;
+    expect(await openedAfterFiveFrames(), lessThan(usual - 0.1));
+  });
+
+  testWidgets('the edge swipe shrinks the page under the finger', (
+    tester,
+  ) async {
+    await _pumpApp(tester);
+    await tester.tap(find.byKey(_cardKey));
+    await tester.pumpAndSettle();
+
+    // A short swipe let go puts the page back.
+    var gesture = await tester.startGesture(const Offset(5, 400));
+    await gesture.moveBy(const Offset(20, 0));
+    await gesture.moveBy(const Offset(60, 0));
+    await tester.pump();
+    final pulled = _page(tester);
+    expect(pulled.width, lessThan(_screen.width - 20));
+    expect(pulled.right, moreOrLessEquals(_screen.width));
+    expect(find.text('page'), findsOneWidget);
+    await gesture.up();
+    await tester.pumpAndSettle();
+    _expectRect(_page(tester), Offset.zero & _screen, epsilon: 0);
+
+    // A long one closes it from where the finger left it.
+    gesture = await tester.startGesture(const Offset(5, 400));
+    await gesture.moveBy(const Offset(20, 0));
+    await gesture.moveBy(const Offset(280, 0));
+    await tester.pump();
+    final far = _page(tester);
+    expect(far.width, lessThan(pulled.width));
+    await gesture.up();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(_page(tester).width, lessThanOrEqualTo(far.width));
+    await tester.pumpAndSettle();
+    expect(find.text('page'), findsNothing);
+    expect(_navigatorKey.currentState!.userGestureInProgress, isFalse);
+  });
+
+  testWidgets('the system back swipe drives the page too', (tester) async {
+    const codec = StandardMethodCodec();
+    Future<void> swipe(String method, [double? progress]) =>
+        tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+          SystemChannels.backGesture.name,
+          codec.encodeMethodCall(
+            MethodCall(
+              method,
+              progress == null
+                  ? null
+                  : <String, Object?>{
+                      'touchOffset': <double>[5, 400],
+                      'progress': progress,
+                      'swipeEdge': 0,
+                    },
+            ),
+          ),
+          (_) {},
+        );
+
+    await _pumpApp(tester);
+    final observer = PageBackSwipe(() => [_navigatorKey.currentState]);
+    WidgetsBinding.instance.addObserver(observer);
+    addTearDown(() => WidgetsBinding.instance.removeObserver(observer));
+    await tester.tap(find.byKey(_cardKey));
+    await tester.pumpAndSettle();
+
+    await swipe('startBackGesture', 0);
+    await swipe('updateBackGestureProgress', 0.5);
+    await tester.pump();
+    expect(_page(tester).width, moreOrLessEquals(_screen.width * 0.8));
+
+    await swipe('cancelBackGesture');
+    await tester.pumpAndSettle();
+    _expectRect(_page(tester), Offset.zero & _screen, epsilon: 0);
+
+    // A swipe let go leaves the next close a zoom onto the card.
+    final route = _pageRoute(tester);
+    _navigatorKey.currentState!.pop();
+    await tester.pump();
+    await _frames(tester, 3);
+    _expectRect(
+      _page(tester),
+      Rect.lerp(_onCard, Offset.zero & _screen, route.animation!.value)!,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(_cardKey));
+    await tester.pumpAndSettle();
+
+    await swipe('startBackGesture', 0);
+    await swipe('updateBackGestureProgress', 0.5);
+    await tester.pump();
+    await swipe('commitBackGesture');
+    await tester.pumpAndSettle();
+    expect(find.text('page'), findsNothing);
+    expect(_navigatorKey.currentState!.userGestureInProgress, isFalse);
+  });
+}

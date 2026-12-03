@@ -8,6 +8,7 @@ import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/providers/library_artist_songs_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/routes/mornye_zoom_route.dart';
 import 'package:mornye/screens/artist_screen.dart';
 import 'package:mornye/screens/library_artist_screen.dart';
 import 'package:mornye/services/artist_snapshot_store.dart';
@@ -384,6 +385,8 @@ Future<void> navigateToAlbum(
     _showUnavailable(context, context.l10n.trackAlbum);
     return;
   }
+  // Taken before the lookup, so an album card still zooms open after it.
+  final card = takeTappedCard();
 
   if (albumId != null && albumId.isNotEmpty && !_isUnknownResourceId(albumId)) {
     _pushAlbumScreen(
@@ -392,6 +395,7 @@ Future<void> navigateToAlbum(
       albumName: albumName,
       coverUrl: coverUrl,
       extensionId: extensionId,
+      card: card,
     );
     return;
   }
@@ -444,6 +448,7 @@ Future<void> navigateToAlbum(
       albumName: resolvedName,
       coverUrl: resolvedImage ?? coverUrl,
       extensionId: resolvedProviderId,
+      card: card,
     );
   } catch (e) {
     _log.e('Failed to look up album "$albumName": $e', e);
@@ -577,6 +582,7 @@ void _pushAlbumScreen(
   required String albumName,
   String? coverUrl,
   String? extensionId,
+  TappedCard? card,
 }) {
   final isExtension = extensionId != null;
   final resolvedExtensionId = extensionId;
@@ -598,6 +604,7 @@ void _pushAlbumScreen(
             tracks: const [],
           ),
     page: DetailPage.album(albumId, providerId: extensionId),
+    card: card,
   );
 }
 
@@ -640,11 +647,13 @@ class DetailPage {
 /// Pushes detail pages into the active tab navigator when invoked from a root
 /// modal such as Now Playing. The root modal is dismissed first so the album
 /// is immediately visible instead of being hidden behind it. A [page] that
-/// is already on top is not pushed again.
+/// is already on top is not pushed again. A [card] that was tapped in the
+/// same navigator opens the page with a zoom out of it.
 void pushViaPreferredNavigator(
   BuildContext context,
   WidgetBuilder builder, {
   DetailPage? page,
+  TappedCard? card,
 }) {
   final currentNavigator = Navigator.of(context);
   final rootNavigator = Navigator.of(context, rootNavigator: true);
@@ -652,7 +661,11 @@ void pushViaPreferredNavigator(
 
   void push(NavigatorState navigator) {
     if (page != null && DetailPage._isOnTop(navigator, page)) return;
-    navigator.push(SteadyPageRoute<void>(builder: builder));
+    navigator.push(
+      card == null
+          ? SteadyPageRoute<void>(builder: builder)
+          : cardPageRoute<void>(navigator, builder, card: card),
+    );
   }
 
   final shouldRouteToTabNavigator =

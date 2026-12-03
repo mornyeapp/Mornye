@@ -183,35 +183,51 @@ extension _HomeTabExploreUI on _HomeTabState {
           width: cardSize,
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 6),
-            child: Column(
-              crossAxisAlignment: isArtist
-                  ? CrossAxisAlignment.center
-                  : CrossAxisAlignment.start,
-              children: [
-                DownloadableCover(
-                  coverUrl: item.coverUrl,
-                  baseName: item.artists.isEmpty
-                      ? item.name
-                      : '${item.artists} - ${item.name}',
-                  child: Stack(
-                    children: [
-                      ClipRRect(
-                        borderRadius: coverRadius,
-                        child:
-                            item.coverUrl != null && item.coverUrl!.isNotEmpty
-                            ? CachedCoverImage(
-                                imageUrl: item.coverUrl!,
-                                width: coverSize,
-                                height: coverSize,
-                                fit: BoxFit.cover,
-                                placeholder: (context, url) => ShimmerLoading(
-                                  child: Container(
-                                    width: coverSize,
-                                    height: coverSize,
-                                    color: colorScheme.surfaceContainerHighest,
+            child: MornyeZoomSource(
+              radius: 10,
+              child: Column(
+                crossAxisAlignment: isArtist
+                    ? CrossAxisAlignment.center
+                    : CrossAxisAlignment.start,
+                children: [
+                  DownloadableCover(
+                    coverUrl: item.coverUrl,
+                    baseName: item.artists.isEmpty
+                        ? item.name
+                        : '${item.artists} - ${item.name}',
+                    child: Stack(
+                      children: [
+                        ClipRRect(
+                          borderRadius: coverRadius,
+                          child:
+                              item.coverUrl != null && item.coverUrl!.isNotEmpty
+                              ? CachedCoverImage(
+                                  imageUrl: item.coverUrl!,
+                                  width: coverSize,
+                                  height: coverSize,
+                                  fit: BoxFit.cover,
+                                  placeholder: (context, url) => ShimmerLoading(
+                                    child: Container(
+                                      width: coverSize,
+                                      height: coverSize,
+                                      color:
+                                          colorScheme.surfaceContainerHighest,
+                                    ),
                                   ),
-                                ),
-                                errorWidget: (context, url, error) => Container(
+                                  errorWidget: (context, url, error) =>
+                                      Container(
+                                        width: coverSize,
+                                        height: coverSize,
+                                        color:
+                                            colorScheme.surfaceContainerHighest,
+                                        child: Icon(
+                                          _getIconForType(item.type),
+                                          color: colorScheme.onSurfaceVariant,
+                                          size: iconSize,
+                                        ),
+                                      ),
+                                )
+                              : Container(
                                   width: coverSize,
                                   height: coverSize,
                                   color: colorScheme.surfaceContainerHighest,
@@ -221,49 +237,39 @@ extension _HomeTabExploreUI on _HomeTabState {
                                     size: iconSize,
                                   ),
                                 ),
-                              )
-                            : Container(
-                                width: coverSize,
-                                height: coverSize,
-                                color: colorScheme.surfaceContainerHighest,
-                                child: Icon(
-                                  _getIconForType(item.type),
-                                  color: colorScheme.onSurfaceVariant,
-                                  size: iconSize,
-                                ),
-                              ),
-                      ),
-                      DesktopCoverHover(borderRadius: coverRadius),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 8),
-                ExplicitTrackTitle(
-                  title: item.name,
-                  explicit: item.explicit == true,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: isArtist ? TextAlign.center : TextAlign.start,
-                  style:
-                      (isTablet
-                              ? Theme.of(context).textTheme.titleMedium
-                              : Theme.of(context).textTheme.bodyMedium)
-                          ?.copyWith(
-                            fontWeight: FontWeight.w600,
-                            color: colorScheme.onSurface,
-                          ),
-                ),
-                if (item.artists.isNotEmpty && !isArtist)
-                  ClickableArtistName(
-                    artistName: item.artists,
-                    coverUrl: item.coverUrl,
-                    extensionId: item.providerId,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: colorScheme.onSurfaceVariant,
-                      fontSize: isTablet ? 14 : 12,
+                        ),
+                        DesktopCoverHover(borderRadius: coverRadius),
+                      ],
                     ),
                   ),
-              ],
+                  const SizedBox(height: 8),
+                  ExplicitTrackTitle(
+                    title: item.name,
+                    explicit: item.explicit == true,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: isArtist ? TextAlign.center : TextAlign.start,
+                    style:
+                        (isTablet
+                                ? Theme.of(context).textTheme.titleMedium
+                                : Theme.of(context).textTheme.bodyMedium)
+                            ?.copyWith(
+                              fontWeight: FontWeight.w600,
+                              color: colorScheme.onSurface,
+                            ),
+                  ),
+                  if (item.artists.isNotEmpty && !isArtist)
+                    ClickableArtistName(
+                      artistName: item.artists,
+                      coverUrl: item.coverUrl,
+                      extensionId: item.providerId,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
+                        fontSize: isTablet ? 14 : 12,
+                      ),
+                    ),
+                ],
+              ),
             ),
           ),
         ),
@@ -324,7 +330,7 @@ extension _HomeTabExploreUI on _HomeTabState {
           _showMissingExploreProviderMessage();
           return;
         }
-        pushPage<void>(
+        pushCardPage<void>(
           context,
           (context) => ExtensionAlbumScreen(
             extensionId: extensionId,
@@ -339,7 +345,7 @@ extension _HomeTabExploreUI on _HomeTabState {
           _showMissingExploreProviderMessage();
           return;
         }
-        pushPage<void>(
+        pushCardPage<void>(
           context,
           (context) => ExtensionPlaylistScreen(
             extensionId: extensionId,

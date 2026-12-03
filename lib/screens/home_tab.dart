@@ -80,6 +80,7 @@ import 'package:mornye/providers/playback_provider.dart';
 import 'package:mornye/providers/audiobook_provider.dart';
 import 'package:mornye/providers/podcast_provider.dart';
 import 'package:mornye/providers/radio_provider.dart';
+import 'package:mornye/routes/mornye_zoom_route.dart';
 import 'package:mornye/screens/podcasts/podcasts_screen.dart';
 import 'package:mornye/screens/radio/radio_screen.dart';
 import 'package:mornye/screens/radio_tab.dart';

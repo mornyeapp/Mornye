@@ -17,6 +17,7 @@ import 'package:mornye/providers/library_genres_provider.dart';
 import 'package:mornye/providers/local_library_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/routes/mornye_zoom_route.dart';
 import 'package:mornye/screens/downloaded_album_screen.dart';
 import 'package:mornye/screens/library_artist_screen.dart';
 import 'package:mornye/screens/library_directory_screen.dart';
@@ -648,7 +649,7 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
 
   Future<void> _openAlbum(LibraryBrowseEntry entry) async {
     if (entry.source != 'local') {
-      await pushPage<void>(
+      await pushCardPage<void>(
         context,
         (_) => DownloadedAlbumScreen(
           albumName: entry.name,
@@ -660,7 +661,7 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
     }
     Future<List<LocalLibraryItem>> loadTracks() => _loadLocalAlbum(entry);
 
-    await pushPage<void>(
+    await pushCardPage<void>(
       context,
       (_) => LocalAlbumScreen(
         albumName: entry.name,
@@ -1778,47 +1779,50 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
         onLongPressUp: () => setState(() => _selectedAlbum = entry.key),
       );
     }
-    return Semantics(
-      button: true,
-      selected: false,
-      child: TvTapTarget(
-        behavior: HitTestBehavior.opaque,
-        onTap: open,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            AspectRatio(
-              aspectRatio: 1,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(8),
-                    child: LibraryBrowseArtwork(entry: entry),
-                  ),
-                  if (entry.completeness != null)
-                    PositionedDirectional(
-                      end: 8,
-                      bottom: 8,
-                      child: _buildCompletenessBadge(entry.completeness!),
+    return MornyeZoomSource(
+      radius: 8,
+      child: Semantics(
+        button: true,
+        selected: false,
+        child: TvTapTarget(
+          behavior: HitTestBehavior.opaque,
+          onTap: open,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              AspectRatio(
+                aspectRatio: 1,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(8),
+                      child: LibraryBrowseArtwork(entry: entry),
                     ),
-                ],
+                    if (entry.completeness != null)
+                      PositionedDirectional(
+                        end: 8,
+                        bottom: 8,
+                        child: _buildCompletenessBadge(entry.completeness!),
+                      ),
+                  ],
+                ),
               ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              entry.name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 16),
-            ),
-            Text(
-              entry.artist,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 14, color: colors.onSurfaceVariant),
-            ),
-          ],
+              const SizedBox(height: 8),
+              Text(
+                entry.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 16),
+              ),
+              Text(
+                entry.artist,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 14, color: colors.onSurfaceVariant),
+              ),
+            ],
+          ),
         ),
       ),
     );

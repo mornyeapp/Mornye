@@ -935,88 +935,91 @@ class _SearchCoverCell extends StatelessWidget {
 
     final textAlign = isArtist ? TextAlign.center : TextAlign.start;
     final desktopMaterial = isDesktopPlatform && !mornye;
-    return DesktopContextMenuRegion(
-      onContextMenu: (position) => showContextMenu(
-        context,
-        position: position,
-        groups: [
-          [
-            ContextMenuAction(
-              icon: Icons.open_in_new,
-              label: l10n.desktopMenuOpen,
-              onSelected: onTap,
-            ),
-            if (hasCover)
+    return MornyeZoomSource(
+      radius: radius.topLeft.x,
+      child: DesktopContextMenuRegion(
+        onContextMenu: (position) => showContextMenu(
+          context,
+          position: position,
+          groups: [
+            [
               ContextMenuAction(
-                icon: Icons.image_outlined,
-                label: l10n.trackSaveCoverArt,
-                onSelected: onSaveCover,
+                icon: Icons.open_in_new,
+                label: l10n.desktopMenuOpen,
+                onSelected: onTap,
               ),
-          ],
-        ],
-      ),
-      child: Material(
-        type: MaterialType.transparency,
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: radius,
-          // The M3 hover state layer; a pointer press shows as a state
-          // layer rather than a ripple. A Mornye computer keeps tiles still.
-          hoverColor: desktopMornye
-              ? Colors.transparent
-              : mornye
-              ? null
-              : colorScheme.onSurface.withValues(alpha: 0.08),
-          highlightColor: desktopMornye
-              ? Colors.transparent
-              : desktopMaterial
-              ? colorScheme.onSurface.withValues(alpha: 0.1)
-              : null,
-          splashFactory: desktopMaterial || desktopMornye
-              ? NoSplash.splashFactory
-              : null,
-          child: Column(
-            crossAxisAlignment: isArtist
-                ? CrossAxisAlignment.center
-                : CrossAxisAlignment.start,
-            children: [
-              cover,
-              if (desktopMornye)
-                _SearchCoverCaption(
-                  title: item.name,
-                  // Artist cards need no repeated artist-name subtitle.
-                  subtitle: isArtist
-                      ? null
-                      : _CollectionItemWidget.subtitleOf(context, item),
-                  explicit: item.explicit == true,
-                  textAlign: textAlign,
-                )
-              else ...[
-                const SizedBox(height: 8),
-                Text(
-                  item.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: textAlign,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
+              if (hasCover)
+                ContextMenuAction(
+                  icon: Icons.image_outlined,
+                  label: l10n.trackSaveCoverArt,
+                  onSelected: onSaveCover,
                 ),
-              ],
-              // Artist cards need no repeated artist-name subtitle.
-              if (!desktopMornye && !(mornye && isArtist)) ...[
-                const SizedBox(height: 2),
-                Text(
-                  _CollectionItemWidget.subtitleOf(context, item),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: textAlign,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
             ],
+          ],
+        ),
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: radius,
+            // The M3 hover state layer; a pointer press shows as a state
+            // layer rather than a ripple. A Mornye computer keeps tiles still.
+            hoverColor: desktopMornye
+                ? Colors.transparent
+                : mornye
+                ? null
+                : colorScheme.onSurface.withValues(alpha: 0.08),
+            highlightColor: desktopMornye
+                ? Colors.transparent
+                : desktopMaterial
+                ? colorScheme.onSurface.withValues(alpha: 0.1)
+                : null,
+            splashFactory: desktopMaterial || desktopMornye
+                ? NoSplash.splashFactory
+                : null,
+            child: Column(
+              crossAxisAlignment: isArtist
+                  ? CrossAxisAlignment.center
+                  : CrossAxisAlignment.start,
+              children: [
+                cover,
+                if (desktopMornye)
+                  _SearchCoverCaption(
+                    title: item.name,
+                    // Artist cards need no repeated artist-name subtitle.
+                    subtitle: isArtist
+                        ? null
+                        : _CollectionItemWidget.subtitleOf(context, item),
+                    explicit: item.explicit == true,
+                    textAlign: textAlign,
+                  )
+                else ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    item.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: textAlign,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+                // Artist cards need no repeated artist-name subtitle.
+                if (!desktopMornye && !(mornye && isArtist)) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    _CollectionItemWidget.subtitleOf(context, item),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: textAlign,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ],
+            ),
           ),
         ),
       ),
