@@ -968,71 +968,133 @@ void main() {
     },
   );
 
+  Map<String, dynamic> cueLine(
+    int index,
+    String value,
+    int start, {
+    String? agentId,
+  }) => {
+    'index': index,
+    'agentId': ?agentId,
+    'value': value,
+    'cue': [
+      {
+        'start': start,
+        'value': value,
+        'byteStart': 0,
+        'byteEnd': utf8.encode(value).length - 1,
+      },
+    ],
+  };
+
+  void enhancedServer(
+    List<Map<String, dynamic>> lines,
+    List<Map<String, dynamic>> cueLines,
+  ) {
+    server.openSubsonicExtensions = [
+      {
+        'name': 'songLyrics',
+        'versions': [1, 2],
+      },
+    ];
+    server.lyricsList = {
+      'structuredLyrics': [
+        {'kind': 'main', 'synced': true, 'line': lines, 'cueLine': cueLines},
+      ],
+    };
+  }
+
   test(
-    'with several cueLines on one line the first without an agent is used',
+    'a cueLine holding the whole line wins over the per-voice ones',
     () async {
-      server.openSubsonicExtensions = [
-        {
-          'name': 'songLyrics',
-          'versions': [1, 2],
-        },
-      ];
+      enhancedServer(
+        [
+          {'start': 1000, 'value': 'Lead Echo'},
+        ],
+        [
+          cueLine(0, 'Echo', 1200, agentId: 'v2'),
+          cueLine(0, 'Lead', 1000),
+          cueLine(0, 'Lead Echo', 1000, agentId: 'v1'),
+        ],
+      );
+
+      final client = storage.openSubsonic(server.connection());
+      addTearDown(client.close);
+      expect(
+        await client.lyrics(SubsonicSong(server.song)),
+        '[00:01.00]<00:01.000>Lead Echo',
+      );
+    },
+  );
+
+  test(
+    'per-voice cueLines keep the combined line without word timing',
+    () async {
+      enhancedServer(
+        [
+          {'start': 1000, 'value': 'Hello echo'},
+        ],
+        [
+          cueLine(0, 'Hello', 1000, agentId: 'v1'),
+          cueLine(0, 'echo', 1500, agentId: 'bg'),
+        ],
+      );
+
+      final client = storage.openSubsonic(server.connection());
+      addTearDown(client.close);
+      expect(
+        await client.lyrics(SubsonicSong(server.song)),
+        '[00:01.00]Hello echo',
+      );
+    },
+  );
+
+  test('the line end closes the last word before a gap', () async {
+    enhancedServer(
+      [
+        {'start': 1000, 'end': 1800, 'value': 'Hello'},
+        {'start': 9000, 'value': 'Later'},
+      ],
+      [cueLine(0, 'Hello', 1000)],
+    );
+
+    final client = storage.openSubsonic(server.connection());
+    addTearDown(client.close);
+    expect(
+      await client.lyrics(SubsonicSong(server.song)),
+      '[00:01.00]<00:01.000>Hello<00:01.800>\n[00:09.00]Later',
+    );
+  });
+
+  test(
+    'a server that answers 404 to the extensions list is asked once',
+    () async {
       server.lyricsList = {
         'structuredLyrics': [
           {
             'kind': 'main',
             'synced': true,
             'line': [
-              {'start': 1000, 'value': 'Lead / Echo'},
-            ],
-            'cueLine': [
-              {
-                'index': 0,
-                'agentId': 'v2',
-                'value': 'Echo',
-                'cue': [
-                  {
-                    'start': 1200,
-                    'value': 'Echo',
-                    'byteStart': 0,
-                    'byteEnd': 3,
-                  },
-                ],
-              },
-              {
-                'index': 0,
-                'value': 'Lead',
-                'cue': [
-                  {
-                    'start': 1000,
-                    'value': 'Lead',
-                    'byteStart': 0,
-                    'byteEnd': 3,
-                  },
-                ],
-              },
-              {
-                'index': 0,
-                'value': 'Other',
-                'cue': [
-                  {
-                    'start': 1100,
-                    'value': 'Other',
-                    'byteStart': 0,
-                    'byteEnd': 4,
-                  },
-                ],
-              },
+              {'start': 1000, 'value': 'Hello'},
             ],
           },
         ],
       };
+      server.statusMethod = 'getOpenSubsonicExtensions';
 
       final client = storage.openSubsonic(server.connection());
       addTearDown(client.close);
+      for (var i = 0; i < 3; i++) {
+        expect(
+          await client.lyrics(SubsonicSong(server.song)),
+          '[00:01.00]Hello',
+        );
+      }
       expect(
-        await client.lyrics(SubsonicSong(server.song)),
-        '[00:01.00]<00:01.000>Lead',
+        server.requests.where(
+          (uri) => uri.pathSegments.last == 'getOpenSubsonicExtensions.view',
+        ),
+        hasLength(1),
       );
     },
   );

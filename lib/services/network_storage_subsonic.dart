@@ -450,14 +450,22 @@ class SubsonicClient {
         ? _subsonicList(entry['cueLine'])
         : const <Map<String, dynamic>>[];
     // Several cueLines may share a line index (one per agent or layer). The
-    // single-voice view uses the first one without an agent, else the first.
+    // single-voice view keeps the one that holds the whole line, else the
+    // first one without an agent, else the first.
     final cuesByIndex = <int, Map<String, dynamic>>{};
+    int rank(Map<String, dynamic> cueLine, int index) {
+      final line = index < lines.length ? lines[index] : null;
+      if (line != null && cueLine['value'] == _subsonicText(line, 'value')) {
+        return 2;
+      }
+      return cueLine['agentId'] == null ? 1 : 0;
+    }
+
     for (final cueLine in cueLines) {
       if (cueLine['index'] case final num rawIndex) {
         final index = rawIndex.toInt();
         final kept = cuesByIndex[index];
-        if (kept == null ||
-            (kept['agentId'] != null && cueLine['agentId'] == null)) {
+        if (kept == null || rank(cueLine, index) > rank(kept, index)) {
           cuesByIndex[index] = cueLine;
         }
       }
@@ -505,6 +513,21 @@ class SubsonicClient {
     } on SubsonicException {
       // The server answered: it has no OpenSubsonic extensions endpoint.
       return false;
+    } on HttpException catch (error) {
+      // A 4xx other than a timeout or rate limit is the server's answer too;
+      // asking again before every lyrics request would only slow them down.
+      final status = RegExp(
+        r'^Server returned (\d{3})$',
+      ).firstMatch(error.message)?.group(1);
+      final code = status == null ? null : int.parse(status);
+      if (code != null &&
+          code >= 400 &&
+          code < 500 &&
+          code != 408 &&
+          code != 429) {
+        return false;
+      }
+      return null;
     } on Object {
       return null;
     }
@@ -522,16 +545,24 @@ class SubsonicClient {
         ? (cueLine!['start'] as num).toInt()
         : null;
     if (start == null) return null;
-    final value = cueLine != null && cueLine['value'] is String
-        ? cueLine['value'] as String
-        : _subsonicText(line, 'value');
-    final body = cueLine == null
+    final lineValue = _subsonicText(line, 'value');
+    final cueValue = cueLine?['value'];
+    // Cue offsets count bytes of the cueLine's own text. A cueLine that holds
+    // only one voice of the line would hide the others, so the whole line is
+    // shown without word timing instead.
+    final cues =
+        cueValue is String && (lineValue.isEmpty || cueValue == lineValue)
+        ? cueLine
+        : null;
+    final value = cues == null ? lineValue : cueValue as String;
+    final lineEnd = line['end'];
+    final body = cues == null
         ? null
         : _enhancedCueText(
-            cueLine,
+            cues,
             value,
             offset: offset,
-            nextStart: nextStart,
+            nextStart: lineEnd is num ? lineEnd.toInt() : nextStart,
           );
     return '[${_lrcTime(start - offset)}]${body ?? value}';
   }

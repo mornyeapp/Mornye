@@ -44,6 +44,10 @@ class SubsonicFixture {
 
   /// Drops the connection of the next request for this method only.
   String? disconnectMethod;
+
+  /// Answers this HTTP status, with no body, to every request for the method.
+  String? statusMethod;
+  int status = 404;
   int albumCount = 1;
   bool repeatPage = false;
   String? redirect;
@@ -125,7 +129,9 @@ class SubsonicFixture {
         (await response.detachSocket()).destroy();
         return;
       }
-      if (redirect != null) {
+      if (statusMethod == method) {
+        response.statusCode = status;
+      } else if (redirect != null) {
         response.statusCode = 302;
         response.headers.set('location', redirect!);
       } else if (errorCode != null &&
