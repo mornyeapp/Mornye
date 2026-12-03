@@ -90,7 +90,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Album and show notes on a computer**: In the Mornye style, the notes on a page are small gray text with a More link, and the full notes open in a panel with a Close button.
 - **Editing an equalizer filter on a computer**: In the Mornye style, frequency, gain and Q are labeled thin sliders with the value in gray, and the panel ends in Remove filter and Done.
 - **Downloading a discography on a computer**: In the Mornye style, the choices are small ruled rows in a panel that follows the window's light or dark look.
-- **Custom song order on a computer**: In the Mornye style, the songs of an album's Custom Order are small ruled rows with a gray grip to drag. A playlist's *Edit order* saves from a small blue Save button.
+- **Custom song order on a computer**: In the Mornye style, the songs of an album's Custom Order are small ruled rows with a gray grip to drag. A playlist's *Edit order* saves from a small blue Save button, and its hint no longer speaks of touching and holding.
 - **Editing lyrics on a computer**: In the Mornye style, the lines are small ruled rows with the time in gray, and the timing tools, Cancel and Save are small buttons along the bottom.
 - **Comparing two files on a computer**: In the Mornye style, the comparison is a plain panel: the verdict and the summary as small text with thin rules, a thin progress bar, a small channel switch, and a failure as one red line with Retry.
 - **Writing a lyrics translation on a computer**: In the Mornye style, each line is a plain ruled row with the original in gray above its field, and the panel ends in Cancel and Save.

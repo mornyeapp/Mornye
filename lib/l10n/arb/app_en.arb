@@ -14813,6 +14813,10 @@
   "@playlistEditOrderDescription": {
     "description": "Explanation at the top of the playlist reorder page"
   },
+  "playlistEditOrderDescriptionPointer": "Drag a track by its handle to move it.",
+  "@playlistEditOrderDescriptionPointer": {
+    "description": "Explanation at the top of the playlist reorder page on a computer, where there is a pointer and no touch"
+  },
   "playlistEditOrderSaved": "Playlist order saved",
   "collectionOrderSaved": "Song order saved",
   "collectionOrderChanged": "This collection changed while editing. Please reorder it again.",

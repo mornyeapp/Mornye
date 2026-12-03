@@ -505,7 +505,8 @@ class _LibraryTracksFolderScreenState
                 10,
               ),
               child: Text(
-                context.l10n.playlistEditOrderDescription,
+                // No touch to hold on a computer.
+                context.l10n.playlistEditOrderDescriptionPointer,
                 style: TextStyle(
                   fontSize: 12,
                   height: 15 / 12,
