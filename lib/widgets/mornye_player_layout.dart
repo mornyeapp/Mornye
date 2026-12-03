@@ -161,13 +161,7 @@ class MornyePlayerLayout extends ConsumerWidget {
           child: DecoratedBox(
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(12),
-              boxShadow: const [
-                BoxShadow(
-                  color: Color(0x40000000),
-                  blurRadius: 28,
-                  offset: Offset(0, 16),
-                ),
-              ],
+              boxShadow: const [NowPlayingRoute.coverShadow],
             ),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(12),

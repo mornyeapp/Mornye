@@ -681,7 +681,9 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
       curve: const Interval(0.4, 1.0, curve: Curves.easeOut),
     );
     final contentOpacity = mornye
-        ? kAlwaysCompleteAnimation
+        ? route is NowPlayingRoute
+              ? route.handoffContentOpacity
+              : kAlwaysCompleteAnimation
         : route is NowPlayingRoute
         // Follows the surface of a player that grows out of the mini player.
         ? route.contentOpacity(contentFade)

@@ -390,14 +390,11 @@ void main() {
         final mini = tester.getRect(find.byType(MiniPlayer));
         expect(geometry.surface.topLeft, mini.topLeft);
         expect(geometry.surface.width, mini.width);
-        if (configuration.mornye) {
-          expect(route.morph, isNull);
-        } else {
-          expect(
-            route.morph!.duration,
-            reducedMotion ? Duration.zero : greaterThan(Duration.zero),
-          );
-        }
+        // Both styles grow the player out of the bar on a phone.
+        expect(
+          route.morph!.duration,
+          reducedMotion ? Duration.zero : greaterThan(Duration.zero),
+        );
         // The test leaves the full player itself unbuilt.
         route.navigator!.removeRoute(route);
         await tester.pumpWidget(const SizedBox.shrink());
@@ -709,5 +706,41 @@ void main() {
       expect(NowPlayingRoute.moving.value, isFalse);
       expect(tester.takeException(), isNull);
     });
+
+    if (configuration.mornye) {
+      testWidgets('${configuration.name}: a drag up lifts the cover off toward '
+          'where the player draws it', (tester) async {
+        addTearDown(() => NowPlayingRoute.debugRestingCover = null);
+        await pumpPlayer(tester);
+        final size = tester.view.physicalSize / tester.view.devicePixelRatio;
+        final resting = Rect.fromLTWH(40, 100, size.width - 80, 240);
+        NowPlayingRoute.debugRestingCover = (size: size, bounds: resting);
+        final cover = find.byType(PlayerArtwork).first;
+        final thumb = tester.getRect(cover);
+        double thumbOpacity() => tester
+            .widget<Opacity>(
+              find.ancestor(of: cover, matching: find.byType(Opacity)).first,
+            )
+            .opacity;
+
+        final drag = await tester.startGesture(
+          tester.getCenter(find.text('Song')),
+        );
+        await drag.moveBy(const Offset(0, -150));
+        await tester.pump();
+        final lifted = tester.getRect(
+          find.byKey(const ValueKey('mini-player-drag-cover')),
+        );
+        expect(lifted.top, inExclusiveRange(resting.top, thumb.top));
+        expect(lifted.width, inExclusiveRange(thumb.width, resting.width));
+        // The bar's own cover is the one lifted, not a second.
+        expect(thumbOpacity(), 0);
+        await drag.moveBy(const Offset(0, 140));
+        await drag.up();
+        await tester.pumpAndSettle();
+        expect(thumbOpacity(), 1);
+        expect(tester.takeException(), isNull);
+      });
+    }
   }
 }
