@@ -31,6 +31,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Empty pages on phones**: In the Mornye style, an empty page has a larger title and offers its next step as a blue text button instead of a filled one.
 - **Now Playing on phones**: In the Mornye style, the song's title, the timeline and play and pause sit lower, closer to the thumb, and the paused cover is a little larger.
 - **Page edges on phones**: In the Mornye style, Home, Library, artists and other pages leave a little less space at their sides, and titles, lists and cards line up on one edge.
+- **Switching tabs on phones**: In the Mornye style, the page you leave and the page you open fade into each other for a moment instead of swapping at once.
 - **Albums on phones**: In the Mornye style, an album from your Library or Downloads shows its cover centered above the title, with round Shuffle and Add to Playlist buttons beside Play. Its songs take one line, leave out the album's own artist, and have a More button whose menu starts with Play. The page ends with the release date and "12 songs, 53 minutes".
 - **Tab bar on phones and tablets**: In the Mornye style, the glass tab bar is a little shorter, and on iPhone and iPad it sits closer to the bottom edge.
 - **Search fields and tab titles on phones**: In the Mornye style, search fields are as tall as the round buttons beside them, the large title of a tab sits a little higher, and Search's field starts right under it.
