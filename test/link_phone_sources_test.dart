@@ -36,6 +36,14 @@ const _phone = 'phone-1';
 
 String _fileId(int i) => i.toRadixString(16).padLeft(32, '0');
 
+Future<void> _until(bool Function() condition) async {
+  final deadline = DateTime.now().add(const Duration(seconds: 5));
+  while (!condition()) {
+    if (DateTime.now().isAfter(deadline)) fail('Timed out waiting');
+    await Future<void>.delayed(const Duration(milliseconds: 1));
+  }
+}
+
 void main() {
   late Directory root;
   late Directory received;
@@ -741,7 +749,7 @@ void main() {
         final phone = sources();
         final name = '${_fileId(1)}.flac';
         final pending = phone.metadata(sourceId, name);
-        await pumpEventQueue();
+        await _until(() => sent.isNotEmpty);
         expect(sent, hasLength(1));
         final request = sent.single;
         expect(request.deviceId, _phone);
