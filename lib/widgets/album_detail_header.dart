@@ -733,10 +733,18 @@ class HeaderActionGroup extends InheritedWidget {
 
 /// Mornye page actions grouped in one glass capsule.
 class MornyeActionCapsule extends ConsumerWidget {
-  const MornyeActionCapsule({super.key, this.extent, required this.children});
+  const MornyeActionCapsule({
+    super.key,
+    this.extent,
+    this.inset = 2,
+    required this.children,
+  });
 
   /// The capsule's height; null keeps 44, level with the round back button.
   final double? extent;
+
+  /// Room at the capsule's ends; none keeps a single control round.
+  final double inset;
   final List<Widget> children;
 
   @override
@@ -758,7 +766,7 @@ class MornyeActionCapsule extends ConsumerWidget {
           child: HeaderActionGroup(
             extent: extent,
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 2),
+              padding: EdgeInsets.symmetric(horizontal: inset),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [

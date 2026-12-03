@@ -5,10 +5,12 @@ import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/widgets/album_detail_header.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/desktop/desktop_window.dart'
     show desktopWindowActive;
+import 'package:mornye/widgets/header_toolbar_actions.dart';
 import 'package:mornye/widgets/mornye_page_sheet.dart';
 import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
@@ -154,6 +156,31 @@ class AppSliverHeader extends StatelessWidget {
         ),
         child: child,
       );
+
+  /// A glass toolbar button's size on a Mornye phone.
+  static const double _barButton = 44;
+
+  /// [child] on a round glass disc when [glass].
+  static Widget _onBarGlass(bool glass, Widget child) =>
+      glass ? _BarGlass(children: [child]) : child;
+
+  /// A page's own actions on glass: one round disc or one capsule. Groups
+  /// that already draw their glass are left alone.
+  static List<Widget>? _barActions(List<Widget>? actions) {
+    if (actions == null ||
+        actions.isEmpty ||
+        actions.any(
+          (action) =>
+              action is HeaderToolbarGroup ||
+              action is HeaderToolbarActions ||
+              action is HeaderCircleButton ||
+              action is HeaderMoreButton ||
+              action is HeaderShareMore,
+        )) {
+      return actions;
+    }
+    return [_BarGlass(children: actions)];
+  }
 
   static bool _isNestedNavigatorRoot(BuildContext context) {
     if (ModalRoute.of(context)?.canPop ?? true) return false;
@@ -326,6 +353,9 @@ class AppSliverHeader extends StatelessWidget {
     // page, and only the status bar's band stays.
     final scrollsAway = (titleLed || desktopRoot) && !isShortWindow(screenSize);
     final edgeInset = detailHeaderEdgeInset(context);
+    // A Mornye phone's page controls float on glass with plain glyphs, as
+    // the system's toolbar buttons do.
+    final barGlass = _showLeading && context.isMornye && !isDesktopPlatform;
     final contentOffset = alignToContent
         ? contentInset ?? wideListInset(context)
         : 0.0;
@@ -439,40 +469,50 @@ class AppSliverHeader extends StatelessWidget {
       backgroundColor: colorScheme.surface,
       surfaceTintColor: Colors.transparent,
       automaticallyImplyLeading: false,
-      leadingWidth: showLeading ? kToolbarHeight + edgeInset : null,
+      leadingWidth: !showLeading
+          ? null
+          : barGlass
+          ? tokens.gapLg + _barButton
+          : kToolbarHeight + edgeInset,
       leading: showLeading
           ? Padding(
-              padding: EdgeInsetsDirectional.only(start: edgeInset),
-              child:
-                  leading ??
-                  (context.isMornye
-                      ? AppIconButton(
-                          tooltip: MaterialLocalizations.of(
-                            context,
-                          ).backButtonTooltip,
-                          icon: const AppIcon.adaptive(Icons.arrow_back),
-                          onPressed: onBack ?? () => Navigator.pop(context),
-                        )
-                      // Expressive app bars hold navigation in a tonal circle.
-                      : AppIconButton.filledTonal(
-                          tooltip: MaterialLocalizations.of(
-                            context,
-                          ).backButtonTooltip,
-                          icon: const AppIcon(Icons.arrow_back),
-                          style: ButtonStyle(
-                            backgroundColor: WidgetStatePropertyAll(
-                              colorScheme.surfaceContainerHighest,
+              padding: EdgeInsetsDirectional.only(
+                start: barGlass ? tokens.gapLg : edgeInset,
+              ),
+              child: _onBarGlass(
+                barGlass,
+                leading ??
+                    (context.isMornye
+                        ? AppIconButton(
+                            tooltip: MaterialLocalizations.of(
+                              context,
+                            ).backButtonTooltip,
+                            icon: const AppIcon.adaptive(Icons.arrow_back),
+                            onPressed: onBack ?? () => Navigator.pop(context),
+                          )
+                        // Expressive app bars hold navigation in a tonal circle.
+                        : AppIconButton.filledTonal(
+                            tooltip: MaterialLocalizations.of(
+                              context,
+                            ).backButtonTooltip,
+                            icon: const AppIcon(Icons.arrow_back),
+                            style: ButtonStyle(
+                              backgroundColor: WidgetStatePropertyAll(
+                                colorScheme.surfaceContainerHighest,
+                              ),
+                              foregroundColor: WidgetStatePropertyAll(
+                                colorScheme.onSurface,
+                              ),
                             ),
-                            foregroundColor: WidgetStatePropertyAll(
-                              colorScheme.onSurface,
-                            ),
-                          ),
-                          onPressed: onBack ?? () => Navigator.pop(context),
-                        )),
+                            onPressed: onBack ?? () => Navigator.pop(context),
+                          )),
+              ),
             )
           : null,
-      actionsPadding: EdgeInsetsDirectional.only(end: edgeInset),
-      actions: actions,
+      actionsPadding: EdgeInsetsDirectional.only(
+        end: barGlass ? tokens.gapLg : edgeInset,
+      ),
+      actions: barGlass ? _barActions(actions) : actions,
       flexibleSpace: LayoutBuilder(
         builder: (context, constraints) {
           // SliverAppBar adds the platform's actual top safe-area inset to its
@@ -718,6 +758,30 @@ class _MornyeDesktopToolbar extends StatelessWidget {
             ],
     );
   }
+}
+
+/// Toolbar controls of a Mornye phone page on one glass shape, round for a
+/// single control, with their glyphs in the page's text color.
+class _BarGlass extends StatelessWidget {
+  const _BarGlass({required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => IconButtonTheme(
+    data: IconButtonThemeData(
+      style: IconButton.styleFrom(
+        foregroundColor: Theme.of(context).colorScheme.onSurface,
+        minimumSize: const Size.square(AppSliverHeader._barButton),
+        iconSize: 22,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      ).merge(IconButtonTheme.of(context).style),
+    ),
+    child: MornyeActionCapsule(
+      inset: children.length > 1 ? 2 : 0,
+      children: children,
+    ),
+  );
 }
 
 /// A round glass toolbar button of the Mornye desktop toolbar.

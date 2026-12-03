@@ -417,12 +417,14 @@ class _NetworkStorageScreenState extends ConsumerState<NetworkStorageScreen> {
                     onPressed: () => _edit(),
                     icon: Icons.add,
                     cupertinoIcon: CupertinoIcons.add,
+                    onBar: true,
                   ),
                 _NetworkIconAction(
                   tooltip: context.l10n.networkRefresh,
                   onPressed: _loading ? null : _load,
                   icon: Icons.refresh,
                   cupertinoIcon: CupertinoIcons.refresh,
+                  onBar: true,
                 ),
               ],
             ),
@@ -1950,11 +1952,15 @@ class _NetworkIconAction extends StatelessWidget {
     required this.icon,
     required this.cupertinoIcon,
     required this.onPressed,
+    this.onBar = false,
   });
   final String tooltip;
   final IconData icon;
   final IconData cupertinoIcon;
   final VoidCallback? onPressed;
+
+  /// Sits on a toolbar's glass, where its glyph takes the text color.
+  final bool onBar;
 
   @override
   Widget build(BuildContext context) => MornyeSettingsForm.of(context)
@@ -1976,6 +1982,8 @@ class _NetworkIconAction extends StatelessWidget {
               semanticLabel: tooltip,
               color: onPressed == null
                   ? Theme.of(context).disabledColor
+                  : onBar
+                  ? Theme.of(context).colorScheme.onSurface
                   : Theme.of(context).colorScheme.primary,
             ),
           ),
