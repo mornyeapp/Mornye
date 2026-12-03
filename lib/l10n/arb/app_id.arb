@@ -12090,5 +12090,11 @@
   "albumSortSongs": "Urutkan Lagu",
   "albumSortAlbumOrder": "Urutan Album",
   "albumSortMostPlayed": "Paling Sering Diputar",
-  "albumSortCustom": "Urutan Sendiri"
+  "albumSortCustom": "Urutan Sendiri",
+  "trackTableTime": "Durasi",
+  "collectionSuggestionsTitle": "Lagu yang disarankan",
+  "collectionSuggestionsRelated": "Berdasarkan lagu di atas",
+  "collectionSuggestionsByArtists": "Lainnya dari artis-artis ini",
+  "collectionSuggestionsRefresh": "Sarankan lagu lain",
+  "collectionSuggestionsAddHere": "Tambahkan ke playlist ini"
 }
