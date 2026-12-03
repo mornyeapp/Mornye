@@ -100,7 +100,7 @@ class AppSliverHeader extends StatelessWidget {
   static const double _titleTrailingExtent = 56;
 
   /// Air between the status bar and a Mornye tab root's large title.
-  static const double _tabRootTopGap = 6;
+  static const double _tabRootTopGap = 1;
 
   /// Air between the Settings tab band and its form, as measured.
   static const double _formTopGap = 20;

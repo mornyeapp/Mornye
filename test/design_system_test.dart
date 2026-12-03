@@ -13,6 +13,7 @@ import 'package:mornye/models/theme_settings.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/theme/cover_palette.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_content_card.dart';
@@ -232,8 +233,8 @@ void main() {
   });
 
   group('AppSearchField', () {
-    testWidgets('a field beside toolbar buttons is as tall as they are in '
-        'Mornye only', (tester) async {
+    testWidgets('Mornye phone fields are as tall as toolbar buttons, and on a '
+        'computer only beside them', (tester) async {
       final controller = TextEditingController();
       addTearDown(controller.dispose);
       Future<double> height({required bool mornye, required bool beside}) {
@@ -264,8 +265,15 @@ void main() {
             .then((_) => tester.getSize(find.byType(AppSearchField)).height);
       }
 
+      expect(
+        await height(mornye: true, beside: false),
+        AppSearchField.toolbarHeight,
+      );
+      debugDesktopPlatformOverride = true;
+      addTearDown(() => debugDesktopPlatformOverride = null);
       final tall = await height(mornye: true, beside: false);
       expect(tall, greaterThan(AppSearchField.toolbarHeight));
+      debugDesktopPlatformOverride = false;
       expect(
         await height(mornye: true, beside: true),
         AppSearchField.toolbarHeight,

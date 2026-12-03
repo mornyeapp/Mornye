@@ -1406,7 +1406,8 @@ class _HomeTabState extends ConsumerState<HomeTab>
         // Centered with the search results on tablets.
         padding: EdgeInsets.fromLTRB(
           16 + homeContentInset(context),
-          8,
+          // A Mornye phone's field sits right under the large title.
+          context.isMornye && !isDesktopPlatform ? 0 : 8,
           16 + homeContentInset(context),
           8,
         ),
