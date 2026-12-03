@@ -37,9 +37,7 @@ class MornyeTheme extends ThemeExtension<MornyeTheme> {
   // The offscreen glass panel has a MediaQuery but no ancestor View.
   static bool glassReduceMotionOf(BuildContext context) =>
       MediaQuery.disableAnimationsOf(context) ||
-      (View.maybeOf(context)?.platformDispatcher.accessibilityFeatures ??
-              WidgetsBinding.instance.platformDispatcher.accessibilityFeatures)
-          .reduceMotion;
+      MediaQuery.reduceMotionOf(context);
 
   static bool glassOutlinesOf(BuildContext context) =>
       Theme.of(context).extension<MornyeTheme>()?.glassOutlines ?? true;
