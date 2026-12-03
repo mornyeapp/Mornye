@@ -567,16 +567,19 @@ class _LyricsEditorSheetState extends ConsumerState<LyricsEditorSheet> {
                     style: small,
                   ),
                   Expanded(
-                    child: PlaybackSeekSlider(
-                      key: ValueKey(widget.item.id),
-                      position: active ? position : Duration.zero,
-                      duration: active ? duration : Duration.zero,
-                      onSeek: (position) async {
-                        if (_editingCurrentTrack) {
-                          await controller.seek(position);
-                        }
-                      },
-                      playing: playing,
+                    child: _seekInk(
+                      context,
+                      PlaybackSeekSlider(
+                        key: ValueKey(widget.item.id),
+                        position: active ? position : Duration.zero,
+                        duration: active ? duration : Duration.zero,
+                        onSeek: (position) async {
+                          if (_editingCurrentTrack) {
+                            await controller.seek(position);
+                          }
+                        },
+                        playing: playing,
+                      ),
                     ),
                   ),
                   Text(formatClock(duration.inSeconds), style: small),
@@ -698,16 +701,19 @@ class _LyricsEditorSheetState extends ConsumerState<LyricsEditorSheet> {
                     style: timeStyle,
                   ),
                   Expanded(
-                    child: PlaybackSeekSlider(
-                      key: ValueKey(widget.item.id),
-                      position: active ? position : Duration.zero,
-                      duration: active ? duration : Duration.zero,
-                      onSeek: (position) async {
-                        if (_editingCurrentTrack) {
-                          await controller.seek(position);
-                        }
-                      },
-                      playing: playing,
+                    child: _seekInk(
+                      context,
+                      PlaybackSeekSlider(
+                        key: ValueKey(widget.item.id),
+                        position: active ? position : Duration.zero,
+                        duration: active ? duration : Duration.zero,
+                        onSeek: (position) async {
+                          if (_editingCurrentTrack) {
+                            await controller.seek(position);
+                          }
+                        },
+                        playing: playing,
+                      ),
                     ),
                   ),
                   Text(formatClock(duration.inSeconds), style: timeStyle),
@@ -783,6 +789,19 @@ class _LyricsEditorSheetState extends ConsumerState<LyricsEditorSheet> {
 
   static bool _desktop(BuildContext context) =>
       context.isMornye && isDesktopPlatform;
+
+  /// Mornye's seek bar is white for the player: here it takes the sheet's ink.
+  Widget _seekInk(BuildContext context, Widget slider) {
+    if (!context.isMornye) return slider;
+    final ink = Theme.of(context).colorScheme.onSurface;
+    return SliderTheme(
+      data: SliderTheme.of(context).copyWith(
+        activeTrackColor: ink,
+        inactiveTrackColor: ink.withValues(alpha: 0.12),
+      ),
+      child: slider,
+    );
+  }
 
   Widget _textAction(
     BuildContext context, {

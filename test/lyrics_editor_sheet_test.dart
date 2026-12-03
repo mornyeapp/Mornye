@@ -15,6 +15,7 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/lyrics_parser.dart';
 import 'package:mornye/widgets/desktop/desktop_push_button.dart';
 import 'package:mornye/widgets/lyrics_editor_sheet.dart';
+import 'package:mornye/widgets/mornye_player_slider.dart';
 import 'package:mornye/widgets/playback_seek_slider.dart';
 
 import 'support/tooltip_finder.dart';
@@ -71,6 +72,7 @@ void main() {
     String lyrics, {
     bool desktop = false,
     bool mornye = false,
+    Brightness brightness = Brightness.dark,
     MediaItem item = _item,
     Future<void> Function(PlayerMetadataController metadata)? beforeBuild,
   }) async {
@@ -101,7 +103,7 @@ void main() {
           musicPlayerControllerProvider.overrideWithValue(player),
         ],
         child: MaterialApp(
-          theme: mornye ? MornyeTheme.build(Brightness.dark) : AppTheme.dark(),
+          theme: mornye ? MornyeTheme.build(brightness) : AppTheme.dark(),
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
           home: Scaffold(
@@ -360,6 +362,24 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('lyrics-editor-save')));
     await tester.pumpAndSettle();
     expect(saved, ['[00:02.00]Two']);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a light Mornye editor draws its seek bar in the panel\'s ink', (
+    tester,
+  ) async {
+    await open(
+      tester,
+      'First line',
+      desktop: true,
+      mornye: true,
+      brightness: Brightness.light,
+    );
+    final slider = find.byType(MornyePlayerSlider);
+    final ink = Theme.of(tester.element(slider)).colorScheme.onSurface;
+    // White, the player's color, would not show on the light panel.
+    expect(tester.widget<MornyePlayerSlider>(slider).activeColor, ink);
+    expect(ink, isNot(Colors.white));
     expect(tester.takeException(), isNull);
   });
 

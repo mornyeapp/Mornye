@@ -110,6 +110,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 
 ### Fixed
 
+- **Editing lyrics in the light theme**: In the Mornye style, the bar that shows where the song is was white on the light sheet and could not be seen. It is now dark there.
 - **Lyrics beside the page in the light theme**: In the Mornye style on a computer, the lines that are not being sung were white on the light side panel and could not be read. They are now dark, like the line being sung.
 - **Moving playback to your computer with network music**: Songs from a network source such as WebDAV now play on the computer when you move your phone's queue there. Before, the computer answered that it had none of the tracks.
 - **Windows app closing by itself**: Mornye on Windows could close at random when another program, such as an overlay or a remote tool, asked the window about its contents. It now answers such requests only when a screen reader (Narrator, NVDA, JAWS or Voice Access) is running. Set the environment variable `MORNYE_ACCESSIBILITY=1` to answer them always.
