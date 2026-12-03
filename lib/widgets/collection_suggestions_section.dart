@@ -194,6 +194,10 @@ class _CollectionSuggestionsSliverState
         showPreview: true,
         showHeader: !plain,
         numbered: !plain,
+        // The columns of the song table these rows continue.
+        showQuality: plain && !widget.albumLayout
+            ? collection.any((track) => track.audioQuality?.isNotEmpty ?? false)
+            : null,
         rowActionPinned: plain,
         rowActionWidth: plain ? _plainAddWidth : 32,
         rowAction: (index) => AppIconButton(

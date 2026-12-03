@@ -290,6 +290,86 @@ void main() {
     });
   }
 
+  for (final ownQuality in [null, 'FLAC']) {
+    testWidgets('on a Mornye computer suggestions keep the columns of the '
+        'table above (its quality: $ownQuality)', (tester) async {
+      debugDesktopPlatformOverride = true;
+      addTearDown(() => debugDesktopPlatformOverride = null);
+      tester.view.physicalSize = const Size(1000, 700);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      // The suggestion names a quality when the table above names none,
+      // and the other way round.
+      final fresh = Track(
+        id: 'fresh',
+        name: 'Fresh song',
+        artistName: 'Fresh artist',
+        albumName: 'Fresh album',
+        duration: 180,
+        audioQuality: ownQuality == null ? 'MP3' : null,
+      );
+      final own = Track(
+        id: 'own',
+        name: 'Own song',
+        artistName: 'Own artist',
+        albumName: 'Own album',
+        duration: 200,
+        audioQuality: ownQuality,
+      );
+      final container = ProviderContainer(
+        overrides: [
+          settingsProvider.overrideWith(FixedSettingsNotifier.new),
+          currentMediaItemProvider.overrideWithBuild(
+            (ref, notifier) => Stream.value(null),
+          ),
+          collectionSuggestionsProvider.overrideWith(
+            (ref, request) async =>
+                CollectionSuggestions(tracks: [fresh], related: true),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      await tester.pumpWidget(
+        _app(
+          container,
+          CustomScrollView(
+            slivers: [
+              TrackListTable(
+                tracks: [own],
+                ids: const ['own'],
+                isInHistory: const [false],
+                selectedIds: const {},
+                onSelect: (_, _, _) {},
+                onActivate: (_) {},
+                showArtwork: true,
+                showAlbum: true,
+              ),
+              CollectionSuggestionsSliver(
+                collectionKey: 'playlist:example',
+                tracks: [own],
+              ),
+            ],
+          ),
+          mornye: true,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('MP3'), findsNothing);
+      for (final (above, below) in [
+        ('Own artist', 'Fresh artist'),
+        ('Own album', 'Fresh album'),
+      ]) {
+        expect(
+          tester.getTopLeft(find.text(below)).dx,
+          tester.getTopLeft(find.text(above)).dx,
+        );
+      }
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
+
   testWidgets('under an album list a Mornye computer follows its insets', (
     tester,
   ) async {

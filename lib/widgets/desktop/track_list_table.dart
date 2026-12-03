@@ -42,7 +42,12 @@ class TrackListTable extends ConsumerStatefulWidget {
     this.rowActionPinned = false,
     this.showHeader = true,
     this.numbered = true,
+    this.showQuality,
   });
+
+  /// Whether the quality column shows. Null shows it when a song names a
+  /// quality; a table that continues another passes that table's answer.
+  final bool? showQuality;
 
   /// The width of [rowAction], which widens the row actions' room.
   final double rowActionWidth;
@@ -215,7 +220,7 @@ class _TrackListTableState extends ConsumerState<TrackListTable> {
           TrackTableColumn.artist,
           if (widget.showAlbum) TrackTableColumn.album,
           // Catalog pages often list no quality before a download.
-          if (_hasQuality) TrackTableColumn.quality,
+          if (widget.showQuality ?? _hasQuality) TrackTableColumn.quality,
           TrackTableColumn.duration,
         ],
         selectedIds: widget.selectedIds,
