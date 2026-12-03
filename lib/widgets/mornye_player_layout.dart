@@ -421,7 +421,8 @@ class MornyePlayerLayout extends ConsumerWidget {
           colorScheme: foreground,
           metadata: metadata,
           compact: landscape || short,
-          transportTopPadding: 16 + transportShift,
+          // The times' 44 pt band already leaves the air above the transport.
+          transportTopPadding: 0,
           kind: mediaKindOf(mediaItem),
         );
 
@@ -529,7 +530,7 @@ class MornyePlayerLayout extends ConsumerWidget {
                       foreground: foreground.onSurface,
                     ),
                   ],
-                  SizedBox(height: showVolume && !short ? 8 : 8 + headroom),
+                  SizedBox(height: showVolume && !short ? 4 : 8 + headroom),
                 ],
               ),
             ),

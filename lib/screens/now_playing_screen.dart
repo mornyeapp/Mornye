@@ -102,9 +102,9 @@ const _playingOnRowHeight = 36.0;
 /// empty row out; its cover and controls need the height.
 const _mornyePlayingOnMinScreenHeight = 720.0;
 
-/// What Mornye holds back above its volume row, so the toolbar reaches
-/// Material's height while the track header stays level with Material's.
-const _mornyeControlsHeadroom = 20.0;
+/// What Mornye holds back above its volume row, which puts play and pause
+/// where the reference phone has them.
+const _mornyeControlsHeadroom = 6.0;
 
 /// How much of an iPhone's home indicator inset stays under that row. The
 /// indicator sits in the screen's bottom 13pt, and the label's text ends 8pt

@@ -685,11 +685,10 @@ void main() {
       expect(find.text('Playing on Studio PC'), findsOneWidget);
       expect(playing.title, idle.title);
       expect(playing.toolbar, idle.toolbar);
-      // The toolbar sits on the row in both styles, and the header does not
-      // drop with Mornye's shorter row. Its title starts lower than
-      // Material's only because its two lines sit closer together.
+      // The toolbar sits on the row in both styles. Mornye sets its title and
+      // timeline lower, where the reference phone has them.
       expect(915 - idle.toolbar.bottom, 36);
-      expect(idle.title.top, closeTo(mornye ? 526 : 509, 0.5));
+      expect(idle.title.top, closeTo(mornye ? 568 : 509, 0.5));
       expect(tester.takeException(), isNull);
     });
   }
