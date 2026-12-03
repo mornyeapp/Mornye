@@ -30,6 +30,7 @@ import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/desktop/desktop_info_section.dart';
+import 'package:mornye/widgets/desktop/desktop_push_button.dart';
 import 'package:mornye/widgets/desktop/desktop_page_controls.dart'
     show DesktopCheckRow;
 import 'package:mornye/widgets/discard_changes_dialog.dart';
@@ -446,8 +447,9 @@ class _EditMetadataSheetState extends State<EditMetadataSheet> {
                           ),
                         )
                       else if (info)
-                        DesktopDefaultButton(
-                          title: context.l10n.dialogSave,
+                        DesktopPushButton(
+                          accent: true,
+                          label: context.l10n.dialogSave,
                           onPressed: _fetching || _fetchingMusicBrainz
                               ? null
                               : _save,

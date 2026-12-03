@@ -228,4 +228,30 @@ void main() {
       },
     );
   }
+
+  testWidgets('a panel push button is the capsule outside the form', (
+    tester,
+  ) async {
+    Future<void> pump(Widget button) => tester.pumpWidget(
+      MaterialApp(
+        theme: MornyeTheme.build(Brightness.light),
+        home: Scaffold(body: Center(child: button)),
+      ),
+    );
+
+    await pump(SettingsFormPushButton(title: 'Example', onPressed: () {}));
+    expect(find.byType(DesktopPushButton), findsOneWidget);
+    expect(
+      tester.getSize(find.byType(DesktopPushButton)).height,
+      DesktopPushButton.height,
+    );
+
+    await pump(
+      MornyeSettingsForm(
+        child: SettingsFormPushButton(title: 'Example', onPressed: () {}),
+      ),
+    );
+    expect(find.byType(DesktopPushButton), findsNothing);
+    expect(tester.getSize(find.text('Example')).height, lessThan(22));
+  });
 }

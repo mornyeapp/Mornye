@@ -108,6 +108,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Settings on a computer is a list again**: In the Mornye style, Settings shows its categories in a list beside the page, as before 5.5.0, instead of a row of tabs above a centered form.
 - **Faster SMB libraries**: Mornye now reads two files from an SMB share at the same time and keeps folders on a connection of their own. Scanning a NAS library is quicker, and folders open without waiting behind the song that is playing.
 - **Pages scroll under the status bar**: In the Mornye style on a phone, Home, Library, Radio and the other tabs now show their content passing behind the status bar under a soft fade, instead of cutting it off at a solid band.
+- **One button shape on a computer**: In the Mornye style, the buttons on a song's details page and in the tag editor (Save, Pick Cover, Fetch from Online, Check and the rest) are the same small capsules as in every other panel, instead of smaller squared ones.
 - **Indonesian is complete**: The 314 texts that still showed in English in Indonesian are translated, among them lyrics translation, song identification, Home's mixes, the lyrics share card, missing covers and reorganizing files.
 - **Windows title bar matches the app**: On Windows 11 the title bar and the window's border take the color of Mornye's sidebar, and of the Now Playing page while it is open, instead of the system's gray or accent color. On Windows 10 the bar turns dark or light with the app.
 

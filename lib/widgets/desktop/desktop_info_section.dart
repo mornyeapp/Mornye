@@ -1,5 +1,4 @@
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
-import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
@@ -220,78 +219,6 @@ class DesktopInfoRow extends StatelessWidget {
             ? null
             : (details) => secondary(details.globalPosition),
         child: row,
-      ),
-    );
-  }
-}
-
-/// The window's one accent push button, such as Save: 22pt tall, white
-/// 13pt text, darker at once while held.
-class DesktopDefaultButton extends StatefulWidget {
-  const DesktopDefaultButton({
-    super.key,
-    required this.title,
-    required this.onPressed,
-  });
-
-  final String title;
-
-  /// Null shows the button disabled.
-  final VoidCallback? onPressed;
-
-  @override
-  State<DesktopDefaultButton> createState() => _DesktopDefaultButtonState();
-}
-
-class _DesktopDefaultButtonState extends State<DesktopDefaultButton> {
-  bool _held = false;
-
-  void _hold(bool held) {
-    if (held != _held) setState(() => _held = held);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    final enabled = widget.onPressed != null;
-    final fill = !enabled
-        ? colors.onSurface.withValues(alpha: 0.08)
-        : _held
-        ? Color.alphaBlend(Colors.black.withValues(alpha: 0.18), colors.primary)
-        : colors.primary;
-    return Semantics(
-      button: true,
-      enabled: enabled,
-      child: Listener(
-        onPointerDown: (event) {
-          if (enabled && event.buttons & kPrimaryButton != 0) _hold(true);
-        },
-        onPointerUp: (_) => _hold(false),
-        onPointerCancel: (_) => _hold(false),
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: widget.onPressed,
-          child: Container(
-            constraints: const BoxConstraints(minHeight: 22, minWidth: 64),
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: fill,
-              borderRadius: BorderRadius.circular(6),
-            ),
-            child: Text(
-              widget.title,
-              maxLines: 1,
-              style: desktopInfoValueStyle(context).copyWith(
-                height: 1.25,
-                // White on the accent in both themes, as a default button.
-                color: enabled
-                    ? Colors.white
-                    : colors.onSurface.withValues(alpha: 0.35),
-              ),
-            ),
-          ),
-        ),
       ),
     );
   }

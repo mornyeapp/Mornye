@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart' show MornyeSettingsTheme;
 import 'package:mornye/widgets/app_icon.dart';
+import 'package:mornye/widgets/desktop/desktop_push_button.dart';
 
 /// Sets the desktop Settings pane in the Mornye style. Inside it the shared
 /// settings rows draw themselves as the reference app's Settings window form:
@@ -335,6 +336,23 @@ class SettingsFormPushButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final enabled = onPressed != null;
+    // Outside the form, a computer's panels use the window's capsule.
+    if (!MornyeSettingsForm.of(context)) {
+      final tinted = titleColor != null && titleColor != colors.error;
+      return DesktopPushButton(
+        label: tinted ? null : title,
+        onPressed: onPressed,
+        destructive: titleColor == colors.error,
+        child: tinted
+            ? Text(
+                title,
+                style: TextStyle(
+                  color: titleColor!.withValues(alpha: enabled ? 1 : 0.35),
+                ),
+              )
+            : null,
+      );
+    }
     return Semantics(
       button: true,
       enabled: enabled,
