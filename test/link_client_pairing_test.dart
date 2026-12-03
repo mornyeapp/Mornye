@@ -502,8 +502,38 @@ void main() {
       }
     });
 
-    test('uses a wait timeout longer than the server hold', () {
-      expect(linkPairWaitTimeout, const Duration(seconds: 35));
+    test('paces pair/wait when the host answers pending at once', () async {
+      var waits = 0;
+      final server = await _desktop(
+        claimedFingerprint: fingerprint,
+        features: const [LinkHostFeatures.pairRequest],
+        onPairRequest: (request, _) async {
+          request.response.statusCode = HttpStatus.accepted;
+          request.response.write(
+            jsonEncode({'status': 'pending', 'requestId': 'request-1'}),
+          );
+        },
+        onPairWait: (request, _) async {
+          waits++;
+          request.response.write(jsonEncode({'status': 'pending'}));
+        },
+      );
+      addTearDown(() => server.close(force: true));
+      final cancellation = LinkPairingCancellation();
+      final result =
+          LinkPairingClient(
+            pairWaitMinInterval: const Duration(milliseconds: 200),
+          ).pairWithoutPin(
+            target(server),
+            device: _device,
+            cancellation: cancellation,
+          );
+
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+      cancellation.cancel();
+      await expectLater(result, throwsA(isA<LinkPairingException>()));
+
+      expect(waits, inInclusiveRange(2, 4));
     });
 
     test('maps 400 and 429 from pair/request', () async {

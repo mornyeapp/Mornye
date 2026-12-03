@@ -221,6 +221,13 @@ class FakeLinkPairing implements LinkPairingApi {
   LinkPairingError? error;
   LinkPairingError? requestError;
 
+  /// Holds `pairWithoutPin` after it reports pending, as a host waiting for
+  /// approval does; a cancellation seen once it is released throws.
+  Completer<void>? requestHold;
+
+  /// Runs once the host approved, before the result is returned.
+  void Function(LinkPairingCancellation cancellation)? onRequestApproved;
+
   @override
   Future<LinkPairingTarget> probe(
     Uri address, {
@@ -264,6 +271,11 @@ class FakeLinkPairing implements LinkPairingApi {
     onPending?.call(true);
     requestPending.add(true);
     if (requestError case final error?) throw LinkPairingException(error);
+    if (requestHold case final hold?) await hold.future;
+    if (cancellation.isCancelled) {
+      throw const LinkPairingException(LinkPairingError.cancelled);
+    }
+    onRequestApproved?.call(cancellation);
     onPending?.call(false);
     requestPending.add(false);
     return LinkPairingResult(

@@ -181,6 +181,33 @@ void main() {
   });
 
   test(
+    'an approval that arrives as pairing is cancelled is not kept',
+    () async {
+      final harness = await _started();
+      harness.pairing.onRequestApproved = (cancellation) =>
+          cancellation.cancel();
+
+      await expectLater(
+        harness.controller.pairWithoutPin(
+          linkTestTarget('a', features: const [LinkHostFeatures.pairRequest]),
+          cancellation: LinkPairingCancellation(),
+        ),
+        throwsA(
+          isA<LinkPairingException>().having(
+            (error) => error.error,
+            'error',
+            LinkPairingError.cancelled,
+          ),
+        ),
+      );
+      await pumpEventQueue();
+
+      expect(harness.state.servers, isEmpty);
+      expect(harness.bridge.connections, isEmpty);
+    },
+  );
+
+  test(
     'pair.request is rejected unless info explicitly announced it',
     () async {
       final harness = await _started();

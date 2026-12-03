@@ -138,6 +138,10 @@ class LinkPairingCancellation {
 /// additional time to arrive over the network.
 const linkPairWaitTimeout = Duration(seconds: 35);
 
+/// The shortest time between two `pair/wait` requests, for hosts that answer
+/// `pending` at once instead of holding the request.
+const linkPairWaitMinInterval = Duration(seconds: 1);
+
 final _pinPattern = RegExp(r'^\d{6}$');
 
 /// Contract section 3 over HTTPS: first contact records the certificate,
@@ -148,15 +152,18 @@ class LinkPairingClient implements LinkPairingApi {
     HttpClient Function(Uri target)? firstContactClient,
     HttpClient Function(String fingerprint)? pinnedClient,
     Duration timeout = linkRequestTimeout,
+    Duration pairWaitMinInterval = linkPairWaitMinInterval,
   }) : _ensureAccess = ensureAccess ?? LocalNetworkAccess.instance.ensureAccess,
        _firstContactClient = firstContactClient ?? linkFirstContactHttpClient,
        _pinnedClient = pinnedClient ?? linkPinnedHttpClient,
-       _timeout = timeout;
+       _timeout = timeout,
+       _pairWaitMinInterval = pairWaitMinInterval;
 
   final Future<void> Function(Uri) _ensureAccess;
   final HttpClient Function(Uri target) _firstContactClient;
   final HttpClient Function(String fingerprint) _pinnedClient;
   final Duration _timeout;
+  final Duration _pairWaitMinInterval;
 
   @override
   Future<LinkPairingTarget> probe(
@@ -303,6 +310,7 @@ class LinkPairingClient implements LinkPairingApi {
       onPending?.call(true);
       while (true) {
         _throwIfCancelled(cancellation);
+        final asked = Stopwatch()..start();
         final wait = await linkHttpSend(
           client,
           'POST',
@@ -320,6 +328,8 @@ class LinkPairingClient implements LinkPairingApi {
             onPending?.call(false);
             return _pairingResult(wait.body, target);
           case 'pending':
+            final rest = _pairWaitMinInterval - asked.elapsed;
+            if (rest > Duration.zero) await Future<void>.delayed(rest);
             continue;
           case 'denied':
             throw const LinkPairingException(LinkPairingError.requestDenied);

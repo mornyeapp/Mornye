@@ -869,6 +869,10 @@ class LinkClientController extends Notifier<LinkClientState> {
           cancellation: cancellation,
           onPending: onPending,
         );
+    // An approval that arrives as the person cancels is not kept.
+    if (cancellation.isCancelled) {
+      throw const LinkPairingException(LinkPairingError.cancelled);
+    }
     return _savePairingResult(target, result, typed: typed);
   }
 

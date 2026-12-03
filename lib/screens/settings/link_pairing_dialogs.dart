@@ -99,7 +99,16 @@ class _LinkPairRequestDialogState extends State<LinkPairRequestDialog> {
     WidgetsBinding.instance.addPostFrameCallback((_) => _pair());
   }
 
+  @override
+  void dispose() {
+    // Closing the dialog any other way (Back, a route change) must not leave
+    // the request waiting: a later approval would pair this phone unseen.
+    _cancellation.cancel();
+    super.dispose();
+  }
+
   Future<void> _pair() async {
+    if (!mounted) return;
     try {
       await widget.onPair(_cancellation, (pending) {
         if (mounted) setState(() => _pending = pending);

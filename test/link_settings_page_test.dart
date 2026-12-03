@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
@@ -442,6 +443,40 @@ void main() {
           expect(harness.pairing.requestPending, [true, false]);
           expect(find.text(_l10n.linkPaired('Desktop b')), findsOneWidget);
           expect(harness.sessions.single.server.serverId, 'b');
+        },
+      );
+
+      testWidgets(
+        '${mornye ? 'Mornye' : 'Material'}: Back while waiting cancels the pairing request',
+        (tester) async {
+          final harness = await pumpPage(tester, mornye: mornye);
+          final hold = harness.pairing.requestHold = Completer<void>();
+          harness.pairing.targets['10.0.0.3'] = linkTestTarget(
+            'b',
+            host: '10.0.0.3',
+            features: const [LinkHostFeatures.pairRequest],
+          );
+          harness.browser.resolve('b', '10.0.0.3');
+          await _settle(tester);
+
+          await tester.tap(find.text('Desktop b'));
+          await _settle(tester);
+          await tester.tap(find.text(_l10n.linkPairWithoutPin));
+          await _settle(tester);
+          expect(find.byType(LinkPairRequestDialog), findsOneWidget);
+          final cancellation = harness.pairing.requestCancellations.single;
+          expect(cancellation.isCancelled, isFalse);
+
+          await tester.binding.handlePopRoute();
+          await _settle(tester);
+          expect(find.byType(LinkPairRequestDialog), findsNothing);
+          expect(cancellation.isCancelled, isTrue);
+
+          // The host approves after the dialog is gone: nothing is paired.
+          hold.complete();
+          await _settle(tester);
+          expect(harness.sessions, isEmpty);
+          expect(find.text(_l10n.linkPaired('Desktop b')), findsNothing);
         },
       );
     }
