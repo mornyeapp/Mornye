@@ -16,6 +16,7 @@ import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/album_track_tile.dart';
 import 'package:mornye/widgets/desktop/track_table.dart';
+import 'package:mornye/widgets/mornye_context_menu.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/now_playing_indicator.dart';
 import 'package:mornye/widgets/song_row_tap.dart';
@@ -162,7 +163,9 @@ Future<void> _rowsFollowPlayback(
   expect(row('Second'), findsOneWidget);
   Finder rowText(String value) =>
       find.descendant(of: row('Second'), matching: find.text(value));
-  expect(rowText('Artist'), findsOneWidget);
+  // A Mornye phone row leaves out the album's own artist.
+  final credit = mornye ? 'FLAC' : 'Artist • FLAC';
+  expect(rowText('Artist'), mornye ? findsNothing : findsOneWidget);
   expect(rowText('3:00'), findsOneWidget);
   final settings = ProviderScope.containerOf(
     tester.element(row('Second')),
@@ -170,26 +173,28 @@ Future<void> _rowsFollowPlayback(
   settings.setShowAlbumTrackFormat(true);
   settings.setAlbumTrackTime(AlbumTrackTime.padded);
   await tester.pump();
-  expect(rowText('Artist • FLAC'), findsOneWidget);
+  expect(rowText(credit), findsOneWidget);
   expect(rowText('03:00'), findsOneWidget);
   settings.setAlbumTrackTime(AlbumTrackTime.hidden);
   await tester.pump();
   expect(rowText('03:00'), findsNothing);
-  expect(rowText('Artist • FLAC'), findsOneWidget);
+  expect(rowText(credit), findsOneWidget);
   expect(tester.widget<AlbumTrackTile>(row('Second')).isCurrent, isTrue);
   expect(tester.widget<AlbumTrackTile>(row('First')).isCurrent, isFalse);
+  // A Mornye phone row shows a More glyph in place of the play button.
+  final rowGlyph = tapPlays || mornye ? findsNothing : findsOneWidget;
   expect(
     find.descendant(of: row('Second'), matching: findByTooltip('Pause')),
-    tapPlays ? findsNothing : findsOneWidget,
+    rowGlyph,
   );
   expect(
     find.descendant(of: row('First'), matching: findByTooltip('Play')),
-    tapPlays ? findsNothing : findsOneWidget,
+    rowGlyph,
   );
   // A tap plays, so each row's button opens the details instead.
   expect(
     findByTooltip('Show details'),
-    tapPlays ? findsNWidgets(2) : findsNothing,
+    tapPlays && !mornye ? findsNWidgets(2) : findsNothing,
   );
   expect(
     find.descendant(
@@ -203,6 +208,15 @@ Future<void> _rowsFollowPlayback(
       of: row('Second'),
       matching: findAppIcon(mornye ? CupertinoIcons.pause_fill : Icons.pause),
     ),
-    tapPlays ? findsNothing : findsOneWidget,
+    rowGlyph,
   );
+  if (!mornye) return;
+  // Its menu offers Pause for the playing row.
+  await tester.tap(
+    find.descendant(of: row('Second'), matching: findByTooltip('Show menu')),
+  );
+  await tester.pumpAndSettle();
+  final menu = find.byType(MornyeContextMenu);
+  expect(find.descendant(of: menu, matching: find.text('Pause')), findsOne);
+  expect(find.descendant(of: menu, matching: find.text('Play')), findsNothing);
 }

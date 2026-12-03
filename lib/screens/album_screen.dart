@@ -124,6 +124,14 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
   List<Track>? _commonQualitySource;
   Track? _commonQualityCache;
 
+  /// Whether the header shows the centered cover of a Mornye phone.
+  bool _centeredCover = false;
+
+  @override
+  double get titleRevealOffset => _centeredCover
+      ? mornyeCenteredTitleOffset(context)
+      : super.titleRevealOffset;
+
   late final _selection = CatalogTrackSelection(_trackSelectionId);
   ValueChanged<int>? _activateDesktopRow;
 
@@ -609,9 +617,15 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
         ? MotionHeaderBanner(videoUrl: motionUrl, fallback: headerBgImage())
         : headerBgImage();
 
+    // A Mornye album centers its cover; an animated cover or a service's own
+    // banner fills the top.
+    final immersive =
+        context.isMornye && (hasMotion || headerBgUrl != coverThumbUrl);
+    _centeredCover = context.isMornye && !immersive && !isDesktopPlatform;
+
     return AlbumDetailHeader(
       title: widget.albumName,
-      immersive: context.isMornye,
+      immersive: immersive,
       squareArtwork: !hasMotion && headerBgUrl == coverThumbUrl,
       expandedHeight: expandedHeight,
       showTitleInAppBar: false,

@@ -2420,6 +2420,18 @@
       }
     }
   },
+  "albumFooterLength": "{count, plural, =1{1 lagu} other{{count} lagu}}, {minutes, plural, =1{1 menit} other{{minutes} menit}}",
+  "@albumFooterLength": {
+    "description": "Song count and total length under an album's song list on a phone",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
   "revealInFinder": "Tampilkan di Finder",
   "revealInFileExplorer": "Tampilkan di File Explorer",
   "revealInFileManager": "Tampilkan di Pengelola File",

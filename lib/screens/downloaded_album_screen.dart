@@ -97,6 +97,14 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
   String? _embeddedCoverPathCache;
   bool _embeddedCoverPathResolved = false;
 
+  /// Whether the header shows the centered cover of a Mornye phone.
+  bool _centeredCover = false;
+
+  @override
+  double get titleRevealOffset => _centeredCover
+      ? mornyeCenteredTitleOffset(context)
+      : super.titleRevealOffset;
+
   String get _albumLookupKey =>
       '${widget.albumName.toLowerCase()}|${widget.artistName.toLowerCase()}';
 
@@ -346,7 +354,7 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
         appBar: _buildAppBar(context, colorScheme, tracks, qualityLabelMode),
         slivers: [
           _buildTrackList(context, colorScheme, order),
-          if (isDesktopPlatform && context.isMornye)
+          if (context.isMornye)
             buildTrackListFooter(context, colorScheme, [
               for (final item in tracks)
                 UnifiedLibraryItem.fromDownloadHistory(item).toTrack(),
@@ -460,9 +468,12 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
             ),
           );
 
+    // A Mornye album centers its cover; only an animated cover fills the top.
+    final immersive = context.isMornye && motion != null;
+    _centeredCover = context.isMornye && !immersive && !isDesktopPlatform;
     return AlbumDetailHeader(
       title: widget.albumName,
-      immersive: context.isMornye,
+      immersive: immersive,
       squareArtwork: motion == null,
       expandedHeight: expandedHeight,
       showTitleInAppBar: false,
@@ -937,6 +948,56 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
     );
   }
 
+  /// A Mornye phone row's More menu: that song's actions, without selecting.
+  void _showRowMenu(
+    BuildContext button,
+    DownloadHistoryItem track,
+    List<DownloadHistoryItem> navigationItems,
+    int navigationIndex, {
+    required bool isPlaying,
+    required VoidCallback onPlay,
+  }) {
+    final items = [UnifiedLibraryItem.fromDownloadHistory(track)];
+    showAlbumRowMenu(
+      button,
+      isPlaying: isPlaying,
+      onPlay: onPlay,
+      groups: libraryTrackMenuGroups(
+        context,
+        ref,
+        items: items,
+        onOpenDetails: () => _navigateToMetadataScreen(
+          track,
+          navigationItems: navigationItems,
+          navigationIndex: navigationIndex,
+        ),
+        onDone: () {},
+        onReEnrich: () =>
+            _actOnSong(track.id, () => _reEnrichSelected(navigationItems)),
+        onConvert: () => showBatchConvertSheet(
+          context,
+          ref,
+          items,
+          onExitSelectionMode: () {},
+        ),
+        onDelete: () =>
+            _actOnSong(track.id, () => _deleteSelected(navigationItems)),
+      ),
+    );
+  }
+
+  /// Runs a selection's action on the song [id] alone.
+  Future<void> _actOnSong(String id, Future<void> Function() action) async {
+    selectedIds
+      ..clear()
+      ..add(id);
+    try {
+      await action();
+    } finally {
+      if (!isSelectionMode) selectedIds.clear();
+    }
+  }
+
   Widget _buildTrackItem(
     BuildContext context,
     DownloadHistoryItem track,
@@ -948,6 +1009,17 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
       _TrackPlaybackBuilder(
         playbackKey: _playbackKey(track),
         builder: (context, rowRef, playback, toggle) => AlbumTrackTile(
+          albumArtist: widget.artistName,
+          onMore: (button) => _showRowMenu(
+            button,
+            track,
+            navigationItems,
+            navigationIndex,
+            isPlaying: playback.isPlaying,
+            onPlay: playback.isCurrent
+                ? toggle
+                : () => _openFile(track, queueItems: navigationItems),
+          ),
           trackNumber: track.trackNumber,
           trackName: track.trackName,
           artist: track.artistName,

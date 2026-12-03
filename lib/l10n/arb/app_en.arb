@@ -3038,6 +3038,18 @@
       }
     }
   },
+  "albumFooterLength": "{count, plural, =1{1 song} other{{count} songs}}, {minutes, plural, =1{1 minute} other{{minutes} minutes}}",
+  "@albumFooterLength": {
+    "description": "Song count and total length under an album's song list on a phone",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
   "revealInFinder": "Show in Finder",
   "@revealInFinder": {
     "description": "macOS menu item: shows a song's file or a folder in Finder"

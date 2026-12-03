@@ -220,8 +220,18 @@ void main() {
           Colors.white,
         );
         if (!online) {
+          // Shuffle is a round button with a glyph in the surface's text
+          // color.
           expect(
-            tester.widget<Text>(find.text('Shuffle')).style?.color,
+            tester
+                .widget<HeaderCircleButton>(
+                  find.byWidgetPredicate(
+                    (widget) =>
+                        widget is HeaderCircleButton &&
+                        widget.tooltip == 'Shuffle',
+                  ),
+                )
+                .iconColor,
             Colors.white,
           );
         }
@@ -634,7 +644,7 @@ void main() {
           await tester.ensureVisible(find.text('Play'));
           await tester.pumpAndSettle();
           await tester.tap(find.text('Play'));
-          await tester.tap(find.text('Shuffle'));
+          await tester.tap(findByTooltip('Shuffle'));
           expect(plays, 1);
           expect(shuffles, 1);
           controller.jumpTo(1300);

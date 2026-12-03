@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/library_database_models.dart';
 import 'package:mornye/models/track.dart';
@@ -366,19 +367,28 @@ Widget buildTrackListFooter(
   );
   final totalMinutes = (totalSeconds / 60).round();
 
+  // A Mornye phone writes the platform's album footer: a long date and
+  // "12 songs, 53 minutes" in body text.
+  final phone = context.isMornye && !isDesktopPlatform;
   final lines = <String>[];
   final hasReleaseDate =
       releaseDate != null &&
       releaseDate.isNotEmpty &&
       (!excludeEpochReleaseDate || !releaseDate.startsWith('1970'));
   if (hasReleaseDate) {
-    lines.add(formatReleaseDate(releaseDate));
+    lines.add(
+      phone
+          ? formatLongReleaseDate(context, releaseDate)
+          : formatReleaseDate(releaseDate),
+    );
   }
   final countText = context.l10n.tracksCount(tracks.length);
   lines.add(
-    totalMinutes > 0
-        ? '$countText • ${context.l10n.listeningStatsMinutes(totalMinutes)}'
-        : countText,
+    totalMinutes <= 0
+        ? countText
+        : phone
+        ? context.l10n.albumFooterLength(tracks.length, totalMinutes)
+        : '$countText • ${context.l10n.listeningStatsMinutes(totalMinutes)}',
   );
 
   // Lines up with the track list, which centers on tablets, and on desktop
@@ -393,19 +403,20 @@ Widget buildTrackListFooter(
           : 20);
   return SliverToBoxAdapter(
     child: Padding(
-      padding: EdgeInsets.fromLTRB(inset, 8, inset, 8),
+      padding: EdgeInsets.fromLTRB(inset, phone ? 16 : 8, inset, 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           for (final line in lines)
             Padding(
-              padding: const EdgeInsets.only(bottom: 2),
+              padding: EdgeInsets.only(bottom: phone ? 0 : 2),
               child: Text(
                 line,
                 style: TextStyle(
                   color: colorScheme.onSurfaceVariant,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w500,
+                  fontSize: phone ? 15 : 13,
+                  height: phone ? 20 / 15 : null,
+                  fontWeight: phone ? FontWeight.w400 : FontWeight.w500,
                 ),
               ),
             ),
@@ -413,6 +424,21 @@ Widget buildTrackListFooter(
       ),
     ),
   );
+}
+
+/// A release date as "17 April 2019" in the app's language, "April 2019"
+/// for a month and the year alone for a year.
+String formatLongReleaseDate(BuildContext context, String date) {
+  final locale = Localizations.localeOf(context).toLanguageTag();
+  final parsed = DateTime.tryParse(
+    date.length >= 10 ? date.substring(0, 10) : '',
+  );
+  if (parsed != null) return DateFormat.yMMMMd(locale).format(parsed);
+  final month = date.length >= 7
+      ? DateTime.tryParse('${date.substring(0, 7)}-01')
+      : null;
+  if (month != null) return DateFormat.yMMMM(locale).format(month);
+  return date;
 }
 
 /// Shared "love all / unlove all" batch toggle for album/playlist detail
