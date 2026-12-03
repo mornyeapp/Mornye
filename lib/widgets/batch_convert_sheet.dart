@@ -19,6 +19,7 @@ import 'package:mornye/widgets/app_switch.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/utils/audio_conversion_utils.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/settings_group.dart';
 
 /// Conversion options shared by the queue, album and single-track sheets.
@@ -620,9 +621,10 @@ class _BatchConvertSheetState extends State<BatchConvertSheet> {
 
   Widget _sheetSurface({required Widget child}) {
     final content = SafeArea(child: child);
-    return context.isMornye
-        ? MornyeGlassPanel.overlay(refracts: false, child: content)
-        : content;
+    if (!context.isMornye) return content;
+    return isDesktopPlatform
+        ? MornyeGlassPanel.desktopPanel(child: content)
+        : MornyeGlassPanel.overlay(refracts: false, child: content);
   }
 
   /// Which TPDF Smart dither adds: plain or high-pass.

@@ -67,9 +67,14 @@ Future<void> showAddTracksToPlaylistSheet(
         playlistNamePrefill: playlistNamePrefill,
         preserveOccurrences: preserveOccurrences,
       );
-      return sheetContext.isMornye
-          ? MornyeGlassPanel(tintOpacity: 0.78, refracts: false, child: content)
-          : content;
+      if (!sheetContext.isMornye) return content;
+      return isDesktopPlatform
+          ? MornyeGlassPanel.desktopPanel(child: content)
+          : MornyeGlassPanel(
+              tintOpacity: 0.78,
+              refracts: false,
+              child: content,
+            );
     },
   );
 }

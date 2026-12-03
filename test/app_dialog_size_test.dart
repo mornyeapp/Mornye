@@ -180,6 +180,7 @@ void main() {
       ),
     );
     expect(glass.tintOpacity, MornyeGlassPanel.desktopPanelTint);
+    expect(glass.refracts, isFalse);
     expect(MornyeGlassPanel.desktopPanelTint, greaterThan(0.9));
   });
 

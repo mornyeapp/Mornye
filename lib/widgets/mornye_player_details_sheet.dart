@@ -33,8 +33,7 @@ class MornyePlayerDetailsSheet extends ConsumerWidget {
   Widget _desktop(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final item = mediaItem;
-    return MornyeGlass.navigation(
-      blurEnabled: ref.watch(mornyeBlurEnabledProvider),
+    return MornyeGlassPanel.desktopPanel(
       child: Column(
         children: [
           Padding(

@@ -132,8 +132,27 @@ class MornyeGlassPanel extends ConsumerWidget {
     this.glassProgress = 1,
   }) : strongTint = true;
 
-  /// The [tintOpacity] of a computer's panel: nearly solid, so its text
-  /// reads over a colorful page.
+  /// A computer's panel: tinted nearly solid and without the lens, which
+  /// lets the page through whatever its tint, so its text reads over a
+  /// colorful page.
+  const MornyeGlassPanel.desktopPanel({
+    super.key,
+    required this.child,
+    this.radius = 28,
+  }) : firstInGroup = true,
+       lastInGroup = true,
+       strongTint = true,
+       tintOpacity = desktopPanelTint,
+       tintColor = null,
+       blurEnabled = true,
+       samplesBackdrop = true,
+       refracts = false,
+       highlightBorder = false,
+       smoothCorners = false,
+       highlightIntensity = 1,
+       glassProgress = 1;
+
+  /// The [tintOpacity] of a computer's panel.
   static const double desktopPanelTint = 1;
 
   final Widget child;

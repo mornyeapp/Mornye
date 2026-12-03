@@ -163,9 +163,8 @@ class DesktopAlertPanel extends StatelessWidget {
       insetPadding: const EdgeInsets.all(24),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: desktopAlertPanelWidth),
-        child: MornyeGlassPanel.overlay(
+        child: MornyeGlassPanel.desktopPanel(
           radius: 16,
-          tintOpacity: MornyeGlassPanel.desktopPanelTint,
           child: Padding(
             padding: const EdgeInsets.all(20),
             child: Column(
