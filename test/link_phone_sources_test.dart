@@ -36,6 +36,15 @@ const _phone = 'phone-1';
 
 String _fileId(int i) => i.toRadixString(16).padLeft(32, '0');
 
+/// Waits until [cond] holds (up to 5 s) with real timers, so file I/O can
+/// finish; a fixed number of event-queue turns is not enough on a slow CI.
+Future<void> waitFor(bool Function() cond) async {
+  final end = DateTime.now().add(const Duration(seconds: 5));
+  while (!cond() && DateTime.now().isBefore(end)) {
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+  }
+}
+
 void main() {
   late Directory root;
   late Directory received;
@@ -250,7 +259,7 @@ void main() {
       final name = '${_fileId(1)}.flac';
       final first = phone.resolve(sourceId, name);
       final second = phone.resolve(sourceId, name);
-      await pumpEventQueue();
+      await waitFor(() => sent.isNotEmpty);
       expect(sent, hasLength(1));
       expect(sent.single.deviceId, _phone);
       expect(sent.single.message, {
@@ -308,7 +317,7 @@ void main() {
       );
       // A later play asks again.
       unawaited(phone.resolve(sourceId, name).catchError((Object _) => ''));
-      await pumpEventQueue();
+      await waitFor(() => sent.length >= 2);
       expect(sent, hasLength(2));
       phone.close();
     });
@@ -459,7 +468,7 @@ void main() {
       final name = '${_fileId(1)}.flac';
       final playing = phone.resolve(sourceId, name);
       final whole = phone.receive(_phone, name);
-      await pumpEventQueue();
+      await waitFor(() => sent.isNotEmpty);
       expect(sent, hasLength(1));
       phone.onMessage(_phone, sendingMessage(name));
       expect(await playing, startsWith('http://127.0.0.1:'));
@@ -741,7 +750,7 @@ void main() {
         final phone = sources();
         final name = '${_fileId(1)}.flac';
         final pending = phone.metadata(sourceId, name);
-        await pumpEventQueue();
+        await waitFor(() => sent.isNotEmpty);
         expect(sent, hasLength(1));
         final request = sent.single;
         expect(request.deviceId, _phone);
@@ -785,7 +794,7 @@ void main() {
         final phone = sources(lyricsTimeout: const Duration(seconds: 5));
         final first = phone.metadata(sourceId, name);
         final second = phone.metadata(sourceId, name);
-        await pumpEventQueue();
+        await waitFor(() => sent.isNotEmpty);
         expect(sent, hasLength(1));
         final reply = {
           'type': LinkMessageTypes.filesLyrics,
