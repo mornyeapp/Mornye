@@ -151,7 +151,7 @@ class EmptyState extends StatelessWidget {
             if (context.isMornye)
               AppIcon.adaptive(
                 icon,
-                size: 64,
+                size: 52,
                 color: colorScheme.onSurfaceVariant,
               )
             else
@@ -166,24 +166,39 @@ class EmptyState extends StatelessWidget {
                 ),
               ),
             SizedBox(height: tokens.gapLg),
+            // Mornye takes the reference app's larger type and a text action.
             Text(
               title,
               textAlign: TextAlign.center,
-              style: theme.textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w600,
-              ),
+              style: context.isMornye
+                  ? theme.textTheme.titleLarge?.copyWith(
+                      fontSize: 22,
+                      fontWeight: FontWeight.w700,
+                    )
+                  : theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
             ),
             if (message != null) ...[
               SizedBox(height: tokens.gapSm),
               Text(
                 message!,
                 textAlign: TextAlign.center,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: colorScheme.onSurfaceVariant,
-                ),
+                style:
+                    (context.isMornye
+                            ? theme.textTheme.bodyLarge?.copyWith(fontSize: 17)
+                            : theme.textTheme.bodyMedium)
+                        ?.copyWith(color: colorScheme.onSurfaceVariant),
               ),
             ],
-            if (action != null) ...[SizedBox(height: tokens.gapXl), action!],
+            if (action != null)
+              if (context.isMornye) ...[
+                SizedBox(height: tokens.gapMd),
+                MornyePlainActionScope(child: action!),
+              ] else ...[
+                SizedBox(height: tokens.gapXl),
+                action!,
+              ],
           ],
         ),
       ),
