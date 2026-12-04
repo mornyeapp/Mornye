@@ -161,16 +161,28 @@ class LinkTrackRefCache {
   static String _key(MediaItem item) =>
       '${item.id}\n${item.extras?['source'] ?? ''}';
 
+  LinkServerRecord? _serverFor(MediaItem item) {
+    final source = item.extras?['source']?.toString();
+    if (source != null) {
+      for (final owner in servers.values) {
+        if (linkDesktopSongId(source, owner) != null) return owner;
+      }
+    }
+    return server;
+  }
+
+  TrackRef _refFor(MediaItem item, {String? isrc}) =>
+      linkTrackRefFromMediaItem(item, server: _serverFor(item), isrc: isrc);
+
   /// The remembered ref for [item], else one built from the item alone.
-  TrackRef refFor(MediaItem item) =>
-      _refs[_key(item)] ?? linkTrackRefFromMediaItem(item, server: server);
+  TrackRef refFor(MediaItem item) => _refs[_key(item)] ?? _refFor(item);
 
   /// The ref for [item] with its record's ISRC and its phone catalog file id.
   Future<TrackRef> resolve(MediaItem item) async {
     final key = _key(item);
     final known = _refs[key];
     if (known != null) return known;
-    var ref = linkTrackRefFromMediaItem(item, server: server);
+    var ref = _refFor(item);
     final source = item.extras?['source']?.toString() ?? '';
     // A desktop song id already names the track on the desktop, and a
     // station, episode or audiobook file has no record or upload to name.
@@ -178,7 +190,7 @@ class LinkTrackRefCache {
       try {
         final record = await lookup.recordFor(id: item.id, source: source);
         if (record?.isrc case final isrc?) {
-          ref = linkTrackRefFromMediaItem(item, server: server, isrc: isrc);
+          ref = _refFor(item, isrc: isrc);
         }
       } on Object {
         // A failed lookup leaves the ref without an ISRC.
@@ -205,7 +217,7 @@ class LinkTrackRefCache {
     var changed = false;
     for (final item in items.toList()) {
       if (_refs.containsKey(_key(item))) continue;
-      final before = linkTrackRefFromMediaItem(item, server: server);
+      final before = _refFor(item);
       if (await resolve(item) != before) changed = true;
     }
     return changed;

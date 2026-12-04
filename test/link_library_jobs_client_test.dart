@@ -76,6 +76,47 @@ void main() {
     },
   );
 
+  test('changing the active computer detaches the old job stream', () async {
+    final other = FakeLinkClient(
+      server: const LinkServerRecord(
+        serverId: 'server-2',
+        name: 'Other PC',
+        connectionId: 'conn-2',
+        address: 'https://192.0.2.11:8443',
+        fingerprint: '12:34',
+      ),
+      onGet: (_, _) => {
+        'actions': ['replayGain'],
+        'jobs': <Object?>[],
+      },
+    );
+    addTearDown(other.close);
+    final switching = ProviderContainer(
+      overrides: [
+        linkPhoneClientProvider.overrideWith(
+          (ref) => ref.watch(linkActiveClientProvider),
+        ),
+        linkLibraryReconcileProvider.overrideWithValue((_, _) async {}),
+      ],
+    );
+    addTearDown(switching.dispose);
+    switching.read(linkActiveClientProvider.notifier).set(client);
+    switching.listen(linkLibraryJobsProvider, (_, _) {});
+    await settle();
+
+    switching.read(linkActiveClientProvider.notifier).set(other);
+    await settle();
+    expect(switching.read(linkLibraryJobsProvider).jobs, isEmpty);
+
+    other.push({'type': 'library.job', 'job': _job('other-job').toJson()});
+    await settle();
+    expect(switching.read(linkLibraryJobsProvider).jobs.single.id, 'other-job');
+
+    client.push({'type': 'library.job', 'job': _job('stale-job').toJson()});
+    await settle();
+    expect(switching.read(linkLibraryJobsProvider).jobs.single.id, 'other-job');
+  });
+
   test('a phone host that runs no file changes is not asked', () async {
     final phone = FakeLinkClient(
       server: linkTestServer.announced(platform: 'android', features: []),

@@ -211,7 +211,8 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
     final l10n = context.l10n;
     final permissionDenied =
         state.discovery == LinkDiscoveryStatus.permissionDenied ||
-        state.issue == LinkSessionIssue.localNetworkPermission;
+        state.issue == LinkSessionIssue.localNetworkPermission ||
+        state.issues.values.contains(LinkSessionIssue.localNetworkPermission);
     return [
       if (permissionDenied)
         SettingsInfoCard(
@@ -283,7 +284,7 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
     return SettingsItem(
       icon: record.isPhone ? Icons.phone_android : Icons.computer,
       showIconInMornye: true,
-      iconColor: issue != null
+      iconColor: issue != null && issue != LinkSessionIssue.unreachable
           ? scheme.error
           : connection == LinkConnectionState.connected
           ? scheme.primary

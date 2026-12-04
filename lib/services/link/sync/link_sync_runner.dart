@@ -140,17 +140,11 @@ class LinkSyncRunner extends Notifier<LinkSyncStatus> {
   @override
   LinkSyncStatus build() {
     ref.onDispose(_detach);
-    if (_serverId != null) {
-      final client = ref.watch(linkClientForServerProvider(_serverId));
-      _attach(client, building: true);
-      ref.listen(
-        linkClientForServerProvider(_serverId),
-        (_, client) => _attach(client),
-      );
-      return LinkSyncStatus(serverId: client?.server.serverId);
-    }
-    ref.listen(linkActiveClientProvider, (_, client) => _attach(client));
-    final client = ref.read(linkActiveClientProvider);
+    final clientProvider = _serverId == null
+        ? linkActiveClientProvider
+        : linkClientForServerProvider(_serverId);
+    ref.listen(clientProvider, (_, client) => _attach(client));
+    final client = ref.read(clientProvider);
     _attach(client, building: true);
     return LinkSyncStatus(serverId: client?.server.serverId);
   }

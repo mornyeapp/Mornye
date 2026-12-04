@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:mornye/services/link/client/link_client_controller.dart';
 import 'package:mornye/services/link/features/link_phone_client.dart';
 import 'package:mornye/services/link/features/link_library_reconcile.dart';
 import 'package:mornye/services/link/link_client_api.dart';
@@ -25,9 +24,6 @@ class LinkLibraryJobsState {
 /// Tracks desktop work independently of the sheet that submitted it. A
 /// reconnect fetches finished jobs as well as those still running.
 class LinkLibraryJobsClient extends Notifier<LinkLibraryJobsState> {
-  LinkLibraryJobsClient([this._serverId]);
-
-  final String? _serverId;
   LinkClientApi? _client;
   Timer? _poll;
   StreamSubscription<Map<String, dynamic>>? _messages;
@@ -39,27 +35,25 @@ class LinkLibraryJobsClient extends Notifier<LinkLibraryJobsState> {
 
   @override
   LinkLibraryJobsState build() {
-    _refreshing = false;
-    _revision++;
-    if (_serverId != null) {
-      final client = _client = ref.watch(
-        linkClientForServerProvider(_serverId),
-      );
-      if (client == null) return const LinkLibraryJobsState();
-      ref.listen(
-        linkClientForServerProvider(_serverId),
-        (_, client) => _attach(client),
-      );
-      return _startClient(client);
-    }
-    final client = _client = ref.watch(linkPhoneClientProvider);
-    if (client == null) return const LinkLibraryJobsState();
-    return _startClient(client);
+    ref.onDispose(_detach);
+    ref.listen(linkPhoneClientProvider, (_, client) => _attach(client));
+    _attach(ref.read(linkPhoneClientProvider), building: true);
+    return const LinkLibraryJobsState();
   }
 
-  LinkLibraryJobsState _startClient(LinkClientApi client) {
+  void _detach() {
+    _revision++;
+    _poll?.cancel();
+    _poll = null;
     unawaited(_messages?.cancel());
     unawaited(_connections?.cancel());
+    _messages = null;
+    _connections = null;
+    _client = null;
+    _refreshing = false;
+  }
+
+  void _startClient(LinkClientApi client) {
     _messages = client.messages.listen((message) {
       if (message['type'] != 'library.job') return;
       try {
@@ -72,21 +66,15 @@ class LinkLibraryJobsClient extends Notifier<LinkLibraryJobsState> {
       _schedulePoll();
       if (connection == LinkConnectionState.connected) unawaited(refresh());
     });
-    ref.onDispose(() {
-      _poll?.cancel();
-      unawaited(_messages?.cancel());
-      unawaited(_connections?.cancel());
-    });
     Future.microtask(refresh);
-    return const LinkLibraryJobsState();
   }
 
-  void _attach(LinkClientApi? client) {
+  void _attach(LinkClientApi? client, {bool building = false}) {
     if (identical(client, _client)) return;
-    _poll?.cancel();
+    _detach();
     _client = client;
+    if (!building) state = const LinkLibraryJobsState();
     if (client == null) {
-      state = const LinkLibraryJobsState();
       return;
     }
     _startClient(client);
@@ -244,10 +232,3 @@ final linkLibraryJobsProvider =
     NotifierProvider<LinkLibraryJobsClient, LinkLibraryJobsState>(
       LinkLibraryJobsClient.new,
     );
-
-final linkLibraryJobsForServerProvider =
-    NotifierProvider.family<
-      LinkLibraryJobsClient,
-      LinkLibraryJobsState,
-      String
-    >((serverId) => LinkLibraryJobsClient(serverId));

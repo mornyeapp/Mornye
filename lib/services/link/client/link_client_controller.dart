@@ -487,7 +487,7 @@ class LinkClientController extends Notifier<LinkClientState> {
           ? session.connectionState
           : state.connection,
       issue: serverId == state.activeServerId ? session.issue : state.issue,
-      clearIssue: serverId != state.activeServerId || session.issue == null,
+      clearIssue: serverId == state.activeServerId && session.issue == null,
     );
     _library.setReachable(
       session.server.connectionId,
@@ -573,14 +573,15 @@ class LinkClientController extends Notifier<LinkClientState> {
     }
   }
 
+  Iterable<LinkSession> get _backgroundSessions => _sessions.values.where(
+    (session) => switch (session.issue) {
+      null || LinkSessionIssue.unreachable => true,
+      _ => false,
+    },
+  );
+
   bool get _backgroundConnectionWanted =>
-      _android &&
-      _sessions.values.any(
-        (session) => switch (session.issue) {
-          null || LinkSessionIssue.unreachable => true,
-          _ => false,
-        },
-      );
+      _android && _backgroundSessions.isNotEmpty;
 
   /// Android remains an available playback target even while idle. iOS keeps
   /// its existing playback/transfer lease because its OS can suspend the app.
@@ -591,15 +592,7 @@ class LinkClientController extends Notifier<LinkClientState> {
     final update = _backgroundUpdater;
     if (update == null) return Future.value();
     final name = !_disposed && _backgroundConnectionWanted
-        ? _sessions.values
-              .where(
-                (session) =>
-                    session.issue == null ||
-                    session.issue == LinkSessionIssue.unreachable,
-              )
-              .firstOrNull
-              ?.server
-              .name
+        ? _backgroundSessions.map((session) => session.server.name).join(', ')
         : null;
     // A late start must finish before an unpair/disposal releases its service.
     return _backgroundUpdates = _backgroundUpdates
@@ -659,7 +652,10 @@ class LinkClientController extends Notifier<LinkClientState> {
       _networkDiscovery = null;
     }
     final reconnecting = _sessions.values.any(
-      (session) => session.connectionState != LinkConnectionState.connected,
+      (session) =>
+          session.connectionState != LinkConnectionState.connected &&
+          (session.issue == null ||
+              session.issue == LinkSessionIssue.unreachable),
     );
     final wanted =
         _connected &&

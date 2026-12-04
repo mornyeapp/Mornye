@@ -204,16 +204,6 @@ class LinkPreferenceSyncRunner extends Notifier<void> {
   @override
   void build() {
     ref.onDispose(_detach);
-    if (_serverId != null) {
-      final client = ref.watch(linkClientForServerProvider(_serverId));
-      _attach(client);
-      ref.listen(
-        linkClientForServerProvider(_serverId),
-        (_, client) => _attach(client),
-      );
-      return;
-    }
-    ref.listen(linkActiveClientProvider, (_, client) => _attach(client));
     ref.listen(_group.option, (previous, option) {
       if (previous?.enabled == option.enabled) return;
       if (option.enabled) {
@@ -226,7 +216,11 @@ class LinkPreferenceSyncRunner extends Notifier<void> {
     for (final edit in _group.edits) {
       ref.listen(edit, (_, _) => _localChanged());
     }
-    _attach(ref.read(linkActiveClientProvider));
+    final clientProvider = _serverId == null
+        ? linkActiveClientProvider
+        : linkClientForServerProvider(_serverId);
+    ref.listen(clientProvider, (_, client) => _attach(client));
+    _attach(ref.read(clientProvider));
   }
 
   /// Syncs now; completes when done. Does nothing while the switch is off.

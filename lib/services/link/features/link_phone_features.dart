@@ -79,8 +79,10 @@ final linkPhonePlayerProvider = Provider<LinkPhonePlayer>(
 
 /// Queue item refs for the paired desktop, remembered for its session.
 final linkTrackRefCacheProvider = Provider<LinkTrackRefCache>((ref) {
-  final state = ref.watch(linkClientControllerProvider);
-  final servers = {for (final server in state.servers) server.serverId: server};
+  final pairedServers = ref.watch(
+    linkClientControllerProvider.select((state) => state.servers),
+  );
+  final servers = {for (final server in pairedServers) server.serverId: server};
   return LinkTrackRefCache(
     lookup: ref.watch(linkLibraryLookupProvider),
     server: ref.watch(linkPhoneClientProvider)?.server,
@@ -89,8 +91,10 @@ final linkTrackRefCacheProvider = Provider<LinkTrackRefCache>((ref) {
 });
 
 final linkTrackResolverProvider = Provider<LinkTrackResolver>((ref) {
-  final state = ref.watch(linkClientControllerProvider);
-  final servers = {for (final server in state.servers) server.serverId: server};
+  final pairedServers = ref.watch(
+    linkClientControllerProvider.select((state) => state.servers),
+  );
+  final servers = {for (final server in pairedServers) server.serverId: server};
   return LinkTrackResolver(
     lookup: ref.watch(linkLibraryLookupProvider),
     server: ref.watch(linkPhoneClientProvider)?.server,

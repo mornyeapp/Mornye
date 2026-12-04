@@ -13,6 +13,7 @@ import 'package:mornye/services/app_orientation.dart';
 import 'package:mornye/services/link/client/link_client_controller.dart';
 import 'package:mornye/services/link/desktop/link_desktop_host.dart';
 import 'package:mornye/services/link/features/link_phone_features.dart';
+import 'package:mornye/services/link/link_client_api.dart';
 import 'package:mornye/services/link/link_source_presence.dart';
 import 'package:mornye/services/link/sync/link_app_settings_sync.dart';
 import 'package:mornye/services/link/sync/link_profile_sync.dart';
@@ -295,7 +296,18 @@ class MornyeApp extends ConsumerWidget {
       }
       ref.listen(
         linkClientControllerProvider.select((state) => state.servers),
-        (_, servers) {
+        (List<LinkServerRecord>? previous, List<LinkServerRecord> servers) {
+          final currentIds = {for (final server in servers) server.serverId};
+          for (final server in previous ?? const <LinkServerRecord>[]) {
+            if (currentIds.contains(server.serverId)) continue;
+            final serverId = server.serverId;
+            ref.invalidate(linkSyncRunnerForServerProvider(serverId));
+            ref.invalidate(linkSoundSyncRunnerForServerProvider(serverId));
+            ref.invalidate(linkProfileSyncRunnerForServerProvider(serverId));
+            ref.invalidate(
+              linkAppSettingsSyncRunnerForServerProvider(serverId),
+            );
+          }
           for (final server in servers) {
             ref.read(linkSyncRunnerForServerProvider(server.serverId));
             ref.read(linkSoundSyncRunnerForServerProvider(server.serverId));

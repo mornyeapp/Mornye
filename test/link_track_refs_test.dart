@@ -313,6 +313,40 @@ void main() {
       expect(lookup.queries, hasLength(1));
     });
 
+    test('queue refs and resolution use the song-owning host', () async {
+      const other = LinkServerRecord(
+        serverId: 'server-2',
+        name: 'Other',
+        connectionId: 'conn-2',
+        address: 'https://192.0.2.11:8443',
+        fingerprint: 'ef',
+      );
+      final media = PlayableMedia(
+        id: 'network-b',
+        source: linkDesktopSongSource(other, 'song-b'),
+        title: 'Host B',
+        artist: 'Artist',
+      );
+      final item = linkMediaItem(media);
+      final servers = {other.serverId: other};
+      final cache = LinkTrackRefCache(
+        lookup: FakeLibraryLookup(),
+        server: linkTestServer,
+        servers: servers,
+      );
+      final ref = await cache.resolve(item);
+      expect(cache.refFor(item).serverId, other.serverId);
+      expect(ref.serverId, other.serverId);
+
+      final resolved = await LinkTrackResolver(
+        lookup: FakeLibraryLookup(),
+        server: linkTestServer,
+        servers: servers,
+      ).resolve(ref);
+      expect(resolved, isNotNull);
+      expect(linkDesktopSongId(resolved!.source, other), 'song-b');
+    });
+
     test(
       'local player refs use the same file identity as the phone catalog',
       () async {

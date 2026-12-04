@@ -158,7 +158,6 @@ void main() {
     'ignores player and download pushes from hosts that are not the destination',
     () async {
       await start();
-      final before = read().player;
       final other = FakeLinkClient(
         server: const LinkServerRecord(
           serverId: 'server-2',
@@ -170,6 +169,10 @@ void main() {
       );
       addTearDown(other.close);
 
+      container.read(linkActiveClientProvider.notifier).set(other);
+      await pumpEventQueue();
+      expect(read().downloads, isEmpty);
+
       other.push({
         'type': LinkMessageTypes.playerState,
         'state': _desktopState(playing: false, positionMs: 90000),
@@ -180,23 +183,10 @@ void main() {
           {'id': 'other', 'title': 'Other queue', 'status': 'completed'},
         ],
       });
-      other.push({
-        'type': LinkMessageTypes.downloadsDelta,
-        'items': [
-          {'id': 'delta', 'title': 'Other delta', 'status': 'completed'},
-        ],
-        'removed': <String>[],
-        'order': ['delta'],
-      });
       await pumpEventQueue();
-      expect(read().player?.playing, before?.playing);
-      expect(read().player?.positionMs, before?.positionMs);
-      expect(read().downloads.map((download) => download.id), ['d1']);
-
-      container.read(linkActiveClientProvider.notifier).set(other);
-      await pumpEventQueue();
-      expect(read().player, isNull);
-      expect(read().downloads, isEmpty);
+      expect(read().player?.playing, isFalse);
+      expect(read().player?.positionMs, 90000);
+      expect(read().downloads.map((download) => download.id), ['other']);
 
       client.push({
         'type': LinkMessageTypes.playerState,
@@ -217,8 +207,8 @@ void main() {
         'order': ['stale-delta'],
       });
       await pumpEventQueue();
-      expect(read().player, isNull);
-      expect(read().downloads, isEmpty);
+      expect(read().player?.positionMs, 90000);
+      expect(read().downloads.map((download) => download.id), ['other']);
     },
   );
 

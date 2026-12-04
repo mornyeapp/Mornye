@@ -228,6 +228,11 @@ void main() {
       expect(harness.state.issueFor('a'), LinkSessionIssue.unreachable);
       expect(harness.state.connectionFor('b'), LinkConnectionState.connected);
       expect(harness.clientFor('b'), same(b));
+
+      b.emit(LinkConnectionState.disconnected, LinkSessionIssue.unauthorized);
+      await pumpEventQueue();
+      expect(harness.state.issueFor('b'), LinkSessionIssue.unauthorized);
+      expect(harness.state.issue, LinkSessionIssue.unreachable);
     },
   );
 
@@ -702,6 +707,23 @@ void main() {
       'address ${record.connectionId} https://10.0.0.7:47710',
     );
     expect(session.calls.last, 'update https://10.0.0.7:47710');
+  });
+
+  test('a rejected pairing no longer keeps discovery running', () async {
+    final harness = await _started();
+    await harness.controller.pair(linkTestTarget('a'), '123456');
+    await pumpEventQueue();
+    final session = harness.sessions.single;
+    expect(harness.state.discovery, LinkDiscoveryStatus.searching);
+
+    session.emit(
+      LinkConnectionState.disconnected,
+      LinkSessionIssue.unauthorized,
+    );
+    await pumpEventQueue();
+
+    expect(harness.browser.stopped, 1);
+    expect(harness.state.discovery, LinkDiscoveryStatus.idle);
   });
 
   test('another certificate under a known id is not followed', () async {
