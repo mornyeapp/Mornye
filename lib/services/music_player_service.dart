@@ -36,7 +36,9 @@ import 'package:mornye/services/cast_playback_deck.dart'
 import 'package:mornye/services/cover_store.dart';
 import 'package:mornye/services/music_player_runtime.dart';
 import 'package:mornye/services/media3_playback_deck.dart'
-    show Media3EngineDeck;
+    show Media3EngineDeck, Media3PlaybackDeck;
+import 'package:mornye/services/media_kit_playback_deck.dart'
+    show MediaKitPlaybackDeck;
 import 'package:mornye/services/music_playback_deck.dart';
 import 'package:mornye/services/network_playback_cache.dart';
 import 'package:mornye/services/network_storage_service.dart'

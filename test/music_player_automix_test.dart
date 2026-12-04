@@ -9,6 +9,7 @@ import 'package:mornye/services/playback_notification.dart';
 import 'package:mornye/models/automix_options.dart';
 import 'package:mornye/services/automix_status.dart';
 import 'package:mornye/services/playback_deck.dart';
+import 'package:mornye/utils/logger.dart';
 
 import 'support/music_player_automix_harness.dart';
 
@@ -1243,6 +1244,9 @@ void main() {
   fakeTimeTest(
     'unverified beat alignment uses an unstretched crossfade',
     () async {
+      final logging = LogBuffer.loggingEnabled;
+      LogBuffer.loggingEnabled = true;
+      addTearDown(() => LogBuffer.loggingEnabled = logging);
       analyzer.matchBeats = true;
       await prepare();
       final incoming = native.prepared;
@@ -1262,6 +1266,19 @@ void main() {
       expect(autoMixStatus.value, AutoMixStatus.crossfading);
       expect(handler.playbackState.value.speed, 1);
       expect(native.rates[incoming], 1);
+      // The warning lists every try, so a report shows how the seeks went.
+      final warning = LogBuffer().entries.lastWhere(
+        (entry) => entry.message.contains('AutoMix alignment exceeded'),
+      );
+      expect(
+        warning.message,
+        matches(
+          RegExp(
+            r'tries=(-?\d+/){3}-?\d+ms, reads=(\d+/){3}\d+ms, '
+            r'seeks=(\d+/){2}\d+ms, engines=\w+->\w+',
+          ),
+        ),
+      );
     },
   );
 
