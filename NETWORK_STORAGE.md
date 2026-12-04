@@ -127,10 +127,12 @@ the network destination for new provider downloads or synchronize later edits.
 
 Remote metadata editing, AutoMix and direct USB/DAP bit-perfect output are not
 part of this browser.
-Normal playback uses the platform audio decoder, so codec support follows the
-device. On iOS and macOS, formats AVPlayer cannot open (APE, WavPack, DSD and
-others) are converted with FFmpeg to a temporary lossless copy first; a song
-that still cannot play is named in a notice and skipped.
+For ALAC playback, the Android player can use its bundled FFmpeg decoder
+when the device lacks one. Windows and Linux play ALAC through libmpv.
+On iOS and macOS, AVPlayer opens ALAC directly. If it cannot open a song,
+Mornye can retry from a temporary FLAC copy. Formats such as APE, WavPack
+and DSD use a playback copy up front. A song that still cannot play is
+named in a notice and skipped.
 
 Songs already in the local Library can be uploaded to a writable SMB or WebDAV
 connection from the track menu, the Library selection and album headers. Files

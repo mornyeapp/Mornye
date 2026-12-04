@@ -83,6 +83,20 @@ part 'music_player_prefetch.dart';
 
 final _log = AppLogger('MusicPlayer');
 
+void _rememberSourceFormat(
+  PlaybackDeck deck,
+  String path,
+  PlayableMedia media,
+) {
+  final engine = deck is ClipPlaybackDeck ? deck.inner : deck;
+  if (engine is Media3EngineDeck) {
+    engine.rememberSourceFormat(
+      path,
+      media.format ?? fileExtension(media.source),
+    );
+  }
+}
+
 /// Muted artwork shares the music session. Recover its Now Playing ownership
 /// after video initialization, including failed or abandoned initialization.
 Future<void> restoreMusicAudioSessionAfterVideo() async =>
@@ -2605,9 +2619,7 @@ class MusicPlayerHandler extends BaseAudioHandler
     PlaybackClip? clip,
   }) async {
     final file = audio ?? media;
-    if (_player case final Media3EngineDeck deck) {
-      deck.rememberDolbyFormat(path, file.format);
-    }
+    _rememberSourceFormat(_player, path, file);
     if (_player case final ClipPlaybackDeck deck) deck.clip = clip;
     // AudioPlayer.play combines prepare/seek/resume without a cancellation
     // boundary. A late prepare from an old request could resume the wrong

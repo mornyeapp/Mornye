@@ -40,6 +40,8 @@ import 'package:mornye/services/link/features/link_track_resolver.dart';
 import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/services/direct_usb_handover.dart';
 import 'package:mornye/services/media_library_browser.dart';
+import 'package:mornye/services/media3_playback_deck.dart'
+    show Media3EngineDeck;
 import 'package:mornye/services/music_playback_deck.dart'
     show UsbAudioStatus, usbAudioStatus;
 import 'package:mornye/services/music_player_service.dart';
@@ -121,6 +123,8 @@ class _Deck implements PlaybackDeck {
   Future<void> configureOutput() async {}
   @override
   Future<void> setVolume(double volume) async => volumes.add(volume);
+  @override
+  Future<void> setPlaybackRate(double rate) async {}
   @override
   Future<void> cancelPreparation() async {}
   @override
@@ -958,6 +962,35 @@ void main() {
     other.configure(other.settings.copyWith(media3Engine: true));
     expect(playbackMedia3Engine.value, isFalse);
   });
+
+  test(
+    'NAS codec and container reach the player behind an opaque URL',
+    () async {
+      const proxy = 'http://127.0.0.1:1/stream/123';
+      final primary = _Deck();
+      final media3 = _Deck();
+      final handler = await _runtime(
+        isAndroid: true,
+        settings: const AppSettings(media3Engine: false, pauseOnMute: false),
+        createDeck: (_) =>
+            Media3EngineDeck(audioplayers: primary, createMedia3: () => media3),
+        resolveNetworkSource: (_) async => proxy,
+      ).initialize();
+      for (final codec in ['alac', null, 'aac']) {
+        await handler.setQueueAndPlay([
+          PlayableMedia(
+            id: 'track-$codec',
+            source: 'network://nas/track-$codec.m4a',
+            title: 'Song',
+            artist: 'Artist',
+            format: codec,
+          ),
+        ]);
+      }
+      expect(media3.sources, ['stream $proxy', 'stream $proxy']);
+      expect(primary.sources, ['stream $proxy']);
+    },
+  );
 
   test('skip silence needs Android, the media3 engine and no AutoMix', () {
     addTearDown(() {

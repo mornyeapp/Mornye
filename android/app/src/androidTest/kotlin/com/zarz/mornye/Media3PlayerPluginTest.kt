@@ -265,6 +265,29 @@ class Media3PlayerPluginTest {
         }
     }
 
+    @Test fun bundledAlacDecoderPlaysAndSeeks() {
+        assertTrue(FfmpegLibrary.supportsFormat(MimeTypes.AUDIO_ALAC))
+        create()
+        for (bits in listOf(16, 24)) {
+            val source = wav("source-$bits.wav", 4.0, bits = bits)
+            val encoded = File(files, "lossless-$bits.m4a")
+            val result = NativeDownloadFinalizer.runFFmpegArguments(arrayOf(
+                "-v", "error", "-i", source.path, "-c:a", "alac", "-sample_fmt",
+                if (bits == 16) "s16p" else "s32p", "-y", encoded.path,
+            ))
+            assertTrue(result.second, result.first)
+            assertEquals(4000.0, requireNotNull(setSource(encoded)).toDouble(), 50.0)
+            call("play").success()
+            awaitState("playing")
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3)
+            while (position() <= 200 && System.nanoTime() < deadline) Thread.sleep(50)
+            assertTrue("$bits-bit ALAC position must advance", position() > 200)
+            call("seek", mapOf("positionMs" to 2500)).success()
+            assertEquals(2500.0, position().toDouble(), 150.0)
+            awaitEvent("completed", seconds = 6, failOnError = true)
+        }
+    }
+
     @Test fun descriptorLeasePlaysAndSeeksWithoutReopeningThePath() {
         create()
         call("setVolume", mapOf("volume" to 0.2)).success()

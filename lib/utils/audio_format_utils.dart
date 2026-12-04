@@ -2,6 +2,22 @@ import 'package:mornye/utils/hash_utils.dart';
 import 'package:mornye/utils/int_utils.dart';
 import 'package:mornye/utils/string_utils.dart';
 
+const mp4AudioContainerExtensions = {'m4a', 'mp4', 'm4b', 'mov'};
+
+/// Only URLs have a query or fragment. In a local path, '#' and '?' can
+/// be part of the file name and a Windows drive letter is not a scheme.
+String fileExtension(String? name) {
+  if (name == null) return '';
+  final uri = Uri.tryParse(name);
+  final path =
+      uri != null && const {'http', 'https', 'network'}.contains(uri.scheme)
+      ? uri.path
+      : name;
+  final segment = path.split(RegExp(r'[/\\]')).last;
+  final dot = segment.lastIndexOf('.');
+  return dot <= 0 ? '' : segment.substring(dot + 1).toLowerCase();
+}
+
 /// Audio format/quality helpers shared by the download queue and history
 /// providers.
 Map<String, dynamic> normalizeScannedAudioMetadata(

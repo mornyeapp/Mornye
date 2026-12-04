@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:mornye/models/equalizer_settings.dart';
 import 'package:mornye/models/settings.dart';
+import 'package:mornye/services/ffmpeg_support.dart';
 import 'package:mornye/services/music_player_runtime.dart';
 import 'package:mornye/services/playback_deck.dart';
 import 'package:mornye/services/playback_equalizer.dart';
@@ -54,6 +55,48 @@ void main() {
 
   setUpAll(() => debugDesktopPlatformOverride = true);
   tearDownAll(() => debugDesktopPlatformOverride = null);
+
+  testWidgets('the desktop music player plays and seeks ALAC in M4A', (
+    _,
+  ) async {
+    final directory = await Directory.systemTemp.createTemp('desktop-alac-');
+    final deck = const PlaybackDependencies().createDeck('alac-test');
+    try {
+      final wave = File('${directory.path}/source.wav');
+      await wave.writeAsBytes(_toneWav());
+      await deck.configureOutput();
+      await deck.setVolume(0);
+      for (final bits in [16, 24]) {
+        final path = '${directory.path}/song-$bits.m4a';
+        final encoded = await FFmpegExecution.arguments([
+          '-i',
+          wave.path,
+          '-c:a',
+          'alac',
+          '-sample_fmt',
+          bits == 16 ? 's16p' : 's32p',
+          '-y',
+          path,
+        ]);
+        expect(encoded.success, isTrue, reason: encoded.output);
+        await deck.setFileSource(path);
+        expect((await deck.getDuration())!.inMilliseconds, closeTo(6000, 100));
+        await deck.resume();
+        expect(
+          await _positionAfter(deck, const Duration(milliseconds: 500)),
+          greaterThan(Duration.zero),
+        );
+        await deck.seek(const Duration(seconds: 3));
+        expect(
+          await _positionAfter(deck, const Duration(milliseconds: 400)),
+          greaterThan(const Duration(seconds: 3)),
+        );
+      }
+    } finally {
+      await deck.dispose();
+      await directory.delete(recursive: true);
+    }
+  }, skip: !(Platform.isMacOS || Platform.isWindows || Platform.isLinux));
 
   testWidgets('the default deck plays, applies EQ and in-app volume', (
     tester,
