@@ -10,6 +10,7 @@ import 'package:mornye/services/network_metadata_service.dart';
 import 'package:mornye/services/network_storage_error.dart';
 import 'package:mornye/services/network_storage_service.dart';
 import 'package:mornye/services/playable_media.dart';
+import 'package:mornye/utils/lyrics_parser.dart';
 
 import 'support/subsonic_fixture.dart';
 import 'support/network_scan_output.dart';
@@ -853,6 +854,250 @@ void main() {
     server.lyricsList = {'structuredLyrics': <Object>[]};
     expect(await lyrics(), isNull);
   });
+
+  test(
+    'songLyrics v2 cues retain word timing and UTF-8 byte positions',
+    () async {
+      server.openSubsonicExtensions = [
+        {
+          'name': 'songLyrics',
+          'versions': [1, 2],
+        },
+      ];
+      server.lyricsList = {
+        'structuredLyrics': [
+          {
+            'kind': 'main',
+            'synced': true,
+            'offset': 0,
+            'line': [
+              {'start': 1000, 'value': 'Héllo world'},
+              {'start': 2500, 'value': 'Still waiting'},
+            ],
+            'cueLine': [
+              {
+                'index': 0,
+                'start': 1000,
+                'value': 'Héllo world',
+                'cue': [
+                  {
+                    'start': 1000,
+                    'value': 'Héllo',
+                    'byteStart': 0,
+                    'byteEnd': 5,
+                  },
+                  {
+                    'start': 1500,
+                    'value': 'world',
+                    'byteStart': 7,
+                    'byteEnd': 11,
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      };
+
+      final client = storage.openSubsonic(server.connection());
+      addTearDown(client.close);
+      final lyrics = await client.lyrics(SubsonicSong(server.song));
+
+      expect(
+        lyrics,
+        '[00:01.00]<00:01.000>Héllo <00:01.500>world<00:02.500>\n'
+        '[00:02.50]Still waiting',
+      );
+      final parsed = LyricsParser.parse(lyrics);
+      expect(parsed.lines.first.words.map((word) => word.text), [
+        'Héllo ',
+        'world',
+      ]);
+      expect(parsed.lines.first.words.map((word) => word.time.inMilliseconds), [
+        1000,
+        1500,
+      ]);
+      expect(parsed.lines.first.words.last.end?.inMilliseconds, 2500);
+      final request = server.requests.singleWhere(
+        (uri) => uri.pathSegments.last == 'getLyricsBySongId.view',
+      );
+      expect(request.queryParameters['enhanced'], 'true');
+    },
+  );
+
+  test(
+    'a failed songLyrics v2 check is retried by the next lyrics call',
+    () async {
+      server.openSubsonicExtensions = [
+        {
+          'name': 'songLyrics',
+          'versions': [1, 2],
+        },
+      ];
+      server.lyricsList = {
+        'structuredLyrics': [
+          {
+            'kind': 'main',
+            'synced': true,
+            'line': [
+              {'start': 1000, 'value': 'Hello'},
+            ],
+          },
+        ],
+      };
+      server.disconnectMethod = 'getOpenSubsonicExtensions';
+
+      final client = storage.openSubsonic(server.connection());
+      addTearDown(client.close);
+      await client.lyrics(SubsonicSong(server.song));
+      await client.lyrics(SubsonicSong(server.song));
+      await client.lyrics(SubsonicSong(server.song));
+
+      List<String?> enhanced() => [
+        for (final uri in server.requests)
+          if (uri.pathSegments.last == 'getLyricsBySongId.view')
+            uri.queryParameters['enhanced'],
+      ];
+      expect(enhanced(), [null, 'true', 'true']);
+      expect(
+        server.requests.where(
+          (uri) => uri.pathSegments.last == 'getOpenSubsonicExtensions.view',
+        ),
+        hasLength(2),
+      );
+    },
+  );
+
+  Map<String, dynamic> cueLine(
+    int index,
+    String value,
+    int start, {
+    String? agentId,
+  }) => {
+    'index': index,
+    'agentId': ?agentId,
+    'value': value,
+    'cue': [
+      {
+        'start': start,
+        'value': value,
+        'byteStart': 0,
+        'byteEnd': utf8.encode(value).length - 1,
+      },
+    ],
+  };
+
+  void enhancedServer(
+    List<Map<String, dynamic>> lines,
+    List<Map<String, dynamic>> cueLines,
+  ) {
+    server.openSubsonicExtensions = [
+      {
+        'name': 'songLyrics',
+        'versions': [1, 2],
+      },
+    ];
+    server.lyricsList = {
+      'structuredLyrics': [
+        {'kind': 'main', 'synced': true, 'line': lines, 'cueLine': cueLines},
+      ],
+    };
+  }
+
+  test(
+    'a cueLine holding the whole line wins over the per-voice ones',
+    () async {
+      enhancedServer(
+        [
+          {'start': 1000, 'value': 'Lead Echo'},
+        ],
+        [
+          cueLine(0, 'Echo', 1200, agentId: 'v2'),
+          cueLine(0, 'Lead', 1000),
+          cueLine(0, 'Lead Echo', 1000, agentId: 'v1'),
+        ],
+      );
+
+      final client = storage.openSubsonic(server.connection());
+      addTearDown(client.close);
+      expect(
+        await client.lyrics(SubsonicSong(server.song)),
+        '[00:01.00]<00:01.000>Lead Echo',
+      );
+    },
+  );
+
+  test(
+    'per-voice cueLines keep the combined line without word timing',
+    () async {
+      enhancedServer(
+        [
+          {'start': 1000, 'value': 'Hello echo'},
+        ],
+        [
+          cueLine(0, 'Hello', 1000, agentId: 'v1'),
+          cueLine(0, 'echo', 1500, agentId: 'bg'),
+        ],
+      );
+
+      final client = storage.openSubsonic(server.connection());
+      addTearDown(client.close);
+      expect(
+        await client.lyrics(SubsonicSong(server.song)),
+        '[00:01.00]Hello echo',
+      );
+    },
+  );
+
+  test('the line end closes the last word before a gap', () async {
+    enhancedServer(
+      [
+        {'start': 1000, 'end': 1800, 'value': 'Hello'},
+        {'start': 9000, 'value': 'Later'},
+      ],
+      [cueLine(0, 'Hello', 1000)],
+    );
+
+    final client = storage.openSubsonic(server.connection());
+    addTearDown(client.close);
+    expect(
+      await client.lyrics(SubsonicSong(server.song)),
+      '[00:01.00]<00:01.000>Hello<00:01.800>\n[00:09.00]Later',
+    );
+  });
+
+  test(
+    'a server that answers 404 to the extensions list is asked once',
+    () async {
+      server.lyricsList = {
+        'structuredLyrics': [
+          {
+            'kind': 'main',
+            'synced': true,
+            'line': [
+              {'start': 1000, 'value': 'Hello'},
+            ],
+          },
+        ],
+      };
+      server.statusMethod = 'getOpenSubsonicExtensions';
+
+      final client = storage.openSubsonic(server.connection());
+      addTearDown(client.close);
+      for (var i = 0; i < 3; i++) {
+        expect(
+          await client.lyrics(SubsonicSong(server.song)),
+          '[00:01.00]Hello',
+        );
+      }
+      expect(
+        server.requests.where(
+          (uri) => uri.pathSegments.last == 'getOpenSubsonicExtensions.view',
+        ),
+        hasLength(1),
+      );
+    },
+  );
 
   test(
     'failed catalogue is never published as an empty or partial scan',

@@ -170,6 +170,8 @@ class ParsedLyrics {
 class LyricsParser {
   LyricsParser._();
 
+  static String _normalizeInput(String raw) => raw.replaceAll('\u2800', ' ');
+
   // [mm:ss.xx] or [mm:ss.xxx] or [mm:ss]
   static final RegExp _lineTimeTag = RegExp(
     r'\[(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?\]',
@@ -235,7 +237,7 @@ class LyricsParser {
   }
 
   static ParsedLyrics parse(String? raw) {
-    final text = (raw ?? '').trim();
+    final text = _normalizeInput(raw ?? '').trim();
     if (text.isEmpty) return ParsedLyrics.empty;
 
     if (_looksLikeTtml(text)) {
@@ -257,22 +259,23 @@ class LyricsParser {
   /// remains the compatibility contract for old native builds and test hosts.
   static Future<ParsedLyrics> parseAsyncNative(String? raw) async {
     if (raw == null || raw.isEmpty) return ParsedLyrics.empty;
-    final inline = raw.length <= inlineNativeParseChars;
+    final normalized = _normalizeInput(raw);
+    final inline = normalized.length <= inlineNativeParseChars;
     Map<String, dynamic> result;
     try {
       final bytes = inline
-          ? utf8.encode(raw)
-          : await compute(_encodeLyricsInBackground, raw);
+          ? utf8.encode(normalized)
+          : await compute(_encodeLyricsInBackground, normalized);
       result = await PlatformBridge.runNativeDataJob({
         'operation': 'parse_lyrics',
       }, bytes: bytes);
     } on MissingPluginException {
-      return compute(_parseLyricsInBackground, raw);
+      return compute(_parseLyricsInBackground, normalized);
     } on PlatformException catch (error) {
       // Rust bounds its recursive XML tokenizer. The isolated compatibility
       // parser retains support for valid documents beyond that native limit.
       if (error.message?.contains('XML nesting exceeds') != true) rethrow;
-      return compute(_parseLyricsInBackground, raw);
+      return compute(_parseLyricsInBackground, normalized);
     }
     if (inline) return _hydrateParsedLyrics(result);
     return compute(_hydrateParsedLyrics, result);

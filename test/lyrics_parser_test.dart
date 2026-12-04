@@ -20,6 +20,22 @@ void main() {
     }
   });
 
+  test('U+2800 becomes a word separator in sync and async parsing', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    const raw = '[00:01.00]<00:01.00>Hello\u2800<00:01.50>world<00:02.00>';
+
+    for (final lyrics in [
+      LyricsParser.parse(raw),
+      await LyricsParser.parseAsyncNative(raw),
+    ]) {
+      expect(lyrics.lines.single.text, 'Hello world');
+      expect(lyrics.lines.single.words.map((word) => word.text), [
+        'Hello ',
+        'world',
+      ]);
+    }
+  });
+
   test('classification uses source timing before clamping a valid offset', () {
     final lyrics = LyricsParser.parse(
       '[offset:5000]\n[00:00.00]First line\n[00:02.00]Second line',
