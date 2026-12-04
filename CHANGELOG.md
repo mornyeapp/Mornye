@@ -127,6 +127,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 
 ### Fixed
 
+- **Select All in the Library** now selects every song that matches your filters, even when you have only scrolled through the first 300.
 - **Go to Artist from the player**: For some downloaded songs, Go to Artist opened the artist in a service other than the one at the top of your Metadata Priority. It now looks the artist up in your Metadata Priority order, and when two artists share the name it picks the one the song belongs to.
 - **Panels on a computer**: In the Mornye style, a panel such as Details or Speed and pitch let the page behind it show through, so its text was hard to read over colorful covers, most of all in the light theme. Panels are now nearly solid.
 - **Editing lyrics in the light theme**: In the Mornye style, the bar that shows where the song is was white on the light sheet and could not be seen. It is now dark there.

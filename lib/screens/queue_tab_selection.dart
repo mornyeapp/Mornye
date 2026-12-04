@@ -77,6 +77,7 @@ extension _QueueTabSelectionActions on _QueueTabState {
 
   void _exitSelectionMode() {
     _setState(() {
+      _pendingSelectAll = null;
       _isSelectionMode = false;
       _selectedIds.clear();
       _selectionAnchorId = null;
@@ -101,11 +102,68 @@ extension _QueueTabSelectionActions on _QueueTabState {
     }
   }
 
-  void _selectAll(List<UnifiedLibraryItem> items) {
+  Future<void> _selectAll(List<UnifiedLibraryItem> items) async {
+    if (_pendingSelectAll != null) return;
+    if (_hasMoreSelectableTracks) {
+      final request = Object();
+      _setState(() => _pendingSelectAll = request);
+      _hideSelectionOverlay();
+      final settings = ref.read(settingsProvider);
+      final mode = widget.librarySection ?? settings.historyFilterMode;
+      final refresh = _pageRefresh;
+      final initialSelection = {..._selectedIds};
+      bool isCurrent() =>
+          mounted &&
+          !_isPlaylistSelectionMode &&
+          identical(request, _pendingSelectAll) &&
+          refresh == _pageRefresh &&
+          (widget.librarySection ??
+                  ref.read(settingsProvider).historyFilterMode) ==
+              mode &&
+          ref.read(settingsProvider).localLibraryEnabled ==
+              settings.localLibraryEnabled &&
+          setEquals(initialSelection, _selectedIds);
+      try {
+        final all = await _pager.loadAllForSelection(
+          filterMode: mode,
+          requestAt: (offset, previous) => _pageRequestAt(
+            mode,
+            offset,
+            localLibraryEnabled: settings.localLibraryEnabled,
+            cursor: previous?.nextCursor,
+          ),
+          readPage: _readQueueLibraryPage,
+          isLastPage: (page) =>
+              page.items.length < _QueueTabState._libraryPageSize,
+          isCurrent: isCurrent,
+        );
+        if (all == null || !isCurrent()) return;
+        items = all.items;
+      } catch (error, stack) {
+        if (mounted && isCurrent()) {
+          AppLogger('Library').e('Failed to select all tracks', error, stack);
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(context.l10n.libraryLoadFailed)),
+          );
+        }
+        return;
+      } finally {
+        if (mounted && identical(request, _pendingSelectAll)) {
+          _setState(() => _pendingSelectAll = null);
+        }
+      }
+    }
     _setState(() {
-      _selectedIds.addAll(items.map((e) => e.id));
+      _isPlaylistSelectionMode = false;
+      _selectedPlaylistIds.clear();
+      _selectedIds
+        ..clear()
+        ..addAll(items.map((e) => e.id));
       _selectionAnchorId = items.lastOrNull?.id;
+      _isSelectionMode = _selectedIds.isNotEmpty;
     });
+    _hidePlaylistSelectionOverlay();
+    if (!_isSelectionMode) _hideSelectionOverlay();
   }
 
   /// A desktop click of [kind] on a library song; [orderedIds] lists the
@@ -196,7 +254,8 @@ extension _QueueTabSelectionActions on _QueueTabState {
     required double bottomPadding,
   }) {
     if (!mounted) return;
-    if (_suppressSelectionOverlay ||
+    if (_pendingSelectAll != null ||
+        _suppressSelectionOverlay ||
         _contextMenuSelection ||
         _isDraggingLibraryTrack ||
         !_isSelectionMode ||

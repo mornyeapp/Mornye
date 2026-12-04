@@ -32,7 +32,9 @@ extension _QueueTabItemWidgets on _QueueTabState {
     final selectedItems = _selectedItemsFromAll(unifiedItems);
     final selectedCount = selectedItems.length;
     final allSelected =
-        selectedCount == unifiedItems.length && unifiedItems.isNotEmpty;
+        !_hasMoreSelectableTracks &&
+        selectedCount == unifiedItems.length &&
+        unifiedItems.isNotEmpty;
     final localOnlySelection =
         selectedItems.isNotEmpty &&
         selectedItems.every((item) => item.localItem != null);
