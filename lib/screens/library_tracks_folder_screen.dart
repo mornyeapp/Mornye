@@ -24,7 +24,8 @@ import 'package:mornye/widgets/song_row_tap.dart';
 import 'package:mornye/widgets/track_card.dart';
 import 'package:mornye/widgets/queue_swipe.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
-import 'package:share_plus/share_plus.dart' show ShareParams, SharePlus, XFile;
+import 'package:mornye/services/file_export.dart';
+import 'package:mornye/utils/logger.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
 import 'package:mornye/widgets/header_toolbar_actions.dart';
 import 'package:mornye/widgets/song_share_sheet.dart';
@@ -234,9 +235,8 @@ class _LibraryTracksFolderScreenState
     }
   }
 
-  /// Exports the collection as an .m3u8 shared via the system sheet. Tracks
-  /// without a resolvable local file are skipped; SAF entries are written
-  /// relative to the download tree root.
+  /// Exports the collection as an .m3u8. Tracks without a resolvable local
+  /// file are skipped. SAF paths are relative to the download tree root.
   Future<void> _exportAsM3u8(
     BuildContext context,
     String title,
@@ -260,6 +260,7 @@ class _LibraryTracksFolderScreenState
       }
 
       if (exportEntries.isEmpty) {
+        if (!mounted) return;
         messenger.showSnackBar(
           SnackBar(content: Text(l10n.collectionExportM3uNone)),
         );
@@ -270,6 +271,9 @@ class _LibraryTracksFolderScreenState
         title,
         exportEntries,
       );
+      if (!mounted) return;
+      final exported = await exportGeneratedFile(file, title);
+      if (!mounted || !exported) return;
       messenger.showSnackBar(
         SnackBar(
           content: Text(
@@ -277,10 +281,9 @@ class _LibraryTracksFolderScreenState
           ),
         ),
       );
-      await SharePlus.instance.share(
-        ShareParams(files: [XFile(file.path)], text: title),
-      );
-    } catch (_) {
+    } catch (error, stack) {
+      AppLogger('PlaylistExport').e('Failed to export M3U8', error, stack);
+      if (!mounted) return;
       messenger.showSnackBar(
         SnackBar(content: Text(l10n.collectionExportM3uFailed)),
       );
