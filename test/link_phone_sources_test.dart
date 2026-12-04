@@ -302,7 +302,7 @@ void main() {
       final phone = sources();
       final name = '${_fileId(1)}.flac';
       final resolved = phone.resolve(sourceId, name);
-      await pumpEventQueue();
+      await waitFor(() => sent.isNotEmpty);
       phone.onMessage(_phone, {
         'type': LinkMessageTypes.filesFailed,
         'name': name,
@@ -352,7 +352,7 @@ void main() {
     test('fails a request when its phone disconnects', () async {
       final phone = sources();
       final resolved = phone.resolve(sourceId, '${_fileId(1)}.flac');
-      await pumpEventQueue();
+      await waitFor(() => sent.isNotEmpty);
       phone.keepConnected({'phone-2'});
       await expectLater(resolved, throwsA(linkError('unavailable')));
     });
@@ -377,7 +377,7 @@ void main() {
       final phone = sources();
       final name = '${_fileId(1)}.flac';
       final recovered = phone.recover(receivedPath(name));
-      await pumpEventQueue();
+      await waitFor(() => sent.isNotEmpty);
       expect(sent.single.deviceId, _phone);
       expect(sent.single.message, {
         'type': LinkMessageTypes.filesRequest,
@@ -397,13 +397,13 @@ void main() {
       final phone = sources();
       final name = '${_fileId(1)}.flac';
       final recovered = phone.recover(receivedPath(name));
-      await pumpEventQueue();
+      await waitFor(() => sent.isNotEmpty);
       phone.onMessage(_phone, {
         'type': LinkMessageTypes.filesFailed,
         'name': name,
         'reason': 'not_found',
       });
-      await pumpEventQueue();
+      await waitFor(() => sent.length == 2);
       expect([for (final entry in sent) entry.deviceId], [_phone, 'phone-2']);
 
       phone.onMessage('phone-2', sendingMessage(name));
@@ -440,7 +440,7 @@ void main() {
         name,
         onProgress: (received, size) => progress.add((received, size)),
       );
-      await pumpEventQueue();
+      await waitFor(() => sent.isNotEmpty);
       expect(sent.single.message, {
         'type': LinkMessageTypes.filesRequest,
         'name': name,
@@ -484,7 +484,7 @@ void main() {
       final phone = sources();
       final name = '${_fileId(1)}.flac';
       final whole = phone.receive(_phone, name);
-      await pumpEventQueue();
+      await waitFor(() => sent.isNotEmpty);
       phone.onMessage(_phone, {
         'type': LinkMessageTypes.filesFailed,
         'name': name,
@@ -840,7 +840,7 @@ void main() {
       final phone = sources(lyricsTimeout: const Duration(seconds: 5));
       final name = '${_fileId(1)}.flac';
       final pending = phone.metadata(sourceId, name);
-      await pumpEventQueue();
+      await waitFor(() => sent.isNotEmpty);
       phone.onMessage(_phone, {
         'type': LinkMessageTypes.filesLyrics,
         'requestId': sent.single.message['requestId'],
@@ -906,7 +906,7 @@ void main() {
       final path = '${received.path}${Platform.pathSeparator}$name';
       tags[path] = {'title': 'Arrived'};
       unawaited(phone.resolve(sourceId, name));
-      await pumpEventQueue();
+      await waitFor(() => sent.isNotEmpty);
       final metadata = phone.metadata(sourceId, name);
       phone.onMessage(_phone, sendingMessage(name));
       var done = false;
