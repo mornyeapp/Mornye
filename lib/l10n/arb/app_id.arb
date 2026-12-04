@@ -12440,9 +12440,11 @@
   "openAudioFolder": "Putar folder",
   "reorganizeLibraryFailed": "File kamu tidak dapat ditata ulang: {error}",
   "linkPublicUrlTitle": "Alamat publik",
-  "linkPublicUrlHint": "https://music.example.net",
-  "linkPublicUrlSuggested": "Disarankan oleh komputer ini: {url}",
-  "linkPublicUrlError": "Masukkan alamat HTTPS tanpa path.",
-  "linkPublicIdentityTitle": "Identitas alamat publik berubah",
-  "linkPublicIdentityMessage": "Alamat ini tidak lagi menunjuk ke host Link yang dipasangkan. Ubah atau hapus alamat publik; sidik jari Link yang tersimpan tetap disimpan."
+  "linkPublicUrlNotSet": "Belum diatur",
+  "linkPublicUrlSuggested": "Disarankan oleh perangkat lain: {url}",
+  "linkPublicUrlError": "Masukkan alamat yang diawali https://, tanpa apa pun setelah namanya.",
+  "linkStateConnectedInternet": "Terhubung lewat internet",
+  "linkPublicIdentityTitle": "Alamat publik mengarah ke tempat lain",
+  "linkPublicIdentityMessage": "Alamat publik {name} kini menjawab sebagai perangkat lain, jadi Mornye memakai jaringan rumah kamu. Ubah atau hapus alamatnya.",
+  "linkPublicUrlChange": "Ubah alamat"
 }

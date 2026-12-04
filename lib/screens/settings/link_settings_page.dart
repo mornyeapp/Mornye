@@ -193,6 +193,8 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
   Future<void> _editPublicAddress(LinkServerRecord record) async {
     final address = await showAppDialog<String>(
       context: context,
+      // A stray tap beside the dialog would drop the typed address.
+      barrierDismissible: false,
       builder: (_) => LinkPublicUrlDialog(
         currentAddress: record.publicAddress,
         suggestedAddress: record.suggestedPublicAddress,
@@ -213,10 +215,16 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
     }
   }
 
-  String _status(LinkClientState state, LinkServerRecord record) {
+  String _status(
+    LinkClientState state,
+    LinkServerRecord record, {
+    bool overInternet = false,
+  }) {
     final l10n = context.l10n;
     if (record.serverId != state.activeServerId) return l10n.linkStateInactive;
     return switch (state.connection) {
+      LinkConnectionState.connected when overInternet =>
+        l10n.linkStateConnectedInternet,
       LinkConnectionState.connected => l10n.linkStateConnected,
       LinkConnectionState.connecting => l10n.linkStateConnecting,
       LinkConnectionState.disconnected => l10n.linkStateDisconnected,
@@ -253,15 +261,16 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
       if (active != null &&
           (active.publicAddressInvalid ||
               state.issue == LinkSessionIssue.identityMismatch))
+        // Still works over the home network, so a warning, not an error.
         SettingsInfoCard(
-          tone: SettingsInfoTone.error,
-          icon: Icons.gpp_maybe_outlined,
+          tone: SettingsInfoTone.warning,
+          icon: Icons.public,
           title: l10n.linkPublicIdentityTitle,
-          message: l10n.linkPublicIdentityMessage,
+          message: l10n.linkPublicIdentityMessage(active.name),
           action: AppActionButton(
             onPressed: _busy ? null : () => _editPublicAddress(active),
-            icon: const Icon(Icons.public),
-            label: Text(l10n.linkPublicUrlTitle),
+            icon: const Icon(Icons.edit_outlined),
+            label: Text(l10n.linkPublicUrlChange),
             tonal: true,
           ),
         )
@@ -310,6 +319,17 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
     final l10n = context.l10n;
     final active = record.serverId == state.activeServerId;
     final scheme = Theme.of(context).colorScheme;
+    // The session says whether it reached the host at its public address.
+    final session = ref.watch(linkActiveClientProvider);
+    final publicOrigin = switch (active ? session : null) {
+      LinkPublicOriginClient(
+        activeOriginUsesSystemTrust: true,
+        :final activeOrigin,
+      ) =>
+        activeOrigin,
+      _ => null,
+    };
+    final host = publicOrigin?.host ?? Uri.parse(record.address).host;
     return SettingsItem(
       icon: record.isPhone ? Icons.phone_android : Icons.computer,
       showIconInMornye: true,
@@ -325,7 +345,8 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
               ).textTheme.labelMedium?.copyWith(color: scheme.primary),
             )
           : null,
-      subtitle: '${_status(state, record)} · ${Uri.parse(record.address).host}',
+      subtitle:
+          '${_status(state, record, overInternet: publicOrigin != null)} · $host',
       onTap: _busy
           ? null
           : active
@@ -333,23 +354,25 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
                 ? _controller.retry
                 : null)
           : () => _controller.setActive(record.serverId),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          LinkRowAction(
-            tooltip: l10n.linkPublicUrlTitle,
-            icon: Icons.public,
-            cupertinoIcon: CupertinoIcons.globe,
-            onPressed: _busy ? null : () => _editPublicAddress(record),
-          ),
-          LinkRowAction(
-            tooltip: l10n.linkForget,
-            icon: Icons.link_off,
-            cupertinoIcon: CupertinoIcons.minus_circle,
-            onPressed: _busy ? null : () => _forget(record),
-          ),
-        ],
+      trailing: LinkRowAction(
+        tooltip: l10n.linkForget,
+        icon: Icons.link_off,
+        cupertinoIcon: CupertinoIcons.minus_circle,
+        onPressed: _busy ? null : () => _forget(record),
       ),
+    );
+  }
+
+  /// The host's public address under its row, as text rather than a button.
+  Widget _publicAddressRow(LinkServerRecord record) {
+    final l10n = context.l10n;
+    return SettingsItem(
+      key: ValueKey('link-public-address-${record.serverId}'),
+      icon: Icons.public,
+      showIconInMornye: true,
+      title: l10n.linkPublicUrlTitle,
+      subtitle: record.publicAddress ?? l10n.linkPublicUrlNotSet,
+      onTap: _busy ? null : () => _editPublicAddress(record),
     );
   }
 
@@ -403,7 +426,12 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
                 // The Transfers row is its own widget, so mark the rows.
                 connected: true,
                 children: [
-                  for (final record in state.servers) _pairedRow(state, record),
+                  for (final record in state.servers) ...[
+                    _pairedRow(state, record),
+                    // A phone host is reached at home, not at a public name.
+                    if (!record.isPhone || record.publicAddress != null)
+                      _publicAddressRow(record),
+                  ],
                   if (metadataUpdate) const LinkMetadataUpdateSettingsItem(),
                   const LinkTransfersSettingsItem(),
                 ],

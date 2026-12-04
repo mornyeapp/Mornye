@@ -25,6 +25,7 @@ import 'package:mornye/widgets/link/link_row_action.dart';
 import 'package:mornye/widgets/link/link_transfer_tile.dart';
 import 'package:mornye/widgets/link/link_transfers_view.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
+import 'package:mornye/widgets/settings_group.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/link_client_fakes.dart';
@@ -256,38 +257,84 @@ void main() {
     }
   });
 
-  testWidgets('public URL editor pre-fills host suggestion without saving it', (
-    tester,
-  ) async {
-    final results = <Object?>[];
-    await tester.pumpWidget(
-      _dialogHost(
-        const LinkPublicUrlDialog(
-          currentAddress: null,
-          suggestedAddress: 'https://music.example.net',
-        ),
-        results,
-      ),
-    );
-    await tester.tap(find.text('open'));
-    await _settle(tester);
+  group('public address dialog', () {
+    String fieldText(WidgetTester tester) =>
+        tester.widget<EditableText>(find.byType(EditableText)).controller.text;
 
-    final field = tester.widget<TextField>(find.byType(TextField));
-    expect(field.controller?.text, 'https://music.example.net');
-    expect(
-      find.text(_l10n.linkPublicUrlSuggested('https://music.example.net')),
-      findsOneWidget,
-    );
-    expect(find.text(_l10n.linkPublicUrlError), findsNothing);
-    await tester.tap(
-      find.text(
-        MaterialLocalizations.of(
-          tester.element(find.byType(TextField)),
-        ).saveButtonLabel,
-      ),
-    );
-    await _settle(tester);
-    expect(results, ['https://music.example.net']);
+    for (final mornye in [false, true]) {
+      final style = mornye ? 'Mornye' : 'Material';
+
+      testWidgets('$style: pre-fills the suggestion once, checks on Save', (
+        tester,
+      ) async {
+        final results = <Object?>[];
+        await tester.pumpWidget(
+          _dialogHost(
+            const LinkPublicUrlDialog(
+              currentAddress: null,
+              suggestedAddress: 'https://music.example.net',
+            ),
+            results,
+            mornye: mornye,
+          ),
+        );
+        await tester.tap(find.text('open'));
+        await _settle(tester);
+
+        expect(fieldText(tester), 'https://music.example.net');
+        // The suggestion is in the field, so not repeated under it.
+        expect(
+          find.text(_l10n.linkPublicUrlSuggested('https://music.example.net')),
+          findsNothing,
+        );
+        // Nothing saved yet, so nothing to remove.
+        expect(find.text(_l10n.dialogRemove), findsNothing);
+
+        await tester.enterText(
+          find.byKey(LinkPublicUrlDialog.fieldKey),
+          'http://music.example.net/link',
+        );
+        await tester.pump();
+        expect(find.text(_l10n.linkPublicUrlError), findsNothing);
+        await tester.tap(find.text(_l10n.dialogSave));
+        await tester.pump();
+        expect(find.text(_l10n.linkPublicUrlError), findsOneWidget);
+        expect(results, isEmpty);
+
+        await tester.enterText(
+          find.byKey(LinkPublicUrlDialog.fieldKey),
+          'https://music.example.net/',
+        );
+        await tester.tap(find.text(_l10n.dialogSave));
+        await _settle(tester);
+        expect(results, ['https://music.example.net']);
+      });
+
+      testWidgets('$style: removes a saved address', (tester) async {
+        final results = <Object?>[];
+        await tester.pumpWidget(
+          _dialogHost(
+            const LinkPublicUrlDialog(
+              currentAddress: 'https://old.example.net',
+              suggestedAddress: 'https://music.example.net',
+            ),
+            results,
+            mornye: mornye,
+          ),
+        );
+        await tester.tap(find.text('open'));
+        await _settle(tester);
+
+        expect(fieldText(tester), 'https://old.example.net');
+        expect(
+          find.text(_l10n.linkPublicUrlSuggested('https://music.example.net')),
+          findsOneWidget,
+        );
+        await tester.tap(find.text(_l10n.dialogRemove));
+        await _settle(tester);
+        expect(results, ['']);
+      });
+    }
   });
 
   group('page', () {
@@ -658,7 +705,7 @@ void main() {
       await _settle(tester);
       final name = record.name;
 
-      await tester.tap(find.byType(LinkRowAction).last);
+      await tester.tap(find.byType(LinkRowAction));
       await _settle(tester);
       expect(find.text(_l10n.linkForgetTitle(name)), findsOneWidget);
       await tester.tap(find.text(_l10n.linkForget).last);
@@ -669,6 +716,110 @@ void main() {
       await _settle(tester);
       expect(container.read(linkClientControllerProvider).servers, isEmpty);
       expect(find.text(_l10n.linkForgotten(name)), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump();
+    });
+
+    for (final mornye in [false, true]) {
+      testWidgets(
+        '${mornye ? 'Mornye' : 'Material'}: a host row shows its public address',
+        (tester) async {
+          SharedPreferences.setMockInitialValues({
+            LinkClientStore.serversKey: jsonEncode([
+              const LinkServerRecord(
+                serverId: 'a',
+                name: 'Studio',
+                connectionId: 'connection-a',
+                address: 'https://10.0.0.2:47710',
+                fingerprint: 'ab',
+              ).toJson(),
+              const LinkServerRecord(
+                serverId: 'b',
+                name: 'Den',
+                connectionId: 'connection-b',
+                address: 'https://10.0.0.3:47710',
+                fingerprint: 'cd',
+                publicAddress: 'https://music.example.net',
+                publicAddressInvalid: true,
+              ).toJson(),
+              const LinkServerRecord(
+                serverId: 'c',
+                name: 'Pocket',
+                connectionId: 'connection-c',
+                address: 'https://10.0.0.4:47710',
+                fingerprint: 'ef',
+                platform: 'android',
+              ).toJson(),
+            ]),
+            LinkClientStore.activeServerKey: 'b',
+          });
+          tester.view.physicalSize = const Size(800, 2400);
+          tester.view.devicePixelRatio = 1;
+          addTearDown(tester.view.reset);
+          await tester.pumpWidget(
+            ProviderScope(
+              overrides: LinkClientHarness().overrides,
+              child: _app(const LinkSettingsPage(), mornye: mornye),
+            ),
+          );
+          await _settle(tester);
+
+          SettingsItem publicRow(String id) => tester.widget<SettingsItem>(
+            find.byKey(ValueKey('link-public-address-$id')),
+          );
+          expect(publicRow('a').subtitle, _l10n.linkPublicUrlNotSet);
+          expect(publicRow('b').subtitle, 'https://music.example.net');
+          // A phone host has no public address to set.
+          expect(
+            find.byKey(const ValueKey('link-public-address-c')),
+            findsNothing,
+          );
+          // Only Forget stays a button on the host rows.
+          expect(find.byType(LinkRowAction), findsNWidgets(3));
+
+          // The home network still works, so a warning rather than an error.
+          final card = tester.widget<SettingsInfoCard>(
+            find.byType(SettingsInfoCard),
+          );
+          expect(card.tone, SettingsInfoTone.warning);
+          expect(card.title, _l10n.linkPublicIdentityTitle);
+          expect(card.message, _l10n.linkPublicIdentityMessage('Den'));
+
+          await tester.tap(find.byKey(const ValueKey('link-public-address-a')));
+          await _settle(tester);
+          expect(find.byType(LinkPublicUrlDialog), findsOneWidget);
+          // A tap beside the dialog keeps what was typed.
+          await tester.tapAt(const Offset(5, 5));
+          await _settle(tester);
+          expect(find.byType(LinkPublicUrlDialog), findsOneWidget);
+          await tester.tap(find.text(_l10n.dialogCancel));
+          await _settle(tester);
+          await tester.pumpWidget(const SizedBox());
+          await tester.pump();
+        },
+      );
+    }
+
+    testWidgets('says when the host is reached over the internet', (
+      tester,
+    ) async {
+      final harness = await pumpPage(tester);
+      await ProviderScope.containerOf(
+            tester.element(find.byType(LinkSettingsPage)),
+          )
+          .read(linkClientControllerProvider.notifier)
+          .pair(linkTestTarget('a'), '123456');
+      await _settle(tester);
+      final session = harness.sessions.single
+        ..publicOrigin = Uri.parse('https://music.example.net')
+        ..usingSystemTrust = true;
+      session.emit(LinkConnectionState.connecting);
+      session.emit(LinkConnectionState.connected);
+      await _settle(tester);
+      expect(
+        find.text('${_l10n.linkStateConnectedInternet} · music.example.net'),
+        findsOneWidget,
+      );
       await tester.pumpWidget(const SizedBox());
       await tester.pump();
     });

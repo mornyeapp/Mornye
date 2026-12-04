@@ -15767,29 +15767,42 @@
   "@linkPublicUrlTitle": {
     "description": "Mornye Link settings: title of the dialog and field for a paired device's optional public HTTPS address, used to reach it outside the home network"
   },
-  "linkPublicUrlHint": "https://music.example.net",
-  "@linkPublicUrlHint": {
-    "description": "Mornye Link settings: example address shown in the empty public address field"
+  "linkPublicUrlNotSet": "Not set",
+  "@linkPublicUrlNotSet": {
+    "description": "Mornye Link settings: under Public address, when a paired device has no public address"
   },
-  "linkPublicUrlSuggested": "Suggested by this computer: {url}",
+  "linkPublicUrlSuggested": "Suggested by the other device: {url}",
   "@linkPublicUrlSuggested": {
-    "description": "Mornye Link settings: under the public address field, the address the paired device suggests. {url} is that address",
+    "description": "Mornye Link settings: under the public address field when an address is already saved, the different address the paired device suggests. {url} is that address",
     "placeholders": {
       "url": {
         "type": "String"
       }
     }
   },
-  "linkPublicUrlError": "Enter an HTTPS origin without a path.",
+  "linkPublicUrlError": "Enter an address that starts with https://, without anything after the name.",
   "@linkPublicUrlError": {
     "description": "Mornye Link settings: error under the public address field when the text is not an https:// address without a path"
   },
-  "linkPublicIdentityTitle": "Public endpoint identity changed",
+  "linkStateConnectedInternet": "Connected over the internet",
+  "@linkStateConnectedInternet": {
+    "description": "Status of the paired device when the phone reaches it through its public address instead of the home network"
+  },
+  "linkPublicIdentityTitle": "Public address leads elsewhere",
   "@linkPublicIdentityTitle": {
     "description": "Mornye Link settings: title of the notice shown when the saved public address answers as a different device"
   },
-  "linkPublicIdentityMessage": "This address no longer identifies the paired Link host. Edit or clear the public address; the saved Link fingerprint was kept.",
+  "linkPublicIdentityMessage": "{name}'s public address now answers as a different device, so Mornye uses your home network. Change or remove the address.",
   "@linkPublicIdentityMessage": {
-    "description": "Mornye Link settings: notice shown when the saved public address answers as a different device; Mornye keeps using the home network until the address is changed"
+    "description": "Mornye Link settings: notice shown when the saved public address answers as a different device; Mornye keeps using the home network until the address is changed. {name} is the paired device's name",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "linkPublicUrlChange": "Change address",
+  "@linkPublicUrlChange": {
+    "description": "Mornye Link settings: button on the public address notice that opens the public address dialog"
   }
 }

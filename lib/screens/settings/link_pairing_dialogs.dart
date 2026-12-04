@@ -221,13 +221,16 @@ class _LinkPinDialogState extends State<LinkPinDialog> {
 }
 
 /// Edits this host's user-selected public HTTPS origin. A host advertisement
-/// only pre-fills the field and never activates itself.
+/// only pre-fills the field and never activates itself. Pops the normalized
+/// address, '' to remove it, or null when cancelled.
 class LinkPublicUrlDialog extends StatefulWidget {
   const LinkPublicUrlDialog({
     super.key,
     required this.currentAddress,
     required this.suggestedAddress,
   });
+
+  static const fieldKey = ValueKey('link-public-url');
 
   final String? currentAddress;
   final String? suggestedAddress;
@@ -237,9 +240,12 @@ class LinkPublicUrlDialog extends StatefulWidget {
 }
 
 class _LinkPublicUrlDialogState extends State<LinkPublicUrlDialog> {
+  static const _example = 'https://music.example.net';
+
   late final TextEditingController _address = TextEditingController(
     text: widget.currentAddress ?? widget.suggestedAddress ?? '',
   );
+  var _invalid = false;
 
   @override
   void dispose() {
@@ -247,56 +253,78 @@ class _LinkPublicUrlDialogState extends State<LinkPublicUrlDialog> {
     super.dispose();
   }
 
+  void _submit() {
+    final value = _address.text.trim();
+    final normalized = value.isEmpty ? '' : linkPublicUrl(value);
+    if (normalized == null) {
+      setState(() => _invalid = true);
+      return;
+    }
+    Navigator.of(context).pop(normalized);
+  }
+
+  Widget _field() {
+    if (context.isMornye) {
+      return CupertinoTextField(
+        key: LinkPublicUrlDialog.fieldKey,
+        autofocus: true,
+        controller: _address,
+        placeholder: _example,
+        keyboardType: TextInputType.url,
+        autocorrect: false,
+        enableSuggestions: false,
+        padding: const EdgeInsets.all(12),
+        textInputAction: TextInputAction.done,
+        onSubmitted: (_) => _submit(),
+      );
+    }
+    return AppTextField(
+      key: LinkPublicUrlDialog.fieldKey,
+      autofocus: true,
+      controller: _address,
+      hint: _example,
+      keyboardType: TextInputType.url,
+      autocorrect: false,
+      outlined: true,
+      textInputAction: TextInputAction.done,
+      onSubmitted: (_) => _submit(),
+      decoration: const InputDecoration(
+        hintText: _example,
+        border: OutlineInputBorder(),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final value = _address.text.trim();
-    final normalized = value.isEmpty ? null : linkPublicUrl(value);
-    final invalid = value.isNotEmpty && normalized == null;
-    final input = context.isMornye
-        ? CupertinoTextField(
-            autofocus: true,
-            controller: _address,
-            placeholder: l10n.linkPublicUrlHint,
-            keyboardType: TextInputType.url,
-            autocorrect: false,
-            onChanged: (_) => setState(() {}),
-          )
-        : TextField(
-            autofocus: true,
-            controller: _address,
-            keyboardType: TextInputType.url,
-            autocorrect: false,
-            decoration: InputDecoration(
-              labelText: l10n.linkPublicUrlTitle,
-              hintText: l10n.linkPublicUrlHint,
-              errorText: invalid ? l10n.linkPublicUrlError : null,
-              border: const OutlineInputBorder(),
-            ),
-            onChanged: (_) => setState(() {}),
-          );
+    final theme = Theme.of(context);
+    final current = widget.currentAddress;
+    final suggested = widget.suggestedAddress;
     return AppAlertDialog(
       title: Text(l10n.linkPublicUrlTitle),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          input,
-          if (context.isMornye && invalid) ...[
-            const SizedBox(height: 8),
+          _field(),
+          if (_invalid) ...[
+            const SizedBox(height: 12),
             Text(
               l10n.linkPublicUrlError,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: Theme.of(context).colorScheme.error,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.error,
               ),
             ),
           ],
-          if (widget.suggestedAddress != null &&
-              widget.suggestedAddress != widget.currentAddress) ...[
+          // Without a saved address the suggestion is already in the field.
+          if (current != null && suggested != null && suggested != current) ...[
             const SizedBox(height: 12),
             Text(
-              l10n.linkPublicUrlSuggested(widget.suggestedAddress!),
-              style: Theme.of(context).textTheme.bodySmall,
+              l10n.linkPublicUrlSuggested(suggested),
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
             ),
           ],
         ],
@@ -306,12 +334,16 @@ class _LinkPublicUrlDialogState extends State<LinkPublicUrlDialog> {
           onPressed: () => Navigator.of(context).pop(),
           child: Text(l10n.dialogCancel),
         ),
+        if (current != null)
+          AppDialogAction(
+            isDestructive: true,
+            onPressed: () => Navigator.of(context).pop(''),
+            child: Text(l10n.dialogRemove),
+          ),
         AppDialogAction(
           filled: true,
-          onPressed: invalid
-              ? null
-              : () => Navigator.of(context).pop(normalized ?? ''),
-          child: Text(MaterialLocalizations.of(context).saveButtonLabel),
+          onPressed: _submit,
+          child: Text(l10n.dialogSave),
         ),
       ],
     );
