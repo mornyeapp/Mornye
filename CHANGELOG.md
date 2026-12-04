@@ -127,6 +127,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 
 ### Fixed
 
+- **Mornye Link on Android** could close the app when a nearby device disappeared while its connection details were being monitored.
 - **Select All in the Library** now selects every song that matches your filters, even when you have only scrolled through the first 300.
 - **Saving playlists and backups on Linux** now opens a Save dialog. You can choose the file name and folder, or cancel the export.
 - **Linux windows on Wayland** now open without waiting for a hidden window to draw. Moving the window between monitors with different scales keeps the interface at the correct size.
