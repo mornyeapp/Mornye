@@ -52,7 +52,7 @@ class LinkConnectDevicesState {
     this.targetId,
     this.devices = const [],
     this.loading = false,
-    this.transferring = false,
+    this.transferringTo,
     this.error,
   });
 
@@ -61,8 +61,12 @@ class LinkConnectDevicesState {
   final String? targetId;
   final List<LinkConnectDevice> devices;
   final bool loading;
-  final bool transferring;
+
+  /// The device a running `transfer` moves playback to.
+  final String? transferringTo;
   final Object? error;
+
+  bool get transferring => transferringTo != null;
 
   /// The device currently playing. `targetId` is the server's implicit
   /// routing choice and is not the selected row in the picker.
@@ -73,7 +77,7 @@ class LinkConnectDevicesState {
     String? targetId,
     List<LinkConnectDevice>? devices,
     bool? loading,
-    bool? transferring,
+    String? Function()? transferringTo,
     Object? error,
     bool clearError = false,
   }) => LinkConnectDevicesState(
@@ -82,7 +86,9 @@ class LinkConnectDevicesState {
     targetId: targetId ?? this.targetId,
     devices: devices ?? this.devices,
     loading: loading ?? this.loading,
-    transferring: transferring ?? this.transferring,
+    transferringTo: transferringTo == null
+        ? this.transferringTo
+        : transferringTo(),
     error: clearError ? null : error ?? this.error,
   );
 
@@ -149,7 +155,8 @@ class LinkConnectDevices extends Notifier<LinkConnectDevicesState> {
   void _apply(Object? json) {
     final next = LinkConnectDevicesState.fromJson(json, enabled: true);
     if (next != null && ref.mounted) {
-      state = next.copyWith(transferring: state.transferring);
+      final transferringTo = state.transferringTo;
+      state = next.copyWith(transferringTo: () => transferringTo);
     }
   }
 
@@ -176,17 +183,17 @@ class LinkConnectDevices extends Notifier<LinkConnectDevicesState> {
   Future<void> transferTo(String deviceId) async {
     final client = _client;
     if (client == null || !state.enabled || state.transferring) return;
-    state = state.copyWith(transferring: true, clearError: true);
+    state = state.copyWith(transferringTo: () => deviceId, clearError: true);
     try {
       final response = await client.post(LinkOps.transfer, {
         'target': deviceId,
       });
       if (!ref.mounted || _client != client) return;
       _apply(response);
-      state = state.copyWith(transferring: false);
+      state = state.copyWith(transferringTo: () => null);
     } on Object catch (error) {
       if (!ref.mounted || _client != client) return;
-      state = state.copyWith(transferring: false, error: error);
+      state = state.copyWith(transferringTo: () => null, error: error);
       rethrow;
     }
   }
@@ -196,6 +203,18 @@ final linkConnectDevicesProvider =
     NotifierProvider<LinkConnectDevices, LinkConnectDevicesState>(
       LinkConnectDevices.new,
     );
+
+/// The name of the listed device that plays, when it is not this phone;
+/// null when the host lists no devices or the device has no name.
+final linkActiveConnectDeviceNameProvider = Provider<String?>((ref) {
+  final state = ref.watch(linkConnectDevicesProvider);
+  if (!state.enabled) return null;
+  for (final device in state.devices) {
+    if (device.id != state.activeId) continue;
+    return device.self || device.name.isEmpty ? null : device.name;
+  }
+  return null;
+});
 
 /// Adds the optional `target` routing field without changing legacy requests.
 Map<String, dynamic> linkTargetBody(

@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/l10n/app_localizations.dart';
 import 'package:mornye/providers/music_player_provider.dart';
+import 'package:mornye/services/link/features/link_connect_devices.dart';
 import 'package:mornye/services/link/features/link_handoff.dart';
 import 'package:mornye/services/link/features/link_phone_features.dart';
 import 'package:mornye/services/link/features/link_phone_player.dart';
@@ -17,6 +18,7 @@ import 'package:mornye/services/remote_playback.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/app_icon.dart';
+import 'package:mornye/widgets/app_progress_indicator.dart';
 import 'package:mornye/widgets/app_slider.dart';
 import 'package:mornye/widgets/beta_badge.dart';
 import 'package:mornye/widgets/link/link_devices_sheet.dart';
@@ -82,6 +84,64 @@ class _Together extends LinkPlayTogether {
 
 const _active = LinkTogetherState(phase: LinkTogetherPhase.active);
 
+/// A `connect.devices` list held as given, without asking the host.
+class _Devices extends LinkConnectDevices {
+  _Devices(this.initial);
+
+  final LinkConnectDevicesState initial;
+
+  @override
+  LinkConnectDevicesState build() => initial;
+}
+
+const _listedDevices = LinkConnectDevicesState(
+  enabled: true,
+  activeId: 'window-1',
+  transferringTo: 'cast-1',
+  devices: [
+    LinkConnectDevice(
+      id: 'phone-1',
+      name: 'Phone',
+      kind: 'phone',
+      canPlay: true,
+      active: false,
+      self: true,
+    ),
+    LinkConnectDevice(
+      id: 'window-1',
+      name: 'Studio PC',
+      kind: 'window',
+      canPlay: true,
+      active: true,
+      self: false,
+    ),
+    LinkConnectDevice(
+      id: 'cast-1',
+      name: '',
+      kind: 'cast',
+      canPlay: true,
+      active: false,
+      self: false,
+    ),
+    LinkConnectDevice(
+      id: 'future-1',
+      name: '',
+      kind: 'future-kind',
+      canPlay: true,
+      active: false,
+      self: false,
+    ),
+    LinkConnectDevice(
+      id: 'speaker-1',
+      name: 'Desk Speaker',
+      kind: 'server',
+      canPlay: false,
+      active: false,
+      self: false,
+    ),
+  ],
+);
+
 /// The desktop as the player screens see it; only its name and the song
 /// on its way there are read.
 class _Remote implements RemotePlayback {
@@ -139,6 +199,7 @@ void main() {
     RemotePlayback? remote,
     Widget? child,
     _Together? together,
+    LinkConnectDevicesState? devices,
   }) {
     final player = FakePhonePlayer(
       LinkPhoneSnapshot(
@@ -158,6 +219,8 @@ void main() {
         ),
         activeRemotePlaybackProvider.overrideWithValue(remote),
         linkPlayTogetherProvider.overrideWith(() => together ?? _Together()),
+        if (devices != null)
+          linkConnectDevicesProvider.overrideWith(() => _Devices(devices)),
         linkHandoffProvider.overrideWithValue(
           client == null
               ? null
@@ -563,6 +626,153 @@ void main() {
           expect(tester.takeException(), isNull);
         },
       );
+
+      testWidgets(
+        'connect.devices rows: kind lines, a dimmed device, one spinner',
+        (tester) async {
+          await tester.pumpWidget(
+            host(theme: theme, client: desktop(), devices: _listedDevices),
+          );
+          await open(tester);
+
+          Finder spinnerIn(String id) => find.descendant(
+            of: find.byKey(ValueKey('link-connect-device-$id')),
+            matching: find.byType(AppProgressIndicator),
+          );
+          // Only the device playback moves to spins.
+          expect(spinnerIn('cast-1'), findsOneWidget);
+          for (final id in ['phone-1', 'window-1', 'future-1', 'speaker-1']) {
+            expect(spinnerIn(id), findsNothing);
+          }
+          expect(row(tester, 'link-connect-device-window-1').selected, isTrue);
+
+          // A device without a name takes its kind, else a plain label.
+          expect(
+            row(tester, 'link-connect-device-cast-1').title,
+            'Cast device',
+          );
+          expect(row(tester, 'link-connect-device-cast-1').subtitle, isNull);
+          expect(
+            row(tester, 'link-connect-device-future-1').title,
+            'Unnamed device',
+          );
+          expect(
+            row(tester, 'link-connect-device-window-1').subtitle,
+            'Computer',
+          );
+          expect(
+            row(tester, 'link-connect-device-phone-1').title,
+            'This phone',
+          );
+          expect(row(tester, 'link-connect-device-phone-1').subtitle, isNull);
+
+          final speaker = row(tester, 'link-connect-device-speaker-1');
+          expect(speaker.onTap, isNull);
+          expect(speaker.subtitle, "Can't play right now");
+          expect(speaker.icon, Icons.speaker);
+          expect(
+            tester
+                .widget<SettingsDimmed>(
+                  find.ancestor(
+                    of: find.byKey(
+                      const ValueKey('link-connect-device-speaker-1'),
+                    ),
+                    matching: find.byType(SettingsDimmed),
+                  ),
+                )
+                .enabled,
+            isFalse,
+          );
+          // Pick-one rows draw no page arrow.
+          expect(
+            find.descendant(
+              of: find.byKey(const ValueKey('link-connect-device-phone-1')),
+              matching: find.byWidgetPredicate(
+                (widget) =>
+                    widget is AppIcon &&
+                    (widget.icon == Icons.chevron_right ||
+                        widget.icon == CupertinoIcons.forward),
+              ),
+            ),
+            findsNothing,
+          );
+          expect(tester.takeException(), isNull);
+        },
+      );
+
+      testWidgets('connect.devices names the listed device that plays', (
+        tester,
+      ) async {
+        await tester.pumpWidget(
+          host(
+            theme: theme,
+            client: desktop(),
+            onDesktop: true,
+            remote: _Remote(),
+            devices: _listedDevices.copyWith(activeId: 'speaker-1'),
+            child: const LinkPlayingOnLabel(),
+          ),
+        );
+        await tester.pump();
+        expect(find.text('Playing on Desk Speaker'), findsOneWidget);
+        expect(find.text('Playing on Studio PC'), findsNothing);
+      });
+
+      testWidgets('connect.devices says which device a failed move was for', (
+        tester,
+      ) async {
+        final client = FakeLinkClient(
+          server: linkTestServer.copyWith(
+            features: const [LinkHostFeatures.connectDevices],
+          ),
+          onGet: (op, _) => switch (op) {
+            LinkOps.devices => {
+              'activeId': 'window-1',
+              'devices': [
+                {
+                  'id': 'phone-1',
+                  'name': 'Phone',
+                  'kind': 'phone',
+                  'canPlay': true,
+                  'self': true,
+                },
+                {
+                  'id': 'window-1',
+                  'name': 'Studio PC',
+                  'kind': 'window',
+                  'canPlay': true,
+                  'active': true,
+                },
+                {
+                  'id': 'cast-1',
+                  'name': 'Living Room',
+                  'kind': 'cast',
+                  'canPlay': true,
+                },
+              ],
+            },
+            LinkOps.state => _desktopState(),
+            LinkOps.downloads => _downloads(),
+            _ => null,
+          },
+          onPost: (op, body) => op == LinkOps.transfer
+              ? const LinkException('unavailable', 'offline')
+              : null,
+        );
+        await tester.pumpWidget(host(theme: theme, client: client));
+        await open(tester);
+        await tester.tap(
+          find.byKey(const ValueKey('link-connect-device-cast-1')),
+        );
+        await tester.pump();
+        await tester.pump();
+
+        expect(client.posts.single.op, LinkOps.transfer);
+        expect(
+          find.text("Couldn't move playback to Living Room."),
+          findsOneWidget,
+        );
+      });
 
       testWidgets('choosing the desktop moves what the phone plays there', (
         tester,

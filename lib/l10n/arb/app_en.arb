@@ -10384,6 +10384,43 @@
       }
     }
   },
+  "linkDeviceKindPhone": "Phone",
+  "@linkDeviceKindPhone": {
+    "description": "Mornye Link Devices sheet: kind of a playback device the paired device lists, shown under its name"
+  },
+  "linkDeviceKindComputer": "Computer",
+  "@linkDeviceKindComputer": {
+    "description": "Mornye Link Devices sheet: kind of a playback device the paired device lists (a Mornye app window), shown under its name"
+  },
+  "linkDeviceKindBrowser": "Web browser",
+  "@linkDeviceKindBrowser": {
+    "description": "Mornye Link Devices sheet: kind of a playback device the paired device lists (a browser tab), shown under its name"
+  },
+  "linkDeviceKindSpeaker": "Speaker",
+  "@linkDeviceKindSpeaker": {
+    "description": "Mornye Link Devices sheet: kind of a playback device the paired device lists (its own speaker), shown under its name"
+  },
+  "linkDeviceKindCast": "Cast device",
+  "@linkDeviceKindCast": {
+    "description": "Mornye Link Devices sheet: kind of a playback device the paired device lists (a Cast receiver such as a TV or speaker), shown under its name"
+  },
+  "linkDeviceUnnamed": "Unnamed device",
+  "@linkDeviceUnnamed": {
+    "description": "Mornye Link Devices sheet: title of a playback device that has no name and no known kind"
+  },
+  "linkDeviceCannotPlay": "Can't play right now",
+  "@linkDeviceCannotPlay": {
+    "description": "Mornye Link Devices sheet: under a dimmed playback device the paired device says cannot play at the moment"
+  },
+  "linkDeviceMoveFailed": "Couldn't move playback to {name}.",
+  "@linkDeviceMoveFailed": {
+    "description": "Mornye Link: message when moving playback to another device fails. {name} is the device's name",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "linkPlayTogether": "Play together",
   "@linkPlayTogether": {
     "description": "Mornye Link Devices sheet: plays the same queue on this phone and the paired desktop at the same time"
