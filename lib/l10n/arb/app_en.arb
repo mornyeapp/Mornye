@@ -10036,6 +10036,14 @@
   "@albumSortCustom": {
     "description": "Album song order chosen by dragging songs"
   },
+  "collectionSortTrackNumber": "Track Number",
+  "@collectionSortTrackNumber": {
+    "description": "Sort option of a playlist, Liked Songs or the Wishlist: songs by disc and track number, the order an album was released in"
+  },
+  "collectionSortHint": "Tap sorts in the order they should apply. Each one settles the ties left by the one before.",
+  "@collectionSortHint": {
+    "description": "Hint under the title of the sort sheet of a playlist, Liked Songs or the Wishlist, where several sorts can be combined"
+  },
   "lyricsAiSecondLanguage": "Second Language",
   "@lyricsAiSecondLanguage": {
     "description": "AI translation setting: the language for songs already in the target language"

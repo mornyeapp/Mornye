@@ -1058,7 +1058,7 @@ extension _QueueTabItemWidgets on _QueueTabState {
       openAction,
     );
     final byId = table.byId;
-    final sort = switch (_sortMode) {
+    final sort = switch (firstLibrarySortMode(_sortMode)) {
       'a-z' => (column: TrackTableColumn.title, ascending: true),
       'z-a' => (column: TrackTableColumn.title, ascending: false),
       'artist-asc' => (column: TrackTableColumn.artist, ascending: true),

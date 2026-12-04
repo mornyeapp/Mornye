@@ -3,6 +3,7 @@ import 'package:mornye/models/album_track_time.dart';
 import 'package:mornye/models/automix_options.dart';
 import 'package:mornye/models/home_layout.dart';
 import 'package:mornye/models/library_layout.dart';
+import 'package:mornye/models/library_sort.dart';
 import 'package:mornye/models/metadata_separators.dart';
 import 'package:mornye/utils/artist_utils.dart';
 
@@ -157,8 +158,10 @@ const librarySortModes = [
   'genre-desc',
 ];
 
+/// A single mode saved earlier, or several joined by commas, see
+/// library_sort.dart.
 String librarySortModeFromJson(Object? value) =>
-    value is String && librarySortModes.contains(value) ? value : 'latest';
+    normalizeLibrarySortMode(value);
 
 String libraryAlbumSortModeFromJson(Object? value) =>
     const [
