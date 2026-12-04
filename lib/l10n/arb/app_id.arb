@@ -12446,5 +12446,11 @@
   "linkStateConnectedInternet": "Terhubung lewat internet",
   "linkPublicIdentityTitle": "Alamat publik mengarah ke tempat lain",
   "linkPublicIdentityMessage": "Alamat publik {name} kini menjawab sebagai perangkat lain, jadi Mornye memakai jaringan rumah kamu. Ubah atau hapus alamatnya.",
-  "linkPublicUrlChange": "Ubah alamat"
+  "linkPublicUrlChange": "Ubah alamat",
+  "linkPairUsePin": "Pakai PIN",
+  "linkPairWithoutPin": "Pasangkan tanpa PIN",
+  "linkPairRequestPending": "Setujui permintaan ini di komputer untuk menyelesaikan pemasangan.",
+  "linkPairRequestDenied": "Komputer menolak permintaan pemasangan.",
+  "linkPairRequestExpired": "Permintaan pemasangan kedaluwarsa. Coba lagi.",
+  "linkPairFingerprint": "Periksa sidik jari komputer: {fingerprint}"
 }

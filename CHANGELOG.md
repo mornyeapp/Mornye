@@ -27,6 +27,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Save podcast episodes to a folder**: On a computer or an Android phone, choose an episode folder in the podcast settings. New downloads are saved there in a folder per show, named after the episode, so file managers and other apps can open them. On a computer, an episode's menu can also show its file in the folder.
 - **More places to play over Link**: When the paired device can play on others too, such as its speaker, a browser tab or a cast receiver, the Devices sheet lists them all and moves the music to the one you choose.
 - **Reach a Link device away from home**: On the Link page, tap *Public address* under a paired device and enter an address that starts with https://. Your phone connects through it when it is not on your home network, and the device's status then says *Connected over the internet*. Mornye checks that the address answers as the same device and otherwise stays on your home network.
+- **Pair over Link without a PIN**: When the other device allows it, choose *Pair without PIN* and approve the request there instead of typing a code. Pairing with a PIN still works.
 
 ### Improved
 

@@ -13,6 +13,7 @@ import 'package:mornye/services/link/desktop/link_desktop_host.dart';
 import 'package:mornye/services/link/features/link_phone_client.dart';
 import 'package:mornye/services/link/features/link_phone_options.dart';
 import 'package:mornye/services/link/link_client_api.dart';
+import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/services/link/sync/link_app_settings_sync.dart';
 import 'package:mornye/services/link/sync/link_profile_sync.dart';
 import 'package:mornye/services/link/sync/link_sound_sync_runner.dart';
@@ -124,6 +125,45 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
     final serverName = target.info.name.isNotEmpty
         ? target.info.name
         : name ?? host;
+    final requestPairing =
+        target.info.features?.contains(LinkHostFeatures.pairRequest) == true;
+    if (requestPairing) {
+      final method = await showAppDialog<LinkPairMethod>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => LinkPairMethodDialog(
+          serverName: serverName,
+          shortFingerprint: target.shortFingerprint,
+        ),
+      );
+      if (!mounted || method == null) return;
+      if (method == LinkPairMethod.request) {
+        final paired = await showAppDialog<bool>(
+          context: context,
+          barrierDismissible: false,
+          builder: (_) => LinkPairRequestDialog(
+            serverName: serverName,
+            shortFingerprint: target.shortFingerprint,
+            onPair: (cancellation, onPending) async {
+              await _controller.pairWithoutPin(
+                target,
+                cancellation: cancellation,
+                typed: typed,
+                onPending: onPending,
+              );
+            },
+          ),
+        );
+        if (paired == true && mounted) {
+          _showMessage(
+            ref.read(linkPhoneOptionsProvider).showComputerSongs
+                ? context.l10n.linkPaired(serverName)
+                : context.l10n.linkPairedWithoutLibrary(serverName),
+          );
+        }
+        return;
+      }
+    }
     final paired = await showAppDialog<bool>(
       context: context,
       barrierDismissible: false,

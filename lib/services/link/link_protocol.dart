@@ -908,6 +908,9 @@ abstract final class LinkHostFeatures {
   /// This is opt-in: hosts must not treat a missing feature list as support.
   static const connectDevices = 'connect.devices';
 
+  /// Pairing that asks the host for approval instead of requiring a PIN.
+  static const pairRequest = 'pair.request';
+
   static const all = [downloads, open, libraryJobs];
 }
 
