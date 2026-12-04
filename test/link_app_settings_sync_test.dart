@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/services/link/client/link_client_controller.dart';
 import 'package:mornye/services/link/link_client_api.dart';
 import 'package:mornye/services/link/link_host_router.dart';
 import 'package:mornye/services/link/sync/link_app_settings_sync.dart';
@@ -140,6 +141,9 @@ _Side _side(_Clock clock, {bool enabled = false}) {
   final access = _FakeAccess();
   final container = ProviderContainer(
     overrides: [
+      linkClientForServerProvider.overrideWith(
+        (ref, _) => ref.watch(linkActiveClientProvider),
+      ),
       linkAppSettingsAccessProvider.overrideWithValue(access),
       linkAppSettingsSyncProvider.overrideWithValue(
         LinkSoundSync(
@@ -235,8 +239,10 @@ void main() {
       desk.access.values[LinkAppSettingKeys.lyricsTranslationLanguage] = 'ja';
       final client = _FakeClient(desk.container.read(_deskRouter));
       addTearDown(client.close);
-      phone.container.read(linkAppSettingsSyncRunnerProvider);
       phone.container.read(linkActiveClientProvider.notifier).set(client);
+      phone.container.read(
+        linkAppSettingsSyncRunnerForServerProvider('desk-1'),
+      );
       client.pushed.add({
         'type': LinkSoundSyncMessages.preferencesChanged,
         'scope': LinkSyncScopes.app,

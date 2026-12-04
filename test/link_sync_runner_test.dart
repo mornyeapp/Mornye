@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/services/library_collections_database.dart';
+import 'package:mornye/services/link/client/link_client_controller.dart';
 import 'package:mornye/services/link/link_client_api.dart';
 import 'package:mornye/services/link/link_host_router.dart';
 import 'package:mornye/services/link/link_protocol.dart';
@@ -135,6 +136,9 @@ Future<_Side> _side(String name, {bool desktop = false}) async {
       ),
       linkSyncSettingsProvider.overrideWithValue(_settings),
       linkHistoryFlushProvider.overrideWithValue(() async {}),
+      linkClientForServerProvider.overrideWith(
+        (ref, _) => ref.watch(linkActiveClientProvider),
+      ),
     ],
   );
   addTearDown(container.dispose);
@@ -196,8 +200,10 @@ void main() {
 
     final client = _FakeClient(desk.container.read(_routerProvider));
     addTearDown(client.close);
-    final runner = phone.container.read(linkSyncRunnerProvider.notifier);
     phone.container.read(linkActiveClientProvider.notifier).set(client);
+    final runner = phone.container.read(
+      linkSyncRunnerForServerProvider('desk-1').notifier,
+    );
     await runner.syncNow();
 
     expect(await _keys(phone.db, 'loved_tracks'), {'example:a', 'example:b'});
@@ -254,9 +260,13 @@ void main() {
     );
     expect(await _keys(phone.db, 'loved_tracks'), {'example:b'});
     await _eventually(
-      () async => !phone.container.read(linkSyncRunnerProvider).syncing,
+      () async => !phone.container
+          .read(linkSyncRunnerForServerProvider('desk-1'))
+          .syncing,
     );
-    final status = phone.container.read(linkSyncRunnerProvider);
+    final status = phone.container.read(
+      linkSyncRunnerForServerProvider('desk-1'),
+    );
     expect(status.serverId, 'desk-1');
     expect(status.lastSyncedMs, isNotNull);
     expect(status.error, isNull);
@@ -280,8 +290,10 @@ void main() {
       state: LinkConnectionState.disconnected,
     )..failGet = 1;
     addTearDown(client.close);
-    final runner = phone.container.read(linkSyncRunnerProvider.notifier);
     phone.container.read(linkActiveClientProvider.notifier).set(client);
+    final runner = phone.container.read(
+      linkSyncRunnerForServerProvider('desk-1').notifier,
+    );
 
     // Disconnected: nothing happens.
     await runner.syncNow();
@@ -290,7 +302,11 @@ void main() {
     client.state = LinkConnectionState.connected;
     client.states.add(LinkConnectionState.connected);
     await _eventually(
-      () async => phone.container.read(linkSyncRunnerProvider).error != null,
+      () async =>
+          phone.container
+              .read(linkSyncRunnerForServerProvider('desk-1'))
+              .error !=
+          null,
     );
     expect(await _keys(phone.db, 'loved_tracks'), hasLength(500));
     final prefs = await SharedPreferences.getInstance();
@@ -299,7 +315,10 @@ void main() {
 
     await runner.syncNow();
     expect(await _keys(phone.db, 'loved_tracks'), hasLength(1200));
-    expect(phone.container.read(linkSyncRunnerProvider).error, isNull);
+    expect(
+      phone.container.read(linkSyncRunnerForServerProvider('desk-1')).error,
+      isNull,
+    );
     expect(
       prefs.getInt('link_sync_desk-1_collections_pull'),
       await desk.container.read(linkCollectionSyncStoreProvider).latestSeq(),
@@ -316,8 +335,10 @@ void main() {
       ]);
       final client = _FakeClient(desk.container.read(_routerProvider));
       addTearDown(client.close);
-      final runner = phone.container.read(linkSyncRunnerProvider.notifier);
       phone.container.read(linkActiveClientProvider.notifier).set(client);
+      final runner = phone.container.read(
+        linkSyncRunnerForServerProvider('desk-1').notifier,
+      );
       await runner.syncNow();
       expect(
         (await phone.listening.query('listening')).single['artwork'],
@@ -338,7 +359,10 @@ void main() {
         await desk.container.read(linkHistorySyncStoreProvider).latestSeq(),
         sequence,
       );
-      expect(phone.container.read(linkSyncRunnerProvider).error, isNull);
+      expect(
+        phone.container.read(linkSyncRunnerForServerProvider('desk-1')).error,
+        isNull,
+      );
     },
   );
 
@@ -354,14 +378,19 @@ void main() {
       ]);
       final client = _FakeClient(router);
       addTearDown(client.close);
-      final runner = phone.container.read(linkSyncRunnerProvider.notifier);
       phone.container.read(linkActiveClientProvider.notifier).set(client);
+      final runner = phone.container.read(
+        linkSyncRunnerForServerProvider('desk-1').notifier,
+      );
       await runner.syncNow();
       expect(
         (await phone.listening.query('listening')).single['milliseconds'],
         60000,
       );
-      expect(phone.container.read(linkSyncRunnerProvider).error, isNull);
+      expect(
+        phone.container.read(linkSyncRunnerForServerProvider('desk-1')).error,
+        isNull,
+      );
     },
   );
 
@@ -373,8 +402,10 @@ void main() {
         .toggleLoved(linkTestTrack('old'));
     final client = _FakeClient(desk.container.read(_routerProvider));
     addTearDown(client.close);
-    final runner = phone.container.read(linkSyncRunnerProvider.notifier);
     phone.container.read(linkActiveClientProvider.notifier).set(client);
+    final runner = phone.container.read(
+      linkSyncRunnerForServerProvider('desk-1').notifier,
+    );
     await runner.syncNow();
     expect(await _keys(phone.db, 'loved_tracks'), {'example:old'});
 

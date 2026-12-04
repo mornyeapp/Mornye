@@ -576,6 +576,9 @@ void main() {
       final access = _FakeAccess();
       final container = ProviderContainer(
         overrides: [
+          linkClientForServerProvider.overrideWith(
+            (ref, _) => ref.watch(linkActiveClientProvider),
+          ),
           linkSoundSyncProvider.overrideWithValue(
             LinkSoundSync(
               access: access,
@@ -607,10 +610,10 @@ void main() {
       phone.access.presets['Phone'] = _curve(2);
       final client = _FakeClient(desk.container.read(deskRouter));
       addTearDown(client.close);
-      phone.container.read(linkSoundSyncRunnerProvider);
       phone.container.read(linkActiveClientProvider.notifier).set(client);
+      phone.container.read(linkSoundSyncRunnerForServerProvider('desk-1'));
       await phone.container
-          .read(linkSoundSyncRunnerProvider.notifier)
+          .read(linkSoundSyncRunnerForServerProvider('desk-1').notifier)
           .syncNow();
       client.pushed.add({'type': LinkSoundSyncMessages.preferencesChanged});
       await Future<void>.delayed(const Duration(milliseconds: 50));
@@ -628,8 +631,8 @@ void main() {
         desk.access.presets['Desk'] = _curve(-2);
         final client = _FakeClient(desk.container.read(deskRouter));
         addTearDown(client.close);
-        phone.container.read(linkSoundSyncRunnerProvider);
         phone.container.read(linkActiveClientProvider.notifier).set(client);
+        phone.container.read(linkSoundSyncRunnerForServerProvider('desk-1'));
         await Future<void>.delayed(const Duration(milliseconds: 30));
         expect(client.posts, isEmpty);
 
@@ -710,8 +713,8 @@ void main() {
       final phone = side(clock, enabled: true);
       final client = _FakeClient(desk.container.read(deskRouter));
       addTearDown(client.close);
-      phone.container.read(linkSoundSyncRunnerProvider);
       phone.container.read(linkActiveClientProvider.notifier).set(client);
+      phone.container.read(linkSoundSyncRunnerForServerProvider('desk-1'));
       await _eventually(() => client.posts.isNotEmpty);
 
       // The player sets the offset; the runner notices the edit.
@@ -727,11 +730,11 @@ void main() {
       final phone = side(clock, enabled: true);
       final client = _FakeClient(LinkHostRouter());
       addTearDown(client.close);
-      phone.container.read(linkSoundSyncRunnerProvider);
       phone.container.read(linkActiveClientProvider.notifier).set(client);
+      phone.container.read(linkSoundSyncRunnerForServerProvider('desk-1'));
       await _eventually(() => client.posts.isNotEmpty);
       final notifier = phone.container.read(
-        linkSoundSyncRunnerProvider.notifier,
+        linkSoundSyncRunnerForServerProvider('desk-1').notifier,
       );
       await notifier.syncNow();
       expect(client.posts, hasLength(1));

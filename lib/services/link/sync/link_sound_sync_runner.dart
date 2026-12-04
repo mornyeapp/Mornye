@@ -374,10 +374,6 @@ class LinkSoundSyncRunner extends LinkPreferenceSyncRunner {
   LinkSoundSyncRunner([String? serverId]) : super(linkSoundSyncGroup, serverId);
 }
 
-final linkSoundSyncRunnerProvider = NotifierProvider<LinkSoundSyncRunner, void>(
-  LinkSoundSyncRunner.new,
-);
-
 final linkSoundSyncRunnerForServerProvider =
     NotifierProvider.family<LinkSoundSyncRunner, void, String>(
       (serverId) => LinkSoundSyncRunner(serverId),

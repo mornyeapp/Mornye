@@ -471,10 +471,6 @@ class LinkSyncRunner extends Notifier<LinkSyncStatus> {
   }
 }
 
-final linkSyncRunnerProvider = NotifierProvider<LinkSyncRunner, LinkSyncStatus>(
-  LinkSyncRunner.new,
-);
-
 final linkSyncRunnerForServerProvider =
     NotifierProvider.family<LinkSyncRunner, LinkSyncStatus, String>(
       (serverId) => LinkSyncRunner(serverId),
