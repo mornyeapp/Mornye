@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mornye/providers/runtime_profile_provider.dart';
 import 'package:mornye/services/music_player_service.dart';
 import 'package:video_player/video_player.dart';
 
@@ -41,8 +42,15 @@ class ShownArtworkVideo {
   }
 }
 
-/// The mini player prepares the current offline cover, paused and silent.
-/// The full player borrows it so opening the route does not restart decoding.
+/// Whether the Mornye mini player plays a song's animated cover, as the
+/// player does: where the device can keep a decoder running under its glass.
+final miniPlayerMotionCoverProvider = Provider<bool>(
+  (ref) => ref.watch(mornyeLiquidGlassProvider),
+);
+
+/// The mini player prepares the current offline cover, silent, and plays it
+/// in its own thumbnail. The full player borrows it, so opening the route
+/// does not restart decoding and closing it lands the same picture.
 final playerArtworkVideoProvider = FutureProvider.autoDispose
     .family<VideoPlayerController, String>((ref, source) async {
       final uri = Uri.parse(source);

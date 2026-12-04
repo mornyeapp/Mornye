@@ -29,6 +29,7 @@ import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/player_motion_artwork_provider.dart';
 import 'package:mornye/providers/player_artwork_video_provider.dart';
+import 'package:mornye/providers/runtime_profile_provider.dart';
 import 'package:mornye/services/motion_artwork_store.dart';
 import 'package:mornye/services/network_metadata_service.dart';
 import 'package:mornye/services/network_storage_service.dart';
@@ -199,6 +200,7 @@ void main() {
     MusicPlayerController? controller,
     List<MediaItem> queue = const [],
     RemotePlayback? remote,
+    bool? liquidGlass,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -212,6 +214,8 @@ void main() {
             musicPlayerControllerProvider.overrideWithValue(controller),
           if (remote != null)
             activeRemotePlaybackProvider.overrideWithValue(remote),
+          if (liquidGlass != null)
+            deviceSupportsLiquidGlassProvider.overrideWithValue(liquidGlass),
           currentMediaItemProvider.overrideWithBuild(
             (ref, notifier) => mediaItems.stream,
           ),
@@ -4831,6 +4835,62 @@ void main() {
         },
       );
     }
+  }
+
+  for (final liquid in [false, true]) {
+    testWidgets('a Mornye animated cover lands as the mini player shows it '
+        '(liquid glass: $liquid)', (tester) async {
+      await pumpNowPlaying(
+        tester,
+        theme: MornyeTheme.build(Brightness.dark),
+        size: const Size(393, 852),
+        playback: PlaybackState(playing: true),
+        liquidGlass: liquid,
+        motionArtwork: const MotionArtwork('file:///cover.mp4', aspectRatio: 1),
+        wrapPlayer: (_) => const Scaffold(
+          body: Align(
+            alignment: Alignment.bottomCenter,
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(12, 0, 12, 90),
+              child: MiniPlayer(),
+            ),
+          ),
+        ),
+      );
+      mediaItems.add(item('first'));
+      await settlePlayer(tester);
+      final mini = find.byType(MiniPlayer);
+      await tester.tap(find.descendant(of: mini, matching: find.text('First')));
+      await settlePlayer(tester);
+      final player = find.byType(NowPlayingScreen);
+      Navigator.of(tester.element(player)).pop();
+      await tester.pump();
+      final turn = find.descendant(
+        of: find.byKey(const ValueKey('player-minimize-artwork')),
+        matching: find.byKey(const ValueKey('player-landing-cover-turn')),
+      );
+      if (liquid) {
+        // The bar plays the same video, so the cover lands as it is.
+        expect(turn, findsNothing);
+      } else {
+        // The bar shows the still cover, which the landing one turns into.
+        double opacity() => tester.widget<FadeTransition>(turn).opacity.value;
+        expect(opacity(), 0);
+        var shown = 0.0;
+        for (
+          var frame = 0;
+          frame < 120 && turn.evaluate().isNotEmpty;
+          frame++
+        ) {
+          shown = math.max(shown, opacity());
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        expect(shown, greaterThan(0.9));
+      }
+      await settlePlayer(tester);
+      expect(player, findsNothing);
+      expect(tester.takeException(), isNull);
+    });
   }
 
   for (final mornye in [false, true]) {

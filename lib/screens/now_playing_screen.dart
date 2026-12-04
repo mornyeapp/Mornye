@@ -75,6 +75,7 @@ import 'package:mornye/widgets/mornye_cover_glow.dart';
 import 'package:mornye/widgets/mornye_motion_glow.dart';
 import 'package:mornye/widgets/mornye_moving_backdrop.dart';
 import 'package:mornye/widgets/mornye_player_artwork.dart';
+import 'package:mornye/providers/player_artwork_video_provider.dart';
 import 'package:mornye/providers/player_motion_artwork_provider.dart';
 import 'package:mornye/services/app_status_bar.dart';
 import 'package:mornye/services/motion_artwork_store.dart';
@@ -658,6 +659,21 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
         final box = key.currentContext?.findRenderObject();
         if (box is! RenderBox || !box.attached || !box.hasSize) return null;
         final overlay = route.navigator?.overlay?.context.findRenderObject();
+        final still = PlayerArtwork(
+          artUri: mediaItem.artUri?.toString(),
+          colorScheme: colorScheme,
+          cacheWidth: PlayerArtwork.transitionCacheWidth(context),
+        );
+        final compact = key == _compactArtworkKey;
+        // The small cover of the lyrics and queue pages stays still, and the
+        // bar plays the animated one only where it can. A cover that lands
+        // as the other kind turns into the bar's on the way.
+        final pagePlays = !compact && motionArtwork != null;
+        final barPlays =
+            motionArtwork != null &&
+            kind.isSong &&
+            ref.read(miniPlayerMotionCoverProvider);
+        final cover = compact ? still : artwork(onPage: false);
         return (
           bounds: MatrixUtils.transformRect(
             box.getTransformTo(overlay),
@@ -666,13 +682,19 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
           fullBleed: key == _motionArtworkKey,
           child: Theme(
             data: MornyeTheme.fromContext(context, brightness: Brightness.dark),
-            child: key == _compactArtworkKey
-                ? PlayerArtwork(
-                    artUri: mediaItem.artUri?.toString(),
-                    colorScheme: colorScheme,
-                    cacheWidth: PlayerArtwork.transitionCacheWidth(context),
-                  )
-                : artwork(onPage: false),
+            child: pagePlays == barPlays
+                ? cover
+                : Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      cover,
+                      FadeTransition(
+                        key: const ValueKey('player-landing-cover-turn'),
+                        opacity: route.landingProgress.drive(_landingCoverTurn),
+                        child: barPlays ? artwork(onPage: false) : still,
+                      ),
+                    ],
+                  ),
           ),
         );
       };
@@ -1251,6 +1273,9 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
   /// Where the blur and the shade start under a cover that fills the screen,
   /// as a fraction of its height: the song's bar sits below it.
   static const _fullScreenCoverFadeStart = 0.6;
+
+  /// Where a landing cover turns into the kind the mini player shows.
+  static final _landingCoverTurn = CurveTween(curve: const Interval(0.4, 0.8));
 
   static AsyncValue<MotionArtwork?>? _watchMotionArtwork(
     BuildContext context,

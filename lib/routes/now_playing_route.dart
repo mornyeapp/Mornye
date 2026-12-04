@@ -695,6 +695,12 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
     _HandoffContent(this),
   );
 
+  /// How far a closing player has come onto the mini player, and zero until
+  /// it closes: a landing cover turns into the bar's own picture on it.
+  late final Animation<double> landingProgress = animation!.drive(
+    _Landing(this),
+  );
+
   bool get _reduceMotion {
     final context = navigator?.context;
     return context != null &&
@@ -1198,6 +1204,16 @@ class _HandoffContent extends Animatable<double> {
   @override
   double transform(double t) =>
       route._openLinear ? (t / 0.5).clamp(0.0, 1.0) : 1;
+}
+
+class _Landing extends Animatable<double> {
+  _Landing(this.route);
+
+  final NowPlayingRoute route;
+
+  @override
+  double transform(double t) =>
+      route._dismissTarget == null ? 0 : route._dismissProgress;
 }
 
 class _SurfaceContent extends Animatable<double> {
