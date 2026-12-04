@@ -1393,7 +1393,12 @@ class SettingsSearchCatalog {
            icon: Icons.ios_share,
            title: l10n.backupExportButton,
            subtitle: l10n.backupExportSectionDescription,
-           keywords: const ['create backup', 'save settings'],
+           keywords: const [
+             'create backup',
+             'save settings',
+             'listening history',
+             'recommendations',
+           ],
          ),
          SettingsSearchEntry(
            icon: Icons.settings_backup_restore,

@@ -972,6 +972,14 @@
   "@backupSelectListeningDescription": {
     "description": "Explanation under the Podcasts, audiobooks and live radio backup switch"
   },
+  "backupSelectLearning": "Listening history and recommendations",
+  "@backupSelectLearning": {
+    "description": "Backup switch, and a line in the restore confirmation, for listening statistics and what personalized autoplay, mixes and recommendations learned"
+  },
+  "backupSelectLearningDescription": "Listening statistics and what autoplay, mixes and recommendations learned from your listening",
+  "@backupSelectLearningDescription": {
+    "description": "Explanation under the Listening history and recommendations backup switch"
+  },
   "backupContentsShows": "{count, plural, =1{1 followed show} other{{count} followed shows}}",
   "@backupContentsShows": {
     "description": "Restore confirmation line: how many followed podcast shows the backup holds",

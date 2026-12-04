@@ -1251,6 +1251,33 @@ class AutoplayTaste {
     }));
   }
 
+  /// The listening log as rows, for a backup. The model is learned from it.
+  Future<List<Map<String, Object?>>> backupPlays() => _readRows();
+
+  /// Replaces the log with [rows] from a backup and drops the model, which
+  /// the next use learns again from the restored log.
+  Future<void> restorePlays(List<Map<String, Object?>> rows) async {
+    _generation++;
+    _pending.clear();
+    _saveTimer?.cancel();
+    _saveTimer = null;
+    _trainTimer?.cancel();
+    _trainTimer = null;
+    _model = null;
+    _sinceTraining = 0;
+    _loading = null;
+    final restore = _writing.then((_) async {
+      final db = await _open();
+      await db.transaction((transaction) async {
+        await transaction.delete('model');
+        await transaction.delete('vectors');
+        await sqlite.replaceRowsFromBackup(transaction, 'plays', rows);
+      });
+    });
+    _writing = restore.catchError((_) {});
+    await restore;
+  }
+
   Future<void> dispose() async {
     _disposed = true;
     _trainTimer?.cancel();

@@ -11570,6 +11570,14 @@
   "@backupSelectListeningDescription": {
     "description": "Explanation under the Podcasts, audiobooks and live radio backup switch"
   },
+  "backupSelectLearning": "Riwayat mendengarkan dan rekomendasi",
+  "@backupSelectLearning": {
+    "description": "Backup switch, and a line in the restore confirmation, for listening statistics and what personalized autoplay, mixes and recommendations learned"
+  },
+  "backupSelectLearningDescription": "Statistik mendengarkan dan apa yang dipelajari autoplay, mix, dan rekomendasi dari lagu yang kamu dengarkan",
+  "@backupSelectLearningDescription": {
+    "description": "Explanation under the Listening history and recommendations backup switch"
+  },
   "backupContentsShows": "{count, plural, =1{1 acara diikuti} other{{count} acara diikuti}}",
   "@backupContentsShows": {
     "description": "Restore confirmation line: how many followed podcast shows the backup holds",

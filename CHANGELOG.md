@@ -15,6 +15,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 
 ### Added
 
+- **Back up your listening history and recommendations**: A backup can now include your listening statistics and what personalized autoplay, mixes and recommendations learned from your listening. Restore it on a new phone or after reinstalling and they carry on where you left off. Turn off *Listening history and recommendations* on the Backup page to leave them out.
 - **A menu for the sidebar's playlists on a computer**: In the Mornye style, right-click a playlist in the sidebar to play or shuffle it, open it, rename it, pin it to Home or delete it.
 - **Sleep timer on a computer**: The menu of the playing song now has *Sleep timer*. Stop playback after 15 to 60 minutes or at the end of the song, episode or chapter; while a timer runs, the menu shows when it stops.
 - **Share or delete the playing song's file on a computer**: The menu of the playing song now has *Share File*, which sends the audio file itself (Windows and macOS), and *Delete Song*, which removes the file after you confirm and moves on to the next song.

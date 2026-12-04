@@ -17,6 +17,7 @@ import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/user_profile_provider.dart';
 import 'package:mornye/services/backup_service.dart';
 import 'package:mornye/services/history_database.dart';
+import 'package:mornye/services/learning_backup.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/logger.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
@@ -96,6 +97,7 @@ class _BackupRestorePageState extends ConsumerState<BackupRestorePage> {
   bool _includeCollections = true;
   bool _includeExtensions = true;
   bool _includeListening = true;
+  bool _includeLearning = true;
 
   bool get _isBusy => _isExporting || _isImporting;
   bool get _hasSelection =>
@@ -103,7 +105,8 @@ class _BackupRestorePageState extends ConsumerState<BackupRestorePage> {
       _includeHistory ||
       _includeCollections ||
       _includeExtensions ||
-      _includeListening;
+      _includeListening ||
+      _includeLearning;
 
   Future<void> _createBackup() async {
     if (_isBusy || !_hasSelection) return;
@@ -145,6 +148,7 @@ class _BackupRestorePageState extends ConsumerState<BackupRestorePage> {
         radio: listening?.radio ?? const {},
         podcasts: listening?.podcasts ?? const {},
         audiobooks: listening?.audiobooks ?? const {},
+        writeLearning: _includeLearning ? writeLearningBackup : null,
       );
 
       if (!mounted) return;
@@ -201,7 +205,8 @@ class _BackupRestorePageState extends ConsumerState<BackupRestorePage> {
         !bundle.hasHistory &&
         !bundle.hasCollections &&
         !bundle.hasExtensions &&
-        !bundle.hasListening) {
+        !bundle.hasListening &&
+        !bundle.hasLearning) {
       await bundle.cleanup();
       messenger.showSnackBar(
         SnackBar(content: Text(l10n.backupNothingToRestore)),
@@ -253,6 +258,10 @@ class _BackupRestorePageState extends ConsumerState<BackupRestorePage> {
         replacedAny = true;
       }
       if (await restoreListeningBackup(ref.read, bundle)) replacedAny = true;
+      if (bundle.learningPath case final path?) {
+        await restoreLearningBackup(path);
+        replacedAny = true;
+      }
 
       ExtensionRestoreResult? extResult;
       if (bundle.hasExtensions) {
@@ -370,6 +379,11 @@ class _BackupRestorePageState extends ConsumerState<BackupRestorePage> {
               icon: Icons.radio_outlined,
               label: l10n.backupContentsStations(bundle.favoriteStationCount),
             ),
+          if (bundle.hasLearning)
+            _ContentRow(
+              icon: Icons.auto_awesome_outlined,
+              label: l10n.backupSelectLearning,
+            ),
         ],
       ),
     );
@@ -398,6 +412,7 @@ class _BackupRestorePageState extends ConsumerState<BackupRestorePage> {
                           _includeCollections = false;
                           _includeExtensions = false;
                           _includeListening = false;
+                          _includeLearning = false;
                           _includeSecrets = false;
                         }),
                 ),
@@ -435,6 +450,15 @@ class _BackupRestorePageState extends ConsumerState<BackupRestorePage> {
                   onChanged: _isBusy
                       ? null
                       : (value) => setState(() => _includeListening = value),
+                ),
+                SettingsSwitchItem(
+                  icon: Icons.auto_awesome_outlined,
+                  title: l10n.backupSelectLearning,
+                  subtitle: l10n.backupSelectLearningDescription,
+                  value: _includeLearning,
+                  onChanged: _isBusy
+                      ? null
+                      : (value) => setState(() => _includeLearning = value),
                 ),
                 SettingsSwitchItem(
                   icon: Icons.extension_outlined,

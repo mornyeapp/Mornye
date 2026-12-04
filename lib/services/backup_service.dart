@@ -96,6 +96,10 @@ class BackupBundle {
 
   /// The audiobook folders, as `AudiobooksNotifier.exportJson` wrote them.
   final Map<String, dynamic> audiobooks;
+
+  /// The extracted listening statistics and learning, as
+  /// `writeLearningFile` wrote them; null in a backup without them.
+  final String? learningPath;
   final bool hasHistory;
   final String? _historyNdjsonPath;
   final int? _historyCount;
@@ -113,6 +117,7 @@ class BackupBundle {
     this.radio = const {},
     this.podcasts = const {},
     this.audiobooks = const {},
+    this.learningPath,
     this.profile,
     this.hasHistory = true,
     String? historyNdjsonPath,
@@ -124,6 +129,7 @@ class BackupBundle {
 
   bool get hasSettings => settings != null && settings!.isNotEmpty;
   bool get hasCollections => collections.isNotEmpty;
+  bool get hasLearning => learningPath != null;
   int get historyCount => _historyCount ?? history.length;
 
   Stream<Map<String, dynamic>> streamHistory() async* {
@@ -199,7 +205,13 @@ class BackupService {
   static const int _maxAllCoversBytes = 256 << 20;
   static const int _maxProfilePhotoBytes = 2 << 20;
   static const String _profilePhotoEntry = 'profile/avatar.png';
+  static const int _maxLearningBytes = 256 << 20;
 
+  /// The entry with listening statistics and what recommendations learned.
+  static const String learningEntry = 'learning.ndjson';
+
+  /// [writeLearning] writes the learning entry to the path it is given; null
+  /// leaves the entry out.
   static Future<File> writeBackupArchive({
     required Map<String, dynamic>? settings,
     required BackupHistoryPageLoader loadHistoryPage,
@@ -214,6 +226,7 @@ class BackupService {
     Map<String, dynamic> radio = const {},
     Map<String, dynamic> podcasts = const {},
     Map<String, dynamic> audiobooks = const {},
+    Future<void> Function(String path)? writeLearning,
   }) async {
     if (collectionsJson != null && collections.isNotEmpty) {
       throw ArgumentError('Provide collections as a map or encoded JSON');
@@ -228,6 +241,7 @@ class BackupService {
     ).create(recursive: true);
     final historyFile = File(p.join(staging.path, 'history.ndjson'));
     final metadataFile = File(p.join(staging.path, 'metadata.json'));
+    final learningFile = File(p.join(staging.path, learningEntry));
     final partFile = File('${output.path}.part');
 
     try {
@@ -301,11 +315,15 @@ class BackupService {
         collectionsJson: collectionsJson,
       );
 
+      if (writeLearning != null) await writeLearning(learningFile.path);
+
       if (await partFile.exists()) await partFile.delete();
       final archiveFiles = <({String path, String name, bool store})>[
         (path: metadataFile.path, name: 'metadata.json', store: false),
         if (includeHistory)
           (path: historyFile.path, name: 'history.ndjson', store: false),
+        if (writeLearning != null)
+          (path: learningFile.path, name: learningEntry, store: false),
         if (photoPath != null)
           (path: photoPath, name: _profilePhotoEntry, store: true),
       ];
@@ -622,6 +640,7 @@ class BackupService {
           radio: _mapOrEmpty(data['radio']),
           podcasts: _mapOrEmpty(data['podcasts']),
           audiobooks: _mapOrEmpty(data['audiobooks']),
+          learningPath: result['learning_path'] as String?,
           temporaryDirectoryPath: stagingPath,
         );
       });
@@ -664,9 +683,12 @@ class BackupService {
       archive = ZipDecoder().decodeStream(input);
       final metadataEntry = archive.find('metadata.json');
       final historyEntry = archive.find('history.ndjson');
+      final learningArchiveEntry = archive.find(learningEntry);
       if (metadataEntry == null ||
           metadataEntry.size > _maxMetadataBytes ||
-          (historyEntry != null && historyEntry.size > _maxHistoryBytes)) {
+          (historyEntry != null && historyEntry.size > _maxHistoryBytes) ||
+          (learningArchiveEntry != null &&
+              learningArchiveEntry.size > _maxLearningBytes)) {
         return null;
       }
       final rootRaw = jsonDecode(utf8.decode(metadataEntry.content));
@@ -694,6 +716,11 @@ class BackupService {
       if (historyEntry != null) {
         historyPath = p.join(extractionDir.path, 'history.ndjson');
         writeArchiveEntry(historyEntry, OutputFileStream(historyPath));
+      }
+      String? learningPath;
+      if (learningArchiveEntry != null) {
+        learningPath = p.join(extractionDir.path, learningEntry);
+        writeArchiveEntry(learningArchiveEntry, OutputFileStream(learningPath));
       }
 
       final restoredCovers = <String, dynamic>{};
@@ -770,6 +797,7 @@ class BackupService {
         radio: _mapOrEmpty(data['radio']),
         podcasts: _mapOrEmpty(data['podcasts']),
         audiobooks: _mapOrEmpty(data['audiobooks']),
+        learningPath: learningPath,
         temporaryDirectoryPath: extractionDir.path,
       );
     } catch (e) {

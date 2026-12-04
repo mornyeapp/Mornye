@@ -496,6 +496,31 @@ class AutoplayRanker {
     }));
   }
 
+  /// The stored outcomes as rows, for a backup.
+  Future<List<Map<String, Object?>>> backupOutcomes() => _readRows();
+
+  /// Replaces every outcome with [rows] from a backup, then learns again.
+  Future<void> restoreOutcomes(List<Map<String, Object?>> rows) async {
+    _generation++;
+    _remembered.clear();
+    _pending.clear();
+    _saveTimer?.cancel();
+    _saveTimer = null;
+    _weights = const {};
+    _sinceTraining = 0;
+    _loading = null;
+    final restore = _writing.then((_) async {
+      final db = await _open();
+      await db.transaction(
+        (transaction) =>
+            sqlite.replaceRowsFromBackup(transaction, 'outcomes', rows),
+      );
+    });
+    _writing = restore.catchError((_) {});
+    await restore;
+    if (!_disposed) unawaited(train());
+  }
+
   Future<void> dispose() async {
     _disposed = true;
     await flush();
