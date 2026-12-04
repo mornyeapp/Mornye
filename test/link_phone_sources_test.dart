@@ -285,8 +285,11 @@ void main() {
       final phone = sources();
       final name = '${_fileId(1)}.m4a';
       final resolved = phone.resolve(sourceId, name);
-      await pumpEventQueue();
-      phone.onMessage(_phone, {...sendingMessage(name), 'streamable': false});
+      await waitFor(() => sent.isNotEmpty);
+      expect(
+        phone.onMessage(_phone, {...sendingMessage(name), 'streamable': false}),
+        isTrue,
+      );
       var done = false;
       unawaited(resolved.then((_) => done = true));
       await Future<void>.delayed(const Duration(milliseconds: 50));
