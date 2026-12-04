@@ -686,18 +686,10 @@ void main() {
         findsOneWidget,
       );
       expect(
-        find.descendant(of: rowA, matching: find.text(_l10n.linkStateInactive)),
-        findsOneWidget,
-      );
-      expect(
         find.descendant(
           of: rowB,
           matching: find.text('${_l10n.linkStateConnected} · 10.0.0.3'),
         ),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(of: rowB, matching: find.text(_l10n.linkActive)),
         findsOneWidget,
       );
       expect(
@@ -707,47 +699,64 @@ void main() {
         ),
         findsOneWidget,
       );
+      expect(tester.widget<SettingsItem>(rowA).onTap, isNull);
+      expect(tester.widget<SettingsItem>(rowC).onTap, isNotNull);
+      await tester.tap(find.text('Desktop c'));
+      await _settle(tester);
       expect(
-        find.descendant(of: rowC, matching: find.text(_l10n.linkActive)),
-        findsNothing,
+        harness.sessions
+            .singleWhere((session) => session.server.serverId == 'c')
+            .calls,
+        contains('reconnect'),
       );
+      expect(container.read(linkClientControllerProvider).activeServerId, 'b');
       await tester.pumpWidget(const SizedBox());
       await tester.pump();
     });
 
-    testWidgets(
-      'one connected computer prompts an explicit destination choice',
-      (tester) async {
-        tester.view.physicalSize = const Size(800, 2400);
-        tester.view.devicePixelRatio = 1;
-        addTearDown(tester.view.reset);
-        final harness = await pumpPage(tester);
-        final container = ProviderScope.containerOf(
-          tester.element(find.byType(LinkSettingsPage)),
-        );
-        final record = await container
-            .read(linkClientControllerProvider.notifier)
-            .pair(linkTestTarget('a'), '123456');
-        await _settle(tester);
-        harness.sessions.single.emit(LinkConnectionState.connected);
-        await _settle(tester);
+    testWidgets('paired computers cannot be activated from Link settings', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(800, 2400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final harness = await pumpPage(tester);
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(LinkSettingsPage)),
+      );
+      final record = await container
+          .read(linkClientControllerProvider.notifier)
+          .pair(linkTestTarget('a'), '123456');
+      await _settle(tester);
+      harness.sessions.single.emit(LinkConnectionState.connected);
+      await _settle(tester);
 
-        expect(
-          container.read(linkClientControllerProvider).activeServerId,
-          isNull,
-        );
-        expect(find.text(_l10n.linkStateInactive), findsOneWidget);
-        await tester.tap(find.text(record.name));
-        await _settle(tester);
-        expect(
-          container.read(linkClientControllerProvider).activeServerId,
-          record.serverId,
-        );
-        expect(find.text(_l10n.linkActive), findsOneWidget);
-        await tester.pumpWidget(const SizedBox());
-        await tester.pump();
-      },
-    );
+      expect(
+        container.read(linkClientControllerProvider).activeServerId,
+        isNull,
+      );
+      expect(
+        find.text('${_l10n.linkStateConnected} · 10.0.0.2'),
+        findsOneWidget,
+      );
+      final row = find.ancestor(
+        of: find.text(record.name),
+        matching: find.byType(SettingsItem),
+      );
+      expect(tester.widget<SettingsItem>(row).onTap, isNull);
+      await tester.tap(find.text(record.name));
+      await _settle(tester);
+      expect(
+        container.read(linkClientControllerProvider).activeServerId,
+        isNull,
+      );
+      expect(
+        find.text('${_l10n.linkStateConnected} · 10.0.0.2'),
+        findsOneWidget,
+      );
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump();
+    });
 
     testWidgets('has no Transfers row before a computer is paired', (
       tester,
