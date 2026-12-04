@@ -25,6 +25,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Keep Play silent with nothing queued**: When a car, headphones or the phone's media controls ask to play and there is no queue to pick up, Mornye plays your Library shuffled. If your car starts music on its own as it connects, turn off *Settings > Playback > Shuffle Library when nothing is queued*. Voice requests still play.
 - **AI/ML API for lyrics translation**: AI translation of lyrics can now use AI/ML API with your own key, next to OpenAI, OpenRouter, Google Gemini and Anthropic Claude. Its model list shows only the models that can translate text.
 - **Save podcast episodes to a folder**: On a computer or an Android phone, choose an episode folder in the podcast settings. New downloads are saved there in a folder per show, named after the episode, so file managers and other apps can open them. On a computer, an episode's menu can also show its file in the folder.
+- **More places to play over Link**: When the paired device can play on others too, such as its speaker, a browser tab or a cast receiver, the Devices sheet lists them all and moves the music to the one you choose.
 
 ### Improved
 

@@ -8,6 +8,7 @@ import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/services/link/features/link_desktop_remote.dart';
 import 'package:mornye/services/link/features/link_downloads.dart';
+import 'package:mornye/services/link/features/link_connect_devices.dart';
 import 'package:mornye/services/link/features/link_remote_playback.dart';
 import 'package:mornye/services/link/link_client_api.dart';
 import 'package:mornye/services/link/link_protocol.dart';
@@ -19,6 +20,7 @@ import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_progress_indicator.dart';
+import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/expressive_icon_button.dart';
 import 'package:mornye/widgets/link/link_actions.dart';
 import 'package:mornye/widgets/link/link_library_actions.dart';
@@ -113,6 +115,14 @@ class LinkDevicesSheet extends ConsumerWidget {
     final name = linkDesktopName(client);
     final connected = remote.connection == LinkConnectionState.connected;
     final together = ref.watch(linkPlayTogetherProvider);
+    final connectDevices = ref.watch(linkConnectDevicesProvider);
+    LinkConnectDevice? activeConnectDevice() {
+      for (final device in connectDevices.devices) {
+        if (device.id == connectDevices.activeId) return device;
+      }
+      return null;
+    }
+
     final check = AppIcon(
       Icons.check,
       color: Theme.of(context).colorScheme.primary,
@@ -166,39 +176,82 @@ class LinkDevicesSheet extends ConsumerWidget {
         children: [
           SettingsGroup(
             children: [
-              SettingsItem(
-                key: const ValueKey('link-device-phone'),
-                icon: Icons.phone_android,
-                title: l10n.linkThisPhone,
-                trailing: phoneChosen ? check : null,
-                selected: phoneChosen,
-                onTap: together.active
-                    ? endTogether(onPhone: true)
-                    : onDesktop
-                    ? () => choose(playHere)
-                    : null,
-              ),
-              SettingsItem(
-                key: const ValueKey('link-device-desktop'),
-                icon: client.server.isPhone
-                    ? Icons.phone_android
-                    : Icons.computer,
-                title: name,
-                subtitle: switch (remote.connection) {
-                  LinkConnectionState.connected => l10n.linkConnectionConnected,
-                  LinkConnectionState.connecting =>
-                    l10n.linkConnectionConnecting,
-                  LinkConnectionState.disconnected =>
-                    l10n.linkConnectionDisconnected,
-                },
-                trailing: desktopChosen ? check : null,
-                selected: desktopChosen,
-                onTap: !connected || desktopChosen
-                    ? null
-                    : together.active
-                    ? endTogether(onPhone: false)
-                    : () => choose(playOnDesktop),
-              ),
+              // Until the host lists its devices (or when it could not), the
+              // phone and the paired computer stay choosable as before.
+              if (connectDevices.enabled &&
+                  connectDevices.devices.isNotEmpty) ...[
+                for (final device in connectDevices.devices)
+                  SettingsItem(
+                    key: ValueKey('link-connect-device-${device.id}'),
+                    icon: _connectDeviceIcon(device.kind),
+                    title: device.self
+                        ? l10n.linkThisPhone
+                        : device.name.isEmpty
+                        ? l10n.linkDevicesTitle
+                        : device.name,
+                    trailing:
+                        connectDevices.transferring &&
+                            connectDevices.selectedId != device.id
+                        ? const AppProgressIndicator.circular(
+                            strokeWidth: 2,
+                            wavy: false,
+                          )
+                        : connectDevices.selectedId == device.id
+                        ? check
+                        : null,
+                    selected: connectDevices.selectedId == device.id,
+                    onTap:
+                        !device.canPlay ||
+                            connectDevices.transferring ||
+                            connectDevices.selectedId == device.id
+                        ? null
+                        : () => choose(
+                            (root) => unawaited(
+                              _chooseConnectDevice(
+                                root,
+                                ref,
+                                device,
+                                activeConnectDevice(),
+                              ),
+                            ),
+                          ),
+                  ),
+              ] else ...[
+                SettingsItem(
+                  key: const ValueKey('link-device-phone'),
+                  icon: Icons.phone_android,
+                  title: l10n.linkThisPhone,
+                  trailing: phoneChosen ? check : null,
+                  selected: phoneChosen,
+                  onTap: together.active
+                      ? endTogether(onPhone: true)
+                      : onDesktop
+                      ? () => choose(playHere)
+                      : null,
+                ),
+                SettingsItem(
+                  key: const ValueKey('link-device-desktop'),
+                  icon: client.server.isPhone
+                      ? Icons.phone_android
+                      : Icons.computer,
+                  title: name,
+                  subtitle: switch (remote.connection) {
+                    LinkConnectionState.connected =>
+                      l10n.linkConnectionConnected,
+                    LinkConnectionState.connecting =>
+                      l10n.linkConnectionConnecting,
+                    LinkConnectionState.disconnected =>
+                      l10n.linkConnectionDisconnected,
+                  },
+                  trailing: desktopChosen ? check : null,
+                  selected: desktopChosen,
+                  onTap: !connected || desktopChosen
+                      ? null
+                      : together.active
+                      ? endTogether(onPhone: false)
+                      : () => choose(playOnDesktop),
+                ),
+              ],
               linkPlayTogetherItem(
                 context,
                 together: together,
@@ -241,6 +294,60 @@ class LinkDevicesSheet extends ConsumerWidget {
         ],
       ),
     );
+  }
+}
+
+IconData _connectDeviceIcon(String kind) => switch (kind) {
+  'phone' => Icons.phone_android,
+  'cast' => Icons.cast,
+  'server' => Icons.dns,
+  'window' || 'browser' || 'mornye' => Icons.computer,
+  _ => Icons.devices_other,
+};
+
+Future<void> _transferToConnectDevice(
+  BuildContext context,
+  WidgetRef ref,
+  String deviceId,
+) async {
+  try {
+    await ref.read(linkConnectDevicesProvider.notifier).transferTo(deviceId);
+  } on Object {
+    if (!context.mounted) return;
+    showAppSnackBar(
+      context,
+      content: Text(context.l10n.linkTransfersReasonError),
+    );
+  }
+}
+
+Future<void> _chooseConnectDevice(
+  BuildContext context,
+  WidgetRef ref,
+  LinkConnectDevice device,
+  LinkConnectDevice? active,
+) async {
+  final together = ref.read(linkPlayTogetherProvider);
+  if (together.active) {
+    await ref
+        .read(linkPlayTogetherProvider.notifier)
+        .stop(onPhone: device.self);
+  }
+  if (!context.mounted) return;
+  if (device.self) {
+    // Take over the device that plays, which need not be the host's default
+    // routing target.
+    await linkContinueOnPhone(
+      context,
+      ref,
+      target: active == null || active.self ? null : active.id,
+    );
+  } else if (active == null || active.self) {
+    // Nothing plays elsewhere: what the phone holds moves there, with the
+    // songs only the phone has. `transfer` would find nothing to move.
+    await linkPlayOnDesktop(context, ref, target: device.id);
+  } else {
+    await _transferToConnectDevice(context, ref, device.id);
   }
 }
 
