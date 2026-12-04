@@ -174,13 +174,12 @@ void main() {
     test('every pairing error has its own message', () {
       final messages = {
         for (final error in LinkPairingError.values)
-          if (error != LinkPairingError.cancelled)
-            error: linkPairingErrorMessage(_l10n, error),
+          error: linkPairingErrorMessage(_l10n, error),
       };
       expect(messages.values.every((m) => m.isNotEmpty), isTrue);
       expect(
         messages.values.toSet(),
-        hasLength(LinkPairingError.values.length - 1),
+        hasLength(LinkPairingError.values.length),
       );
       expect(
         messages[LinkPairingError.tooManyAttempts],
@@ -490,10 +489,16 @@ void main() {
         },
       );
 
+      String requestCode() {
+        final fingerprint = linkTestFingerprint('b');
+        return '${fingerprint.substring(0, 4)} ${fingerprint.substring(4, 8)}';
+      }
+
       testWidgets(
-        '${mornye ? 'Mornye' : 'Material'}: offers pairing without a PIN when announced',
+        '${mornye ? 'Mornye' : 'Material'}: asks the host at once when it takes requests',
         (tester) async {
           final harness = await pumpPage(tester, mornye: mornye);
+          final hold = harness.pairing.requestHold = Completer<void>();
           harness.pairing.targets['10.0.0.3'] = linkTestTarget(
             'b',
             host: '10.0.0.3',
@@ -504,19 +509,16 @@ void main() {
 
           await tester.tap(find.text('Desktop b'));
           await _settle(tester);
-          expect(find.byType(LinkPairMethodDialog), findsOneWidget);
-          expect(find.text(_l10n.linkPairUsePin), findsOneWidget);
-          final fingerprint = linkTestFingerprint('b');
+          // No method chooser: the waiting dialog opens with the code.
+          expect(find.byType(LinkPairRequestDialog), findsOneWidget);
           expect(
-            find.text(
-              _l10n.linkPairFingerprint(
-                '${fingerprint.substring(0, 4)} ${fingerprint.substring(4, 8)}',
-              ),
-            ),
+            find.text(_l10n.linkPairRequestPending('Desktop b', requestCode())),
             findsOneWidget,
           );
+          expect(find.text(_l10n.linkPairUsePin), findsOneWidget);
+          expect(find.text(_l10n.dialogCancel), findsOneWidget);
 
-          await tester.tap(find.text(_l10n.linkPairWithoutPin));
+          hold.complete();
           await _settle(tester);
 
           expect(find.byType(LinkPairRequestDialog), findsNothing);
@@ -524,6 +526,70 @@ void main() {
           expect(harness.pairing.requestPending, [true, false]);
           expect(find.text(_l10n.linkPaired('Desktop b')), findsOneWidget);
           expect(harness.sessions.single.server.serverId, 'b');
+        },
+      );
+
+      testWidgets(
+        '${mornye ? 'Mornye' : 'Material'}: a declined request offers Retry, not the waiting line',
+        (tester) async {
+          final harness = await pumpPage(tester, mornye: mornye);
+          harness.pairing
+            ..requestError = LinkPairingError.requestDenied
+            ..targets['10.0.0.3'] = linkTestTarget(
+              'b',
+              host: '10.0.0.3',
+              features: const [LinkHostFeatures.pairRequest],
+            );
+          harness.browser.resolve('b', '10.0.0.3');
+          await _settle(tester);
+
+          await tester.tap(find.text('Desktop b'));
+          await _settle(tester);
+          expect(find.text(_l10n.linkPairRequestDenied), findsOneWidget);
+          expect(
+            find.text(_l10n.linkPairRequestPending('Desktop b', requestCode())),
+            findsNothing,
+          );
+          expect(find.text(_l10n.dialogCancel), findsNothing);
+          expect(find.text(_l10n.dialogClose), findsOneWidget);
+
+          // Retry sends a new request; this time the host approves.
+          harness.pairing.requestError = null;
+          await tester.tap(find.text(_l10n.dialogRetry));
+          await _settle(tester);
+          expect(harness.pairing.requestCancellations, hasLength(2));
+          expect(find.byType(LinkPairRequestDialog), findsNothing);
+          expect(find.text(_l10n.linkPaired('Desktop b')), findsOneWidget);
+        },
+      );
+
+      testWidgets(
+        '${mornye ? 'Mornye' : 'Material'}: Use PIN instead stops the request and asks for the PIN',
+        (tester) async {
+          final harness = await pumpPage(tester, mornye: mornye);
+          final hold = harness.pairing.requestHold = Completer<void>();
+          harness.pairing.targets['10.0.0.3'] = linkTestTarget(
+            'b',
+            host: '10.0.0.3',
+            features: const [LinkHostFeatures.pairRequest],
+          );
+          harness.browser.resolve('b', '10.0.0.3');
+          await _settle(tester);
+
+          await tester.tap(find.text('Desktop b'));
+          await _settle(tester);
+          await tester.tap(find.text(_l10n.linkPairUsePin));
+          await _settle(tester);
+          expect(find.byType(LinkPairRequestDialog), findsNothing);
+          expect(find.byType(LinkPinDialog), findsOneWidget);
+          expect(
+            harness.pairing.requestCancellations.single.isCancelled,
+            isTrue,
+          );
+          hold.complete();
+          await tester.tap(find.text(_l10n.dialogCancel));
+          await _settle(tester);
+          expect(harness.sessions, isEmpty);
         },
       );
 
@@ -541,8 +607,6 @@ void main() {
           await _settle(tester);
 
           await tester.tap(find.text('Desktop b'));
-          await _settle(tester);
-          await tester.tap(find.text(_l10n.linkPairWithoutPin));
           await _settle(tester);
           expect(find.byType(LinkPairRequestDialog), findsOneWidget);
           final cancellation = harness.pairing.requestCancellations.single;

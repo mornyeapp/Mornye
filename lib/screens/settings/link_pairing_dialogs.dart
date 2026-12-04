@@ -19,7 +19,7 @@ String linkPairingErrorMessage(AppLocalizations l10n, LinkPairingError error) =>
       LinkPairingError.tooManyAttempts => l10n.linkErrorTooManyAttempts,
       LinkPairingError.requestDenied => l10n.linkPairRequestDenied,
       LinkPairingError.requestExpired => l10n.linkPairRequestExpired,
-      LinkPairingError.cancelled => l10n.linkErrorFailed,
+      LinkPairingError.cancelled => l10n.linkPairRequestCancelled,
       LinkPairingError.certificateMismatch => l10n.linkErrorCertificate,
       LinkPairingError.incompatible => l10n.linkErrorIncompatible,
       LinkPairingError.invalidAddress => l10n.linkErrorInvalidAddress,
@@ -30,43 +30,11 @@ String linkPairingErrorMessage(AppLocalizations l10n, LinkPairingError error) =>
       LinkPairingError.failed => l10n.linkErrorFailed,
     };
 
-enum LinkPairMethod { pin, request }
+/// How [LinkPairRequestDialog] closed, other than cancelled (null).
+enum LinkPairRequestOutcome { paired, usePin }
 
-/// Lets a host with `pair.request` offer approval-based pairing alongside
-/// the existing PIN flow.
-class LinkPairMethodDialog extends StatelessWidget {
-  const LinkPairMethodDialog({
-    super.key,
-    required this.serverName,
-    required this.shortFingerprint,
-  });
-
-  final String serverName;
-  final String shortFingerprint;
-
-  @override
-  Widget build(BuildContext context) => AppAlertDialog(
-    title: Text(context.l10n.linkPinTitle(serverName)),
-    content: Text(context.l10n.linkPairFingerprint(shortFingerprint)),
-    actions: [
-      AppDialogAction(
-        onPressed: () => Navigator.of(context).pop(),
-        child: Text(context.l10n.dialogCancel),
-      ),
-      AppDialogAction(
-        onPressed: () => Navigator.of(context).pop(LinkPairMethod.pin),
-        child: Text(context.l10n.linkPairUsePin),
-      ),
-      AppDialogAction(
-        filled: true,
-        onPressed: () => Navigator.of(context).pop(LinkPairMethod.request),
-        child: Text(context.l10n.linkPairWithoutPin),
-      ),
-    ],
-  );
-}
-
-/// Shows the computer fingerprint while a pairing request waits for approval.
+/// Asks a host with `pair.request` to approve this phone and shows the code
+/// to compare while it waits; "Use PIN instead" falls back to the PIN.
 class LinkPairRequestDialog extends StatefulWidget {
   const LinkPairRequestDialog({
     super.key,
@@ -76,21 +44,17 @@ class LinkPairRequestDialog extends StatefulWidget {
   });
 
   final String serverName;
+
+  /// The fingerprint's first 8 hex characters, shown on the host too.
   final String shortFingerprint;
-  final Future<void> Function(
-    LinkPairingCancellation cancellation,
-    void Function(bool pending) onPending,
-  )
-  onPair;
+  final Future<void> Function(LinkPairingCancellation cancellation) onPair;
 
   @override
   State<LinkPairRequestDialog> createState() => _LinkPairRequestDialogState();
 }
 
 class _LinkPairRequestDialogState extends State<LinkPairRequestDialog> {
-  final _cancellation = LinkPairingCancellation();
-  var _pending = false;
-  var _busy = true;
+  var _cancellation = LinkPairingCancellation();
   LinkPairingError? _error;
 
   @override
@@ -109,62 +73,80 @@ class _LinkPairRequestDialogState extends State<LinkPairRequestDialog> {
 
   Future<void> _pair() async {
     if (!mounted) return;
+    final cancellation = _cancellation;
     try {
-      await widget.onPair(_cancellation, (pending) {
-        if (mounted) setState(() => _pending = pending);
-      });
-      if (mounted) Navigator.of(context).pop(true);
+      await widget.onPair(cancellation);
+      if (mounted) Navigator.of(context).pop(LinkPairRequestOutcome.paired);
     } on LinkPairingException catch (error) {
-      if (!mounted || error.error == LinkPairingError.cancelled) return;
-      setState(() {
-        _busy = false;
-        _error = error.error;
-      });
+      if (!mounted || cancellation.isCancelled) return;
+      setState(() => _error = error.error);
     } on Object {
-      if (!mounted) return;
-      setState(() {
-        _busy = false;
-        _error = LinkPairingError.failed;
-      });
+      if (!mounted || cancellation.isCancelled) return;
+      setState(() => _error = LinkPairingError.failed);
     }
   }
 
-  void _cancel() {
+  void _retry() {
+    setState(() {
+      _cancellation = LinkPairingCancellation();
+      _error = null;
+    });
+    _pair();
+  }
+
+  void _close([LinkPairRequestOutcome? outcome]) {
     _cancellation.cancel();
-    Navigator.of(context).pop(false);
+    Navigator.of(context).pop(outcome);
   }
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final theme = Theme.of(context);
+    final error = _error;
     return AppAlertDialog(
       title: Text(l10n.linkPinTitle(widget.serverName)),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(l10n.linkPairFingerprint(widget.shortFingerprint)),
-          const SizedBox(height: 12),
-          if (_pending || _busy) Text(l10n.linkPairRequestPending),
-          if (_error case final error?) ...[
-            const SizedBox(height: 12),
+          if (error == null) ...[
+            Text(
+              l10n.linkPairRequestPending(
+                widget.serverName,
+                widget.shortFingerprint,
+              ),
+            ),
+            const SizedBox(height: 16),
+            const AppProgressIndicator.linear(),
+          ] else
             Text(
               linkPairingErrorMessage(l10n, error),
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: theme.colorScheme.error,
               ),
             ),
-          ],
-          if (_busy) ...[
-            const SizedBox(height: 12),
-            const AppProgressIndicator.linear(),
-          ],
         ],
       ),
-      actions: [
-        AppDialogAction(onPressed: _cancel, child: Text(l10n.dialogCancel)),
-      ],
+      actions: error == null
+          ? [
+              AppDialogAction(
+                onPressed: _close,
+                child: Text(l10n.dialogCancel),
+              ),
+              AppDialogAction(
+                onPressed: () => _close(LinkPairRequestOutcome.usePin),
+                child: Text(l10n.linkPairUsePin),
+              ),
+            ]
+          : [
+              AppDialogAction(onPressed: _close, child: Text(l10n.dialogClose)),
+              AppDialogAction(
+                filled: true,
+                onPressed: _retry,
+                child: Text(l10n.dialogRetry),
+              ),
+            ],
     );
   }
 }

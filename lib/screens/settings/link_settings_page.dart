@@ -127,40 +127,24 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
         : name ?? host;
     final requestPairing =
         target.info.features?.contains(LinkHostFeatures.pairRequest) == true;
+    // A host that takes requests is asked at once; the PIN stays one tap away.
     if (requestPairing) {
-      final method = await showAppDialog<LinkPairMethod>(
+      final outcome = await showAppDialog<LinkPairRequestOutcome>(
         context: context,
         barrierDismissible: false,
-        builder: (_) => LinkPairMethodDialog(
+        builder: (_) => LinkPairRequestDialog(
           serverName: serverName,
           shortFingerprint: target.shortFingerprint,
+          onPair: (cancellation) => _controller.pairWithoutPin(
+            target,
+            cancellation: cancellation,
+            typed: typed,
+          ),
         ),
       );
-      if (!mounted || method == null) return;
-      if (method == LinkPairMethod.request) {
-        final paired = await showAppDialog<bool>(
-          context: context,
-          barrierDismissible: false,
-          builder: (_) => LinkPairRequestDialog(
-            serverName: serverName,
-            shortFingerprint: target.shortFingerprint,
-            onPair: (cancellation, onPending) async {
-              await _controller.pairWithoutPin(
-                target,
-                cancellation: cancellation,
-                typed: typed,
-                onPending: onPending,
-              );
-            },
-          ),
-        );
-        if (paired == true && mounted) {
-          _showMessage(
-            ref.read(linkPhoneOptionsProvider).showComputerSongs
-                ? context.l10n.linkPaired(serverName)
-                : context.l10n.linkPairedWithoutLibrary(serverName),
-          );
-        }
+      if (!mounted || outcome == null) return;
+      if (outcome == LinkPairRequestOutcome.paired) {
+        _showPaired(serverName);
         return;
       }
     }
@@ -181,14 +165,14 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
         },
       ),
     );
-    if (paired == true && mounted) {
-      _showMessage(
-        ref.read(linkPhoneOptionsProvider).showComputerSongs
-            ? context.l10n.linkPaired(serverName)
-            : context.l10n.linkPairedWithoutLibrary(serverName),
-      );
-    }
+    if (paired == true && mounted) _showPaired(serverName);
   }
+
+  void _showPaired(String serverName) => _showMessage(
+    ref.read(linkPhoneOptionsProvider).showComputerSongs
+        ? context.l10n.linkPaired(serverName)
+        : context.l10n.linkPairedWithoutLibrary(serverName),
+  );
 
   Future<void> _pairDiscovered(LinkDiscoveredServer server) => _pair(
     server.host,

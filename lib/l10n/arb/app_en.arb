@@ -1969,6 +1969,10 @@
   "@dialogDone": {
     "description": "Dialog button - action completed"
   },
+  "dialogClose": "Close",
+  "@dialogClose": {
+    "description": "Dialog button - closes a dialog whose action failed or has nothing to confirm"
+  },
   "dialogImport": "Import",
   "@dialogImport": {
     "description": "Dialog button - import data"
@@ -15805,33 +15809,32 @@
   "@linkPublicUrlChange": {
     "description": "Mornye Link settings: button on the public address notice that opens the public address dialog"
   },
-  "linkPairUsePin": "Use PIN",
+  "linkPairUsePin": "Use PIN instead",
   "@linkPairUsePin": {
-    "description": "Mornye Link pairing: button that pairs by typing the PIN the other device shows, instead of asking it to approve"
+    "description": "Mornye Link pairing: button in the waiting dialog that stops the approval request and asks for the PIN the other device shows instead"
   },
-  "linkPairWithoutPin": "Pair without PIN",
-  "@linkPairWithoutPin": {
-    "description": "Mornye Link pairing: button that asks the other device to approve pairing, with no PIN to type"
-  },
-  "linkPairRequestPending": "Approve this request on the computer to finish pairing.",
+  "linkPairRequestPending": "Approve the request on {name}. It shows the code {code}; approve only if it matches.",
   "@linkPairRequestPending": {
-    "description": "Mornye Link pairing: shown while waiting for the other device to approve the pairing request"
-  },
-  "linkPairRequestDenied": "The computer denied the pairing request.",
-  "@linkPairRequestDenied": {
-    "description": "Mornye Link pairing: shown when the other device declines the pairing request"
-  },
-  "linkPairRequestExpired": "The pairing request expired. Try again.",
-  "@linkPairRequestExpired": {
-    "description": "Mornye Link pairing: shown when the pairing request timed out before the other device answered"
-  },
-  "linkPairFingerprint": "Check the computer fingerprint: {fingerprint}",
-  "@linkPairFingerprint": {
-    "description": "Mornye Link pairing: the short code to compare with the one the other device shows before approving. {fingerprint} is that code",
+    "description": "Mornye Link pairing: shown while waiting for the other device to approve the pairing request. {name} is that device's name, {code} the short code it shows next to the request",
     "placeholders": {
-      "fingerprint": {
+      "name": {
+        "type": "String"
+      },
+      "code": {
         "type": "String"
       }
     }
+  },
+  "linkPairRequestDenied": "The other device declined the request.",
+  "@linkPairRequestDenied": {
+    "description": "Mornye Link pairing: shown when the other device declines the pairing request"
+  },
+  "linkPairRequestExpired": "The request timed out. Try again.",
+  "@linkPairRequestExpired": {
+    "description": "Mornye Link pairing: shown when the pairing request timed out before the other device answered"
+  },
+  "linkPairRequestCancelled": "The request was cancelled.",
+  "@linkPairRequestCancelled": {
+    "description": "Mornye Link pairing: the pairing request was stopped on this phone before the other device answered"
   }
 }
