@@ -382,8 +382,13 @@ void main() {
       final phone = await _side(clock, enabled: true);
       await _edit(desk, name: 'Desk name', photo: _png(3));
       await _edit(phone, name: 'Phone name', photo: _png(4));
+      final deskPhotoBefore = desk.store.profile.photoPath;
       _connect(phone, desk);
-      await _eventually(() => desk.store.profile.name == 'Phone name');
+      await _eventually(
+        () =>
+            desk.store.profile.name == 'Phone name' &&
+            desk.store.profile.photoPath != deskPhotoBefore,
+      );
       expect(await _photo(desk), _png(4));
       expect(phone.store.profile.name, 'Phone name');
       expect(await _photo(phone), _png(4));

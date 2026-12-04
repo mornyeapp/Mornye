@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' show AppExitResponse, AppLifecycleState;
@@ -8,6 +7,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/services/cover_cache_manager.dart';
+
+import 'support/async_utils.dart' show until;
 
 /// Counts index rewrites: every save writes `<index>.tmp` and renames it.
 final class _IndexWrites extends IOOverrides {
@@ -28,16 +29,6 @@ CacheObject _cover(int i) => CacheObject(
   length: 1,
   touched: DateTime(2026, 10, 1).add(Duration(seconds: i)),
 );
-
-Future<void> _until(bool Function() condition, String what) async {
-  final deadline = DateTime.now().add(const Duration(seconds: 10));
-  while (!condition()) {
-    if (DateTime.now().isAfter(deadline)) {
-      throw TimeoutException('Timed out waiting for $what');
-    }
-    await Future<void>.delayed(const Duration(milliseconds: 5));
-  }
-}
 
 void main() {
   final binding = TestWidgetsFlutterBinding.ensureInitialized();
@@ -123,7 +114,7 @@ void main() {
       ]) {
         binding.handleAppLifecycleStateChanged(state);
       }
-      await _until(() => writes.count == 1, 'the pause save');
+      await until(() => writes.count == 1, 'the pause save');
       await CoverCacheManager.flush();
       expect(writes.count, 1);
     }, writes);
