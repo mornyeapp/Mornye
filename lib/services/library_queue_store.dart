@@ -1282,11 +1282,14 @@ class LibraryQueueStore {
 
   /// Disc and track numbers as non-null sort keys for the album-order
   /// sorts, so an album's songs stay in track order and the keyset cursor
-  /// keeps working. A missing track number sorts after the numbered tracks.
+  /// keeps working. A missing track number, saved as 0 or NULL, sorts after
+  /// the numbered tracks.
   String _albumOrderColumns(String sortMode, String alias) =>
       isAlbumOrderSort(sortMode)
-      ? ', COALESCE($alias.disc_number, 0) AS sort_disc, '
-            'COALESCE($alias.track_number, 999) AS sort_track_number'
+      ? ', CASE WHEN $alias.disc_number > 0 THEN $alias.disc_number '
+            'ELSE 0 END AS sort_disc, '
+            'CASE WHEN $alias.track_number > 0 THEN $alias.track_number '
+            'ELSE 999 END AS sort_track_number'
       : '';
 
   String _albumSizeColumns(String sortMode) => isLibrarySizeSort(sortMode)

@@ -223,6 +223,19 @@ void main() {
     expect(_keys(_entries), ['a', 'b', 'c']);
   });
 
+  test('a song numbered 0 has no number and follows the numbered ones', () {
+    final album = [
+      _entry('x', 'Intro', 'One', 'Album', 1, number: 0),
+      _entry('y', 'Second', 'One', 'Album', 2, number: 2),
+      _entry('z', 'First', 'One', 'Album', 3, number: 1),
+    ];
+    expect(_keys(sortCollectionEntries(album, CollectionTrackSort.album)), [
+      'z',
+      'y',
+      'x',
+    ]);
+  });
+
   test('the release date sort keeps albums whole, newest first and '
       'undated last', () {
     List<String> sorted(CollectionTrackSort sort) =>

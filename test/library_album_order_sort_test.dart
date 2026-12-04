@@ -151,6 +151,29 @@ void main() {
     });
   }
 
+  test('a song numbered 0 follows the numbered songs of its album', () async {
+    for (final table in ['history_db.history', 'library']) {
+      await db.update(
+        table,
+        {'track_number': 0},
+        where: 'id IN (?, ?)',
+        whereArgs: ['download-2-1', 'local-2-1'],
+      );
+    }
+    final full = _tracks(
+      await store.trackPage(
+        QueueLibraryDbQuery(sortMode: 'album-asc', limit: 100),
+      ),
+    );
+    final at = full.indexOf('downloaded:download-2-2');
+    expect(full.sublist(at, at + 4), [
+      'downloaded:download-2-2',
+      'local:local-2-2',
+      'downloaded:download-2-1',
+      'local:local-2-1',
+    ]);
+  });
+
   test('the Albums page keeps its own order under a song sort', () async {
     for (final mode in ['artist-desc', 'album-desc', 'release-newest']) {
       final page = await store.albumPage(

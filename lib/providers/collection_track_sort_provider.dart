@@ -24,6 +24,9 @@ int _compareReleaseDates(String? first, String? second) {
   return secondDate.compareTo(firstDate);
 }
 
+/// A disc or track number; 0 or below is how a missing one is saved.
+int? _known(int? number) => number != null && number > 0 ? number : null;
+
 /// The key of a user playlist in [collectionTrackSortsProvider]; Liked Songs
 /// and the Wishlist use `loved` and `wishlist`.
 String playlistTrackSortKey(String playlistId) => 'playlist:$playlistId';
@@ -42,9 +45,13 @@ List<CollectionTrackEntry> sortCollectionEntries(
     final y = b.track;
     final album = byName(x.albumName, y.albumName);
     if (album != 0) return album;
-    final disc = (x.discNumber ?? 1).compareTo(y.discNumber ?? 1);
+    final disc = (_known(x.discNumber) ?? 1).compareTo(
+      _known(y.discNumber) ?? 1,
+    );
     if (disc != 0) return disc;
-    final number = (x.trackNumber ?? 999).compareTo(y.trackNumber ?? 999);
+    final number = (_known(x.trackNumber) ?? 999).compareTo(
+      _known(y.trackNumber) ?? 999,
+    );
     return number != 0 ? number : byName(x.name, y.name);
   }
 
