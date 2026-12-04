@@ -218,6 +218,13 @@ jobs:
       - name: Fetch LGPL FFmpeg
         run: bash scripts/fetch_desktop_ffmpeg.sh "linux-${{ matrix.flutter_arch }}"
 
+      - name: Select the patched desktop Flutter engine
+        shell: bash
+        run: |
+          version="$(jq -r .flutter .fvmrc)"
+          read -r engine < "patches/flutter/${version}-desktop-engine.version"
+          echo "FLUTTER_PREBUILT_ENGINE_VERSION=$engine" >> "$GITHUB_ENV"
+
       - name: Setup Flutter
         if: matrix.flutter_arch == 'x64'
         uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
@@ -348,6 +355,13 @@ jobs:
       - name: Fetch LGPL FFmpeg
         shell: bash
         run: bash scripts/fetch_desktop_ffmpeg.sh windows-${{ matrix.arch }}
+
+      - name: Select the patched desktop Flutter engine
+        shell: bash
+        run: |
+          version="$(jq -r .flutter .fvmrc)"
+          read -r engine < "patches/flutter/${version}-desktop-engine.version"
+          echo "FLUTTER_PREBUILT_ENGINE_VERSION=$engine" >> "$GITHUB_ENV"
 
       - name: Setup Flutter
         if: matrix.arch == 'x64'
