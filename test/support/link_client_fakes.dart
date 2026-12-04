@@ -22,6 +22,7 @@ LinkPairingTarget linkTestTarget(
   String serverId, {
   String host = '10.0.0.2',
   bool pairing = true,
+  LinkPublicEndpoint? publicEndpoint,
 }) => LinkPairingTarget(
   address: 'https://$host:47710',
   info: LinkServerInfo(
@@ -31,10 +32,11 @@ LinkPairingTarget linkTestTarget(
     appVersion: '5.3.0',
     fingerprint: linkTestFingerprint(serverId),
     pairing: pairing,
+    publicEndpoint: publicEndpoint,
   ),
 );
 
-class FakeLinkSession implements LinkSession {
+class FakeLinkSession implements LinkSession, LinkPublicOriginClient {
   FakeLinkSession(this.server, this.apiKey);
 
   @override
@@ -50,6 +52,14 @@ class FakeLinkSession implements LinkSession {
 
   @override
   LinkSessionIssue? issue;
+  Uri? publicOrigin;
+  bool usingSystemTrust = false;
+
+  @override
+  Uri get activeOrigin => publicOrigin ?? Uri.parse(server.address);
+
+  @override
+  bool get activeOriginUsesSystemTrust => usingSystemTrust;
 
   void emit(LinkConnectionState state, [LinkSessionIssue? reason]) {
     connectionState = state;
@@ -168,8 +178,18 @@ class FakeLinkBridge implements LinkLibraryBridge {
   }
 
   @override
-  Future<void> updateAddress(String connectionId, String address) async =>
-      calls.add('address $connectionId $address');
+  Future<void> updateAddress(
+    String connectionId,
+    String address, {
+    bool clearCertificatePin = false,
+    String? certificatePin,
+  }) async => calls.add(
+    'address $connectionId $address${clearCertificatePin
+        ? ' unpinned'
+        : certificatePin != null
+        ? ' pinned'
+        : ''}',
+  );
 
   @override
   Future<void> addLibrarySource(NetworkConnection connection) async {

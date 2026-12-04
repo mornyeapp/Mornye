@@ -190,6 +190,21 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
     if (mounted) _showMessage(context.l10n.linkForgotten(record.name));
   }
 
+  Future<void> _editPublicAddress(LinkServerRecord record) async {
+    final address = await showAppDialog<String>(
+      context: context,
+      builder: (_) => LinkPublicUrlDialog(
+        currentAddress: record.publicAddress,
+        suggestedAddress: record.suggestedPublicAddress,
+      ),
+    );
+    if (address == null || !mounted) return;
+    await _controller.setPublicAddress(
+      record.serverId,
+      address.isEmpty ? null : address,
+    );
+  }
+
   Future<void> _allowLocalNetwork() async {
     try {
       await _controller.requestLocalNetworkAccess();
@@ -236,6 +251,21 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
           message: l10n.linkWifiOffMessage,
         ),
       if (active != null &&
+          (active.publicAddressInvalid ||
+              state.issue == LinkSessionIssue.identityMismatch))
+        SettingsInfoCard(
+          tone: SettingsInfoTone.error,
+          icon: Icons.gpp_maybe_outlined,
+          title: l10n.linkPublicIdentityTitle,
+          message: l10n.linkPublicIdentityMessage,
+          action: AppActionButton(
+            onPressed: _busy ? null : () => _editPublicAddress(active),
+            icon: const Icon(Icons.public),
+            label: Text(l10n.linkPublicUrlTitle),
+            tonal: true,
+          ),
+        )
+      else if (active != null &&
           state.connection != LinkConnectionState.connected &&
           (state.issue == LinkSessionIssue.certificate ||
               state.certificateChanged(active)))
@@ -303,11 +333,22 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
                 ? _controller.retry
                 : null)
           : () => _controller.setActive(record.serverId),
-      trailing: LinkRowAction(
-        tooltip: l10n.linkForget,
-        icon: Icons.link_off,
-        cupertinoIcon: CupertinoIcons.minus_circle,
-        onPressed: _busy ? null : () => _forget(record),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          LinkRowAction(
+            tooltip: l10n.linkPublicUrlTitle,
+            icon: Icons.public,
+            cupertinoIcon: CupertinoIcons.globe,
+            onPressed: _busy ? null : () => _editPublicAddress(record),
+          ),
+          LinkRowAction(
+            tooltip: l10n.linkForget,
+            icon: Icons.link_off,
+            cupertinoIcon: CupertinoIcons.minus_circle,
+            onPressed: _busy ? null : () => _forget(record),
+          ),
+        ],
       ),
     );
   }

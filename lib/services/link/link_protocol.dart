@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart' show immutable;
 import 'package:mornye/services/media_kind.dart';
 
 /// Mornye Link: the phone app talking to the desktop app over the local
@@ -51,6 +52,48 @@ final _fileId = RegExp(r'^[0-9a-f]{32}$');
 
 /// Whether [value] is a [TrackRef.fileId]: 32 lowercase hex characters.
 bool isLinkFileId(String? value) => value != null && _fileId.hasMatch(value);
+
+/// A normalized HTTPS origin entered by the person or suggested by a host.
+/// Public Link endpoints deliberately accept no path, query or fragment.
+String? linkPublicUrl(Object? value) {
+  if (value is! String || value.trim().isEmpty || value.length > 2048) {
+    return null;
+  }
+  final uri = Uri.tryParse(value.trim());
+  if (uri == null ||
+      uri.scheme != 'https' ||
+      uri.host.isEmpty ||
+      uri.userInfo.isNotEmpty ||
+      (uri.hasPort && (uri.port < 1 || uri.port > 65535)) ||
+      (uri.path.isNotEmpty && uri.path != '/') ||
+      uri.hasQuery ||
+      uri.hasFragment) {
+    return null;
+  }
+  return Uri(
+    scheme: 'https',
+    host: uri.host,
+    port: uri.hasPort ? uri.port : null,
+  ).toString();
+}
+
+/// The server's optional public TLS suggestion; it never becomes the user's
+/// configured public address without confirmation.
+@immutable
+class LinkPublicEndpoint {
+  const LinkPublicEndpoint({required this.url, this.tls = 'public'});
+
+  final String url;
+  final String tls;
+
+  Map<String, dynamic> toJson() => {'url': url, 'tls': tls};
+
+  static LinkPublicEndpoint? fromJson(Object? json) {
+    if (json is! Map || json['tls'] != 'public') return null;
+    final url = linkPublicUrl(json['url']);
+    return url == null ? null : LinkPublicEndpoint(url: url);
+  }
+}
 
 /// The [TrackRef.fileId] of the phone's file at [source] (a path or content
 /// URI) with [size] bytes: the same file keeps its id, so the desktop does
@@ -879,6 +922,7 @@ class LinkServerInfo {
     required this.pairing,
     this.platform = '',
     this.features,
+    this.publicEndpoint,
   });
 
   final String serverId;
@@ -896,6 +940,9 @@ class LinkServerInfo {
   /// [LinkHostFeatures] the host has; null when not told (all of them).
   final List<String>? features;
 
+  /// Public HTTPS endpoint the user may choose to save.
+  final LinkPublicEndpoint? publicEndpoint;
+
   Map<String, dynamic> toJson() => {
     'serverId': serverId,
     'name': name,
@@ -905,6 +952,7 @@ class LinkServerInfo {
     'pairing': pairing,
     if (platform.isNotEmpty) 'platform': platform,
     'features': ?features,
+    if (publicEndpoint != null) 'public': publicEndpoint!.toJson(),
   };
 
   static LinkServerInfo? fromJson(Object? json) {
@@ -921,6 +969,7 @@ class LinkServerInfo {
       pairing: json['pairing'] == true,
       platform: _string(json['platform']) ?? '',
       features: linkHostFeaturesFromJson(json['features']),
+      publicEndpoint: LinkPublicEndpoint.fromJson(json['public']),
     );
   }
 }

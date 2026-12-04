@@ -12438,5 +12438,11 @@
   "openAudio": "Buka audio",
   "openAudioFiles": "Buka file audio",
   "openAudioFolder": "Putar folder",
-  "reorganizeLibraryFailed": "File kamu tidak dapat ditata ulang: {error}"
+  "reorganizeLibraryFailed": "File kamu tidak dapat ditata ulang: {error}",
+  "linkPublicUrlTitle": "Alamat publik",
+  "linkPublicUrlHint": "https://music.example.net",
+  "linkPublicUrlSuggested": "Disarankan oleh komputer ini: {url}",
+  "linkPublicUrlError": "Masukkan alamat HTTPS tanpa path.",
+  "linkPublicIdentityTitle": "Identitas alamat publik berubah",
+  "linkPublicIdentityMessage": "Alamat ini tidak lagi menunjuk ke host Link yang dipasangkan. Ubah atau hapus alamat publik; sidik jari Link yang tersimpan tetap disimpan."
 }
