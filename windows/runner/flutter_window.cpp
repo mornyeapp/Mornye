@@ -80,10 +80,11 @@ void LogAccessibility(const std::wstring& text) {
   SYSTEMTIME now;
   ::GetSystemTime(&now);
   char line[320];
-  const int size = ::_snprintf_s(
-      line, sizeof(line), _TRUNCATE,
-      "%04hu-%02hu-%02huT%02hu:%02hu:%02huZ %ls\r\n", now.wYear, now.wMonth,
-      now.wDay, now.wHour, now.wMinute, now.wSecond, text.c_str());
+  const int size =
+      ::_snprintf_s(line, sizeof(line), _TRUNCATE,
+                    "%04hu-%02hu-%02huT%02hu:%02hu:%02huZ pid=0x%lX %ls\r\n",
+                    now.wYear, now.wMonth, now.wDay, now.wHour, now.wMinute,
+                    now.wSecond, ::GetCurrentProcessId(), text.c_str());
   DWORD written = 0;
   if (size > 0) {
     ::WriteFile(file, line, static_cast<DWORD>(size), &written, nullptr);
@@ -215,6 +216,14 @@ bool FlutterWindow::OnCreate() {
   if (!flutter_controller_->engine() || !flutter_controller_->view()) {
     return false;
   }
+  // Plugins and SetChildContent (especially SetFocus) can cause synchronous
+  // WM_GETOBJECT requests. Once enabled, Flutter keeps semantics on.
+  const HWND view = flutter_controller_->view()->GetNativeWindow();
+  const BOOL gated =
+      ::SetWindowSubclass(view, AccessibilityGate, kAccessibilityGateId, 0);
+  LogAccessibility(gated ? L"gate installed before plugins and focus"
+                         : L"gate not installed");
+
   RegisterPlugins(flutter_controller_->engine());
   dolby_media_players_ = std::make_unique<DolbyMediaPlayers>(
       flutter_controller_->engine()->messenger());
@@ -269,11 +278,8 @@ bool FlutterWindow::OnCreate() {
         taskbar_controls_->Update(std::move(state));
         result->Success();
       });
-  SetChildContent(flutter_controller_->view()->GetNativeWindow());
-  const BOOL gated =
-      ::SetWindowSubclass(flutter_controller_->view()->GetNativeWindow(),
-                          AccessibilityGate, kAccessibilityGateId, 0);
-  LogAccessibility(gated ? L"gate installed" : L"gate not installed");
+  SetChildContent(view);
+  LogAccessibility(L"SetChildContent returned");
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
     this->Show();
