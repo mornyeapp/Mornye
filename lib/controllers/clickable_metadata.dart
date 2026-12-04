@@ -222,11 +222,9 @@ Future<void> navigateToArtist(
 
   final normalizedArtistId = _normalizeArtistId(artistId);
 
-  if (normalizedArtistId != null &&
-      _canNavigateArtistDirectly(
-        artistId: normalizedArtistId,
-        extensionId: extensionId,
-      )) {
+  // An ID opens directly only with the provider it belongs to. Without one
+  // (the player, the Library), the lookup follows the Metadata Priority.
+  if (normalizedArtistId != null && extensionId != null) {
     _pushArtistScreen(
       context,
       artistId: normalizedArtistId,
@@ -250,9 +248,17 @@ Future<void> navigateToArtist(
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
 
     final artistList = searchResult?.items ?? const <Map<String, dynamic>>[];
+    // The result carrying the known ID wins over a namesake.
     final bestMatch = artistList.isEmpty
         ? null
-        : _pickBestResultByName(artistList, artistName);
+        : artistList
+                  .where(
+                    (item) =>
+                        normalizedArtistId != null &&
+                        item['id']?.toString() == normalizedArtistId,
+                  )
+                  .firstOrNull ??
+              _pickBestResultByName(artistList, artistName);
     final resolvedId = bestMatch?['id'] as String? ?? '';
     if (bestMatch == null || resolvedId.isEmpty) {
       await _openArtistWithoutCatalog(context, artistName, libraryFallback);
@@ -947,14 +953,6 @@ String? _resolveResultProviderId(
   return fallback != null && fallback.isNotEmpty ? fallback : null;
 }
 
-bool _canNavigateArtistDirectly({
-  required String artistId,
-  required String? extensionId,
-}) {
-  if (extensionId != null) return true;
-  return _spotifyArtistIdPattern.hasMatch(artistId);
-}
-
 /// Selects the result whose name best matches [query] instead of blindly
 /// trusting the provider's first result. This prevents tapping an artist like
 /// "creo" from opening a completely unrelated artist (e.g. "Tyler, the
@@ -1038,8 +1036,6 @@ double _nameMatchScore(String query, String candidate) {
 
   return jaccard > containment ? jaccard : containment;
 }
-
-final RegExp _spotifyArtistIdPattern = RegExp(r'^[A-Za-z0-9]{22}$');
 
 class ClickableAlbumName extends StatelessWidget {
   final String albumName;
