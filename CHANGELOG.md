@@ -23,6 +23,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Download several podcast episodes at once**: On a show's page, choose Select episodes in the menu or Select on an episode, pick the episodes you want and download them all in one go.
 - **Hide the status bar**: Turn on *Settings > Appearance > Hide status bar* on a phone or tablet and Mornye uses the top of the screen too. Swipe down from the top to see the clock and battery for a moment.
 - **Keep Play silent with nothing queued**: When a car, headphones or the phone's media controls ask to play and there is no queue to pick up, Mornye plays your Library shuffled. If your car starts music on its own as it connects, turn off *Settings > Playback > Shuffle Library when nothing is queued*. Voice requests still play.
+- **AI/ML API for lyrics translation**: AI translation of lyrics can now use AI/ML API with your own key, next to OpenAI, OpenRouter, Google Gemini and Anthropic Claude. Its model list shows only the models that can translate text.
 - **Save podcast episodes to a folder**: On a computer or an Android phone, choose an episode folder in the podcast settings. New downloads are saved there in a folder per show, named after the episode, so file managers and other apps can open them. On a computer, an episode's menu can also show its file in the folder.
 
 ### Improved

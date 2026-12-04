@@ -1002,6 +1002,7 @@ class SettingsSearchCatalog {
                'gemini',
                'claude',
                'openrouter',
+               'aimlapi',
                'ollama',
              ],
            ),

@@ -12,6 +12,7 @@ import 'package:mornye/services/platform_bridge.dart';
 enum LyricsAiProvider {
   openAi('openai'),
   openRouter('openrouter'),
+  aimlApi('aimlapi'),
   gemini('gemini'),
   anthropic('anthropic'),
   custom('custom');
@@ -28,6 +29,7 @@ enum LyricsAiProvider {
   String? get brandName => switch (this) {
     openAi => 'OpenAI',
     openRouter => 'OpenRouter',
+    aimlApi => 'AI/ML API',
     gemini => 'Google Gemini',
     anthropic => 'Anthropic Claude',
     custom => null,
@@ -38,6 +40,7 @@ enum LyricsAiProvider {
   String? get defaultModel => switch (this) {
     openAi => 'gpt-6-luna',
     openRouter => 'google/gemini-3.5-flash-lite',
+    aimlApi => 'google/gemini-3.5-flash-lite',
     gemini => 'gemini-3.5-flash-lite',
     anthropic => 'claude-haiku-5-5',
     custom => null,
@@ -47,7 +50,7 @@ enum LyricsAiProvider {
   bool get requiresKey => this != custom;
 
   bool get openAiCompatible =>
-      this == openAi || this == openRouter || this == custom;
+      this == openAi || this == openRouter || this == aimlApi || this == custom;
 }
 
 /// Everything a request needs. [apiKey] is read from secure storage just
@@ -71,6 +74,7 @@ class LyricsAiConfig {
   String get openAiBase => switch (provider) {
     LyricsAiProvider.openAi => 'https://api.openai.com/v1',
     LyricsAiProvider.openRouter => 'https://openrouter.ai/api/v1',
+    LyricsAiProvider.aimlApi => 'https://api.aimlapi.com/v1',
     _ => normalizeLyricsAiBaseUrl(baseUrl),
   };
 }
@@ -346,6 +350,7 @@ LyricsAiRequest buildLyricsTranslationRequest(
       );
     case LyricsAiProvider.openAi:
     case LyricsAiProvider.openRouter:
+    case LyricsAiProvider.aimlApi:
     case LyricsAiProvider.custom:
       final style = openAiStyle ?? openAiStyleFor(config);
       return LyricsAiRequest(
@@ -421,6 +426,12 @@ List<String> parseLyricsModelList(LyricsAiProvider provider, String body) {
     }
   } else {
     for (final model in json['data'] as List? ?? const []) {
+      // The AI/ML API catalog also lists image, video, speech and other
+      // endpoints; only chat completions models can translate.
+      if (provider == LyricsAiProvider.aimlApi &&
+          (model is! Map || model['type'] != 'openai/chat-completions')) {
+        continue;
+      }
       final id = model is Map ? model['id']?.toString() ?? '' : '';
       if (id.isNotEmpty) ids.add(id);
     }
@@ -474,6 +485,7 @@ String extractLyricsAiText(LyricsAiProvider provider, Map<String, Object?> j) {
       ].join();
     case LyricsAiProvider.openAi:
     case LyricsAiProvider.openRouter:
+    case LyricsAiProvider.aimlApi:
     case LyricsAiProvider.custom:
       final choices = j['choices'] as List? ?? const [];
       if (choices.isEmpty || choices.first is! Map) {
