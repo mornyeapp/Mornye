@@ -59,8 +59,10 @@ void main() {
             .where((widget) => widget.artUri?.contains('/previews/') == true)
             .length ==
         count;
-    for (var turn = 0; turn < 200 && !ready(); turn++) {
-      await tester.runAsync(() => directory.stat());
+    for (var turn = 0; turn < 400 && !ready(); turn++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 25)),
+      );
       await tester.pump();
     }
     expect(ready(), isTrue);

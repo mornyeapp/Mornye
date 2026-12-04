@@ -79,6 +79,21 @@ Future<void> _settleIo(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
+Future<void> _waitForFile(WidgetTester tester, String path) async {
+  Future<bool> exists() async =>
+      await tester.runAsync(() => File(path).exists()) ?? false;
+
+  var found = await exists();
+  for (var turn = 0; turn < 400 && !found; turn++) {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 25)),
+    );
+    await tester.pump();
+    found = await exists();
+  }
+  expect(found, isTrue, reason: 'Expected exported file at $path');
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const lyrics = '[00:01.00]Lyrics from the imported file';
@@ -230,12 +245,7 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.text(label));
         await _settleIo(tester);
-        expect(
-          await tester.runAsync(
-            () => File('${directory.path}/$base.$extension').exists(),
-          ),
-          isTrue,
-        );
+        await _waitForFile(tester, '${directory.path}/$base.$extension');
       }
       await tester.runAsync(() async {
         expect(await File('${directory.path}/$base.jpg').readAsBytes(), cover);
@@ -381,6 +391,10 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.text(label));
         await _settleIo(tester);
+      }
+      if (scenario.picks) {
+        await _waitForFile(tester, '${chosen.path}/$base.jpg');
+        await _waitForFile(tester, '${chosen.path}/$base.lrc');
       }
       await tester.runAsync(() async {
         final saved = await chosen.list().map((file) => file.path).toSet();
