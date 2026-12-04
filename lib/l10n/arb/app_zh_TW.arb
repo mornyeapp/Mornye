@@ -10434,5 +10434,13 @@
         "type": "String"
       }
     }
-  }
+  },
+  "linkPublicUrlTitle": "公開地址",
+  "linkPublicUrlHint": "https://music.example.net",
+  "linkPublicUrlSuggested": "此電腦建議：{url}",
+  "@linkPublicUrlSuggested": {"description": "Host-provided public URL suggestion", "placeholders": {"url": {"type": "String"}}},
+  "linkPublicUrlError": "請輸入不含路徑的 HTTPS 網址。",
+  "linkPublicIdentityTitle": "公開端點的身分已變更",
+  "linkPublicIdentityMessage": "此地址不再對應已配對的 Link 主機。請編輯或清除公開地址；已儲存的 Link 指紋會保留。"
+
 }

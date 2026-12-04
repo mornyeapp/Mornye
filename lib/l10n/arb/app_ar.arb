@@ -10434,5 +10434,13 @@
         "type": "String"
       }
     }
-  }
+  },
+  "linkPublicUrlTitle": "العنوان العام",
+  "linkPublicUrlHint": "https://music.example.net",
+  "linkPublicUrlSuggested": "اقتراح من هذا الكمبيوتر: {url}",
+  "@linkPublicUrlSuggested": {"description": "Host-provided public URL suggestion", "placeholders": {"url": {"type": "String"}}},
+  "linkPublicUrlError": "أدخل عنوان HTTPS بدون مسار.",
+  "linkPublicIdentityTitle": "تغيّرت هوية نقطة الاتصال العامة",
+  "linkPublicIdentityMessage": "لم يعد هذا العنوان يشير إلى مضيف Link المقترن. عدّل العنوان العام أو امسحه؛ ستبقى بصمة Link المحفوظة كما هي."
+
 }

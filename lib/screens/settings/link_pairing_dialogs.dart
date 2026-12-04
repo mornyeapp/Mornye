@@ -220,6 +220,104 @@ class _LinkPinDialogState extends State<LinkPinDialog> {
   }
 }
 
+/// Edits this host's user-selected public HTTPS origin. A host advertisement
+/// only pre-fills the field and never activates itself.
+class LinkPublicUrlDialog extends StatefulWidget {
+  const LinkPublicUrlDialog({
+    super.key,
+    required this.currentAddress,
+    required this.suggestedAddress,
+  });
+
+  final String? currentAddress;
+  final String? suggestedAddress;
+
+  @override
+  State<LinkPublicUrlDialog> createState() => _LinkPublicUrlDialogState();
+}
+
+class _LinkPublicUrlDialogState extends State<LinkPublicUrlDialog> {
+  late final TextEditingController _address = TextEditingController(
+    text: widget.currentAddress ?? widget.suggestedAddress ?? '',
+  );
+
+  @override
+  void dispose() {
+    _address.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final value = _address.text.trim();
+    final normalized = value.isEmpty ? null : linkPublicUrl(value);
+    final invalid = value.isNotEmpty && normalized == null;
+    final input = context.isMornye
+        ? CupertinoTextField(
+            autofocus: true,
+            controller: _address,
+            placeholder: l10n.linkPublicUrlHint,
+            keyboardType: TextInputType.url,
+            autocorrect: false,
+            onChanged: (_) => setState(() {}),
+          )
+        : TextField(
+            autofocus: true,
+            controller: _address,
+            keyboardType: TextInputType.url,
+            autocorrect: false,
+            decoration: InputDecoration(
+              labelText: l10n.linkPublicUrlTitle,
+              hintText: l10n.linkPublicUrlHint,
+              errorText: invalid ? l10n.linkPublicUrlError : null,
+              border: const OutlineInputBorder(),
+            ),
+            onChanged: (_) => setState(() {}),
+          );
+    return AppAlertDialog(
+      title: Text(l10n.linkPublicUrlTitle),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          input,
+          if (context.isMornye && invalid) ...[
+            const SizedBox(height: 8),
+            Text(
+              l10n.linkPublicUrlError,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: Theme.of(context).colorScheme.error,
+              ),
+            ),
+          ],
+          if (widget.suggestedAddress != null &&
+              widget.suggestedAddress != widget.currentAddress) ...[
+            const SizedBox(height: 12),
+            Text(
+              l10n.linkPublicUrlSuggested(widget.suggestedAddress!),
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ],
+        ],
+      ),
+      actions: [
+        AppDialogAction(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(l10n.dialogCancel),
+        ),
+        AppDialogAction(
+          filled: true,
+          onPressed: invalid
+              ? null
+              : () => Navigator.of(context).pop(normalized ?? ''),
+          child: Text(MaterialLocalizations.of(context).saveButtonLabel),
+        ),
+      ],
+    );
+  }
+}
+
 /// Asks for a desktop's address and port, for networks without mDNS and
 /// emulators. Pops the parsed address, or null when cancelled.
 class LinkManualAddDialog extends StatefulWidget {

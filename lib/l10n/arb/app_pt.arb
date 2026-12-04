@@ -4152,5 +4152,13 @@
   "settingsSearchHint": "Pesquisar configurações",
   "settingsSearchNoResults": "Nenhuma configuração corresponde a \"{query}\"",
   "nowPlayingPreviousTrack": "Faixa anterior",
-  "nowPlayingNextTrack": "Próxima faixa"
+  "nowPlayingNextTrack": "Próxima faixa",
+  "linkPublicUrlTitle": "Endereço público",
+  "linkPublicUrlHint": "https://music.example.net",
+  "linkPublicUrlSuggested": "Sugerido por este computador: {url}",
+  "@linkPublicUrlSuggested": {"description": "Host-provided public URL suggestion", "placeholders": {"url": {"type": "String"}}},
+  "linkPublicUrlError": "Introduza uma origem HTTPS sem caminho.",
+  "linkPublicIdentityTitle": "A identidade do endpoint público mudou",
+  "linkPublicIdentityMessage": "Este endereço já não identifica o host Link emparelhado. Edite ou limpe o endereço público; a impressão digital Link guardada foi mantida."
+
 }

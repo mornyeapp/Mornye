@@ -15609,5 +15609,13 @@
         "type": "int"
       }
     }
-  }
+  },
+  "linkPublicUrlTitle": "Public address",
+  "linkPublicUrlHint": "https://music.example.net",
+  "linkPublicUrlSuggested": "Suggested by this computer: {url}",
+  "@linkPublicUrlSuggested": {"description": "Host-provided public URL suggestion", "placeholders": {"url": {"type": "String"}}},
+  "linkPublicUrlError": "Enter an HTTPS origin without a path.",
+  "linkPublicIdentityTitle": "Public endpoint identity changed",
+  "linkPublicIdentityMessage": "This address no longer identifies the paired Link host. Edit or clear the public address; the saved Link fingerprint was kept."
+
 }

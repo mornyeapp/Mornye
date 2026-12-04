@@ -10434,5 +10434,13 @@
         "type": "String"
       }
     }
-  }
+  },
+  "linkPublicUrlTitle": "Địa chỉ công khai",
+  "linkPublicUrlHint": "https://music.example.net",
+  "linkPublicUrlSuggested": "Máy tính này đề xuất: {url}",
+  "@linkPublicUrlSuggested": {"description": "Host-provided public URL suggestion", "placeholders": {"url": {"type": "String"}}},
+  "linkPublicUrlError": "Nhập origin HTTPS không có đường dẫn.",
+  "linkPublicIdentityTitle": "Danh tính endpoint công khai đã thay đổi",
+  "linkPublicIdentityMessage": "Địa chỉ này không còn xác định máy chủ Link đã ghép nối. Hãy sửa hoặc xóa địa chỉ công khai; dấu vân tay Link đã lưu vẫn được giữ nguyên."
+
 }

@@ -10434,5 +10434,13 @@
         "type": "String"
       }
     }
-  }
+  },
+  "linkPublicUrlTitle": "Публичный адрес",
+  "linkPublicUrlHint": "https://music.example.net",
+  "linkPublicUrlSuggested": "Предложено этим компьютером: {url}",
+  "@linkPublicUrlSuggested": {"description": "Host-provided public URL suggestion", "placeholders": {"url": {"type": "String"}}},
+  "linkPublicUrlError": "Введите HTTPS-адрес без пути.",
+  "linkPublicIdentityTitle": "Идентификатор публичного узла изменился",
+  "linkPublicIdentityMessage": "Этот адрес больше не указывает на связанный узел Link. Измените или очистите публичный адрес; сохранённый отпечаток Link не изменён."
+
 }

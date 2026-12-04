@@ -10434,5 +10434,13 @@
         "type": "String"
       }
     }
-  }
+  },
+  "linkPublicUrlTitle": "Genel adres",
+  "linkPublicUrlHint": "https://music.example.net",
+  "linkPublicUrlSuggested": "Bu bilgisayarın önerisi: {url}",
+  "@linkPublicUrlSuggested": {"description": "Host-provided public URL suggestion", "placeholders": {"url": {"type": "String"}}},
+  "linkPublicUrlError": "Yol içermeyen bir HTTPS origin girin.",
+  "linkPublicIdentityTitle": "Genel uç noktanın kimliği değişti",
+  "linkPublicIdentityMessage": "Bu adres artık eşleştirilmiş Link ana bilgisayarını tanımlamıyor. Genel adresi düzenleyin veya temizleyin; kayıtlı Link parmak izi korundu."
+
 }

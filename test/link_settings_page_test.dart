@@ -256,6 +256,40 @@ void main() {
     }
   });
 
+  testWidgets('public URL editor pre-fills host suggestion without saving it', (
+    tester,
+  ) async {
+    final results = <Object?>[];
+    await tester.pumpWidget(
+      _dialogHost(
+        const LinkPublicUrlDialog(
+          currentAddress: null,
+          suggestedAddress: 'https://music.example.net',
+        ),
+        results,
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await _settle(tester);
+
+    final field = tester.widget<TextField>(find.byType(TextField));
+    expect(field.controller?.text, 'https://music.example.net');
+    expect(
+      find.text(_l10n.linkPublicUrlSuggested('https://music.example.net')),
+      findsOneWidget,
+    );
+    expect(find.text(_l10n.linkPublicUrlError), findsNothing);
+    await tester.tap(
+      find.text(
+        MaterialLocalizations.of(
+          tester.element(find.byType(TextField)),
+        ).saveButtonLabel,
+      ),
+    );
+    await _settle(tester);
+    expect(results, ['https://music.example.net']);
+  });
+
   group('page', () {
     setUp(() => SharedPreferences.setMockInitialValues({}));
 
@@ -624,7 +658,7 @@ void main() {
       await _settle(tester);
       final name = record.name;
 
-      await tester.tap(find.byType(LinkRowAction));
+      await tester.tap(find.byType(LinkRowAction).last);
       await _settle(tester);
       expect(find.text(_l10n.linkForgetTitle(name)), findsOneWidget);
       await tester.tap(find.text(_l10n.linkForget).last);
