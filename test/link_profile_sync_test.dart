@@ -206,6 +206,16 @@ Future<Uint8List?> _photo(_Side side) async {
   return path == null ? null : File(path).readAsBytes();
 }
 
+bool _hasPhoto(_Side side, Uint8List bytes) {
+  final path = side.store.profile.photoPath;
+  if (path == null) return false;
+  try {
+    return orderedEquals(bytes).matches(File(path).readAsBytesSync(), {});
+  } on FileSystemException {
+    return false;
+  }
+}
+
 Future<void> _edit(
   _Side side, {
   String? name,
@@ -383,7 +393,10 @@ void main() {
       await _edit(desk, name: 'Desk name', photo: _png(3));
       await _edit(phone, name: 'Phone name', photo: _png(4));
       _connect(phone, desk);
-      await _eventually(() => desk.store.profile.name == 'Phone name');
+      await _eventually(
+        () =>
+            desk.store.profile.name == 'Phone name' && _hasPhoto(desk, _png(4)),
+      );
       expect(await _photo(desk), _png(4));
       expect(phone.store.profile.name, 'Phone name');
       expect(await _photo(phone), _png(4));
