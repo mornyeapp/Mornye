@@ -73,30 +73,33 @@ void watchWindowsOutputDevice() {
     return;
   }
   _watchingOutput = true;
+  playbackSoftwareOutputGain.value = null;
   playbackOutputDeviceQuery = currentWindowsOutputDevice;
+  var receivedDeviceChange = false;
+  void followDevice(Map<Object?, Object?> state) {
+    final id = state['deviceId'];
+    if (id is! String) return;
+    _followOutputVolume(state);
+    playbackOutputDevice.value = id;
+  }
+
   WindowsMediaPlaybackDeck._channel.setMethodCallHandler((call) async {
     final arguments = call.arguments;
     if (arguments is! Map) return null;
     switch (call.method) {
       case 'outputChanged':
-        final id = arguments['deviceId'];
-        if (id is String) {
-          _log.i('The default output is now $id');
-          playbackOutputDevice.value = id;
-        }
+        receivedDeviceChange = true;
+        followDevice(arguments);
       case 'outputVolume':
-        _followOutputVolume(arguments);
+        if (arguments['deviceId'] == playbackOutputDevice.value) {
+          _followOutputVolume(arguments);
+        }
     }
     return null;
   });
   unawaited(
     _readOutput().then((reply) {
-      if (reply == null) return;
-      final id = reply['deviceId'];
-      if (id is String && playbackOutputDevice.value.isEmpty) {
-        playbackOutputDevice.value = id;
-      }
-      _followOutputVolume(reply);
+      if (reply != null && !receivedDeviceChange) followDevice(reply);
     }),
   );
 }
@@ -112,7 +115,10 @@ void watchWindowsOutputDevice() {
 /// song plays within half the level of what Windows would play.
 void _followOutputVolume(Map<Object?, Object?> state) {
   final decibels = state['volumeDb'];
-  if (decibels is! num) return;
+  if (decibels is! num) {
+    playbackSoftwareOutputGain.value = null;
+    return;
+  }
   final hardware = state['hardwareVolume'] == true;
   if (hardware != _hardwareVolume) {
     _hardwareVolume = hardware;

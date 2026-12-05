@@ -41,7 +41,7 @@ void main() {
         messenger.handlePlatformMessage(
           channel.name,
           const StandardMethodCodec().encodeMethodCall(
-            MethodCall(method, arguments),
+            MethodCall(method, {'deviceId': 'speakers', ...arguments}),
           ),
           (_) {},
         );
@@ -90,5 +90,12 @@ void main() {
 
     await send('outputChanged', {'deviceId': 'bluetooth'});
     expect(playbackOutputDevice.value, 'bluetooth');
+    expect(playbackSoftwareOutputGain.value, isNull);
+    await send('outputVolume', {'deviceId': 'speakers', 'volumeDb': 0.0});
+    expect(playbackSoftwareOutputGain.value, isNull);
+    await send('outputVolume', {'deviceId': 'bluetooth', 'volumeDb': -6.0206});
+    expect(playbackSoftwareOutputGain.value, closeTo(0.5, 0.001));
+    await send('outputChanged', {'deviceId': 'usb', 'volumeDb': -20.0});
+    expect(playbackSoftwareOutputGain.value, closeTo(0.1, 0.001));
   });
 }

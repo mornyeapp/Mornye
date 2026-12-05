@@ -410,6 +410,8 @@ class MediaKitPlaybackDeck implements PlaybackDeck, QueuedPlaybackDeck {
   ({String name, String value})? _output;
 
   bool _exclusive = false;
+  bool _usesEndpointGain = false;
+  Future<void> _outputWrite = Future.value();
 
   /// Windows: the default output device that refused exclusive access
   /// (empty when its id was unknown). Songs play shared there without
@@ -902,9 +904,20 @@ class MediaKitPlaybackDeck implements PlaybackDeck, QueuedPlaybackDeck {
   /// next one: the player configures the output before it stops the
   /// previous song, whose output would otherwise open again in the new
   /// mode just before it ends.
-  Future<void> _applyExclusive({bool reload = false}) async {
+  Future<void> _applyExclusive({bool reload = false}) {
+    final write = _outputWrite.then((_) => _configureOutput(reload: reload));
+    _outputWrite = write.catchError((Object _) {});
+    return write;
+  }
+
+  Future<void> _configureOutput({required bool reload}) async {
+    final fallback = _fallback;
+    if (fallback != null) await fallback;
     if (_disposed) return;
-    final refused = playbackExclusiveOutput.value && _outputRefused;
+    final refused =
+        playbackExclusiveOutput.value &&
+        (_outputRefused ||
+            (_remembersRefusal && playbackSoftwareOutputGain.value == null));
     final target = _outputFor(
       exclusive: playbackExclusiveOutput.value && !refused,
     );
@@ -912,23 +925,36 @@ class MediaKitPlaybackDeck implements PlaybackDeck, QueuedPlaybackDeck {
       if (refused) {
         playbackExclusiveStatus.value = ExclusiveOutputStatus.unavailable;
       }
+      if (!_exclusive && _state == PlaybackDeckState.stopped) {
+        await _setEndpointGainEnabled(false);
+      }
       return;
     }
     if (!reload && _state != PlaybackDeckState.stopped) return;
+    final wasExclusive = _exclusive;
     _output = target;
     _exclusive = target != _outputFor(exclusive: false);
     _syncStallWatch();
     playbackExclusiveStatus.value = refused
         ? ExclusiveOutputStatus.unavailable
         : ExclusiveOutputStatus.pending;
-    await _modeVolumeChanged();
+    if (_exclusive) await _setEndpointGainEnabled(true);
     if (_disposed) return;
-    await _engine.setProperty(target.name, target.value);
-    if (!reload || _disposed || _state == PlaybackDeckState.stopped) return;
-    await _engine.command(const ['ao-reload']);
-    if (_exclusive && _output == target) {
-      playbackExclusiveStatus.value = ExclusiveOutputStatus.active;
+    if (await _engine.setProperty(target.name, target.value) < 0) {
+      _output = null;
+      _exclusive = wasExclusive;
+      _syncStallWatch();
+      await _setEndpointGainEnabled(wasExclusive);
+      playbackExclusiveStatus.value = ExclusiveOutputStatus.unavailable;
+      return;
     }
+    if (reload && !_disposed && _state != PlaybackDeckState.stopped) {
+      await _engine.command(const ['ao-reload']);
+      if (_exclusive && _output == target) {
+        playbackExclusiveStatus.value = ExclusiveOutputStatus.active;
+      }
+    }
+    if (!_exclusive && _output == target) await _setEndpointGainEnabled(false);
   }
 
   /// The device refused exclusive access: this source plays through the
@@ -952,8 +978,6 @@ class MediaKitPlaybackDeck implements PlaybackDeck, QueuedPlaybackDeck {
       _exclusive = false;
       _syncStallWatch();
       playbackExclusiveStatus.value = ExclusiveOutputStatus.unavailable;
-      // Windows applies its volume to the shared output again.
-      await _modeVolumeChanged();
       if (_remembersRefusal) {
         _refusedOutput = playbackOutputDevice.value;
         // mpv follows a new default output at once, so the device that
@@ -962,7 +986,12 @@ class MediaKitPlaybackDeck implements PlaybackDeck, QueuedPlaybackDeck {
         if (device != null && _refusedOutput != null) _refusedOutput = device;
         _log.i('This output refused exclusive mode; songs play shared on it');
       }
-      await _engine.setProperty(shared.name, shared.value);
+      if (await _engine.setProperty(shared.name, shared.value) < 0) {
+        _output = null;
+        throw const MediaKitSourceException(
+          'Could not select the shared audio output',
+        );
+      }
       if (_disposed || token != _token || source == null) return;
       // A pending load completes when the reopened source reports its
       // duration.
@@ -970,6 +999,8 @@ class MediaKitPlaybackDeck implements PlaybackDeck, QueuedPlaybackDeck {
       if (_disposed || token != _token) return;
       _refusing = false;
       await _engine.open(source);
+      if (_disposed || token != _token) return;
+      if (_output == shared) await _setEndpointGainEnabled(false);
       if (_disposed || token != _token) return;
       if (position > Duration.zero) await _engine.seek(position);
       if (_disposed || token != _token) return;
@@ -991,17 +1022,32 @@ class MediaKitPlaybackDeck implements PlaybackDeck, QueuedPlaybackDeck {
         _gain.clamp(0.0, 4.0) *
         playbackOutputVolume.value *
         math.pow(10, _chainGainDb / 20) *
-        (_exclusive ? playbackSoftwareOutputGain.value.clamp(0.0, 1.0) : 1);
+        (_usesEndpointGain
+            ? (playbackSoftwareOutputGain.value ?? 0).clamp(0.0, 1.0)
+            : 1);
     return 100 * math.pow(linear.clamp(0.0, 4.0), 1 / 3).toDouble();
   }
 
   void _softwareOutputGainChanged() {
-    if (_exclusive) _outputVolumeChanged();
+    if (_usesEndpointGain) _outputVolumeChanged();
+    final canUseExclusive =
+        playbackSoftwareOutputGain.value != null && !_outputRefused;
+    if (_remembersRefusal &&
+        playbackExclusiveOutput.value &&
+        canUseExclusive != _exclusive) {
+      unawaited(
+        _applyExclusive(reload: true).catchError(
+          (Object error) => _log.w('Endpoint volume unavailable: $error'),
+        ),
+      );
+    }
   }
 
-  /// The output mode changed: the system volume moves between Windows and
-  /// this deck.
-  Future<void> _modeVolumeChanged() async {
+  /// Attenuate before opening an exclusive output. Keep that attenuation
+  /// until the old output has closed and Windows owns the volume again.
+  Future<void> _setEndpointGainEnabled(bool enabled) async {
+    if (_usesEndpointGain == enabled) return;
+    _usesEndpointGain = enabled;
     if (_disposed || playbackSoftwareOutputGain.value == 1) return;
     await _engine.setVolume(_mpvVolume);
   }

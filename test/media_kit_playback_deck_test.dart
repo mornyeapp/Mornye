@@ -836,7 +836,14 @@ void main() {
       expect(engine.volume, closeTo(50, 0.001));
 
       // Shared, Windows applies it itself.
+      playbackSoftwareOutputGain.value = 0;
+      final reloaded = engine.reloadBarrier = Completer<void>();
       playbackExclusiveOutput.value = false;
+      await _settle();
+      expect(engine.calls.last, ['command', 'ao-reload']);
+      await deck.setVolume(1);
+      expect(engine.volume, 0);
+      reloaded.complete();
       await _settle();
       expect(engine.volume, closeTo(100, 0.001));
       playbackSoftwareOutputGain.value = 0.5;
@@ -852,12 +859,16 @@ void main() {
       await deck.setFileSource('/song.flac');
       await deck.resume();
       expect(engine.volume, closeTo(50, 0.001));
+      final reopened = engine.openBarrier = Completer<void>();
       engine.errorEvents.add((
         prefix: 'cplayer',
         text: 'Could not open/initialize audio device -> no sound.',
       ));
       await _settle();
       expect(playbackExclusiveStatus.value, ExclusiveOutputStatus.unavailable);
+      expect(engine.volume, closeTo(50, 0.001));
+      reopened.complete();
+      await _settle();
       expect(engine.volume, closeTo(100, 0.001));
     });
 
@@ -952,6 +963,30 @@ void main() {
       });
 
       int opens() => engine.calls.where((call) => call[0] == 'open').length;
+
+      test('uses the mixer while the endpoint volume is unknown', () async {
+        addTearDown(() => playbackSoftwareOutputGain.value = 1);
+        playbackSoftwareOutputGain.value = 0;
+        playbackExclusiveOutput.value = true;
+        await deck.configureOutput();
+        await deck.setFileSource('/song.flac');
+        await deck.resume();
+        expect(engine.volume, 0);
+
+        playbackSoftwareOutputGain.value = null;
+        await _settle();
+        expect(engine.properties['audio-exclusive'], 'no');
+        expect(engine.volume, 100);
+        expect(
+          playbackExclusiveStatus.value,
+          ExclusiveOutputStatus.unavailable,
+        );
+
+        playbackSoftwareOutputGain.value = 0.125;
+        await _settle();
+        expect(engine.properties['audio-exclusive'], 'yes');
+        expect(engine.volume, closeTo(50, 0.001));
+      });
 
       test(
         'a device that refused plays shared until the output changes',

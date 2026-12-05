@@ -51,7 +51,7 @@ class DolbyMediaPlayers {
 
   // Follows the volume of the default output, which exclusive mode bypasses
   // where Windows applies it in software, and tells Dart of each change.
-  void WatchOutputVolume();
+  void WatchOutputVolume(IMMDevice* device);
   void OnOutputVolume();
   flutter::EncodableMap OutputVolume();
 

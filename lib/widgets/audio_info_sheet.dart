@@ -223,7 +223,8 @@ class _AudioInfoSheetState extends State<_AudioInfoSheet>
         exclusiveStatus: playbackExclusiveStatus.value,
         // The deck applies the Windows volume itself in exclusive mode.
         softwareVolume:
-            playbackOutputVolume.value * playbackSoftwareOutputGain.value,
+            playbackOutputVolume.value *
+            (playbackSoftwareOutputGain.value ?? 1),
         linkDevice: linkSourceName(
           widget.linkSources,
           widget.metadata.filePath,

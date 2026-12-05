@@ -203,15 +203,8 @@ std::string Narrow(const wchar_t* text) {
   return result;
 }
 
-// Windows' id of the default output for the multimedia role, or empty
-// while there is none.
-std::string DefaultOutputId(IMMDeviceEnumerator* devices) {
-  if (devices == nullptr) return {};
-  ComPtr<IMMDevice> device;
-  if (FAILED(devices->GetDefaultAudioEndpoint(eRender, eMultimedia,
-                                              &device))) {
-    return {};
-  }
+std::string DeviceId(IMMDevice* device) {
+  if (device == nullptr) return {};
   LPWSTR id = nullptr;
   if (FAILED(device->GetId(&id))) return {};
   std::string result = Narrow(id);
@@ -398,9 +391,7 @@ DolbyMediaPlayers::DolbyMediaPlayers(flutter::BinaryMessenger* messenger)
             output_watch_.Get()))) {
       output_watch_.Reset();
     }
-    output_id_ = DefaultOutputId(devices_.Get());
     volume_watch_.Attach(new VolumeWatch(window_));
-    WatchOutputVolume();
   }
 
   channel_ = std::make_unique<flutter::MethodChannel<EncodableValue>>(
@@ -457,27 +448,26 @@ LRESULT CALLBACK DolbyMediaPlayers::WindowProc(HWND window, UINT message,
 }
 
 void DolbyMediaPlayers::OnOutputChanged() {
-  const std::string id = DefaultOutputId(devices_.Get());
+  ComPtr<IMMDevice> device;
+  if (devices_) {
+    devices_->GetDefaultAudioEndpoint(eRender, eMultimedia, &device);
+  }
+  const std::string id = DeviceId(device.Get());
   if (id == output_id_) return;
   output_id_ = id;
-  EncodableMap arguments;
-  arguments[EncodableValue("deviceId")] = EncodableValue(id);
+  WatchOutputVolume(device.Get());
+  volume_sent_ = OutputVolume();
   channel_->InvokeMethod(
-      "outputChanged", std::make_unique<EncodableValue>(std::move(arguments)));
-  WatchOutputVolume();
-  OnOutputVolume();
+      "outputChanged", std::make_unique<EncodableValue>(volume_sent_));
 }
 
-void DolbyMediaPlayers::WatchOutputVolume() {
+void DolbyMediaPlayers::WatchOutputVolume(IMMDevice* device) {
   if (output_volume_ && volume_watch_) {
     output_volume_->UnregisterControlChangeNotify(volume_watch_.Get());
   }
   output_volume_.Reset();
-  if (!devices_ || !volume_watch_) return;
-  ComPtr<IMMDevice> device;
-  if (FAILED(devices_->GetDefaultAudioEndpoint(eRender, eMultimedia,
-                                               &device)) ||
-      FAILED(device->Activate(__uuidof(IAudioEndpointVolume),
+  if (device == nullptr || !volume_watch_) return;
+  if (FAILED(device->Activate(__uuidof(IAudioEndpointVolume),
                               CLSCTX_INPROC_SERVER, nullptr,
                               reinterpret_cast<void**>(
                                   output_volume_.GetAddressOf())))) {
@@ -492,6 +482,7 @@ void DolbyMediaPlayers::WatchOutputVolume() {
 
 EncodableMap DolbyMediaPlayers::OutputVolume() {
   EncodableMap state;
+  state[EncodableValue("deviceId")] = EncodableValue(output_id_);
   if (!output_volume_) return state;
   float decibels = 0;
   float slider = 1;
@@ -519,7 +510,7 @@ EncodableMap DolbyMediaPlayers::OutputVolume() {
 
 void DolbyMediaPlayers::OnOutputVolume() {
   EncodableMap state = OutputVolume();
-  if (state.empty() || state == volume_sent_) return;
+  if (state == volume_sent_) return;
   volume_sent_ = state;
   channel_->InvokeMethod(
       "outputVolume", std::make_unique<EncodableValue>(std::move(state)));
@@ -652,10 +643,8 @@ void DolbyMediaPlayers::HandleCall(
     return;
   }
   if (method == "getOutputDevice") {
-    EncodableMap reply = OutputVolume();
-    reply[EncodableValue("deviceId")] =
-        EncodableValue(DefaultOutputId(devices_.Get()));
-    result->Success(EncodableValue(std::move(reply)));
+    OnOutputChanged();
+    result->Success(EncodableValue(OutputVolume()));
     return;
   }
   if (method == "dispose") {
