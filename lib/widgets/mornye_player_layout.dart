@@ -420,13 +420,13 @@ class MornyePlayerLayout extends ConsumerWidget {
           kind: mediaKindOf(mediaItem),
         );
 
+        final headerAt = _trackHeaderBuilder(
+          landscape ? colorScheme : foreground,
+          landscape: landscape,
+        );
         if (landscape) {
           final landscapeArtwork = stage(artworkOnly: true);
-          final landscapeHeader = _trackHeader(
-            context,
-            colorScheme,
-            compact: true,
-          );
+          final landscapeHeader = headerAt(1);
           final landscapeLyrics = lyricsBuilder(true);
           final landscapeLyricsOptions = showLyrics ? lyricsOptions : null;
           final landscapeQueue = MornyePlayerQueue(colorScheme: colorScheme);
@@ -491,11 +491,7 @@ class MornyePlayerLayout extends ConsumerWidget {
                   key: const ValueKey('player-track-header'),
                   child: KeyedSubtree(
                     key: artworkKeys.header,
-                    child: _trackHeader(
-                      context,
-                      foreground,
-                      compactProgress: progress,
-                    ),
+                    child: headerAt(progress),
                   ),
                 ),
               ),
@@ -595,176 +591,177 @@ class MornyePlayerLayout extends ConsumerWidget {
     );
   }
 
-  Widget _trackHeader(
-    BuildContext context,
+  Widget Function(double) _trackHeaderBuilder(
     ColorScheme colorScheme, {
-    bool compact = false,
-    double? compactProgress,
+    required bool landscape,
   }) {
-    final progress = compactProgress ?? (compact ? 1.0 : 0.0);
     final kind = mediaKindOf(mediaItem);
-    final transitioning = progress > 0.001 && progress < 0.999;
-    final settledCompact = progress >= 0.999;
-    final actionSize = compactProgress == null
-        ? (page == 0 ? 24.0 : _mornyeCompactIconSize)
-        : 24 + (_mornyeCompactIconSize - 24) * progress;
-    // Keep crisp native glyphs at both resting sizes and picture-scale during
-    // the 500ms morph so opening lyrics does not rebuild the glyph atlas on
-    // every frame.
-    // Both pairs keep the same 10:9 ratio, so the morph scales into them.
-    final titleFontSize = settledCompact ? 18.0 : 20.0;
-    final artistFontSize = settledCompact ? 16.0 : 18.0;
-    final headerTextScale = transitioning ? (20 - 2 * progress) / 20 : 1.0;
-    final restingIconSize = settledCompact ? _mornyeCompactIconSize : 24.0;
-    final iconScale = transitioning ? actionSize / 24.0 : 1.0;
-    return Builder(
-      builder: (context) => Column(
-        // Centred on the compact cover, which is taller than the titles.
-        mainAxisAlignment: MainAxisAlignment.center,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: PlayerTrackSwipeTitles(
-                  current: mediaItem,
-                  builder: (mediaItem) => Builder(
-                    builder: (titleContext) {
-                      final headerText = Transform.scale(
-                        scale: headerTextScale,
-                        alignment: AlignmentDirectional.centerStart,
-                        filterQuality: transitioning ? FilterQuality.low : null,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            _PlayingMarquee(
-                              resetKey: (mediaItem.id, mediaItem.title),
-                              child: PlayerMetadataTitle(
-                                mediaItem: mediaItem,
-                                metadata: metadata,
-                                maxLines: 1,
-                                style: TextStyle(
-                                  fontSize: titleFontSize,
-                                  height: _mornyeHeaderLineHeight,
-                                  fontWeight: FontWeight.w600,
-                                  color: colorScheme.onSurface,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            _PlayingMarquee(
-                              resetKey: (mediaItem.id, mediaItem.artist),
-                              child: Consumer(
-                                builder: (context, ref, _) => Text(
-                                  playerSubtitle(context, ref, mediaItem),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: artistFontSize,
-                                    height: _mornyeHeaderLineHeight,
-                                    color: colorScheme.onSurface.withValues(
-                                      alpha: 0.72,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                            if (showSourceLabel)
-                              PlaybackSourceLabel(
-                                item: mediaItem,
-                                color: colorScheme.onSurface.withValues(
-                                  alpha: 0.72,
-                                ),
-                              ),
-                          ],
-                        ),
-                      );
-                      return InkWell(
-                        borderRadius: BorderRadius.circular(8),
-                        // A station's second line is what is on air, with
-                        // nowhere to go.
-                        onTap:
-                            mediaKindOf(mediaItem).isLive ||
-                                (mediaItem.artist ?? '').trim().isEmpty &&
-                                    (mediaItem.album ?? '').trim().isEmpty
-                            ? null
-                            : () => onTrackNavigation(titleContext, mediaItem),
-                        child: headerText,
-                      );
-                    },
+    Widget titleLines(MediaItem item, bool compact) => Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _PlayingMarquee(
+          resetKey: (item.id, item.title),
+          child: PlayerMetadataTitle(
+            mediaItem: item,
+            metadata: metadata,
+            maxLines: 1,
+            style: TextStyle(
+              fontSize: compact ? 18 : 20,
+              height: _mornyeHeaderLineHeight,
+              fontWeight: FontWeight.w600,
+              color: colorScheme.onSurface,
+            ),
+          ),
+        ),
+        const SizedBox(height: 2),
+        _PlayingMarquee(
+          resetKey: (item.id, item.artist),
+          child: Consumer(
+            builder: (context, ref, _) => Text(
+              playerSubtitle(context, ref, item),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: compact ? 16 : 18,
+                height: _mornyeHeaderLineHeight,
+                color: colorScheme.onSurface.withValues(alpha: 0.72),
+              ),
+            ),
+          ),
+        ),
+        if (showSourceLabel)
+          PlaybackSourceLabel(
+            item: item,
+            color: colorScheme.onSurface.withValues(alpha: 0.72),
+          ),
+      ],
+    );
+    Widget favorite(double size) => PlayerFavoriteSlot(
+      key: ValueKey(mediaItem.id),
+      mediaItem: mediaItem,
+      compact: page != 0,
+      iconSize: size,
+      color: colorScheme.onSurface,
+    );
+    // Only the transforms and the preview's visible height change per frame.
+    // Keep the current track's listeners, marquees and buttons as children.
+    late final expandedTitle = titleLines(mediaItem, false);
+    late final compactTitle = titleLines(mediaItem, true);
+    late final expandedFavorite = favorite(24);
+    late final compactFavorite = favorite(_mornyeCompactIconSize);
+    late final preview = kind.isSong
+        ? PlayerLyricPreview(
+            metadata: metadata,
+            seekPreview: seekPreview,
+            colorScheme: colorScheme,
+            onTap: () => onPageChanged(1),
+          )
+        : PlayerSpokenDetails(
+            kind: kind,
+            color: colorScheme.onSurface.withValues(alpha: 0.72),
+          );
+
+    return (progress) {
+      final transitioning = progress > 0.001 && progress < 0.999;
+      final settledCompact = progress >= 0.999;
+      final actionSize = 24 + (_mornyeCompactIconSize - 24) * progress;
+      // Keep crisp native glyphs at both resting sizes and picture-scale during
+      // the 500ms morph so opening lyrics does not rebuild the glyph atlas on
+      // every frame.
+      // Both pairs keep the same 10:9 ratio, so the morph scales into them.
+      final headerTextScale = transitioning ? (20 - 2 * progress) / 20 : 1.0;
+      final restingIconSize = settledCompact ? _mornyeCompactIconSize : 24.0;
+      final iconScale = transitioning ? actionSize / 24.0 : 1.0;
+      return Builder(
+        builder: (context) => Column(
+          // Centred on the compact cover, which is taller than the titles.
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: PlayerTrackSwipeTitles(
+                    current: mediaItem,
+                    builder: (item) => Builder(
+                      builder: (titleContext) {
+                        final headerText = Transform.scale(
+                          scale: headerTextScale,
+                          alignment: AlignmentDirectional.centerStart,
+                          filterQuality: transitioning
+                              ? FilterQuality.low
+                              : null,
+                          child: identical(item, mediaItem)
+                              ? (settledCompact ? compactTitle : expandedTitle)
+                              : titleLines(item, settledCompact),
+                        );
+                        return InkWell(
+                          borderRadius: BorderRadius.circular(8),
+                          // A station's second line is what is on air, with
+                          // nowhere to go.
+                          onTap:
+                              mediaKindOf(item).isLive ||
+                                  (item.artist ?? '').trim().isEmpty &&
+                                      (item.album ?? '').trim().isEmpty
+                              ? null
+                              : () => onTrackNavigation(titleContext, item),
+                          child: headerText,
+                        );
+                      },
+                    ),
                   ),
                 ),
-              ),
-              Transform.scale(
-                scale: iconScale,
-                filterQuality: transitioning ? FilterQuality.low : null,
-                child: PlayerFavoriteSlot(
-                  key: ValueKey(mediaItem.id),
-                  mediaItem: mediaItem,
-                  compact: page != 0,
-                  iconSize: restingIconSize,
-                  color: colorScheme.onSurface,
+                Transform.scale(
+                  scale: iconScale,
+                  filterQuality: transitioning ? FilterQuality.low : null,
+                  child: settledCompact ? compactFavorite : expandedFavorite,
                 ),
-              ),
-              // The closing menu presses the bare glyph back into place.
-              MornyeMenuReturn(
-                child: Builder(
-                  builder: (buttonContext) => SizedBox.square(
-                    dimension: _mornyeHeaderButtonSize,
-                    child: Transform.scale(
-                      scale: iconScale,
-                      filterQuality: transitioning ? FilterQuality.low : null,
-                      child: IconButton(
-                        tooltip: MaterialLocalizations.of(
-                          context,
-                        ).moreButtonTooltip,
-                        color: colorScheme.onSurface,
-                        iconSize: restingIconSize,
-                        icon: const Icon(CupertinoIcons.ellipsis),
-                        onPressed: () => onMoreActions(
-                          buttonContext,
-                          mediaItem,
-                          mornyeMenuAnchor(buttonContext),
+                // The closing menu presses the bare glyph back into place.
+                MornyeMenuReturn(
+                  child: Builder(
+                    builder: (buttonContext) => SizedBox.square(
+                      dimension: _mornyeHeaderButtonSize,
+                      child: Transform.scale(
+                        scale: iconScale,
+                        filterQuality: transitioning ? FilterQuality.low : null,
+                        child: IconButton(
+                          tooltip: MaterialLocalizations.of(
+                            context,
+                          ).moreButtonTooltip,
+                          color: colorScheme.onSurface,
+                          iconSize: restingIconSize,
+                          icon: const Icon(CupertinoIcons.ellipsis),
+                          onPressed: () => onMoreActions(
+                            buttonContext,
+                            mediaItem,
+                            mornyeMenuAnchor(buttonContext),
+                          ),
                         ),
                       ),
                     ),
                   ),
                 ),
-              ),
-            ],
-          ),
-          // The landscape header has room for a spoken item's chapter.
-          if (kind.isSpoken && compact && compactProgress == null)
-            PlayerSpokenDetails(
-              kind: kind,
-              color: colorScheme.onSurface.withValues(alpha: 0.72),
+              ],
             ),
-          if (!compact && progress < 1.0)
-            SizeTransition(
-              sizeFactor: AlwaysStoppedAnimation(1.0 - progress),
-              alignment: AlignmentDirectional.topStart,
-              child: FadeTransition(
-                opacity: AlwaysStoppedAnimation(
-                  (1.0 - progress * 2.5).clamp(0.0, 1.0),
+            // The landscape header has room for a spoken item's chapter.
+            if (kind.isSpoken && landscape) preview,
+            if (!landscape && progress < 1.0)
+              SizeTransition(
+                sizeFactor: AlwaysStoppedAnimation(1.0 - progress),
+                alignment: AlignmentDirectional.topStart,
+                child: FadeTransition(
+                  opacity: AlwaysStoppedAnimation(
+                    (1.0 - progress * 2.5).clamp(0.0, 1.0),
+                  ),
+                  child: preview,
                 ),
-                child: kind.isSong
-                    ? PlayerLyricPreview(
-                        metadata: metadata,
-                        seekPreview: seekPreview,
-                        colorScheme: colorScheme,
-                        onTap: () => onPageChanged(1),
-                      )
-                    : PlayerSpokenDetails(
-                        kind: kind,
-                        color: colorScheme.onSurface.withValues(alpha: 0.72),
-                      ),
               ),
-            ),
-        ],
-      ),
-    );
+          ],
+        ),
+      );
+    };
   }
 
   Widget _mornyeLyricsViewport(

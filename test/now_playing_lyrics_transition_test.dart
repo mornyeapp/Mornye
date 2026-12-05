@@ -5183,9 +5183,21 @@ void main() {
           await tester.tap(toggle);
           await tester.pump();
           expect(tester.getRect(header), expandedBounds);
+          final title = find.descendant(
+            of: header,
+            matching: find.byType(PlayerMetadataTitle),
+          );
+          final preview = find.descendant(
+            of: header,
+            matching: find.byType(PlayerLyricPreview),
+          );
+          final titles = <Widget>{};
+          final previews = <Widget>{};
           var previous = expandedBounds;
           for (var frame = 0; frame < 3; frame++) {
             await tester.pump(const Duration(milliseconds: 80));
+            titles.add(tester.widget(title));
+            previews.add(tester.widget(preview));
             final bounds = tester.getRect(header);
             expect(bounds.top, lessThan(previous.top));
             expect(bounds.left, greaterThan(previous.left));
@@ -5195,6 +5207,8 @@ void main() {
             expect(tester.getRect(play), controlsBounds);
             previous = bounds;
           }
+          expect(titles, hasLength(1));
+          expect(previews, hasLength(1));
           await settlePlayer(tester);
           final cover = tester.getRect(
             find.byKey(const ValueKey('compact-player-artwork')),
