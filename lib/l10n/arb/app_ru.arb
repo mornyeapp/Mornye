@@ -10434,5 +10434,18 @@
         "type": "String"
       }
     }
-  }
+  },
+  "linkPairUsePin": "Использовать PIN",
+  "@linkPairUsePin": {"description": "Label for pairing with the entered PIN"},
+  "linkPairWithoutPin": "Подключить без PIN-кода",
+  "@linkPairWithoutPin": {"description": "Starts pairing without entering a PIN"},
+  "linkPairRequestPending": "Разрешите этот запрос на компьютере, чтобы завершить подключение.",
+  "@linkPairRequestPending": {"description": "Prompt shown while the computer approves pairing"},
+  "linkPairRequestDenied": "Компьютер отклонил запрос на подключение.",
+  "@linkPairRequestDenied": {"description": "Shown when the computer denies pairing"},
+  "linkPairRequestExpired": "Срок действия запроса истёк. Попробуйте ещё раз.",
+  "@linkPairRequestExpired": {"description": "Shown when a pairing request expires"},
+  "linkPairFingerprint": "Проверьте отпечаток компьютера: {fingerprint}",
+  "@linkPairFingerprint": {"description": "The short certificate fingerprint to verify before approval-based pairing", "placeholders": {"fingerprint": {"type": "String"}}}
+
 }

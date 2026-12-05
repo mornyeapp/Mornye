@@ -6334,5 +6334,18 @@
   "optionsEmbeddedCoverSizeOriginal": "Original resolution",
   "@optionsEmbeddedCoverSizeOriginal": {
     "description": "Option that preserves the provider artwork at its original resolution"
-  }
+  },
+  "linkPairUsePin": "使用 PIN",
+  "@linkPairUsePin": {"description": "Label for pairing with the entered PIN"},
+  "linkPairWithoutPin": "无需 PIN 配对",
+  "@linkPairWithoutPin": {"description": "Starts pairing without entering a PIN"},
+  "linkPairRequestPending": "请在电脑上批准此请求以完成配对。",
+  "@linkPairRequestPending": {"description": "Prompt shown while the computer approves pairing"},
+  "linkPairRequestDenied": "电脑拒绝了配对请求。",
+  "@linkPairRequestDenied": {"description": "Shown when the computer denies pairing"},
+  "linkPairRequestExpired": "配对请求已过期，请重试。",
+  "@linkPairRequestExpired": {"description": "Shown when a pairing request expires"},
+  "linkPairFingerprint": "请核对电脑指纹：{fingerprint}",
+  "@linkPairFingerprint": {"description": "The short certificate fingerprint to verify before approval-based pairing", "placeholders": {"fingerprint": {"type": "String"}}}
+
 }

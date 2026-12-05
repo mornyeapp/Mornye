@@ -847,6 +847,40 @@ class LinkClientController extends Notifier<LinkClientState> {
     final result = await ref
         .read(linkPairingApiProvider)
         .pair(target, pin: pin, device: await _identity());
+    return _savePairingResult(target, result, typed: typed);
+  }
+
+  /// Asks an opted-in host to pair this phone after local approval, then
+  /// stores the same pinned connection as PIN pairing.
+  Future<LinkServerRecord> pairWithoutPin(
+    LinkPairingTarget target, {
+    required LinkPairingCancellation cancellation,
+    bool? typed,
+    void Function(bool pending)? onPending,
+  }) async {
+    if (target.info.features?.contains(LinkHostFeatures.pairRequest) != true) {
+      throw const LinkPairingException(LinkPairingError.incompatible);
+    }
+    final result = await ref
+        .read(linkPairingApiProvider)
+        .pairWithoutPin(
+          target,
+          device: await _identity(),
+          cancellation: cancellation,
+          onPending: onPending,
+        );
+    // An approval that arrives as the person cancels is not kept.
+    if (cancellation.isCancelled) {
+      throw const LinkPairingException(LinkPairingError.cancelled);
+    }
+    return _savePairingResult(target, result, typed: typed);
+  }
+
+  Future<LinkServerRecord> _savePairingResult(
+    LinkPairingTarget target,
+    LinkPairingResult result, {
+    required bool? typed,
+  }) async {
     final (record, connection) = await _serial(() async {
       final existing = state.servers
           .where((s) => s.serverId == result.serverId)

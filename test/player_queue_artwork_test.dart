@@ -35,11 +35,19 @@ void main() {
       Directory('${directory.path}/previews'),
     );
     messenger.setMockMethodCallHandler(channel, (call) async {
-      expect(call.method, 'extractCoverToFile');
-      final args = call.arguments as Map;
-      extracted.add(args['audio_path'] as String);
-      await File(args['output_path'] as String).writeAsBytes(png);
-      return jsonEncode({'success': true});
+      switch (call.method) {
+        case 'acquireDownloadDirectory':
+          return 'test-grant';
+        case 'releaseDownloadDirectory':
+          return null;
+        case 'extractCoverToFile':
+          final args = call.arguments as Map;
+          extracted.add(args['audio_path'] as String);
+          File(args['output_path'] as String).writeAsBytesSync(png);
+          return jsonEncode({'success': true});
+        default:
+          fail('Unexpected backend call: ${call.method}');
+      }
     });
   });
 
@@ -59,8 +67,11 @@ void main() {
             .where((widget) => widget.artUri?.contains('/previews/') == true)
             .length ==
         count;
-    for (var turn = 0; turn < 200 && !ready(); turn++) {
-      await tester.runAsync(() => directory.stat());
+    final deadline = DateTime.now().add(const Duration(seconds: 10));
+    while (!ready() && DateTime.now().isBefore(deadline)) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
       await tester.pump();
     }
     expect(ready(), isTrue);

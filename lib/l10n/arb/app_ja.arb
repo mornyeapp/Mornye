@@ -10434,5 +10434,18 @@
         "type": "String"
       }
     }
-  }
+  },
+  "linkPairUsePin": "PIN を使う",
+  "@linkPairUsePin": {"description": "Label for pairing with the entered PIN"},
+  "linkPairWithoutPin": "PINなしでペア設定",
+  "@linkPairWithoutPin": {"description": "Starts pairing without entering a PIN"},
+  "linkPairRequestPending": "ペア設定を完了するには、パソコンでこのリクエストを許可してください。",
+  "@linkPairRequestPending": {"description": "Prompt shown while the computer approves pairing"},
+  "linkPairRequestDenied": "パソコンがペア設定のリクエストを拒否しました。",
+  "@linkPairRequestDenied": {"description": "Shown when the computer denies pairing"},
+  "linkPairRequestExpired": "ペア設定のリクエストが期限切れです。もう一度お試しください。",
+  "@linkPairRequestExpired": {"description": "Shown when a pairing request expires"},
+  "linkPairFingerprint": "パソコンのフィンガープリントを確認してください: {fingerprint}",
+  "@linkPairFingerprint": {"description": "The short certificate fingerprint to verify before approval-based pairing", "placeholders": {"fingerprint": {"type": "String"}}}
+
 }

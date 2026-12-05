@@ -103,7 +103,9 @@ class LinkProfileAccess implements LinkSoundSettingsAccess {
 
   /// This device's picture, or null without one or when it is unreadable.
   Future<LinkProfilePhoto?> photo() async {
-    final path = (await _ref.read(userProfileProvider.future)).photoPath;
+    final profile = await _ref.read(userProfileProvider.future);
+    if (!_ref.mounted) return null;
+    final path = profile.photoPath;
     if (path == null) return null;
     if (_read case (final read, final photo) when read == path) return photo;
     try {
@@ -126,7 +128,9 @@ class LinkProfileAccess implements LinkSoundSettingsAccess {
   Future<LinkSoundValues?> read() async {
     try {
       final profile = await _ref.read(userProfileProvider.future);
+      if (!_ref.mounted) return null;
       final photo = await this.photo();
+      if (!_ref.mounted) return null;
       // A picture that cannot be read is in doubt, not removed.
       if (profile.photoPath != null && photo == null) return null;
       return {
@@ -148,6 +152,7 @@ class LinkProfileAccess implements LinkSoundSettingsAccess {
   @override
   Future<void> apply(List<LinkSoundItem> winners) async {
     final profile = await _ref.read(userProfileProvider.future);
+    if (!_ref.mounted) return;
     var name = profile.name;
     int? nameEditedMs;
     Uint8List? photo;
@@ -167,7 +172,9 @@ class LinkProfileAccess implements LinkSoundSettingsAccess {
         }
         final hash = item.data?['sha256'];
         final staged = _staged;
-        if ((await this.photo())?.sha256 == hash) continue;
+        final localPhoto = await this.photo();
+        if (!_ref.mounted) return;
+        if (localPhoto?.sha256 == hash) continue;
         if (staged == null || staged.sha256 != hash) continue;
         photo = staged.bytes;
         photoEditedMs = item.updatedMs;
@@ -175,6 +182,7 @@ class LinkProfileAccess implements LinkSoundSettingsAccess {
     }
     _staged = null;
     if (nameEditedMs == null && photoEditedMs == null) return;
+    if (!_ref.mounted) return;
     await _ref
         .read(userProfileProvider.notifier)
         .save(

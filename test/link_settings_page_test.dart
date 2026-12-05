@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
@@ -17,6 +18,7 @@ import 'package:mornye/services/link/features/link_metadata_update.dart';
 import 'package:mornye/services/link/features/link_phone_features.dart';
 import 'package:mornye/services/link/features/link_phone_options.dart';
 import 'package:mornye/services/link/link_client_api.dart';
+import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/services/link/link_transfers.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
@@ -171,12 +173,13 @@ void main() {
     test('every pairing error has its own message', () {
       final messages = {
         for (final error in LinkPairingError.values)
-          error: linkPairingErrorMessage(_l10n, error),
+          if (error != LinkPairingError.cancelled)
+            error: linkPairingErrorMessage(_l10n, error),
       };
       expect(messages.values.every((m) => m.isNotEmpty), isTrue);
       expect(
         messages.values.toSet(),
-        hasLength(LinkPairingError.values.length),
+        hasLength(LinkPairingError.values.length - 1),
       );
       expect(
         messages[LinkPairingError.tooManyAttempts],
@@ -403,6 +406,77 @@ void main() {
           // Leaving the page stops discovery.
           await tester.pumpWidget(const SizedBox());
           await tester.pump();
+        },
+      );
+
+      testWidgets(
+        '${mornye ? 'Mornye' : 'Material'}: offers pairing without a PIN when announced',
+        (tester) async {
+          final harness = await pumpPage(tester, mornye: mornye);
+          harness.pairing.targets['10.0.0.3'] = linkTestTarget(
+            'b',
+            host: '10.0.0.3',
+            features: const [LinkHostFeatures.pairRequest],
+          );
+          harness.browser.resolve('b', '10.0.0.3');
+          await _settle(tester);
+
+          await tester.tap(find.text('Desktop b'));
+          await _settle(tester);
+          expect(find.byType(LinkPairMethodDialog), findsOneWidget);
+          expect(find.text(_l10n.linkPairUsePin), findsOneWidget);
+          final fingerprint = linkTestFingerprint('b');
+          expect(
+            find.text(
+              _l10n.linkPairFingerprint(
+                '${fingerprint.substring(0, 4)} ${fingerprint.substring(4, 8)}',
+              ),
+            ),
+            findsOneWidget,
+          );
+
+          await tester.tap(find.text(_l10n.linkPairWithoutPin));
+          await _settle(tester);
+
+          expect(find.byType(LinkPairRequestDialog), findsNothing);
+          expect(harness.pairing.pins, isEmpty);
+          expect(harness.pairing.requestPending, [true, false]);
+          expect(find.text(_l10n.linkPaired('Desktop b')), findsOneWidget);
+          expect(harness.sessions.single.server.serverId, 'b');
+        },
+      );
+
+      testWidgets(
+        '${mornye ? 'Mornye' : 'Material'}: Back while waiting cancels the pairing request',
+        (tester) async {
+          final harness = await pumpPage(tester, mornye: mornye);
+          final hold = harness.pairing.requestHold = Completer<void>();
+          harness.pairing.targets['10.0.0.3'] = linkTestTarget(
+            'b',
+            host: '10.0.0.3',
+            features: const [LinkHostFeatures.pairRequest],
+          );
+          harness.browser.resolve('b', '10.0.0.3');
+          await _settle(tester);
+
+          await tester.tap(find.text('Desktop b'));
+          await _settle(tester);
+          await tester.tap(find.text(_l10n.linkPairWithoutPin));
+          await _settle(tester);
+          expect(find.byType(LinkPairRequestDialog), findsOneWidget);
+          final cancellation = harness.pairing.requestCancellations.single;
+          expect(cancellation.isCancelled, isFalse);
+
+          await tester.binding.handlePopRoute();
+          await _settle(tester);
+          expect(find.byType(LinkPairRequestDialog), findsNothing);
+          expect(cancellation.isCancelled, isTrue);
+
+          // The host approves after the dialog is gone: nothing is paired.
+          hold.complete();
+          await _settle(tester);
+          expect(harness.sessions, isEmpty);
+          expect(find.text(_l10n.linkPaired('Desktop b')), findsNothing);
         },
       );
     }
