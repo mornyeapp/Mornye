@@ -86,7 +86,7 @@ Future<void> _pump(WidgetTester tester, {required bool desktop}) async {
 }
 
 void main() {
-  testWidgets('a Mornye computer sets Settings rows small and without cards', (
+  testWidgets('a Mornye computer sets Settings rows in a gray group box', (
     tester,
   ) async {
     await _pump(tester, desktop: true);
@@ -97,12 +97,35 @@ void main() {
     expect(
       (title.style ?? DefaultTextStyle.of(context).style).fontSize ??
           Theme.of(context).textTheme.bodyLarge!.fontSize,
-      13,
+      15,
     );
-    expect(Theme.of(context).textTheme.bodyLarge!.fontSize, 13);
-    expect(Theme.of(context).textTheme.titleLarge!.fontSize, 15);
+    expect(Theme.of(context).textTheme.bodyLarge!.fontSize, 15);
+    expect(Theme.of(context).textTheme.titleLarge!.fontSize, 17);
 
-    // The switch is the small one.
+    // Both rows sit in one rounded box, with a hairline only between them.
+    final box = find.ancestor(
+      of: find.text('Example switch'),
+      matching: find.byWidgetPredicate(
+        (widget) =>
+            widget is Material &&
+            widget.color == MornyeSettingsTheme.desktopGroupColor(context),
+      ),
+    );
+    expect(box, findsOneWidget);
+    expect(
+      find.descendant(of: box, matching: find.text('Example choice')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: box, matching: find.byType(Divider)),
+      findsOneWidget,
+    );
+    final boxRect = tester.getRect(box);
+    final page = tester.getRect(find.byType(ListView));
+    expect(boxRect.left - page.left, MornyeSettingsTheme.desktopColumnEdge);
+    expect(page.right - boxRect.right, MornyeSettingsTheme.desktopColumnEdge);
+
+    // The switch is the desktop one.
     expect(
       tester.getSize(find.byType(AppSwitch)).height,
       AppSwitch.desktopHeight,
@@ -161,7 +184,7 @@ void main() {
 
   for (final desktop in [true, false]) {
     testWidgets(
-      'an order row is ${desktop ? 'plain on a computer' : 'a card '
+      'an order row is ${desktop ? 'a group box row on a computer' : 'a card '
                 'on a phone'}',
       (tester) async {
         debugDesktopPlatformOverride = desktop;
@@ -215,11 +238,12 @@ void main() {
           matching: find.byType(Divider),
         );
         if (desktop) {
-          expect(fills, findsNothing);
+          // Each row is a slice of one gray box.
+          expect(fills, findsNWidgets(2));
           // One hairline, between the two rows.
           expect(rules, findsOneWidget);
           // The column's edge, the row's padding and the number's slot.
-          expect(tester.getTopLeft(find.text('Example source 1')).dx, 34);
+          expect(tester.getTopLeft(find.text('Example source 1')).dx, 56);
         } else {
           expect(fills, findsNWidgets(2));
           expect(rules, findsNothing);

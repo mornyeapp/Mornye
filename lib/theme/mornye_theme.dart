@@ -586,8 +586,8 @@ class _DesktopSettingsScope extends InheritedTheme {
 }
 
 /// Settings uses iOS's inset grouped surfaces while the music library keeps
-/// its artwork-led, plain background. On a computer it is a plain list in
-/// the desktop's small type instead ([desktopList]).
+/// its artwork-led, plain background. On a computer its groups are gray
+/// boxes in the desktop's type instead ([desktopList]).
 class MornyeSettingsTheme extends StatelessWidget {
   const MornyeSettingsTheme({super.key, required this.child});
 
@@ -598,17 +598,31 @@ class MornyeSettingsTheme extends StatelessWidget {
   static final _sheetThemes = Expando<ThemeData>();
   static final _desktopThemes = Expando<ThemeData>();
 
-  /// Whether Settings draws as a computer's list here: plain rows parted by
-  /// hairlines on the page's own background, in the desktop's small type.
+  /// Whether Settings draws as a computer's list here: each group a rounded
+  /// gray box of rows parted by hairlines, in the desktop's type.
   static bool desktopList(BuildContext context) =>
       context.getInheritedWidgetOfExactType<_DesktopSettingsScope>() != null;
 
-  /// The widest a computer's Settings page runs, from its pane's leading
-  /// edge: rows read across a short line, not across a full-screen window.
-  static const double desktopColumnWidth = 740;
+  /// The widest a computer's Settings page runs, centered in its pane: rows
+  /// read across a short line, not across a full-screen window.
+  static const double desktopColumnWidth = 1080;
 
-  /// A group's inset from the page's edge on a computer.
-  static const double desktopColumnEdge = 10;
+  /// A group's inset from either side of the page on a computer.
+  static const double desktopColumnEdge = 20;
+
+  /// The corner radius of a computer's Settings group.
+  static const double desktopGroupRadius = 10;
+
+  /// The fill of a computer's Settings group: a step lighter than the page
+  /// in the dark, pure black included, and a step darker in the light.
+  static Color desktopGroupColor(BuildContext context) {
+    final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
+    return Color.alphaBlend(
+      theme.colorScheme.onSurface.withValues(alpha: dark ? 0.08 : 0.045),
+      theme.scaffoldBackgroundColor,
+    );
+  }
 
   static ThemeData _desktopTheme(ThemeData theme) {
     final text = theme.textTheme;
@@ -620,26 +634,30 @@ class MornyeSettingsTheme extends StatelessWidget {
           height: 1.25,
         );
     return theme.copyWith(
+      // Hairlines that read on a group box's gray as well as on the page.
+      colorScheme: theme.colorScheme.copyWith(
+        outlineVariant: theme.colorScheme.onSurface.withValues(alpha: 0.1),
+      ),
       textTheme: text.copyWith(
-        titleLarge: sized(text.titleLarge, 15, FontWeight.w600),
-        titleMedium: sized(text.titleMedium, 13, FontWeight.w600),
-        titleSmall: sized(text.titleSmall, 12, FontWeight.w600),
-        bodyLarge: sized(text.bodyLarge, 13),
-        bodyMedium: sized(text.bodyMedium, 11),
-        bodySmall: sized(text.bodySmall, 11),
-        labelLarge: sized(text.labelLarge, 13),
-        labelMedium: sized(text.labelMedium, 11),
+        titleLarge: sized(text.titleLarge, 17, FontWeight.w600),
+        titleMedium: sized(text.titleMedium, 15, FontWeight.w600),
+        titleSmall: sized(text.titleSmall, 13, FontWeight.w600),
+        bodyLarge: sized(text.bodyLarge, 15),
+        bodyMedium: sized(text.bodyMedium, 13),
+        bodySmall: sized(text.bodySmall, 13),
+        labelLarge: sized(text.labelLarge, 14),
+        labelMedium: sized(text.labelMedium, 12),
       ),
       extensions: [
         for (final extension in theme.extensions.values)
           if (extension is AppTokens)
             extension.copyWith(
-              rowPaddingH: 8,
-              rowPaddingV: 6,
-              rowPaddingVCompact: 6,
-              rowMinHeight: 22,
-              rowChevronSize: 12,
-              minTouchTarget: 24,
+              rowPaddingH: 14,
+              rowPaddingV: 10,
+              rowPaddingVCompact: 9,
+              rowMinHeight: 26,
+              rowChevronSize: 13,
+              minTouchTarget: 28,
             )
           else
             extension,

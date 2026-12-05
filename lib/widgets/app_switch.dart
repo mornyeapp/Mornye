@@ -52,7 +52,7 @@ class AppSwitch extends StatelessWidget {
       onChanged: onChanged,
       semanticLabel: semanticLabel,
     );
-    // A computer's Settings takes the small switch.
+    // A computer's Settings takes a smaller switch.
     return MornyeSettingsTheme.desktopList(context)
         ? SizedBox(
             height: desktopHeight,
@@ -62,7 +62,7 @@ class AppSwitch extends StatelessWidget {
   }
 
   /// The switch's height in a computer's Settings.
-  static const double desktopHeight = 22;
+  static const double desktopHeight = 24;
 }
 
 class _MornyeSwitch extends StatefulWidget {
@@ -257,8 +257,12 @@ class _MornyeSwitchState extends State<_MornyeSwitch>
     final fade = MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
         : MornyeMotion.effectsFast.duration;
+    // A computer's group box is lighter than a phone's, so its dark track is
+    // iOS's translucent fill rather than the gray it gives on a phone.
     final inactive = scheme.brightness == Brightness.dark
-        ? const Color(0xff39393d)
+        ? (MornyeSettingsTheme.desktopList(context)
+              ? const Color(0x5c787880)
+              : const Color(0xff39393d))
         : const Color(0xff8e8e93);
     _followValue();
 

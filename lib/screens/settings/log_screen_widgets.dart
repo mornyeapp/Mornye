@@ -164,7 +164,7 @@ class _LogEntryTile extends StatelessWidget {
             ),
           ),
         ),
-        if (showDivider && !settingsRowsConnected(context))
+        if (showDivider && !settingsRowHidesDivider(context))
           Divider(
             height: 1,
             indent: form ? 8 : 20,

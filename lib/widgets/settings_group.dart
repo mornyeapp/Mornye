@@ -202,6 +202,15 @@ class _SettingsSearchTargetState extends State<SettingsSearchTarget> {
 bool settingsRowsConnected(BuildContext context) =>
     context.dependOnInheritedWidgetOfExactType<_ConnectedRowsScope>() != null;
 
+/// Whether a row leaves out its own divider: in a connected group, or in a
+/// computer's group box that draws the hairlines or ends with the row.
+bool settingsRowHidesDivider(BuildContext context) =>
+    settingsRowsConnected(context) ||
+    (context
+            .dependOnInheritedWidgetOfExactType<_GroupRowScope>()
+            ?.hidesDivider ??
+        false);
+
 /// Horizontal margin of settings content on a surface [maxWidth] wide: the
 /// 16dp edge plus the wide-layout centering inset. Groups, section headers,
 /// info cards and page-level buttons share it so their edges line up, also
@@ -256,6 +265,18 @@ class _ConnectedRowsScope extends InheritedWidget {
 
   @override
   bool updateShouldNotify(_ConnectedRowsScope oldWidget) => false;
+}
+
+/// Marks each row of a computer's group box, telling it whether to drop its
+/// own divider.
+class _GroupRowScope extends InheritedWidget {
+  const _GroupRowScope({required this.hidesDivider, required super.child});
+
+  final bool hidesDivider;
+
+  @override
+  bool updateShouldNotify(_GroupRowScope oldWidget) =>
+      hidesDivider != oldWidget.hidesDivider;
 }
 
 class SettingsGroup extends StatelessWidget {
@@ -318,8 +339,47 @@ class SettingsGroup extends StatelessWidget {
           );
 
     if (MornyeSettingsTheme.desktopList(context)) {
-      // A computer's rows sit on the page itself, parted by their hairlines.
-      return inset(child);
+      // A computer's rows sit in a gray box with a hairline between each,
+      // custom rows included. A hand-built form keeps its own dividers, and
+      // every row takes the scope so it keeps its state as the last changes.
+      final hairlines = !children.any(
+        (child) => child is SizedBox || child is Divider,
+      );
+      final last = children.length - 1;
+      final rowInset = context.tokens.rowPaddingH;
+      return Padding(
+        padding: margin == null
+            ? const EdgeInsets.symmetric(vertical: 2)
+            : EdgeInsets.zero,
+        child: inset(
+          Material(
+            color: MornyeSettingsTheme.desktopGroupColor(context),
+            clipBehavior: Clip.antiAlias,
+            borderRadius: BorderRadius.circular(
+              MornyeSettingsTheme.desktopGroupRadius,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final (index, row) in children.indexed) ...[
+                  if (hairlines && index > 0)
+                    Divider(
+                      height: 1,
+                      thickness: 1,
+                      indent: rowInset,
+                      endIndent: rowInset,
+                      color: colorScheme.outlineVariant,
+                    ),
+                  _GroupRowScope(
+                    hidesDivider: hairlines || index == last,
+                    child: row,
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      );
     }
 
     if (glass && context.isMornye) {
@@ -468,14 +528,21 @@ class SliverSettingsGroup extends StatelessWidget {
       final first = index == 0;
       final last = index == itemCount - 1;
       final mornye = context.isMornye;
+      // A computer's run is one of its Settings group boxes.
+      final desktop = MornyeSettingsTheme.desktopList(context);
+      final end = Radius.circular(
+        desktop ? MornyeSettingsTheme.desktopGroupRadius : 28,
+      );
       final radius = mornye
           ? BorderRadius.vertical(
-              top: first ? const Radius.circular(28) : Radius.zero,
-              bottom: last ? const Radius.circular(28) : Radius.zero,
+              top: first ? end : Radius.zero,
+              bottom: last ? end : Radius.zero,
             )
           : connectedRowRadius(context, first: first, last: last);
       final row = Material(
-        color: settingsGroupColor(context),
+        color: desktop
+            ? MornyeSettingsTheme.desktopGroupColor(context)
+            : settingsGroupColor(context),
         clipBehavior: Clip.antiAlias,
         borderRadius: radius,
         child: itemBuilder(context, index),
@@ -746,7 +813,7 @@ class SettingsItem extends StatelessWidget {
             ),
           ),
         ),
-        if (showDivider && !settingsRowsConnected(context))
+        if (showDivider && !settingsRowHidesDivider(context))
           Divider(
             height: 1,
             indent: showIcon
@@ -883,7 +950,7 @@ class SettingsSwitchItem extends StatelessWidget {
             ),
           ),
         ),
-        if (showDivider && !settingsRowsConnected(context))
+        if (showDivider && !settingsRowHidesDivider(context))
           Divider(
             height: 1,
             indent: showIcon
@@ -1353,7 +1420,7 @@ class SettingsSegmentedRow extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           content,
-          if (showDivider && !settingsRowsConnected(context))
+          if (showDivider && !settingsRowHidesDivider(context))
             Divider(
               height: 1,
               indent: showIcon

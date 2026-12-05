@@ -37,6 +37,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 
 ### Improved
 
+- **Easier to read Settings on a computer**: In the Mornye style, each section of Settings is now a rounded gray box with a thin line between its rows, also on a pure black window. The text and switches are larger, and the page fills the window with even margins on both sides instead of leaving an empty strip on the right.
 - **Album notes in the header on a computer**: In the Mornye style, an album's or a show's notes now sit in its header, just over the play buttons, in three lines that end with *MORE* when there is more to read.
 - **Apple Lossless on more phones**: ALAC songs now play on Android phones that cannot decode them on their own. On iPhone, iPad and Mac, a song the system player cannot open is tried again from a temporary FLAC copy.
 - **Android Auto with a large Library**: Long lists show 50 items at a time with *Show more*, so they finish loading in the car. Songs loads even when Mornye has not played anything yet, and picking a song keeps the whole album or playlist in the queue.

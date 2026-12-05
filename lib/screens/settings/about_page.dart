@@ -489,7 +489,7 @@ class _ContributorItem extends StatelessWidget {
             ),
           ),
         ),
-        if (showDivider && !settingsRowsConnected(context))
+        if (showDivider && !settingsRowHidesDivider(context))
           Divider(
             height: 1,
             thickness: 1,
@@ -849,7 +849,7 @@ class _AboutSettingsItem extends StatelessWidget {
             ),
           ),
         ),
-        if (showDivider && !settingsRowsConnected(context))
+        if (showDivider && !settingsRowHidesDivider(context))
           Divider(
             height: 1,
             thickness: 1,

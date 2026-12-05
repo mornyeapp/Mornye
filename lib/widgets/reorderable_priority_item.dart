@@ -208,66 +208,78 @@ class ReorderablePriorityItem extends StatelessWidget {
   }
 
   /// A computer's Settings row: a gray number, the name over its note, a
-  /// small handle and a hairline below; the whole row drags.
+  /// small handle and a hairline below, in the run's gray group box; the
+  /// whole row drags.
   Widget _desktopRow(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final tokens = context.tokens;
     final trailing = this.trailing;
+    const end = Radius.circular(MornyeSettingsTheme.desktopGroupRadius);
     return ReorderableDragStartListener(
       index: index,
       child: MouseRegion(
         cursor: SystemMouseCursors.grab,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: tokens.rowPaddingH,
-                vertical: tokens.rowPaddingV,
-              ),
-              child: Row(
-                children: [
-                  SizedBox(
-                    width: 16,
-                    child: Text(
-                      '${index + 1}',
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: colorScheme.onSurfaceVariant,
+        child: Material(
+          color: MornyeSettingsTheme.desktopGroupColor(context),
+          borderRadius: BorderRadius.vertical(
+            top: isFirst ? end : Radius.zero,
+            bottom: isLast ? end : Radius.zero,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal: tokens.rowPaddingH,
+                  vertical: tokens.rowPaddingV,
+                ),
+                child: Row(
+                  children: [
+                    SizedBox(
+                      width: 22,
+                      child: Text(
+                        '${index + 1}',
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: colorScheme.onSurfaceVariant,
+                        ),
                       ),
                     ),
-                  ),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(name, style: theme.textTheme.bodyLarge),
-                        Text(
-                          subtitle,
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: colorScheme.onSurfaceVariant,
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(name, style: theme.textTheme.bodyLarge),
+                          Text(
+                            subtitle,
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: colorScheme.onSurfaceVariant,
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
-                  ),
-                  if (trailing != null) ...[trailing, const SizedBox(width: 8)],
-                  AppIcon.adaptive(
-                    Icons.drag_handle,
-                    size: 14,
-                    color: colorScheme.onSurfaceVariant,
-                  ),
-                ],
+                    if (trailing != null) ...[
+                      trailing,
+                      const SizedBox(width: 8),
+                    ],
+                    AppIcon.adaptive(
+                      Icons.drag_handle,
+                      size: 16,
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  ],
+                ),
               ),
-            ),
-            if (!isLast)
-              Divider(
-                height: 1,
-                indent: tokens.rowPaddingH,
-                endIndent: tokens.rowPaddingH,
-                color: colorScheme.outlineVariant,
-              ),
-          ],
+              if (!isLast)
+                Divider(
+                  height: 1,
+                  indent: tokens.rowPaddingH,
+                  endIndent: tokens.rowPaddingH,
+                  color: colorScheme.outlineVariant,
+                ),
+            ],
+          ),
         ),
       ),
     );

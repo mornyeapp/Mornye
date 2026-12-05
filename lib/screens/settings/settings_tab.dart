@@ -837,8 +837,8 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
                       return LayoutBuilder(
                         builder: (context, constraints) {
                           final mediaQuery = MediaQuery.of(context);
-                          // A computer's page keeps to a column at the
-                          // pane's leading edge.
+                          // A computer's page fills the pane up to a column
+                          // width, centered beyond it.
                           final width = MornyeSettingsTheme.desktopList(context)
                               ? min(
                                   constraints.maxWidth,
@@ -847,7 +847,6 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
                               : constraints.maxWidth;
                           // Pages measure the detail pane, not the window.
                           return Align(
-                            alignment: AlignmentDirectional.centerStart,
                             child: SizedBox(
                               width: width,
                               child: MediaQuery(
@@ -1338,7 +1337,10 @@ class _CategoryRow extends StatelessWidget {
                             title,
                             style:
                                 (desktop
-                                        ? textTheme.bodyLarge
+                                        // The app sidebar's 13 pt.
+                                        ? textTheme.bodyLarge?.copyWith(
+                                            fontSize: 13,
+                                          )
                                         : mornye
                                         ? textTheme.bodyMedium
                                         : textTheme.labelLarge)
@@ -1358,6 +1360,7 @@ class _CategoryRow extends StatelessWidget {
                               subtitle!,
                               style: textTheme.bodySmall?.copyWith(
                                 color: secondary,
+                                fontSize: desktop ? 11 : null,
                               ),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
