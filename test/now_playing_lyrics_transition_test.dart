@@ -729,12 +729,12 @@ void main() {
     }),
   );
 
-  testWidgets('landscape artwork preference leaves a wide portrait player '
+  testWidgets('landscape artwork preference leaves a tablet held upright '
       'unchanged', (tester) async {
     await pumpNowPlaying(
       tester,
       theme: AppTheme.light(),
-      size: const Size(900, 1000),
+      size: const Size(800, 1280),
     );
     mediaItems.add(item('first'));
     await settlePlayer(tester);
@@ -752,6 +752,41 @@ void main() {
     expect(find.byType(SyncedLyricsView), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  // Foldable inner screens held upright and on their side, then a tablet
+  // held upright.
+  for (final (size, twoPane) in [
+    (const Size(750, 832), true),
+    (const Size(859, 954), true),
+    (const Size(933, 704), true),
+    (const Size(800, 1280), false),
+  ]) {
+    for (final mornye in [false, true]) {
+      testWidgets('the player at $size puts the cover beside the controls: '
+          '$twoPane (Mornye: $mornye)', (tester) async {
+        await pumpNowPlaying(
+          tester,
+          theme: mornye ? MornyeTheme.build(Brightness.dark) : AppTheme.light(),
+          size: size,
+        );
+        mediaItems.add(item('first'));
+        await settlePlayer(tester);
+        if (!mornye) {
+          ProviderScope.containerOf(
+            tester.element(find.byType(NowPlayingScreen)),
+          ).read(settingsProvider.notifier).setLandscapeLyricsArtwork(true);
+          await settlePlayer(tester);
+        }
+        expect(
+          mornye
+              ? find.byType(MornyeLandscapePlayer)
+              : find.byKey(const ValueKey('material-landscape-artwork-lyrics')),
+          twoPane ? findsOneWidget : findsNothing,
+        );
+        expect(tester.takeException(), isNull);
+      });
+    }
+  }
 
   testWidgets('Material plays motion artwork only as the full-screen cover', (
     tester,

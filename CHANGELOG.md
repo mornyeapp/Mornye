@@ -37,6 +37,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 
 - **Apple Lossless on more phones**: ALAC songs now play on Android phones that cannot decode them on their own. On iPhone, iPad and Mac, a song the system player cannot open is tried again from a temporary FLAC copy.
 - **Android Auto with a large Library**: Long lists show 50 items at a time with *Show more*, so they finish loading in the car. Songs loads even when Mornye has not played anything yet, and picking a song keeps the whole album or playlist in the queue.
+- **The player on an open foldable**: On the inner screen of a phone like the Galaxy Z Fold, the player now puts the cover on one side and the controls, lyrics or queue on the other, also when you hold it upright. Tablets held upright keep one column.
 - **Autoplay keeps the mood**: Songs added after your queue stay closer to its genre and sound. Christmas songs follow Christmas songs, and older matches get a turn before songs that break the mood.
 - **Library on phones**: In the Mornye style, the Library's list of sections now has smaller text, white icons, shorter rows and a quieter arrow, so more of it fits on screen.
 - **Page buttons on phones**: In the Mornye style, the back button and the buttons at the top of an opened page now sit on round glass with white symbols, as on albums and playlists, instead of bare blue symbols.
