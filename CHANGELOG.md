@@ -11,7 +11,7 @@ first: the dialog stops at 2000 characters in versions before 5.4.5 and at
 Versions 4.9.7 to 5.4.0 have their notes on the
 [releases page](https://github.com/mornyeapp/Mornye/releases).
 
-## [Unreleased]
+## [5.5.1] - Unreleased
 
 ### Added
 
@@ -24,6 +24,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Hide the status bar**: Turn on *Settings > Appearance > Hide status bar* on a phone or tablet and Mornye uses the top of the screen too. Swipe down from the top to see the clock and battery for a moment.
 - **Keep Play silent with nothing queued**: When a car, headphones or the phone's media controls ask to play and there is no queue to pick up, Mornye plays your Library shuffled. If your car starts music on its own as it connects, turn off *Settings > Playback > Shuffle Library when nothing is queued*. Voice requests still play.
 - **AI/ML API for lyrics translation**: AI translation of lyrics can now use AI/ML API with your own key, next to OpenAI, OpenRouter, Google Gemini and Anthropic Claude. Its model list shows only the models that can translate text.
+- **Word-by-word lyrics from your music server**: Lyrics from an OpenSubsonic server now light up word by word when the server has word timing. A duet line keeps every singer's words.
 - **Save podcast episodes to a folder**: On a computer or an Android phone, choose an episode folder in the podcast settings. New downloads are saved there in a folder per show, named after the episode, so file managers and other apps can open them. On a computer, an episode's menu can also show its file in the folder.
 - **More places to play over Link**: When the paired device can play on others too, such as its speaker, a browser tab or a cast receiver, the Devices sheet lists them all and moves the music to the one you choose.
 - **Reach a Link device away from home**: On the Link page, tap *Public address* under a paired device and enter an address that starts with https://. Your phone connects through it when it is not on your home network, and the device's status then says *Connected over the internet*. Mornye checks that the address answers as the same device and otherwise stays on your home network.
@@ -31,6 +32,9 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 
 ### Improved
 
+- **Apple Lossless on more phones**: ALAC songs now play on Android phones that cannot decode them on their own. On iPhone, iPad and Mac, a song the system player cannot open is tried again from a temporary FLAC copy.
+- **Android Auto with a large Library**: Long lists show 50 items at a time with *Show more*, so they finish loading in the car. Songs loads even when Mornye has not played anything yet, and picking a song keeps the whole album or playlist in the queue.
+- **Autoplay keeps the mood**: Songs added after your queue stay closer to its genre and sound. Christmas songs follow Christmas songs, and older matches get a turn before songs that break the mood.
 - **Library on phones**: In the Mornye style, the Library's list of sections now has smaller text, white icons, shorter rows and a quieter arrow, so more of it fits on screen.
 - **Page buttons on phones**: In the Mornye style, the back button and the buttons at the top of an opened page now sit on round glass with white symbols, as on albums and playlists, instead of bare blue symbols.
 - **Empty pages on phones**: In the Mornye style, an empty page has a larger title and offers its next step as a blue text button instead of a filled one.
@@ -133,6 +137,9 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 ### Fixed
 
 - **Mornye Link on Android** could close the app when a nearby device disappeared while its connection details were being monitored.
+- **Moving playback over Link from a phone**: After you moved the music from your phone, the other device could still show it as stopped. It now shows the phone playing, and short seeks are confirmed.
+- **Lyrics with blank braille spaces**: Some lyrics separate words with an invisible braille character. Those words now show with a space between them and light up one by one.
+- **NAS downloads in two formats**: When a NAS folder held the same song as two files in different formats, a scan counted them as one song. Both now show in the Library.
 - **Select All in the Library** now selects every song that matches your filters, even when you have only scrolled through the first 300.
 - **Saving playlists and backups on Linux** now opens a Save dialog. You can choose the file name and folder, or cancel the export.
 - **Linux windows on Wayland** now open without waiting for a hidden window to draw. Moving the window between monitors with different scales keeps the interface at the correct size.
