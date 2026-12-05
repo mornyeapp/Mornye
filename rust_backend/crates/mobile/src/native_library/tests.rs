@@ -617,6 +617,29 @@ fn snapshot_keeps_legacy_sentinel_and_backfills_only_current_missing_timestamps(
 }
 
 #[test]
+fn mapper_uses_database_column_order_and_leaves_unknown_columns_null() {
+    use rusqlite::types::Value as SqlValue;
+
+    let columns = ["album_artist", "future_field", "source_id", "track_name"].map(str::to_owned);
+    let columns = scan_columns(&columns);
+    let mut values = Vec::new();
+    for id in ["first", "second"] {
+        let mut row = track(id, "/music/song.flac");
+        row["future_field"] = json!("not a mapped field");
+        encode_sql_row(&mut row, "nas", &columns, &mut values).unwrap();
+        assert_eq!(
+            values,
+            [
+                SqlValue::Null,
+                SqlValue::Null,
+                SqlValue::Text("nas".to_owned()),
+                SqlValue::Text(format!("Track {id}")),
+            ]
+        );
+    }
+}
+
+#[test]
 fn mapper_preserves_null_artist_flags_and_replaygain_contract() {
     let mut row = track("full", "/music/full.flac");
     row["explicit"] = json!(1);
