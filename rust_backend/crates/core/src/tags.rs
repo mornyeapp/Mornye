@@ -506,6 +506,40 @@ mod tests {
                 }
             }
         }
+
+        // ALAC details were measured by file size, covers and all.
+        let bytes = [
+            atom(b"ftyp", b"M4A \0\0\0\0"),
+            atom(b"moov", &track(b"soun", b"alac", 2, 0)),
+            atom(b"mdat", &vec![0; 250_000]),
+        ]
+        .concat();
+        let mut reader = Cursor::new(&bytes);
+        let scan = read_library_metadata(&mut reader, "song.m4a", "", "", 0, &|| Ok(())).unwrap();
+        let full = read_file_metadata(&mut reader, "song.m4a", "", &|| Ok(())).unwrap();
+        assert_eq!(scan["format"], "alac");
+        assert_eq!(scan["bitrate"], 120);
+        assert_eq!(full["bitrate"], 120);
+
+        // Without a sample table only mdat counts, not a cover in moov.
+        let bytes = [
+            atom(b"ftyp", b"M4A \0\0\0\0"),
+            atom(
+                b"moov",
+                &[
+                    track(b"soun", b"alac", 0, 0),
+                    atom(b"udta", &vec![0x42; 500_000]),
+                ]
+                .concat(),
+            ),
+            atom(b"mdat", &vec![0; 250_000]),
+        ]
+        .concat();
+        let mut reader = Cursor::new(&bytes);
+        let scan = read_library_metadata(&mut reader, "song.m4a", "", "", 0, &|| Ok(())).unwrap();
+        let full = read_file_metadata(&mut reader, "song.m4a", "", &|| Ok(())).unwrap();
+        assert_eq!(scan["bitrate"], 1000);
+        assert_eq!(full["bitrate"], 1000);
     }
 
     #[test]

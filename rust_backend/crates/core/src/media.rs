@@ -4,7 +4,9 @@ mod audio;
 pub mod hires;
 pub(crate) mod mp4;
 
-pub(crate) use audio::{adts_quality, is_adts_frame, mp3_quality, ogg_quality, riff_quality};
+pub(crate) use audio::{
+    adts_quality, is_adts_frame, mp3_quality, ogg_quality, riff_quality, trailing_tag_bytes,
+};
 
 use serde::Serialize;
 use std::io::{Read, Seek, SeekFrom};
@@ -49,7 +51,21 @@ pub fn probe_quality(
             return Err("first block is not STREAMINFO".into());
         }
         let info = read_go::<34>(file).map_err(|e| format!("failed to read STREAMINFO: {e}"))?;
-        return Ok(flac_quality(&info));
+        let mut quality = flac_quality(&info);
+        let mut last = header[0] & 0x80 != 0;
+        // Pictures, padding and tags sit in later blocks, before the frames.
+        while !last {
+            let Ok(block) = read_go::<4>(file) else {
+                return Ok(quality);
+            };
+            last = block[0] & 0x80 != 0;
+            let length = u32::from_be_bytes([0, block[1], block[2], block[3]]);
+            file.seek(SeekFrom::Current(i64::from(length)))
+                .map_err(|e| e.to_string())?;
+        }
+        let start = file.stream_position().map_err(|e| e.to_string())?;
+        quality.bitrate = flac_audio_bitrate(file, start, &quality);
+        return Ok(quality);
     }
     file.seek(SeekFrom::Start(0)).map_err(|e| e.to_string())?;
     let header = read_go::<8>(file).map_err(|e| format!("failed to read header: {e}"))?;
@@ -79,6 +95,26 @@ pub(crate) fn flac_quality(info: &[u8; 34]) -> AudioQuality {
         codec: "flac".into(),
         ..AudioQuality::default()
     }
+}
+
+/// Bits per second of the FLAC frames from `start` to the end, without tags
+/// appended after them.
+pub(crate) fn flac_audio_bitrate(
+    file: &mut (impl Read + Seek),
+    start: u64,
+    quality: &AudioQuality,
+) -> i64 {
+    let Ok(end) = file.seek(SeekFrom::End(0)) else {
+        return 0;
+    };
+    let bytes = end
+        .saturating_sub(start)
+        .saturating_sub(trailing_tag_bytes(file, end));
+    if bytes == 0 || quality.sample_rate <= 0 || quality.total_samples <= 0 {
+        return 0;
+    }
+    let seconds = quality.total_samples as f64 / quality.sample_rate as f64;
+    (bytes as f64 * 8.0 / seconds) as i64
 }
 
 // Go's marker/STREAMINFO reader accepts a file that ends inside the buffer and

@@ -94,8 +94,11 @@ pub(super) fn probe(
         .or_else(|| reader.audio_sample_bitrate(moov, offset).ok().flatten())
     {
         (bps / 1000.0).round() as i64
-    } else if duration > 0 {
-        (size as f64 * 8.0 / duration as f64 / 1000.0).round() as i64
+    } else if duration > 0
+        && let Some(bytes) = reader.media_data_bytes()
+    {
+        // The cover lives in moov; mdat holds the media alone.
+        (bytes as f64 * 8.0 / duration as f64 / 1000.0).round() as i64
     } else {
         0
     };
@@ -129,6 +132,18 @@ impl<R: Read + Seek> Reader<'_, R> {
         }
         let rate = u32::from_be_bytes(read_at(self.file, atom.payload + 8).ok()?);
         (rate > 0).then_some(f64::from(rate))
+    }
+
+    fn media_data_bytes(&mut self) -> Option<u64> {
+        let (mut start, mut bytes) = (0, 0);
+        while start + 8 <= self.size {
+            let atom = self.atom(start, self.size).ok()?;
+            if &atom.kind == b"mdat" {
+                bytes += atom.end.min(self.size) - atom.payload;
+            }
+            start = atom.end;
+        }
+        (bytes > 0).then_some(bytes)
     }
 
     fn sample_table(&mut self, media: Atom) -> Result<Option<Atom>, String> {

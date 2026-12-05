@@ -99,9 +99,8 @@ int? audioMetadataBitrateKbps(Map<String, dynamic> metadata) {
   return kbps != null && kbps >= 16 ? kbps : null;
 }
 
-/// Estimates average stream bitrate without decoding audio. Older SAF-backed
-/// Library rows can therefore be updated with a cheap size query instead of
-/// copying the complete audio file into app cache.
+/// Estimates average bitrate from the file size, covers and tags included.
+/// Only a placeholder until the file is read, as after a conversion.
 int? estimateAverageBitrateKbps({
   required int? fileSizeBytes,
   required int? durationSeconds,
