@@ -136,6 +136,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Select All in the Library** now selects every song that matches your filters, even when you have only scrolled through the first 300.
 - **Saving playlists and backups on Linux** now opens a Save dialog. You can choose the file name and folder, or cancel the export.
 - **Linux windows on Wayland** now open without waiting for a hidden window to draw. Moving the window between monitors with different scales keeps the interface at the correct size.
+- **Empty folders after moving downloads**: When you moved or renamed a downloaded album's folder, Mornye created the old folder again, empty, each time it started. It now leaves the old place alone.
 - **Songs without a track number** no longer come first when a list keeps albums together, such as sorting by Album or Artist. They now follow the album's numbered songs.
 - **Go to Artist from the player**: For some downloaded songs, Go to Artist opened the artist in a service other than the one at the top of your Metadata Priority. It now looks the artist up in your Metadata Priority order, and when two artists share the name it picks the one the song belongs to.
 - **Panels on a computer**: In the Mornye style, a panel such as Details or Speed and pitch let the page behind it show through, so its text was hard to read over colorful covers, most of all in the light theme. Panels are now nearly solid.
