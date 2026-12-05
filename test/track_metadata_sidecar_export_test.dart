@@ -16,6 +16,7 @@ import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/screens/track_metadata_screen.dart';
 import 'package:mornye/services/backend/native_backend_transport.dart';
 import 'package:mornye/services/backend/rust_ffi_backend.dart';
+import 'package:mornye/services/downloaded_embedded_cover_resolver.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
@@ -81,6 +82,19 @@ Future<void> _settleIo(WidgetTester tester) async {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  setUp(() async {
+    await DownloadedEmbeddedCoverResolver.resetMemoryStateForTesting(
+      preservePersistentFiles: true,
+    );
+    DownloadedEmbeddedCoverResolver.setPersistentCacheDirectoryForTesting(null);
+  });
+  tearDown(() async {
+    await DownloadedEmbeddedCoverResolver.resetMemoryStateForTesting(
+      preservePersistentFiles: true,
+    );
+    DownloadedEmbeddedCoverResolver.setPersistentCacheDirectoryForTesting(null);
+  });
+
   const lyrics = '[00:01.00]Lyrics from the imported file';
   final cover = base64Decode(
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==',
@@ -107,6 +121,15 @@ void main() {
         }
         return (directory, source);
       }))!;
+      await DownloadedEmbeddedCoverResolver.resetMemoryStateForTesting(
+        preservePersistentFiles: true,
+      );
+      DownloadedEmbeddedCoverResolver.setPersistentCacheDirectoryForTesting(
+        null,
+      );
+      DownloadedEmbeddedCoverResolver.setPersistentCacheDirectoryForTesting(
+        Directory('${directory.path}/previews'),
+      );
       final audioPath = scenario.saf
           ? 'content://example.documents/tree/root/document/opaque-song'
           : source.path;
@@ -176,6 +199,12 @@ void main() {
         );
       }
       addTearDown(() async {
+        await DownloadedEmbeddedCoverResolver.resetMemoryStateForTesting(
+          preservePersistentFiles: false,
+        );
+        DownloadedEmbeddedCoverResolver.setPersistentCacheDirectoryForTesting(
+          null,
+        );
         debugDesktopPlatformOverride = null;
         RustFfiBackend.debugShared = null;
         messenger.setMockMethodCallHandler(channel, null);
