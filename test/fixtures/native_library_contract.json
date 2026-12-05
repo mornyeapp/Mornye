@@ -99,7 +99,7 @@
         "album_name_norm": "album",
         "album_artist_norm": "artist",
         "match_key": "café i 💫|artist",
-        "album_key": "album|",
+        "album_key": "album|artist",
         "search_text": "café i 💫 artist album artist",
         "sort_genre": "",
         "sort_release": "",

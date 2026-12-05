@@ -241,7 +241,7 @@ class LibraryDatabase {
     String? albumArtist,
     String artistName,
   ) {
-    return '${normalizeLookupText(albumName)}|${normalizeLookupText(albumArtist ?? artistName)}';
+    return sqlite.libraryAlbumKey(albumName, albumArtist, artistName);
   }
 
   /// Removes rows from one source whose normalized path keys already exist in

@@ -14,9 +14,8 @@ class HomePin {
     this.source,
   });
 
-  /// A downloaded or scanned album. [source] is the Library's `local` or
-  /// `downloaded`; a scanned album is known by its [albumKey], a download by
-  /// its names.
+  /// A Library album. Scanned and mixed albums open by [albumKey].
+  /// Download-only pins keep their saved name and artist identity.
   factory HomePin.album({
     required String source,
     required String albumKey,
@@ -26,9 +25,8 @@ class HomePin {
     String? coverFile,
   }) => HomePin(
     kind: HomePinKind.album,
-    // The Library opens every album that is not scanned as a download.
-    source: source == 'local' ? 'local' : 'downloaded',
-    id: source == 'local'
+    source: source == 'local' || source == 'mixed' ? source : 'downloaded',
+    id: source == 'local' || source == 'mixed'
         ? albumKey
         : '${name.trim().toLowerCase()}|${artist.trim().toLowerCase()}',
     title: name,
@@ -112,8 +110,8 @@ class HomePin {
   /// A song file whose own artwork stands in when [cover] is missing.
   final String? coverFile;
 
-  /// Where the songs behind the artwork come from: `local` or `downloaded`.
-  /// It also tells a scanned album from a downloaded one.
+  /// The Library source for artwork and navigation. An album can be
+  /// `local`, `downloaded` or `mixed`.
   final String? source;
 
   /// Identifies the target across saves; two pins with one key are one pin.

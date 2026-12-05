@@ -139,6 +139,11 @@ String normalizeLookupText(String? value) {
   return (value ?? '').trim().toLowerCase();
 }
 
+String libraryAlbumKey(String? album, String? albumArtist, String? artist) {
+  final owner = (albumArtist ?? '').trim().isEmpty ? artist : albumArtist;
+  return '${normalizeLookupText(album)}|${normalizeLookupText(owner)}';
+}
+
 String albumLookupKey(String key, String? albumName) {
   if (albumName == null || key.isEmpty) return key;
   final album = normalizeLookupText(albumName);

@@ -18,12 +18,13 @@ import 'package:mornye/providers/local_library_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/routes/mornye_zoom_route.dart';
-import 'package:mornye/screens/downloaded_album_screen.dart';
+import 'package:mornye/widgets/album_related_shelves.dart'
+    show openLibraryAlbum;
+import 'package:mornye/providers/library_song_reads.dart';
 import 'package:mornye/screens/library_artist_screen.dart';
 import 'package:mornye/screens/library_directory_screen.dart';
 import 'package:mornye/screens/library_mix_screen.dart';
 import 'package:mornye/screens/listening_rewind_screen.dart';
-import 'package:mornye/screens/local_album_screen.dart';
 import 'package:mornye/services/album_completeness.dart';
 import 'package:mornye/services/downloaded_embedded_cover_resolver.dart';
 import 'package:mornye/services/library_database.dart';
@@ -647,30 +648,8 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
     );
   }
 
-  Future<void> _openAlbum(LibraryBrowseEntry entry) async {
-    if (entry.source != 'local') {
-      await pushCardPage<void>(
-        context,
-        (_) => DownloadedAlbumScreen(
-          albumName: entry.name,
-          artistName: entry.artist,
-          coverUrl: entry.cover,
-        ),
-      );
-      return;
-    }
-    Future<List<LocalLibraryItem>> loadTracks() => _loadLocalAlbum(entry);
-
-    await pushCardPage<void>(
-      context,
-      (_) => LocalAlbumScreen(
-        albumName: entry.name,
-        artistName: entry.artist,
-        coverPath: entry.cover,
-        loadTracks: loadTracks,
-      ),
-    );
-  }
+  Future<void> _openAlbum(LibraryBrowseEntry entry) =>
+      openLibraryAlbum(context, entry);
 
   Future<List<LocalLibraryItem>> _loadLocalAlbum(
     LibraryBrowseEntry entry,
@@ -1647,7 +1626,9 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
 
   Future<void> _playAlbum(LibraryBrowseEntry entry) async {
     try {
-      if (entry.source == 'local') {
+      if (entry.source == 'mixed') {
+        await playMixedAlbum(ref, entry.key);
+      } else if (entry.source == 'local') {
         await playLocalAlbum(ref, await _loadLocalAlbum(entry));
       } else {
         await playDownloadedAlbum(
@@ -1665,18 +1646,24 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
   /// and shuffle, pin and add to a playlist, queue, then share.
   Future<void> _showAlbumMenu(LibraryBrowseEntry entry, Offset position) async {
     var songs = const <LocalLibraryItem>[];
+    var items = const <UnifiedLibraryItem>[];
     if (entry.source == 'local') {
       try {
         songs = await _loadLocalAlbum(entry);
+        items = [
+          for (final song in songs) UnifiedLibraryItem.fromLocalLibrary(song),
+        ];
+      } catch (_) {}
+      if (!mounted) return;
+    } else if (entry.source == 'mixed') {
+      try {
+        items = await ref.read(libraryAlbumSongsProvider(entry.key).future);
       } catch (_) {}
       if (!mounted) return;
     }
     final l10n = context.l10n;
     final root = Navigator.of(context, rootNavigator: true).context;
-    final player = ref.read(playerUiEnabledProvider) && songs.isNotEmpty;
-    final items = [
-      for (final song in songs) UnifiedLibraryItem.fromLocalLibrary(song),
-    ];
+    final player = ref.read(playerUiEnabledProvider) && items.isNotEmpty;
     Future<void> enqueue({required bool playNext}) =>
         enqueueLibraryItemsWithFeedback(
           root,
@@ -1703,7 +1690,9 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
             ContextMenuAction(
               icon: Icons.shuffle,
               label: l10n.actionShuffle,
-              onSelected: () => shuffleLocalAlbum(ref, songs),
+              onSelected: () => entry.source == 'mixed'
+                  ? playMixedAlbum(ref, entry.key, shuffle: true)
+                  : shuffleLocalAlbum(ref, songs),
             ),
         ],
         [

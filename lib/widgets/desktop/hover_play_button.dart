@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/models/album_track_order.dart';
 import 'package:mornye/models/download_history.dart';
 import 'package:mornye/providers/music_player_provider.dart';
+import 'package:mornye/providers/library_song_reads.dart';
 import 'package:mornye/providers/playback_provider.dart';
 import 'package:mornye/services/history_database.dart';
 import 'package:mornye/services/library_database.dart';
@@ -262,6 +263,29 @@ class _DesktopCoverHoverState extends State<DesktopCoverHover> {
       ),
     );
   }
+}
+
+/// Plays one album whose tracks come from both Library sources.
+Future<void> playMixedAlbum(
+  WidgetRef ref,
+  String key, {
+  bool shuffle = false,
+}) async {
+  final controller = ref.read(musicPlayerControllerProvider);
+  final items = await ref.read(libraryAlbumSongsProvider(key).future);
+  final media = [
+    for (final item in items)
+      if (item.localItem case final local?)
+        playableFromLocal(local)
+      else if (item.historyItem case final history?)
+        playableFromHistory(history),
+  ];
+  if (media.isEmpty) return;
+  await controller.playAll(
+    media,
+    initialIndex: shuffle ? Random().nextInt(media.length) : 0,
+  );
+  if (shuffle) await controller.setShuffle(true);
 }
 
 /// Plays a downloaded album from its first track, in disc and track order.

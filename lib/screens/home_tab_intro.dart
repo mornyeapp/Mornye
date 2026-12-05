@@ -2207,26 +2207,7 @@ class _HomeLibraryAlbumsShelf extends StatelessWidget {
 }
 
 void _openHomeLibraryAlbum(BuildContext context, LibraryBrowseEntry album) {
-  pushCardPage<void>(
-    context,
-    (_) => album.source == 'local'
-        ? LocalAlbumScreen(
-            albumName: album.name,
-            artistName: album.artist,
-            coverPath: album.cover,
-            loadTracks: () async => [
-              for (final row
-                  in await LibraryDatabase.instance
-                      .getQueueLocalAlbumTracksByKey(album.key))
-                LocalLibraryItem.fromJson(row),
-            ],
-          )
-        : DownloadedAlbumScreen(
-            albumName: album.name,
-            artistName: album.artist,
-            coverUrl: album.cover,
-          ),
-  );
+  openLibraryAlbum(context, album);
 }
 
 /// A Library album's cover for a card that draws it itself: a scanned

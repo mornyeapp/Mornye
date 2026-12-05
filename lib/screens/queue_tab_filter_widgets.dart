@@ -1147,8 +1147,8 @@ extension _QueueTabFilterWidgets on _QueueTabState {
           badgeIcon: Icons.music_note,
           coverUrl: album.coverUrl,
           pin: HomePin.album(
-            source: 'downloaded',
-            albumKey: album.key,
+            source: album.mixedAlbumKey == null ? 'downloaded' : 'mixed',
+            albumKey: album.mixedAlbumKey ?? album.key,
             name: album.albumName,
             artist: album.artistName,
             cover: album.coverUrl,

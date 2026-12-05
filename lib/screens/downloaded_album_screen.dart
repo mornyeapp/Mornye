@@ -105,9 +105,6 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
       ? mornyeCenteredTitleOffset(context)
       : super.titleRevealOffset;
 
-  String get _albumLookupKey =>
-      '${widget.albumName.toLowerCase()}|${widget.artistName.toLowerCase()}';
-
   @override
   void initState() {
     super.initState();
@@ -149,15 +146,7 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
     }
 
     final order = AlbumTrackOrder(
-      allItems.where((item) {
-        final itemArtist =
-            (item.albumArtist != null && item.albumArtist!.isNotEmpty)
-            ? item.albumArtist!
-            : item.artistName;
-        final itemKey =
-            '${item.albumName.toLowerCase()}|${itemArtist.toLowerCase()}';
-        return itemKey == _albumLookupKey;
-      }),
+      allItems,
       discNumber: (track) => track.discNumber,
       trackNumber: (track) => track.trackNumber,
       trackName: (track) => track.trackName,

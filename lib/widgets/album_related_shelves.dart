@@ -15,6 +15,7 @@ import 'package:mornye/screens/downloaded_album_screen.dart';
 import 'package:mornye/screens/extension_collection_screens.dart'
     show ExtensionAlbumScreen;
 import 'package:mornye/screens/library_artist_screen.dart';
+import 'package:mornye/screens/library_mix_screen.dart';
 import 'package:mornye/screens/library_tracks_folder_screen.dart';
 import 'package:mornye/screens/local_album_screen.dart';
 import 'package:mornye/screens/mornye_library_screen.dart'
@@ -297,10 +298,15 @@ class LibraryAlbumRelatedShelves extends ConsumerWidget {
 }
 
 /// Opens a Library album as the Library's album grid does.
-void openLibraryAlbum(BuildContext context, LibraryBrowseEntry album) {
-  pushCardPage<void>(
+Future<void> openLibraryAlbum(
+  BuildContext context,
+  LibraryBrowseEntry album,
+) async {
+  await pushCardPage<void>(
     context,
-    (_) => album.source == 'local'
+    (_) => album.source == 'mixed'
+        ? LibraryMixScreen.album(album: album)
+        : album.source == 'local'
         ? LocalAlbumScreen(
             albumName: album.name,
             artistName: album.artist,

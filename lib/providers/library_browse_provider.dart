@@ -126,6 +126,7 @@ class LibraryBrowseState {
 
 QueueLibraryDbQuery libraryBrowseQuery(LibraryBrowsePageRequest request) =>
     QueueLibraryDbQuery(
+      combineAlbumSources: true,
       limit: request.browse.limit,
       offset: request.offset,
       cursor: request.cursor,

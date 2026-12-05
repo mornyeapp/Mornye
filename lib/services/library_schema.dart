@@ -13,7 +13,7 @@ final _log = AppLogger('LibraryDatabase');
 
 /// Schema lifecycle is independent of collection reads and scan transactions.
 abstract final class LibrarySchema {
-  static const version = 25;
+  static const version = 26;
   static const visibleView = 'library_visible';
   static const searchFtsTable = 'library_search_fts';
   static const lookupSummaryTable = 'library_lookup_summary';
@@ -237,6 +237,16 @@ abstract final class LibrarySchema {
         "AND LOWER(file_path) NOT LIKE '%.opus')",
         [libraryLyricsMetadataScanVersion],
       );
+    }
+    if (oldVersion < 26) {
+      // match_key stores the original normalized track and artist, separated
+      // by one pipe. Slice after the full title, which may itself hold pipes.
+      await db.execute("""
+        UPDATE library SET album_key = album_name_norm || '|' ||
+          substr(match_key, length(track_name_norm) + 2)
+        WHERE album_key = album_name_norm || '|'
+          AND length(match_key) > length(track_name_norm) + 1
+      """);
     }
   }
 

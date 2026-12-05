@@ -130,6 +130,18 @@ Future<void> _openHomePin(
   }
   final Widget screen;
   switch (pin.kind) {
+    case HomePinKind.album when pin.source == 'mixed':
+      screen = LibraryMixScreen.album(
+        album: LibraryBrowseEntry(
+          source: 'mixed',
+          key: pin.id,
+          name: pin.title,
+          artist: pin.subtitle,
+          cover: pin.cover,
+          samplePath: pin.coverFile ?? '',
+          trackCount: 0,
+        ),
+      );
     case HomePinKind.album when pin.source == 'local':
       screen = LocalAlbumScreen(
         albumName: pin.title,

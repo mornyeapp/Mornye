@@ -16,7 +16,7 @@ use std::{
 };
 use unicode_normalization::UnicodeNormalization;
 
-const SCHEMA_VERSION: i64 = 25;
+const SCHEMA_VERSION: i64 = 26;
 const SCAN_VERSION: i64 = 4;
 const BATCH_SIZE: usize = 300;
 const MAX_ROW_BYTES: usize = 16 * 1024 * 1024;
@@ -313,20 +313,14 @@ fn encode_sql_row(
     let album_artist_name = text(row, "albumArtist")?;
     let artist = normalized(artist_name);
     let album = normalized(text(row, "albumName")?);
-    let album_artist = if row["albumArtist"].is_null() {
-        artist.clone()
-    } else {
-        normalized(album_artist_name)
-    };
     let credit_key = artist_key(artist_name);
-    let (search_album_artist, owner_key) =
-        if album_artist.is_empty() || row["albumArtist"].is_null() {
-            (artist.as_str(), credit_key.clone())
-        } else {
-            (album_artist.as_str(), artist_key(album_artist_name))
-        };
+    let (album_artist, owner_key) = if path_keys::dart_trim(album_artist_name).is_empty() {
+        (artist.clone(), credit_key.clone())
+    } else {
+        (normalized(album_artist_name), artist_key(album_artist_name))
+    };
     let search_text = artist_search_text(
-        [&track, &artist, &album, search_album_artist],
+        [&track, &artist, &album, &album_artist],
         &credit_key,
         &owner_key,
     );
