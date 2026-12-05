@@ -258,6 +258,20 @@ void main() {
       );
     });
 
+    test('tells E-AC-3 from AC-4', () async {
+      expect(
+        await dolbyCodecOf(write('atmos.m4a', _mp4('ec-3'))),
+        DolbyCodec.eac3,
+      );
+      expect(
+        await dolbyCodecOf(write('atmos.mp4', _mp4('ac-4'))),
+        DolbyCodec.ac4,
+      );
+      expect(await dolbyCodecOf('${directory.path}/song.EC3'), DolbyCodec.eac3);
+      expect(await dolbyCodecOf('${directory.path}/song.ac4'), DolbyCodec.ac4);
+      expect(await dolbyCodecOf(write('stereo.m4a', _mp4('mp4a'))), isNull);
+    });
+
     test('trusts raw Dolby extensions and refuses everything else', () async {
       for (final name in ['song.ec3', 'song.EAC3', 'song.ac4']) {
         expect(await isDolbyAudioFile('${directory.path}/$name'), isTrue);
@@ -274,18 +288,33 @@ void main() {
     late WindowsDolbyEngineDeck deck;
     Object? windowsConfigureError;
     Object? windowsLoadError;
+    WindowsDolbySupport? support;
+    var supportAsked = 0;
 
-    Future<bool> dolby(String path) async =>
-        path.endsWith('.m4a') || path.endsWith('.ac4');
+    Future<DolbyCodec?> codec(String path) async => path.endsWith('.m4a')
+        ? DolbyCodec.eac3
+        : path.endsWith('.ac4')
+        ? DolbyCodec.ac4
+        : null;
 
     setUp(() {
       mpv = _Deck('mpv');
       windows = [];
       windowsConfigureError = null;
       windowsLoadError = null;
+      support = const WindowsDolbySupport(
+        dolbyDigitalPlus: true,
+        ac4: true,
+        spatialSound: true,
+      );
+      supportAsked = 0;
       deck = WindowsDolbyEngineDeck(
         mpv: mpv,
-        isDolby: dolby,
+        dolbyCodec: codec,
+        loadSupport: () async {
+          supportAsked++;
+          return support;
+        },
         createWindowsMedia: () {
           final created = _Deck('windows')
             ..configureError = windowsConfigureError
@@ -385,6 +414,49 @@ void main() {
       await deck.setFileSource('/other.ac4');
       expect(windows, hasLength(1));
       expect(mpv.calls.last, 'file /other.ac4');
+    });
+
+    test('E-AC-3 without the Windows decoder plays through libmpv', () async {
+      support = const WindowsDolbySupport(
+        dolbyDigitalPlus: false,
+        ac4: true,
+        spatialSound: true,
+      );
+      await deck.setFileSource('/atmos.m4a');
+      expect(deck.activeDeck, same(mpv));
+      expect(windows, isEmpty);
+      expect(mpv.calls.last, 'file /atmos.m4a');
+    });
+
+    test('AC-4 without a decoder fails with the reason', () async {
+      support = const WindowsDolbySupport(
+        dolbyDigitalPlus: true,
+        ac4: false,
+        spatialSound: true,
+      );
+      await expectLater(
+        deck.setFileSource('/song.ac4'),
+        throwsA(isA<DolbyDecoderMissing>()),
+      );
+      expect(windows, isEmpty);
+      expect(mpv.calls, isNot(contains('file /song.ac4')));
+      expect(
+        await deck.queueNextSource('/song.ac4', volume: 1, onStarted: () {}),
+        isFalse,
+      );
+
+      // E-AC-3 still plays through Windows, and the decoders were asked
+      // once.
+      await deck.setFileSource('/atmos.m4a');
+      expect(deck.activeDeck, same(windows.single));
+      expect(supportAsked, 1);
+    });
+
+    test('unknown decoders still offer Dolby songs to Windows', () async {
+      support = null;
+      await deck.setFileSource('/song.ac4');
+      expect(deck.activeDeck, same(windows.single));
+      expect(windows.single.calls, contains('file /song.ac4'));
     });
 
     test('Dolby songs are not queued on libmpv', () async {

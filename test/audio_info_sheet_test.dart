@@ -26,6 +26,7 @@ void main() {
     playbackExclusiveStatus.value = ExclusiveOutputStatus.pending;
     playbackExclusiveOutput.value = false;
     playbackOutputVolume.value = 1;
+    playbackSoftwareOutputGain.value = 1;
     playbackEqualizer.value = const EqualizerSettings();
     // A listing cached by an earlier test belongs to its finished fake zone.
     SafSiblings.instance.forget();
@@ -190,6 +191,16 @@ void main() {
         expect(find.text('Not verified'), findsNothing);
 
         playbackOutputVolume.value = 1;
+        await tester.pumpAndSettle();
+        expect(find.text('Not verified'), findsOneWidget);
+
+        // Windows: the deck applies the Windows volume in exclusive mode.
+        playbackSoftwareOutputGain.value = 0.5;
+        await tester.pumpAndSettle();
+        expect(find.text('No, audio processing is active'), findsOneWidget);
+        expect(find.text('Not verified'), findsNothing);
+
+        playbackSoftwareOutputGain.value = 1;
         await tester.pumpAndSettle();
         expect(find.text('Not verified'), findsOneWidget);
 

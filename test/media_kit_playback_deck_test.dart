@@ -15,6 +15,17 @@ import 'support/fake_mpv_engine.dart';
 Future<void> _settle() =>
     Future<void>.delayed(const Duration(milliseconds: 150));
 
+/// Waits up to two seconds for [done], then for what follows it.
+Future<void> _settleOnce(bool Function() done) async {
+  for (var waited = 0; waited < 200 && !done(); waited++) {
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+  }
+  await _settle();
+}
+
+bool _refused() =>
+    playbackExclusiveStatus.value == ExclusiveOutputStatus.unavailable;
+
 void main() {
   late FakeMpvEngine engine;
   late MediaKitPlaybackDeck deck;
@@ -759,6 +770,322 @@ void main() {
       ));
       await _settle();
       expect(errors, hasLength(1));
+    });
+
+    test('a song refused as it loads plays once it is started', () async {
+      playbackExclusiveOutput.value = true;
+      await deck.configureOutput();
+      await deck.setFileSource('/song.flac');
+      // The output fails after the duration came in, before the player
+      // starts the song, and the song opens again only after that.
+      final reopened = Completer<void>();
+      engine.openBarrier = reopened;
+      engine.errorEvents.add((
+        prefix: 'cplayer',
+        text: 'Could not open/initialize audio device -> no sound.',
+      ));
+      await Future<void>.delayed(Duration.zero);
+      await deck.resume();
+      reopened.complete();
+      await _settle();
+      final calls = engine.calls;
+      expect(
+        calls.lastIndexWhere((call) => call[0] == 'play'),
+        greaterThan(calls.lastIndexWhere((call) => call[0] == 'open')),
+      );
+      expect(deck.state, PlaybackDeckState.playing);
+    });
+
+    test('the rest of a refusal is not a source failure', () async {
+      playbackExclusiveOutput.value = true;
+      await deck.configureOutput();
+      final errors = <Object>[];
+      deck.onPlayerStateChanged.listen((_) {}, onError: errors.add);
+      await deck.setFileSource('/song.flac');
+      await deck.resume();
+      engine.errorEvents
+        ..add((
+          prefix: 'cplayer',
+          text: 'Could not open/initialize audio device -> no sound.',
+        ))
+        ..add((
+          prefix: 'ao',
+          text: "Failed to initialize audio driver 'wasapi'",
+        ))
+        ..add((
+          prefix: 'cplayer',
+          text: 'Could not open/initialize audio device -> no sound.',
+        ));
+      await _settle();
+      expect(errors, isEmpty);
+      expect(engine.calls.where((call) => call[0] == 'open'), hasLength(2));
+      expect(deck.state, PlaybackDeckState.playing);
+    });
+
+    test('in exclusive mode the deck applies the Windows volume', () async {
+      addTearDown(() => playbackSoftwareOutputGain.value = 1);
+      playbackExclusiveOutput.value = true;
+      await deck.configureOutput();
+      await deck.setFileSource('/song.flac');
+      await deck.resume();
+      expect(engine.volume, closeTo(100, 0.001));
+      // Windows sets this output's volume in software: 1/8 is half on
+      // mpv's cubic scale.
+      playbackSoftwareOutputGain.value = 0.125;
+      await _settle();
+      expect(engine.volume, closeTo(50, 0.001));
+
+      // Shared, Windows applies it itself.
+      playbackExclusiveOutput.value = false;
+      await _settle();
+      expect(engine.volume, closeTo(100, 0.001));
+      playbackSoftwareOutputGain.value = 0.5;
+      await _settle();
+      expect(engine.volume, closeTo(100, 0.001));
+    });
+
+    test('a refused device gives the volume back to Windows', () async {
+      addTearDown(() => playbackSoftwareOutputGain.value = 1);
+      playbackSoftwareOutputGain.value = 0.125;
+      playbackExclusiveOutput.value = true;
+      await deck.configureOutput();
+      await deck.setFileSource('/song.flac');
+      await deck.resume();
+      expect(engine.volume, closeTo(50, 0.001));
+      engine.errorEvents.add((
+        prefix: 'cplayer',
+        text: 'Could not open/initialize audio device -> no sound.',
+      ));
+      await _settle();
+      expect(playbackExclusiveStatus.value, ExclusiveOutputStatus.unavailable);
+      expect(engine.volume, closeTo(100, 0.001));
+    });
+
+    group('a song that never starts', () {
+      setUp(() {
+        MediaKitPlaybackDeck.debugStallTimeout = const Duration(
+          milliseconds: 60,
+        );
+      });
+      tearDown(() => MediaKitPlaybackDeck.debugStallTimeout = null);
+
+      test('plays shared where it was', () async {
+        playbackExclusiveOutput.value = true;
+        await deck.configureOutput();
+        await deck.setFileSource('/song.flac');
+        await deck.resume();
+        engine.calls.clear();
+        // The driver took the stream and never started it: no position,
+        // and no error from mpv.
+        await _settleOnce(_refused);
+        expect(engine.calls.where((call) => !call.contains('af')), [
+          ['set', 'audio-exclusive', 'no'],
+          ['clearNext'],
+          ['set', 'gapless-audio', 'no'],
+          ['open', '/song.flac'],
+          ['play'],
+        ]);
+        expect(
+          playbackExclusiveStatus.value,
+          ExclusiveOutputStatus.unavailable,
+        );
+        expect(deck.state, PlaybackDeckState.playing);
+      });
+
+      test('a moving, waiting or paused song keeps exclusive mode', () async {
+        playbackExclusiveOutput.value = true;
+        await deck.configureOutput();
+        await deck.setFileSource('/song.flac');
+        await deck.resume();
+        final playing = Timer.periodic(const Duration(milliseconds: 5), (_) {
+          engine.position += const Duration(milliseconds: 5);
+        });
+        await _settle();
+        playing.cancel();
+
+        // A stream that waits for data has not stalled.
+        engine.properties['paused-for-cache'] = 'yes';
+        await _settle();
+        engine.properties.remove('paused-for-cache');
+
+        // Nor has a paused song.
+        await deck.pause();
+        await _settle();
+
+        expect(engine.properties['audio-exclusive'], 'yes');
+        expect(engine.calls.where((call) => call[0] == 'open'), hasLength(1));
+        expect(playbackExclusiveStatus.value, ExclusiveOutputStatus.active);
+      });
+
+      test('a song this engine cannot decode is not the output', () async {
+        playbackExclusiveOutput.value = true;
+        await deck.configureOutput();
+        await deck.setFileSource('/dolby.m4a');
+        engine.errorEvents.add((
+          prefix: 'ad',
+          text: "Failed to initialize a decoder for codec 'ac4'.",
+        ));
+        await deck.resume();
+        await _settle();
+        expect(engine.properties['audio-exclusive'], 'yes');
+        expect(playbackExclusiveStatus.value, ExclusiveOutputStatus.active);
+
+        // The next song is watched again.
+        await deck.setFileSource('/song.flac');
+        await deck.resume();
+        await _settleOnce(_refused);
+        expect(_refused(), isTrue);
+      });
+    });
+
+    group('on Windows', () {
+      setUp(() {
+        debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+        MediaKitPlaybackDeck.debugResetRefusedOutput();
+        playbackOutputDevice.value = 'bluetooth';
+      });
+      tearDown(() {
+        debugDefaultTargetPlatformOverride = null;
+        MediaKitPlaybackDeck.debugResetRefusedOutput();
+        playbackOutputDevice.value = '';
+        playbackOutputDeviceQuery = () async => null;
+      });
+
+      int opens() => engine.calls.where((call) => call[0] == 'open').length;
+
+      test(
+        'a device that refused plays shared until the output changes',
+        () async {
+          engine.refuseExclusive = true;
+          playbackExclusiveOutput.value = true;
+          await deck.configureOutput();
+          await deck.setFileSource('/song.flac');
+          await _settle();
+          await deck.resume();
+          expect(
+            playbackExclusiveStatus.value,
+            ExclusiveOutputStatus.unavailable,
+          );
+          expect(engine.properties['audio-exclusive'], 'no');
+
+          // The next song opens shared at once, without failing first.
+          engine.calls.clear();
+          await deck.configureOutput();
+          await deck.setFileSource('/next.flac');
+          await _settle();
+          expect(opens(), 1);
+          expect(engine.properties['audio-exclusive'], 'no');
+          expect(
+            playbackExclusiveStatus.value,
+            ExclusiveOutputStatus.unavailable,
+          );
+
+          // Another default output: the next song tries exclusive mode.
+          engine.refuseExclusive = false;
+          playbackOutputDevice.value = 'speakers';
+          expect(playbackExclusiveStatus.value, ExclusiveOutputStatus.pending);
+          await deck.configureOutput();
+          await deck.setFileSource('/third.flac');
+          expect(engine.properties['audio-exclusive'], 'yes');
+          expect(playbackExclusiveStatus.value, ExclusiveOutputStatus.active);
+        },
+      );
+
+      test(
+        'remembers the device Windows names as the one that refused',
+        () async {
+          // mpv already opened the new default; its change arrives later.
+          playbackOutputDevice.value = 'speakers';
+          playbackOutputDeviceQuery = () async => 'bluetooth';
+          engine.refuseExclusive = true;
+          playbackExclusiveOutput.value = true;
+          await deck.configureOutput();
+          await deck.setFileSource('/song.flac');
+          await _settle();
+          playbackOutputDevice.value = 'bluetooth';
+          expect(
+            playbackExclusiveStatus.value,
+            ExclusiveOutputStatus.unavailable,
+          );
+          engine.calls.clear();
+          await deck.setFileSource('/next.flac');
+          await _settle();
+          expect(opens(), 1);
+          expect(engine.properties['audio-exclusive'], 'no');
+        },
+      );
+
+      test('turning the setting on again tries the device again', () async {
+        engine.refuseExclusive = true;
+        playbackExclusiveOutput.value = true;
+        await deck.configureOutput();
+        await deck.setFileSource('/song.flac');
+        await _settle();
+        engine.refuseExclusive = false;
+        playbackExclusiveOutput.value = false;
+        await _settle();
+        playbackExclusiveOutput.value = true;
+        await _settle();
+        await deck.setFileSource('/next.flac');
+        expect(engine.properties['audio-exclusive'], 'yes');
+        expect(playbackExclusiveStatus.value, ExclusiveOutputStatus.active);
+      });
+
+      test('a device that never starts a song counts as refusing', () async {
+        MediaKitPlaybackDeck.debugStallTimeout = const Duration(
+          milliseconds: 60,
+        );
+        addTearDown(() => MediaKitPlaybackDeck.debugStallTimeout = null);
+        playbackExclusiveOutput.value = true;
+        await deck.configureOutput();
+        await deck.setFileSource('/song.flac');
+        await deck.resume();
+        await _settleOnce(_refused);
+        expect(_refused(), isTrue);
+
+        // The next song plays shared there at once.
+        engine.calls.clear();
+        await deck.configureOutput();
+        await deck.setFileSource('/next.flac');
+        expect(opens(), 1);
+        expect(engine.properties['audio-exclusive'], 'no');
+      });
+
+      test(
+        'the ending song keeps its output while the next one loads',
+        () async {
+          engine.refuseExclusive = true;
+          playbackExclusiveOutput.value = true;
+          await deck.configureOutput();
+          await deck.setFileSource('/song.flac');
+          await _settle();
+          await deck.resume();
+          engine.refuseExclusive = false;
+          playbackOutputDevice.value = 'speakers';
+          engine.calls.clear();
+          await deck.configureOutput();
+          // Setting it now would reopen the ending song's output.
+          bool exclusiveOn(List<String> call) =>
+              call[0] == 'set' &&
+              call[1] == 'audio-exclusive' &&
+              call[2] == 'yes';
+          expect(engine.calls.where(exclusiveOn), isEmpty);
+          await deck.setFileSource('/next.flac');
+          final calls = engine.calls;
+          final stop = calls.indexWhere((call) => call[0] == 'stop');
+          final set = calls.indexWhere(exclusiveOn);
+          final open = calls.indexWhere((call) => call[0] == 'open');
+          expect(stop, greaterThanOrEqualTo(0));
+          expect(set, greaterThan(stop));
+          expect(open, greaterThan(set));
+          expect(
+            calls.where(
+              (call) => call[0] == 'command' && call[1] == 'ao-reload',
+            ),
+            isEmpty,
+          );
+        },
+      );
     });
 
     test(
