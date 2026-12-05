@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -25,6 +26,41 @@ void main() {
   });
 
   tearDown(() => root.delete(recursive: true));
+
+  test('twelve artist rows share one cold index read', () async {
+    const url = 'https://img.example.test/five.jpg';
+    await store().saveLookup('Artist 5', url);
+    final directory = Completer<Directory>();
+    var directoryReads = 0;
+    final pictures = ArtistPictureStore(
+      directory: () {
+        directoryReads++;
+        return directory.future;
+      },
+    );
+    final rows = Future.wait([
+      for (var i = 0; i < 12; i++) pictures.read('Artist $i'),
+    ]);
+    directory.complete(root);
+    final records = await rows;
+    expect(records.nonNulls.single.found, url);
+    expect(records[5]?.found, url);
+    expect(directoryReads, 1);
+    expect((await pictures.read('ARTIST 5'))?.found, url);
+    expect(directoryReads, 1);
+  });
+
+  test('an unreadable index can be replaced by the next update', () async {
+    final folder = await Directory(
+      p.join(root.path, 'artist_pictures'),
+    ).create();
+    await File(p.join(folder.path, 'index.json')).writeAsString('{');
+    final pictures = store();
+    expect(await pictures.read('Artist'), isNull);
+    const url = 'https://img.example.test/artist.jpg';
+    await pictures.saveLookup('Artist', url);
+    expect((await store().read('Artist'))?.found, url);
+  });
 
   test('a chosen picture is kept under the name the Artists page groups '
       'by, survives a restart and is replaced by a new file', () async {

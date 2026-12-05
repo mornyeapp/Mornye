@@ -73,7 +73,7 @@ class ArtistPictureStore {
 
   final Future<Directory> Function() _directory;
   final Future<bool> Function(String input, String output) _resize;
-  Map<String, ArtistPictureRecord>? _records;
+  late final Future<Map<String, ArtistPictureRecord>> _records = _readIndex();
   Future<void> _writing = Future.value();
 
   static Future<bool> _resizeWithFFmpeg(String input, String output) =>
@@ -86,26 +86,23 @@ class ArtistPictureStore {
   Future<Directory> get _root async =>
       Directory(p.join((await _directory()).path, 'artist_pictures'));
 
-  Future<Map<String, ArtistPictureRecord>> _load() async {
-    final loaded = _records;
-    if (loaded != null) return loaded;
+  Future<Map<String, ArtistPictureRecord>> _readIndex() async {
     final records = <String, ArtistPictureRecord>{};
     try {
-      // One small file, read once and in one go, so a row's picture never
-      // waits on the file system twice.
       final index = File(p.join((await _root).path, 'index.json'));
-      if (index.existsSync()) {
-        final json = jsonDecode(index.readAsStringSync());
-        for (final MapEntry(:key, :value) in (json as Map).entries) {
-          if (value is Map<String, dynamic>) {
-            records['$key'] = ArtistPictureRecord.fromJson(value);
-          }
+      final json =
+          jsonDecode(await index.readAsString()) as Map<String, dynamic>;
+      for (final MapEntry(:key, :value) in json.entries) {
+        if (value is Map<String, dynamic>) {
+          records[key] = ArtistPictureRecord.fromJson(value);
         }
       }
+    } on PathNotFoundException {
+      // The first update creates the index.
     } catch (error) {
       _log.w('Ignoring the artist picture index: ${error.runtimeType}');
     }
-    return _records ??= records;
+    return records;
   }
 
   /// Changes [artist]'s record and saves the index; one change at a time.
@@ -116,7 +113,7 @@ class ArtistPictureStore {
     final key = libraryArtistKey(artist);
     if (key.isEmpty) return Future.value();
     return _writing = _writing.then((_) async {
-      final records = await _load();
+      final records = await _records;
       final next = change(records[key] ?? const ArtistPictureRecord());
       if (next.isEmpty) {
         records.remove(key);
@@ -136,7 +133,7 @@ class ArtistPictureStore {
   }
 
   Future<ArtistPictureRecord?> read(String artist) async =>
-      (await _load())[libraryArtistKey(artist)];
+      (await _records)[libraryArtistKey(artist)];
 
   /// The file of the picture chosen for [artist]; null without one or when
   /// the file is gone.
@@ -144,7 +141,7 @@ class ArtistPictureStore {
     final name = (await read(artist))?.custom;
     if (name == null) return null;
     final file = File(p.join((await _root).path, name));
-    return file.existsSync() ? file.path : null;
+    return await file.exists() ? file.path : null;
   }
 
   /// Keeps a copy of the image at [sourcePath], at most 1024 pixels a side,
