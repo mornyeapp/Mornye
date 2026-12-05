@@ -765,6 +765,9 @@ class TrackTableLayout {
   static const double albumTitleStart =
       albumListInset + albumNumber + albumTitleGap;
 
+  /// Where an album page list's disc headings and footer start.
+  static const double albumNoteStart = albumListInset + 14;
+
   /// The library layout's 22pt rows and 23pt header (a 22pt fill over its
   /// 1pt line), taller only for larger text.
   static double libraryRowHeightFor(BuildContext context) =>

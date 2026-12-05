@@ -17,6 +17,7 @@ import 'package:mornye/widgets/desktop/track_list_table.dart';
 import 'package:mornye/widgets/desktop/track_table.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/preview_button.dart';
+import 'package:mornye/widgets/track_card.dart';
 
 import 'support/fixed_settings.dart';
 import 'support/tooltip_finder.dart';
@@ -408,12 +409,18 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    // The heading starts with the album's song titles, and the add button
-    // sits under the album rows' More buttons.
+    // The heading and covers start with the album's disc headings and
+    // footer, the text takes the album rows' size, and the add button sits
+    // under the album rows' More buttons.
     expect(
       tester.getTopLeft(find.text('Suggested songs')).dx,
-      TrackTableLayout.albumTitleStart,
+      TrackTableLayout.albumNoteStart,
     );
+    expect(
+      tester.getTopLeft(find.byType(TrackCoverPlaceholder)).dx,
+      TrackTableLayout.albumNoteStart,
+    );
+    expect(tester.widget<Text>(find.text('Fresh song')).style?.fontSize, 13);
     final moreCenter =
         1000 -
         TrackTableLayout.albumListInset -

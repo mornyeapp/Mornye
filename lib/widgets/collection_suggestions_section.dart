@@ -61,6 +61,13 @@ class _CollectionSuggestionsSliverState
   // so the columns stay under those of the table above.
   static const double _plainAddWidth = 20;
 
+  // The album rows' 13 pt text, for suggestions under them.
+  static ThemeData _albumRowsTheme(ThemeData theme) => theme.copyWith(
+    textTheme: theme.textTheme.copyWith(
+      bodyMedium: theme.textTheme.bodyMedium?.copyWith(fontSize: 13),
+    ),
+  );
+
   var _round = 0;
   var _selectedIds = const <String>{};
   final _filter = CollectionSuggestionFilter();
@@ -162,12 +169,16 @@ class _CollectionSuggestionsSliverState
       // header, no numbers, and an add button on every row.
       final plain = context.isMornye;
       final edge = context.tokens.gapXs * 2;
-      final titleStart = TrackTableLayout.titleStartFor(context);
-      // Under an album's list the covers start with its song titles and
-      // the add buttons sit under its More buttons.
-      final shift = plain && widget.albumLayout
+      // Under an album's list the heading and covers start with its disc
+      // headings and footer, the text takes its rows' size, and the add
+      // buttons sit under its More buttons.
+      final albumRows = plain && widget.albumLayout;
+      final titleStart = albumRows
+          ? edge
+          : TrackTableLayout.titleStartFor(context);
+      final shift = albumRows
           ? EdgeInsetsDirectional.only(
-              start: TrackTableLayout.albumTitleStart - titleStart,
+              start: TrackTableLayout.albumNoteStart - titleStart,
               end:
                   TrackTableLayout.albumListInset +
                   TrackTableLayout.albumMoreEnd +
@@ -194,6 +205,7 @@ class _CollectionSuggestionsSliverState
         showPreview: true,
         showHeader: !plain,
         numbered: !plain,
+        numberColumn: !albumRows,
         // The columns of the song table these rows continue.
         showQuality: plain && !widget.albumLayout
             ? collection.any((track) => track.audioQuality?.isNotEmpty ?? false)
@@ -202,8 +214,8 @@ class _CollectionSuggestionsSliverState
         rowActionWidth: plain ? _plainAddWidth : 32,
         // Under an album's list the times line up with its times: they end
         // as far before the add button's center as those before More's.
-        showRowMenu: !(plain && widget.albumLayout),
-        trailingWidth: plain && widget.albumLayout
+        showRowMenu: !albumRows,
+        trailingWidth: albumRows
             ? TrackTableLayout.albumDurationGap +
                   TrackTableLayout.albumMore / 2 -
                   TrackTableLayout.gap +
@@ -244,7 +256,10 @@ class _CollectionSuggestionsSliverState
                   : EdgeInsets.fromLTRB(inset, 32, inset, 8),
               sliver: SliverToBoxAdapter(child: header),
             ),
-            table,
+            if (albumRows)
+              Theme(data: _albumRowsTheme(Theme.of(context)), child: table)
+            else
+              table,
           ],
         ),
       );

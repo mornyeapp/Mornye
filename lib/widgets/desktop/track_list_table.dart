@@ -46,6 +46,7 @@ class TrackListTable extends ConsumerStatefulWidget {
     this.trailingWidth,
     this.showHeader = true,
     this.numbered = true,
+    this.numberColumn = true,
     this.showQuality,
   });
 
@@ -71,6 +72,9 @@ class TrackListTable extends ConsumerStatefulWidget {
 
   /// False leaves the number column empty, for songs in no set order.
   final bool numbered;
+
+  /// False drops the number column, so the artwork starts the row.
+  final bool numberColumn;
 
   /// See [SliverTrackTable.albumLayout] and [SliverTrackTable.albumArtist].
   final bool albumLayout;
@@ -246,7 +250,7 @@ class _TrackListTableState extends ConsumerState<TrackListTable> {
                     widget.rowActionWidth + 32,
                   )),
         columns: [
-          TrackTableColumn.number,
+          if (widget.numberColumn) TrackTableColumn.number,
           TrackTableColumn.title,
           TrackTableColumn.artist,
           if (widget.showAlbum) TrackTableColumn.album,

@@ -397,7 +397,7 @@ Widget buildTrackListFooter(
   final inset =
       wideListInset(context) +
       (isDesktopPlatform && albumLayout
-          ? TrackTableLayout.albumListInset + 14
+          ? TrackTableLayout.albumNoteStart
           : isDesktopPlatform && context.isMornye
           ? TrackTableLayout.titleStartFor(context)
           : 20);
