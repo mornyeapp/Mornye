@@ -386,7 +386,6 @@ void main() {
       final phone = await _side(clock, enabled: true);
       await _edit(desk, name: 'Desk name', photo: _png(3));
       await _edit(phone, name: 'Phone name', photo: _png(4));
-      final deskPhotoBefore = desk.store.profile.photoPath;
       _connect(phone, desk);
       await _eventually(
         () async =>
