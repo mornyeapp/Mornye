@@ -346,68 +346,13 @@ class _RepoTabState extends ConsumerState<RepoTab> {
                     downloadingId: downloadingId,
                     showRepository: showRepository,
                   )
-                else if (context.isMornye)
-                  Builder(
-                    builder: (context) {
-                      final buttonWidth = _storeButtonWidth(context);
-                      // Plain rows on the page, as a store lists what it
-                      // offers; their text starts at the page's edge.
-                      return SliverToBoxAdapter(
-                        child: Padding(
-                          padding: EdgeInsets.symmetric(
-                            horizontal: edge - context.tokens.gapLg,
-                          ),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: filteredExtensions.asMap().entries.map((
-                              entry,
-                            ) {
-                              final index = entry.key;
-                              final ext = entry.value;
-                              return _ExtensionItem(
-                                extension: ext,
-                                showDivider:
-                                    index < filteredExtensions.length - 1,
-                                showRepository: showRepository,
-                                isDownloading: downloadingId == ext.id,
-                                trailingWidth: buttonWidth,
-                                onInstall: () => _installExtension(ext),
-                                onUpdate: () => _updateExtension(ext),
-                                onTap: () => _showExtensionDetails(ext),
-                              );
-                            }).toList(),
-                          ),
-                        ),
-                      );
-                    },
-                  )
                 else
-                  Builder(
-                    builder: (context) {
-                      final buttonWidth = _storeButtonWidth(context);
-                      return SliverToBoxAdapter(
-                        child: SettingsGroup(
-                          connected: true,
-                          children: filteredExtensions.asMap().entries.map((
-                            entry,
-                          ) {
-                            final index = entry.key;
-                            final ext = entry.value;
-                            return _ExtensionItem(
-                              extension: ext,
-                              showDivider:
-                                  index < filteredExtensions.length - 1,
-                              showRepository: showRepository,
-                              isDownloading: downloadingId == ext.id,
-                              trailingWidth: buttonWidth,
-                              onInstall: () => _installExtension(ext),
-                              onUpdate: () => _updateExtension(ext),
-                              onTap: () => _showExtensionDetails(ext),
-                            );
-                          }).toList(),
-                        ),
-                      );
-                    },
+                  _extensionList(
+                    context,
+                    filteredExtensions,
+                    edge: edge,
+                    downloadingId: downloadingId,
+                    showRepository: showRepository,
                   ),
 
                 const SliverToBoxAdapter(child: SizedBox(height: 16)),
@@ -415,6 +360,52 @@ class _RepoTabState extends ConsumerState<RepoTab> {
             ],
             const NavBarSliverSpacer(),
           ],
+        ),
+      ),
+    );
+  }
+
+  Widget _extensionList(
+    BuildContext context,
+    List<RepoExtension> extensions, {
+    required double edge,
+    required String? downloadingId,
+    required bool showRepository,
+  }) {
+    final buttonWidth = _storeButtonWidth(context);
+    Widget row(BuildContext context, int index) {
+      final ext = extensions[index];
+      return _ExtensionItem(
+        extension: ext,
+        showDivider: index < extensions.length - 1,
+        showRepository: showRepository,
+        isDownloading: downloadingId == ext.id,
+        trailingWidth: buttonWidth,
+        onInstall: () => _installExtension(ext),
+        onUpdate: () => _updateExtension(ext),
+        onTap: () => _showExtensionDetails(ext),
+      );
+    }
+
+    if (context.isMornye) {
+      return SliverPadding(
+        padding: EdgeInsets.symmetric(horizontal: edge - context.tokens.gapLg),
+        sliver: SliverList.builder(
+          itemCount: extensions.length,
+          itemBuilder: row,
+        ),
+      );
+    }
+    return SliverLayoutBuilder(
+      builder: (context, constraints) => SliverSettingsGroup(
+        itemCount: extensions.length,
+        itemBuilder: row,
+        margin: EdgeInsets.symmetric(
+          horizontal: settingsHorizontalInset(
+            context,
+            constraints.crossAxisExtent,
+          ),
+          vertical: 4,
         ),
       ),
     );

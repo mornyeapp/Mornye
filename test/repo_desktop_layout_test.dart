@@ -51,6 +51,9 @@ final _extensions = [
 ];
 
 class _Repo extends RepoNotifier {
+  _Repo(this.entries);
+
+  final List<RepoExtension> entries;
   final installed = <String>[];
   final updated = <String>[];
 
@@ -58,7 +61,7 @@ class _Repo extends RepoNotifier {
   RepoState build() => RepoState(
     isInitialized: true,
     registryUrls: const ['https://example.com/registry.json'],
-    extensions: _extensions,
+    extensions: entries,
   );
 
   @override
@@ -96,10 +99,13 @@ Future<_Repo> _pump(
   Widget home, {
   required bool mornye,
   required bool desktop,
+  List<RepoExtension>? entries,
 }) async {
   debugDesktopPlatformOverride = desktop;
   addTearDown(() => debugDesktopPlatformOverride = null);
-  tester.view.physicalSize = const Size(1400, 1000);
+  tester.view.physicalSize = desktop
+      ? const Size(1400, 1000)
+      : const Size(393, 852);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   const paths = MethodChannel('plugins.flutter.io/path_provider');
@@ -107,7 +113,7 @@ Future<_Repo> _pump(
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
   messenger.setMockMethodCallHandler(paths, (_) async => '/tmp/mornye-test');
   addTearDown(() => messenger.setMockMethodCallHandler(paths, null));
-  final repo = _Repo();
+  final repo = _Repo(entries ?? _extensions);
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
@@ -204,6 +210,41 @@ void main() {
     expect(find.byKey(const ValueKey('store-toolbar-search')), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
   });
+
+  for (final mornye in [true, false]) {
+    testWidgets('phone store builds visible rows on demand (Mornye $mornye)', (
+      tester,
+    ) async {
+      final entries = [
+        for (var i = 0; i < 100; i++)
+          _ext('ext-$i', 'Example $i', RepoCategory.utility),
+      ];
+      await _pump(
+        tester,
+        const RepoTab(),
+        mornye: mornye,
+        desktop: false,
+        entries: entries,
+      );
+      final rows = find.byType(ExtensionRow);
+      expect(rows.evaluate().length, inExclusiveRange(0, 20));
+      expect(find.text('Example 25'), findsNothing);
+      final list = find
+          .descendant(
+            of: find.byType(CustomScrollView).first,
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      await tester.scrollUntilVisible(
+        find.text('Example 25'),
+        500,
+        scrollable: list,
+      );
+      expect(find.text('Example 25'), findsOneWidget);
+      expect(rows.evaluate().length, lessThan(20));
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
 
   testWidgets('Mornye desktop extension page sets a 26 pt name on the page '
       'with its actions in reach', (tester) async {
