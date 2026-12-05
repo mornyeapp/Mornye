@@ -3814,6 +3814,14 @@
   "@appearanceHideStatusBarSubtitle": {
     "description": "Subtitle for the hide status bar toggle; 'it' is the status bar"
   },
+  "appearanceDesktopSongsTable": "Songs as a full table",
+  "@appearanceDesktopSongsTable": {
+    "description": "Toggle on a computer in the Mornye style: the Library Songs page is a striped table across the window with columns such as Time, Genre and Quality"
+  },
+  "appearanceDesktopSongsTableSubtitle": "Striped rows across the window with more columns. Turn off for the earlier list",
+  "@appearanceDesktopSongsTableSubtitle": {
+    "description": "Subtitle for the full Songs table toggle; turning it off brings back the earlier, narrower song list"
+  },
   "appearanceContinueListeningSubtitle": "Show the last song on Home",
   "@appearanceContinueListeningSubtitle": {
     "description": "Subtitle of the switch that shows or hides Home's Continue listening card"

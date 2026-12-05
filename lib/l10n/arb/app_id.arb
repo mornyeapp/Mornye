@@ -3108,6 +3108,14 @@
   "@appearanceHideStatusBarSubtitle": {
     "description": "Subtitle for the hide status bar toggle; 'it' is the status bar"
   },
+  "appearanceDesktopSongsTable": "Lagu sebagai tabel penuh",
+  "@appearanceDesktopSongsTable": {
+    "description": "Toggle on a computer in the Mornye style: the Library Songs page is a striped table across the window with columns such as Time, Genre and Quality"
+  },
+  "appearanceDesktopSongsTableSubtitle": "Baris bergaris selebar jendela dengan lebih banyak kolom. Matikan untuk daftar yang lama",
+  "@appearanceDesktopSongsTableSubtitle": {
+    "description": "Subtitle for the full Songs table toggle; turning it off brings back the earlier, narrower song list"
+  },
   "appearanceInterfaceSize": "Ukuran antarmuka",
   "@appearanceInterfaceSize": {
     "description": "Title of the slider that scales the whole app"

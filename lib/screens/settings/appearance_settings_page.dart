@@ -244,6 +244,18 @@ class AppearanceSettingsPage extends ConsumerWidget {
                       .read(settingsProvider.notifier)
                       .setHistoryViewMode(mode),
                 ),
+                // Only Mornye on a computer has the striped Songs table.
+                if (isDesktopPlatform && context.isMornye)
+                  SettingsSwitchItem(
+                    key: const ValueKey('desktop-songs-table'),
+                    icon: Icons.table_rows_outlined,
+                    title: context.l10n.appearanceDesktopSongsTable,
+                    subtitle: context.l10n.appearanceDesktopSongsTableSubtitle,
+                    value: settings.desktopSongsTable,
+                    onChanged: ref
+                        .read(settingsProvider.notifier)
+                        .setDesktopSongsTable,
+                  ),
                 if (settings.usesBuiltInPlayer)
                   SettingsSwitchItem(
                     key: const ValueKey('home-continue-listening'),

@@ -499,6 +499,10 @@ class AppSettings {
   /// shows for a moment on a swipe from the top.
   final bool hideStatusBar;
 
+  /// Mornye on a computer: Songs is a striped table across the window. Off
+  /// brings back the earlier inset list with fewer columns.
+  final bool desktopSongsTable;
+
   /// Interface size: scales the whole app, on top of the automatic tablet
   /// and TV scale. 1 is the normal size.
   @JsonKey(fromJson: interfaceScaleFromJson)
@@ -807,6 +811,7 @@ class AppSettings {
     this.heroAnimationsEnabled = true,
     this.forceBackdropBlur = false,
     this.hideStatusBar = false,
+    this.desktopSongsTable = true,
     this.interfaceScale = 1,
     this.animationSpeed = 1,
     this.extensionVerificationBrowserMode = 'in_app_first',
@@ -1049,6 +1054,7 @@ class AppSettings {
     bool? heroAnimationsEnabled,
     bool? forceBackdropBlur,
     bool? hideStatusBar,
+    bool? desktopSongsTable,
     double? interfaceScale,
     double? animationSpeed,
     String? extensionVerificationBrowserMode,
@@ -1281,6 +1287,7 @@ class AppSettings {
           heroAnimationsEnabled ?? this.heroAnimationsEnabled,
       forceBackdropBlur: forceBackdropBlur ?? this.forceBackdropBlur,
       hideStatusBar: hideStatusBar ?? this.hideStatusBar,
+      desktopSongsTable: desktopSongsTable ?? this.desktopSongsTable,
       interfaceScale: interfaceScale ?? this.interfaceScale,
       animationSpeed: animationSpeed ?? this.animationSpeed,
       extensionVerificationBrowserMode:

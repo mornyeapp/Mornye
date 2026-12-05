@@ -184,6 +184,8 @@ class _QueueTabState extends ConsumerState<QueueTab> {
   bool _hasMoreSelectableTracks = false;
   Object? _pendingSelectAll;
   bool _isDraggingLibraryTrack = false;
+  // Watched in build: the pager builds its pages after build returns.
+  bool _desktopSongsTable = true;
   final Set<String> _selectedIds = {};
   String? _selectionAnchorId;
 
@@ -593,12 +595,14 @@ class _QueueTabState extends ConsumerState<QueueTab> {
   );
 
   /// Mornye on a computer lists Songs in a desktop music library app's
-  /// striped table, with the page's tools in the toolbar.
+  /// striped table, with the page's tools in the toolbar, unless the
+  /// earlier list was chosen in Appearance.
   bool _songsTableLayout(BuildContext context, String filterMode) =>
       context.isMornye &&
       isDesktopPlatform &&
       widget.librarySection != null &&
-      (filterMode == 'all' || filterMode == 'singles');
+      (filterMode == 'all' || filterMode == 'singles') &&
+      _desktopSongsTable;
 
   /// The Songs table's toolbar: More with Shuffle and Create playlist, then
   /// Filters and the library search field.
@@ -931,6 +935,9 @@ class _QueueTabState extends ConsumerState<QueueTab> {
     _initializePageController();
     _applyDefaultLibraryViewOnTabVisible();
     ref.watch(settingsProvider.select((s) => s.historySortMode));
+    _desktopSongsTable = ref.watch(
+      settingsProvider.select((s) => s.desktopSongsTable),
+    );
     final localLibraryEnabled = ref.watch(
       settingsProvider.select((s) => s.localLibraryEnabled),
     );

@@ -46,10 +46,11 @@ import 'support/app_icon_finder.dart';
 import 'support/tooltip_finder.dart';
 
 class _Settings extends SettingsNotifier {
-  _Settings(this.viewMode, {this.filterMode = 'all'});
+  _Settings(this.viewMode, {this.filterMode = 'all', this.songsTable = true});
 
   final String viewMode;
   final String filterMode;
+  final bool songsTable;
 
   // The Rewind banner animates for as long as it is shown; keep it off so
   // the page settles.
@@ -59,6 +60,7 @@ class _Settings extends SettingsNotifier {
     historyFilterMode: filterMode,
     historyViewMode: viewMode,
     listeningStatisticsEnabled: false,
+    desktopSongsTable: songsTable,
   );
 }
 
@@ -227,6 +229,7 @@ void main() {
     String filterMode = 'all',
     bool withPlaylistTracks = false,
     bool root = false,
+    bool songsTable = true,
     PlaybackController? playback,
     MusicPlayerController? player,
     MediaItem? currentItem,
@@ -260,7 +263,11 @@ void main() {
       ProviderScope(
         overrides: [
           settingsProvider.overrideWith(
-            () => _Settings(viewMode, filterMode: filterMode),
+            () => _Settings(
+              viewMode,
+              filterMode: filterMode,
+              songsTable: songsTable,
+            ),
           ),
           downloadHistoryProvider.overrideWith(_History.new),
           localLibraryProvider.overrideWith(_Local.new),
@@ -959,6 +966,25 @@ void main() {
         tester.widget<AppSearchField>(find.byType(AppSearchField)).compact,
         isFalse,
       );
+    });
+
+    testWidgets('turned off in Appearance, Songs is the earlier list', (
+      tester,
+    ) async {
+      await pumpLibrary(tester, desktop: true, mornye: true, songsTable: false);
+      final table = tester.widget<SliverTrackTable>(
+        find.byType(SliverTrackTable),
+      );
+      expect(table.libraryLayout, isFalse);
+      expect(table.columns, [
+        TrackTableColumn.title,
+        TrackTableColumn.artist,
+        TrackTableColumn.album,
+        TrackTableColumn.quality,
+        TrackTableColumn.duration,
+      ]);
+      expect(find.byType(SliverTrackTableFill), findsNothing);
+      expect(find.text('Alpha'), findsOneWidget);
     });
   });
 
