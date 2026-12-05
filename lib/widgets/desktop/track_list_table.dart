@@ -42,6 +42,8 @@ class TrackListTable extends ConsumerStatefulWidget {
     this.rowAction,
     this.rowActionWidth = 32,
     this.rowActionPinned = false,
+    this.showRowMenu = true,
+    this.trailingWidth,
     this.showHeader = true,
     this.numbered = true,
     this.showQuality,
@@ -56,6 +58,13 @@ class TrackListTable extends ConsumerStatefulWidget {
 
   /// Shows [rowAction] on every row rather than only under the pointer.
   final bool rowActionPinned;
+
+  /// Whether rows show the options button under the pointer. Without it,
+  /// a right click still opens the row's menu.
+  final bool showRowMenu;
+
+  /// The room after the time column; null fits the row's buttons.
+  final double? trailingWidth;
 
   /// See [SliverTrackTable.showHeader].
   final bool showHeader;
@@ -128,6 +137,7 @@ class _TrackListTableState extends ConsumerState<TrackListTable> {
         (widget.onSaveCover == null) != (oldWidget.onSaveCover == null) ||
         (widget.rowAction == null) != (oldWidget.rowAction == null) ||
         widget.rowActionPinned != oldWidget.rowActionPinned ||
+        widget.showRowMenu != oldWidget.showRowMenu ||
         widget.numbered != oldWidget.numbered ||
         !listEquals(widget.covers, oldWidget.covers) ||
         !listEquals(widget.artworkSources, oldWidget.artworkSources) ||
@@ -188,28 +198,27 @@ class _TrackListTableState extends ConsumerState<TrackListTable> {
               ? Duration(seconds: tracks[i].duration)
               : null,
           leading: showArtwork ? artwork(i) : null,
-          titleTrailing: showPreview
-              ? Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    PreviewButton(track: tracks[i], size: 20, dense: true),
-                    badges(i),
-                  ],
-                )
-              : badges(i),
+          titleTrailing: badges(i),
+          // At the column's end, so the buttons line up whatever the title.
+          titleEnd: showPreview
+              ? PreviewButton(track: tracks[i], size: 20, dense: true)
+              : null,
           // Reads the current callback, as the rows outlive it.
           pinned: widget.rowActionPinned ? widget.rowAction?.call(i) : null,
-          trailing: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (!widget.rowActionPinned) ?widget.rowAction?.call(i),
-              TrackCollectionQuickActions(
-                track: tracks[i],
-                hasLocalPlaybackCandidate: isInHistory[i],
-                dense: true,
-              ),
-            ],
-          ),
+          trailing: !widget.showRowMenu && widget.rowActionPinned
+              ? null
+              : Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (!widget.rowActionPinned) ?widget.rowAction?.call(i),
+                    if (widget.showRowMenu)
+                      TrackCollectionQuickActions(
+                        track: tracks[i],
+                        hasLocalPlaybackCandidate: isInHistory[i],
+                        dense: true,
+                      ),
+                  ],
+                ),
           playback: catalogTrackPlaybackUiProvider(catalogTrackKey(tracks[i])),
         ),
     ];
@@ -228,9 +237,14 @@ class _TrackListTableState extends ConsumerState<TrackListTable> {
         uniformRowHeight: widget.rowAction == null,
         showHeader: widget.showHeader,
         // The More button's own 32 pt, as in the dense quick actions.
-        trailingWidth: widget.rowAction == null
-            ? TrackTableLayout.trailing
-            : math.max(TrackTableLayout.trailing, widget.rowActionWidth + 32),
+        trailingWidth:
+            widget.trailingWidth ??
+            (widget.rowAction == null
+                ? TrackTableLayout.trailing
+                : math.max(
+                    TrackTableLayout.trailing,
+                    widget.rowActionWidth + 32,
+                  )),
         columns: [
           TrackTableColumn.number,
           TrackTableColumn.title,

@@ -53,6 +53,7 @@ class TrackTableRow {
     this.durationText,
     this.leading,
     this.titleTrailing,
+    this.titleEnd,
     this.trailing,
     this.pinned,
     this.playback,
@@ -88,6 +89,10 @@ class TrackTableRow {
 
   /// Badges after the title, such as Explicit or In Library.
   final Widget? titleTrailing;
+
+  /// A button at the end of the title column, such as a preview, so it
+  /// lines up from row to row whatever the title's length.
+  final Widget? titleEnd;
 
   /// Row actions at the end of the row, such as the options button. They show
   /// on hover, selection, keyboard focus or while the row is current.
@@ -719,6 +724,9 @@ class TrackTableLayout {
   static const double albumMoreEnd = 10;
   static const double albumSeparatorEnd = 6;
 
+  /// The space between an album row's time and its More button.
+  static const double albumDurationGap = 8;
+
   // Compact album rows: their height, the fill's lead before the number,
   // the number's column up to the title, the gap from the duration to More,
   // and More's distance from the list's end.
@@ -1144,6 +1152,23 @@ class _TrackTableRowViewState extends State<_TrackTableRowView> {
         fontFeatures: end ? const [FontFeature.tabularFigures()] : null,
       ),
     );
+    final titleWithBadges = [
+      Flexible(
+        child: Text(
+          row.title,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: theme.textTheme.bodyMedium?.copyWith(
+            fontWeight: current ? FontWeight.w700 : FontWeight.w500,
+            color: content,
+          ),
+        ),
+      ),
+      if (row.titleTrailing != null) ...[
+        const SizedBox(width: 6),
+        row.titleTrailing!,
+      ],
+    ];
 
     Widget cell(TrackTableColumn column) => switch (column) {
       TrackTableColumn.number =>
@@ -1159,21 +1184,12 @@ class _TrackTableRowViewState extends State<_TrackTableRowView> {
             indicator,
             const SizedBox(width: 10),
           ],
-          Flexible(
-            child: Text(
-              row.title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                fontWeight: current ? FontWeight.w700 : FontWeight.w500,
-                color: content,
-              ),
-            ),
-          ),
-          if (row.titleTrailing != null) ...[
+          if (row.titleEnd case final end?) ...[
+            Expanded(child: Row(children: titleWithBadges)),
             const SizedBox(width: 6),
-            row.titleTrailing!,
-          ],
+            end,
+          ] else
+            ...titleWithBadges,
         ],
       ),
       TrackTableColumn.artist => plain(row.displayArtist),
@@ -1515,29 +1531,37 @@ class _AlbumRowViewState extends State<_AlbumRowView> {
               ),
             ),
           );
+    final titleLine = [
+      Flexible(
+        child: Text(
+          row.title,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: body?.copyWith(color: content),
+        ),
+      ),
+      // 4.5pt after the title's ink, as measured.
+      if (row.explicit) ...[
+        const SizedBox(width: 4),
+        LibraryExplicitBadge(content: content, album: true),
+      ],
+      if (row.titleTrailing != null) ...[
+        const SizedBox(width: 6),
+        row.titleTrailing!,
+      ],
+    ];
     final title = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
         Row(
           children: [
-            Flexible(
-              child: Text(
-                row.title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: body?.copyWith(color: content),
-              ),
-            ),
-            // 4.5pt after the title's ink, as measured.
-            if (row.explicit) ...[
-              const SizedBox(width: 4),
-              LibraryExplicitBadge(content: content, album: true),
-            ],
-            if (row.titleTrailing != null) ...[
+            if (row.titleEnd case final end?) ...[
+              Expanded(child: Row(children: titleLine)),
               const SizedBox(width: 6),
-              row.titleTrailing!,
-            ],
+              end,
+            ] else
+              ...titleLine,
           ],
         ),
         if (widget.artist != null)
@@ -1644,7 +1668,7 @@ class _AlbumRowViewState extends State<_AlbumRowView> {
                                 SizedBox(
                                   width: compact
                                       ? TrackTableLayout.albumCompactDurationGap
-                                      : 8,
+                                      : TrackTableLayout.albumDurationGap,
                                 ),
                                 more,
                                 SizedBox(

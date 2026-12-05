@@ -16,6 +16,7 @@ import 'package:mornye/widgets/collection_suggestions_section.dart';
 import 'package:mornye/widgets/desktop/track_list_table.dart';
 import 'package:mornye/widgets/desktop/track_table.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
+import 'package:mornye/widgets/preview_button.dart';
 
 import 'support/fixed_settings.dart';
 import 'support/tooltip_finder.dart';
@@ -413,12 +414,85 @@ void main() {
       tester.getTopLeft(find.text('Suggested songs')).dx,
       TrackTableLayout.albumTitleStart,
     );
+    final moreCenter =
+        1000 -
+        TrackTableLayout.albumListInset -
+        TrackTableLayout.albumMoreEnd -
+        TrackTableLayout.albumMore / 2;
+    expect(tester.getCenter(findByTooltip('Add to playlist')).dx, moreCenter);
+    // The time ends where the album rows' times end, before their More.
     expect(
-      tester.getCenter(findByTooltip('Add to playlist')).dx,
-      1000 -
-          TrackTableLayout.albumListInset -
-          TrackTableLayout.albumMoreEnd -
-          TrackTableLayout.albumMore / 2,
+      tester.getTopRight(find.text('3:00')).dx,
+      moreCenter -
+          TrackTableLayout.albumMore / 2 -
+          TrackTableLayout.albumDurationGap,
+    );
+    expect(findByTooltip('Show menu'), findsNothing);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('preview buttons line up whatever the title length', (
+    tester,
+  ) async {
+    debugDesktopPlatformOverride = true;
+    addTearDown(() => debugDesktopPlatformOverride = null);
+    tester.view.physicalSize = const Size(1000, 700);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final container = ProviderContainer(
+      overrides: [
+        settingsProvider.overrideWith(FixedSettingsNotifier.new),
+        currentMediaItemProvider.overrideWithBuild(
+          (ref, notifier) => Stream.value(null),
+        ),
+        collectionSuggestionsProvider.overrideWith(
+          (ref, request) async => const CollectionSuggestions(
+            tracks: [
+              Track(
+                id: 'short',
+                name: 'Hi',
+                artistName: 'Artist',
+                albumName: 'Album',
+                duration: 180,
+                previewUrl: 'https://example.com/short.m4a',
+              ),
+              Track(
+                id: 'long',
+                name: 'A much longer song title',
+                artistName: 'Artist',
+                albumName: 'Album',
+                duration: 180,
+                previewUrl: 'https://example.com/long.m4a',
+              ),
+            ],
+            related: true,
+          ),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      _app(
+        container,
+        const CustomScrollView(
+          slivers: [
+            CollectionSuggestionsSliver(
+              collectionKey: 'album:example',
+              tracks: [],
+              albumLayout: true,
+            ),
+          ],
+        ),
+        mornye: true,
+      ),
+    );
+    await tester.pumpAndSettle();
+    final previews = find.byType(PreviewButton);
+    expect(previews, findsNWidgets(2));
+    expect(
+      tester.getTopLeft(previews.first).dx,
+      tester.getTopLeft(previews.last).dx,
     );
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());

@@ -200,6 +200,15 @@ class _CollectionSuggestionsSliverState
             : null,
         rowActionPinned: plain,
         rowActionWidth: plain ? _plainAddWidth : 32,
+        // Under an album's list the times line up with its times: they end
+        // as far before the add button's center as those before More's.
+        showRowMenu: !(plain && widget.albumLayout),
+        trailingWidth: plain && widget.albumLayout
+            ? TrackTableLayout.albumDurationGap +
+                  TrackTableLayout.albumMore / 2 -
+                  TrackTableLayout.gap +
+                  _plainAddWidth / 2
+            : null,
         rowAction: (index) => AppIconButton(
           icon: AppIcon.adaptive(
             Icons.add_circle_outline,
