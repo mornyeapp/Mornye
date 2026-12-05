@@ -712,9 +712,19 @@ extension _HomeTabExploreUI on _HomeTabState {
                   final width = constraints.maxWidth;
                   final direction = Directionality.of(context);
                   final coverStart = math.max(0.0, 1 - height / width);
+                  // Both layers share the square foreground's image-cache key.
+                  // Positioned.fill still stretches the blur across the tile.
+                  final artwork = cover == null
+                      ? null
+                      : CachedCoverImage(
+                          imageUrl: cover,
+                          width: height,
+                          errorWidget: (context, url, error) =>
+                              const SizedBox.shrink(),
+                        );
                   return Stack(
                     children: [
-                      if (cover != null) ...[
+                      if (artwork != null) ...[
                         // The whole tile is the cover's blur, so the sharp
                         // cover dissolves into itself.
                         Positioned.fill(
@@ -724,12 +734,7 @@ extension _HomeTabExploreUI on _HomeTabState {
                               sigmaY: 28,
                               tileMode: TileMode.clamp,
                             ),
-                            child: CachedCoverImage(
-                              imageUrl: cover,
-                              memCacheWidth: 160,
-                              errorWidget: (context, url, error) =>
-                                  const SizedBox.shrink(),
-                            ),
+                            child: artwork,
                           ),
                         ),
                         // The tile's color over the blur, under the title.
@@ -783,11 +788,7 @@ extension _HomeTabExploreUI on _HomeTabState {
                               ],
                               stops: const [0, 0.14, 0.32, 0.5, 0.68],
                             ).createShader(rect, textDirection: direction),
-                            child: CachedCoverImage(
-                              imageUrl: cover,
-                              errorWidget: (context, url, error) =>
-                                  const SizedBox.shrink(),
-                            ),
+                            child: artwork,
                           ),
                         ),
                       ],

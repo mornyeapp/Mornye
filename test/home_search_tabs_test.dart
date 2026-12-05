@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/gestures.dart'
     show PointerDeviceKind, kDoubleTapTimeout;
 import 'package:flutter/services.dart' show SystemChannels;
@@ -1311,6 +1312,7 @@ void main() {
                             type: 'album',
                             name: 'Browse album $index',
                             artists: '',
+                            coverUrl: 'https://example.com/cover-$index.jpg',
                           ),
                     ],
                   ),
@@ -1384,7 +1386,20 @@ void main() {
     expect(find.text('Browse'), findsOneWidget);
     expect(find.text('Empty section'), findsNothing);
     expect(find.text('New releases'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('browse-example:New releases')));
+    final tile = find.byKey(const ValueKey('browse-example:New releases'));
+    final layers = find.descendant(
+      of: tile,
+      matching: find.byType(CachedNetworkImage),
+    );
+    expect(layers, findsNWidgets(2));
+    final size = tester.getSize(tile);
+    expect(tester.getSize(layers.first), size);
+    expect(tester.getSize(layers.last), Size.square(size.height));
+    for (final image in tester.widgetList<CachedNetworkImage>(layers)) {
+      expect(image.imageUrl, 'https://example.com/cover-0.jpg');
+      expect(image.memCacheWidth, size.height.round());
+    }
+    await tester.tap(tile);
     await tester.pumpAndSettle();
     expect(find.text('Browse album 2'), findsOneWidget);
     await tester.pageBack();
