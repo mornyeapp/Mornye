@@ -37,6 +37,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 
 ### Improved
 
+- **Ultra level for the SoXr resampler**: Converting to another sample rate with SoXr now offers an Ultra level (32-bit precision) between Very high and Best, and each SoXr level shows how far it suppresses unwanted sound, from 96 dB at Medium to 198 dB at Best.
 - **Easier to read Settings on a computer**: In the Mornye style, each section of Settings is now a rounded gray box with a thin line between its rows, also on a pure black window. The text and switches are larger, and the page fills the window with even margins on both sides instead of leaving an empty strip on the right.
 - **Album notes in the header on a computer**: In the Mornye style, an album's or a show's notes now sit in its header, just over the play buttons, in three lines that end with *MORE* when there is more to read.
 - **Apple Lossless on more phones**: ALAC songs now play on Android phones that cannot decode them on their own. On iPhone, iPad and Mac, a song the system player cannot open is tried again from a temporary FLAC copy.

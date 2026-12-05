@@ -10980,6 +10980,10 @@
   "@trackConvertResamplerQualityVeryHigh": {
     "description": "Resampler quality level"
   },
+  "trackConvertResamplerQualityUltra": "Ultra",
+  "@trackConvertResamplerQualityUltra": {
+    "description": "SoXR resampler quality level between Very high and Best (32-bit precision)"
+  },
   "trackConvertResamplerQualityBest": "Best",
   "@trackConvertResamplerQualityBest": {
     "description": "Highest resampler quality level"
@@ -10997,20 +11001,26 @@
       }
     }
   },
-  "trackConvertResamplerSoxrDetail": "{bits}-bit precision",
+  "trackConvertResamplerSoxrDetail": "{bits}-bit precision ({decibels} dB)",
   "@trackConvertResamplerSoxrDetail": {
-    "description": "What the chosen SoXR quality level uses: its calculation precision",
+    "description": "What the chosen SoXR quality level uses: its calculation precision and the stopband rejection that precision reaches",
     "placeholders": {
       "bits": {
+        "type": "int"
+      },
+      "decibels": {
         "type": "int"
       }
     }
   },
-  "trackConvertResamplerSoxrPresetDetail": "{bits}-bit precision, SoX {preset}",
+  "trackConvertResamplerSoxrPresetDetail": "{bits}-bit precision ({decibels} dB), SoX {preset}",
   "@trackConvertResamplerSoxrPresetDetail": {
-    "description": "What the chosen SoXR quality level uses, with the SoX name of that preset (HQ or VHQ)",
+    "description": "What the chosen SoXR quality level uses, with its stopband rejection and the SoX name of that preset (HQ or VHQ)",
     "placeholders": {
       "bits": {
+        "type": "int"
+      },
+      "decibels": {
         "type": "int"
       },
       "preset": {
