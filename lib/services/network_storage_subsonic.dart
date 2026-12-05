@@ -238,6 +238,8 @@ class SubsonicClient {
   final NetworkConnection connection;
   final HttpClient _http;
   bool _closed = false;
+  bool? _songLyricsV2;
+  Future<bool?>? _songLyricsV2Check;
 
   void close() {
     _closed = true;
@@ -420,7 +422,11 @@ class SubsonicClient {
   /// also sends the stored text (`mornyeRaw`), which keeps word timing.
   /// Throws when the server lacks the extension.
   Future<String> lyrics(SubsonicSong song) async {
-    final result = await request('getLyricsBySongId', {'id': song.id});
+    final enhanced = await _supportsSongLyricsV2();
+    final result = await request('getLyricsBySongId', {
+      'id': song.id,
+      if (enhanced) 'enhanced': 'true',
+    });
     final entries = _subsonicList(
       _subsonicMap(result['lyricsList'])['structuredLyrics'],
     );
@@ -440,17 +446,207 @@ class SubsonicClient {
     }
     // A positive offset shows the lines sooner.
     final offset = (entry['offset'] as num?)?.toInt() ?? 0;
+    final cueLines = enhanced
+        ? _subsonicList(entry['cueLine'])
+        : const <Map<String, dynamic>>[];
+    // Several cueLines may share a line index (one per agent or layer). The
+    // single-voice view keeps the one that holds the whole line, else the
+    // first one without an agent, else the first.
+    final cuesByIndex = <int, Map<String, dynamic>>{};
+    int rank(Map<String, dynamic> cueLine, int index) {
+      final line = index < lines.length ? lines[index] : null;
+      if (line != null && cueLine['value'] == _subsonicText(line, 'value')) {
+        return 2;
+      }
+      return cueLine['agentId'] == null ? 1 : 0;
+    }
+
+    for (final cueLine in cueLines) {
+      if (cueLine['index'] case final num rawIndex) {
+        final index = rawIndex.toInt();
+        final kept = cuesByIndex[index];
+        if (kept == null || rank(cueLine, index) > rank(kept, index)) {
+          cuesByIndex[index] = cueLine;
+        }
+      }
+    }
     return [
-      for (final line in lines)
-        if (line['start'] case final num start)
-          '[${_lrcTime(start.toInt() - offset)}]${_subsonicText(line, 'value')}',
+      for (var index = 0; index < lines.length; index++)
+        if (_syncedLyricsLine(
+              lines[index],
+              cuesByIndex[index],
+              offset: offset,
+              nextStart: index + 1 < lines.length
+                  ? _lyricsLineStart(lines[index + 1], cuesByIndex[index + 1])
+                  : null,
+            )
+            case final String lyricLine)
+          lyricLine,
     ].join('\n');
+  }
+
+  /// Whether the server lists songLyrics version 2. Only a definite answer
+  /// is kept; a failed check counts as "no" for this call and is retried by
+  /// the next one, so a transient network error never disables it for good.
+  Future<bool> _supportsSongLyricsV2() async {
+    if (_songLyricsV2 case final known?) return known;
+    final check = _songLyricsV2Check ??= _checkSongLyricsV2();
+    try {
+      final known = await check;
+      if (known != null) _songLyricsV2 = known;
+      return known ?? false;
+    } finally {
+      if (identical(_songLyricsV2Check, check)) _songLyricsV2Check = null;
+    }
+  }
+
+  /// True or false when the server answered; null when the check failed.
+  Future<bool?> _checkSongLyricsV2() async {
+    try {
+      final response = await request('getOpenSubsonicExtensions');
+      final extensions = _subsonicList(response['openSubsonicExtensions']);
+      return extensions.any((extension) {
+        if (extension['name'] != 'songLyrics') return false;
+        final versions = extension['versions'];
+        return versions is List && versions.any((version) => version == 2);
+      });
+    } on SubsonicException {
+      // The server answered: it has no OpenSubsonic extensions endpoint.
+      return false;
+    } on HttpException catch (error) {
+      // A 4xx other than a timeout or rate limit is the server's answer too;
+      // asking again before every lyrics request would only slow them down.
+      final status = RegExp(
+        r'^Server returned (\d{3})$',
+      ).firstMatch(error.message)?.group(1);
+      final code = status == null ? null : int.parse(status);
+      if (code != null &&
+          code >= 400 &&
+          code < 500 &&
+          code != 408 &&
+          code != 429) {
+        return false;
+      }
+      return null;
+    } on Object {
+      return null;
+    }
+  }
+
+  static String? _syncedLyricsLine(
+    Map<String, dynamic> line,
+    Map<String, dynamic>? cueLine, {
+    required int offset,
+    required int? nextStart,
+  }) {
+    final start = line['start'] is num
+        ? (line['start'] as num).toInt()
+        : cueLine?['start'] is num
+        ? (cueLine!['start'] as num).toInt()
+        : null;
+    if (start == null) return null;
+    final lineValue = _subsonicText(line, 'value');
+    final cueValue = cueLine?['value'];
+    // Cue offsets count bytes of the cueLine's own text. A cueLine that holds
+    // only one voice of the line would hide the others, so the whole line is
+    // shown without word timing instead.
+    final cues =
+        cueValue is String && (lineValue.isEmpty || cueValue == lineValue)
+        ? cueLine
+        : null;
+    final value = cues == null ? lineValue : cueValue as String;
+    final lineEnd = line['end'];
+    final body = cues == null
+        ? null
+        : _enhancedCueText(
+            cues,
+            value,
+            offset: offset,
+            nextStart: lineEnd is num ? lineEnd.toInt() : nextStart,
+          );
+    return '[${_lrcTime(start - offset)}]${body ?? value}';
+  }
+
+  static String? _enhancedCueText(
+    Map<String, dynamic> cueLine,
+    String value, {
+    required int offset,
+    required int? nextStart,
+  }) {
+    final rawCues = cueLine['cue'];
+    if (rawCues is! List || rawCues.isEmpty) return null;
+    final bytes = utf8.encode(value);
+    var previousByteEnd = 0;
+    var previousUnitEnd = 0;
+    final out = StringBuffer();
+    try {
+      for (final rawCue in rawCues) {
+        if (rawCue is! Map) return null;
+        final cue = Map<String, dynamic>.from(rawCue);
+        final start = cue['start'];
+        final byteStart = cue['byteStart'];
+        final byteEnd = cue['byteEnd'];
+        if (start is! num || byteStart is! num || byteEnd is! num) return null;
+        final firstByte = byteStart.toInt();
+        final afterLastByte = byteEnd.toInt() + 1;
+        if (firstByte < previousByteEnd ||
+            firstByte < 0 ||
+            afterLastByte <= firstByte ||
+            afterLastByte > bytes.length) {
+          return null;
+        }
+        final firstUnit = _utf16Offset(bytes, firstByte);
+        final afterLastUnit = _utf16Offset(bytes, afterLastByte);
+        if (firstUnit == null || afterLastUnit == null) return null;
+        out
+          ..write(value.substring(previousUnitEnd, firstUnit))
+          ..write('<${_enhancedLrcTime(start.toInt() - offset)}>')
+          ..write(value.substring(firstUnit, afterLastUnit));
+        previousByteEnd = afterLastByte;
+        previousUnitEnd = afterLastUnit;
+      }
+      out.write(value.substring(previousUnitEnd));
+      final end = cueLine['end'];
+      final endMs = end is num ? end.toInt() : nextStart;
+      if (endMs != null) out.write('<${_enhancedLrcTime(endMs - offset)}>');
+      return out.toString();
+    } on FormatException {
+      return null;
+    } on RangeError {
+      return null;
+    }
+  }
+
+  static int? _lyricsLineStart(
+    Map<String, dynamic> line,
+    Map<String, dynamic>? cueLine,
+  ) {
+    final start = line['start'] ?? cueLine?['start'];
+    return start is num ? start.toInt() : null;
+  }
+
+  /// Converts a UTF-8 byte boundary to a Dart UTF-16 code-unit index. A
+  /// malformed offset that splits a code point is rejected.
+  static int? _utf16Offset(List<int> bytes, int byteOffset) {
+    if (byteOffset < 0 || byteOffset > bytes.length) return null;
+    try {
+      return utf8.decode(bytes.take(byteOffset).toList()).length;
+    } on FormatException {
+      return null;
+    }
   }
 
   static String _lrcTime(int milliseconds) {
     final time = milliseconds < 0 ? 0 : milliseconds;
     String two(int value) => value.toString().padLeft(2, '0');
     return '${two(time ~/ 60000)}:${two(time ~/ 1000 % 60)}.${two(time % 1000 ~/ 10)}';
+  }
+
+  static String _enhancedLrcTime(int milliseconds) {
+    final time = milliseconds < 0 ? 0 : milliseconds;
+    String two(int value) => value.toString().padLeft(2, '0');
+    String three(int value) => value.toString().padLeft(3, '0');
+    return '${two(time ~/ 60000)}:${two(time ~/ 1000 % 60)}.${three(time % 1000)}';
   }
 
   /// Every song of the server once. A Mornye desktop (`type: "mornye"`)
