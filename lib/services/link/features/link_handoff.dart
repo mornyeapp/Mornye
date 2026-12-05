@@ -288,6 +288,9 @@ class LinkHandoff {
 
   /// Optional device selected by a `connect.devices` host.
   final String? target;
+  /// Called after a successful handoff that pauses this phone. The Link phone
+  /// session uses this to publish the paused state immediately.
+  void Function()? onPlaybackMoved;
 
   /// The song [playOnDesktop] moved to the desktop, and when.
   ({TrackRef track, int sentMs})? _arriving;
@@ -557,6 +560,7 @@ class LinkHandoff {
         _arriving = (track: queue[current], sentMs: nowMs());
       }
       await player.pause();
+      if (movesPlayback) onPlaybackMoved?.call();
     }
     final later = [...pending.where((i) => i > last)]..sort();
     if (files != null && handoffId is String && later.isNotEmpty) {
