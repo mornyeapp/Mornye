@@ -11,6 +11,7 @@ uniform vec3 uStart;
 uniform vec3 uEnd;
 uniform vec3 uGlow;
 uniform vec3 uDepth;
+uniform float uHeight;
 
 out vec4 fragColor;
 
@@ -43,5 +44,7 @@ void main() {
   color = mix(color, uGlow, lit * 0.4);
   color = mix(color, uEnd, min(fold * 1.25, 1.0));
   color = mix(color, uDepth, fold * fold * 0.4);
-  fragColor = vec4(color, 1.0);
+  // The caption's gradient darkens the bottom 32% of the field.
+  float caption = clamp((FlutterFragCoord().y / uHeight - 0.68) / 0.32, 0.0, 1.0);
+  fragColor = vec4(color * (1.0 - 0.26 * caption), 1.0);
 }
