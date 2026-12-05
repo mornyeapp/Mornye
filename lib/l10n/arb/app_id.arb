@@ -3598,6 +3598,11 @@
   "@libraryShowDuplicateIndicatorSubtitle": {
     "description": "Subtitle for duplicate indicator toggle"
   },
+  "libraryArtistPictures": "Cari gambar artis",
+  "libraryArtistPicturesDescription": "Mencari gambar untuk setiap artis di Koleksi berdasarkan nama, lewat ekstensi, saat kamu menjelajah. Hanya artis dengan nama yang sama persis yang dipakai. Gambar yang kamu pilih sendiri selalu ditampilkan.",
+  "libraryArtistChoosePicture": "Pilih Gambar",
+  "libraryArtistRemovePicture": "Hapus Gambar",
+  "libraryArtistPictureFailed": "Gambar ini tidak dapat digunakan.",
   "libraryAutoScan": "Pindai Otomatis",
   "@libraryAutoScan": {
     "description": "Setting for automatic library scanning"

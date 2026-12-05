@@ -443,6 +443,10 @@ class AppSettings {
   /// adds it to the queue.
   final bool swipeToQueue;
 
+  /// Library artists without a picture are looked up by name through the
+  /// extensions as their rows show. A chosen picture shows either way.
+  final bool libraryArtistPictures;
+
   /// What a tap on a Library song row with a play button does:
   /// [librarySongTapDetails], the default, opens its details and the button
   /// plays; [librarySongTapPlay] plays it and the button opens its details.
@@ -787,6 +791,7 @@ class AppSettings {
     this.showAlbumTrackFormat = false,
     this.albumTrackTime = AlbumTrackTime.compact,
     this.swipeToQueue = true,
+    this.libraryArtistPictures = true,
     this.librarySongTap = AppSettings.librarySongTapDetails,
     this.askQualityBeforeDownload = true,
     this.enableLogging = false,
@@ -1033,6 +1038,7 @@ class AppSettings {
     bool? showAlbumTrackFormat,
     AlbumTrackTime? albumTrackTime,
     bool? swipeToQueue,
+    bool? libraryArtistPictures,
     String? librarySongTap,
     bool? askQualityBeforeDownload,
     bool? enableLogging,
@@ -1261,6 +1267,8 @@ class AppSettings {
       showAlbumTrackFormat: showAlbumTrackFormat ?? this.showAlbumTrackFormat,
       albumTrackTime: albumTrackTime ?? this.albumTrackTime,
       swipeToQueue: swipeToQueue ?? this.swipeToQueue,
+      libraryArtistPictures:
+          libraryArtistPictures ?? this.libraryArtistPictures,
       librarySongTap: librarySongTap ?? this.librarySongTap,
       askQualityBeforeDownload:
           askQualityBeforeDownload ?? this.askQualityBeforeDownload,

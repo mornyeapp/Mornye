@@ -149,6 +149,36 @@ void main() {
       );
     });
 
+    testWidgets('the artist pictures switch is on, saves off and is found '
+        'by search ($mornye)', (tester) async {
+      const title = 'Find artist pictures';
+      final container = await _pumpPage(tester, mornye: mornye, target: title);
+      final row = find.byWidgetPredicate(
+        (w) => w is SettingsSwitchItem && w.title == title,
+      );
+      expect(tester.widget<SettingsSwitchItem>(row).value, isTrue);
+      await tester.tap(find.text(title));
+      await tester.pumpAndSettle();
+      expect(tester.widget<SettingsSwitchItem>(row).value, isFalse);
+      expect(container.read(settingsProvider).libraryArtistPictures, isFalse);
+      final prefs = await SharedPreferences.getInstance();
+      expect(
+        jsonDecode(prefs.getString('app_settings')!),
+        containsPair('libraryArtistPictures', false),
+      );
+      final l10n = AppLocalizations.of(
+        tester.element(find.byType(LibrarySettingsPage)),
+      );
+      expect(
+        SettingsSearchCatalog(l10n).library
+            .where(
+              (entry) => entry.matches(SettingsSearchQuery('artist photo')),
+            )
+            .map((entry) => entry.title),
+        [title],
+      );
+    });
+
     testWidgets('a two-way choice that opens details by default ($mornye)', (
       tester,
     ) async {

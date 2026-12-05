@@ -4306,6 +4306,26 @@
   "@libraryShowDuplicateIndicatorSubtitle": {
     "description": "Subtitle for duplicate indicator toggle"
   },
+  "libraryArtistPictures": "Find artist pictures",
+  "@libraryArtistPictures": {
+    "description": "Switch in Settings > Library: artists in the Library get a picture looked up by name through the installed extensions"
+  },
+  "libraryArtistPicturesDescription": "Look up a picture for each artist in your Library by name, through your extensions, as you browse. Only an artist with exactly the same name counts. A picture you choose yourself always shows.",
+  "@libraryArtistPicturesDescription": {
+    "description": "Description of the Find artist pictures switch"
+  },
+  "libraryArtistChoosePicture": "Choose Picture",
+  "@libraryArtistChoosePicture": {
+    "description": "Menu item of a Library artist: pick an image file from the device as the artist's picture"
+  },
+  "libraryArtistRemovePicture": "Remove Picture",
+  "@libraryArtistRemovePicture": {
+    "description": "Menu item of a Library artist with a chosen picture: go back to the artist's own picture"
+  },
+  "libraryArtistPictureFailed": "Could not use this picture.",
+  "@libraryArtistPictureFailed": {
+    "description": "Message when the image chosen as an artist's picture cannot be read"
+  },
   "libraryAutoScan": "Auto Scan",
   "@libraryAutoScan": {
     "description": "Setting for automatic library scanning"

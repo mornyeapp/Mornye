@@ -176,6 +176,14 @@ void main() {
     expect(on.copyWith(locale: 'id').stopWhenClearedFromRecents, isTrue);
   });
 
+  test('Artist pictures are looked up by default and remember off', () {
+    expect(const AppSettings().libraryArtistPictures, isTrue);
+    expect(AppSettings.fromJson({}).libraryArtistPictures, isTrue);
+    final off = const AppSettings().copyWith(libraryArtistPictures: false);
+    expect(AppSettings.fromJson(off.toJson()).libraryArtistPictures, isFalse);
+    expect(off.copyWith(locale: 'id').libraryArtistPictures, isFalse);
+  });
+
   test('A Library song tap opens details by default and remembers play', () {
     expect(
       const AppSettings().librarySongTap,

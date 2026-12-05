@@ -287,6 +287,21 @@ class SettingsSearchCatalog {
              keywords: const ['duplicate badge'],
            ),
            SettingsSearchEntry(
+             icon: Icons.account_circle_outlined,
+             title: l10n.libraryArtistPictures,
+             subtitle: l10n.libraryArtistPicturesDescription,
+             keywords: const [
+               'artist',
+               'picture',
+               'photo',
+               'image',
+               'portrait',
+               'avatar',
+               'gambar',
+               'foto',
+             ],
+           ),
+           SettingsSearchEntry(
              icon: Icons.difference_outlined,
              title: l10n.libraryReviewDuplicates,
              subtitle: l10n.libraryReviewDuplicatesSubtitle,
