@@ -1,0 +1,23 @@
+[package]
+name = "mornye-telegram"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+tokio = { workspace = true, features = ["fs"] }
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+grammers-client = "=0.12.0"
+grammers-session = "=0.12.0"
+grammers-mtsender = "=0.12.0"
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true
