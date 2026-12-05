@@ -52,6 +52,10 @@ class _Dav {
         case 'MKCOL':
           r.response.statusCode = folders.add(path) ? 201 : 405;
         case 'PUT':
+          if (path.endsWith('.part')) {
+            r.response.statusCode = 400;
+            break;
+          }
           if (rejectWrites) {
             r.response.statusCode = 403;
             break;
@@ -258,7 +262,7 @@ void main() {
         utf8.decode(dav.files['/music/Artist/Album/Song #1.lrc']!),
         '[00:01.00]Lyrics',
       );
-      expect(dav.files.keys.any((p) => p.endsWith('.part')), false);
+      expect(dav.files.keys.any((p) => p.endsWith('.mornye-tmp')), false);
       expect(await file.exists(), true);
       await staging.discard('item');
       expect(await file.exists(), false);

@@ -287,7 +287,8 @@ extension NetworkStorageUpload on NetworkStorageService {
       throw StateError('Network destination already contains a different file');
     }
     final token = sha256.convert(utf8.encode(transferId)).toString();
-    final temporary = '${parent}mornye-$token.part';
+    // Nextcloud reserves .part for its own unfinished uploads.
+    final temporary = '${parent}mornye-$token.mornye-tmp';
     if (c.protocol == NetworkProtocol.webdav) {
       try {
         await _uploadCommand(
