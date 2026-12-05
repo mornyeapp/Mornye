@@ -376,6 +376,14 @@ class MornyeZoomPageRoute<T> extends PageRoute<T> with SteadyStartRoute<T> {
     if (!_dragging && controller.isCompleted) return full;
     if (_dragging) return _swipePose(controller.value, size, direction);
     final t = controller.value.clamp(0.0, 1.0);
+    final released = _releasedAt;
+    if (released != null && controller.status == AnimationStatus.forward) {
+      return _Pose.lerp(
+        _swipePose(released, size, direction),
+        full,
+        released >= 1 ? 1 : ((t - released) / (1 - released)).clamp(0.0, 1.0),
+      );
+    }
     var card = _cardIn(space);
     // A card off the screen: the page shrinks toward the middle instead.
     if (card == null || !card.overlaps(Offset.zero & size)) {
@@ -385,7 +393,6 @@ class MornyeZoomPageRoute<T> extends PageRoute<T> with SteadyStartRoute<T> {
         height: size.height / 2,
       );
     }
-    final released = _releasedAt;
     if (released == null) {
       return _zoomPose(
         t,
@@ -395,13 +402,6 @@ class MornyeZoomPageRoute<T> extends PageRoute<T> with SteadyStartRoute<T> {
       );
     }
     final swiped = _swipePose(released, size, direction);
-    if (controller.status == AnimationStatus.forward) {
-      return _Pose.lerp(
-        swiped,
-        full,
-        released >= 1 ? 1 : ((t - released) / (1 - released)).clamp(0.0, 1.0),
-      );
-    }
     final way = released <= 0 ? 0.0 : (t / released).clamp(0.0, 1.0);
     final onCard = _cardPose(card, size);
     return _Pose(

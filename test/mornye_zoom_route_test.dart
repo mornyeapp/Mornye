@@ -320,6 +320,33 @@ void main() {
     expect(_navigatorKey.currentState!.userGestureInProgress, isFalse);
   });
 
+  testWidgets('a cancelled back swipe settles without measuring its card', (
+    tester,
+  ) async {
+    await _pumpApp(tester);
+    var measurements = 0;
+    final route = MornyeZoomPageRoute<void>(
+      builder: (_) => const SizedBox.expand(key: _pageKey),
+      cardBounds: () {
+        measurements++;
+        return _card;
+      },
+    );
+    _navigatorKey.currentState!.push(route);
+    await tester.pumpAndSettle();
+    expect(measurements, greaterThan(0));
+    route.handleStartBackGesture(progress: 0.7);
+    await tester.pump();
+    final width = _page(tester).width;
+    measurements = 0;
+    route.handleCancelBackGesture();
+    await _frames(tester, 4);
+    expect(_page(tester).width, greaterThan(width));
+    await tester.pumpAndSettle();
+    expect(measurements, 0);
+    _expectRect(_page(tester), Offset.zero & _screen);
+  });
+
   testWidgets('a page pushed over the zoomed page moves it aside, a card '
       'or a player route over it leaves it in place', (tester) async {
     await _pumpApp(tester);
