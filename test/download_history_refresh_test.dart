@@ -436,6 +436,25 @@ void main() {
     );
   });
 
+  test('native completion reads past a snapshot already in flight', () async {
+    final db = _StoredHistory()..rows.add(_item(1));
+    final history = await _loadedHistory(db);
+    final reads = db.pageReads;
+    db.gate = Completer<void>();
+    final previous = history.notifier.reloadFromStorage();
+    while (db.pageReads == reads) {
+      await Future<void>.delayed(Duration.zero);
+    }
+    db.rows.insert(0, _item(2));
+    final completed = history.notifier.reloadAfterNativeWrite();
+    db.gate!.complete();
+    await Future.wait([previous, completed]);
+    expect(
+      history.container.read(downloadHistoryProvider).items.first.id,
+      'item-2',
+    );
+  });
+
   test('app resume refreshes instead of reloading history', () {
     final source = File('lib/main.dart').readAsStringSync();
     final resumed = RegExp(

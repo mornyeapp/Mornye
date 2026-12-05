@@ -10,6 +10,32 @@ class SafDocumentLocation {
   });
 }
 
+/// Matches a downloaded document to a Library folder. A matching tree grant
+/// works for opaque IDs. Hierarchical IDs can also identify a parent folder.
+bool safTreeContainsDocument(String root, Uri file) {
+  final tree = Uri.tryParse(root);
+  if (tree == null ||
+      tree.scheme != 'content' ||
+      file.scheme != 'content' ||
+      tree.authority.isEmpty ||
+      tree.authority != file.authority) {
+    return false;
+  }
+  String? segment(Uri uri, String tag) {
+    final parts = uri.pathSegments;
+    final i = parts.indexOf(tag);
+    return i >= 0 && i + 1 < parts.length ? parts[i + 1] : null;
+  }
+
+  final id = segment(tree, 'document') ?? segment(tree, 'tree');
+  final document = segment(file, 'document');
+  if (id == null || id.isEmpty || document == null || document.isEmpty) {
+    return false;
+  }
+  return segment(file, 'tree') == id ||
+      document.startsWith(id.endsWith(':') ? id : '$id/');
+}
+
 /// Resolves the writable tree and relative destination of a SAF document URI.
 ///
 /// [Uri.pathSegments] already percent-decodes every segment. Decoding those
