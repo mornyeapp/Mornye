@@ -143,6 +143,59 @@ bool _contains(Uint8List bytes, List<int> pattern) {
   return false;
 }
 
+/// The Dolby formats Windows decodes itself.
+enum DolbyCodec {
+  /// Dolby Digital Plus (E-AC-3), the format of most Dolby Atmos music.
+  eac3,
+
+  /// AC-4.
+  ac4,
+}
+
+/// The Dolby format a raw Dolby file's extension names (`.ec3`, `.eac3`,
+/// `.ac4`), null for any other.
+DolbyCodec? dolbyCodecOfExtension(String location) =>
+    switch (fileExtension(location)) {
+      'ec3' || 'eac3' => DolbyCodec.eac3,
+      'ac4' => DolbyCodec.ac4,
+      _ => null,
+    };
+
+/// The Dolby format [path] holds: Dolby Digital Plus (E-AC-3, the format of
+/// Dolby Atmos music) or AC-4, null for neither. It reads what
+/// [isDolbyAudioFile] reads: a raw file's extension, an MP4 track's sample
+/// entry, a Matroska file's codec ID. Any read failure answers null, which
+/// keeps the song on libmpv.
+Future<DolbyCodec?> dolbyCodecOf(String path) async {
+  final raw = dolbyCodecOfExtension(path);
+  if (raw != null) return raw;
+  final extension = fileExtension(path);
+  final iso = mp4AudioContainerExtensions.contains(extension);
+  final matroska = _matroskaExtensions.contains(extension);
+  if (!iso && !matroska) return null;
+  RandomAccessFile? input;
+  try {
+    input = await File(path).open();
+    if (matroska) {
+      final head = await input.read(1 << 20);
+      if (_contains(head, 'A_EAC3'.codeUnits)) return DolbyCodec.eac3;
+      return _contains(head, 'A_AC4'.codeUnits) ? DolbyCodec.ac4 : null;
+    }
+    // Awaited here: the file closes when this function leaves.
+    final entries = await _mp4SampleEntries(input, await input.length());
+    for (final entry in entries) {
+      if (entry.type == 'ec-3') return DolbyCodec.eac3;
+      if (entry.type == 'ac-4') return DolbyCodec.ac4;
+    }
+    return null;
+  } catch (error) {
+    _log.w('Could not check the audio format: $error');
+    return null;
+  } finally {
+    await input?.close();
+  }
+}
+
 /// Whether [path] holds Dolby Digital Plus (E-AC-3, the format of Dolby
 /// Atmos music) or AC-4 audio. MP4 files are recognized by a track's sample
 /// entry (`ec-3`, `ac-4`), wherever the `moov` box sits; Matroska files by

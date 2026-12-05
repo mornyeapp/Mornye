@@ -265,8 +265,10 @@ class MediaKitPlaybackDeck implements PlaybackDeck, QueuedPlaybackDeck {
     playbackSpeed.addListener(_equalizerChanged);
     playbackPitch.addListener(_equalizerChanged);
     playbackOutputVolume.addListener(_outputVolumeChanged);
+    playbackSoftwareOutputGain.addListener(_softwareOutputGainChanged);
     playbackExclusiveOutput.addListener(_exclusiveChanged);
     playbackExclusiveDevice.addListener(_exclusiveChanged);
+    playbackOutputDevice.addListener(_outputDeviceChanged);
     _subscriptions.addAll([
       _engine.completed.listen((done) {
         if (!done ||
@@ -408,6 +410,52 @@ class MediaKitPlaybackDeck implements PlaybackDeck, QueuedPlaybackDeck {
   ({String name, String value})? _output;
 
   bool _exclusive = false;
+  bool _usesEndpointGain = false;
+  Future<void> _outputWrite = Future.value();
+
+  /// Windows: the default output device that refused exclusive access
+  /// (empty when its id was unknown). Songs play shared there without
+  /// failing first, until another device becomes the default or the setting
+  /// changes. Shared by every deck: they play to the same device.
+  static String? _refusedOutput;
+
+  @visibleForTesting
+  static void debugResetRefusedOutput() => _refusedOutput = null;
+
+  /// The reopening of a source whose exclusive output failed, while it runs.
+  Future<void>? _fallback;
+
+  /// Some drivers take an exclusive stream and never start it, and mpv
+  /// reports nothing: a song that should play but has not moved for this
+  /// long counts as a refusal. A laptop's speakers did so at times while
+  /// Windows' spatial audio was on.
+  static const _stallTimeout = Duration(seconds: 3);
+
+  /// Tests shorten [_stallTimeout].
+  @visibleForTesting
+  static Duration? debugStallTimeout;
+
+  /// Checks per [_stallTimeout]. Counting checks rather than reading a clock
+  /// keeps an app that was busy for a moment from looking stalled.
+  static const _stallChecks = 6;
+
+  Timer? _stallTimer;
+
+  /// The position at the last stall check, and the checks since it moved.
+  Duration? _stallPosition;
+  int _stillChecks = 0;
+
+  /// The current source's audio has no decoder in this engine (AC-4 in
+  /// libmpv): it stands still whatever the output does.
+  bool _undecodable = false;
+
+  /// From an exclusive failure until its source opens again: the rest of
+  /// that failure's reports are not errors of the source.
+  bool _refusing = false;
+
+  /// Where the current source was last sought, for reopening it before the
+  /// engine reports a position.
+  Duration? _seekedTo;
   int? _sampleRate;
 
   /// The `af` value libmpv accepted last, null when unknown.
@@ -490,6 +538,8 @@ class MediaKitPlaybackDeck implements PlaybackDeck, QueuedPlaybackDeck {
         if (_disposed || token != _token || revision != _nextRevision) return;
         _nextSource = null;
         _source = source;
+        _seekedTo = null;
+        _undecodable = false;
         _duration = null;
         _gain = volume;
         // The on_load hook blocks event delivery. Use the synchronous native
@@ -548,7 +598,61 @@ class MediaKitPlaybackDeck implements PlaybackDeck, QueuedPlaybackDeck {
   void _setState(PlaybackDeckState value) {
     _state = value;
     _syncPositionTimer();
+    _syncStallWatch();
     if (!_disposed) _states.add(value);
+  }
+
+  bool get _mayStall =>
+      !_disposed &&
+      _exclusive &&
+      !_undecodable &&
+      _releasedAt == null &&
+      _state == PlaybackDeckState.playing;
+
+  /// Watches the position while a song should play in exclusive mode.
+  void _syncStallWatch() {
+    if (!_mayStall) {
+      _stallTimer?.cancel();
+      _stallTimer = null;
+      return;
+    }
+    if (_stallTimer != null) return;
+    final timeout = debugStallTimeout ?? _stallTimeout;
+    _stallPosition = null;
+    _stillChecks = 0;
+    _stallTimer = Timer.periodic(
+      timeout ~/ _stallChecks,
+      (_) => unawaited(_checkStall()),
+    );
+  }
+
+  Future<void> _checkStall() async {
+    if (!_mayStall) {
+      _syncStallWatch();
+      return;
+    }
+    final position = _engine.position;
+    if (position != _stallPosition ||
+        _pendingLoad != null ||
+        _fallback != null) {
+      // Moving, or opening a source: the wait starts again.
+      _stallPosition = position;
+      _stillChecks = 0;
+      return;
+    }
+    if (++_stillChecks < _stallChecks) return;
+    // A stream that waits for data has not stalled.
+    if (await _engine.getProperty('paused-for-cache') == 'yes') {
+      _stillChecks = 0;
+      return;
+    }
+    if (!_mayStall || _fallback != null || _engine.position != position) {
+      return;
+    }
+    _log.w('Exclusive output played nothing; the song plays shared');
+    _fallback ??= _fallBackToShared()
+        .catchError((Object error) => _log.w('Shared output fallback: $error'))
+        .whenComplete(() => _fallback = null);
   }
 
   // "Option af: lavfi-x doesn't exist." and "Error parsing option af".
@@ -579,7 +683,7 @@ class MediaKitPlaybackDeck implements PlaybackDeck, QueuedPlaybackDeck {
 
   void _onError(MpvLogError error) {
     if (_disposed) return;
-    if (_exclusive) {
+    if (_exclusive || _refusing) {
       // A driver that refuses exclusive access is reported before mpv tries
       // the next one; only the final failure stops the source.
       if (error.prefix == 'ao' || error.prefix.startsWith('ao/')) {
@@ -587,12 +691,14 @@ class MediaKitPlaybackDeck implements PlaybackDeck, QueuedPlaybackDeck {
         return;
       }
       if (_isOutputFailure(error)) {
-        _log.w('Exclusive output unavailable: ${error.text}');
-        unawaited(
-          _fallBackToShared().catchError(
-            (Object error) => _log.w('Shared output fallback: $error'),
-          ),
-        );
+        if (_exclusive) {
+          _log.w('Exclusive output unavailable: ${error.text}');
+          _fallback ??= _fallBackToShared()
+              .catchError(
+                (Object error) => _log.w('Shared output fallback: $error'),
+              )
+              .whenComplete(() => _fallback = null);
+        }
         return;
       }
     }
@@ -624,6 +730,10 @@ class MediaKitPlaybackDeck implements PlaybackDeck, QueuedPlaybackDeck {
         );
       }
       return;
+    }
+    if (error.prefix == 'ad' &&
+        error.text.startsWith('Failed to initialize a decoder')) {
+      _undecodable = true;
     }
     // FFmpeg can reject an ID3 text field while the audio still opens.
     // Apply the same source-error policy during preparation and playback.
@@ -686,6 +796,7 @@ class MediaKitPlaybackDeck implements PlaybackDeck, QueuedPlaybackDeck {
     if (_disposed) return true;
     _releasedAt ??= _engine.position;
     _syncPositionTimer();
+    _syncStallWatch();
     final watch = Stopwatch()..start();
     try {
       await _engine.stop();
@@ -737,11 +848,39 @@ class MediaKitPlaybackDeck implements PlaybackDeck, QueuedPlaybackDeck {
 
   void _exclusiveChanged() {
     if (_disposed) return;
+    // Turning the setting on again (or, on Linux, another device) tries a
+    // device that refused exclusive access again.
+    _refusedOutput = null;
     unawaited(
       _applyExclusive(
         reload: true,
       ).catchError((Object error) => _log.w('Exclusive output: $error')),
     );
+  }
+
+  /// Another device became the default output: the next song tries
+  /// exclusive mode there, even if the previous device refused it.
+  void _outputDeviceChanged() {
+    if (_disposed) return;
+    final refused = _refusedOutput;
+    if (refused == null || refused == playbackOutputDevice.value) return;
+    _refusedOutput = null;
+    if (playbackExclusiveOutput.value && !_exclusive) {
+      playbackExclusiveStatus.value = ExclusiveOutputStatus.pending;
+    }
+  }
+
+  /// Windows reports the default output's changes ([playbackOutputDevice]),
+  /// so a refusal there is remembered per device. Elsewhere each source
+  /// tries exclusive access again.
+  static bool get _remembersRefusal =>
+      defaultTargetPlatform == TargetPlatform.windows;
+
+  static bool get _outputRefused {
+    final refused = _refusedOutput;
+    return _remembersRefusal &&
+        refused != null &&
+        (refused.isEmpty || refused == playbackOutputDevice.value);
   }
 
   /// The mpv property that selects the output: `audio-exclusive` for
@@ -758,54 +897,159 @@ class MediaKitPlaybackDeck implements PlaybackDeck, QueuedPlaybackDeck {
     return (name: 'audio-exclusive', value: exclusive ? 'yes' : 'no');
   }
 
-  /// Sets the output for [playbackExclusiveOutput]. A change while a source
-  /// is open reopens the output, so it applies at once.
-  Future<void> _applyExclusive({bool reload = false}) async {
-    final target = _outputFor(exclusive: playbackExclusiveOutput.value);
-    if (_disposed || target == _output) return;
+  /// Sets the output for [playbackExclusiveOutput]: shared on a device that
+  /// refused exclusive access. With [reload] a change applies at once,
+  /// reopening the output of the open source. Otherwise a source that is
+  /// still open keeps its output, and [_load] applies the change to the
+  /// next one: the player configures the output before it stops the
+  /// previous song, whose output would otherwise open again in the new
+  /// mode just before it ends.
+  Future<void> _applyExclusive({bool reload = false}) {
+    final write = _outputWrite.then((_) => _configureOutput(reload: reload));
+    _outputWrite = write.catchError((Object _) {});
+    return write;
+  }
+
+  Future<void> _configureOutput({required bool reload}) async {
+    final fallback = _fallback;
+    if (fallback != null) await fallback;
+    if (_disposed) return;
+    final refused =
+        playbackExclusiveOutput.value &&
+        (_outputRefused ||
+            (_remembersRefusal && playbackSoftwareOutputGain.value == null));
+    final target = _outputFor(
+      exclusive: playbackExclusiveOutput.value && !refused,
+    );
+    if (target == _output) {
+      if (refused) {
+        playbackExclusiveStatus.value = ExclusiveOutputStatus.unavailable;
+      }
+      if (!_exclusive && _state == PlaybackDeckState.stopped) {
+        await _setEndpointGainEnabled(false);
+      }
+      return;
+    }
+    if (!reload && _state != PlaybackDeckState.stopped) return;
+    final wasExclusive = _exclusive;
     _output = target;
     _exclusive = target != _outputFor(exclusive: false);
-    playbackExclusiveStatus.value = ExclusiveOutputStatus.pending;
-    await _engine.setProperty(target.name, target.value);
-    if (!reload || _disposed || _state == PlaybackDeckState.stopped) return;
-    await _engine.command(const ['ao-reload']);
-    if (_exclusive && _output == target) {
-      playbackExclusiveStatus.value = ExclusiveOutputStatus.active;
+    _syncStallWatch();
+    playbackExclusiveStatus.value = refused
+        ? ExclusiveOutputStatus.unavailable
+        : ExclusiveOutputStatus.pending;
+    if (_exclusive) await _setEndpointGainEnabled(true);
+    if (_disposed) return;
+    if (await _engine.setProperty(target.name, target.value) < 0) {
+      _output = null;
+      _exclusive = wasExclusive;
+      _syncStallWatch();
+      await _setEndpointGainEnabled(wasExclusive);
+      playbackExclusiveStatus.value = ExclusiveOutputStatus.unavailable;
+      return;
     }
+    if (reload && !_disposed && _state != PlaybackDeckState.stopped) {
+      await _engine.command(const ['ao-reload']);
+      if (_exclusive && _output == target) {
+        playbackExclusiveStatus.value = ExclusiveOutputStatus.active;
+      }
+    }
+    if (!_exclusive && _output == target) await _setEndpointGainEnabled(false);
   }
 
   /// The device refused exclusive access: this source plays through the
   /// system mixer. mpv drops audio whose output failed, so the source opens
-  /// again where it was. The next source tries exclusive mode again.
+  /// again where it was. On Windows the device is remembered, so the next
+  /// songs play shared there at once; elsewhere the next source tries
+  /// exclusive mode again.
   Future<void> _fallBackToShared() async {
-    final shared = _outputFor(exclusive: false);
-    _output = shared;
-    _exclusive = false;
-    playbackExclusiveStatus.value = ExclusiveOutputStatus.unavailable;
-    final source = _source;
-    final token = _token;
-    final playing = _state == PlaybackDeckState.playing;
-    final position = _engine.position;
-    await _engine.setProperty(shared.name, shared.value);
-    if (_disposed || token != _token || source == null) return;
-    // A pending load completes when the reopened source reports its
-    // duration.
-    await clearNextSource();
-    await _engine.open(source);
-    if (_disposed || token != _token) return;
-    if (position > Duration.zero) await _engine.seek(position);
-    if (_disposed || token != _token) return;
-    if (playing && _state == PlaybackDeckState.playing) await _engine.play();
+    _refusing = true;
+    try {
+      final token = _token;
+      final source = _source;
+      // The engine reports zero until a source plays; a source that failed
+      // as it opened restarts where it was sought, if anywhere.
+      final reported = _engine.position;
+      final position = reported > Duration.zero
+          ? reported
+          : (_seekedTo ?? Duration.zero);
+      final shared = _outputFor(exclusive: false);
+      _output = shared;
+      _exclusive = false;
+      _syncStallWatch();
+      playbackExclusiveStatus.value = ExclusiveOutputStatus.unavailable;
+      if (_remembersRefusal) {
+        _refusedOutput = playbackOutputDevice.value;
+        // mpv follows a new default output at once, so the device that
+        // refused may be one whose change is not reported here yet.
+        final device = await playbackOutputDeviceQuery();
+        if (device != null && _refusedOutput != null) _refusedOutput = device;
+        _log.i('This output refused exclusive mode; songs play shared on it');
+      }
+      if (await _engine.setProperty(shared.name, shared.value) < 0) {
+        _output = null;
+        throw const MediaKitSourceException(
+          'Could not select the shared audio output',
+        );
+      }
+      if (_disposed || token != _token || source == null) return;
+      // A pending load completes when the reopened source reports its
+      // duration.
+      await clearNextSource();
+      if (_disposed || token != _token) return;
+      _refusing = false;
+      await _engine.open(source);
+      if (_disposed || token != _token) return;
+      if (_output == shared) await _setEndpointGainEnabled(false);
+      if (_disposed || token != _token) return;
+      if (position > Duration.zero) await _engine.seek(position);
+      if (_disposed || token != _token) return;
+      // Whether the song should be heard is the deck's state now: the
+      // player may have started it while it opened again. A song still
+      // loading starts once the player has it.
+      if (_state == PlaybackDeckState.playing) await _engine.play();
+    } finally {
+      _refusing = false;
+    }
   }
 
   // mpv's volume is cubic: 100 * cbrt(linear gain). The equalizer gain and a
   // normalization raise may add up to +12 dB, within the engine's volume-max.
+  // In exclusive mode the system volume applies here where Windows would
+  // apply it in software (see [playbackSoftwareOutputGain]).
   double get _mpvVolume {
     final linear =
         _gain.clamp(0.0, 4.0) *
         playbackOutputVolume.value *
-        math.pow(10, _chainGainDb / 20);
+        math.pow(10, _chainGainDb / 20) *
+        (_usesEndpointGain
+            ? (playbackSoftwareOutputGain.value ?? 0).clamp(0.0, 1.0)
+            : 1);
     return 100 * math.pow(linear.clamp(0.0, 4.0), 1 / 3).toDouble();
+  }
+
+  void _softwareOutputGainChanged() {
+    if (_usesEndpointGain) _outputVolumeChanged();
+    final canUseExclusive =
+        playbackSoftwareOutputGain.value != null && !_outputRefused;
+    if (_remembersRefusal &&
+        playbackExclusiveOutput.value &&
+        canUseExclusive != _exclusive) {
+      unawaited(
+        _applyExclusive(reload: true).catchError(
+          (Object error) => _log.w('Endpoint volume unavailable: $error'),
+        ),
+      );
+    }
+  }
+
+  /// Attenuate before opening an exclusive output. Keep that attenuation
+  /// until the old output has closed and Windows owns the volume again.
+  Future<void> _setEndpointGainEnabled(bool enabled) async {
+    if (_usesEndpointGain == enabled) return;
+    _usesEndpointGain = enabled;
+    if (_disposed || playbackSoftwareOutputGain.value == 1) return;
+    await _engine.setVolume(_mpvVolume);
   }
 
   @override
@@ -853,6 +1097,10 @@ class MediaKitPlaybackDeck implements PlaybackDeck, QueuedPlaybackDeck {
 
   Future<void> _load(String source, {bool requiresDsd = false}) async {
     await stop();
+    // A fallback still reopening the previous source stops once it sees the
+    // new token; it finishes first, so the two do not open at once.
+    final fallback = _fallback;
+    if (fallback != null) await fallback;
     final token = ++_token;
     final loaded = Completer<String?>();
     _pendingLoad = loaded;
@@ -860,8 +1108,12 @@ class MediaKitPlaybackDeck implements PlaybackDeck, QueuedPlaybackDeck {
     _duration = null;
     _releasedAt = null;
     _source = source;
+    _seekedTo = null;
+    _undecodable = false;
     String? error;
     try {
+      // The output the player configured while the previous song played.
+      await _applyExclusive();
       await _engine.open(source);
       error = await loaded.future.timeout(
         _loadTimeout,
@@ -905,6 +1157,7 @@ class MediaKitPlaybackDeck implements PlaybackDeck, QueuedPlaybackDeck {
 
   @override
   Future<void> seek(Duration position) async {
+    _seekedTo = position;
     await _engine.seek(position);
     if (!_disposed) _positions.add(position);
   }
@@ -1121,10 +1374,13 @@ class MediaKitPlaybackDeck implements PlaybackDeck, QueuedPlaybackDeck {
     playbackSpeed.removeListener(_equalizerChanged);
     playbackPitch.removeListener(_equalizerChanged);
     playbackOutputVolume.removeListener(_outputVolumeChanged);
+    playbackSoftwareOutputGain.removeListener(_softwareOutputGainChanged);
     playbackExclusiveOutput.removeListener(_exclusiveChanged);
     playbackExclusiveDevice.removeListener(_exclusiveChanged);
+    playbackOutputDevice.removeListener(_outputDeviceChanged);
     _equalizerTimer?.cancel();
     _positionTimer?.cancel();
+    _stallTimer?.cancel();
     reportEqualizerError(playerId, null);
     await stop();
     _setState(PlaybackDeckState.disposed);

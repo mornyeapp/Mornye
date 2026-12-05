@@ -192,6 +192,7 @@ class _AudioInfoSheetState extends State<_AudioInfoSheet>
     playbackExclusiveStatus,
     playbackExclusiveOutput,
     playbackOutputVolume,
+    playbackSoftwareOutputGain,
   ]);
 
   @override
@@ -220,7 +221,10 @@ class _AudioInfoSheetState extends State<_AudioInfoSheet>
         processing: musicPlayerRuntime.handler?.processing,
         settings: musicPlayerRuntime.settings,
         exclusiveStatus: playbackExclusiveStatus.value,
-        softwareVolume: playbackOutputVolume.value,
+        // The deck applies the Windows volume itself in exclusive mode.
+        softwareVolume:
+            playbackOutputVolume.value *
+            (playbackSoftwareOutputGain.value ?? 1),
         linkDevice: linkSourceName(
           widget.linkSources,
           widget.metadata.filePath,

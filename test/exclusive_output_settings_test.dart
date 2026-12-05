@@ -95,7 +95,7 @@ void main() {
         playbackExclusiveStatus.value = ExclusiveOutputStatus.unavailable;
         await tester.pump();
         expect(
-          find.textContaining('The device refused exclusive access'),
+          find.textContaining('This device refused exclusive access'),
           findsOneWidget,
         );
 
