@@ -196,9 +196,10 @@ void main() {
       ).toJson(),
     );
     final (:container, library: _) = _container();
+    final tracks = [_track(2), _track(99), _track(7)];
     final sources = await _readOnce(
       container,
-      collectionArtworkSourcesProvider([_track(2), _track(99), _track(7)]),
+      collectionArtworkSourcesProvider(tracks),
     );
     expect(sources, [nas, null, '${_root.path}/music/7.flac']);
   });
