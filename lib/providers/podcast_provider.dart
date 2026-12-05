@@ -520,26 +520,37 @@ String? _downloadedPath(
   return record.downloadState == 'done' ? record.downloadedPath : null;
 }
 
+/// The feed rows for an open show. Playback position is stored separately.
+final podcastEpisodeRecordsProvider = FutureProvider.autoDispose
+    .family<({PodcastShow show, List<PodcastEpisodeRecord> records})?, String>((
+      ref,
+      showId,
+    ) async {
+      ref.watch(podcastStoreRevisionProvider);
+      ref.watch(podcastDownloadsRevisionProvider);
+      final database = ref.watch(podcastDatabaseProvider);
+      final show = await database.show(showId);
+      if (show == null) return null;
+      return (show: show, records: await database.episodesOf(showId));
+    });
+
 /// Every stored episode of a followed show, newest first, with progress
 /// and downloads merged in.
 final podcastEpisodesProvider = FutureProvider.autoDispose
     .family<List<PodcastEpisodeView>, String>((ref, showId) async {
-      ref.watch(podcastStoreRevisionProvider);
       ref.watch(_podcastShowProgressRevisionProvider(showId));
-      ref.watch(podcastDownloadsRevisionProvider);
-      final database = ref.watch(podcastDatabaseProvider);
       final downloads = ref.watch(podcastDownloadsProvider);
-      final show = await database.show(showId);
-      if (show == null) return const [];
-      final records = await database.episodesOf(showId);
-      final progress = await ref
-          .watch(podcastProgressStoreProvider)
-          .forCollection(showId);
+      final store = ref.watch(podcastProgressStoreProvider);
+      final feed = await ref.watch(
+        podcastEpisodeRecordsProvider(showId).future,
+      );
+      if (feed == null) return const [];
+      final progress = await store.forCollection(showId);
       return List.unmodifiable([
-        for (final record in records)
+        for (final record in feed.records)
           PodcastEpisodeView(
             episode: record.episode,
-            show: show,
+            show: feed.show,
             isNew: record.isNew,
             progress: progress[record.id],
             downloadedPath: _downloadedPath(downloads, record),
