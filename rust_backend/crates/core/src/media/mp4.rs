@@ -16,7 +16,7 @@ pub(crate) struct Atom {
 }
 
 /// Album pictures in covr are metadata, outside the movie's tracks.
-pub(crate) fn has_video_track(file: &mut (impl Read + Seek)) -> Result<bool, String> {
+pub(crate) fn has_video_track(file: &mut (impl Read + Seek), is_m4a: bool) -> Result<bool, String> {
     let size = file.seek(SeekFrom::End(0)).map_err(|e| e.to_string())?;
     let mut reader = Reader {
         file,
@@ -40,10 +40,15 @@ pub(crate) fn has_video_track(file: &mut (impl Read + Seek)) -> Result<bool, Str
         if handler.end - handler.payload >= 12 {
             match &read_at::<4>(reader.file, handler.payload + 8)? {
                 b"soun" => has_audio = true,
-                b"vide" if reader.is_still_picture_track(media).unwrap_or(false) => {
-                    has_picture = true
+                b"vide" => {
+                    if !reader
+                        .is_still_picture_track(media, moov, is_m4a)
+                        .unwrap_or(false)
+                    {
+                        return Ok(true);
+                    }
+                    has_picture = true;
                 }
-                b"vide" => return Ok(true),
                 _ => {}
             }
         }
@@ -205,28 +210,38 @@ impl<R: Read + Seek> Reader<'_, R> {
         Ok(None)
     }
 
-    fn is_still_picture_track(&mut self, media: Atom) -> Result<bool, String> {
+    fn is_still_picture_track(
+        &mut self,
+        media: Atom,
+        moov: Atom,
+        is_m4a: bool,
+    ) -> Result<bool, String> {
         let Some(table) = self.sample_table(media)? else {
             return Ok(false);
         };
         let Some(desc) = self.find(table.payload, table.end, b"stsd")? else {
             return Ok(false);
         };
-        if desc.end - desc.payload < 16
-            || !matches!(
-                &read_at::<4>(self.file, desc.payload + 12)?,
-                b"jpeg" | b"mjpg" | b"png "
-            )
-        {
+        if desc.end - desc.payload < 16 {
             return Ok(false);
         }
         let sizes = match self.find(table.payload, table.end, b"stsz")? {
             Some(atom) => Some(atom),
             None => self.find(table.payload, table.end, b"stz2")?,
         };
-        match sizes {
-            Some(atom) if atom.end - atom.payload >= 12 => {
-                Ok(u32::from_be_bytes(read_at(self.file, atom.payload + 8)?) == 1)
+        let Some(sizes) = sizes else { return Ok(false) };
+        if sizes.end - sizes.payload < 12
+            || u32::from_be_bytes(read_at(self.file, sizes.payload + 8)?) != 1
+        {
+            return Ok(false);
+        }
+        match &read_at::<4>(self.file, desc.payload + 12)? {
+            b"jpeg" | b"mjpg" | b"png " => Ok(true),
+            // M4A artwork can be one H.264 sample. In a fragmented movie the
+            // initial sample table does not account for frames in later fragments.
+            b"avc1" | b"avc3" if is_m4a => {
+                let entries = u32::from_be_bytes(read_at(self.file, desc.payload + 4)?);
+                Ok(entries == 1 && self.find(moov.payload, moov.end, b"mvex")?.is_none())
             }
             _ => Ok(false),
         }
