@@ -57,6 +57,8 @@ private val PROBLEMATIC_MODELS = listOf(
 internal fun hasKnownImpellerRasterCrash(sdk: Int, manufacturer: String, model: String): Boolean =
     (sdk == 35 && manufacturer.equals("xiaomi", ignoreCase = true) &&
         model.equals("25053PC47I", ignoreCase = true)) ||
+        (sdk == 36 && manufacturer.equals("xiaomi", ignoreCase = true) &&
+            model.equals("23090RA98G", ignoreCase = true)) ||
         (sdk == 36 && manufacturer.equals("samsung", ignoreCase = true) &&
             model.equals("SM-S711B", ignoreCase = true)) ||
         (sdk == 33 && manufacturer.equals("sony", ignoreCase = true) &&
