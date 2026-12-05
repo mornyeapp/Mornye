@@ -164,6 +164,18 @@ void main() {
     expect(off.copyWith(locale: 'id').shuffleLibraryWhenEmpty, isFalse);
   });
 
+  test('Stop when cleared from recent apps is off by default and '
+      'remembers on', () {
+    expect(const AppSettings().stopWhenClearedFromRecents, isFalse);
+    expect(AppSettings.fromJson({}).stopWhenClearedFromRecents, isFalse);
+    final on = const AppSettings().copyWith(stopWhenClearedFromRecents: true);
+    expect(
+      AppSettings.fromJson(on.toJson()).stopWhenClearedFromRecents,
+      isTrue,
+    );
+    expect(on.copyWith(locale: 'id').stopWhenClearedFromRecents, isTrue);
+  });
+
   test('A Library song tap opens details by default and remembers play', () {
     expect(
       const AppSettings().librarySongTap,

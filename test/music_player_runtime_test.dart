@@ -1996,6 +1996,42 @@ void main() {
     });
   }
 
+  for (final paused in [false, true]) {
+    test('clearing the app from recent apps stops a '
+        '${paused ? 'paused' : 'playing'} song only when chosen', () async {
+      final store = _ResumeSessionStore();
+      final decks = <_Deck>[];
+      final runtime = _runtime(sessionDatabase: store, decks: decks);
+      final handler = await runtime.initialize();
+      await handler.setQueueAndPlay([_track]);
+      decks.single.position = const Duration(seconds: 23);
+      if (paused) await handler.pause();
+
+      await handler.onTaskRemoved();
+      expect(handler.mediaItem.value?.id, _track.id);
+      expect(handler.playbackState.value.playing, !paused);
+      expect(
+        decks.single.state,
+        paused ? PlaybackDeckState.paused : PlaybackDeckState.playing,
+      );
+
+      runtime.configure(
+        runtime.settings.copyWith(stopWhenClearedFromRecents: true),
+      );
+      await handler.onTaskRemoved();
+      expect(decks.single.state, PlaybackDeckState.stopped);
+      expect(handler.mediaItem.value, isNull);
+      expect(handler.playbackState.value.playing, isFalse);
+      expect(
+        handler.playbackState.value.processingState,
+        AudioProcessingState.idle,
+      );
+      // The queue stays for Home's Resume.
+      expect(store.archived?['positionMs'], 23000);
+      expect(store.preview?['media'], containsPair('id', _track.id));
+    });
+  }
+
   test(
     'external startup does not initialize the internal player or restore a session',
     () async {

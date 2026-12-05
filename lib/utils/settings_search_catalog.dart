@@ -697,6 +697,22 @@ class SettingsSearchCatalog {
                'acak',
              ],
            ),
+           if (defaultTargetPlatform == TargetPlatform.android)
+             SettingsSearchEntry(
+               icon: Icons.stop_circle_outlined,
+               title: l10n.playbackStopWhenCleared,
+               subtitle: l10n.playbackStopWhenClearedDescription,
+               keywords: const [
+                 'stop',
+                 'close',
+                 'swipe',
+                 'recents',
+                 'background',
+                 'kill',
+                 'exit',
+                 'tutup',
+               ],
+             ),
            SettingsSearchEntry(
              icon: Icons.linear_scale,
              title: l10n.gaplessPlayback,

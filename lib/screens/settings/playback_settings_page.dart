@@ -266,6 +266,8 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
     final chargingOption = settings.songAnalysis && Platform.isAndroid;
     final androidAudio =
         debugAndroidAudioSettingsOverride ?? Platform.isAndroid;
+    // Only Android keeps playing after the app leaves its recent apps.
+    final recentsOption = defaultTargetPlatform == TargetPlatform.android;
     return Scaffold(
       body: CustomScrollView(
         slivers: [
@@ -662,8 +664,20 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
                   onChanged: (value) => ref
                       .read(settingsProvider.notifier)
                       .setShuffleLibraryWhenEmpty(value),
-                  showDivider: false,
+                  showDivider: recentsOption,
                 ),
+                if (recentsOption)
+                  SettingsSwitchItem(
+                    icon: Icons.stop_circle_outlined,
+                    title: context.l10n.playbackStopWhenCleared,
+                    subtitle: context.l10n.playbackStopWhenClearedDescription,
+                    value: settings.stopWhenClearedFromRecents,
+                    enabled: settings.playerMode == 'internal',
+                    onChanged: (value) => ref
+                        .read(settingsProvider.notifier)
+                        .setStopWhenClearedFromRecents(value),
+                    showDivider: false,
+                  ),
               ],
             ),
             ...settingsSectionSlivers(

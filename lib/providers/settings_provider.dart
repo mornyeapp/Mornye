@@ -722,6 +722,9 @@ class SettingsNotifier extends Notifier<AppSettings> {
   void setShuffleLibraryWhenEmpty(bool enabled) =>
       _commit(state.copyWith(shuffleLibraryWhenEmpty: enabled));
 
+  void setStopWhenClearedFromRecents(bool enabled) =>
+      _commit(state.copyWith(stopWhenClearedFromRecents: enabled));
+
   void setGaplessPlayback(bool enabled) =>
       _commit(state.copyWith(gaplessPlayback: enabled));
 

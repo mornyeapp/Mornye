@@ -3614,6 +3614,14 @@ class MusicPlayerHandler extends BaseAudioHandler
     }
   }
 
+  /// Android cleared the app from recent apps. Playback goes on behind the
+  /// notification unless the person chose to stop it; the queue then stays
+  /// for Home's Resume, as after a dismissed notification.
+  @override
+  Future<void> onTaskRemoved() async {
+    if (_settings.stopWhenClearedFromRecents) await stop();
+  }
+
   /// The system stops without arguments, as when the playback notification
   /// or media card is dismissed: the queue then stays for Home's Resume.
   @override

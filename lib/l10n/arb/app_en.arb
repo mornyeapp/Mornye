@@ -13220,6 +13220,14 @@
   "@playbackShuffleWhenEmptyDescription": {
     "description": "Description of the Shuffle Library when nothing is queued switch; 'the system' means the phone's media controls"
   },
+  "playbackStopWhenCleared": "Stop when cleared from recent apps",
+  "@playbackStopWhenCleared": {
+    "description": "Android switch in Settings > Playback > Automatic playback: swiping the app away in the recent apps screen stops playback"
+  },
+  "playbackStopWhenClearedDescription": "Clearing Mornye from recent apps stops playback and removes the player notification, whether a song is playing or paused. When off, music keeps playing. Built-in player only.",
+  "@playbackStopWhenClearedDescription": {
+    "description": "Description of the Stop when cleared from recent apps switch; 'recent apps' is Android's app switcher"
+  },
   "appearanceCustomFont": "Custom font",
   "appearanceCustomFontSubtitle": "Import a TTF or OTF file (up to 10 MB). Overrides the theme and system font.",
   "appearanceCustomFontInvalid": "Could not load this font. Choose a valid TTF or OTF file up to 10 MB.",

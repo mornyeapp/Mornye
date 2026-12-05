@@ -66,9 +66,18 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(shuffle);
       await tester.pumpAndSettle();
+      final cleared = find.text('Stop when cleared from recent apps');
+      await tester.ensureVisible(cleared);
+      await tester.pumpAndSettle();
+      await tester.tap(cleared);
+      await tester.pumpAndSettle();
       expect(container.read(settingsProvider).pauseOnMute, isTrue);
       expect(container.read(settingsProvider).headphoneResume, 'always');
       expect(container.read(settingsProvider).shuffleLibraryWhenEmpty, isFalse);
+      expect(
+        container.read(settingsProvider).stopWhenClearedFromRecents,
+        isTrue,
+      );
       final prefs = await SharedPreferences.getInstance();
       final saved = AppSettings.fromJson(
         jsonDecode(prefs.getString('app_settings')!) as Map<String, dynamic>,
@@ -76,6 +85,7 @@ void main() {
       expect(saved.pauseOnMute, isTrue);
       expect(saved.headphoneResume, 'always');
       expect(saved.shuffleLibraryWhenEmpty, isFalse);
+      expect(saved.stopWhenClearedFromRecents, isTrue);
 
       container.read(settingsProvider.notifier).setPlayerMode('external');
       await tester.pumpAndSettle();
@@ -90,6 +100,7 @@ void main() {
       );
       expect(connected, findsNothing);
       expect(shuffle, findsNothing);
+      expect(cleared, findsNothing);
       expect(container.read(settingsProvider).pauseOnMute, isTrue);
       expect(container.read(settingsProvider).headphoneResume, 'always');
       expect(tester.takeException(), isNull);
@@ -122,7 +133,53 @@ void main() {
             .map((entry) => entry.title),
         ['Shuffle Library when nothing is queued'],
       );
+      expect(
+        catalog.playback
+            .where((entry) => entry.matches(SettingsSearchQuery('recents')))
+            .map((entry) => entry.title),
+        ['Stop when cleared from recent apps'],
+      );
     });
+
+    testWidgets('only Android offers to stop when cleared from recent apps '
+        '($mornye)', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            theme: mornye
+                ? MornyeTheme.build(Brightness.dark, accent: MornyeAccent.blue)
+                : AppTheme.light(),
+            locale: const Locale('en'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const PlaybackSettingsPage(),
+          ),
+        ),
+      );
+      final shuffle = find.text('Shuffle Library when nothing is queued');
+      await tester.scrollUntilVisible(
+        shuffle,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      expect(shuffle, findsOneWidget);
+      expect(find.text('Stop when cleared from recent apps'), findsNothing);
+      final l10n = AppLocalizations.of(
+        tester.element(find.byType(PlaybackSettingsPage)),
+      );
+      expect(
+        SettingsSearchCatalog(l10n).playback.any(
+          (entry) => entry.matches(SettingsSearchQuery('recents')),
+        ),
+        isFalse,
+      );
+      expect(tester.takeException(), isNull);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
     testWidgets('Gapless playback yields to AutoMix ($mornye)', (tester) async {
       SharedPreferences.setMockInitialValues({});
