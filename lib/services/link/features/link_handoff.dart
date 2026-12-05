@@ -288,6 +288,7 @@ class LinkHandoff {
 
   /// Optional device selected by a `connect.devices` host.
   final String? target;
+
   /// Called after a successful handoff that pauses this phone. The Link phone
   /// session uses this to publish the paused state immediately.
   void Function()? onPlaybackMoved;
