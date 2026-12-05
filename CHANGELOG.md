@@ -167,6 +167,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Moving playback to your computer with network music**: Songs from a network source such as WebDAV now play on the computer when you move your phone's queue there. Before, the computer answered that it had none of the tracks.
 - **Windows app closing by itself**: Mornye on Windows could close at random when another program, such as an overlay or a remote tool, asked the window about its contents. It now answers such requests only when a screen reader (Narrator, NVDA, JAWS or Voice Access) is running. Set the environment variable `MORNYE_ACCESSIBILITY=1` to answer them always.
 - **Windows crashes on AMD graphics cards**: Mornye now draws with the older renderer on AMD graphics, to avoid the freezes and crashes that some Radeon users saw since 5.4.0. Set the environment variable `MORNYE_IMPELLER=1` to use the new renderer again.
+- **Exclusive output on Windows**: Exclusive playback now moves to the new device when Windows switches its output, for example to headphones, and keeps the volume and mute you set. A device that refuses exclusive access plays through the Windows mixer, and Mornye tries again when another device takes over.
 - **Sharper full-screen covers in the player**: A cover that fills the top of the player was drawn from a picture only as wide as the screen and then enlarged, so thin lines looked jagged. It now uses a picture as tall as the cover is drawn.
 
 ## [5.5.0] - 2026-12-01
