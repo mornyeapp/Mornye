@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/providers/runtime_profile_provider.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
-import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/desktop/desktop_window.dart'
@@ -70,8 +69,7 @@ class AppSearchField extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final mornye = context.isMornye;
-    // A Mornye phone's fields are the reference app's 44 pt everywhere.
-    final level = !compact && mornye && (besideToolbar || !isDesktopPlatform);
+    final level = !compact && mornye && besideToolbar;
     final fixed = compact || level;
     final form = compact && mornye && MornyeSettingsForm.of(context);
     // A Mornye toolbar field's placeholder and glass, which render as the
@@ -116,23 +114,16 @@ class AppSearchField extends StatelessWidget {
                 )
               : null,
           isDense: fixed,
-          // The default 48pt icon slot would make the field taller. A
-          // caller's own icon or row of actions keeps its width.
+          // The default 48pt icon slot would make the field taller.
           prefixIconConstraints: compact
               ? BoxConstraints.tightFor(height: height)
               : level
-              ? BoxConstraints.tightFor(
-                  width: prefixIcon == null ? 48 : null,
-                  height: height,
-                )
+              ? BoxConstraints.tightFor(width: 48, height: height)
               : null,
           suffixIconConstraints: compact
               ? BoxConstraints.tightFor(height: height)
               : level
-              ? BoxConstraints.tightFor(
-                  width: suffixIcon == null ? 48 : null,
-                  height: height,
-                )
+              ? BoxConstraints.tightFor(width: 48, height: height)
               : null,
           prefixIcon:
               prefixIcon ??
