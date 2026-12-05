@@ -446,6 +446,13 @@ void main() {
         ac4: false,
         spatialSound: true,
       );
+      for (var index = 0; index < 512; index++) {
+        await deck.queueNextSource(
+          '/track-$index.flac',
+          volume: 1,
+          onStarted: () {},
+        );
+      }
       await expectLater(
         deck.setFileSource('/song.ac4'),
         throwsA(isA<DolbyDecoderMissing>()),

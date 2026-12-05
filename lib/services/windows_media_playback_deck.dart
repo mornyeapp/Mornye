@@ -574,6 +574,8 @@ class WindowsMediaPlaybackDeck implements PlaybackDeck {
   }
 }
 
+enum _WindowsAudioRoute { mpv, windows, unsupported }
+
 /// Windows' music deck: libmpv, with Dolby songs (E-AC-3 and AC-4, see
 /// [isDolbyAudioFile]) moved to [WindowsMediaPlaybackDeck] so Windows keeps
 /// their Dolby Atmos. Each source picks its engine as it loads. Exclusive
@@ -601,45 +603,43 @@ class WindowsDolbyEngineDeck extends SwitchingPlaybackDeck {
   /// offered to Windows.
   Future<WindowsDolbySupport?>? _support;
 
-  /// Whether each source plays through Windows: false for a song that is
-  /// not Dolby, one this PC has no decoder for, or one Windows refused.
-  final _dolby = <String, bool>{};
-
-  /// AC-4 sources this PC has no decoder for.
-  final _undecodable = <String>{};
+  final _routes = <String, _WindowsAudioRoute>{};
 
   /// The source loading now, for [alternateUnavailable].
   String? _loading;
 
-  Future<bool> _classify(String location, {required bool network}) async {
-    final known = _dolby[location];
+  Future<_WindowsAudioRoute> _classify(
+    String location, {
+    required bool network,
+  }) async {
+    final known = _routes[location];
     if (known != null) return known;
     final codec = network
         ? dolbyCodecOfExtension(location)
         : await _dolbyCodec(location);
-    var windows = codec != null;
+    var route = _WindowsAudioRoute.mpv;
     if (codec != null) {
       final support = await (_support ??= _askSupport());
+      route = _WindowsAudioRoute.windows;
       if (support != null) {
-        windows = switch (codec) {
+        final supported = switch (codec) {
           DolbyCodec.eac3 => support.dolbyDigitalPlus,
           DolbyCodec.ac4 => support.ac4,
         };
-        if (!windows) {
+        if (!supported) {
           final ac4 = codec == DolbyCodec.ac4;
           _log.w(
             'This PC has no Windows decoder for ${codec.name}: '
             '${ac4 ? 'the song cannot play' : 'playing it through libmpv'}',
           );
-          if (ac4) _undecodable.add(location);
+          route = ac4 ? _WindowsAudioRoute.unsupported : _WindowsAudioRoute.mpv;
         }
       }
     }
-    if (_dolby.length >= 512) {
-      _dolby.clear();
-      _undecodable.clear();
+    if (_routes.length >= 512) {
+      _routes.remove(_routes.keys.first);
     }
-    return _dolby[location] = windows;
+    return _routes[location] = route;
   }
 
   Future<WindowsDolbySupport?> _askSupport() async {
@@ -653,8 +653,12 @@ class WindowsDolbyEngineDeck extends SwitchingPlaybackDeck {
 
   /// libmpv cannot decode AC-4, so a song this PC has no decoder for fails
   /// at once with the reason rather than as an unknown error.
-  void _checkDecodable(String location) {
-    if (_undecodable.contains(location)) throw const DolbyDecoderMissing();
+  Future<void> _checkDecodable(String location, {required bool network}) async {
+    if (_engineWanted &&
+        await _classify(location, network: network) ==
+            _WindowsAudioRoute.unsupported) {
+      throw const DolbyDecoderMissing();
+    }
   }
 
   bool get _engineWanted =>
@@ -673,7 +677,9 @@ class WindowsDolbyEngineDeck extends SwitchingPlaybackDeck {
 
   @override
   bool wantsAlternate(DeckSource? source) =>
-      source != null && _engineWanted && (_dolby[source.location] ?? false);
+      source != null &&
+      _engineWanted &&
+      _routes[source.location] == _WindowsAudioRoute.windows;
 
   @override
   bool alternateUnavailable(Object error) {
@@ -689,7 +695,7 @@ class WindowsDolbyEngineDeck extends SwitchingPlaybackDeck {
     // Whatever kept Windows from opening it (no decoder, a read error, a
     // lost player), libmpv played this song before and plays it now.
     final loading = _loading;
-    if (loading != null) _dolby[loading] = false;
+    if (loading != null) _routes[loading] = _WindowsAudioRoute.mpv;
     _log.w(
       'Windows could not open this song (${error.code}); playing it '
       'through libmpv',
@@ -709,10 +715,7 @@ class WindowsDolbyEngineDeck extends SwitchingPlaybackDeck {
     int usbMaxSampleRate = 0,
     bool usbDitherHighPass = false,
   }) async {
-    if (_engineWanted) {
-      await _classify(path, network: false);
-      _checkDecodable(path);
-    }
+    await _checkDecodable(path, network: false);
     _loading = path;
     return super.setFileSource(
       path,
@@ -729,10 +732,7 @@ class WindowsDolbyEngineDeck extends SwitchingPlaybackDeck {
 
   @override
   Future<void> setNetworkSource(String url, {bool arriving = false}) async {
-    if (_engineWanted) {
-      await _classify(url, network: true);
-      _checkDecodable(url);
-    }
+    await _checkDecodable(url, network: true);
     _loading = url;
     return super.setNetworkSource(url, arriving: arriving);
   }
@@ -750,8 +750,7 @@ class WindowsDolbyEngineDeck extends SwitchingPlaybackDeck {
         'http',
         'https',
       }.contains(Uri.tryParse(source)?.scheme);
-      if (await _classify(source, network: network) ||
-          _undecodable.contains(source)) {
+      if (await _classify(source, network: network) != _WindowsAudioRoute.mpv) {
         return false;
       }
     }
