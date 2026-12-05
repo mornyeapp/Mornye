@@ -75,6 +75,7 @@ Future<void> _seed() async {
     _download('d3', 'Cleo & Ana', albumArtist: 'Various Artists'),
     _download('d4', 'Anabel'),
     _download('d5', 'Ben'),
+    _download('d6', 'Ajay-Atul, Sonu Nigam', albumArtist: 'Ajay-Atul, Sonu Nigam'),
   ]);
   await _addScanned(library, 'l1', 'ANA');
   await _addScanned(library, 'l2', 'Dan', albumArtist: 'Ana');
@@ -131,6 +132,26 @@ void main() {
     expect(await _songIds('Ben'), {'dl_d2', 'dl_d5'});
     expect(await _songIds('Nobody'), isEmpty);
   });
+
+  test(
+    'a joined artist credit appears on each individual artist page',
+    () async {
+      expect(
+        (await readLibraryArtistSongs(
+          artist: 'Ajay-Atul',
+          includeLocal: true,
+        )).map((song) => song.id),
+        contains('dl_d6'),
+      );
+      expect(
+        (await readLibraryArtistSongs(
+          artist: 'Sonu Nigam',
+          includeLocal: true,
+        )).map((song) => song.id),
+        contains('dl_d6'),
+      );
+    },
+  );
 
   test(
     'a name that only contains the artist\'s name is not their song',

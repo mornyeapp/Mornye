@@ -131,7 +131,7 @@ QueueLibraryDbQuery libraryBrowseQuery(LibraryBrowsePageRequest request) =>
       offset: request.offset,
       cursor: request.cursor,
       includeSingleTrackAlbums: true,
-      albumArtist: request.browse.artist,
+      creditedArtist: request.browse.artist,
       searchQuery: request.browse.search,
       sortMode: request.browse.sort,
       includeLocal: request.includeLocal,
