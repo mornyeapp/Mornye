@@ -142,6 +142,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 
 - **Headset button with the screen off**: On Android, Mornye now keeps the phone awake for a moment after each press of a wired headset's button, so a press while the screen is off and nothing is playing is not handled late.
 - **Bitrate counts only the audio**: The kbps of a song no longer includes its cover, lyrics, tags or padding, which made FLAC and Apple Lossless songs with large covers look higher than they are. This holds for FLAC, M4A, Opus, Ogg and MP3. The song info page shows the new value right away; for songs already in your Library, run *Force Full Scan* in the Library settings.
+- **Volume level in percent**: In the Material style, dragging a volume slider now shows the level as 42% instead of 0.42. In Now Playing on a computer the level opens under the slider, where before the top of the window cut it off.
 - **Mornye Link on Android** could close the app when a nearby device disappeared while its connection details were being monitored.
 - **Moving playback over Link from a phone**: After you moved the music from your phone, the other device could still show it as stopped. It now shows the phone playing, and short seeks are confirmed.
 - **Lyrics with blank braille spaces**: Some lyrics separate words with an invisible braille character. Those words now show with a space between them and light up one by one.

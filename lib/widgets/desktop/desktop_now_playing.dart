@@ -279,6 +279,8 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
                 child: PlayerVolumeControl(
                   foreground: mornye ? Colors.white : colorScheme.onSurface,
                   compact: mornye,
+                  // No room above the title bar row for the level.
+                  levelBelow: true,
                 ),
               ),
             ),

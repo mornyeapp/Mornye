@@ -25,6 +25,7 @@ import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_icon.dart';
+import 'package:mornye/widgets/app_slider.dart';
 import 'package:mornye/widgets/audio_quality_badges.dart';
 import 'package:mornye/widgets/desktop/compact_menu.dart' show CompactMenu;
 import 'package:mornye/widgets/desktop/desktop_commands.dart';
@@ -657,6 +658,35 @@ void main() {
   }
 
   group('Material shell', () {
+    testWidgets('Now Playing shows the held volume level inside the window', (
+      tester,
+    ) async {
+      addTearDown(() => desktopNowPlayingOpen.value = false);
+      await pumpShell(tester, mornye: false, width: 1080);
+      desktopNowPlayingOpen.value = true;
+      await tester.pumpAndSettle();
+
+      final slider = find.descendant(
+        of: find.byKey(const ValueKey('desktop-now-playing')),
+        matching: find.byType(AppSlider),
+      );
+      final center = tester.getCenter(slider);
+      final finger = await tester.startGesture(center);
+      await finger.moveBy(const Offset(20, 0));
+      await tester.pump();
+      final value = tester.widget<AppSlider>(slider).value;
+      final level = find.text('${(value * 100).round()}%');
+      expect(level, findsOneWidget);
+      // The title bar row has no room above it, so the level opens below.
+      final rect = tester.getRect(level);
+      expect(rect.top, greaterThan(center.dy));
+      expect(rect.bottom, lessThanOrEqualTo(800));
+      await finger.up();
+      await tester.pumpAndSettle();
+      expect(level, findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('a native title bar takes the rail color', (tester) async {
       final sent = titleBarColors(tester);
       await pumpShell(tester, mornye: false, width: 1400);
