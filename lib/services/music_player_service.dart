@@ -436,8 +436,6 @@ class MusicPlayerHandler extends BaseAudioHandler
     HapticPulse? hapticPulse,
     CastOutput? castOutput,
   }) : _runtime = runtime ?? musicPlayerRuntime {
-    // Switching back from a remote session restores phone volume handling.
-    androidPlaybackInfo.add(LocalAndroidPlaybackInfo());
     _haptics = MusicHaptics(
       state: () => playbackState.value,
       analyzer: hapticsAnalyzer,
@@ -635,6 +633,10 @@ class MusicPlayerHandler extends BaseAudioHandler
     _watchGateway(_dependencies.streamGateway);
 
     _listenToPlayer(_player);
+    if (_dependencies.isAndroid) {
+      usbHardwareVolume.addListener(_updateAndroidVolume);
+    }
+    _updateAndroidVolume();
     _cast.initialize();
     if (_dependencies.isIOS) WidgetsBinding.instance.addObserver(this);
   }
@@ -4113,13 +4115,40 @@ class MusicPlayerHandler extends BaseAudioHandler
 
   Future<void> dispose() => _disposeFuture ??= _dispose();
 
-  @override
-  Future<void> androidSetRemoteVolume(int volumeIndex) =>
-      _cast.setVolume(volumeIndex);
+  void _updateAndroidVolume() {
+    if (_disposed) return;
+    final cast = _cast.active ? _cast.output : null;
+    final usb = _dependencies.isAndroid && cast == null
+        ? usbHardwareVolume.value
+        : null;
+    final level = cast != null && cast.hasVolume ? cast.volume : usb?.fraction;
+    final info = level == null
+        ? LocalAndroidPlaybackInfo()
+        : RemoteAndroidPlaybackInfo(
+            volumeControlType: usb?.available == false
+                ? AndroidVolumeControlType.fixed
+                : AndroidVolumeControlType.absolute,
+            maxVolume: 100,
+            volume: (level.clamp(0.0, 1.0) * 100).round(),
+          );
+    if (androidPlaybackInfo.valueOrNull != info) androidPlaybackInfo.add(info);
+  }
 
   @override
-  Future<void> androidAdjustRemoteVolume(AndroidVolumeDirection direction) =>
-      _cast.adjustVolume(direction);
+  Future<void> androidSetRemoteVolume(int volumeIndex) async {
+    if (_disposed) return;
+    if (_cast.active) return _cast.setVolume(volumeIndex);
+    if (_dependencies.isAndroid) await setUsbHardwareVolume(volumeIndex / 100);
+  }
+
+  @override
+  Future<void> androidAdjustRemoteVolume(
+    AndroidVolumeDirection direction,
+  ) async {
+    if (_disposed) return;
+    if (_cast.active) return _cast.adjustVolume(direction);
+    if (_dependencies.isAndroid) await adjustUsbHardwareVolume(direction.index);
+  }
 
   Future<void> _dispose() async {
     _autoplay.reset();
@@ -4128,6 +4157,9 @@ class MusicPlayerHandler extends BaseAudioHandler
     playbackSpeed.removeListener(_tempoChanged);
     playbackTempoSupportRevision.removeListener(_tempoChanged);
     usbAudioStatus.removeListener(refreshPlaybackOutput);
+    if (_dependencies.isAndroid) {
+      usbHardwareVolume.removeListener(_updateAndroidVolume);
+    }
     playbackExclusiveStatus.removeListener(refreshPlaybackOutput);
     _watchedGateway?.live.removeListener(_liveInfoChanged);
     _watchedGateway = null;

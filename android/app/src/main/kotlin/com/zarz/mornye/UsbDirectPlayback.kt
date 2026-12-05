@@ -36,7 +36,8 @@ internal class UsbDirectPlayback(private val context: Context, private val emit:
     private data class Permission(val device: UsbDevice, val call: MethodCall, val revision: Int, val done: (Any?, String?) -> Unit)
     private var permission: Permission? = null
     @Volatile private var revision = 0
-    private var output: UsbDirectOutput? = null
+    @Volatile private var output: UsbDirectOutput? = null
+    val hasOpenOutput: Boolean get() = output != null
     private var connection: UsbDeviceConnection? = null
     @Volatile private var deviceId: Int? = null
     private var format: UsbOutputFormat? = null

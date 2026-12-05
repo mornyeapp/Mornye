@@ -43,7 +43,7 @@ import 'package:mornye/services/media_library_browser.dart';
 import 'package:mornye/services/media3_playback_deck.dart'
     show Media3EngineDeck;
 import 'package:mornye/services/music_playback_deck.dart'
-    show UsbAudioStatus, usbAudioStatus;
+    show UsbAudioStatus, UsbVolumeState, usbAudioStatus, usbHardwareVolume;
 import 'package:mornye/services/music_player_service.dart';
 import 'package:mornye/services/network_metadata_service.dart';
 import 'package:mornye/services/network_playback_cache.dart';
@@ -1454,6 +1454,65 @@ void main() {
     });
   });
 
+  test('Android volume buttons and slider use the active DAC range', () async {
+    const channel = MethodChannel('com.zarz.mornye/usb_pcm');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final levels = <double>[];
+    final reply = Completer<void>();
+    const dac = {'available': true, 'minDb': -80.0, 'maxDb': 0.0, 'token': 72};
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      expect(call.method, 'volume');
+      final args = call.arguments as Map;
+      expect(args['token'], dac['token']);
+      final db = args['db'] as double;
+      levels.add(db);
+      await reply.future;
+      // The hardware supports 4 dB steps and rounds down.
+      return {...dac, 'currentDb': (db / 4).floor() * 4.0};
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    addTearDown(() => usbHardwareVolume.value = null);
+    final handler = await _runtime(isAndroid: true).initialize();
+    expect(handler.androidPlaybackInfo.value, isA<LocalAndroidPlaybackInfo>());
+    usbHardwareVolume.value = UsbVolumeState({...dac, 'currentDb': -40.0});
+    RemoteAndroidPlaybackInfo info() =>
+        handler.androidPlaybackInfo.value as RemoteAndroidPlaybackInfo;
+    expect(info().volumeControlType, AndroidVolumeControlType.absolute);
+    expect(info().volume, 50);
+    expect(info().maxVolume, 100);
+    final keys = [
+      for (final direction in [
+        AndroidVolumeDirection.raise,
+        AndroidVolumeDirection.raise,
+        AndroidVolumeDirection.lower,
+        AndroidVolumeDirection.same,
+      ])
+        handler.androidAdjustRemoteVolume(direction),
+    ];
+    reply.complete();
+    await Future.wait(keys);
+    expect(levels, [-38, -36, -38]);
+    expect(info().volume, 50);
+    await handler.androidAdjustRemoteVolume(AndroidVolumeDirection.raise);
+    expect(info().volume, 55);
+    await handler.androidSetRemoteVolume(120);
+    await handler.androidAdjustRemoteVolume(AndroidVolumeDirection.raise);
+    await handler.androidSetRemoteVolume(-1);
+    await handler.androidAdjustRemoteVolume(AndroidVolumeDirection.lower);
+    expect(levels, [-38, -36, -38, -36, 0, -80]);
+    expect(info().volume, 0);
+
+    usbHardwareVolume.value = UsbVolumeState({'available': false, 'token': 73});
+    expect(info().volumeControlType, AndroidVolumeControlType.fixed);
+    await handler.androidAdjustRemoteVolume(AndroidVolumeDirection.raise);
+    await handler.androidSetRemoteVolume(80);
+    usbHardwareVolume.value = null;
+    expect(handler.androidPlaybackInfo.value, isA<LocalAndroidPlaybackInfo>());
+    await handler.androidAdjustRemoteVolume(AndroidVolumeDirection.lower);
+    expect(levels, hasLength(6));
+  });
+
   test('a receiver without a volume level gets no remote volume', () async {
     const channel = MethodChannel('volume-cast-test');
     final messenger =
@@ -1466,11 +1525,26 @@ void main() {
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     final events = StreamController<Object?>.broadcast(sync: true);
     final output = CastOutput(channel: channel, events: events.stream);
-    final runtime = _runtime(createCastDeck: (_, _) => _Deck());
+    final runtime = _runtime(
+      isAndroid: true,
+      createCastDeck: (_, _) => _Deck(),
+    );
     final handler = MusicPlayerHandler(runtime: runtime, castOutput: output);
     await output.initialize();
     await handler.setQueueAndPlay([_track]);
     await handler.pause();
+    addTearDown(() => usbHardwareVolume.value = null);
+    usbHardwareVolume.value = UsbVolumeState({
+      'available': true,
+      'minDb': -80,
+      'maxDb': 0,
+      'currentDb': -60,
+      'token': 84,
+    });
+    expect(
+      (handler.androidPlaybackInfo.value as RemoteAndroidPlaybackInfo).volume,
+      25,
+    );
     events.add({
       'connected': true,
       'deviceId': 'dlna:uuid-1',
@@ -1499,6 +1573,10 @@ void main() {
     expect((info as RemoteAndroidPlaybackInfo).volume, 30);
     await handler.androidAdjustRemoteVolume(AndroidVolumeDirection.raise);
     expect(calls, contains('volume'));
+    events.add({'connected': false});
+    await handler.androidPlaybackInfo.firstWhere(
+      (info) => info is RemoteAndroidPlaybackInfo && info.volume == 25,
+    );
     await runtime.dispose();
     output.dispose();
     await events.close();

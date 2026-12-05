@@ -31,6 +31,7 @@ class UsbBitPerfectPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, Even
     private var engine: UsbPcmPlayback? = null
     private var direct: UsbDirectPlayback? = null
     private var useDirect = false
+    internal val hasDirectOutput: Boolean get() = useDirect && direct?.hasOpenOutput == true
     private var hiRes: HiResPlayback? = null
     private var useHiRes = false
     private lateinit var appContext: Context
