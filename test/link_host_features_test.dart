@@ -13,6 +13,18 @@ const _computer = LinkServerRecord(
 
 void main() {
   group('LinkServerRecord', () {
+    test('connect.devices is opt-in and not part of legacy host defaults', () {
+      expect(
+        LinkHostFeatures.all,
+        isNot(contains(LinkHostFeatures.connectDevices)),
+      );
+      expect(_computer.supports(LinkHostFeatures.connectDevices), isTrue);
+      expect(
+        _computer.features?.contains(LinkHostFeatures.connectDevices) ?? false,
+        isFalse,
+      );
+    });
+
     test('an older host that announces nothing has every ability', () {
       for (final feature in LinkHostFeatures.all) {
         expect(_computer.supports(feature), isTrue, reason: feature);
