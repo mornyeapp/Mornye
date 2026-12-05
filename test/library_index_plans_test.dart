@@ -508,7 +508,7 @@ void main() {
     'each lyrics index batch seeks past the last song instead of rescanning',
     () async {
       await _seed();
-      final db = await LibraryDatabase.instance.openLyricsSearchDatabase();
+      final db = await LibraryDatabase.instance.openWithHistory();
       final store = LibraryLyricsSearchStore(db, readLyrics: (_) async => '');
       recording = true;
       await store.index(includeLocal: true, cancelled: () => false).last;

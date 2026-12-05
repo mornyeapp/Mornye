@@ -16,7 +16,7 @@ use std::{
 };
 use unicode_normalization::UnicodeNormalization;
 
-const SCHEMA_VERSION: i64 = 24;
+const SCHEMA_VERSION: i64 = 26;
 const SCAN_VERSION: i64 = 4;
 const BATCH_SIZE: usize = 300;
 const MAX_ROW_BYTES: usize = 16 * 1024 * 1024;
@@ -279,10 +279,58 @@ fn canonicalize_incremental_row(row: &mut Value) -> Result<(), String> {
     Ok(())
 }
 
+#[derive(Clone, Copy)]
+enum ScanColumn {
+    Metadata(&'static str),
+    Source,
+    Explicit,
+    HasLyrics,
+    HasReplayGain,
+    ScanVersion,
+    TrackName,
+    ArtistName,
+    AlbumName,
+    AlbumArtist,
+    MatchKey,
+    AlbumKey,
+    SearchText,
+    SortGenre,
+    SortRelease,
+    SortAdded,
+    Unknown,
+}
+
+fn scan_columns(columns: &[String]) -> Vec<ScanColumn> {
+    columns
+        .iter()
+        .map(|name| match name.as_str() {
+            "source_id" => ScanColumn::Source,
+            "explicit" => ScanColumn::Explicit,
+            "has_lyrics" => ScanColumn::HasLyrics,
+            "has_replaygain" => ScanColumn::HasReplayGain,
+            "audio_metadata_scan_version" => ScanColumn::ScanVersion,
+            "track_name_norm" => ScanColumn::TrackName,
+            "artist_name_norm" => ScanColumn::ArtistName,
+            "album_name_norm" => ScanColumn::AlbumName,
+            "album_artist_norm" => ScanColumn::AlbumArtist,
+            "match_key" => ScanColumn::MatchKey,
+            "album_key" => ScanColumn::AlbumKey,
+            "search_text" => ScanColumn::SearchText,
+            "sort_genre" => ScanColumn::SortGenre,
+            "sort_release" => ScanColumn::SortRelease,
+            "sort_added" => ScanColumn::SortAdded,
+            other => match COLUMNS.iter().find(|(_, column)| *column == other) {
+                Some(&(key, _)) => ScanColumn::Metadata(key),
+                None => ScanColumn::Unknown,
+            },
+        })
+        .collect()
+}
+
 fn encode_sql_row(
     row: &mut Value,
     source: &str,
-    columns: &[String],
+    columns: &[ScanColumn],
     out: &mut Vec<rusqlite::types::Value>,
 ) -> Result<(), String> {
     use rusqlite::types::Value as SqlValue;
@@ -313,20 +361,14 @@ fn encode_sql_row(
     let album_artist_name = text(row, "albumArtist")?;
     let artist = normalized(artist_name);
     let album = normalized(text(row, "albumName")?);
-    let album_artist = if row["albumArtist"].is_null() {
-        artist.clone()
-    } else {
-        normalized(album_artist_name)
-    };
     let credit_key = artist_key(artist_name);
-    let (search_album_artist, owner_key) =
-        if album_artist.is_empty() || row["albumArtist"].is_null() {
-            (artist.as_str(), credit_key.clone())
-        } else {
-            (album_artist.as_str(), artist_key(album_artist_name))
-        };
+    let (album_artist, owner_key) = if path_keys::dart_trim(album_artist_name).is_empty() {
+        (artist.clone(), credit_key.clone())
+    } else {
+        (normalized(album_artist_name), artist_key(album_artist_name))
+    };
     let search_text = artist_search_text(
-        [&track, &artist, &album, search_album_artist],
+        [&track, &artist, &album, &album_artist],
         &credit_key,
         &owner_key,
     );
@@ -348,27 +390,25 @@ fn encode_sql_row(
     );
 
     out.clear();
-    for column in columns {
-        let sql = match column.as_str() {
-            "source_id" => SqlValue::Text(source.to_owned()),
-            "explicit" => SqlValue::Integer(explicit),
-            "has_lyrics" => SqlValue::Integer(has_lyrics),
-            "has_replaygain" => SqlValue::Integer(has_replaygain_val),
-            "audio_metadata_scan_version" => SqlValue::Integer(scan_version),
-            "track_name_norm" => SqlValue::Text(track.clone()),
-            "artist_name_norm" => SqlValue::Text(credit_key.clone()),
-            "album_name_norm" => SqlValue::Text(album.clone()),
-            "album_artist_norm" => SqlValue::Text(owner_key.clone()),
-            "match_key" => SqlValue::Text(match_key.clone()),
-            "album_key" => SqlValue::Text(album_key.clone()),
-            "search_text" => SqlValue::Text(search_text.clone()),
-            "sort_genre" => SqlValue::Text(sort_genre.clone()),
-            "sort_release" => SqlValue::Text(sort_release.clone()),
-            "sort_added" => SqlValue::Integer(sort_added),
-            other => match COLUMNS.iter().find(|(_, col)| *col == other) {
-                Some((json_key, _)) => sql_value(&row[*json_key])?,
-                None => SqlValue::Null,
-            },
+    for &column in columns {
+        let sql = match column {
+            ScanColumn::Metadata(key) => sql_value(&row[key])?,
+            ScanColumn::Source => SqlValue::Text(source.to_owned()),
+            ScanColumn::Explicit => SqlValue::Integer(explicit),
+            ScanColumn::HasLyrics => SqlValue::Integer(has_lyrics),
+            ScanColumn::HasReplayGain => SqlValue::Integer(has_replaygain_val),
+            ScanColumn::ScanVersion => SqlValue::Integer(scan_version),
+            ScanColumn::TrackName => SqlValue::Text(track.clone()),
+            ScanColumn::ArtistName => SqlValue::Text(credit_key.clone()),
+            ScanColumn::AlbumName => SqlValue::Text(album.clone()),
+            ScanColumn::AlbumArtist => SqlValue::Text(owner_key.clone()),
+            ScanColumn::MatchKey => SqlValue::Text(match_key.clone()),
+            ScanColumn::AlbumKey => SqlValue::Text(album_key.clone()),
+            ScanColumn::SearchText => SqlValue::Text(search_text.clone()),
+            ScanColumn::SortGenre => SqlValue::Text(sort_genre.clone()),
+            ScanColumn::SortRelease => SqlValue::Text(sort_release.clone()),
+            ScanColumn::SortAdded => SqlValue::Integer(sort_added),
+            ScanColumn::Unknown => SqlValue::Null,
         };
         out.push(sql);
     }
@@ -402,7 +442,7 @@ fn encode(row: &Value, source: &str) -> Result<serde_json::Map<String, Value>, S
     );
     let mut owned = row.clone();
     let mut values = Vec::with_capacity(columns.len());
-    encode_sql_row(&mut owned, source, &columns, &mut values)?;
+    encode_sql_row(&mut owned, source, &scan_columns(&columns), &mut values)?;
     let mut map = serde_json::Map::with_capacity(columns.len());
     for (column, value) in columns.into_iter().zip(values) {
         let json = match value {
@@ -469,6 +509,7 @@ fn import(request: &Value, delta: Option<&Value>, check: Check<'_>) -> Result<Va
     let mut invalid_paths = Vec::<String>::new();
     let mut pending = Vec::with_capacity(BATCH_SIZE);
     let mut fields = Vec::with_capacity(columns.len());
+    let scan_columns = scan_columns(&columns);
     let mut flush = |rows: &mut Vec<Value>| -> Result<(), String> {
         if rows.is_empty() {
             return Ok(());
@@ -494,9 +535,9 @@ fn import(request: &Value, delta: Option<&Value>, check: Check<'_>) -> Result<Va
                 // previous entry, as it does for a platform read error.
                 let encoded = if delta.is_some() {
                     canonicalize_incremental_row(&mut row)
-                        .and_then(|()| encode_sql_row(&mut row, source, &columns, &mut fields))
+                        .and_then(|()| encode_sql_row(&mut row, source, &scan_columns, &mut fields))
                 } else {
-                    encode_sql_row(&mut row, source, &columns, &mut fields)
+                    encode_sql_row(&mut row, source, &scan_columns, &mut fields)
                 };
                 if let Err(message) = encoded {
                     invalid += 1;

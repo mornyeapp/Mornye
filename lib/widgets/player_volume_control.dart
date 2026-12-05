@@ -28,6 +28,7 @@ class PlayerVolumeControl extends ConsumerStatefulWidget {
     this.foreground = Colors.white,
     this.compact = false,
     this.trackOnly = false,
+    this.levelBelow = false,
   });
 
   /// Mornye only: the tint of the slider and glyphs over the player artwork.
@@ -40,6 +41,10 @@ class PlayerVolumeControl extends ConsumerStatefulWidget {
   /// Mornye only: the player bar's volume pill, a bare track; the pill's
   /// speaker is a button of its own.
   final bool trackOnly;
+
+  /// Material only: the level shown while dragging opens under the slider,
+  /// as in desktop Now Playing, where the slider sits at the window's top.
+  final bool levelBelow;
 
   @override
   ConsumerState<PlayerVolumeControl> createState() =>
@@ -196,7 +201,12 @@ class _PlayerVolumeControlState extends ConsumerState<PlayerVolumeControl> {
             ? const EdgeInsetsDirectional.fromSTEB(12, 0, 12.5, 0)
             : const EdgeInsets.symmetric(horizontal: 28),
         child: !context.isMornye
-            ? _materialSlider(context, value, enabled: volume != null)
+            ? _materialSlider(
+                context,
+                value,
+                enabled: volume != null,
+                level: percentage(value),
+              )
             : widget.trackOnly
             ? IgnorePointer(
                 ignoring: volume == null,
@@ -270,10 +280,12 @@ class _PlayerVolumeControlState extends ConsumerState<PlayerVolumeControl> {
 
   /// The expressive slider has no drag-start callback, so the pointer marks
   /// the drag that keeps system-volume echoes from resetting the thumb.
+  /// [level] is the percentage its bubble shows while held.
   Widget _materialSlider(
     BuildContext context,
     double value, {
     required bool enabled,
+    required String level,
   }) {
     final colors = Theme.of(context).colorScheme;
     void release() {
@@ -305,6 +317,8 @@ class _PlayerVolumeControlState extends ConsumerState<PlayerVolumeControl> {
                   trackThickness: 4,
                   thumbLength: 20,
                   value: value,
+                  label: level,
+                  valueIndicatorBelow: widget.levelBelow,
                   onChanged: enabled ? _request : null,
                   onChangeEnd: _end,
                 ),

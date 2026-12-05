@@ -2,6 +2,7 @@ import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/services.dart' show PredictiveBackEvent;
 import 'package:material_ui/material_ui.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
+import 'package:mornye/routes/mornye_zoom_route.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 
@@ -425,8 +426,9 @@ class _PhonePageTransitionState extends State<_PhonePageTransition> {
 /// would ride off with the page instead of going back to its row.
 bool heroFollowsBackSwipe(BuildContext context) => !context.isMornye;
 
-/// Lets a Material phone page follow the system back swipe: the swipe seeks
-/// the page's own pop, and letting go finishes it or puts the page back.
+/// Lets a Material phone page, or a page zoomed out of a card, follow the
+/// system back swipe: the swipe seeks the page's own pop, and letting go
+/// finishes it or puts the page back.
 ///
 /// One observer for the app, given the navigators a back press pops from in
 /// order, so the swipe reaches the route a press would (flutter#152323).
@@ -451,7 +453,8 @@ class PageBackSwipe with WidgetsBindingObserver {
         continue;
       }
       return route is PageRoute &&
-              MaterialPhonePageTransitionsBuilder.moves(route) &&
+              (MaterialPhonePageTransitionsBuilder.moves(route) ||
+                  route is MornyeZoomPageRoute) &&
               route.popGestureEnabled
           ? route
           : null;
@@ -459,23 +462,23 @@ class PageBackSwipe with WidgetsBindingObserver {
     return null;
   }
 
+  double _value(PageRoute<dynamic> page, double progress) =>
+      page is MornyeZoomPageRoute
+      ? MornyeZoomPageRoute.backSwipeValue(progress)
+      : MaterialPhonePageTransitionsBuilder.backSwipeValue(progress);
+
   @override
   bool handleStartBackGesture(PredictiveBackEvent backEvent) {
-    _page = backEvent.isButtonEvent ? null : _target();
-    _page?.handleStartBackGesture(
-      progress: MaterialPhonePageTransitionsBuilder.backSwipeValue(
-        backEvent.progress,
-      ),
-    );
-    return _page != null;
+    final page = _page = backEvent.isButtonEvent ? null : _target();
+    page?.handleStartBackGesture(progress: _value(page, backEvent.progress));
+    return page != null;
   }
 
   @override
   void handleUpdateBackGestureProgress(PredictiveBackEvent backEvent) {
-    _page?.handleUpdateBackGestureProgress(
-      progress: MaterialPhonePageTransitionsBuilder.backSwipeValue(
-        backEvent.progress,
-      ),
+    final page = _page;
+    page?.handleUpdateBackGestureProgress(
+      progress: _value(page, backEvent.progress),
     );
   }
 
@@ -486,6 +489,11 @@ class PageBackSwipe with WidgetsBindingObserver {
     if (page == null) return;
     if (!page.isCurrent) {
       page.handleCancelBackGesture();
+      return;
+    }
+    // A zooming page closes itself onto its card.
+    if (page is MornyeZoomPageRoute) {
+      page.handleCommitBackGesture();
       return;
     }
     // Popped inside the gesture, the page leaves from where the finger

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 
 import 'package:audio_service/audio_service.dart';
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
@@ -18,12 +19,14 @@ import 'package:mornye/providers/system_volume_provider.dart';
 import 'package:mornye/services/playback_deck.dart';
 import 'package:mornye/services/link/desktop/link_desktop_host.dart';
 import 'package:mornye/services/remote_playback.dart';
+import 'package:mornye/services/music_player_service.dart' show SleepTimerMode;
 import 'package:mornye/services/shell_navigation_service.dart';
 import 'package:mornye/services/user_profile_store.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_icon.dart';
+import 'package:mornye/widgets/app_slider.dart';
 import 'package:mornye/widgets/audio_quality_badges.dart';
 import 'package:mornye/widgets/desktop/compact_menu.dart' show CompactMenu;
 import 'package:mornye/widgets/desktop/desktop_commands.dart';
@@ -32,7 +35,9 @@ import 'package:mornye/widgets/desktop/desktop_inspector.dart';
 import 'package:mornye/widgets/desktop/desktop_navigation.dart';
 import 'package:mornye/widgets/desktop/desktop_now_playing.dart';
 import 'package:mornye/widgets/desktop/desktop_player_bar.dart';
+import 'package:mornye/widgets/desktop/desktop_sheet_controls.dart';
 import 'package:mornye/widgets/desktop/desktop_shortcuts.dart';
+import 'package:mornye/widgets/settings_group.dart' show SettingsItem;
 import 'package:mornye/widgets/desktop/desktop_window.dart';
 import 'package:mornye/widgets/desktop/track_table.dart';
 import 'package:mornye/widgets/expressive_navigation_bar.dart';
@@ -73,6 +78,22 @@ class _FakeController implements MusicPlayerController {
   @override
   Future<void> setRepeatMode(AudioServiceRepeatMode mode) async =>
       calls.add('repeat ${mode.name}');
+
+  @override
+  SleepTimerMode get sleepTimerMode => SleepTimerMode.off;
+
+  @override
+  bool get sleepAtEndOfSong => false;
+
+  @override
+  DateTime? get sleepTimerEndsAt => null;
+
+  @override
+  bool get canSleepAtItemEnd => true;
+
+  @override
+  void setSleepTimer(Duration duration) =>
+      calls.add('sleep ${duration.inMinutes}');
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -159,6 +180,7 @@ void main() {
   });
 
   List<Override> overrides({
+    List<UserPlaylistCollection>? playlists,
     MediaItem? item = _track,
     Stream<MediaItem?>? mediaItems,
     bool playing = false,
@@ -191,7 +213,7 @@ void main() {
     systemVolumeWriterProvider.overrideWithValue((value) async {
       volumeWrites.add(value);
     }),
-    desktopSidebarPlaylistsProvider.overrideWithValue([_playlist]),
+    desktopSidebarPlaylistsProvider.overrideWithValue(playlists ?? [_playlist]),
     desktopSidebarProfileProvider.overrideWithValue(profile),
     playerCollectionTrackProvider.overrideWith(
       (ref, item) async => Track(
@@ -204,6 +226,26 @@ void main() {
     ),
     libraryCollectionsProvider.overrideWith(_Collections.new),
   ];
+
+  /// The colors asked of a native title bar, as on Windows.
+  List<int> titleBarColors(WidgetTester tester) {
+    final sent = <int>[];
+    const channel = MethodChannel('com.zarz.mornye/window');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    debugDesktopNativeTitleBarColoredOverride = true;
+    DesktopTitleBarColor.debugReset();
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'setTitleBarColor') {
+        sent.add((call.arguments as Map)['color'] as int);
+      }
+      return null;
+    });
+    addTearDown(() {
+      debugDesktopNativeTitleBarColoredOverride = null;
+      messenger.setMockMethodCallHandler(channel, null);
+    });
+    return sent;
+  }
 
   Future<void> pumpShell(
     WidgetTester tester, {
@@ -218,6 +260,7 @@ void main() {
     RemotePlayback? remote,
     String playerMode = 'internal',
     List<DesktopSidebarLink> libraryLinks = const [],
+    List<UserPlaylistCollection>? playlists,
     ValueChanged<String>? onOpenLibraryLink,
     VoidCallback? onOpenProfile,
     UserProfile profile = const UserProfile(name: 'Ada Lovelace'),
@@ -231,6 +274,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: overrides(
+          playlists: playlists,
           item: item,
           mediaItems: mediaItems,
           playing: playing,
@@ -618,6 +662,46 @@ void main() {
   }
 
   group('Material shell', () {
+    testWidgets('Now Playing shows the held volume level inside the window', (
+      tester,
+    ) async {
+      addTearDown(() => desktopNowPlayingOpen.value = false);
+      await pumpShell(tester, mornye: false, width: 1080);
+      desktopNowPlayingOpen.value = true;
+      await tester.pumpAndSettle();
+
+      final slider = find.descendant(
+        of: find.byKey(const ValueKey('desktop-now-playing')),
+        matching: find.byType(AppSlider),
+      );
+      final center = tester.getCenter(slider);
+      final finger = await tester.startGesture(center);
+      await finger.moveBy(const Offset(20, 0));
+      await tester.pump();
+      final value = tester.widget<AppSlider>(slider).value;
+      final level = find.text('${(value * 100).round()}%');
+      expect(level, findsOneWidget);
+      // The title bar row has no room above it, so the level opens below.
+      final rect = tester.getRect(level);
+      expect(rect.top, greaterThan(center.dy));
+      expect(rect.bottom, lessThanOrEqualTo(800));
+      await finger.up();
+      await tester.pumpAndSettle();
+      expect(level, findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a native title bar takes the rail color', (tester) async {
+      final sent = titleBarColors(tester);
+      await pumpShell(tester, mornye: false, width: 1400);
+      await tester.pump();
+
+      final rail = Theme.of(
+        tester.element(find.byType(DesktopNavigationRail)),
+      ).colorScheme.surfaceContainer;
+      expect(sent.last, rail.toARGB32() & 0xffffff);
+    });
+
     for (final width in [800.0, 900.0]) {
       for (final playing in [false, true]) {
         for (final link in [false, true]) {
@@ -1207,6 +1291,53 @@ void main() {
       expect(selections, [ShellTab.library]);
     });
 
+    testWidgets('a right click on a Mornye sidebar playlist opens its menu', (
+      tester,
+    ) async {
+      final opened = <String>[];
+      await pumpShell(
+        tester,
+        mornye: true,
+        width: 1400,
+        libraryLinks: _libraryLinks,
+        onOpenLibraryLink: opened.add,
+      );
+
+      Future<void> rightClick(String label) async {
+        final gesture = await tester.startGesture(
+          tester.getCenter(find.text(label)),
+          kind: PointerDeviceKind.mouse,
+          buttons: kSecondaryMouseButton,
+        );
+        await gesture.up();
+        await tester.pumpAndSettle();
+      }
+
+      // All Playlists is a page, not a playlist: it has no menu.
+      await rightClick('All Playlists');
+      expect(find.byType(CompactMenu), findsNothing);
+
+      await rightClick('Road trip');
+      final menu = find.byType(CompactMenu);
+      for (final row in [
+        'Play',
+        'Shuffle',
+        'Open',
+        'Rename playlist',
+        'Pin to Home',
+        'Delete playlist',
+      ]) {
+        expect(
+          find.descendant(of: menu, matching: find.text(row)),
+          findsOneWidget,
+        );
+      }
+      await tester.tap(find.descendant(of: menu, matching: find.text('Open')));
+      await tester.pumpAndSettle();
+      expect(opened, ['playlist:mix']);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('expanded rail pills span the rail and take the clicks', (
       tester,
     ) async {
@@ -1229,6 +1360,29 @@ void main() {
   });
 
   group('Mornye shell', () {
+    testWidgets('a native title bar takes the sidebar color and its tint', (
+      tester,
+    ) async {
+      final sent = titleBarColors(tester);
+      addTearDown(() => ShellNavigationService.chromeSurface.value = null);
+      await pumpShell(tester, mornye: true, width: 1400);
+      await tester.pump();
+
+      final sidebar = tester.element(find.byType(DesktopSidebar));
+      expect(sent.last, 0xefeff3);
+
+      // An artist page tints the sidebar, and the bar with it.
+      const tint = Color(0xffc02040);
+      ShellNavigationService.chromeSurface.value = tint;
+      await tester.pump();
+      await tester.pump();
+      expect(
+        sent.last,
+        DesktopSidebar.panelColor(sidebar, tint).toARGB32() & 0xffffff,
+      );
+      expect(sent.last, isNot(0xefeff3));
+    });
+
     for (final width in [900.0, 1400.0]) {
       testWidgets('shows the sidebar and player bar at $width', (tester) async {
         await pumpShell(tester, mornye: true, width: width);
@@ -1401,6 +1555,40 @@ void main() {
       await tester.pumpAndSettle();
       expect(track, findsNothing);
       expect(tester.widget<FadeTransition>(fade.first).opacity.value, 1);
+    });
+
+    testWidgets('the volume pill of a station stays clear of More', (
+      tester,
+    ) async {
+      await pumpShell(
+        tester,
+        mornye: true,
+        width: 1400,
+        item: const MediaItem(
+          id: 'station',
+          title: 'A station',
+          extras: {'kind': 'radio'},
+        ),
+      );
+      expect(find.byKey(const ValueKey('desktop-player-lyrics')), findsNothing);
+      final speaker = find.byKey(const ValueKey('desktop-player-volume'));
+      tester
+          .widget<IconButton>(
+            find.descendant(of: speaker, matching: find.byType(IconButton)),
+          )
+          .onPressed!();
+      await tester.pumpAndSettle();
+
+      final pill = tester.getRect(
+        find.byWidgetPredicate(
+          (widget) => widget is MornyeGlassPanel && widget.radius == 20,
+        ),
+      );
+      expect(pill.width, 113);
+      final more = tester.getRect(
+        find.byKey(const ValueKey('desktop-player-more')),
+      );
+      expect(pill.left, greaterThanOrEqualTo(more.right - 1));
     });
 
     testWidgets('a key opens and closes the capsule volume pill', (
@@ -1700,6 +1888,44 @@ void main() {
         DesktopSidebarLink.allPlaylistsId,
         DesktopSidebarLink.playlistId('mix'),
       ]);
+    });
+
+    testWidgets('sidebar reads playlists on demand when navigating', (
+      tester,
+    ) async {
+      final read = <int>{};
+      final playlists = UnmodifiableListView(
+        Iterable.generate(1000, (index) {
+          read.add(index);
+          return _playlist.copyWith(id: '$index', name: 'Playlist $index');
+        }),
+      );
+      final opened = <String>[];
+      await pumpShell(
+        tester,
+        mornye: true,
+        width: 1400,
+        selected: ShellTab.library,
+        libraryLinks: _libraryLinks,
+        playlists: playlists,
+        onOpenLibraryLink: opened.add,
+      );
+      expect(read, contains(0));
+      expect(read.length, lessThan(50));
+      read.clear();
+      desktopSidebarLink.value = 'albums';
+      await tester.pump();
+      expect(read.length, lessThan(50));
+
+      final list = find.descendant(
+        of: find.byType(DesktopSidebar),
+        matching: find.byType(Scrollable),
+      );
+      final target = find.text('Playlist 64');
+      await tester.scrollUntilVisible(target, 400, scrollable: list);
+      await tester.tap(target);
+      expect(opened, ['playlist:64']);
+      expect(read, isNot(contains(999)));
     });
 
     testWidgets('account row opens the profile', (tester) async {
@@ -2048,8 +2274,25 @@ void main() {
 
     await choose('Downloads');
     expect(links, ['downloads']);
+    // Share lyrics is offered, and says so when the song has none.
+    await choose('Share lyrics');
+    expect(find.text('No lyrics in this file'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 10));
+    await tester.pumpAndSettle();
+    // The sleep timer opens from the menu and sets its stop.
+    await choose('Sleep timer');
+    // Its choices are the panel's small rows, not the phone's group.
+    final timerRow = find.byKey(const ValueKey('sleep-timer-30'));
+    expect(tester.getSize(timerRow).height, DesktopSheetChoiceRow.height);
+    expect(find.byType(SettingsItem), findsNothing);
+    await tester.tap(find.text('30 minutes'));
+    await tester.pumpAndSettle();
+    expect(controller.calls, ['sleep 30']);
+    // Its confirmation leaves before the next click on the capsule.
+    await tester.pump(const Duration(seconds: 10));
+    await tester.pumpAndSettle();
     await choose('Dismiss');
-    expect(controller.calls, ['dismiss']);
+    expect(controller.calls, ['sleep 30', 'dismiss']);
     expect(desktopPlayerDismissed.value, isTrue);
     expect(tester.takeException(), isNull);
   });

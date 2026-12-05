@@ -564,6 +564,13 @@ class MusicPlayerController {
     await handler.stop(keepResume: true);
   }
 
+  /// Ends playback and empties the queue, as when the songs run out. A
+  /// remote device keeps playing.
+  Future<void> endPlayback() async {
+    if (remote != null) return;
+    await _handler?.stop(keepResume: false);
+  }
+
   Future<bool>? _resumeFuture;
 
   Future<bool> resumeSavedSession() {

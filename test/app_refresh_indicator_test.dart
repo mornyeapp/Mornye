@@ -2,6 +2,7 @@ import 'package:cupertino_ui/cupertino_ui.dart'
     show CupertinoActivityIndicator, CupertinoSliverRefreshControl;
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
@@ -132,34 +133,38 @@ void main() {
     }) async {
       refreshes = 0;
       await tester.pumpWidget(
-        MaterialApp(
-          theme: mornye ? MornyeTheme.build(Brightness.light) : null,
-          // Phones bounce unless the low-end profile turns overscroll off.
-          scrollBehavior: const MaterialScrollBehavior().copyWith(
-            physics: bounces
-                ? const BouncingScrollPhysics(
-                    parent: AlwaysScrollableScrollPhysics(),
-                  )
-                : const ClampingScrollPhysics(
-                    parent: AlwaysScrollableScrollPhysics(),
-                  ),
-          ),
-          home: Scaffold(
-            body: AppRefreshIndicator(
-              onRefresh: () async {
-                refreshes++;
-                await Future<void>.delayed(const Duration(milliseconds: 300));
-              },
-              child: CustomScrollView(
-                slivers: [
-                  const AppSliverHeader.page(title: 'Page'),
-                  AppRefreshIndicator.sliver(),
-                  SliverList.builder(
-                    itemCount: 40,
-                    itemBuilder: (_, i) =>
-                        SizedBox(height: 80, child: Text('row $i')),
-                  ),
-                ],
+        // A Mornye phone page puts its back button on glass, which reads
+        // the glass settings.
+        ProviderScope(
+          child: MaterialApp(
+            theme: mornye ? MornyeTheme.build(Brightness.light) : null,
+            // Phones bounce unless the low-end profile turns overscroll off.
+            scrollBehavior: const MaterialScrollBehavior().copyWith(
+              physics: bounces
+                  ? const BouncingScrollPhysics(
+                      parent: AlwaysScrollableScrollPhysics(),
+                    )
+                  : const ClampingScrollPhysics(
+                      parent: AlwaysScrollableScrollPhysics(),
+                    ),
+            ),
+            home: Scaffold(
+              body: AppRefreshIndicator(
+                onRefresh: () async {
+                  refreshes++;
+                  await Future<void>.delayed(const Duration(milliseconds: 300));
+                },
+                child: CustomScrollView(
+                  slivers: [
+                    const AppSliverHeader.page(title: 'Page'),
+                    AppRefreshIndicator.sliver(),
+                    SliverList.builder(
+                      itemCount: 40,
+                      itemBuilder: (_, i) =>
+                          SizedBox(height: 80, child: Text('row $i')),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

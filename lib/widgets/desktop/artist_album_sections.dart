@@ -114,10 +114,11 @@ List<ArtistAlbumSection> artistAlbumSections(
 
 /// The album a song belongs to, as the Library's album keys group them.
 String _albumKey(UnifiedLibraryItem song) {
-  if (song.localItem case final local?) return 'local:${local.albumKey}';
-  final owner = song.historyItem?.albumArtist ?? song.artistName;
-  return 'downloaded:${LibraryDatabase.normalizeLookupText(song.albumName)}'
-      '|${LibraryDatabase.normalizeLookupText(owner)}';
+  return LibraryDatabase.albumKeyFor(
+    song.albumName,
+    song.localItem?.albumArtist ?? song.historyItem?.albumArtist,
+    song.artistName,
+  );
 }
 
 ArtistAlbumSection _section(String key, List<UnifiedLibraryItem> songs) {
@@ -155,8 +156,12 @@ ArtistAlbumSection _section(String key, List<UnifiedLibraryItem> songs) {
   final year = yearMatch == null ? null : int.parse(yearMatch.group(0)!);
   return ArtistAlbumSection(
     album: LibraryBrowseEntry(
-      source: local != null ? 'local' : 'downloaded',
-      key: local?.albumKey ?? key.substring(key.indexOf(':') + 1),
+      source: items.any((song) => song.source != first.source)
+          ? 'mixed'
+          : local != null
+          ? 'local'
+          : 'downloaded',
+      key: key,
       name: first.albumName,
       artist: albumArtist.isNotEmpty ? albumArtist : first.artistName,
       cover: firstOf((song) => song.localCoverPath ?? song.coverUrl),

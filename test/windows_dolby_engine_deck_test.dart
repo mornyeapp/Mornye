@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mornye/services/dolby_audio_file.dart' show isMedia3AudioFile;
 import 'package:mornye/services/playback_deck.dart';
 import 'package:mornye/services/windows_media_playback_deck.dart';
 
@@ -201,6 +202,14 @@ void main() {
         await isDolbyAudioFile(write('lossless.m4a', _mp4('alac'))),
         isFalse,
       );
+      expect(
+        await isMedia3AudioFile(write('lossless.m4a', _mp4('alac'))),
+        isTrue,
+      );
+      expect(
+        await isMedia3AudioFile(write('stereo.m4a', _mp4('mp4a'))),
+        isFalse,
+      );
     });
 
     test('reads the track, not the tags or the cover', () async {
@@ -238,6 +247,9 @@ void main() {
 
     test('finds Dolby codec IDs in Matroska files', () async {
       final header = [0x1a, 0x45, 0xdf, 0xa3, ...List.filled(64, 0)];
+      final alac = write('lossless.mka', [...header, ...'A_ALAC'.codeUnits]);
+      expect(await isDolbyAudioFile(alac), isFalse);
+      expect(await isMedia3AudioFile(alac), isTrue);
       expect(
         await isDolbyAudioFile(
           write('atmos.mka', [...header, ...'A_EAC3'.codeUnits]),

@@ -185,7 +185,7 @@ class _ServiceSelector extends ConsumerWidget {
     }
 
     return Padding(
-      padding: const EdgeInsets.all(12),
+      padding: settingsRowPadding(context, const EdgeInsets.all(12)),
       child: extensionProviders.isEmpty
           ? Row(
               children: [
@@ -208,6 +208,24 @@ class _ServiceSelector extends ConsumerWidget {
           : LayoutBuilder(
               builder: (context, constraints) {
                 const spacing = 8.0;
+                if (MornyeSettingsTheme.desktopList(context)) {
+                  // A computer's capsules wrap from the row's leading edge.
+                  return SizedBox(
+                    width: constraints.maxWidth,
+                    child: Wrap(
+                      spacing: spacing,
+                      runSpacing: spacing,
+                      children: [
+                        for (final extension in extensionProviders)
+                          SettingsChoiceChip(
+                            label: extension.displayName,
+                            isSelected: effectiveService == extension.id,
+                            onTap: () => onChanged(extension.id),
+                          ),
+                      ],
+                    ),
+                  );
+                }
                 final columns = (constraints.maxWidth / 320).floor().clamp(
                   2,
                   4,

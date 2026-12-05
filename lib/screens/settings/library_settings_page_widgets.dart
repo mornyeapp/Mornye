@@ -373,6 +373,24 @@ class _LibraryHeroCard extends StatelessWidget {
     BuildContext context, {
     required int displayCount,
     required bool indeterminate,
+  }) => SettingsFormGroup(
+    children: [
+      Padding(
+        padding: const EdgeInsets.symmetric(vertical: 5),
+        child: _summary(
+          context,
+          displayCount: displayCount,
+          indeterminate: indeterminate,
+        ),
+      ),
+    ],
+  );
+
+  /// The count over its scan line as plain text, for a computer.
+  Widget _summary(
+    BuildContext context, {
+    required int displayCount,
+    required bool indeterminate,
   }) {
     final theme = Theme.of(context);
     final note = theme.textTheme.bodyMedium?.copyWith(
@@ -382,54 +400,47 @@ class _LibraryHeroCard extends StatelessWidget {
         ? context.l10n.libraryFilesUnit(scannedFiles)
         : context.l10n.libraryTracksUnit(displayCount);
     final file = scanCurrentFile?.trim() ?? '';
-    return SettingsFormGroup(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 5),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                '$displayCount $unit',
-                style: theme.textTheme.bodyLarge?.copyWith(
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              if (!isScanning && excludedDownloadedCount > 0)
-                Text(
-                  context.l10n.libraryDownloadsHistoryExcluded(
-                    excludedDownloadedCount,
-                  ),
-                  style: note,
-                ),
-              if (isScanning) ...[
-                const SizedBox(height: 6),
-                AppProgressIndicator.linear(
-                  value: indeterminate
-                      ? null
-                      : scanTotalFiles > 0
-                      ? scanProgress / 100
-                      : 0,
-                  minHeight: 6,
-                  borderRadius: BorderRadius.circular(3),
-                ),
-                const SizedBox(height: 4),
-                Text(_scanStatus(context), style: note),
-                if (!scanIsFinalizing && file.isNotEmpty)
-                  Text(
-                    file,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: note,
-                  ),
-              ] else
-                Text(
-                  context.l10n.libraryLastScanned(_formatLastScanned(context)),
-                  style: note,
-                ),
-            ],
+        Text(
+          '$displayCount $unit',
+          style: theme.textTheme.bodyLarge?.copyWith(
+            fontWeight: FontWeight.w600,
           ),
         ),
+        if (!isScanning && excludedDownloadedCount > 0)
+          Text(
+            context.l10n.libraryDownloadsHistoryExcluded(
+              excludedDownloadedCount,
+            ),
+            style: note,
+          ),
+        if (isScanning) ...[
+          const SizedBox(height: 6),
+          AppProgressIndicator.linear(
+            value: indeterminate
+                ? null
+                : scanTotalFiles > 0
+                ? scanProgress / 100
+                : 0,
+            minHeight: 6,
+            borderRadius: BorderRadius.circular(3),
+          ),
+          const SizedBox(height: 4),
+          Text(_scanStatus(context), style: note),
+          if (!scanIsFinalizing && file.isNotEmpty)
+            Text(
+              file,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: note,
+            ),
+        ] else
+          Text(
+            context.l10n.libraryLastScanned(_formatLastScanned(context)),
+            style: note,
+          ),
       ],
     );
   }
@@ -453,6 +464,22 @@ class _LibraryHeroCard extends StatelessWidget {
         context,
         displayCount: displayCount,
         indeterminate: showIndeterminateProgress,
+      );
+    }
+    if (MornyeSettingsTheme.desktopList(context)) {
+      // A computer states the count as text at the top of the column.
+      return Padding(
+        padding: EdgeInsets.fromLTRB(
+          MornyeSettingsTheme.desktopColumnEdge + context.tokens.rowPaddingH,
+          14,
+          MornyeSettingsTheme.desktopColumnEdge + context.tokens.rowPaddingH,
+          6,
+        ),
+        child: _summary(
+          context,
+          displayCount: displayCount,
+          indeterminate: showIndeterminateProgress,
+        ),
       );
     }
 

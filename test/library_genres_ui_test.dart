@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -8,6 +9,7 @@ import 'package:mornye/models/unified_library_item.dart';
 import 'package:mornye/providers/download_queue_provider.dart';
 import 'package:mornye/providers/library_browse_provider.dart';
 import 'package:mornye/providers/library_genres_provider.dart';
+import 'package:mornye/providers/library_song_reads.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/library_mix_screen.dart';
@@ -91,6 +93,7 @@ Future<_Player> _pump(
   required bool mornye,
   bool desktop = false,
   List<LibraryBrowseEntry> genres = const [_rock, _jazz],
+  List<UnifiedLibraryItem> albumSongs = const [],
 }) async {
   debugDesktopPlatformOverride = desktop;
   addTearDown(() => debugDesktopPlatformOverride = null);
@@ -116,6 +119,7 @@ Future<_Player> _pump(
         libraryGenreSongsProvider.overrideWith(
           (ref, genre) async => _songs[genre] ?? const [],
         ),
+        libraryAlbumSongsProvider.overrideWith((ref, key) async => albumSongs),
         musicPlayerControllerProvider.overrideWithValue(player),
       ],
       child: MaterialApp(
@@ -138,6 +142,44 @@ Future<void> _settle(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets(
+    'a mixed album plays the downloaded and scanned songs in displayed order',
+    (tester) async {
+      const album = LibraryBrowseEntry(
+        source: 'mixed',
+        key: 'release|artist',
+        name: 'Release',
+        artist: 'Artist',
+        samplePath: '',
+        trackCount: 2,
+      );
+      final download = UnifiedLibraryItem.fromDownloadHistory(
+        DownloadHistoryItem(
+          id: 'd1',
+          trackName: 'First song',
+          artistName: album.artist,
+          albumName: album.name,
+          filePath: 'network://example/d1.flac',
+          service: 'example',
+          downloadedAt: DateTime(2026),
+        ),
+      );
+      final items = [download, _song('second')];
+      final player = await _pump(
+        tester,
+        const LibraryMixScreen.album(album: album),
+        mornye: true,
+        albumSongs: items,
+      );
+      await _settle(tester);
+      expect(find.text('Release'), findsWidgets);
+      expect(find.text('2 tracks'), findsOneWidget);
+      await tester.tap(find.text('Play'));
+      await _settle(tester);
+      expect(player.queues.single, [for (final item in items) item.filePath]);
+      expect(tester.takeException(), isNull);
+    },
+  );
   for (final desktop in [false, true]) {
     testWidgets('the Mornye Library lists genres and opens one '
         '(desktop: $desktop)', (tester) async {
@@ -190,6 +232,44 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets(
+    'desktop genre rows survive selection and refresh with the Library',
+    (tester) async {
+      final previous = _songs[_rock.key]!;
+      addTearDown(() => _songs[_rock.key] = previous);
+      _songs[_rock.key] = List.generate(400, (index) => _song('track-$index'));
+      await _pump(
+        tester,
+        const LibraryMixScreen.genre(genre: _rock),
+        mornye: true,
+        desktop: true,
+      );
+      await _settle(tester);
+      SliverTrackTable table() =>
+          tester.widget<SliverTrackTable>(find.byType(SliverTrackTable));
+      final rows = table().rows;
+      expect(rows, hasLength(400));
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.tap(find.text('Song track-0'));
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      await _settle(tester);
+      expect(table().selectedIds, {rows.first.id});
+      expect(table().rows, same(rows));
+
+      tester.view.physicalSize = const Size(1440, 900);
+      await _settle(tester);
+      expect(table().rows, same(rows));
+      _songs[_rock.key] = [_song('replacement')];
+      ProviderScope.containerOf(
+        tester.element(find.byType(LibraryMixScreen)),
+      ).invalidate(libraryGenreSongsProvider(_rock.key));
+      await _settle(tester);
+      expect(table().rows.single.title, 'Song replacement');
+      expect(table().selectedIds, isEmpty);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   for (final desktop in [false, true]) {
     for (final mornye in [false, true]) {
       testWidgets('a genre lists exactly its songs, and Play and Shuffle '
@@ -227,12 +307,7 @@ void main() {
         expect(player.starts.single, 0);
         expect(player.shuffles, [false]);
 
-        // The Mornye phone header labels its Shuffle button.
-        await tester.tap(
-          mornye && !desktop
-              ? find.text('Shuffle')
-              : findByTooltip('Shuffle').hitTestable().first,
-        );
+        await tester.tap(findByTooltip('Shuffle').hitTestable().first);
         await _settle(tester);
         expect(player.queues.last, queue);
         expect(player.shuffles.last, isTrue);

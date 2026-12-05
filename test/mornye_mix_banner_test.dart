@@ -33,8 +33,10 @@ Widget _banner({ValueNotifier<double>? drift}) => MaterialApp(
 }
 
 /// The color field's pixels.
-Future<List<int>> _field(WidgetTester tester) async {
-  final boundary = _layers(tester).$2 as RenderRepaintBoundary;
+Future<List<int>> _field(WidgetTester tester, {Finder? boundaryFinder}) async {
+  final boundary = boundaryFinder == null
+      ? _layers(tester).$2 as RenderRepaintBoundary
+      : tester.renderObject<RenderRepaintBoundary>(boundaryFinder);
   return (await tester.runAsync(() async {
     final image = await boundary.toImage();
     try {
@@ -113,5 +115,30 @@ void main() {
     expect(tester.binding.hasScheduledFrame, isFalse);
     expect(find.text('Rock Mix'), findsOneWidget);
     expect(tester.getSize(find.byType(MornyeMixBanner)), const Size(240, 320));
+  });
+
+  testWidgets('a resized field matches one painted at its new size', (
+    tester,
+  ) async {
+    const capture = ValueKey('field');
+    Widget field(Size size, Key key) => Center(
+      child: SizedBox.fromSize(
+        key: key,
+        size: size,
+        child: const RepaintBoundary(
+          key: capture,
+          child: MornyeBannerField(seed: 7),
+        ),
+      ),
+    );
+
+    const original = ValueKey('original');
+    const resized = Size(180, 240);
+    await tester.pumpWidget(field(const Size(120, 160), original));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpWidget(field(resized, original));
+    final pixels = await _field(tester, boundaryFinder: find.byKey(capture));
+    await tester.pumpWidget(field(resized, const ValueKey('fresh')));
+    expect(await _field(tester, boundaryFinder: find.byKey(capture)), pixels);
   });
 }

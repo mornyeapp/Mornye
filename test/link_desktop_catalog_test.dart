@@ -86,7 +86,7 @@ void main() {
           .toList();
 
   test('maps readable local files and documents and omits the rest', () {
-    final page = mapLinkCatalogRows(rows());
+    final page = mapLinkCatalogRows(rows(), supportsDocuments: true);
     expect(page.songs.map((song) => song.id), ['l:1', 'd:h9', 'l:content']);
     final lines = decode(page);
     expect(lines, hasLength(3));
@@ -207,7 +207,7 @@ void main() {
       // Network storage and a Link device's songs stay out.
       local('nas', 'network://nas-1/Music/a.flac'),
       local('link', 'network://link-phone-1/f1.flac'),
-    ]);
+    ], supportsDocuments: true);
     expect(page.songs.map((song) => song.id), ['l:saf', 'd:h1']);
     expect(page.songs.first.path, uri);
     final lines = decode(page);
@@ -445,8 +445,12 @@ void main() {
       pageSize: 3,
       nowMs: () => 1700000000000,
       directory: () async => Directory('${temp.path}/out'),
-      mapPage: (rows, webCovers, pictures) async =>
-          mapLinkCatalogRows(rows, webCovers: webCovers, pictures: pictures),
+      mapPage: (rows, webCovers, pictures) async => mapLinkCatalogRows(
+        rows,
+        webCovers: webCovers,
+        pictures: pictures,
+        supportsDocuments: true,
+      ),
       loadPage: (query) async {
         queries.add(query);
         final page = all.skip(query.offset).take(query.limit).toList();
@@ -511,8 +515,21 @@ void main() {
     expect(linkLocalFilePath('content://a/b'), isNull);
     expect(linkLocalFilePath('relative/path.flac'), isNull);
     expect(linkLocalFilePath(null), isNull);
-    expect(linkSharedSongPath(' content://a/b '), 'content://a/b');
-    expect(linkSharedSongPath('EXISTS:content://a/b'), 'content://a/b');
+    expect(
+      linkSharedSongPath(' content://a/b ', supportsDocuments: true),
+      'content://a/b',
+    );
+    expect(
+      linkSharedSongPath('EXISTS:content://a/b', supportsDocuments: false),
+      isNull,
+    );
+    expect(
+      mapLinkCatalogRows(
+        rows(),
+        supportsDocuments: false,
+      ).songs.map((s) => s.id),
+      ['l:1', 'd:h9'],
+    );
     expect(linkSharedSongPath('EXISTS:$song'), song);
     expect(linkSharedSongPath('network://nas/a.flac'), isNull);
     expect(linkSharedSongPath('relative/path.flac'), isNull);

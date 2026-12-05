@@ -156,6 +156,34 @@ void main() {
     expect(off.copyWith(locale: 'id').swipeToQueue, isFalse);
   });
 
+  test('Shuffle with nothing queued is on by default and remembers off', () {
+    expect(const AppSettings().shuffleLibraryWhenEmpty, isTrue);
+    expect(AppSettings.fromJson({}).shuffleLibraryWhenEmpty, isTrue);
+    final off = const AppSettings().copyWith(shuffleLibraryWhenEmpty: false);
+    expect(AppSettings.fromJson(off.toJson()).shuffleLibraryWhenEmpty, isFalse);
+    expect(off.copyWith(locale: 'id').shuffleLibraryWhenEmpty, isFalse);
+  });
+
+  test('Stop when cleared from recent apps is off by default and '
+      'remembers on', () {
+    expect(const AppSettings().stopWhenClearedFromRecents, isFalse);
+    expect(AppSettings.fromJson({}).stopWhenClearedFromRecents, isFalse);
+    final on = const AppSettings().copyWith(stopWhenClearedFromRecents: true);
+    expect(
+      AppSettings.fromJson(on.toJson()).stopWhenClearedFromRecents,
+      isTrue,
+    );
+    expect(on.copyWith(locale: 'id').stopWhenClearedFromRecents, isTrue);
+  });
+
+  test('Artist pictures are not looked up by default and remember on', () {
+    expect(const AppSettings().libraryArtistPictures, isFalse);
+    expect(AppSettings.fromJson({}).libraryArtistPictures, isFalse);
+    final on = const AppSettings().copyWith(libraryArtistPictures: true);
+    expect(AppSettings.fromJson(on.toJson()).libraryArtistPictures, isTrue);
+    expect(on.copyWith(locale: 'id').libraryArtistPictures, isTrue);
+  });
+
   test('A Library song tap opens details by default and remembers play', () {
     expect(
       const AppSettings().librarySongTap,

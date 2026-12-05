@@ -96,6 +96,13 @@ class _LyricsMaskEdgeClipper extends CustomClipper<Rect> {
   bool shouldReclip(_LyricsMaskEdgeClipper oldClipper) => false;
 }
 
+/// Mornye's lyric ink: white over the player, the surface's own ink in a
+/// light side panel.
+Color _mornyeLyricInk(ColorScheme colorScheme) =>
+    colorScheme.brightness == Brightness.light
+    ? colorScheme.onSurface
+    : Colors.white;
+
 class SyncedLyricsView extends ConsumerStatefulWidget {
   final ParsedLyrics lyrics;
   final ValueListenable<Duration?> seekPreview;
@@ -1306,7 +1313,7 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
               final isPast = index < active;
 
               final color = mornye
-                  ? Colors.white
+                  ? _mornyeLyricInk(widget.colorScheme)
                   : isActive
                   ? widget.colorScheme.onSurface
                   : isPast

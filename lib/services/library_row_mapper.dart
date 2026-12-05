@@ -85,16 +85,13 @@ abstract final class LibraryRowMapper {
     final track = sqlite.normalizeLookupText(trackName);
     final artist = sqlite.normalizeLookupText(artistName);
     final album = sqlite.normalizeLookupText(albumName);
-    final albumArtistValue = sqlite.normalizeLookupText(
-      albumArtist ?? artistName,
-    );
     return {
       'track_name_norm': track,
       'artist_name_norm': libraryArtistKey(artistName),
       'album_name_norm': album,
       'album_artist_norm': libraryAlbumArtistKey(albumArtist, artistName),
       'match_key': '$track|$artist',
-      'album_key': '$album|$albumArtistValue',
+      'album_key': sqlite.libraryAlbumKey(albumName, albumArtist, artistName),
     };
   }
 

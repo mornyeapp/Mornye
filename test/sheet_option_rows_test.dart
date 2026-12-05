@@ -1,9 +1,11 @@
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/settings_group.dart';
 
@@ -146,6 +148,53 @@ void main() {
       moreOrLessEquals(
         tester.getBottomLeft(find.byType(AppSheetOption).at(0)).dy,
       ),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a Mornye computer sets its options as small ruled rows', (
+    tester,
+  ) async {
+    debugDesktopPlatformOverride = true;
+    addTearDown(() => debugDesktopPlatformOverride = null);
+    await _open(
+      tester,
+      mornye: true,
+      show: (context) => showAppChoiceSheet<String>(
+        context: context,
+        title: 'Pick',
+        selected: 'a',
+        choices: _choices,
+        onSelected: (_) {},
+      ),
+    );
+
+    final title = tester.renderObject<RenderParagraph>(find.text('First'));
+    expect(title.text.style!.fontSize, 13);
+    // A 16 pt glyph in the row's gray, and the check in the accent.
+    final context = tester.element(find.text('First'));
+    final scheme = Theme.of(context).colorScheme;
+    final glyph = tester.widget<Icon>(
+      find.descendant(
+        of: find.byType(AppSheetOption).at(1),
+        matching: find.byType(Icon),
+      ),
+    );
+    expect(glyph.size, 16);
+    expect(glyph.color, scheme.onSurfaceVariant);
+    final icons = tester.widgetList<Icon>(
+      find.descendant(
+        of: find.byType(AppSheetOption).at(0),
+        matching: find.byType(Icon),
+      ),
+    );
+    expect(icons.last.color, scheme.primary);
+    // Rows are short, with a hairline between two of them.
+    expect(tester.getSize(find.byType(AppSheetOption).at(1)).height, 30);
+    expect(
+      tester.getTopLeft(find.byType(AppSheetOption).at(1)).dy -
+          tester.getBottomLeft(find.byType(AppSheetOption).at(0)).dy,
+      1,
     );
     expect(tester.takeException(), isNull);
   });

@@ -106,7 +106,7 @@ class _ArtistCircle extends ConsumerWidget {
             ),
           )
         : LibraryItemArtwork(item: song, size: inner, iconSize: inner / 3);
-    final picture = ref.watch(savedArtistPictureProvider(artist)).value;
+    final picture = ref.watch(libraryArtistPictureProvider(artist)).value?.uri;
     final cacheWidth = (inner * MediaQuery.devicePixelRatioOf(context)).round();
     return Container(
       key: ValueKey('radio-artist-$artist'),

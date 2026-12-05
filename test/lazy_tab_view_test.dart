@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/widgets/lazy_tab_view.dart';
 
 void main() {
@@ -348,6 +349,74 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('a fade cross-fades the tab left and the tab shown', (
+    tester,
+  ) async {
+    final selected = ValueNotifier(0);
+    addTearDown(selected.dispose);
+    const fade = AppMotionSpec(Duration(milliseconds: 150), Curves.linear);
+    final taps = <String>[];
+    Widget tab(String name) => GestureDetector(
+      key: ValueKey(name),
+      behavior: HitTestBehavior.opaque,
+      onTap: () => taps.add(name),
+      child: Text(name),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ValueListenableBuilder<int>(
+          valueListenable: selected,
+          builder: (context, index, _) => LazyTabView(
+            index: index,
+            fade: fade,
+            children: [tab('home'), tab('library')],
+          ),
+        ),
+      ),
+    );
+    double opacity(String name) => tester
+        .widget<FadeTransition>(
+          find
+              .ancestor(
+                of: find.text(name, skipOffstage: false),
+                matching: find.byType(FadeTransition),
+              )
+              .first,
+        )
+        .opacity
+        .value;
+    selected.value = 1;
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 75));
+    expect(opacity('home'), closeTo(0.5, 0.01));
+    expect(opacity('library'), closeTo(0.5, 0.01));
+    // Only the tab shown takes touches while the other fades.
+    await tester.tapAt(tester.getCenter(find.byType(LazyTabView)));
+    expect(taps, ['library']);
+    bool shown(String name) => tester
+        .widget<Visibility>(
+          find.byWidgetPredicate(
+            (widget) => widget is Visibility && widget.key == ValueKey(name),
+          ),
+        )
+        .visible;
+    expect((shown('home'), shown('library')), (true, true));
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump();
+    expect((shown('home'), shown('library')), (false, true));
+    expect(opacity('library'), 1);
+
+    // Without a fade the tabs swap in one frame.
+    await tester.pumpWidget(
+      MaterialApp(
+        home: LazyTabView(index: 0, children: [tab('home'), tab('library')]),
+      ),
+    );
+    expect((shown('home'), shown('library')), (true, false));
+    expect(opacity('home'), 1);
+    expect(tester.takeException(), isNull);
+  });
 }
 
 class _Tab extends StatefulWidget {

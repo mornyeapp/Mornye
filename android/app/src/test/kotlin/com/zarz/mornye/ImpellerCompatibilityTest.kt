@@ -9,6 +9,8 @@ class ImpellerCompatibilityTest {
     fun knownRasterCrashUsesFallbackOnTheReportedDeviceAndAndroidVersion() {
         assertTrue(hasKnownImpellerRasterCrash(35, "Xiaomi", "25053PC47I"))
         assertTrue(hasKnownImpellerRasterCrash(35, "XIAOMI", "25053pc47i"))
+        assertTrue(hasKnownImpellerRasterCrash(36, "Xiaomi", "23090RA98G"))
+        assertFalse(hasKnownImpellerRasterCrash(35, "Xiaomi", "23090RA98G"))
     }
 
     @Test

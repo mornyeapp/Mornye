@@ -127,11 +127,12 @@ Future<void> _open(
   bool saved = true,
   bool desktop = false,
   double width = 400,
+  double height = 2000,
   List<int>? reads,
   List<Override> overrides = const [],
 }) async {
   SharedPreferences.setMockInitialValues({});
-  tester.view.physicalSize = Size(width, 2000);
+  tester.view.physicalSize = Size(width, height);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   if (desktop) {
@@ -261,6 +262,118 @@ void main() {
   });
 
   group('Home', () {
+    testWidgets(
+      'phone shelves build near the viewport and restore their scroll',
+      (tester) async {
+        final firstSections = [
+          HomeSection.recentlyAdded,
+          HomeSection.quickPlay,
+          HomeSection.recommended,
+          HomeSection.newReleases,
+        ];
+        final order = [
+          ...firstSections,
+          ...HomeSection.values.where(
+            (section) => !firstSections.contains(section),
+          ),
+        ];
+        final layout = const HomeLayout()
+            .withOrder(order)
+            .withVisible(HomeSection.topPicks, false);
+        await _open(
+          tester,
+          ProviderScope(
+            overrides: [
+              homeRecentlyAddedProvider.overrideWith(
+                (ref) async => (items: _nine, trackCount: _nine.length),
+              ),
+              homeRecommendationsProvider.overrideWith(
+                (ref) async => [for (final song in _nine) song.toTrack()],
+              ),
+              homeNewReleasesProvider.overrideWith(
+                (ref) => Stream.value([
+                  WeeklyRelease(
+                    id: 'release',
+                    name: 'Last shelf album',
+                    artist: 'Artist',
+                    providerId: 'example',
+                    date: DateTime(2026, 11),
+                  ),
+                ]),
+              ),
+            ],
+            child: _home,
+          ),
+          mornye: true,
+          saved: false,
+          width: 393,
+          height: 640,
+          settings: _noFeed.copyWith(homeLayout: layout),
+        );
+        const headings = [
+          'Recently added',
+          'Quick play',
+          'Recommended for you',
+          'New releases',
+        ];
+        expect(
+          headings.where((title) => find.text(title).evaluate().isNotEmpty),
+          ['Recently added', 'Quick play'],
+        );
+        expect(find.text('Last shelf album'), findsNothing);
+
+        final recent = find.byKey(
+          const PageStorageKey(HomeSection.recentlyAdded),
+        );
+        ScrollPosition recentPosition() => tester
+            .state<ScrollableState>(
+              find.descendant(of: recent, matching: find.byType(Scrollable)),
+            )
+            .position;
+        final vertical = Scrollable.of(
+          tester.element(find.text('Recently added')),
+          axis: Axis.vertical,
+        ).position;
+        recentPosition().jumpTo(180);
+        await tester.pump();
+        await tester.scrollUntilVisible(
+          find.text('Last shelf album'),
+          260,
+          scrollable: find.byWidget(vertical.context.storageContext.widget),
+        );
+        expect(find.text('Recently added'), findsNothing);
+        vertical.jumpTo(0);
+        await _settle(tester);
+        expect(recentPosition().pixels, 180);
+
+        final settings = ProviderScope.containerOf(
+          tester.element(find.byType(HomeTab)),
+        ).read(settingsProvider.notifier);
+        settings.setHomeLayout(
+          layout.withOrder([order[1], order[0], ...order.skip(2)]),
+        );
+        await _settle(tester);
+        expect(
+          _top(tester, 'Quick play'),
+          lessThan(_top(tester, 'Recently added')),
+        );
+        expect(recentPosition().pixels, 180);
+        final originalHeight = tester.getSize(recent).height;
+        settings.setHomeSectionVisible(HomeSection.recentlyAdded, false);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 80));
+        final shrinkingHeight = tester.getSize(recent).height;
+        expect(shrinkingHeight, greaterThan(0));
+        expect(shrinkingHeight, lessThan(originalHeight));
+        await _settle(tester);
+        expect(find.text('Recently added'), findsNothing);
+        settings.setHomeSectionVisible(HomeSection.recentlyAdded, true);
+        await _settle(tester);
+        expect(recentPosition().pixels, 180);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
     testWidgets('shows nine covers in three rows under Shortcuts', (
       tester,
     ) async {

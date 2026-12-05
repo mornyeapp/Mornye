@@ -110,6 +110,25 @@ fn track(id: &str, path: &str) -> Value {
 }
 
 #[test]
+fn nas_full_import_keeps_m4a_beside_downloaded_flac() {
+    let fixture = Fixture::new();
+    let flac = "network://nas/Album/Song.flac";
+    let history = Connection::open(fixture.request["history_path"].as_str().unwrap()).unwrap();
+    for key in path_keys::build(flac, true).unwrap() {
+        history
+            .execute("INSERT INTO history_path_keys VALUES('download',?)", [key])
+            .unwrap();
+    }
+    let rows = [
+        track("flac", flac),
+        track("m4a", "network://nas/Album/Song.m4a"),
+    ];
+    let result = fixture.scan(&rows, 2, 0, &|| Ok(())).unwrap();
+    assert_eq!(result["skipped"], 1);
+    assert_eq!(fixture.ids(), ["m4a"]);
+}
+
+#[test]
 fn full_import_persists_network_file_versions_and_cached_flags() {
     let fixture = Fixture::new();
     let mut row = track("network", "network://nas/song.flac");
@@ -595,6 +614,29 @@ fn snapshot_keeps_legacy_sentinel_and_backfills_only_current_missing_timestamps(
         execute(&request, &|| Ok(())).is_err(),
         "snapshot must not overwrite an existing output"
     );
+}
+
+#[test]
+fn mapper_uses_database_column_order_and_leaves_unknown_columns_null() {
+    use rusqlite::types::Value as SqlValue;
+
+    let columns = ["album_artist", "future_field", "source_id", "track_name"].map(str::to_owned);
+    let columns = scan_columns(&columns);
+    let mut values = Vec::new();
+    for id in ["first", "second"] {
+        let mut row = track(id, "/music/song.flac");
+        row["future_field"] = json!("not a mapped field");
+        encode_sql_row(&mut row, "nas", &columns, &mut values).unwrap();
+        assert_eq!(
+            values,
+            [
+                SqlValue::Null,
+                SqlValue::Null,
+                SqlValue::Text("nas".to_owned()),
+                SqlValue::Text(format!("Track {id}")),
+            ]
+        );
+    }
 }
 
 #[test]

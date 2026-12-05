@@ -7,6 +7,8 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/animation_utils.dart';
 import 'package:mornye/widgets/cover_caption.dart';
+import 'package:mornye/widgets/desktop/desktop_media_row.dart';
+import 'package:mornye/widgets/desktop/desktop_page_controls.dart';
 import 'package:mornye/widgets/podcasts/podcast_common.dart';
 import 'package:mornye/widgets/shelf_tile_ink.dart';
 import 'package:mornye/widgets/track_card.dart';
@@ -17,9 +19,12 @@ Future<void> openPodcastShow(BuildContext context, String feedUrl) =>
 
 /// A show found by a search or the chart: cover, title, author and genre.
 class PodcastShowRow extends StatelessWidget {
-  const PodcastShowRow({super.key, required this.result});
+  const PodcastShowRow({super.key, required this.result, this.rank});
 
   final PodcastSearchResult result;
+
+  /// The place in a chart, shown on a Mornye computer.
+  final int? rank;
 
   @override
   Widget build(BuildContext context) {
@@ -28,6 +33,43 @@ class PodcastShowRow extends StatelessWidget {
       if (result.genre case final genre? when genre.trim().isNotEmpty)
         genre.trim(),
     ];
+    if (context.isMornye && isDesktopPlatform) {
+      final artwork = PodcastArtwork(
+        url: result.imageUrl,
+        size: DesktopMediaRowLayout.cover,
+        borderRadius: BorderRadius.zero,
+      );
+      final rank = this.rank;
+      final last =
+          context
+              .dependOnInheritedWidgetOfExactType<TrackCardSegment>()
+              ?.last ??
+          false;
+      if (rank == null) {
+        return DesktopMediaRow(
+          title: result.title,
+          cover: artwork,
+          subtitle: details.isEmpty ? null : Text(details.join(' · ')),
+          rule: !last,
+          onTap: () => openPodcastShow(context, result.feedUrl),
+        );
+      }
+      // A chart reads as the desktop's other ranked lists.
+      return Semantics(
+        button: true,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => openPodcastShow(context, result.feedUrl),
+          child: DesktopRankRow(
+            rank: rank,
+            artwork: artwork,
+            title: result.title,
+            subtitle: details.join(' · '),
+            rule: !last,
+          ),
+        ),
+      );
+    }
     return TrackCard(
       style: collectionTrackCardStyle(context),
       leadingArtwork: true,

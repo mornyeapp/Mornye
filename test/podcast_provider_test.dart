@@ -53,10 +53,32 @@ class _Player extends MusicPlayerController {
   }
 }
 
+class _PodcastDatabase extends PodcastDatabase {
+  _PodcastDatabase(super.database) : super.withDatabase();
+
+  int episodeListReads = 0;
+
+  @override
+  Future<List<PodcastEpisodeRecord>> episodesOf(
+    String showId, {
+    bool newestFirst = true,
+    int? limit,
+    int? offset,
+  }) {
+    episodeListReads++;
+    return super.episodesOf(
+      showId,
+      newestFirst: newestFirst,
+      limit: limit,
+      offset: offset,
+    );
+  }
+}
+
 void main() {
   late Database podcastDb;
   late Database progressDb;
-  late PodcastDatabase database;
+  late _PodcastDatabase database;
   late MediaProgressStore progress;
   late PodcastDownloads downloads;
   late Directory root;
@@ -90,7 +112,7 @@ void main() {
       databaseFactoryFfi,
       inMemoryDatabasePath,
     );
-    database = PodcastDatabase.withDatabase(podcastDb);
+    database = _PodcastDatabase(podcastDb);
     progress = MediaProgressStore.withDatabase(progressDb);
     root = await Directory.systemTemp.createTemp('podcast_provider_');
     downloads = PodcastDownloads(
@@ -239,6 +261,10 @@ void main() {
     );
     await actions.removeDownload(all.last.episode);
     expect(
+      (await episodes(PodcastEpisodesQuery(show.id))).last.isDownloaded,
+      isFalse,
+    );
+    expect(
       container.read(podcastDownloadStateProvider(all.last.id)).phase,
       PodcastDownloadPhase.none,
     );
@@ -250,6 +276,35 @@ void main() {
       ),
       isEmpty,
     );
+  });
+
+  test('position saves reuse feed rows until the show changes', () async {
+    final show = await notifier().follow(feedUrl);
+    final query = PodcastEpisodesQuery(show.id);
+    final initial = await episodes(query);
+    final reads = database.episodeListReads;
+    for (final seconds in [10, 20, 30]) {
+      final position = Duration(seconds: seconds);
+      await progress.save(
+        mediaId: initial.first.id,
+        kind: MediaKind.episode,
+        collectionId: show.id,
+        position: position,
+        duration: const Duration(minutes: 30),
+      );
+      final playing = await episodes(query);
+      expect(playing.first.progress?.position, position);
+    }
+    expect(database.episodeListReads - reads, 0);
+
+    feeds[feedUrl] = _feed(['c', 'a', 'b'], title: 'Updated Show');
+    await notifier().refresh(show.id);
+    final refreshed = await episodes(query);
+    expect(refreshed.map((view) => view.episode.guid), ['c', 'a', 'b']);
+    expect(refreshed.first.show.title, 'Updated Show');
+    expect(refreshed.first.isNew, isTrue);
+    await notifier().markShowSeen(show.id);
+    expect((await episodes(query)).first.isNew, isFalse);
   });
 
   test('playing an episode queues the show and plays a download', () async {

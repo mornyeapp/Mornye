@@ -8,7 +8,10 @@ import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/services/playback_deck.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
+import 'package:mornye/widgets/desktop/desktop_page_controls.dart';
+import 'package:mornye/widgets/desktop/desktop_sheet_controls.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_slider.dart';
 import 'package:mornye/widgets/expressive_button.dart';
@@ -144,9 +147,12 @@ Future<void> showPlaybackTempoSheet(BuildContext context) =>
           maxHeightFactor: 0.85,
           child: child!,
         ),
-        child: const SingleChildScrollView(
-          padding: EdgeInsets.only(bottom: 16),
-          child: PlaybackTempoControls(),
+        // Mornye's computer layout ends in its own button row.
+        child: SingleChildScrollView(
+          padding: EdgeInsets.only(
+            bottom: context.isMornye && isDesktopPlatform ? 0 : 16,
+          ),
+          child: const PlaybackTempoControls(),
         ),
       ),
     );
@@ -220,6 +226,159 @@ class _PlaybackTempoControlsState extends ConsumerState<PlaybackTempoControls> {
       horizontal: tokens.rowPaddingH,
       vertical: tokens.rowPaddingV,
     );
+    void previewSpeed(double value) {
+      final snapped = _snapSpeed(value);
+      playbackSpeed.value = snapped;
+      setState(() => _speedDraft = snapped);
+    }
+
+    void previewPitch(double value) {
+      final snapped = _snapPitch(value);
+      playbackPitch.value = PlaybackPitch(
+        semitones: snapped,
+        followsRate: !keepPitch,
+      );
+      setState(() => _pitchDraft = snapped);
+    }
+
+    void savePitch(double value) {
+      notifier.setPlaybackPitch(_snapPitch(value));
+      setState(() => _pitchDraft = null);
+    }
+
+    void useAppSpeed() {
+      setState(() => _speedDraft = null);
+      controller.setCollectionSpeed(null);
+    }
+
+    void reset() {
+      setState(() {
+        _speedDraft = null;
+        _pitchDraft = null;
+      });
+      notifier.resetPlaybackTempo();
+    }
+
+    final speedTitle = !spoken
+        ? l10n.playbackTempoSpeed
+        : ref.watch(playerMediaKindProvider) == MediaKind.book
+        ? l10n.playerSpeedForBook
+        : l10n.playerSpeedForShow;
+    final canReset = speedEnabled && !_isDefaultTempo(speed, keepPitch, pitch);
+    if (context.isMornye && isDesktopPlatform) {
+      // A small panel: thin sliders, a compact segmented control, a
+      // checkbox and push buttons at the bottom end, with no cards.
+      return Padding(
+        key: const ValueKey('playback-tempo-desktop'),
+        padding: const EdgeInsets.fromLTRB(24, 2, 24, 0),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (note != null) ...[
+              Text(
+                note,
+                style: TextStyle(
+                  fontSize: 11,
+                  height: 14 / 11,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 10),
+            ],
+            DesktopValueLabel(
+              title: speedTitle,
+              value: speedLabel,
+              enabled: speedEnabled,
+            ),
+            const SizedBox(height: 6),
+            DesktopSlider(
+              key: const ValueKey('playback-speed-slider'),
+              value: speed,
+              min: minPlaybackSpeed,
+              max: maxPlaybackSpeed,
+              divisions: _speedDivisions,
+              semanticLabel: l10n.playbackTempoSpeed,
+              semanticFormatterCallback: (value) =>
+                  playbackSpeedLabel(l10n, _snapSpeed(value)),
+              onChanged: speedEnabled ? previewSpeed : null,
+              onChangeEnd: speedEnabled
+                  ? (value) => saveSpeed(_snapSpeed(value))
+                  : null,
+            ),
+            const SizedBox(height: 10),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: DesktopSegmentedControl<double>(
+                semanticLabel: l10n.playbackTempoSpeed,
+                selected: speed,
+                onChanged: speedEnabled ? saveSpeed : null,
+                options: [
+                  for (final value in playbackTempoQuickSpeeds)
+                    (value, playbackSpeedLabel(l10n, value)),
+                ],
+              ),
+            ),
+            if (collectionSpeed != null) ...[
+              const SizedBox(height: 8),
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: DesktopTextAction(
+                  key: const ValueKey('playback-speed-use-app'),
+                  label: l10n.playerUseAppSpeed(
+                    playbackSpeedLabel(l10n, appSpeed),
+                  ),
+                  onPressed: speedEnabled ? useAppSpeed : null,
+                ),
+              ),
+            ],
+            // An episode or book plays voices at their own pitch.
+            if (!spoken) ...[
+              const SizedBox(height: 14),
+              const DesktopHairline(),
+              const SizedBox(height: 14),
+              DesktopCheckRow(
+                key: const ValueKey('playback-keep-pitch'),
+                title: l10n.playbackTempoKeepPitch,
+                note: l10n.playbackTempoKeepPitchDescription,
+                value: keepPitch,
+                onChanged: pitchEnabled ? notifier.setPlaybackKeepPitch : null,
+              ),
+              const SizedBox(height: 14),
+              DesktopValueLabel(
+                title: l10n.playbackTempoPitch,
+                value: pitchLabel,
+                enabled: pitchEnabled,
+              ),
+              const SizedBox(height: 6),
+              DesktopSlider(
+                key: const ValueKey('playback-pitch-slider'),
+                value: pitch,
+                min: -maxPlaybackPitch,
+                max: maxPlaybackPitch,
+                divisions: _pitchDivisions,
+                centered: true,
+                semanticLabel: l10n.playbackTempoPitch,
+                semanticFormatterCallback: (value) =>
+                    playbackPitchLabel(l10n, _snapPitch(value)),
+                onChanged: pitchEnabled ? previewPitch : null,
+                onChangeEnd: pitchEnabled ? savePitch : null,
+              ),
+              DesktopSheetButtons(
+                children: [
+                  DesktopPushButton(
+                    key: const ValueKey('playback-tempo-reset'),
+                    label: l10n.playbackTempoReset,
+                    onPressed: canReset ? reset : null,
+                  ),
+                ],
+              ),
+            ] else
+              const SizedBox(height: 16),
+          ],
+        ),
+      );
+    }
     final quickChoices = SettingsSegmentedChoice<double>(
       selected: speed,
       enabled: speedEnabled,

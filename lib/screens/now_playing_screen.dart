@@ -4,8 +4,7 @@ import 'dart:ui' show lerpDouble;
 import 'package:audio_service/audio_service.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
-import 'package:flutter/services.dart'
-    show SystemChrome, SystemUiMode, SystemUiOverlay, SystemUiOverlayStyle;
+import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/controllers/clickable_metadata.dart';
 import 'package:mornye/controllers/player_controls_idle_hide.dart';
@@ -76,7 +75,9 @@ import 'package:mornye/widgets/mornye_cover_glow.dart';
 import 'package:mornye/widgets/mornye_motion_glow.dart';
 import 'package:mornye/widgets/mornye_moving_backdrop.dart';
 import 'package:mornye/widgets/mornye_player_artwork.dart';
+import 'package:mornye/providers/player_artwork_video_provider.dart';
 import 'package:mornye/providers/player_motion_artwork_provider.dart';
+import 'package:mornye/services/app_status_bar.dart';
 import 'package:mornye/services/motion_artwork_store.dart';
 import 'package:mornye/services/playback_deck.dart' show playbackTempoSupport;
 
@@ -102,9 +103,9 @@ const _playingOnRowHeight = 36.0;
 /// empty row out; its cover and controls need the height.
 const _mornyePlayingOnMinScreenHeight = 720.0;
 
-/// What Mornye holds back above its volume row, so the toolbar reaches
-/// Material's height while the track header stays level with Material's.
-const _mornyeControlsHeadroom = 20.0;
+/// What Mornye holds back above its volume row, which puts play and pause
+/// where the reference phone has them.
+const _mornyeControlsHeadroom = 6.0;
 
 /// How much of an iPhone's home indicator inset stays under that row. The
 /// indicator sits in the screen's bottom 13pt, and the label's text ends 8pt
@@ -410,9 +411,7 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
     _artworkRoute?.readArtwork = null;
     _lyricsIdleTimer?.cancel();
     _coverControls.dispose();
-    if (_statusBarHidden) {
-      unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
-    }
+    if (_statusBarHidden) AppStatusBar.release();
     _mediaItemSub?.close();
     _lyricsPlayingSub?.close();
     _lyricsAutoHideSub?.close();
@@ -522,7 +521,8 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
     );
     // Material plays motion artwork only as the full-screen cover, which its
     // backdrop looks up itself; the card cover stays still.
-    final motion = mornye
+    final customCover = mediaItem.extras?['trackArtwork'] == true;
+    final motion = mornye && !customCover
         ? _watchShownMotion(context, ref, motionSong)
         : (artwork: _shownMotion(null), resolving: false);
     final motionArtwork = motion.artwork;
@@ -660,6 +660,21 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
         final box = key.currentContext?.findRenderObject();
         if (box is! RenderBox || !box.attached || !box.hasSize) return null;
         final overlay = route.navigator?.overlay?.context.findRenderObject();
+        final still = PlayerArtwork(
+          artUri: mediaItem.artUri?.toString(),
+          colorScheme: colorScheme,
+          cacheWidth: PlayerArtwork.transitionCacheWidth(context),
+        );
+        final compact = key == _compactArtworkKey;
+        // The small cover of the lyrics and queue pages stays still, and the
+        // bar plays the animated one only where it can. A cover that lands
+        // as the other kind turns into the bar's on the way.
+        final pagePlays = !compact && motionArtwork != null;
+        final barPlays =
+            motionArtwork != null &&
+            kind.isSong &&
+            ref.read(miniPlayerMotionCoverProvider);
+        final cover = compact ? still : artwork(onPage: false);
         return (
           bounds: MatrixUtils.transformRect(
             box.getTransformTo(overlay),
@@ -668,13 +683,19 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
           fullBleed: key == _motionArtworkKey,
           child: Theme(
             data: MornyeTheme.fromContext(context, brightness: Brightness.dark),
-            child: key == _compactArtworkKey
-                ? PlayerArtwork(
-                    artUri: mediaItem.artUri?.toString(),
-                    colorScheme: colorScheme,
-                    cacheWidth: PlayerArtwork.transitionCacheWidth(context),
-                  )
-                : artwork(onPage: false),
+            child: pagePlays == barPlays
+                ? cover
+                : Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      cover,
+                      FadeTransition(
+                        key: const ValueKey('player-landing-cover-turn'),
+                        opacity: route.landingProgress.drive(_landingCoverTurn),
+                        child: barPlays ? artwork(onPage: false) : still,
+                      ),
+                    ],
+                  ),
           ),
         );
       };
@@ -683,7 +704,9 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
       curve: const Interval(0.4, 1.0, curve: Curves.easeOut),
     );
     final contentOpacity = mornye
-        ? kAlwaysCompleteAnimation
+        ? route is NowPlayingRoute
+              ? route.handoffContentOpacity
+              : kAlwaysCompleteAnimation
         : route is NowPlayingRoute
         // Follows the surface of a player that grows out of the mini player.
         ? route.contentOpacity(contentFade)
@@ -1080,7 +1103,7 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
             // only the backdrop.
             child: Consumer(
               builder: (context, ref, _) {
-                final state = materialFullScreen
+                final state = materialFullScreen && !customCover
                     ? _watchMotionArtwork(context, ref, motionSong)
                     : null;
                 final motionArtwork = _shownMotion(state);
@@ -1116,6 +1139,9 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
       stillFullBleed ? 0.72 : 0.58,
       coverFade,
     );
+    final hasGlow = stillFullBleed
+        ? mediaItem.artUri != null
+        : motionArtwork != null && ref.watch(mornyeLiquidGlassProvider);
     return HeroMode(
       // A route Hero renders outside the panel's gradient and slide, briefly
       // exposing a detached rectangle. Keep Mornye artwork inside its panel.
@@ -1135,6 +1161,11 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
                   _fullScreenCoverFadeStart,
                   immersion,
                 )!;
+                // Tinting the sharp art under a growing blur makes it darken
+                // and then brighten again. Wait until the blur is opaque.
+                final backgroundFadeStart = hasGlow
+                    ? lerpDouble(coverFade, 1, MornyeMotionGlow.colourStart)!
+                    : fadeStart;
                 return Stack(
                   fit: StackFit.expand,
                   children: [
@@ -1164,7 +1195,7 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
                             artUri: mediaItem.artUri,
                             squareArtwork: squareArtwork,
                             artworkAspectRatio: artworkRatio,
-                            fadeStart: fadeStart,
+                            fadeStart: backgroundFadeStart,
                             immersion: immersion,
                             artwork: showsFullArtwork
                                 ? PlayerTransitionArtwork(
@@ -1243,6 +1274,9 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
   /// Where the blur and the shade start under a cover that fills the screen,
   /// as a fraction of its height: the song's bar sits below it.
   static const _fullScreenCoverFadeStart = 0.6;
+
+  /// Where a landing cover turns into the kind the mini player shows.
+  static final _landingCoverTurn = CurveTween(curve: const Interval(0.4, 0.8));
 
   static AsyncValue<MotionArtwork?>? _watchMotionArtwork(
     BuildContext context,
@@ -1548,14 +1582,7 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
   void _syncStatusBar(bool hide) {
     if (_statusBarHidden == hide) return;
     _statusBarHidden = hide;
-    unawaited(
-      hide
-          ? SystemChrome.setEnabledSystemUIMode(
-              SystemUiMode.manual,
-              overlays: const [SystemUiOverlay.bottom],
-            )
-          : SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge),
-    );
+    hide ? AppStatusBar.hold() : AppStatusBar.release();
   }
 
   Widget _lyricsSection(

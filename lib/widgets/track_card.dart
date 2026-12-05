@@ -474,6 +474,11 @@ class TrackCard extends StatelessWidget {
         ),
       );
     }
+    // A numbered list's last line closes it from the number's edge.
+    final closesList =
+        leadingWidth != null &&
+        (context.dependOnInheritedWidgetOfExactType<TrackCardSegment>()?.last ??
+            false);
     return swipe(
       DesktopContextMenuRegion(
         onContextMenu: onContextMenu,
@@ -485,6 +490,8 @@ class TrackCard extends StatelessWidget {
               padding: EdgeInsetsDirectional.only(
                 start: leadingWidth == null
                     ? tokens.coverList + 40
+                    : closesList
+                    ? tokens.gapSm + tokens.gapMd
                     : tokens.gapSm + 2 * tokens.gapMd + leadingWidth!,
                 end: 20,
               ),

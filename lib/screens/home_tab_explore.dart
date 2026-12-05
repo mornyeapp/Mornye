@@ -183,35 +183,51 @@ extension _HomeTabExploreUI on _HomeTabState {
           width: cardSize,
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 6),
-            child: Column(
-              crossAxisAlignment: isArtist
-                  ? CrossAxisAlignment.center
-                  : CrossAxisAlignment.start,
-              children: [
-                DownloadableCover(
-                  coverUrl: item.coverUrl,
-                  baseName: item.artists.isEmpty
-                      ? item.name
-                      : '${item.artists} - ${item.name}',
-                  child: Stack(
-                    children: [
-                      ClipRRect(
-                        borderRadius: coverRadius,
-                        child:
-                            item.coverUrl != null && item.coverUrl!.isNotEmpty
-                            ? CachedCoverImage(
-                                imageUrl: item.coverUrl!,
-                                width: coverSize,
-                                height: coverSize,
-                                fit: BoxFit.cover,
-                                placeholder: (context, url) => ShimmerLoading(
-                                  child: Container(
-                                    width: coverSize,
-                                    height: coverSize,
-                                    color: colorScheme.surfaceContainerHighest,
+            child: MornyeZoomSource(
+              radius: 10,
+              child: Column(
+                crossAxisAlignment: isArtist
+                    ? CrossAxisAlignment.center
+                    : CrossAxisAlignment.start,
+                children: [
+                  DownloadableCover(
+                    coverUrl: item.coverUrl,
+                    baseName: item.artists.isEmpty
+                        ? item.name
+                        : '${item.artists} - ${item.name}',
+                    child: Stack(
+                      children: [
+                        ClipRRect(
+                          borderRadius: coverRadius,
+                          child:
+                              item.coverUrl != null && item.coverUrl!.isNotEmpty
+                              ? CachedCoverImage(
+                                  imageUrl: item.coverUrl!,
+                                  width: coverSize,
+                                  height: coverSize,
+                                  fit: BoxFit.cover,
+                                  placeholder: (context, url) => ShimmerLoading(
+                                    child: Container(
+                                      width: coverSize,
+                                      height: coverSize,
+                                      color:
+                                          colorScheme.surfaceContainerHighest,
+                                    ),
                                   ),
-                                ),
-                                errorWidget: (context, url, error) => Container(
+                                  errorWidget: (context, url, error) =>
+                                      Container(
+                                        width: coverSize,
+                                        height: coverSize,
+                                        color:
+                                            colorScheme.surfaceContainerHighest,
+                                        child: Icon(
+                                          _getIconForType(item.type),
+                                          color: colorScheme.onSurfaceVariant,
+                                          size: iconSize,
+                                        ),
+                                      ),
+                                )
+                              : Container(
                                   width: coverSize,
                                   height: coverSize,
                                   color: colorScheme.surfaceContainerHighest,
@@ -221,49 +237,39 @@ extension _HomeTabExploreUI on _HomeTabState {
                                     size: iconSize,
                                   ),
                                 ),
-                              )
-                            : Container(
-                                width: coverSize,
-                                height: coverSize,
-                                color: colorScheme.surfaceContainerHighest,
-                                child: Icon(
-                                  _getIconForType(item.type),
-                                  color: colorScheme.onSurfaceVariant,
-                                  size: iconSize,
-                                ),
-                              ),
-                      ),
-                      DesktopCoverHover(borderRadius: coverRadius),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 8),
-                ExplicitTrackTitle(
-                  title: item.name,
-                  explicit: item.explicit == true,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: isArtist ? TextAlign.center : TextAlign.start,
-                  style:
-                      (isTablet
-                              ? Theme.of(context).textTheme.titleMedium
-                              : Theme.of(context).textTheme.bodyMedium)
-                          ?.copyWith(
-                            fontWeight: FontWeight.w600,
-                            color: colorScheme.onSurface,
-                          ),
-                ),
-                if (item.artists.isNotEmpty && !isArtist)
-                  ClickableArtistName(
-                    artistName: item.artists,
-                    coverUrl: item.coverUrl,
-                    extensionId: item.providerId,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: colorScheme.onSurfaceVariant,
-                      fontSize: isTablet ? 14 : 12,
+                        ),
+                        DesktopCoverHover(borderRadius: coverRadius),
+                      ],
                     ),
                   ),
-              ],
+                  const SizedBox(height: 8),
+                  ExplicitTrackTitle(
+                    title: item.name,
+                    explicit: item.explicit == true,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: isArtist ? TextAlign.center : TextAlign.start,
+                    style:
+                        (isTablet
+                                ? Theme.of(context).textTheme.titleMedium
+                                : Theme.of(context).textTheme.bodyMedium)
+                            ?.copyWith(
+                              fontWeight: FontWeight.w600,
+                              color: colorScheme.onSurface,
+                            ),
+                  ),
+                  if (item.artists.isNotEmpty && !isArtist)
+                    ClickableArtistName(
+                      artistName: item.artists,
+                      coverUrl: item.coverUrl,
+                      extensionId: item.providerId,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
+                        fontSize: isTablet ? 14 : 12,
+                      ),
+                    ),
+                ],
+              ),
             ),
           ),
         ),
@@ -324,7 +330,7 @@ extension _HomeTabExploreUI on _HomeTabState {
           _showMissingExploreProviderMessage();
           return;
         }
-        pushPage<void>(
+        pushCardPage<void>(
           context,
           (context) => ExtensionAlbumScreen(
             extensionId: extensionId,
@@ -339,7 +345,7 @@ extension _HomeTabExploreUI on _HomeTabState {
           _showMissingExploreProviderMessage();
           return;
         }
-        pushPage<void>(
+        pushCardPage<void>(
           context,
           (context) => ExtensionPlaylistScreen(
             extensionId: extensionId,
@@ -599,6 +605,21 @@ extension _HomeTabExploreUI on _HomeTabState {
           if (!failed) {
             return const SliverToBoxAdapter(child: SizedBox.shrink());
           }
+          if (searchMornyeDesktop(context)) {
+            return SliverPadding(
+              padding: const EdgeInsets.only(top: 48, bottom: 12),
+              sliver: SliverToBoxAdapter(
+                child: Center(
+                  child: _SearchDesktopNotice(
+                    title: context.l10n.searchFeedLoadFailed,
+                    actionLabel: context.l10n.dialogRetry,
+                    onAction: () =>
+                        ref.read(exploreProvider.notifier).refresh(),
+                  ),
+                ),
+              ),
+            );
+          }
           return SliverPadding(
             padding: EdgeInsets.fromLTRB(inset, 16, inset, 12),
             sliver: SliverToBoxAdapter(
@@ -623,30 +644,22 @@ extension _HomeTabExploreUI on _HomeTabState {
                 .where((url) => url.isNotEmpty)
                 .firstWhere(used.add, orElse: () => ''),
         ];
+        // Home's heading, edge and shelf gap.
+        final edge = searchCoverEdge(context);
+        final gap = searchShelfGap(context);
         return SliverMainAxisGroup(
           slivers: [
-            SliverPadding(
-              padding: EdgeInsets.fromLTRB(inset, 16, inset, 12),
-              sliver: SliverToBoxAdapter(
-                child: Semantics(
-                  header: true,
-                  child: Text(
-                    context.l10n.searchBrowse,
-                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ),
+            SliverToBoxAdapter(
+              child: _SearchDesktopHeading(title: context.l10n.searchBrowse),
             ),
             SliverPadding(
-              padding: EdgeInsets.fromLTRB(inset, 0, inset, 24),
+              padding: EdgeInsets.fromLTRB(edge, 0, edge, 24),
               sliver: SliverGrid.builder(
-                gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
                   maxCrossAxisExtent: 260,
                   childAspectRatio: 16 / 10,
-                  mainAxisSpacing: 16,
-                  crossAxisSpacing: 16,
+                  mainAxisSpacing: gap,
+                  crossAxisSpacing: gap,
                 ),
                 itemCount: sections.length,
                 itemBuilder: (context, index) => KeyedSubtree(
@@ -664,12 +677,11 @@ extension _HomeTabExploreUI on _HomeTabState {
     );
   }
 
-  /// A tile in the cover's own color, with the title on that flat fill and
-  /// the square cover whole in the corner: nothing is cropped, and the
-  /// title never lands on the artwork's own lettering.
+  /// A tile made of its cover: the square cover whole at the end, edge to
+  /// edge, eases into a blur of itself that fills the tile, tinted in the
+  /// cover's own color under the title.
   Widget _buildBrowseTile(ExploreSection section, String? cover) {
     final appScheme = Theme.of(context).colorScheme;
-    final tokens = context.tokens;
     return CoverPaletteBuilder(
       imageSource: cover,
       builder: (context, scheme) {
@@ -688,17 +700,106 @@ extension _HomeTabExploreUI on _HomeTabState {
           excludeSemantics: true,
           child: Material(
             color: fill,
-            borderRadius: BorderRadius.circular(tokens.radiusCard),
+            // Home's cover corners; no ink, as shelf tiles on a computer.
+            borderRadius: BorderRadius.circular(_homeShelfRadiusOf(context)),
             clipBehavior: Clip.antiAlias,
-            child: InkWell(
+            child: ShelfTileInk(
               onTap: () => _openExploreSection(section),
+              borderRadius: BorderRadius.circular(_homeShelfRadiusOf(context)),
               child: LayoutBuilder(
                 builder: (context, constraints) {
-                  final coverSize = constraints.maxHeight * 0.5;
+                  final height = constraints.maxHeight;
+                  final width = constraints.maxWidth;
+                  final direction = Directionality.of(context);
+                  final coverStart = math.max(0.0, 1 - height / width);
+                  // Both layers share the square foreground's image-cache key.
+                  // Positioned.fill still stretches the blur across the tile.
+                  final artwork = cover == null
+                      ? null
+                      : CachedCoverImage(
+                          imageUrl: cover,
+                          width: height,
+                          errorWidget: (context, url, error) =>
+                              const SizedBox.shrink(),
+                        );
                   return Stack(
                     children: [
+                      if (artwork != null) ...[
+                        // The whole tile is the cover's blur, so the sharp
+                        // cover dissolves into itself.
+                        Positioned.fill(
+                          child: ImageFiltered(
+                            imageFilter: ui.ImageFilter.blur(
+                              sigmaX: 28,
+                              sigmaY: 28,
+                              tileMode: TileMode.clamp,
+                            ),
+                            child: artwork,
+                          ),
+                        ),
+                        // The tile's color over the blur, under the title.
+                        Positioned.fill(
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                begin: AlignmentDirectional.centerStart,
+                                end: AlignmentDirectional.centerEnd,
+                                colors: [
+                                  for (final alpha in const [
+                                    0.88,
+                                    0.8,
+                                    0.5,
+                                    0.15,
+                                    0.0,
+                                  ])
+                                    fill.withValues(alpha: alpha),
+                                ],
+                                stops: [
+                                  for (final at in [
+                                    0.0,
+                                    coverStart - 0.06,
+                                    coverStart + 0.1,
+                                    coverStart + 0.26,
+                                    coverStart + 0.4,
+                                  ])
+                                    at.clamp(0.0, 1.0),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                        // The sharp cover, eased in from its blur.
+                        PositionedDirectional(
+                          top: 0,
+                          bottom: 0,
+                          end: 0,
+                          width: height,
+                          child: ShaderMask(
+                            blendMode: BlendMode.dstIn,
+                            shaderCallback: (rect) => LinearGradient(
+                              begin: AlignmentDirectional.centerStart,
+                              end: AlignmentDirectional.centerEnd,
+                              colors: const [
+                                Color(0x00000000),
+                                Color(0x00000000),
+                                Color(0x59000000),
+                                Color(0xcc000000),
+                                Color(0xff000000),
+                              ],
+                              stops: const [0, 0.14, 0.32, 0.5, 0.68],
+                            ).createShader(rect, textDirection: direction),
+                            child: artwork,
+                          ),
+                        ),
+                      ],
                       Padding(
-                        padding: const EdgeInsets.fromLTRB(14, 12, 14, 0),
+                        // The title keeps to the fill, off the sharp cover.
+                        padding: EdgeInsetsDirectional.fromSTEB(
+                          14,
+                          12,
+                          cover == null ? 14 : math.max(14.0, width * 0.42),
+                          0,
+                        ),
                         child: Text(
                           section.title,
                           maxLines: 2,
@@ -706,40 +807,11 @@ extension _HomeTabExploreUI on _HomeTabState {
                           style: Theme.of(context).textTheme.titleMedium
                               ?.copyWith(
                                 color: onFill,
+                                fontSize: 15,
                                 fontWeight: FontWeight.w700,
                               ),
                         ),
                       ),
-                      if (cover != null)
-                        PositionedDirectional(
-                          end: 12,
-                          bottom: 12,
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(
-                                tokens.radiusThumb,
-                              ),
-                              boxShadow: const [
-                                BoxShadow(
-                                  color: Color(0x40000000),
-                                  blurRadius: 12,
-                                  offset: Offset(0, 4),
-                                ),
-                              ],
-                            ),
-                            child: SizedBox.square(
-                              dimension: coverSize,
-                              child: CachedCoverImage(
-                                imageUrl: cover,
-                                borderRadius: BorderRadius.circular(
-                                  tokens.radiusThumb,
-                                ),
-                                errorWidget: (context, url, error) =>
-                                    const SizedBox.shrink(),
-                              ),
-                            ),
-                          ),
-                        ),
                     ],
                   );
                 },

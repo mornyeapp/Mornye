@@ -607,6 +607,9 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
     required VoidCallback onTap,
     VoidCallback? onLongPress,
   }) {
+    // A computer captions the tile as the album grid: two 13 pt lines.
+    final desktop = context.isMornye && isDesktopPlatform;
+    final dark = colorScheme.brightness == Brightness.dark;
     return Semantics(
       button: true,
       // Reads the count as the card shows it: tracks or artists.
@@ -628,25 +631,40 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
                 child: cover,
               ),
             ),
-            const SizedBox(height: 6),
+            SizedBox(height: desktop ? 5 : 6),
             Text(
               title,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               // Mornye's small body text is the secondary colour.
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                fontWeight: FontWeight.w500,
-                color: colorScheme.onSurface,
-              ),
+              style: desktop
+                  ? TextStyle(
+                      fontSize: 13,
+                      height: 16 / 13,
+                      fontWeight: FontWeight.w500,
+                      color: dark ? Colors.white : colorScheme.onSurface,
+                    )
+                  : Theme.of(context).textTheme.bodySmall?.copyWith(
+                      fontWeight: FontWeight.w500,
+                      color: colorScheme.onSurface,
+                    ),
             ),
             Text(
               // Songs or artists, as the list rows of the same tiles say.
               countLabel,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                color: colorScheme.onSurfaceVariant,
-              ),
+              style: desktop
+                  ? TextStyle(
+                      fontSize: 13,
+                      height: 16 / 13,
+                      color: dark
+                          ? const Color(0xffa9a9a9)
+                          : colorScheme.onSurfaceVariant,
+                    )
+                  : Theme.of(context).textTheme.labelSmall?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
+                    ),
             ),
           ],
         ),

@@ -5,8 +5,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/artist_concert.dart';
 import 'package:mornye/screens/artist_concerts_screen.dart';
+import 'package:mornye/screens/concert_detail_screen.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/artist_concerts_button.dart';
+import 'package:mornye/widgets/desktop/artist_album_sections.dart';
 import 'package:mornye/widgets/mornye_artist_header.dart';
 
 import 'support/tooltip_finder.dart';
@@ -132,6 +135,57 @@ void main() {
       },
     );
   }
+
+  testWidgets(
+    'a Mornye computer lists dates as quiet rows without date chips',
+    (tester) async {
+      debugDesktopPlatformOverride = true;
+      addTearDown(() => debugDesktopPlatformOverride = null);
+      tester.view.physicalSize = const Size(1200, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        app(
+          ArtistConcertsScreen(
+            artistName: 'Example Artist',
+            concerts: ArtistConcert.parseList([
+              event(),
+              {...event(id: 'event-2'), 'venue': ''},
+            ]),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(DesktopArtistHeader), findsOneWidget);
+      expect(find.text('Upcoming Concerts'), findsOneWidget);
+      // No separate heading and no month-over-day chip.
+      expect(find.text('All Upcoming Concerts'), findsNothing);
+      expect(find.text('6'), findsNothing);
+      final venue = tester.widget<Text>(find.text('Example Hall'));
+      expect(venue.style?.fontSize, 13);
+      final city = tester.widget<Text>(find.text('Example City, Region').first);
+      expect(city.style?.fontSize, 11);
+      // A concert without a venue names its place alone.
+      expect(find.text('Example City, Region'), findsNWidgets(2));
+      expect(find.textContaining('21:00'), findsNWidgets(2));
+      expect(
+        find.descendant(
+          of: find.byType(SliverList),
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is Container &&
+                widget.decoration is BoxDecoration &&
+                (widget.decoration! as BoxDecoration).color != null,
+          ),
+        ),
+        findsNothing,
+      );
+      await tester.tap(find.text('Example Hall'));
+      await tester.pumpAndSettle();
+      expect(find.byType(ConcertDetailScreen), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('artist without concerts has no badge', (tester) async {
     await tester.pumpWidget(

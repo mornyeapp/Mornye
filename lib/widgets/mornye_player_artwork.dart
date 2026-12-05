@@ -46,6 +46,8 @@ class _MornyePlayerArtworkState extends ConsumerState<MornyePlayerArtwork> {
   Widget build(BuildContext context) {
     final cover = PlayerArtwork(
       artUri: widget.mediaItem.artUri?.toString(),
+      trackAnimation:
+          widget.mediaItem.extras?['trackArtworkAnimation'] as String?,
       colorScheme: Theme.of(context).colorScheme,
       cacheWidth: PlayerArtwork.transitionCacheWidth(context),
       crossfade: widget.crossfade,
@@ -59,7 +61,8 @@ class _MornyePlayerArtworkState extends ConsumerState<MornyePlayerArtwork> {
             alignment: Alignment.topCenter,
             child: AspectRatio(aspectRatio: 1, child: cover),
           );
-    if (MediaQuery.disableAnimationsOf(context) ||
+    if (widget.mediaItem.extras?['trackArtwork'] == true ||
+        MediaQuery.disableAnimationsOf(context) ||
         !ref.watch(settingsProvider.select((s) => s.motionArtworkEnabled))) {
       _shown.clear();
       return fallback;

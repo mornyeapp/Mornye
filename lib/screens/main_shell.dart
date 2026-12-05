@@ -1248,6 +1248,15 @@ class _MainShellState extends ConsumerState<MainShell>
               preloadKeys: isAndroidTv
                   ? const {}
                   : {const ValueKey('tab-search')},
+              // A phone cross-fades its tabs as the platform's music app
+              // does, briefly, so the glass bar's backdrop settles soon.
+              fade: context.isMornye && !isDesktopPlatform && !isAndroidTv
+                  ? AppMotion.effectsFast(
+                      context,
+                      const AppMotionSpec(Duration.zero, Curves.linear),
+                      mornye: MornyeMotion.effectsFast,
+                    )
+                  : null,
               children: [
                 for (var index = 0; index < tabs.length; index++)
                   KeyedSubtree(
@@ -1602,9 +1611,7 @@ class _MainShellState extends ConsumerState<MainShell>
                       ),
                 child: child!,
               ),
-              child: SafeArea(
-                top: false,
-                minimum: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+              child: _MornyeBarSafeArea(
                 // iPadOS-style chrome: one compact, centered pill rather
                 // than a bar spread across a landscape tablet.
                 child: Center(
@@ -1708,6 +1715,33 @@ class _MainShellState extends ConsumerState<MainShell>
             ),
           );
         },
+      ),
+    );
+  }
+}
+
+/// Where the Mornye bottom bar rests: 20 pt in from the sides and, over an
+/// iPhone's home indicator, 16 pt into its band as the system's bars sit.
+/// Elsewhere the bottom inset holds the system's own controls.
+class _MornyeBarSafeArea extends StatelessWidget {
+  const _MornyeBarSafeArea({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final inset = MediaQuery.paddingOf(context).bottom;
+    final system = Theme.of(context).platform == TargetPlatform.iOS
+        ? inset - 16
+        : inset;
+    return MediaQuery.removePadding(
+      context: context,
+      removeBottom: true,
+      child: SafeArea(
+        top: false,
+        bottom: false,
+        minimum: EdgeInsets.fromLTRB(20, 0, 20, system > 8 ? system : 8),
+        child: child,
       ),
     );
   }

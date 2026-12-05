@@ -3,6 +3,8 @@ import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_action_button.dart';
+import 'package:mornye/widgets/desktop/desktop_push_button.dart'
+    show DesktopPushButton;
 import 'package:mornye/widgets/expressive_button.dart';
 
 /// Responsive rows shared by selection-mode action buttons.
@@ -59,6 +61,14 @@ class SelectionActionButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (context.isMornye && isDesktopPlatform) {
+      // A computer's toolbar: small gray capsules, delete in red text.
+      return DesktopPushButton(
+        label: label,
+        destructive: destructive,
+        onPressed: onPressed,
+      );
+    }
     if (context.isMornye) {
       return AppActionButton(
         outlined: !destructive,

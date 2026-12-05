@@ -286,6 +286,20 @@ void main() {
     expect(end.outgoing, closeTo(0, 0.00001));
   });
 
+  test('equalized decks leave headroom for coincident full-scale peaks', () {
+    final transition = plan(120, 124);
+    for (var step = 0; step <= 100; step++) {
+      final levels = autoMixEnvelope(
+        transition.duration * (step / 100),
+        transition,
+        limitSummedGain: true,
+      );
+      expect(levels.outgoing + levels.incoming, closeTo(1, 1e-12));
+      if (step == 0) expect(levels.outgoing, 1);
+      if (step == 100) expect(levels.incoming, closeTo(1, 1e-12));
+    }
+  });
+
   test('AutoMix is off for new and existing settings, and persists opt-in', () {
     expect(const AppSettings().autoMix, isFalse);
     expect(AppSettings.fromJson({}).autoMix, isFalse);

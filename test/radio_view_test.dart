@@ -12,13 +12,17 @@ import 'package:mornye/screens/radio/radio_screen.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/app_search_field.dart';
+import 'package:mornye/widgets/desktop/desktop_push_button.dart';
 import 'package:mornye/widgets/browse_widgets.dart';
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/now_playing_indicator.dart';
 import 'package:mornye/widgets/radio/radio_common.dart';
 import 'package:mornye/widgets/radio/radio_services.dart';
+import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/radio/radio_station_cards.dart';
+import 'package:mornye/widgets/radio/radio_tab_toolbar.dart';
 import 'package:mornye/widgets/radio/radio_view.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -176,6 +180,7 @@ Future<void> _pump(
   MediaItem? current,
   bool showHeader = true,
   double width = 390,
+  bool inTab = false,
 }) async {
   SharedPreferences.setMockInitialValues({});
   tester.view.physicalSize = Size(width, 1400);
@@ -213,7 +218,16 @@ Future<void> _pump(
           data: MediaQuery.of(context).copyWith(disableAnimations: true),
           child: child!,
         ),
-        home: showHeader
+        home: inTab
+            ? Scaffold(
+                body: RadioTabScope(
+                  labels: const ['Live radio', 'Podcasts', 'Audiobooks'],
+                  selected: 0,
+                  onSelected: (_) {},
+                  child: const RadioView(showHeader: false),
+                ),
+              )
+            : showHeader
             ? const RadioScreen()
             : const Scaffold(body: RadioView(showHeader: false)),
       ),
@@ -740,6 +754,10 @@ void main() {
         width: 1200,
       );
       expect(find.byType(ChoiceChipRow), findsNothing);
+      // The search is a short toolbar field, not a bar across the page.
+      final search = tester.getSize(find.byType(AppSearchField));
+      expect(search.height, AppSearchField.compactHeight);
+      expect(search.width, lessThanOrEqualTo(320));
       // Section titles take Home's size on a computer.
       expect(
         tester.widget<Text>(find.text('Popular near you')).style?.fontSize,
@@ -758,6 +776,9 @@ void main() {
       expect(third.dx, first.dx);
       expect(third.dy, greaterThan(first.dy));
 
+      // The genre and country pull-downs are small capsule push buttons.
+      expect(find.byType(DesktopPushButton), findsNWidgets(2));
+      expect(find.widgetWithText(DesktopPushButton, 'Genres'), findsOneWidget);
       await tester.tap(find.text('Genres'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Jazz').last);
@@ -765,6 +786,35 @@ void main() {
       expect(directory.queries.single.tag, 'jazz');
       // The pull-down names the genre it shows.
       expect(find.text('Genres'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('in the Radio tab, the search and buttons join the '
+        'toolbar', (tester) async {
+      await _pump(
+        tester,
+        mornye: true,
+        radio: _Radio(),
+        width: 1200,
+        inTab: true,
+      );
+      for (final part in [
+        find.byType(MornyeSegmentedControl),
+        find.byType(AppSearchField),
+        findByTooltip('Add a station'),
+        findByTooltip('More'),
+      ]) {
+        expect(tester.getCenter(part).dy, closeTo(26, 0.5));
+      }
+      expect(tester.getSize(find.byType(AppSearchField)).width, 220);
+      // The first heading sits under the large title, with no search row.
+      final title = tester.getRect(find.text('Radio'));
+      final heading = tester.getRect(find.text('Your stations'));
+      expect(heading.top - title.bottom, lessThan(40));
+
+      await tester.tap(findByTooltip('More'));
+      await tester.pumpAndSettle();
+      expect(find.text('Import stations'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 

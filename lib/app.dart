@@ -10,6 +10,7 @@ import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/equalizer_provider.dart';
 import 'package:mornye/services/app_navigation_service.dart';
 import 'package:mornye/services/app_orientation.dart';
+import 'package:mornye/services/app_status_bar.dart';
 import 'package:mornye/services/link/client/link_client_controller.dart';
 import 'package:mornye/services/link/desktop/link_desktop_host.dart';
 import 'package:mornye/services/link/features/link_phone_features.dart';
@@ -283,6 +284,12 @@ class MornyeApp extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     // Keeps the equalizer loaded for the app's lifetime without rebuilding.
     ref.listen(equalizerProvider, (_, _) {});
+    // The status bar follows its setting from the first frame on.
+    AppStatusBar.setAlwaysHidden(ref.read(settingsProvider).hideStatusBar);
+    ref.listen(
+      settingsProvider.select((s) => s.hideStatusBar),
+      (_, hidden) => AppStatusBar.setAlwaysHidden(hidden),
+    );
     // On phones, keeps the link to a paired computer, its sync and the
     // remote control features running.
     if (ref.read(linkClientSupportedProvider)) {

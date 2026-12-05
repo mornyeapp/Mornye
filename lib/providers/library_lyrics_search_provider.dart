@@ -14,7 +14,7 @@ libraryLyricsSearchStoreProvider = FutureProvider<LibraryLyricsSearchStore>((
   ref,
 ) async {
   final store = LibraryLyricsSearchStore(
-    await LibraryDatabase.instance.openLyricsSearchDatabase(),
+    await LibraryDatabase.instance.openWithHistory(),
     readLyrics: (path) async {
       final metadata = await readPlaybackFileMetadataWithRetry(
         path,

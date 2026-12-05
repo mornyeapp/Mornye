@@ -24,6 +24,10 @@ class MotionHeaderBanner extends ConsumerStatefulWidget {
   /// motion. Zero cuts it in.
   final Duration? fadeDuration;
 
+  /// False lets an underlay hold this video still in its picture while a
+  /// route moves over it, as a cover the size of a thumbnail may be.
+  final bool keepsUnderlayLive;
+
   const MotionHeaderBanner({
     super.key,
     required this.videoUrl,
@@ -32,6 +36,7 @@ class MotionHeaderBanner extends ConsumerStatefulWidget {
     this.onError,
     this.controller,
     this.fadeDuration,
+    this.keepsUnderlayLive = true,
   });
 
   /// Number of banners actively playing video on screen. Underlays skip
@@ -67,7 +72,7 @@ class _MotionHeaderBannerState extends ConsumerState<MotionHeaderBanner>
   void _setActiveVideo(bool playing) {
     // A video above the underlay, such as the full player's own cover, is
     // not in its picture and must not keep it live.
-    final active = playing && _inUnderlay;
+    final active = playing && _inUnderlay && widget.keepsUnderlayLive;
     if (_countedActive == active) return;
     _countedActive = active;
     final next = MotionHeaderBanner.activeVideoCount.value + (active ? 1 : -1);

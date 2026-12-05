@@ -119,6 +119,13 @@ impl ExtensionManager {
             .map_err(ExtensionManagerError::Operation)
     }
 
+    /// The region link lookups use before a download names one.
+    pub fn set_song_link_region(&self, region: String) -> Result<(), ExtensionManagerError> {
+        self.inner
+            .set_song_link_region(&region)
+            .map_err(ExtensionManagerError::Operation)
+    }
+
     pub fn get_track_cache_size(&self) -> Result<u64, ExtensionManagerError> {
         self.inner
             .get_track_cache_size()

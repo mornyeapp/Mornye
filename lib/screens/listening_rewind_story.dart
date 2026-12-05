@@ -241,6 +241,7 @@ class _RewindStoryState extends State<_RewindStory>
     ];
     final palette = palettes[_index];
     final lastSlide = _index == _slides.length - 1;
+    final desktop = _desktopChrome(context);
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value:
           ThemeData.estimateBrightnessForColor(palette.background) ==
@@ -313,41 +314,95 @@ class _RewindStoryState extends State<_RewindStory>
                   bottom: 0,
                   child: SafeArea(
                     child: Padding(
-                      padding: const EdgeInsets.only(bottom: 20),
+                      padding: EdgeInsets.only(bottom: desktop ? 32 : 20),
                       child: Center(
                         child: _Reveal(
                           order: 4,
-                          child: AppActionButton(
-                            onPressed: _sharing ? null : _chooseShare,
-                            icon: const Icon(Icons.share),
-                            label: Text(l10n.listeningRewindShare),
-                          ),
+                          child: desktop
+                              ? DesktopPushButton(
+                                  accent: true,
+                                  label: l10n.listeningRewindShare,
+                                  onPressed: _sharing ? null : _chooseShare,
+                                )
+                              : AppActionButton(
+                                  onPressed: _sharing ? null : _chooseShare,
+                                  icon: const Icon(Icons.share),
+                                  label: Text(l10n.listeningRewindShare),
+                                ),
                         ),
                       ),
                     ),
                   ),
                 ),
-              SafeArea(
-                child: Padding(
-                  padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 4, 0),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: AnimatedBuilder(
-                          animation: _progress,
-                          builder: (context, _) => _StoryProgress(
-                            count: _slides.length,
-                            index: _index,
-                            value: _autoAdvance ? _progress.value : 1,
-                            color: palette.foreground,
-                          ),
+              if (desktop) ...[
+                // A mouse cannot see the tap zones, so the edges show them.
+                for (final (back, glyph, label) in [
+                  (
+                    true,
+                    CupertinoIcons.chevron_left,
+                    l10n.listeningRewindPrevious,
+                  ),
+                  (
+                    false,
+                    CupertinoIcons.chevron_right,
+                    l10n.listeningRewindNext,
+                  ),
+                ])
+                  if (back ? _index > 0 : !lastSlide)
+                    PositionedDirectional(
+                      top: 0,
+                      bottom: 0,
+                      start: back ? 20 : null,
+                      end: back ? null : 20,
+                      child: Center(
+                        child: _DesktopRewindButton(
+                          icon: glyph,
+                          label: label,
+                          color: palette.foreground,
+                          onPressed: () => _go(back ? _index - 1 : _index + 1),
                         ),
                       ),
-                      _CloseButton(color: palette.foreground),
-                    ],
+                    ),
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  child: _DesktopRewindBar(
+                    color: palette.foreground,
+                    progress: AnimatedBuilder(
+                      animation: _progress,
+                      builder: (context, _) => _StoryProgress(
+                        count: _slides.length,
+                        index: _index,
+                        value: _autoAdvance ? _progress.value : 1,
+                        color: palette.foreground,
+                        thickness: 3,
+                      ),
+                    ),
                   ),
                 ),
-              ),
+              ] else
+                SafeArea(
+                  child: Padding(
+                    padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 4, 0),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: AnimatedBuilder(
+                            animation: _progress,
+                            builder: (context, _) => _StoryProgress(
+                              count: _slides.length,
+                              index: _index,
+                              value: _autoAdvance ? _progress.value : 1,
+                              color: palette.foreground,
+                            ),
+                          ),
+                        ),
+                        _CloseButton(color: palette.foreground),
+                      ],
+                    ),
+                  ),
+                ),
             ],
           ),
         ),
@@ -356,18 +411,111 @@ class _RewindStoryState extends State<_RewindStory>
   }
 }
 
+/// True where Rewind's chrome follows a Mornye computer window.
+bool _desktopChrome(BuildContext context) =>
+    isDesktopPlatform && context.isMornye;
+
+/// Rewind's top row on a Mornye computer: the window's title bar row, which
+/// drags the window, close after the window controls and the story bars
+/// centered.
+class _DesktopRewindBar extends StatelessWidget {
+  const _DesktopRewindBar({required this.color, this.progress});
+
+  final Color color;
+  final Widget? progress;
+
+  /// Widest the story bars get in a big window.
+  static const double progressWidth = 480;
+
+  @override
+  Widget build(BuildContext context) {
+    final controlsInset = desktopWindowControlsWidthFor(context) + 12;
+    return SizedBox(
+      height: desktopTitleBarHeightFor(context),
+      child: Stack(
+        children: [
+          const Positioned.fill(
+            child: DesktopWindowDragArea(zoomOnDoubleClick: true),
+          ),
+          if (progress case final progress?)
+            Center(
+              child: Padding(
+                // Clear of the window controls and close on both sides.
+                padding: EdgeInsets.symmetric(horizontal: controlsInset + 44),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: progressWidth),
+                  child: progress,
+                ),
+              ),
+            ),
+          // Close follows the window controls, which hide in full screen.
+          ValueListenableBuilder<bool>(
+            valueListenable: desktopWindowFullScreen,
+            builder: (context, fullScreen, button) => PositionedDirectional(
+              top: 0,
+              bottom: 0,
+              start: desktopTitleBarInContentFor(context) && !fullScreen
+                  ? controlsInset
+                  : 20,
+              child: Center(child: button),
+            ),
+            child: _DesktopRewindButton(
+              icon: CupertinoIcons.xmark,
+              label: MaterialLocalizations.of(context).closeButtonTooltip,
+              color: color,
+              onPressed: () => Navigator.of(context).maybePop(),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A Mornye computer glyph button over a Rewind slide: no fill, a press
+/// dims it, in the slide's own foreground so every palette keeps it seen.
+class _DesktopRewindButton extends StatelessWidget {
+  const _DesktopRewindButton({
+    required this.icon,
+    required this.label,
+    required this.color,
+    required this.onPressed,
+  });
+
+  final IconData icon;
+  final String label;
+  final Color color;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    label: label,
+    excludeSemantics: true,
+    child: CupertinoButton(
+      onPressed: onPressed,
+      padding: EdgeInsets.zero,
+      minimumSize: const Size.square(28),
+      pressedOpacity: 0.5,
+      child: Icon(icon, size: 17, color: color.withValues(alpha: 0.8)),
+    ),
+  );
+}
+
 class _StoryProgress extends StatelessWidget {
   const _StoryProgress({
     required this.count,
     required this.index,
     required this.value,
     required this.color,
+    this.thickness = 4,
   });
 
   final int count;
   final int index;
   final double value;
   final Color color;
+  final double thickness;
 
   @override
   Widget build(BuildContext context) => ExcludeSemantics(
@@ -377,7 +525,7 @@ class _StoryProgress extends StatelessWidget {
           if (i > 0) const SizedBox(width: 4),
           Expanded(
             child: Container(
-              height: 4,
+              height: thickness,
               decoration: ShapeDecoration(
                 color: color.withValues(alpha: 0.28),
                 shape: const StadiumBorder(),

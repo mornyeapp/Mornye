@@ -66,7 +66,11 @@ class _ExtensionStorageRecoveryNoticeState
 
 /// Shared by Linux setup and extension settings, including failed startup.
 class ExtensionStorageSetting extends ConsumerStatefulWidget {
-  const ExtensionStorageSetting({super.key});
+  const ExtensionStorageSetting({super.key, this.panel = false});
+
+  /// Draws a checkbox with a 13 pt title and an 11 pt note, for the setup
+  /// panel of a Mornye computer, instead of a settings card.
+  final bool panel;
 
   @override
   ConsumerState<ExtensionStorageSetting> createState() =>
@@ -83,6 +87,21 @@ class _ExtensionStorageSettingState
       return const SizedBox.shrink();
     }
     final enabled = ref.watch(unsecuredExtensionStorageProvider);
+    if (widget.panel) {
+      return _PanelCheckRow(
+        title: context.l10n.extensionsUnsecuredStorage,
+        note: enabled.hasError
+            ? context.friendlyError(enabled.error)
+            : context.l10n.extensionsUnsecuredStorageDescription,
+        error: enabled.hasError,
+        value: enabled.value ?? false,
+        onChanged: enabled.hasError
+            ? (_) => ref.invalidate(unsecuredExtensionStorageProvider)
+            : enabled.hasValue && !_saving
+            ? _changeMode
+            : null,
+      );
+    }
     return SettingsGroup(
       children: [
         if (enabled.hasError)
@@ -166,5 +185,106 @@ class _ExtensionStorageSettingState
         setState(() => _saving = false);
       }
     }
+  }
+}
+
+/// A small checkbox with its title and note; a click anywhere toggles it.
+/// An [error] note is red and a click retries.
+class _PanelCheckRow extends StatelessWidget {
+  const _PanelCheckRow({
+    required this.title,
+    required this.note,
+    required this.value,
+    required this.onChanged,
+    this.error = false,
+  });
+
+  final String title;
+  final String note;
+  final bool value;
+  final bool error;
+  final ValueChanged<bool>? onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
+    final onChanged = this.onChanged;
+    return MergeSemantics(
+      child: Semantics(
+        checked: error ? null : value,
+        enabled: onChanged != null,
+        child: Opacity(
+          opacity: onChanged == null ? 0.45 : 1,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onChanged == null ? null : () => onChanged(!value),
+            child: Padding(
+              padding: const EdgeInsets.only(top: 16),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(top: 1),
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: value
+                            ? colors.primary
+                            : colors.onSurface.withValues(
+                                alpha: dark ? 0.1 : 0,
+                              ),
+                        borderRadius: BorderRadius.circular(4),
+                        border: value || dark
+                            ? null
+                            : Border.all(
+                                color: colors.onSurface.withValues(alpha: 0.25),
+                              ),
+                      ),
+                      child: SizedBox.square(
+                        dimension: 14,
+                        child: value
+                            ? const Icon(
+                                Icons.check_rounded,
+                                size: 12,
+                                color: Colors.white,
+                              )
+                            : null,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          title,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            fontSize: 13,
+                            color: colors.onSurface,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          note,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            fontSize: 11,
+                            height: 1.3,
+                            color: error
+                                ? colors.error
+                                : colors.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }

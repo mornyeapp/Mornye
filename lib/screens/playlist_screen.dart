@@ -42,6 +42,7 @@ import 'package:mornye/controllers/collapsing_header_scroll_mixin.dart';
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/collection_suggestions_section.dart';
 import 'package:mornye/widgets/downloadable_cover.dart';
+import 'package:mornye/theme/mornye_icons.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/mornye_artist_header.dart';
 
@@ -107,19 +108,21 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
     double bottomPadding,
   ) {
     final selectedCount = selectedIds.length;
+    final download = SelectionActionButton(
+      icon: Icons.download_rounded,
+      label: '${context.l10n.dialogDownload} ($selectedCount)',
+      onPressed: selectedCount == 0 ? null : _downloadSelected,
+      colorScheme: colorScheme,
+    );
     return buildSelectionBar(
       ids: ids,
       bottomPadding: bottomPadding,
+      // A Mornye computer keeps the capsule at its own width.
       children: [
-        SizedBox(
-          width: double.infinity,
-          child: SelectionActionButton(
-            icon: Icons.download_rounded,
-            label: '${context.l10n.dialogDownload} ($selectedCount)',
-            onPressed: selectedCount == 0 ? null : _downloadSelected,
-            colorScheme: colorScheme,
-          ),
-        ),
+        if (context.isMornye && isDesktopPlatform)
+          SelectionActionGrid(children: [download])
+        else
+          SizedBox(width: double.infinity, child: download),
       ],
     );
   }
@@ -337,11 +340,17 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
     final bgCacheWidth = !context.isMornye && !hasMotion
         ? metadataBackdropCacheExtent(context)
         : cacheWidth;
+    // A Mornye computer sets this header as the album pages': the style's
+    // own glyph on an empty cover, a plain song count, and Download as the
+    // one bright capsule.
+    final plain = isDesktopPlatform && context.isMornye;
     Widget playlistPlaceholder({double? size}) {
       return Container(
         color: colorScheme.surfaceContainerHighest,
         child: Icon(
-          Icons.playlist_play,
+          plain
+              ? mornyeIconFor(Icons.queue_music_rounded)
+              : Icons.playlist_play,
           size: size ?? 80,
           color: colorScheme.onSurfaceVariant,
         ),
@@ -391,7 +400,7 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
           if (!_isLoading && _error == null)
             HeaderMetaItem(
               context.l10n.tracksCount(_tracks.length),
-              icon: Icons.playlist_play,
+              icon: plain ? null : Icons.playlist_play,
             ),
         ],
       ),
@@ -431,13 +440,13 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
         tracks: _tracks,
         onLoveAll: () => loveAllTracks(this.context, ref, _tracks),
         downloadIcon: Icons.download_rounded,
-        tonalDownload: true,
+        tonalDownload: !plain,
         onDownloadAll: () => confirmDownloadAllDialog(
           context,
           _tracks.length,
           () => _downloadAll(context),
         ),
-        addToPlaylistIcon: Icons.playlist_add,
+        addToPlaylistIcon: plain ? Icons.add : Icons.playlist_add,
         onAddToPlaylist: () => showAddTracksToPlaylistSheet(
           context,
           ref,

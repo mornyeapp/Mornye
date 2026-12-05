@@ -49,7 +49,7 @@ struct LinkNowPlayingState: RemoteMediaSessionAttributes {
 struct LinkNowPlayingConnection: Codable, Sendable {
     let id: String
     let address: URL
-    let fingerprint: String
+    let fingerprint: String?
     let apiKey: String
 
     static var group: String? {

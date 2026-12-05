@@ -49,16 +49,47 @@ class UsbVolumeState {
       : 0;
 }
 
+// A held key can repeat before the DAC replies. Keep its target in dB so
+// several presses can also cross a step on a coarsely quantized DAC.
+({int token, double db})? _requestedUsbVolume;
+
+Future<void> adjustUsbHardwareVolume(int direction) async {
+  final state = usbHardwareVolume.value;
+  if (state == null || !state.available || direction == 0) return;
+  final previous = _requestedUsbVolume;
+  final db = previous != null && previous.token == state.token
+      ? previous.db
+      : state.currentDb;
+  final target = (db + direction.sign * 2).clamp(state.minDb, state.maxDb);
+  if (target != db) await _writeUsbVolume(state, target.toDouble());
+}
+
 Future<void> setUsbHardwareVolume(double fraction) async {
   final state = usbHardwareVolume.value;
   if (state == null || !state.available) return;
-  final result = await AudioplayersPlaybackDeck._channel
-      .invokeMapMethod<String, dynamic>('volume', {
-        'token': state.token,
-        'db': state.minDb + fraction.clamp(0, 1) * (state.maxDb - state.minDb),
-      });
-  if (result != null && usbHardwareVolume.value?.token == state.token) {
-    usbHardwareVolume.value = UsbVolumeState(result);
+  await _writeUsbVolume(
+    state,
+    state.minDb + fraction.clamp(0, 1) * (state.maxDb - state.minDb),
+  );
+}
+
+Future<void> _writeUsbVolume(UsbVolumeState state, double db) async {
+  final request = (token: state.token, db: db);
+  _requestedUsbVolume = request;
+  try {
+    final result = await AudioplayersPlaybackDeck._channel
+        .invokeMapMethod<String, dynamic>('volume', {
+          'token': state.token,
+          'db': db,
+        });
+    if (usbHardwareVolume.value?.token != state.token) return;
+    if (result != null && result['token'] == state.token) {
+      usbHardwareVolume.value = UsbVolumeState(result);
+    }
+  } on PlatformException {
+    if (usbHardwareVolume.value?.token != state.token) return;
+    if (_requestedUsbVolume == request) _requestedUsbVolume = null;
+    rethrow;
   }
 }
 
@@ -681,6 +712,7 @@ class AudioplayersPlaybackDeck implements PlaybackDeck {
             onError: (Object error) {
               if (_direct && !_disposed) {
                 directUsbHandover.release(this);
+                _releaseUsbVolume();
                 _routeLost = true;
                 unawaited(pause().catchError((Object _) {}));
                 usbAudioStatus.value = const UsbAudioStatus(
@@ -881,14 +913,14 @@ class AudioplayersPlaybackDeck implements PlaybackDeck {
         );
         // A failed Direct USB output has closed and handed the DAC back.
         directUsbHandover.release(this);
-        _routeLost = true;
         _timer?.cancel();
-        _setState(PlaybackDeckState.paused);
         // A source that stopped decoding is not a lost USB route. Constant
         // values keep a repeated report from notifying listeners again.
-        usbAudioStatus.value = event['reason'] == 'decode_failed'
-            ? const UsbAudioStatus(reason: 'decode_failed')
-            : const UsbAudioStatus(reason: 'route_changed');
+        _pauseLostRoute(
+          event['reason'] == 'decode_failed'
+              ? const UsbAudioStatus(reason: 'decode_failed')
+              : const UsbAudioStatus(reason: 'route_changed'),
+        );
       case 'dropouts':
         // Short gaps the output played through, for the same log.
         _log.w(
@@ -950,7 +982,7 @@ class AudioplayersPlaybackDeck implements PlaybackDeck {
       await _channel.invokeMethod<void>('endSession');
       directUsbHandover.release(this);
       if (_disposed || token != _token || !_direct) return;
-      usbHardwareVolume.value = null;
+      _releaseUsbVolume();
       usbAudioStatus.value = const UsbAudioStatus(reason: 'ready');
       _log.i('Native output released while idle: usb_direct');
     } on PlatformException catch (error) {
@@ -960,7 +992,14 @@ class AudioplayersPlaybackDeck implements PlaybackDeck {
     }
   }
 
+  void _releaseUsbVolume() {
+    if (usbHardwareVolume.value?.token != _token) return;
+    _requestedUsbVolume = null;
+    usbHardwareVolume.value = null;
+  }
+
   void _pauseLostRoute(UsbAudioStatus status) {
+    _releaseUsbVolume();
     _routeLost = true;
     _setState(PlaybackDeckState.paused);
     usbAudioStatus.value = status;
@@ -1115,6 +1154,7 @@ class AudioplayersPlaybackDeck implements PlaybackDeck {
     _cancelIdleRelease();
     _releasedAt = null;
     if (_direct || _preparing) {
+      _releaseUsbVolume();
       _token = ++_nextToken;
       _preparing = false;
       try {
@@ -1125,7 +1165,6 @@ class AudioplayersPlaybackDeck implements PlaybackDeck {
       _setState(PlaybackDeckState.stopped);
       _direct = false;
       _volumeBlocked = false;
-      usbHardwareVolume.value = null;
       usbAudioStatus.value = const UsbAudioStatus();
     }
     await _ordinary.stop();

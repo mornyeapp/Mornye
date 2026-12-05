@@ -10,6 +10,11 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/app_action_button.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
+import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/desktop/desktop_page_controls.dart';
+import 'package:mornye/widgets/desktop/desktop_plain_row.dart';
+import 'package:mornye/widgets/desktop/desktop_sheet_controls.dart';
+import 'package:mornye/widgets/metadata_text_field.dart';
 import 'package:mornye/widgets/re_enrich_field_dialog.dart';
 
 const _coverPath = '/picked/cover.png';
@@ -220,5 +225,119 @@ void main() {
     await _tap(tester, find.text('Review changes'));
     expect(result?.mode, ReEnrichBatchMode.isrcOnly);
     expect(result?.manualCoverPath, isNull);
+  });
+
+  group('on a Mornye computer', () {
+    setUp(() => debugDesktopPlatformOverride = true);
+    tearDown(() => debugDesktopPlatformOverride = null);
+
+    ReEnrichFieldSelection? picked;
+
+    Future<void> open(
+      WidgetTester tester, {
+      MetadataCoverResources? covers,
+    }) async {
+      picked = null;
+      tester.view.physicalSize = const Size(1400, 1000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        _app(
+          mornye: true,
+          Builder(
+            builder: (context) => CupertinoButton(
+              onPressed: () async {
+                picked = await showReEnrichFieldDialog(
+                  context,
+                  selectedCount: 3,
+                  covers: covers,
+                  pickCover: (_) async => (
+                    preview: const MetadataCoverPreview(
+                      path: _coverPath,
+                      tempDir: '/picked',
+                    ),
+                    name: 'front.png',
+                  ),
+                );
+              },
+              child: const Text('Open'),
+            ),
+          ),
+        ),
+      );
+      await _tap(tester, find.text('Open'));
+    }
+
+    DesktopPushButton review(WidgetTester tester) =>
+        tester.widget<DesktopPushButton>(
+          find.widgetWithText(DesktopPushButton, 'Review changes'),
+        );
+
+    testWidgets('modes are checked rows and fields are checkboxes', (
+      tester,
+    ) async {
+      await open(tester);
+      expect(
+        find.byKey(const ValueKey('re-enrich-fields-desktop')),
+        findsOneWidget,
+      );
+      expect(find.byType(AppActionButton), findsNothing);
+      expect(find.byType(DesktopPlainRow), findsNWidgets(4));
+      expect(review(tester).accent, isTrue);
+      final title = tester.widget<Text>(find.text('Fill missing tags'));
+      expect(title.style?.fontSize, 13);
+
+      await _tap(tester, find.text('Update selected tags'));
+      // Select all and one box per group of tags.
+      expect(find.byType(DesktopCheckRow), findsNWidgets(7));
+      await _tap(tester, find.text('Select All'));
+      expect(review(tester).onPressed, isNull);
+      await _tap(tester, find.text('Lyrics'));
+      expect(review(tester).onPressed, isNotNull);
+      await _tap(tester, find.text('Review changes'));
+      expect(picked?.mode, ReEnrichBatchMode.selectedFields);
+      expect(picked?.fields, [ReEnrichFields.lyrics]);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('common values follow the form and return what was typed', (
+      tester,
+    ) async {
+      await open(tester, covers: MetadataCoverResources());
+      await _tap(tester, find.text('Set common values'));
+      expect(review(tester).onPressed, isNull);
+      expect(find.byType(MetadataTextField), findsWidgets);
+
+      await tester.enterText(
+        find.descendant(
+          of: find.widgetWithText(MetadataTextField, 'Genre'),
+          matching: find.byType(TextField),
+        ),
+        'Jazz',
+      );
+      await tester.pump();
+      expect(review(tester).onPressed, isNotNull);
+
+      await _tap(tester, find.widgetWithText(DesktopPushButton, 'Pick Cover'));
+      expect(find.text('front.png'), findsOneWidget);
+      await _tap(tester, find.byIcon(CupertinoIcons.xmark_circle_fill));
+      expect(find.text('front.png'), findsNothing);
+      await _tap(tester, find.widgetWithText(DesktopPushButton, 'Pick Cover'));
+      await _tap(tester, find.text('Review changes'));
+      expect(picked?.mode, ReEnrichBatchMode.manualValues);
+      expect(picked?.manualValues, {'genre': 'Jazz'});
+      expect(picked?.manualCoverPath, _coverPath);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('Cancel returns nothing', (tester) async {
+      await open(tester);
+      await _tap(tester, find.widgetWithText(DesktopPushButton, 'Cancel'));
+      expect(
+        find.byKey(const ValueKey('re-enrich-fields-desktop')),
+        findsNothing,
+      );
+      expect(picked, isNull);
+    });
   });
 }

@@ -149,7 +149,7 @@ fn read(
     // A malformed container keeps the existing tag and filename recovery paths.
     // ObservedReader still propagates I/O failures and cancellation.
     if matches!(format, "mp4" | "m4a" | "aac")
-        && crate::media::mp4::has_video_track(file).unwrap_or(false)
+        && crate::media::mp4::has_video_track(file, extension == "m4a").unwrap_or(false)
     {
         return Ok(json!({"isVideo": true}));
     }
@@ -222,11 +222,8 @@ fn read(
             }
         }
         let bitrate = match format {
-            "flac" if quality.total_samples > 0 && quality.sample_rate > 0 => {
-                (size as f64 * 8.0
-                    / (quality.total_samples as f64 / quality.sample_rate as f64)
-                    / 1000.0) as i64
-            }
+            // Frames only: pictures and tags are not audio.
+            "flac" => (quality.bitrate as f64 / 1000.0).round() as i64,
             "mp3" | "adts" | "ogg" | "opus" => quality.bitrate / 1000,
             "m4a" | "mp4" | "aac" => {
                 let mapped = match quality.codec.trim().to_lowercase().as_str() {

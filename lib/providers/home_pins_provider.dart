@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/models/home_pin.dart';
 import 'package:mornye/providers/library_artist_songs_provider.dart';
+import 'package:mornye/providers/library_song_reads.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/library_directory_provider.dart';
 import 'package:mornye/providers/library_genres_provider.dart';
@@ -122,6 +123,11 @@ final homePinTargetExistsProvider = Provider<Future<bool> Function(HomePin)>(
           return !collections.isLoaded ||
               collections.playlists.any((playlist) => playlist.id == pin.id);
         case HomePinKind.album:
+          if (pin.source == 'mixed') {
+            return (await ref.read(
+              libraryAlbumSongsProvider(pin.id).future,
+            )).isNotEmpty;
+          }
           final rows = pin.source == 'local'
               ? await LibraryDatabase.instance.getQueueLocalAlbumTracksByKey(
                   pin.id,

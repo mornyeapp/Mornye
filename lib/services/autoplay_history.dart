@@ -134,6 +134,25 @@ class AutoplayHistory {
     };
   }
 
+  /// The remembered fingerprints, oldest first, for a backup.
+  Future<Map<String, String>> backupEntries() async {
+    await load();
+    return Map.of(_entries);
+  }
+
+  /// Replaces the remembered songs with [entries] from a backup, keeping
+  /// only well-formed fingerprints.
+  Future<void> restoreEntries(Map<String, Object?> entries) async {
+    await load();
+    final (restored, _) = _decode(jsonEncode(entries));
+    _entries
+      ..clear()
+      ..addAll(restored ?? const {});
+    _trim();
+    _revision++;
+    await flush();
+  }
+
   Future<void> flush() =>
       _saving ??= _flush().whenComplete(() => _saving = null);
 

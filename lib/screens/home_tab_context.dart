@@ -88,8 +88,28 @@ class _HomeLinkSection extends ConsumerWidget {
     final device = ref.watch(homeLinkDeviceProvider);
     if (device == null) return const SizedBox.shrink();
     final l10n = context.l10n;
+    final title = device.count > 1
+        ? l10n.homeLinkConnectedDevices(device.count)
+        : l10n.homeLinkConnectedTo(device.name);
+    if (_homeMornyeDesktop(context)) {
+      return Padding(
+        padding: EdgeInsets.symmetric(horizontal: inset),
+        child: _HomeDesktopRows(
+          rows: [
+            _HomeDesktopRow(
+              key: const ValueKey('home-link-device'),
+              icon: device.phone ? Icons.phone_android : Icons.computer,
+              title: title,
+              onTap: () => _open(context, device),
+            ),
+          ],
+        ),
+      );
+    }
     return Padding(
-      padding: EdgeInsets.symmetric(horizontal: inset),
+      padding: EdgeInsets.symmetric(
+        horizontal: context.isMornye ? inset + 8 : inset,
+      ),
       child: SettingsGroup(
         margin: EdgeInsets.zero,
         children: [
@@ -97,9 +117,7 @@ class _HomeLinkSection extends ConsumerWidget {
             key: const ValueKey('home-link-device'),
             icon: device.phone ? Icons.phone_android : Icons.computer,
             showIconInMornye: true,
-            title: device.count > 1
-                ? l10n.homeLinkConnectedDevices(device.count)
-                : l10n.homeLinkConnectedTo(device.name),
+            title: title,
             showDivider: false,
             onTap: () => _open(context, device),
           ),

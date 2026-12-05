@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:mornye/theme/material_expressive.dart';
@@ -24,6 +26,7 @@ class AppSlider extends StatelessWidget {
     this.centered = false,
     this.vertical = false,
     this.semanticLabel,
+    this.valueIndicatorBelow = false,
   });
 
   final double value;
@@ -54,6 +57,10 @@ class AppSlider extends StatelessWidget {
   /// value bubble.
   final String? semanticLabel;
 
+  /// Material expressive, horizontal only: the value bubble opens under the
+  /// handle, for a slider at the window's top edge with no room above it.
+  final bool valueIndicatorBelow;
+
   @override
   Widget build(BuildContext context) {
     final slider = _buildSlider(context);
@@ -64,7 +71,10 @@ class AppSlider extends StatelessWidget {
   }
 
   Widget _buildSlider(BuildContext context) {
-    if (!vertical && MornyeSettingsForm.of(context)) {
+    // A computer's Settings takes the thin slider with the small knob.
+    if (!vertical &&
+        (MornyeSettingsForm.of(context) ||
+            MornyeSettingsTheme.desktopList(context))) {
       return SettingsFormSlider(
         value: value,
         min: min,
@@ -104,69 +114,96 @@ class AppSlider extends StatelessWidget {
       return vertical ? RotatedBox(quarterTurns: 3, child: slider) : slider;
     }
     final enabled = onChanged != null;
+    final expressive = switch ((vertical, centered)) {
+      (true, true) => M3ESlider.verticalCentered(
+        value: value,
+        min: min,
+        max: max,
+        divisions: divisions,
+        label: label,
+        semanticFormatterCallback: semanticFormatterCallback,
+        trackThickness: trackThickness,
+        thumbLength: thumbLength,
+        enabled: enabled,
+        onChanged: onChanged,
+        onChangeEnd: onChangeEnd,
+      ),
+      (true, false) => M3ESlider.vertical(
+        value: value,
+        min: min,
+        max: max,
+        divisions: divisions,
+        label: label,
+        semanticFormatterCallback: semanticFormatterCallback,
+        trackThickness: trackThickness,
+        thumbLength: thumbLength,
+        enabled: enabled,
+        onChanged: onChanged,
+        onChangeEnd: onChangeEnd,
+      ),
+      (false, true) => M3ESlider.centered(
+        value: value,
+        min: min,
+        max: max,
+        divisions: divisions,
+        label: label,
+        semanticFormatterCallback: semanticFormatterCallback,
+        trackThickness: trackThickness,
+        thumbLength: thumbLength,
+        enabled: enabled,
+        onChanged: onChanged,
+        onChangeEnd: onChangeEnd,
+      ),
+      (false, false) => M3ESlider(
+        value: value,
+        min: min,
+        max: max,
+        divisions: divisions,
+        label: label,
+        semanticFormatterCallback: semanticFormatterCallback,
+        trackThickness: trackThickness,
+        thumbLength: thumbLength,
+        enabled: enabled,
+        onChanged: onChanged,
+        onChangeEnd: onChangeEnd,
+      ),
+    };
     final slider = MaterialExpressiveScope(
-      child: switch ((vertical, centered)) {
-        (true, true) => M3ESlider.verticalCentered(
-          value: value,
-          min: min,
-          max: max,
-          divisions: divisions,
-          label: label,
-          semanticFormatterCallback: semanticFormatterCallback,
-          trackThickness: trackThickness,
-          thumbLength: thumbLength,
-          enabled: enabled,
-          onChanged: onChanged,
-          onChangeEnd: onChangeEnd,
-        ),
-        (true, false) => M3ESlider.vertical(
-          value: value,
-          min: min,
-          max: max,
-          divisions: divisions,
-          label: label,
-          semanticFormatterCallback: semanticFormatterCallback,
-          trackThickness: trackThickness,
-          thumbLength: thumbLength,
-          enabled: enabled,
-          onChanged: onChanged,
-          onChangeEnd: onChangeEnd,
-        ),
-        (false, true) => M3ESlider.centered(
-          value: value,
-          min: min,
-          max: max,
-          divisions: divisions,
-          label: label,
-          semanticFormatterCallback: semanticFormatterCallback,
-          trackThickness: trackThickness,
-          thumbLength: thumbLength,
-          enabled: enabled,
-          onChanged: onChanged,
-          onChangeEnd: onChangeEnd,
-        ),
-        (false, false) => M3ESlider(
-          value: value,
-          min: min,
-          max: max,
-          divisions: divisions,
-          label: label,
-          semanticFormatterCallback: semanticFormatterCallback,
-          trackThickness: trackThickness,
-          thumbLength: thumbLength,
-          enabled: enabled,
-          onChanged: onChanged,
-          onChangeEnd: onChangeEnd,
-        ),
-      },
+      child: valueIndicatorBelow && !vertical
+          ? Builder(builder: (context) => _bubbleBelow(context, expressive))
+          : expressive,
     );
     // The expressive slider lays out 44 dp across; stretch it to the 48 dp
     // touch target the standard Slider already has.
     return vertical
         ? ConstrainedBox(
-            constraints: const BoxConstraints(minWidth: 48),
+            constraints: const BoxConstraints(minWidth: _touchTarget),
             child: slider,
           )
-        : SizedBox(height: 48, child: slider);
+        : SizedBox(height: _touchTarget, child: slider);
+  }
+
+  static const double _touchTarget = 48;
+
+  /// The expressive slider places its bubble from the middle of its own
+  /// height, not the stretched one; this mirrors it about the handle.
+  Widget _bubbleBelow(BuildContext context, Widget slider) {
+    final data = M3ETheme.of(context);
+    final theme = data.sliderTheme;
+    final handle = thumbLength ?? theme.handleHeight;
+    final height = math.max(theme.height, handle);
+    return M3ETheme(
+      data: data.copyWith(
+        sliderTheme: theme.copyWith(
+          valueIndicatorBottomSpace:
+              _touchTarget -
+              theme.valueIndicatorHeight -
+              handle -
+              height -
+              theme.valueIndicatorBottomSpace,
+        ),
+      ),
+      child: slider,
+    );
   }
 }

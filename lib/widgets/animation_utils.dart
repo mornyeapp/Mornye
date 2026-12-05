@@ -1328,6 +1328,19 @@ class HomeSearchSkeleton extends StatelessWidget {
 
   /// A section title and its trailing action, inset like the loaded header.
   static Widget _headerSkeleton(BuildContext context, double width) {
+    // A computer's 15 pt headings, on their edge, with no trailing action.
+    if (searchMornyeDesktop(context)) {
+      final edge = searchCoverEdge(context);
+      return Padding(
+        padding: EdgeInsetsDirectional.fromSTEB(edge, 27, edge, 17),
+        child: ShimmerLoading(
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: SkeletonBox(width: width, height: 14, borderRadius: 3),
+          ),
+        ),
+      );
+    }
     return Padding(
       padding:
           (context.isMornye
@@ -1357,6 +1370,28 @@ class HomeSearchSkeleton extends StatelessWidget {
     final mornye = context.isMornye;
     final colorScheme = Theme.of(context).colorScheme;
     final inset = wideListInset(context);
+    // A computer's result rows sit flat on the page, in columns.
+    if (searchMornyeDesktop(context)) {
+      final edge = searchCoverEdge(context);
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _headerSkeleton(context, headerWidth),
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: edge),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final columns = searchDesktopRowColumns(constraints.maxWidth);
+                return _DesktopRowsSkeleton(
+                  columns: columns,
+                  rows: (itemCount / columns).ceil(),
+                );
+              },
+            ),
+          ),
+        ],
+      );
+    }
     final rows = List.generate(itemCount, (index) {
       return Padding(
         padding: EdgeInsets.symmetric(
@@ -1566,7 +1601,7 @@ class _CoverShelfSkeleton extends StatelessWidget {
                 padding: EdgeInsets.symmetric(horizontal: edge),
                 itemCount: 8,
                 separatorBuilder: (_, _) =>
-                    const SizedBox(width: searchCoverGap),
+                    SizedBox(width: searchShelfGap(context)),
                 itemBuilder: (_, index) => SizedBox(
                   width: extent,
                   child: _CoverCellSkeleton(
@@ -1584,6 +1619,78 @@ class _CoverShelfSkeleton extends StatelessWidget {
   }
 }
 
+/// Flat search result rows on a Mornye computer while the search loads: a
+/// 34 pt cover and two lines over a rule, in [columns].
+class _DesktopRowsSkeleton extends StatelessWidget {
+  const _DesktopRowsSkeleton({required this.columns, required this.rows});
+
+  final int columns;
+  final int rows;
+
+  @override
+  Widget build(BuildContext context) {
+    final rule = Theme.of(
+      context,
+    ).colorScheme.onSurface.withValues(alpha: 0.15);
+    final height = MediaQuery.textScalerOf(
+      context,
+    ).scale(searchDesktopRowHeight);
+    Widget row(int index) => SizedBox(
+      height: height,
+      child: Stack(
+        children: [
+          PositionedDirectional(
+            start: 46,
+            end: 0,
+            bottom: 0,
+            height: 1,
+            child: ColoredBox(color: rule),
+          ),
+          Row(
+            children: [
+              const SkeletonBox(width: 34, height: 34, borderRadius: 4),
+              const SizedBox(width: 12),
+              Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SkeletonBox(
+                    width: 90 + (index % 3) * 30,
+                    height: 11,
+                    borderRadius: 3,
+                  ),
+                  const SizedBox(height: 5),
+                  SkeletonBox(
+                    width: 60 + (index % 2) * 20,
+                    height: 9,
+                    borderRadius: 3,
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+    return ExcludeSemantics(
+      child: ShimmerLoading(
+        child: Column(
+          children: [
+            for (var r = 0; r < rows; r++)
+              Row(
+                spacing: searchDesktopRowGap,
+                children: [
+                  for (var c = 0; c < columns; c++)
+                    Expanded(child: row(r * columns + c)),
+                ],
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// Mornye's mixed result preview cards while the search loads.
 class _TopResultsSkeleton extends StatelessWidget {
   const _TopResultsSkeleton();
@@ -1594,6 +1701,18 @@ class _TopResultsSkeleton extends StatelessWidget {
     final fill = Theme.of(
       context,
     ).colorScheme.onSurface.withValues(alpha: 0.08);
+    // A computer's picks are flat rows, so their placeholders are too.
+    if (searchMornyeDesktop(context)) {
+      return Padding(
+        padding: EdgeInsets.symmetric(horizontal: edge),
+        child: LayoutBuilder(
+          builder: (context, constraints) => _DesktopRowsSkeleton(
+            columns: searchDesktopRowColumns(constraints.maxWidth),
+            rows: 2,
+          ),
+        ),
+      );
+    }
     return Padding(
       padding: EdgeInsets.symmetric(horizontal: edge),
       child: LayoutBuilder(

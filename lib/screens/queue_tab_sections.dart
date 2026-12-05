@@ -789,23 +789,32 @@ class _BrowseRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final cover = entry.cover;
+    final cacheWidth = (52 * MediaQuery.devicePixelRatioOf(context)).ceil();
+    Widget ownCover(BuildContext context) => cover == null || cover.isEmpty
+        ? ColoredBox(
+            color: colors.surfaceContainerHighest,
+            child: AppIcon(
+              artist ? Icons.person : Icons.category_outlined,
+              color: colors.onSurfaceVariant,
+            ),
+          )
+        : PlayerArtwork(
+            artUri: cover,
+            colorScheme: colors,
+            cacheWidth: cacheWidth,
+            iconSize: 24,
+            songFile: entry.samplePath,
+          );
     final artwork = SizedBox.square(
       dimension: 52,
-      child: cover == null || cover.isEmpty
-          ? ColoredBox(
-              color: colors.surfaceContainerHighest,
-              child: AppIcon(
-                artist ? Icons.person : Icons.category_outlined,
-                color: colors.onSurfaceVariant,
-              ),
+      // An artist's own picture, over one of their covers.
+      child: artist
+          ? LibraryArtistPicture(
+              artist: entry.artist,
+              cacheWidth: cacheWidth,
+              fallback: ownCover,
             )
-          : PlayerArtwork(
-              artUri: cover,
-              colorScheme: colors,
-              cacheWidth: (52 * MediaQuery.devicePixelRatioOf(context)).ceil(),
-              iconSize: 24,
-              songFile: entry.samplePath,
-            ),
+          : ownCover(context),
     );
     final row = Padding(
       padding: EdgeInsets.fromLTRB(16, first ? 0 : 1, 16, last ? 4 : 1),
@@ -879,6 +888,7 @@ class _BrowseRow extends StatelessWidget {
                 ),
               ),
             ],
+            if (artist) artistPictureMenuActions(context, ref, entry.artist),
           ],
         ),
         child: child!,

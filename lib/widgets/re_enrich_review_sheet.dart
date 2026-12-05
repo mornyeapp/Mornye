@@ -1,9 +1,12 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:cupertino_ui/cupertino_ui.dart'
+    show CupertinoColors, CupertinoDynamicColor, CupertinoIcons;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/services/batch_metadata_re_enrich.dart';
+import 'package:mornye/services/library_database.dart' show LocalLibraryItem;
 import 'package:mornye/services/metadata_cover_resources.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_icons.dart' show mornyeArrowForward;
@@ -13,7 +16,14 @@ import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_switch.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
+import 'package:mornye/widgets/desktop/desktop_info_section.dart'
+    show desktopInfoNoteStyle;
+import 'package:mornye/widgets/desktop/desktop_page_controls.dart'
+    show DesktopCheckRow, DesktopHairline;
+import 'package:mornye/widgets/desktop/desktop_plain_row.dart';
+import 'package:mornye/widgets/desktop/desktop_sheet_controls.dart';
 import 'package:mornye/widgets/expressive_button.dart';
+import 'package:mornye/widgets/mornye_squircle_border.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/app_action_button.dart';
 import 'package:mornye/widgets/app_content_card.dart';
@@ -515,19 +525,23 @@ class _ReEnrichReviewContentState extends State<_ReEnrichReviewContent> {
     BuildContext context,
     MetadataCoverPreview? cover, {
     String? url,
+    bool desktop = false,
   }) {
-    const size = 64.0;
+    // A computer panel shows 48 pt squircles with an 11 pt gray size line.
+    final size = desktop ? 48.0 : 64.0;
     final theme = Theme.of(context);
-    final empty = ColoredBox(
-      color: theme.colorScheme.surfaceContainerHighest,
-      child: Center(
-        child: AppIcon.adaptive(
-          Icons.music_note,
-          size: 24,
-          color: theme.colorScheme.onSurfaceVariant,
-        ),
-      ),
-    );
+    final empty = desktop
+        ? _DesktopCoverPlaceholder(size: size)
+        : ColoredBox(
+            color: theme.colorScheme.surfaceContainerHighest,
+            child: Center(
+              child: AppIcon.adaptive(
+                Icons.music_note,
+                size: 24,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          );
     final details = cover?.details;
     final image = cover != null
         ? Image.file(
@@ -545,6 +559,30 @@ class _ReEnrichReviewContentState extends State<_ReEnrichReviewContent> {
             errorWidget: (_, _, _) => empty,
           )
         : empty;
+    final label = details == null
+        ? '-'
+        : '${details.width} × ${details.height} px';
+    if (desktop) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ClipPath(
+            clipper: const ShapeBorderClipper(shape: MornyeSquircleBorder(5)),
+            child: SizedBox.square(dimension: size, child: image),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 11,
+              height: 14 / 11,
+              color: theme.colorScheme.onSurfaceVariant,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        ],
+      );
+    }
     return Column(
       children: [
         ClipRRect(
@@ -553,11 +591,350 @@ class _ReEnrichReviewContentState extends State<_ReEnrichReviewContent> {
         ),
         const SizedBox(height: 4),
         Text(
-          details == null ? '-' : '${details.width} × ${details.height} px',
+          label,
           style: theme.textTheme.labelSmall?.copyWith(
             color: theme.colorScheme.onSurfaceVariant,
           ),
         ),
+      ],
+    );
+  }
+
+  /// Where a computer panel's change rows start: past the song's cover.
+  static const double _desktopTextStart = _DesktopReviewSong.textStart;
+  static const double _desktopLabelWidth = 96;
+
+  /// The review on a computer panel: songs as Up Next rows, each change a
+  /// labeled row with the current value in gray beside the new one.
+  Widget _desktopReview(
+    BuildContext context, {
+    required List<int> visible,
+    required String summary,
+    required VoidCallback? onApply,
+  }) {
+    final l10n = context.l10n;
+    final gutter = context.tokens.gapXl;
+    return Column(
+      key: const ValueKey('re-enrich-review-desktop'),
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: EdgeInsets.fromLTRB(gutter, 0, gutter, 10),
+          child: Text(summary, style: desktopInfoNoteStyle(context)),
+        ),
+        Padding(
+          padding: EdgeInsets.symmetric(horizontal: gutter),
+          child: const DesktopHairline(),
+        ),
+        Flexible(
+          child: ListView.builder(
+            shrinkWrap: visible.length <= 12,
+            padding: EdgeInsets.symmetric(horizontal: gutter),
+            itemCount: visible.length,
+            itemBuilder: (context, index) => _desktopSong(
+              context,
+              visible[index],
+              last: index == visible.length - 1,
+            ),
+          ),
+        ),
+        Padding(
+          padding: EdgeInsets.symmetric(horizontal: gutter),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const DesktopHairline(),
+              DesktopSheetButtons(
+                children: [
+                  DesktopPushButton(
+                    label: l10n.dialogCancel,
+                    onPressed: () => Navigator.pop(context),
+                  ),
+                  DesktopPushButton(
+                    label: l10n.trackReEnrichApplyChanges,
+                    accent: true,
+                    onPressed: onApply,
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// One song and its rows; songs are set apart by a full-width hairline.
+  Widget _desktopSong(BuildContext context, int index, {required bool last}) {
+    final preview = _previews[index];
+    final match = _desktopMatchRow(context, index);
+    final rows = <Widget>[
+      ?match,
+      if (widget.chooseFields && preview.changes.isEmpty)
+        Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(
+            _desktopTextStart,
+            8,
+            0,
+            8,
+          ),
+          child: Text(
+            context.l10n.trackReEnrichAlreadyMatches,
+            style: desktopInfoNoteStyle(context),
+          ),
+        ),
+      for (final change in preview.changes)
+        _desktopChangeRow(context, preview, change),
+    ];
+    Widget ruled(Widget child, {required bool end}) => Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        child,
+        if (!end) const DesktopHairline(indent: _desktopTextStart),
+        if (end && !last) const DesktopHairline(),
+      ],
+    );
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ruled(_DesktopReviewSong(item: preview.item), end: rows.isEmpty),
+        for (var i = 0; i < rows.length; i++)
+          ruled(rows[i], end: i == rows.length - 1),
+      ],
+    );
+  }
+
+  Widget? _desktopMatchRow(BuildContext context, int index) {
+    final preview = _previews[index];
+    if (widget.onChoose == null || preview.candidates.isEmpty) return null;
+    final colors = Theme.of(context).colorScheme;
+    final current =
+        preview.chosen ??
+        (preview.needsChoice ? null : preview.candidates.first);
+    final busy = _choosing == preview.item.id;
+    final failed = !busy && _failedPicks.contains(preview.item.id);
+    final line = failed
+        ? context.l10n.reEnrichPickFailed
+        : current == null
+        ? context.l10n.reEnrichChooseMatchSubtitle
+        : [
+            (current['name'] ?? '').toString().trim(),
+            reEnrichCandidateSource(context, current, widget.providerName),
+          ].where((part) => part.isNotEmpty).join(' · ');
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(start: _desktopTextStart),
+      child: DesktopPlainRow(
+        icon: preview.needsChoice
+            ? CupertinoIcons.search
+            : CupertinoIcons.arrow_2_squarepath,
+        title: preview.needsChoice
+            ? context.l10n.reEnrichChooseMatch
+            : context.l10n.reEnrichChangeMatch,
+        footer: Text(
+          line,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontSize: 11,
+            height: 14 / 11,
+            color: failed ? colors.error : colors.onSurfaceVariant,
+          ),
+        ),
+        trailing: busy
+            ? const AppLoadingIndicator(size: 12, strokeWidth: 1.5)
+            : Icon(
+                CupertinoIcons.chevron_right,
+                size: 12,
+                color: colors.onSurfaceVariant,
+              ),
+        rule: false,
+        onTap: _choosing == null ? () => _choose(index) : null,
+      ),
+    );
+  }
+
+  /// A change as a labeled row; with fields to choose, a checkbox at the end
+  /// and a click anywhere on the row toggles it.
+  Widget _desktopChangeRow(
+    BuildContext context,
+    BatchReEnrichPreview preview,
+    ReEnrichMetadataChange change,
+  ) {
+    final colors = Theme.of(context).colorScheme;
+    final label = _fieldLabel(context, change.field);
+    final row = Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(_desktopTextStart, 7, 0, 7),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: _desktopLabelWidth,
+            child: Text(
+              label,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 12,
+                height: 16 / 12,
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: change.field == 'cover_url'
+                ? _desktopCoverValues(context, preview, change)
+                : _desktopValues(context, change),
+          ),
+          if (widget.chooseFields) ...[
+            const SizedBox(width: 12),
+            _desktopCheck(preview, change, label),
+          ],
+        ],
+      ),
+    );
+    if (!widget.chooseFields) {
+      return Semantics(
+        label:
+            '$label: ${_oldValue(context, change)}, ${_newValue(context, change)}',
+        child: row,
+      );
+    }
+    final id = preview.item.id;
+    final on = _selected[id]?.contains(change.field) ?? false;
+    final waiting = change.field == 'cover_url' && _coverLoads.containsKey(id);
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: waiting ? null : () => _toggle(id, change.field, !on),
+      child: row,
+    );
+  }
+
+  void _toggle(String id, String field, bool value) => setState(() {
+    final selected = _selected.putIfAbsent(id, () => {});
+    value ? selected.add(field) : selected.remove(field);
+  });
+
+  Widget _desktopCheck(
+    BatchReEnrichPreview preview,
+    ReEnrichMetadataChange change,
+    String label,
+  ) {
+    final id = preview.item.id;
+    final waiting = change.field == 'cover_url' && _coverLoads.containsKey(id);
+    return DesktopCheckRow(
+      title: null,
+      semanticLabel: label,
+      value: _selected[id]?.contains(change.field) ?? false,
+      onChanged: waiting ? null : (value) => _toggle(id, change.field, value),
+    );
+  }
+
+  Widget _desktopValues(BuildContext context, ReEnrichMetadataChange change) {
+    final colors = Theme.of(context).colorScheme;
+    final style = TextStyle(
+      fontSize: 13,
+      height: 16 / 13,
+      color: colors.onSurface,
+    );
+    final current = Text(
+      _oldValue(context, change),
+      style: style.copyWith(color: colors.onSurfaceVariant),
+    );
+    final proposed = Text(_newValue(context, change), style: style);
+    final arrow = AppIcon(_arrow, size: 12, color: colors.onSurfaceVariant);
+    return LayoutBuilder(
+      builder: (context, constraints) => constraints.maxWidth >= 300
+          ? Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(child: current),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 2, 8, 0),
+                  child: arrow,
+                ),
+                Expanded(child: proposed),
+              ],
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                current,
+                const SizedBox(height: 2),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsetsDirectional.only(top: 2, end: 6),
+                      child: arrow,
+                    ),
+                    Expanded(child: proposed),
+                  ],
+                ),
+              ],
+            ),
+    );
+  }
+
+  Widget _desktopCoverValues(
+    BuildContext context,
+    BatchReEnrichPreview preview,
+    ReEnrichMetadataChange change,
+  ) {
+    final colors = Theme.of(context).colorScheme;
+    final covers = _covers[preview.item.id];
+    Widget centered(Widget child) =>
+        SizedBox(height: 48, child: Center(widthFactor: 1, child: child));
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Wrap(
+          spacing: 10,
+          runSpacing: 8,
+          children: [
+            _thumbnail(context, covers?.current, desktop: true),
+            centered(AppIcon(_arrow, size: 12, color: colors.onSurfaceVariant)),
+            _thumbnail(
+              context,
+              covers?.proposed,
+              url: change.newValue,
+              desktop: true,
+            ),
+            if (_coverLoads.containsKey(preview.item.id))
+              centered(const AppLoadingIndicator(size: 12, strokeWidth: 1.5)),
+          ],
+        ),
+        if (_downgrade(preview, change))
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Row(
+              children: [
+                // A caution, not an error: the change is only off by default.
+                Icon(
+                  CupertinoIcons.exclamationmark_triangle_fill,
+                  size: 11,
+                  color: CupertinoDynamicColor.resolve(
+                    CupertinoColors.systemOrange,
+                    context,
+                  ),
+                ),
+                const SizedBox(width: 4),
+                Flexible(
+                  child: Text(
+                    context.l10n.trackReEnrichSmallerCover,
+                    style: TextStyle(
+                      fontSize: 11,
+                      height: 14 / 11,
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
       ],
     );
   }
@@ -627,6 +1004,30 @@ class _ReEnrichReviewContentState extends State<_ReEnrichReviewContent> {
     final songCount = _previews
         .where((preview) => preview.changes.isNotEmpty)
         .length;
+    final summary = choosing
+        ? context.l10n.trackReEnrichReviewSelected(changeCount, totalChanges)
+        : context.l10n.trackReEnrichReviewSubtitle(changeCount, songCount);
+    final VoidCallback? onApply =
+        changeCount == 0 || _choosing != null || _coverLoads.isNotEmpty
+        ? null
+        : () => Navigator.pop(
+            context,
+            choosing
+                ? [
+                    for (final preview in _previews)
+                      preview.selecting(_selected[preview.item.id] ?? const {}),
+                  ]
+                : _previews,
+          );
+
+    if (context.isMornye && isDesktopPlatform) {
+      return _desktopReview(
+        context,
+        visible: visible,
+        summary: summary,
+        onApply: onApply,
+      );
+    }
 
     return SafeArea(
       top: false,
@@ -640,15 +1041,7 @@ class _ReEnrichReviewContentState extends State<_ReEnrichReviewContent> {
             child: Align(
               alignment: AlignmentDirectional.centerStart,
               child: Text(
-                choosing
-                    ? context.l10n.trackReEnrichReviewSelected(
-                        changeCount,
-                        totalChanges,
-                      )
-                    : context.l10n.trackReEnrichReviewSubtitle(
-                        changeCount,
-                        songCount,
-                      ),
+                summary,
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                   color: colorScheme.onSurfaceVariant,
                 ),
@@ -785,27 +1178,104 @@ class _ReEnrichReviewContentState extends State<_ReEnrichReviewContent> {
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-            child: _footer(
-              context,
-              onApply:
-                  changeCount == 0 ||
-                      _choosing != null ||
-                      _coverLoads.isNotEmpty
-                  ? null
-                  : () => Navigator.pop(
-                      context,
-                      choosing
-                          ? [
-                              for (final preview in _previews)
-                                preview.selecting(
-                                  _selected[preview.item.id] ?? const {},
-                                ),
-                            ]
-                          : _previews,
+            child: _footer(context, onApply: onApply),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A song heading a computer panel's group, as an Up Next row: 48 pt high,
+/// a 34 pt cover and a 13 pt semibold title over an 11 pt gray artist.
+class _DesktopReviewSong extends StatelessWidget {
+  const _DesktopReviewSong({required this.item});
+
+  static const double height = 48;
+  static const double cover = 34;
+  static const double textStart = cover + 12;
+
+  final LocalLibraryItem item;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final path = item.coverPath;
+    const placeholder = _DesktopCoverPlaceholder(size: cover);
+    return SizedBox(
+      height: height,
+      child: Row(
+        children: [
+          ExcludeSemantics(
+            child: ClipPath(
+              clipper: const ShapeBorderClipper(shape: MornyeSquircleBorder(4)),
+              child: SizedBox.square(
+                dimension: cover,
+                child: path == null || path.isEmpty
+                    ? placeholder
+                    : Image.file(
+                        File(path),
+                        fit: BoxFit.cover,
+                        cacheWidth: 68,
+                        errorBuilder: (_, _, _) => placeholder,
+                      ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  item.trackName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 13,
+                    height: 16 / 13,
+                    fontWeight: FontWeight.w600,
+                    color: colors.onSurface,
+                  ),
+                ),
+                if (item.artistName.trim().isNotEmpty)
+                  Text(
+                    item.artistName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11,
+                      height: 14 / 11,
+                      color: colors.onSurfaceVariant,
                     ),
+                  ),
+              ],
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// A quiet square with a gray note, for a cover that cannot be shown.
+class _DesktopCoverPlaceholder extends StatelessWidget {
+  const _DesktopCoverPlaceholder({required this.size});
+
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return ColoredBox(
+      color: colors.onSurface.withValues(alpha: 0.08),
+      child: Center(
+        child: Icon(
+          CupertinoIcons.music_note,
+          size: size * 0.42,
+          color: colors.onSurfaceVariant,
+        ),
       ),
     );
   }

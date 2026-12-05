@@ -4,6 +4,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:mornye/services/cover_cache_manager.dart';
 import 'package:mornye/constants/app_info.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_icons.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
@@ -300,13 +301,19 @@ class _AppHeaderCard extends StatelessWidget {
         final textScale = MediaQuery.textScalerOf(
           context,
         ).scale(1.0).clamp(1.0, 1.4);
-        final logoSize = (shortestSide * 0.22).clamp(72.0, 88.0);
-        final contentPadding = (cardWidth * 0.06).clamp(16.0, 24.0);
-        final titleGap = (16 * (1 + ((textScale - 1) * 0.2))).clamp(12.0, 20.0);
+        // A computer shows the mark and name on the page, without a card.
+        final plain = MornyeSettingsTheme.desktopList(context);
+        final logoSize = plain ? 64.0 : (shortestSide * 0.22).clamp(72.0, 88.0);
+        final contentPadding = plain
+            ? 8.0
+            : (cardWidth * 0.06).clamp(16.0, 24.0);
+        final titleGap = plain
+            ? 10.0
+            : (16 * (1 + ((textScale - 1) * 0.2))).clamp(12.0, 20.0);
 
         return Container(
           decoration: BoxDecoration(
-            color: cardColor,
+            color: plain ? null : cardColor,
             borderRadius: BorderRadius.circular(20),
           ),
           padding: EdgeInsets.all(contentPadding),
@@ -439,6 +446,9 @@ class _ContributorItem extends StatelessWidget {
       );
     }
 
+    // A computer's row: a small portrait on the column's edge.
+    final desktop = MornyeSettingsTheme.desktopList(context);
+    final edge = desktop ? context.tokens.rowPaddingH : 20.0;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -447,11 +457,14 @@ class _ContributorItem extends StatelessWidget {
           splashColor: colorScheme.primary.withValues(alpha: 0.12),
           highlightColor: colorScheme.primary.withValues(alpha: 0.08),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+            padding: EdgeInsets.symmetric(
+              horizontal: edge,
+              vertical: desktop ? 6 : 12,
+            ),
             child: Row(
               children: [
-                avatar(40),
-                const SizedBox(width: 16),
+                avatar(desktop ? 28 : 40),
+                SizedBox(width: desktop ? 10 : 16),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -469,18 +482,19 @@ class _ContributorItem extends StatelessWidget {
                 ),
                 AppIcon(
                   Icons.chevron_right,
+                  size: desktop ? context.tokens.rowChevronSize : null,
                   color: colorScheme.onSurfaceVariant,
                 ),
               ],
             ),
           ),
         ),
-        if (showDivider && !settingsRowsConnected(context))
+        if (showDivider && !settingsRowHidesDivider(context))
           Divider(
             height: 1,
             thickness: 1,
-            indent: 76,
-            endIndent: 20,
+            indent: desktop ? edge : 76,
+            endIndent: edge,
             color: colorScheme.outlineVariant.withValues(alpha: 0.3),
           ),
       ],
@@ -596,6 +610,31 @@ class _TranslatorsSection extends StatelessWidget {
             ),
           ),
         ],
+      );
+    }
+
+    if (MornyeSettingsTheme.desktopList(context)) {
+      // A computer lists the names as plain text in three columns.
+      final edge =
+          MornyeSettingsTheme.desktopColumnEdge + context.tokens.rowPaddingH;
+      return Padding(
+        padding: EdgeInsets.symmetric(horizontal: edge),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            const gap = 12.0;
+            final width = (constraints.maxWidth - gap * 2) / 3;
+            return Wrap(
+              spacing: gap,
+              children: [
+                for (final translator in _translators)
+                  SizedBox(
+                    width: width,
+                    child: _FormTranslatorName(translator: translator),
+                  ),
+              ],
+            );
+          },
+        ),
       );
     }
 
@@ -753,6 +792,8 @@ class _AboutSettingsItem extends StatelessWidget {
       );
     }
 
+    final desktop = MornyeSettingsTheme.desktopList(context);
+    final edge = desktop ? context.tokens.rowPaddingH : 20.0;
     final content = Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -761,21 +802,27 @@ class _AboutSettingsItem extends StatelessWidget {
           splashColor: colorScheme.primary.withValues(alpha: 0.12),
           highlightColor: colorScheme.primary.withValues(alpha: 0.08),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+            padding: EdgeInsets.symmetric(
+              horizontal: edge,
+              vertical: desktop ? context.tokens.rowPaddingV : 12,
+            ),
             child: Row(
               children: [
-                SizedBox(
-                  width: 40,
-                  height: 40,
-                  child: AppIcon(
-                    context.adaptiveIcon(icon),
-                    color: context.isMornye
-                        ? colorScheme.primary
-                        : colorScheme.onSurfaceVariant,
-                    size: 24,
+                // A computer's rows carry no leading glyph.
+                if (!desktop) ...[
+                  SizedBox(
+                    width: 40,
+                    height: 40,
+                    child: AppIcon(
+                      context.adaptiveIcon(icon),
+                      color: context.isMornye
+                          ? colorScheme.primary
+                          : colorScheme.onSurfaceVariant,
+                      size: 24,
+                    ),
                   ),
-                ),
-                const SizedBox(width: 16),
+                  const SizedBox(width: 16),
+                ],
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -795,18 +842,20 @@ class _AboutSettingsItem extends StatelessWidget {
                 if (onTap != null)
                   AppIcon(
                     Icons.chevron_right,
+                    size: desktop ? context.tokens.rowChevronSize : null,
                     color: colorScheme.onSurfaceVariant,
                   ),
               ],
             ),
           ),
         ),
-        if (showDivider && !settingsRowsConnected(context))
+        if (showDivider && !settingsRowHidesDivider(context))
           Divider(
             height: 1,
             thickness: 1,
-            indent: 76, // 20 + 40 + 16 = 76 (same as contributor item)
-            endIndent: 20,
+            // 20 + 40 + 16 = 76 (same as contributor item)
+            indent: desktop ? edge : 76,
+            endIndent: edge,
             color: colorScheme.outlineVariant.withValues(alpha: 0.3),
           ),
       ],

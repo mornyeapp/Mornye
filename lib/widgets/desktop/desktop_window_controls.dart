@@ -116,7 +116,11 @@ class DesktopWindowFrame extends StatelessWidget {
     return DesktopWindowModeScope(
       child: ValueListenableBuilder<DesktopWindowMode>(
         valueListenable: desktopWindowMode,
-        child: child,
+        // The page color, for screens that show before or without the shell.
+        child: DesktopTitleBarColor(
+          color: Theme.of(context).colorScheme.surface,
+          child: child,
+        ),
         builder: (context, mode, child) {
           final left = Directionality.of(context) == TextDirection.rtl;
           // The replacement title bar sits above the root navigator. Give

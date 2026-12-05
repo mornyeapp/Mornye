@@ -1345,7 +1345,7 @@ extension _DownloadQueueNativeWorker on DownloadQueueNotifier {
               preserveTrackVariant: item.preserveQualityVariant,
               existingFile: result.alreadyExists,
             ),
-            reload: history.reloadFromStorage,
+            reload: history.reloadAfterNativeWrite,
             persistFallback: () => _persistNativeFinalizedHistoryFallback(
               context,
               result,

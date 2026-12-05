@@ -738,7 +738,8 @@ class Media3PlaybackDeck implements PlaybackDeck, QueuedPlaybackDeck {
 }
 
 /// Android's music deck: audioplayers, or media3 while
-/// [playbackMedia3Engine] is on. Live stations take media3 either way: the
+/// [playbackMedia3Engine] is on. ALAC and Dolby audio also take media3 for
+/// its bundled decoder. Live stations take media3 either way: the
 /// platform player never finishes preparing a live AAC stream, whose bitrate
 /// it cannot tell. Sources for the native USB and AAudio
 /// outputs ([DeckSource.needsNativeOutput]) stay on audioplayers, which hosts
@@ -756,32 +757,37 @@ class Media3EngineDeck extends SwitchingPlaybackDeck {
     required PlaybackDeck Function() createMedia3,
   }) : super(primary: audioplayers, createAlternate: createMedia3);
 
-  final _dolbyHints = <String>{};
-  final _dolbySources = Expando<bool>();
+  final _codecHints = <String, String>{};
+  final _softwareDecoderSources = Expando<bool>();
 
   /// A stream gateway URL and an Android file descriptor can both lose the
-  /// extension of the song. Use the library codec when it identifies Dolby.
-  void rememberDolbyFormat(String location, String? codec) {
-    final format = normalizeAudioFormatValue(codec);
-    if (const {'ac3', 'eac3', 'ac4'}.contains(format)) {
-      if (_dolbyHints.length >= 128) _dolbyHints.clear();
-      _dolbyHints.add(location);
+  /// extension of the song. Use the library codec when it is known.
+  void rememberSourceFormat(String location, String? codec) {
+    final format =
+        mp4AudioContainerExtensions.contains(codec?.trim().toLowerCase())
+        ? 'm4a'
+        : normalizeAudioFormatValue(codec);
+    if (format != null) {
+      if (_codecHints.length >= 128) _codecHints.clear();
+      _codecHints[location] = format;
     } else {
-      _dolbyHints.remove(location);
+      _codecHints.remove(location);
     }
   }
 
   @override
   Future<void> inspectSource(DeckSource source) async {
     // A descriptor number can be reused for a different song on its next load.
-    if (_dolbyHints.remove(source.location)) {
-      _dolbySources[source] = true;
+    final format = _codecHints.remove(source.location);
+    if (const {'ac3', 'eac3', 'ac4', 'alac'}.contains(format)) {
+      _softwareDecoderSources[source] = true;
       return;
     }
     if (playbackMedia3Engine.value || source.needsNativeOutput) return;
-    _dolbySources[source] = source.network
-        ? hasRawDolbyExtension(source.location, includeAc3: true)
-        : await isDolbyAudioFile(source.location, includeAc3: true);
+    _softwareDecoderSources[source] = source.network
+        ? (format == 'm4a' ||
+              media3StreamFormat(source.location, unknownCodec: format == null))
+        : await isMedia3AudioFile(source.location);
   }
 
   @override
@@ -797,7 +803,7 @@ class Media3EngineDeck extends SwitchingPlaybackDeck {
   bool wantsAlternate(DeckSource? source) =>
       (playbackMedia3Engine.value ||
           (source != null &&
-              ((_dolbySources[source] ?? false) ||
+              ((_softwareDecoderSources[source] ?? false) ||
                   StreamRelay.isLiveAddress(source.location)))) &&
       Media3PlaybackDeck.isAvailable &&
       !(source?.needsNativeOutput ?? false) &&

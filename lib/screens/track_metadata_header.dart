@@ -1,5 +1,8 @@
 part of 'track_metadata_screen.dart';
 
+/// The cover side of the desktop info layout's header.
+const double _desktopInfoCoverSize = 136;
+
 extension _TrackMetadataHeader on _TrackMetadataScreenState {
   List<Widget> _headerMetadataItems(BuildContext context) => [
     if (_displayAudioQuality != null && _displayAudioQuality!.isNotEmpty)
@@ -178,12 +181,21 @@ extension _TrackMetadataHeader on _TrackMetadataScreenState {
 
     // Watched here: the header builds its actions outside this build.
     final showPlayer = ref.watch(playerUiEnabledProvider);
+    final info = desktopInfoLayout(context);
+    // An info page keeps the album pages' toolbar: a 36pt back button and a
+    // More button that opens its menu on the press.
     final back = HeaderCircleButton(
       icon: context.isMornye ? CupertinoIcons.back : Icons.arrow_back,
       tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+      buttonSize: info ? 36 : null,
+      iconSize: info ? 18 : 22,
       onPressed: _popWithMetadataResult,
     );
     return AlbumDetailHeader(
+      desktopCompactArtworkSize: info ? _desktopInfoCoverSize : null,
+      moreMenu: info
+          ? () => _desktopMenuGroups(context, ref, colorScheme)
+          : null,
       title: trackName,
       expandedHeight: calculateExpandedHeight(context),
       showTitleInAppBar: false,
@@ -215,18 +227,21 @@ extension _TrackMetadataHeader on _TrackMetadataScreenState {
         builder: (header) => _buildHeaderActions(header, showPlayer),
       ),
       appBarActions: [
-        Builder(
-          builder: (buttonContext) => HeaderCircleButton(
-            icon: context.isMornye ? CupertinoIcons.ellipsis : Icons.more_vert,
-            tooltip: MaterialLocalizations.of(context).showMenuTooltip,
-            onPressed: () => _showOptionsMenu(
-              context,
-              ref,
-              colorScheme,
-              anchor: mornyeMenuAnchor(buttonContext),
+        if (!info)
+          Builder(
+            builder: (buttonContext) => HeaderCircleButton(
+              icon: context.isMornye
+                  ? CupertinoIcons.ellipsis
+                  : Icons.more_vert,
+              tooltip: MaterialLocalizations.of(context).showMenuTooltip,
+              onPressed: () => _showOptionsMenu(
+                context,
+                ref,
+                colorScheme,
+                anchor: mornyeMenuAnchor(buttonContext),
+              ),
             ),
           ),
-        ),
       ],
       // Centered so the tight leading slot of Material cannot stretch it.
       leading: context.isMornye || isDesktopPlatform
@@ -240,7 +255,12 @@ extension _TrackMetadataHeader on _TrackMetadataScreenState {
   Widget _buildHeaderSubtitle(BuildContext header) {
     final scheme = HeaderPalette.of(header);
     final mornye = header.isMornye;
-    final artistStyle = isDesktopPlatform
+    final info = desktopInfoLayout(header);
+    final artistStyle = info
+        ? desktopDetailSubtitleStyle(
+            header,
+          ).copyWith(fontSize: 17, height: 1.25)
+        : isDesktopPlatform
         ? desktopDetailSubtitleStyle(header)
         : Theme.of(header).textTheme.titleMedium?.copyWith(
             color: mornye
@@ -266,9 +286,13 @@ extension _TrackMetadataHeader on _TrackMetadataScreenState {
         if (album.isNotEmpty)
           line(
             album,
-            style: Theme.of(
-              header,
-            ).textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
+            style: info
+                ? desktopInfoValueStyle(
+                    header,
+                  ).copyWith(color: scheme.onSurfaceVariant)
+                : Theme.of(header).textTheme.bodyMedium?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
           ),
       ],
     );
@@ -315,7 +339,8 @@ extension _TrackMetadataHeader on _TrackMetadataScreenState {
     if (isDesktopPlatform) {
       return Row(
         mainAxisSize: MainAxisSize.min,
-        spacing: tokens.gapSm,
+        // The album pages' gap between the Play capsule and its circles.
+        spacing: desktopInfoLayout(header) ? 12 : tokens.gapSm,
         children: [play, ?edit, ?queue],
       );
     }
@@ -352,12 +377,14 @@ extension _TrackMetadataHeader on _TrackMetadataScreenState {
     );
   }
 
-  /// The surface of one section of the page, shared by both styles.
+  /// The surface of one section of the page, shared by both styles. The
+  /// desktop info layout has none: its sections draw their own hairline.
   Widget _metadataSectionSurface(
     BuildContext context,
     ColorScheme scheme, {
     required Widget child,
   }) {
+    if (desktopInfoLayout(context)) return child;
     if (context.isMornye) {
       return Material(
         color: MornyeTheme.controlFill(context),

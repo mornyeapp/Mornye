@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart'
+    show debugDefaultTargetPlatformOverride;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -39,6 +41,7 @@ Future<ProviderContainer> _pump(
   bool permission = true,
   int downloadsSize = 0,
   List<String>? asked,
+  List<({String folder, String label})?>? folders,
 }) async {
   SharedPreferences.setMockInitialValues({});
   tester.view.physicalSize = const Size(400, 900);
@@ -54,6 +57,9 @@ Future<ProviderContainer> _pump(
         asked?.add('notification');
         return permission;
       }),
+      podcastFolderPickerProvider.overrideWithValue(
+        (title, current) async => folders?.removeAt(0),
+      ),
     ],
   );
   addTearDown(container.dispose);
@@ -119,6 +125,43 @@ void main() {
       expect(settings().podcastAutoDownload, isTrue);
       expect(settings().podcastRemovePlayedDownloads, isFalse);
       expect(find.text('No episodes downloaded'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('the episode folder keeps out of the library ($style)', (
+      tester,
+    ) async {
+      debugDesktopPlatformOverride = true;
+      addTearDown(() => debugDesktopPlatformOverride = null);
+      final container = await _pump(
+        tester,
+        const PodcastsSettingsPage(),
+        mornye: mornye,
+        settings: const AppSettings(localLibraryPath: '/music'),
+        folders: [
+          (folder: '/music/shows', label: '/music/shows'),
+          (folder: '/files/podcasts', label: 'Podcasts'),
+        ],
+      );
+      AppSettings settings() => container.read(settingsProvider);
+      expect(
+        find.text('Inside the app, where only Mornye plays them'),
+        findsOne,
+      );
+
+      await _tap(tester, 'Episode folder');
+      expect(find.textContaining('part of your library'), findsOneWidget);
+      expect(settings().podcastFolder, isEmpty);
+
+      await _tap(tester, 'Episode folder');
+      expect(settings().podcastFolder, '/files/podcasts');
+      expect(settings().podcastFolderLabel, 'Podcasts');
+      expect(find.text('Podcasts'), findsOneWidget);
+
+      await _tap(tester, 'Keep new episodes in the app');
+      expect(settings().podcastFolder, isEmpty);
+      expect(settings().podcastFolderLabel, isEmpty);
+      expect(find.text('Keep new episodes in the app'), findsNothing);
       expect(tester.takeException(), isNull);
     });
 
@@ -262,7 +305,25 @@ void main() {
     });
   }
 
+  testWidgets('an iPhone has no episode folder row', (tester) async {
+    debugDesktopPlatformOverride = false;
+    addTearDown(() => debugDesktopPlatformOverride = null);
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    try {
+      await _pump(tester, const PodcastsSettingsPage());
+      expect(find.text('Episode folder'), findsNothing);
+      final catalog = SettingsSearchCatalog(await _l10n(tester));
+      expect([
+        for (final entry in catalog.spoken) entry.title,
+      ], isNot(contains('Episode folder')));
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
+
   testWidgets('every new row is in the settings search', (tester) async {
+    debugDesktopPlatformOverride = true;
+    addTearDown(() => debugDesktopPlatformOverride = null);
     final l10n = await _l10n(tester);
     final catalog = SettingsSearchCatalog(l10n);
     Map<String, String> targets(List<SettingsSearchEntry> entries) => {
@@ -274,6 +335,7 @@ void main() {
       'Notify about new episodes',
       'Download new episodes',
       'Remove downloads after listening',
+      'Episode folder',
       'Episode downloads',
       'Audiobook folders',
     ]) {

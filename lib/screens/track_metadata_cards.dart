@@ -72,10 +72,15 @@ extension _TrackMetadataCards on _TrackMetadataScreenState {
       },
       child: Padding(
         key: currentKey,
-        padding: EdgeInsets.all(context.tokens.gapLg),
+        // The info layout's sides come from the page, lined up with the
+        // header; its sections start with their own hairline.
+        padding: desktopInfoLayout(context)
+            ? EdgeInsets.zero
+            : EdgeInsets.all(context.tokens.gapLg),
         child: LayoutBuilder(
           builder: (context, constraints) {
-            final gap = SizedBox(height: context.tokens.gapLg);
+            final info = desktopInfoLayout(context);
+            final gap = SizedBox(height: info ? 22 : context.tokens.gapLg);
             final facts = _metadataFacts(context);
             final details = [
               _buildFactsSection(
@@ -90,13 +95,24 @@ extension _TrackMetadataCards on _TrackMetadataScreenState {
                   context,
                   colorScheme,
                   title: context.l10n.trackSectionRelease,
-                  items: facts.release,
+                  items: [
+                    ...facts.release,
+                    // The info layout names the code in a row; the plate
+                    // under the rows only shows it.
+                    if (info && upc != null)
+                      _MetadataItem(
+                        context.l10n.editMetadataFieldUpc,
+                        upc!,
+                        copyable: true,
+                      ),
+                  ],
                   all: facts.all,
                   footer: [
                     if (upc case final barcodeValue?)
                       MetadataBarcode(
                         value: barcodeValue,
                         label: context.l10n.editMetadataFieldUpc,
+                        compact: info,
                         onCopy: () => _copyToClipboard(context, barcodeValue),
                       ),
                     if (_hasServiceLink) _buildOpenServiceButton(context),
@@ -144,15 +160,25 @@ extension _TrackMetadataCards on _TrackMetadataScreenState {
               children: [
                 if (_fileAccessMessage(context) case final message?)
                   Padding(
-                    padding: EdgeInsets.only(bottom: context.tokens.gapLg),
-                    child: ErrorCard(error: message, colorScheme: colorScheme),
+                    padding: EdgeInsets.only(
+                      bottom: info ? 14 : context.tokens.gapLg,
+                    ),
+                    // A plain line in system red on the window.
+                    child: info
+                        ? Text(
+                            message,
+                            style: desktopInfoValueStyle(
+                              context,
+                            ).copyWith(color: colorScheme.error),
+                          )
+                        : ErrorCard(error: message, colorScheme: colorScheme),
                   ),
                 // Wide windows put the tags and file facts beside lyrics and
                 // analysis instead of one long column of stretched rows.
                 if (twoColumns)
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
-                    spacing: context.tokens.gapLg,
+                    spacing: info ? 40 : context.tokens.gapLg,
                     children: [
                       Expanded(child: column(details)),
                       Expanded(child: column(media)),
@@ -160,7 +186,11 @@ extension _TrackMetadataCards on _TrackMetadataScreenState {
                   )
                 else
                   column([...details, ...media]),
-                SizedBox(height: context.tokens.gapLg * 2),
+                SizedBox(
+                  height: info
+                      ? desktopDetailBottomInset
+                      : context.tokens.gapLg * 2,
+                ),
               ],
             );
           },
@@ -293,6 +323,36 @@ extension _TrackMetadataCards on _TrackMetadataScreenState {
     List<Widget> footer = const [],
   }) {
     final tokens = context.tokens;
+    if (desktopInfoLayout(context)) {
+      return DesktopInfoSection(
+        title: title,
+        children: [
+          for (final item in items)
+            _buildFactRow(
+              context,
+              colorScheme,
+              item,
+              all: all,
+              showDivider: false,
+            ),
+          // Buttons and the barcode sit in the value column, under the rows.
+          for (final widget in footer)
+            Padding(
+              padding: const EdgeInsetsDirectional.only(
+                top: 10,
+                start: desktopInfoLabelWidth + desktopInfoLabelGap,
+              ),
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 220),
+                  child: widget,
+                ),
+              ),
+            ),
+        ],
+      );
+    }
     return _metadataSectionSurface(
       context,
       colorScheme,
@@ -337,6 +397,28 @@ extension _TrackMetadataCards on _TrackMetadataScreenState {
         : null;
     void onLongPress() =>
         _showMetadataCopySheet(context, metadata: item, allMetadata: all);
+    if (desktopInfoLayout(context)) {
+      // A right click offers the copies a long press offers on a phone.
+      return DesktopInfoRow(
+        label: item.label,
+        value: item.value,
+        trailing: item.copyable
+            ? Icon(
+                CupertinoIcons.doc_on_doc,
+                size: 13,
+                color: colorScheme.onSurfaceVariant,
+              )
+            : null,
+        onTap: onTap,
+        onLongPress: onLongPress,
+        onSecondaryTap: (position) => _showMetadataCopyMenu(
+          context,
+          position,
+          metadata: item,
+          allMetadata: all,
+        ),
+      );
+    }
     final copy = item.copyable
         ? AppIcon.adaptive(
             Icons.copy,
@@ -399,6 +481,12 @@ extension _TrackMetadataCards on _TrackMetadataScreenState {
       MusicServices.qobuz => l10n.trackOpenInService('Qobuz'),
       _ => l10n.trackOpenInSpotify,
     };
+    if (desktopInfoLayout(context)) {
+      return SettingsFormPushButton(
+        title: label,
+        onPressed: () => _openServiceUrl(context),
+      );
+    }
     if (context.isMornye) {
       return HeaderFilledButton(
         icon: CupertinoIcons.arrow_up_right_square,
@@ -498,6 +586,56 @@ extension _TrackMetadataCards on _TrackMetadataScreenState {
       ),
     );
     if (!context.mounted || action == null) return;
+    _copyMetadata(context, action, metadata, allMetadata);
+  }
+
+  /// The copy sheet's choices as a menu at a right click's [position].
+  void _showMetadataCopyMenu(
+    BuildContext context,
+    Offset position, {
+    required _MetadataItem metadata,
+    required List<_MetadataItem> allMetadata,
+  }) {
+    void copy(String action) {
+      if (context.mounted) {
+        _copyMetadata(context, action, metadata, allMetadata);
+      }
+    }
+
+    final l10n = context.l10n;
+    unawaited(
+      showContextMenu(
+        context,
+        position: position,
+        groups: [
+          [
+            ContextMenuAction(
+              icon: Icons.content_copy_rounded,
+              label: l10n.metadataCopyValue,
+              onSelected: () => copy('value'),
+            ),
+            ContextMenuAction(
+              icon: Icons.label_outline_rounded,
+              label: l10n.metadataCopyField,
+              onSelected: () => copy('field'),
+            ),
+            ContextMenuAction(
+              icon: Icons.copy_all_rounded,
+              label: l10n.metadataCopyAll,
+              onSelected: () => copy('all'),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  void _copyMetadata(
+    BuildContext context,
+    String action,
+    _MetadataItem metadata,
+    List<_MetadataItem> allMetadata,
+  ) {
     final text = switch (action) {
       'field' => '${metadata.label}: ${metadata.rawValue}',
       'all' =>
@@ -595,6 +733,64 @@ extension _TrackMetadataCards on _TrackMetadataScreenState {
     final lossyBitrateLabel = _extractLossyBitrateLabel(resolvedQuality);
     Widget pill(String label, {bool emphasized = false}) =>
         _fileInfoPill(context, colorScheme, label, emphasized: emphasized);
+
+    if (desktopInfoLayout(context)) {
+      final l10n = context.l10n;
+      Widget fact(String label, String value) => _buildFactRow(
+        context,
+        colorScheme,
+        _MetadataItem(label, value),
+        all: facts.all,
+        showDivider: false,
+      );
+      // The pills' facts as labeled rows, in the same order.
+      final bitrateFormat = _isBitrateFormatLabel(fileExtension);
+      final hasBitrate = _audioBitrate != null && _audioBitrate! > 0;
+      final detail = bitrateFormat && lossyBitrateLabel != null
+          ? (l10n.audioInfoBitrate, lossyBitrateLabel)
+          : bitrateFormat && hasBitrate
+          ? (l10n.audioInfoBitrate, '${_audioBitrate}kbps')
+          : bitDepth != null && bitDepth! > 0 && sampleRate != null
+          ? (
+              l10n.trackAudioQuality,
+              buildDisplayAudioQuality(
+                    bitDepth: bitDepth,
+                    sampleRate: sampleRate,
+                  ) ??
+                  '',
+            )
+          : null;
+      return DesktopInfoSection(
+        title: l10n.trackFileInfo,
+        children: [
+          fact(l10n.audioInfoFormat, fileExtension),
+          if (fileSize != null)
+            fact(l10n.audioInfoFileSize, formatBytes(fileSize)),
+          if (detail != null) fact(detail.$1, detail.$2),
+          if (!bitrateFormat && hasBitrate)
+            fact(l10n.audioInfoBitrate, '${_audioBitrate}kbps'),
+          for (final item in facts.file)
+            _buildFactRow(
+              context,
+              colorScheme,
+              item,
+              all: facts.all,
+              showDivider: false,
+            ),
+          DesktopInfoRow(
+            label: l10n.audioInfoLocation,
+            value: displayFilePath,
+            maxLines: 3,
+            trailing: Icon(
+              CupertinoIcons.doc_on_doc,
+              size: 13,
+              color: colorScheme.onSurfaceVariant,
+            ),
+            onTap: () => _copyToClipboard(context, cleanFilePath),
+          ),
+        ],
+      );
+    }
 
     return _metadataSectionSurface(
       context,

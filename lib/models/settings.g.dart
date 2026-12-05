@@ -47,6 +47,9 @@ AppSettings _$AppSettingsFromJson(Map<String, dynamic> json) => AppSettings(
   headphoneResume: readHeadphoneResume(json, 'headphoneResume') == null
       ? 'off'
       : headphoneResumeFromJson(readHeadphoneResume(json, 'headphoneResume')),
+  shuffleLibraryWhenEmpty: json['shuffleLibraryWhenEmpty'] as bool? ?? true,
+  stopWhenClearedFromRecents:
+      json['stopWhenClearedFromRecents'] as bool? ?? false,
   gaplessPlayback: json['gaplessPlayback'] as bool? ?? true,
   autoMix: json['autoMix'] as bool? ?? false,
   autoMixDuration: json['autoMixDuration'] == null
@@ -94,6 +97,8 @@ AppSettings _$AppSettingsFromJson(Map<String, dynamic> json) => AppSettings(
   podcastAutoDownload: json['podcastAutoDownload'] as bool? ?? false,
   podcastRemovePlayedDownloads:
       json['podcastRemovePlayedDownloads'] as bool? ?? true,
+  podcastFolder: json['podcastFolder'] as String? ?? '',
+  podcastFolderLabel: json['podcastFolderLabel'] as String? ?? '',
   discordRichPresenceEnabled:
       json['discordRichPresenceEnabled'] as bool? ?? false,
   usbBitPerfect: json['usbBitPerfect'] as bool? ?? false,
@@ -176,6 +181,7 @@ AppSettings _$AppSettingsFromJson(Map<String, dynamic> json) => AppSettings(
       ) ??
       AlbumTrackTime.compact,
   swipeToQueue: json['swipeToQueue'] as bool? ?? true,
+  libraryArtistPictures: json['libraryArtistPictures'] as bool? ?? false,
   librarySongTap:
       json['librarySongTap'] as String? ?? AppSettings.librarySongTapDetails,
   askQualityBeforeDownload: json['askQualityBeforeDownload'] as bool? ?? true,
@@ -218,6 +224,8 @@ AppSettings _$AppSettingsFromJson(Map<String, dynamic> json) => AppSettings(
   autoUpdateExtensions: json['autoUpdateExtensions'] as bool? ?? true,
   heroAnimationsEnabled: json['heroAnimationsEnabled'] as bool? ?? true,
   forceBackdropBlur: json['forceBackdropBlur'] as bool? ?? false,
+  hideStatusBar: json['hideStatusBar'] as bool? ?? false,
+  desktopSongsTable: json['desktopSongsTable'] as bool? ?? true,
   interfaceScale: json['interfaceScale'] == null
       ? 1
       : interfaceScaleFromJson(json['interfaceScale']),
@@ -347,6 +355,8 @@ Map<String, dynamic> _$AppSettingsToJson(
   'loudVolumeLevel': instance.loudVolumeLevel,
   'pauseOnMute': instance.pauseOnMute,
   'headphoneResume': instance.headphoneResume,
+  'shuffleLibraryWhenEmpty': instance.shuffleLibraryWhenEmpty,
+  'stopWhenClearedFromRecents': instance.stopWhenClearedFromRecents,
   'gaplessPlayback': instance.gaplessPlayback,
   'autoMix': instance.autoMix,
   'autoMixDuration': instance.autoMixDuration,
@@ -367,6 +377,8 @@ Map<String, dynamic> _$AppSettingsToJson(
   'podcastNewEpisodeNotice': instance.podcastNewEpisodeNotice,
   'podcastAutoDownload': instance.podcastAutoDownload,
   'podcastRemovePlayedDownloads': instance.podcastRemovePlayedDownloads,
+  'podcastFolder': instance.podcastFolder,
+  'podcastFolderLabel': instance.podcastFolderLabel,
   'discordRichPresenceEnabled': instance.discordRichPresenceEnabled,
   'usbBitPerfect': instance.usbBitPerfect,
   'usbDirect': instance.usbDirect,
@@ -422,6 +434,7 @@ Map<String, dynamic> _$AppSettingsToJson(
   'showAlbumTrackFormat': instance.showAlbumTrackFormat,
   'albumTrackTime': _$AlbumTrackTimeEnumMap[instance.albumTrackTime]!,
   'swipeToQueue': instance.swipeToQueue,
+  'libraryArtistPictures': instance.libraryArtistPictures,
   'librarySongTap': instance.librarySongTap,
   'askQualityBeforeDownload': instance.askQualityBeforeDownload,
   'enableLogging': instance.enableLogging,
@@ -444,6 +457,8 @@ Map<String, dynamic> _$AppSettingsToJson(
   'autoUpdateExtensions': instance.autoUpdateExtensions,
   'heroAnimationsEnabled': instance.heroAnimationsEnabled,
   'forceBackdropBlur': instance.forceBackdropBlur,
+  'hideStatusBar': instance.hideStatusBar,
+  'desktopSongsTable': instance.desktopSongsTable,
   'interfaceScale': instance.interfaceScale,
   'animationSpeed': instance.animationSpeed,
   'extensionVerificationBrowserMode': instance.extensionVerificationBrowserMode,

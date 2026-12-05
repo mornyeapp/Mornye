@@ -77,6 +77,9 @@ public class AudioService extends MediaBrowserServiceCompat {
     // Matches Android's conventional window for a headset's double/triple
     // press gesture without making a normal play/pause press feel sluggish.
     private static final long HEADSET_MULTI_CLICK_TIMEOUT_MS = 300L;
+    // Keeps the CPU awake while a press waits for the next one with the screen
+    // off and nothing playing, and while the app handles the result.
+    private static final long HEADSET_CLICK_WAKE_MS = 2000L;
     private static final int ART_CACHE_ENTRIES = 3;
     private static final String NOTIFICATION_ART = "notification";
     private static final long AUTO_ENABLED_ACTIONS = PlaybackStateCompat.ACTION_STOP
@@ -300,6 +303,7 @@ public class AudioService extends MediaBrowserServiceCompat {
     private FlutterEngine flutterEngine;
     private AudioServiceConfig config;
     private PlaybackWakeLock wakeLock;
+    private PowerManager.WakeLock headsetClickLock;
     private MediaSessionCompat mediaSession;
     private MediaSessionCallback mediaSessionCallback;
     private List<MediaControl> controls = new ArrayList<>();
@@ -361,6 +365,9 @@ public class AudioService extends MediaBrowserServiceCompat {
         PowerManager pm = (PowerManager)getSystemService(Context.POWER_SERVICE);
         wakeLock = new PlaybackWakeLock(
                 pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, AudioService.class.getName()), handler);
+        headsetClickLock = pm.newWakeLock(
+                PowerManager.PARTIAL_WAKE_LOCK, AudioService.class.getName() + ":headset");
+        headsetClickLock.setReferenceCounted(false);
 
         // The current cover and the two before it, so skipping back reuses
         // them. Each is decoded at most MediaArtwork.MAX_DIMENSION square.
@@ -377,7 +384,11 @@ public class AudioService extends MediaBrowserServiceCompat {
     }
 
     public void stop() {
-        exitForegroundState();
+        // The notification goes with the foreground state, in one call: once
+        // the app's task is gone, Android ends the process the moment the
+        // service leaves the foreground, before a later cancel is sent.
+        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE);
+        releaseWakeLock();
         deactivateMediaSession();
         stopSelf();
     }
@@ -1177,6 +1188,7 @@ public class AudioService extends MediaBrowserServiceCompat {
 
         private void registerHeadsetClick() {
             headsetClickTracker.addClick();
+            if (headsetClickLock != null) headsetClickLock.acquire(HEADSET_CLICK_WAKE_MS);
             handler.removeCallbacks(dispatchHeadsetClick);
             handler.postDelayed(dispatchHeadsetClick, HEADSET_MULTI_CLICK_TIMEOUT_MS);
         }
