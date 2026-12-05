@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:sqflite/sqflite.dart';
 import 'package:mornye/models/library_database_models.dart';
 import 'package:mornye/services/library_schema.dart';
@@ -8,6 +10,7 @@ import 'package:mornye/utils/path_match_keys.dart';
 /// source is disabled, but must not suggest deleting its replacement SAF copy.
 Future<List<IsrcDuplicateGroup>> readIsrcDuplicateGroups(
   DatabaseExecutor db, {
+  bool? supportsDocuments,
   Map<String, NetworkConnection> networkConnections = const {},
   Future<List<NetworkConnection>> Function()? loadNetworkConnections,
 }) async {
@@ -65,6 +68,10 @@ Future<List<IsrcDuplicateGroup>> readIsrcDuplicateGroups(
     final isrc = row['isrc_key'] as String? ?? '';
     final path = row['file_path'] as String? ?? '';
     if (isrc.isEmpty || path.isEmpty) continue;
+    if (!(supportsDocuments ?? Platform.isAndroid) &&
+        path.startsWith('content://')) {
+      continue;
+    }
     final remoteKey = NetworkStorageService.physicalFileKey(path, connections);
     final keys = {...buildPhysicalPathMatchKeys(path), ?remoteKey};
     final seen = pathsByIsrc.putIfAbsent(isrc, () => {});

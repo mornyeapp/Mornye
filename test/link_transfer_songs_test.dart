@@ -104,6 +104,7 @@ void main() {
     expect(
       linkDesktopSongIdOf(
         UnifiedLibraryItem.fromLocalLibrary(_scanned('c1', _document)),
+        supportsDocuments: true,
       ),
       'l:c1',
       reason: 'a phone host shares its storage access songs',
@@ -115,9 +116,18 @@ void main() {
       serverId: 'server-1',
       songs: [catalogSong('l:c1')],
     );
-    final songs = await linkOutgoingSongs([
+    final items = [
       UnifiedLibraryItem.fromLocalLibrary(_scanned('c1', _document)),
-    ], index);
+    ];
+    expect(
+      await linkOutgoingSongs(items, index, supportsDocuments: false),
+      isEmpty,
+    );
+    final songs = await linkOutgoingSongs(
+      items,
+      index,
+      supportsDocuments: true,
+    );
     expect(songs.single.song.songId, 'l:c1');
     expect(songs.single.song.suffix, 'flac');
     expect(songs.single.song.size, 0, reason: 'learnt when downloaded');

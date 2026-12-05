@@ -116,9 +116,12 @@ String? linkLocalFilePath(Object? raw) {
 /// path, or an Android storage access document (`content://`), which the
 /// server borrows through the app (`server/files/open`). Null for network
 /// storage, Link devices' songs and relative paths.
-String? linkSharedSongPath(Object? raw) {
+String? linkSharedSongPath(Object? raw, {bool? supportsDocuments}) {
   final text = linkCleanPath(raw is String ? raw.trim() : '');
-  return isContentUri(text) ? text : linkLocalFilePath(text);
+  if (isContentUri(text)) {
+    return (supportsDocuments ?? Platform.isAndroid) ? text : null;
+  }
+  return linkLocalFilePath(text);
 }
 
 /// The file name of the storage access document [uri]: the download's saved
@@ -191,6 +194,7 @@ String? _webCoverUrl(Object? value) {
 /// no web cover copy.
 LinkCatalogPage mapLinkCatalogRows(
   List<Map<String, dynamic>> rows, {
+  bool? supportsDocuments,
   Map<String, String> webCovers = const {},
   Map<String, bool> pictures = const {},
 }) {
@@ -215,7 +219,10 @@ LinkCatalogPage mapLinkCatalogRows(
       _ => null,
     };
     final recordId = _text(item['id']?.toString());
-    final path = linkSharedSongPath(item['filePath']);
+    final path = linkSharedSongPath(
+      item['filePath'],
+      supportsDocuments: supportsDocuments,
+    );
     if (prefix == null || recordId == null || path == null) continue;
     final document = isContentUri(path);
     FileStat? stat;

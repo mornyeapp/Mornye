@@ -9,7 +9,11 @@ import 'package:path_provider/path_provider.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:mornye/constants/app_info.dart';
 import 'package:mornye/services/history_database.dart';
+import 'package:mornye/services/history_row_mapper.dart';
+import 'package:mornye/services/library_database.dart';
+import 'package:mornye/services/library_schema.dart';
 import 'package:mornye/services/platform_bridge.dart';
+import 'package:mornye/services/sqlite_helpers.dart' as sqlite;
 import 'package:mornye/services/sqlite_native_snapshot.dart';
 import 'package:mornye/services/user_profile_store.dart';
 import 'package:mornye/utils/file_access.dart';
@@ -421,6 +425,14 @@ class BackupService {
   /// private database; the live SQLite owner publishes the complete result.
   static Future<void> restoreHistory(BackupBundle bundle) async {
     if (!bundle.hasHistory) return;
+    if (!Platform.isAndroid &&
+        await bundle.streamHistory().any(
+          (item) => isContentUri(item['filePath'] as String?),
+        )) {
+      final library = await LibraryDatabase.instance.openWithHistory();
+      await mergeDocumentHistory(library, bundle);
+      return;
+    }
     final database = await HistoryDatabase.instance.database;
     if (PlatformBridge.supportsCoreBackend &&
         bundle._historyNdjsonPath != null) {
@@ -438,6 +450,97 @@ class BackupService {
     }
     if (batch.isNotEmpty) await HistoryDatabase.instance.upsertBatch(batch);
   }
+
+  @visibleForTesting
+  static Future<void> mergeDocumentHistory(
+    Database library,
+    BackupBundle bundle,
+  ) => sqlite.transactionWithBusyRetry(library, (txn) async {
+    var count = 0;
+    await for (final record in bundle.streamHistory()) {
+      count++;
+      final row = HistoryRowMapper.jsonToDbRow(record);
+      var path = row['file_path'] as String? ?? '';
+      if (isContentUri(path)) {
+        // Require the same release and recording. Two local candidates
+        // are ambiguous even if their tags match.
+        if ((row['track_name'] as String? ?? '').trim().isEmpty ||
+            (row['album_name'] as String? ?? '').trim().isEmpty) {
+          continue;
+        }
+        final isrc = row['isrc_norm'] as String;
+        final candidates = await txn.rawQuery(
+          '''
+          SELECT file_path, format, bit_depth, sample_rate, bitrate, isrc
+          FROM ${LibrarySchema.visibleView} WHERE album_key = ? AND match_key = ?
+          ''',
+          [row['album_key'], row['match_key']],
+        );
+        final files = <Map<String, Object?>>[];
+        for (final candidate in candidates) {
+          final candidateIsrc = HistoryDatabase.normalizeIsrc(
+            candidate['isrc'] as String?,
+          );
+          if (isrc.isNotEmpty &&
+              candidateIsrc.isNotEmpty &&
+              isrc != candidateIsrc) {
+            continue;
+          }
+          final local = candidate['file_path'] as String;
+          if (p.isAbsolute(local) && await File(local).exists()) {
+            files.add(candidate);
+            if (files.length > 1) break;
+          }
+        }
+        if (files.length != 1) continue;
+        for (final field in [
+          'file_path',
+          'format',
+          'bit_depth',
+          'sample_rate',
+          'bitrate',
+        ]) {
+          row[field] = files.single[field];
+        }
+        path = row['file_path'] as String;
+        row.addAll({
+          'origin_file_path': null,
+          'storage_mode': null,
+          'download_tree_uri': null,
+          'saf_relative_dir': null,
+          'saf_file_name': null,
+          'saf_repaired': 0,
+          'quality': null,
+        });
+      } else if (!path.startsWith('network://') &&
+          !(p.isAbsolute(path) && await File(path).exists())) {
+        continue;
+      }
+      final existing = await txn.rawQuery(
+        'SELECT file_path FROM history_db.history WHERE id = ? OR file_path = ?',
+        [row['id'], path],
+      );
+      if (existing.any((old) => !isContentUri(old['file_path'] as String?))) {
+        continue;
+      }
+      final batch = txn.batch();
+      batch.insert(
+        'history_db.history',
+        row,
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+      sqlite.putPathKeysInBatch(
+        batch,
+        'history_db.history_path_keys',
+        row['id'] as String,
+        path,
+      );
+      await batch.commit(noResult: true);
+    }
+    if (bundle._historyCount != null && count != bundle._historyCount) {
+      throw const FormatException('Incomplete history restore');
+    }
+  });
 
   @visibleForTesting
   static Future<int> exportNativeHistory(Database database, String path) async {
