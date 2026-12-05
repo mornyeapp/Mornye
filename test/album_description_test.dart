@@ -344,4 +344,63 @@ void main() {
     expect(find.byType(SelectionArea), findsNothing);
     expect(tester.takeException(), isNull);
   });
+
+  for (final long in [false, true]) {
+    testWidgets('header notes take three lines and end with MORE only when '
+        'longer (long: $long)', (tester) async {
+      debugDesktopPlatformOverride = true;
+      addTearDown(() => debugDesktopPlatformOverride = null);
+      await tester.binding.setSurfaceSize(const Size(1000, 700));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            theme: MornyeTheme.build(Brightness.dark),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(
+              body: Align(
+                alignment: Alignment.topLeft,
+                child: SizedBox(
+                  width: 500,
+                  child: AlbumDescription(
+                    title: 'Example Album',
+                    description: long
+                        ? List.filled(
+                            8,
+                            '<p>The artists explore melodies and new ideas.</p>',
+                          ).join()
+                        : 'Short notes.',
+                    inHeader: true,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final header = find.byKey(const ValueKey('album-description-header'));
+      expect(header, findsOneWidget);
+      final more = find.text('MORE');
+      expect(more, long ? findsOneWidget : findsNothing);
+      expect(find.byType(DesktopTextAction), findsNothing);
+      final lines = tester.getSize(header).height / 16;
+      expect(lines, long ? 3 : 1);
+      if (long) {
+        // MORE ends the third line at the column's end.
+        final box = tester.getRect(header);
+        final label = tester.getRect(more);
+        expect(label.right, moreOrLessEquals(box.right));
+        expect(label.top, greaterThan(box.top + 32));
+        await tester.tap(more);
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const ValueKey('album-description-desktop')),
+          findsOneWidget,
+        );
+      }
+      expect(tester.takeException(), isNull);
+    });
+  }
 }

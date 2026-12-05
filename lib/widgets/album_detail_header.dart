@@ -77,10 +77,14 @@ class AlbumDetailHeader extends StatelessWidget {
     this.squareArtwork = true,
     this.moreMenu,
     this.desktopCompactArtworkSize,
+    this.desktopDescription,
   });
 
   /// Mornye on a computer: a smaller header with the cover at this side.
   final double? desktopCompactArtworkSize;
+
+  /// Mornye on a computer: notes over the actions, as an album's.
+  final Widget? desktopDescription;
 
   /// Desktop only: page actions behind a "More" button in the toolbar.
   final List<List<ContextMenuAction>> Function()? moreMenu;
@@ -310,6 +314,7 @@ class AlbumDetailHeader extends StatelessWidget {
         paletteSource: paletteSource,
         subtitle: subtitle,
         meta: meta,
+        description: desktopDescription,
         actions: actions,
         appBarActions: appBarActions,
         moreMenu: moreMenu,

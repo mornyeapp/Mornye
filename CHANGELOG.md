@@ -36,6 +36,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 
 ### Improved
 
+- **Album notes in the header on a computer**: In the Mornye style, an album's or a show's notes now sit in its header, just over the play buttons, in three lines that end with *MORE* when there is more to read.
 - **Apple Lossless on more phones**: ALAC songs now play on Android phones that cannot decode them on their own. On iPhone, iPad and Mac, a song the system player cannot open is tried again from a temporary FLAC copy.
 - **Android Auto with a large Library**: Long lists show 50 items at a time with *Show more*, so they finish loading in the car. Songs loads even when Mornye has not played anything yet, and picking a song keeps the whole album or playlist in the queue.
 - **The player on an open foldable**: On the inner screen of a phone like the Galaxy Z Fold, the player now puts the cover on one side and the controls, lyrics or queue on the other, also when you hold it upright. Tablets held upright keep one column.

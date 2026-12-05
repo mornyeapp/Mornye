@@ -72,6 +72,9 @@ TextStyle desktopDetailSubtitleStyle(BuildContext context) {
 ///
 /// Without [artwork] the details and [actions] stack at the list's inset,
 /// as a page of files rather than an album.
+///
+/// A Mornye header with artwork sets [description] just over [actions];
+/// the header grows past the artwork when the two need more room.
 List<Widget> desktopDetailHeaderSlivers(
   BuildContext context, {
   required String title,
@@ -80,6 +83,7 @@ List<Widget> desktopDetailHeaderSlivers(
   bool circularArtwork = false,
   Widget? subtitle,
   Widget? meta,
+  Widget? description,
   Widget? actions,
   List<Widget>? appBarActions,
   List<List<ContextMenuAction>> Function()? moreMenu,
@@ -173,30 +177,65 @@ List<Widget> desktopDetailHeaderSlivers(
     final textAlignment = mornye
         ? AlignmentDirectional.topStart
         : AlignmentDirectional.centerStart;
+    final cover = Container(
+      width: side,
+      height: side,
+      decoration: continuous
+          ? ShapeDecoration(
+              shape: RoundedSuperellipseBorder(borderRadius: corners),
+              shadows: shadows,
+            )
+          : BoxDecoration(borderRadius: corners, boxShadow: shadows),
+      child: continuous
+          ? ClipRSuperellipse(
+              borderRadius: corners,
+              child: artwork(context, side),
+            )
+          : ClipRRect(borderRadius: corners, child: artwork(context, side)),
+    );
+    // The notes end 22 pt over the actions, as measured; the details keep
+    // at least 12 pt above them.
+    if (description != null && mornye && compact == null) {
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          cover,
+          SizedBox(width: gap),
+          Expanded(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: side),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(top: 39.5, bottom: 12),
+                    child: text,
+                  ),
+                  Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      description,
+                      if (actions != null) ...[
+                        const SizedBox(height: 22),
+                        actions,
+                      ],
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      );
+    }
     return SizedBox(
       height: side,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Container(
-            width: side,
-            height: side,
-            decoration: continuous
-                ? ShapeDecoration(
-                    shape: RoundedSuperellipseBorder(borderRadius: corners),
-                    shadows: shadows,
-                  )
-                : BoxDecoration(borderRadius: corners, boxShadow: shadows),
-            child: continuous
-                ? ClipRSuperellipse(
-                    borderRadius: corners,
-                    child: artwork(context, side),
-                  )
-                : ClipRRect(
-                    borderRadius: corners,
-                    child: artwork(context, side),
-                  ),
-          ),
+          cover,
           SizedBox(width: gap),
           Expanded(
             child: Column(

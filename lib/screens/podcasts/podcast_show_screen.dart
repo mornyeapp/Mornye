@@ -275,7 +275,9 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
           visible: visible,
         ),
         slivers: [
-          if (show.description.trim().isNotEmpty)
+          // A Mornye computer shows the notes in the header.
+          if (show.description.trim().isNotEmpty &&
+              !(context.isMornye && isDesktopPlatform))
             SliverToBoxAdapter(
               child: AlbumDescription(
                 title: show.title,
@@ -554,6 +556,13 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
           ],
         ),
       ),
+      desktopDescription: show.description.trim().isNotEmpty && context.isMornye
+          ? AlbumDescription(
+              title: show.title,
+              description: show.description,
+              inHeader: true,
+            )
+          : null,
       actions: PodcastShowActions(
         playLabel: target?.isInProgress ?? false
             ? l10n.actionResume

@@ -493,7 +493,8 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
         commonQualityTrack,
       ),
       slivers: [
-        if (_description != null)
+        // A Mornye computer shows the notes in the header.
+        if (_description != null && !(context.isMornye && isDesktopPlatform))
           SliverToBoxAdapter(
             child: AlbumDescription(
               title: widget.albumName,
@@ -695,6 +696,13 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
             )
           : null,
       meta: _buildHeaderMeta(context, releaseDate, commonQualityTrack),
+      desktopDescription: _description != null && context.isMornye
+          ? AlbumDescription(
+              title: widget.albumName,
+              description: _description!,
+              inHeader: true,
+            )
+          : null,
       actions: isSelectionMode
           ? null
           : CollectionHeaderActions(
