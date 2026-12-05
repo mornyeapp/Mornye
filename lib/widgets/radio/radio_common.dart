@@ -39,6 +39,7 @@ class RadioSectionHeading extends StatelessWidget {
     this.onShowAll,
     this.trailing,
     this.inset,
+    this.first = false,
   });
 
   final String title;
@@ -47,6 +48,9 @@ class RadioSectionHeading extends StatelessWidget {
 
   /// Null lines the title up with the row titles; Podcasts gives its own.
   final double? inset;
+
+  /// Right under the large title, which leaves room enough above it.
+  final bool first;
 
   @override
   Widget build(BuildContext context) {
@@ -120,7 +124,7 @@ class RadioSectionHeading extends StatelessWidget {
     return Padding(
       padding: EdgeInsetsDirectional.fromSTEB(
         inset,
-        context.tokens.gapXl,
+        first ? 0 : context.tokens.gapXl,
         end == null ? inset : inset - 12,
         context.tokens.gapSm,
       ),

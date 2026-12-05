@@ -32,6 +32,7 @@ import 'package:mornye/widgets/desktop/network_desktop_list.dart';
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/radio/radio_common.dart' show radioPageInset;
+import 'package:mornye/widgets/radio/radio_tab_toolbar.dart';
 import 'package:mornye/widgets/header_toolbar_actions.dart';
 import 'package:mornye/widgets/sliver_layout_info_builder.dart';
 import 'package:mornye/widgets/track_card.dart';
@@ -235,10 +236,28 @@ class _AudiobooksViewState extends ConsumerState<AudiobooksView> {
       body = _bookSlivers(context, inset: inset, gutter: gutter, count: count);
     }
 
+    // A computer's toolbar takes Add, More and a long shelf's filter.
+    final tabHeader = radioTabHeader(
+      context,
+      buttons: hasFolders
+          ? [
+              IconButton(
+                tooltip: context.l10n.audiobookAddFolder,
+                icon: const AppIcon.adaptive(Icons.add),
+                onPressed: _add,
+              ),
+              RadioToolbarMoreButton(
+                groups: (button) => [_moreActions(button, withAdd: false)],
+              ),
+            ]
+          : const [],
+      search: loaded && count > _searchFrom ? _searchInput(context) : null,
+    );
     final scrollView = CustomScrollView(
       key: const PageStorageKey('audiobooks'),
       physics: const AlwaysScrollableScrollPhysics(),
       slivers: [
+        ?tabHeader,
         if (widget.showHeader)
           AppSliverHeader.page(
             title: context.l10n.audiobookTitle,
@@ -262,7 +281,7 @@ class _AudiobooksViewState extends ConsumerState<AudiobooksView> {
             child: _PagerToolbar(
               inset: gutter,
               count: count,
-              more: _moreButton(withAdd: true),
+              more: tabHeader == null ? _moreButton(withAdd: true) : null,
             ),
           ),
         ...body,
@@ -277,6 +296,20 @@ class _AudiobooksViewState extends ConsumerState<AudiobooksView> {
       child: scrollView,
     );
   }
+
+  /// The filter of a long shelf, short on a computer.
+  Widget _searchInput(BuildContext context) => AppSearchField(
+    controller: _search,
+    hintText: context.l10n.audiobookSearchHint,
+    clearTooltip: context.l10n.dialogClear,
+    samplesBackdrop: false,
+    compact: context.isMornye && isDesktopPlatform,
+    onChanged: (value) => setState(() => _query = value),
+    onClear: () {
+      _search.clear();
+      setState(() => _query = '');
+    },
+  );
 
   List<Widget> _bookSlivers(
     BuildContext context, {
@@ -294,7 +327,7 @@ class _AudiobooksViewState extends ConsumerState<AudiobooksView> {
     final tokens = context.tokens;
     return [
       SliverToBoxAdapter(child: _StatusLine(inset: gutter)),
-      if (count > _searchFrom)
+      if (count > _searchFrom && !inRadioTabToolbar(context))
         SliverToBoxAdapter(
           child: Padding(
             padding: EdgeInsets.fromLTRB(
@@ -312,18 +345,7 @@ class _AudiobooksViewState extends ConsumerState<AudiobooksView> {
                       ? 320
                       : double.infinity,
                 ),
-                child: AppSearchField(
-                  controller: _search,
-                  hintText: context.l10n.audiobookSearchHint,
-                  clearTooltip: context.l10n.dialogClear,
-                  samplesBackdrop: false,
-                  compact: context.isMornye && isDesktopPlatform,
-                  onChanged: (value) => setState(() => _query = value),
-                  onClear: () {
-                    _search.clear();
-                    setState(() => _query = '');
-                  },
-                ),
+                child: _searchInput(context),
               ),
             ),
           ),
@@ -546,11 +568,14 @@ class _PagerToolbar extends StatelessWidget {
 
   final double inset;
   final int count;
-  final Widget more;
+
+  /// Null where the toolbar holds the More button.
+  final Widget? more;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final more = this.more;
     return Padding(
       padding: EdgeInsetsDirectional.fromSTEB(
         inset,
@@ -568,7 +593,7 @@ class _PagerToolbar extends StatelessWidget {
               ),
             ),
           ),
-          more,
+          ?more,
         ],
       ),
     );

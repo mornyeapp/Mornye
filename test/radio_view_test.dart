@@ -20,7 +20,9 @@ import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/now_playing_indicator.dart';
 import 'package:mornye/widgets/radio/radio_common.dart';
 import 'package:mornye/widgets/radio/radio_services.dart';
+import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/radio/radio_station_cards.dart';
+import 'package:mornye/widgets/radio/radio_tab_toolbar.dart';
 import 'package:mornye/widgets/radio/radio_view.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -178,6 +180,7 @@ Future<void> _pump(
   MediaItem? current,
   bool showHeader = true,
   double width = 390,
+  bool inTab = false,
 }) async {
   SharedPreferences.setMockInitialValues({});
   tester.view.physicalSize = Size(width, 1400);
@@ -215,7 +218,16 @@ Future<void> _pump(
           data: MediaQuery.of(context).copyWith(disableAnimations: true),
           child: child!,
         ),
-        home: showHeader
+        home: inTab
+            ? Scaffold(
+                body: RadioTabScope(
+                  labels: const ['Live radio', 'Podcasts', 'Audiobooks'],
+                  selected: 0,
+                  onSelected: (_) {},
+                  child: const RadioView(showHeader: false),
+                ),
+              )
+            : showHeader
             ? const RadioScreen()
             : const Scaffold(body: RadioView(showHeader: false)),
       ),
@@ -774,6 +786,35 @@ void main() {
       expect(directory.queries.single.tag, 'jazz');
       // The pull-down names the genre it shows.
       expect(find.text('Genres'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('in the Radio tab, the search and buttons join the '
+        'toolbar', (tester) async {
+      await _pump(
+        tester,
+        mornye: true,
+        radio: _Radio(),
+        width: 1200,
+        inTab: true,
+      );
+      for (final part in [
+        find.byType(MornyeSegmentedControl),
+        find.byType(AppSearchField),
+        findByTooltip('Add a station'),
+        findByTooltip('More'),
+      ]) {
+        expect(tester.getCenter(part).dy, closeTo(26, 0.5));
+      }
+      expect(tester.getSize(find.byType(AppSearchField)).width, 220);
+      // The first heading sits under the large title, with no search row.
+      final title = tester.getRect(find.text('Radio'));
+      final heading = tester.getRect(find.text('Your stations'));
+      expect(heading.top - title.bottom, lessThan(40));
+
+      await tester.tap(findByTooltip('More'));
+      await tester.pumpAndSettle();
+      expect(find.text('Import stations'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 

@@ -7928,6 +7928,10 @@
   "@podcastSearchHint": {
     "description": "Podcasts page: placeholder of the search field"
   },
+  "podcastToolbarSearchHint": "Search shows",
+  "@podcastToolbarSearchHint": {
+    "description": "Podcasts page on a computer: placeholder of the short search field in the toolbar, which also takes a feed link"
+  },
   "podcastSearchClear": "Clear search",
   "@podcastSearchClear": {
     "description": "Podcasts page: tooltip of the button that empties the search field"

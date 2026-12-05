@@ -35,6 +35,7 @@ import 'package:mornye/widgets/radio/radio_paged_stations.dart';
 import 'package:mornye/widgets/radio/radio_services.dart';
 import 'package:mornye/widgets/radio/radio_station_cards.dart';
 import 'package:mornye/widgets/radio/radio_station_tile.dart';
+import 'package:mornye/widgets/radio/radio_tab_toolbar.dart';
 import 'package:mornye/widgets/scaled_drag_proxy.dart';
 import 'package:mornye/widgets/track_card.dart';
 
@@ -178,10 +179,26 @@ class _RadioViewState extends ConsumerState<RadioView> {
     final l10n = context.l10n;
     final editing = _order != null;
     final searching = _query.isNotEmpty && !editing;
+    // Editing the order leaves the toolbar to the switcher.
+    final tabHeader = radioTabHeader(
+      context,
+      buttons: editing
+          ? const []
+          : [
+              IconButton(
+                tooltip: l10n.radioAddStation,
+                icon: const AppIcon.adaptive(Icons.add),
+                onPressed: () => showAddRadioStationSheet(context),
+              ),
+              RadioToolbarMoreButton(groups: (_) => [_moreActions(context)]),
+            ],
+      search: editing ? null : _searchInput(context, compact: true),
+    );
     final scrollView = CustomScrollView(
       key: const PageStorageKey('radio-view'),
       physics: const AlwaysScrollableScrollPhysics(),
       slivers: [
+        ?tabHeader,
         if (widget.showHeader)
           AppSliverHeader.page(
             title: l10n.radioTitle,
@@ -199,7 +216,7 @@ class _RadioViewState extends ConsumerState<RadioView> {
             ],
           ),
         AppRefreshIndicator.sliver(),
-        if (!editing) _searchField(context),
+        if (!editing && tabHeader == null) _searchField(context),
         if (searching)
           RadioPagedStations(
             key: ValueKey('radio-search:$_query'),
@@ -228,27 +245,31 @@ class _RadioViewState extends ConsumerState<RadioView> {
     );
   }
 
+  /// The directory search, [compact] on a computer.
+  Widget _searchInput(BuildContext context, {required bool compact}) =>
+      AppSearchField(
+        controller: _search,
+        hintText: context.l10n.radioSearchHint,
+        clearTooltip: context.l10n.dialogClear,
+        samplesBackdrop: false,
+        compact: compact,
+        // Level with the Add and More buttons after it.
+        besideToolbar: !widget.showHeader,
+        onChanged: _onSearchChanged,
+        onSubmitted: (text) {
+          _debounce?.cancel();
+          setState(() => _query = text.trim());
+        },
+        onClear: _clearSearch,
+      );
+
   /// The search field. Without the page header, Add and More sit after it.
   Widget _searchField(BuildContext context) {
     final l10n = context.l10n;
     final tokens = context.tokens;
     // A computer keeps the search a short field at the start of the row.
     final desktop = context.isMornye && isDesktopPlatform;
-    final field = AppSearchField(
-      controller: _search,
-      hintText: l10n.radioSearchHint,
-      clearTooltip: l10n.dialogClear,
-      samplesBackdrop: false,
-      compact: desktop,
-      // Level with the Add and More buttons after it.
-      besideToolbar: !widget.showHeader,
-      onChanged: _onSearchChanged,
-      onSubmitted: (text) {
-        _debounce?.cancel();
-        setState(() => _query = text.trim());
-      },
-      onClear: _clearSearch,
-    );
+    final field = _searchInput(context, compact: desktop);
     final Widget shown = desktop
         ? Align(
             alignment: AlignmentDirectional.centerStart,
@@ -302,6 +323,8 @@ class _RadioViewState extends ConsumerState<RadioView> {
     final heading = SliverToBoxAdapter(
       child: RadioSectionHeading(
         title: l10n.radioYourStations,
+        // No search row parts it from the large title.
+        first: inRadioTabToolbar(context),
         trailing: order == null
             ? null
             : ExpressiveButton(

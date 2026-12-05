@@ -35,6 +35,7 @@ class AppSliverHeader extends StatelessWidget {
     this.titleTrailingWidth,
     this.alignToContent = false,
     this.contentInset,
+    this.desktopToolbar,
   }) : leading = null,
        onBack = null,
        desktopBand = false,
@@ -53,6 +54,7 @@ class AppSliverHeader extends StatelessWidget {
   }) : contentInset = null,
        titleTrailing = null,
        titleTrailingWidth = null,
+       desktopToolbar = null,
        _showLeading = true;
 
   final String title;
@@ -86,6 +88,10 @@ class AppSliverHeader extends StatelessWidget {
 
   /// The content's own side inset, when it is not [wideListInset].
   final double? contentInset;
+
+  /// A Mornye computer's tab root: a pinned toolbar row over the large
+  /// title, which scrolls away under it.
+  final Widget? desktopToolbar;
 
   final bool _showLeading;
 
@@ -341,7 +347,6 @@ class AppSliverHeader extends StatelessWidget {
         : context.isMornye && isDesktopPlatform
         ? shortened - _mornyeDesktopRootLift
         : shortened;
-    final maxHeight = expandedHeight + (titleLed ? 0 : topPadding);
     // A Mornye computer's tab root keeps no bar either: its title leaves
     // with the page, as on the reference app's Home and Radio.
     final desktopRoot =
@@ -349,9 +354,20 @@ class AppSliverHeader extends StatelessWidget {
         isDesktopPlatform &&
         !_showLeading &&
         (actions?.isEmpty ?? true);
+    // Only its own toolbar row stays, when it has one.
+    final toolbar = desktopRoot ? desktopToolbar : null;
+    final toolbarExtent = toolbar == null ? 0.0 : _MornyeDesktopToolbar.height;
+    final maxHeight = toolbar == null
+        ? expandedHeight + (titleLed ? 0 : topPadding)
+        : math.max(
+            expandedHeight + topPadding,
+            toolbarExtent + lineHeight + tokens.gapLg,
+          );
     // That title is part of its page: it keeps its size and leaves with the
     // page, and only the status bar's band stays.
-    final scrollsAway = (titleLed || desktopRoot) && !isShortWindow(screenSize);
+    final scrollsAway =
+        (titleLed || desktopRoot) &&
+        (toolbar != null || !isShortWindow(screenSize));
     final edgeInset = detailHeaderEdgeInset(context);
     // A Mornye phone's page controls float on glass with plain glyphs, as
     // the system's toolbar buttons do.
@@ -387,7 +403,7 @@ class AppSliverHeader extends StatelessWidget {
       // status icons stay legible, as it scrolls under iOS's status bar.
       final seeThrough = titleLed && band > 0;
       final heading = ClipRect(
-        clipper: _BelowBand(band),
+        clipper: _BelowBand(band + toolbarExtent),
         child: Stack(
           children: [
             PositionedDirectional(
@@ -420,7 +436,7 @@ class AppSliverHeader extends StatelessWidget {
       return SliverAppBar(
         expandedHeight: maxHeight,
         toolbarHeight: 0,
-        collapsedHeight: 0,
+        collapsedHeight: toolbarExtent,
         pinned: true,
         backgroundColor: seeThrough ? Colors.transparent : colorScheme.surface,
         surfaceTintColor: Colors.transparent,
@@ -431,7 +447,20 @@ class AppSliverHeader extends StatelessWidget {
             ? _statusIconsOver(colorScheme.surface)
             : null,
         automaticallyImplyLeading: false,
-        flexibleSpace: !seeThrough
+        flexibleSpace: toolbar != null
+            ? Stack(
+                children: [
+                  Positioned.fill(child: heading),
+                  Positioned(
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    height: toolbarExtent,
+                    child: toolbar,
+                  ),
+                ],
+              )
+            : !seeThrough
             ? heading
             : Stack(
                 children: [
