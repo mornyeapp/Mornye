@@ -319,13 +319,7 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
           MediaQuery.textScalerOf(context),
         );
         final fullIconBottom = glassTabs
-            ? 8 +
-                  math.max(
-                        MornyeTabBar.floatingCapsuleHeight,
-                        37 + labelHeight,
-                      ) /
-                      2 +
-                  (labelHeight + 2) / 2
+            ? 8 + math.max(64, 37 + labelHeight) / 2 + (labelHeight + 2) / 2
             : math.max(64.0, 49 + labelHeight) - 23.5;
         final tabInset = glassTabs ? 6.0 : 5.0;
         double fullIconStart(int index) =>
