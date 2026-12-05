@@ -1640,52 +1640,53 @@ class DesktopSidebar extends ConsumerWidget {
           selected: link.id == current,
           onTap: () => openLink!(link.id),
         );
-        // The source list scrolls without a scrollbar.
+        final navigationRows = [
+          for (final destination in topLevel) destinationRow(destination),
+          if (links.isNotEmpty) ...[
+            _SidebarSectionHeader(l10n.navLibrary),
+            for (final link in links) linkRow(link),
+          ],
+          if (openLink != null) ...[
+            _SidebarSectionHeader(l10n.searchPlaylists),
+            linkRow(
+              DesktopSidebarLink(
+                id: DesktopSidebarLink.allPlaylistsId,
+                icon: CupertinoIcons.square_grid_2x2,
+                label: l10n.desktopAllPlaylists,
+              ),
+            ),
+          ],
+        ];
         return NoScrollbars(
-          child: ListView(
+          child: ListView.builder(
             padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
-            children: [
-              for (final destination in topLevel) destinationRow(destination),
-              if (links.isNotEmpty) ...[
-                _SidebarSectionHeader(l10n.navLibrary),
-                for (final link in links) linkRow(link),
-              ],
-              if (openLink != null) ...[
-                _SidebarSectionHeader(l10n.searchPlaylists),
-                linkRow(
+            itemCount: navigationRows.length + playlists.length,
+            itemBuilder: (_, index) {
+              if (index < navigationRows.length) return navigationRows[index];
+              final playlist = playlists[index - navigationRows.length];
+              final id = DesktopSidebarLink.playlistId(playlist.id);
+              return DesktopContextMenuRegion(
+                onContextMenu: (position) => showSidebarPlaylistMenu(
+                  context,
+                  ref,
+                  playlist,
+                  position,
+                  onOpen: () => openLink!(id),
+                  onDeleted: () {
+                    if (desktopSidebarLink.value == id) {
+                      openLink!(DesktopSidebarLink.allPlaylistsId);
+                    }
+                  },
+                ),
+                child: linkRow(
                   DesktopSidebarLink(
-                    id: DesktopSidebarLink.allPlaylistsId,
-                    icon: CupertinoIcons.square_grid_2x2,
-                    label: l10n.desktopAllPlaylists,
+                    id: id,
+                    icon: CupertinoIcons.music_note_list,
+                    label: playlist.name,
                   ),
                 ),
-                for (final playlist in playlists)
-                  DesktopContextMenuRegion(
-                    onContextMenu: (position) => showSidebarPlaylistMenu(
-                      context,
-                      ref,
-                      playlist,
-                      position,
-                      onOpen: () =>
-                          openLink(DesktopSidebarLink.playlistId(playlist.id)),
-                      // Its open page would be left showing nothing.
-                      onDeleted: () {
-                        if (desktopSidebarLink.value ==
-                            DesktopSidebarLink.playlistId(playlist.id)) {
-                          openLink(DesktopSidebarLink.allPlaylistsId);
-                        }
-                      },
-                    ),
-                    child: linkRow(
-                      DesktopSidebarLink(
-                        id: DesktopSidebarLink.playlistId(playlist.id),
-                        icon: CupertinoIcons.music_note_list,
-                        label: playlist.name,
-                      ),
-                    ),
-                  ),
-              ],
-            ],
+              );
+            },
           ),
         );
       },

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 
 import 'package:audio_service/audio_service.dart';
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
@@ -179,6 +180,7 @@ void main() {
   });
 
   List<Override> overrides({
+    List<UserPlaylistCollection>? playlists,
     MediaItem? item = _track,
     Stream<MediaItem?>? mediaItems,
     bool playing = false,
@@ -211,7 +213,7 @@ void main() {
     systemVolumeWriterProvider.overrideWithValue((value) async {
       volumeWrites.add(value);
     }),
-    desktopSidebarPlaylistsProvider.overrideWithValue([_playlist]),
+    desktopSidebarPlaylistsProvider.overrideWithValue(playlists ?? [_playlist]),
     desktopSidebarProfileProvider.overrideWithValue(profile),
     playerCollectionTrackProvider.overrideWith(
       (ref, item) async => Track(
@@ -258,6 +260,7 @@ void main() {
     RemotePlayback? remote,
     String playerMode = 'internal',
     List<DesktopSidebarLink> libraryLinks = const [],
+    List<UserPlaylistCollection>? playlists,
     ValueChanged<String>? onOpenLibraryLink,
     VoidCallback? onOpenProfile,
     UserProfile profile = const UserProfile(name: 'Ada Lovelace'),
@@ -271,6 +274,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: overrides(
+          playlists: playlists,
           item: item,
           mediaItems: mediaItems,
           playing: playing,
@@ -1884,6 +1888,44 @@ void main() {
         DesktopSidebarLink.allPlaylistsId,
         DesktopSidebarLink.playlistId('mix'),
       ]);
+    });
+
+    testWidgets('sidebar reads playlists on demand when navigating', (
+      tester,
+    ) async {
+      final read = <int>{};
+      final playlists = UnmodifiableListView(
+        Iterable.generate(1000, (index) {
+          read.add(index);
+          return _playlist.copyWith(id: '$index', name: 'Playlist $index');
+        }),
+      );
+      final opened = <String>[];
+      await pumpShell(
+        tester,
+        mornye: true,
+        width: 1400,
+        selected: ShellTab.library,
+        libraryLinks: _libraryLinks,
+        playlists: playlists,
+        onOpenLibraryLink: opened.add,
+      );
+      expect(read, contains(0));
+      expect(read.length, lessThan(50));
+      read.clear();
+      desktopSidebarLink.value = 'albums';
+      await tester.pump();
+      expect(read.length, lessThan(50));
+
+      final list = find.descendant(
+        of: find.byType(DesktopSidebar),
+        matching: find.byType(Scrollable),
+      );
+      final target = find.text('Playlist 64');
+      await tester.scrollUntilVisible(target, 400, scrollable: list);
+      await tester.tap(target);
+      expect(opened, ['playlist:64']);
+      expect(read, isNot(contains(999)));
     });
 
     testWidgets('account row opens the profile', (tester) async {
