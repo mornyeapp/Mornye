@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -230,6 +231,44 @@ void main() {
     expect(find.text('Your music will appear here'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'desktop genre rows survive selection and refresh with the Library',
+    (tester) async {
+      final previous = _songs[_rock.key]!;
+      addTearDown(() => _songs[_rock.key] = previous);
+      _songs[_rock.key] = List.generate(400, (index) => _song('track-$index'));
+      await _pump(
+        tester,
+        const LibraryMixScreen.genre(genre: _rock),
+        mornye: true,
+        desktop: true,
+      );
+      await _settle(tester);
+      SliverTrackTable table() =>
+          tester.widget<SliverTrackTable>(find.byType(SliverTrackTable));
+      final rows = table().rows;
+      expect(rows, hasLength(400));
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.tap(find.text('Song track-0'));
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      await _settle(tester);
+      expect(table().selectedIds, {rows.first.id});
+      expect(table().rows, same(rows));
+
+      tester.view.physicalSize = const Size(1440, 900);
+      await _settle(tester);
+      expect(table().rows, same(rows));
+      _songs[_rock.key] = [_song('replacement')];
+      ProviderScope.containerOf(
+        tester.element(find.byType(LibraryMixScreen)),
+      ).invalidate(libraryGenreSongsProvider(_rock.key));
+      await _settle(tester);
+      expect(table().rows.single.title, 'Song replacement');
+      expect(table().selectedIds, isEmpty);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   for (final desktop in [false, true]) {
     for (final mornye in [false, true]) {

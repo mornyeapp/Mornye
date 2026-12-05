@@ -235,11 +235,16 @@ class _LibraryMixScreenState extends ConsumerState<LibraryMixScreen>
   /// The songs in the order shown, which playback follows.
   List<UnifiedLibraryItem> _shown = const [];
 
-  /// The [LibraryMixScreen.albumSections] albums, kept while the songs and
-  /// the sort stay the same.
+  /// Inputs to the displayed order. Selecting a row or resizing the page
+  /// keeps the same playback order and desktop table rows.
+  List<UnifiedLibraryItem>? _orderedItems;
+  String? _orderedSort;
+  Set<String>? _validIds;
+  final _desktopRows =
+      Map<List<UnifiedLibraryItem>, List<TrackTableRow>>.identity();
+
+  /// The [LibraryMixScreen.albumSections] albums.
   List<ArtistAlbumSection> _sections = const [];
-  List<UnifiedLibraryItem>? _sectionedItems;
-  String? _sectionSort;
 
   /// The [LibraryMixScreen.allArtists] artists, each with its albums.
   List<ArtistAlbumGroup> _groups = const [];
@@ -258,14 +263,20 @@ class _LibraryMixScreenState extends ConsumerState<LibraryMixScreen>
       if (selectedIds.contains(item.id)) item,
   ];
 
-  /// The first song artwork that names a file or address, for the header
-  /// colors.
-  String? get _paletteSource {
+  ({String? cover, int minutes})? _headerSummary;
+
+  ({String? cover, int minutes}) get _summary {
+    if (_headerSummary case final summary?) return summary;
+    String? cover;
+    var seconds = 0;
     for (final item in _items) {
       final source = item.localCoverPath ?? item.coverUrl;
-      if (source != null && source.trim().isNotEmpty) return source;
+      if (cover == null && source != null && source.trim().isNotEmpty) {
+        cover = source;
+      }
+      seconds += max(0, _durationSeconds(item) ?? 0);
     }
-    return null;
+    return _headerSummary = (cover: cover, minutes: seconds ~/ 60);
   }
 
   String _title(AppLocalizations l10n) =>
@@ -288,10 +299,15 @@ class _LibraryMixScreenState extends ConsumerState<LibraryMixScreen>
         _items = items;
       }
     }
+    _updateSongOrder(
+      widget.albumSections
+          ? ref.watch(settingsProvider.select((s) => s.libraryAlbumSortMode))
+          : null,
+    );
     // The album layout keeps the page's own gray, as the album grid did.
     if (context.isMornye && !widget.albumSections) {
       return MornyeArtistSurface(
-        imageSource: _paletteSource,
+        imageSource: _summary.cover,
         neutralActions: true,
         child: Builder(builder: _buildPage),
       );
@@ -299,29 +315,33 @@ class _LibraryMixScreenState extends ConsumerState<LibraryMixScreen>
     return _buildPage(context);
   }
 
-  Widget _buildPage(BuildContext context) {
-    final sectioned = widget.albumSections;
-    if (sectioned) {
-      final sort = ref.watch(
-        settingsProvider.select((s) => s.libraryAlbumSortMode),
-      );
-      if (!identical(_items, _sectionedItems) || sort != _sectionSort) {
-        _sectionedItems = _items;
-        _sectionSort = sort;
-        if (widget.allArtists) {
-          _groups = artistAlbumGroups(_items, sort: sort);
-          _sections = [for (final group in _groups) ...group.sections];
-        } else {
-          _sections = artistAlbumSections(_items, sort: sort);
-        }
+  void _updateSongOrder(String? sort) {
+    if (identical(_items, _orderedItems) && sort == _orderedSort) return;
+    _headerSummary = null;
+    _orderedItems = _items;
+    _orderedSort = sort;
+    _desktopRows.clear();
+    if (sort == null) {
+      _shown = _items;
+    } else {
+      if (widget.allArtists) {
+        _groups = artistAlbumGroups(_items, sort: sort);
+        _sections = [for (final group in _groups) ...group.sections];
+      } else {
+        _sections = artistAlbumSections(_items, sort: sort);
       }
       _shown = [for (final section in _sections) ...section.items];
-    } else {
-      _shown = _items;
     }
-    final ids = [for (final item in _shown) item.id];
-    slideSelectIds = ids;
-    pruneSelection(ids.toSet());
+    slideSelectIds = [for (final item in _shown) item.id];
+    _validIds = null;
+  }
+
+  Widget _buildPage(BuildContext context) {
+    final sectioned = widget.albumSections;
+    final ids = slideSelectIds;
+    if (isSelectionMode || selectedIds.isNotEmpty) {
+      pruneSelection(_validIds ??= ids.toSet());
+    }
     return DesktopListScope(
       onSelectAll: ids.isEmpty ? null : () => selectAll(ids),
       onClearSelection: isSelectionMode ? exitSelectionMode : null,
@@ -400,7 +420,9 @@ class _LibraryMixScreenState extends ConsumerState<LibraryMixScreen>
           else
             _buildTrackList(context),
         ],
-        selectionBar: _buildSelectionBar(context, ids),
+        selectionBar: showsSelectionBar
+            ? _buildSelectionBar(context, ids)
+            : null,
       ),
     );
   }
@@ -424,9 +446,7 @@ class _LibraryMixScreenState extends ConsumerState<LibraryMixScreen>
       allSelected: allSelected,
       onClose: exitSelectionMode,
       onToggleSelectAll: allSelected ? exitSelectionMode : () => selectAll(ids),
-      bottomPadding: showsSelectionBar
-          ? MediaQuery.paddingOf(context).bottom
-          : 0,
+      bottomPadding: MediaQuery.paddingOf(context).bottom,
       playbackActions: LibrarySelectionPlaybackActions(
         items: items,
         onClose: exitSelectionMode,
@@ -510,13 +530,7 @@ class _LibraryMixScreenState extends ConsumerState<LibraryMixScreen>
         : _items.length;
     // A page left with no songs has nothing to play or save.
     final empty = count == 0;
-    final minutes =
-        _items.fold<int>(
-          0,
-          (sum, item) => sum + max(0, _durationSeconds(item) ?? 0),
-        ) ~/
-        60;
-    final cover = _paletteSource;
+    final (:cover, :minutes) = _summary;
     Widget artwork(double size) => switch (widget.album) {
       final album? => SizedBox.square(
         dimension: size,
@@ -578,11 +592,13 @@ class _LibraryMixScreenState extends ConsumerState<LibraryMixScreen>
           : Consumer(
               builder: (context, ref, _) {
                 final isCurrent = ref.watch(
-                  currentMediaItemProvider.select(
-                    (state) => _items.any(
-                      (item) => mediaItemPlaysRow(state.value, _rowKey(item)),
-                    ),
-                  ),
+                  currentMediaItemProvider.select((state) {
+                    final current = state.value;
+                    return current != null &&
+                        _items.any(
+                          (item) => mediaItemPlaysRow(current, _rowKey(item)),
+                        );
+                  }),
                 );
                 final isPlaying =
                     isCurrent && ref.watch(playbackPlayingProvider);
@@ -621,7 +637,7 @@ class _LibraryMixScreenState extends ConsumerState<LibraryMixScreen>
       ),
       LibraryMixScreen(:final artist?) => HomePin.artist(
         name: artist,
-        cover: _paletteSource,
+        cover: _summary.cover,
       ),
       _ => null,
     };
@@ -803,7 +819,6 @@ class _LibraryMixScreenState extends ConsumerState<LibraryMixScreen>
     List<String> ids, {
     String? albumArtist,
   }) {
-    final byId = {for (final item in section.items) item.id: item};
     final album = section.album;
     return DesktopArtistAlbumSection(
       key: ValueKey('artist-album:${album.source}:${album.key}'),
@@ -852,7 +867,7 @@ class _LibraryMixScreenState extends ConsumerState<LibraryMixScreen>
         ),
       ],
       songs: SliverTrackTable(
-        rows: [
+        rows: _desktopRows[section.items] ??= [
           for (final item in section.items)
             TrackTableRow(
               id: item.id,
@@ -892,8 +907,6 @@ class _LibraryMixScreenState extends ConsumerState<LibraryMixScreen>
         onSelect: applyDesktopClick,
         onActivate: (id) => _play(ids.indexOf(id)),
         onContextMenu: (id, position) {
-          final item = byId[id];
-          if (item == null) return;
           showSelectionMenu(
             id,
             () => showContextMenu(
@@ -981,11 +994,10 @@ class _LibraryMixScreenState extends ConsumerState<LibraryMixScreen>
   /// The desktop song table: a click selects, a double click plays from
   /// the song, a right click opens the Library song menu.
   Widget _buildDesktopTable(BuildContext context, List<String> ids) {
-    final byId = {for (final item in _items) item.id: item};
     return SliverPadding(
       padding: EdgeInsets.symmetric(horizontal: wideListInset(context)),
       sliver: SliverTrackTable(
-        rows: [
+        rows: _desktopRows[_items] ??= [
           for (final (index, item) in _items.indexed)
             TrackTableRow(
               id: item.id,
@@ -1015,8 +1027,6 @@ class _LibraryMixScreenState extends ConsumerState<LibraryMixScreen>
         onSelect: applyDesktopClick,
         onActivate: (id) => _play(ids.indexOf(id)),
         onContextMenu: (id, position) {
-          final item = byId[id];
-          if (item == null) return;
           showSelectionMenu(
             id,
             () => showContextMenu(
