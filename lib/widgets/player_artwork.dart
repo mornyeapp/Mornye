@@ -101,7 +101,7 @@ class PlayerArtwork extends StatelessWidget {
     final animation = trackAnimation;
     if (animation != null &&
         !MediaQuery.disableAnimationsOf(context) &&
-        TickerMode.of(context)) {
+        TickerMode.valuesOf(context).enabled) {
       return Consumer(
         builder: (context, ref, _) {
           if (!ref.watch(

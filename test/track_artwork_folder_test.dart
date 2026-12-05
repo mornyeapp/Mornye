@@ -114,12 +114,13 @@ void main() {
       call,
     ) async {
       calls.add(call.method);
+      final arguments = call.arguments as Map<Object?, Object?>;
       if (call.method == 'startAccessingIosBookmark') {
-        expect(call.arguments['bookmark'], 'saved');
+        expect(arguments['bookmark'], 'saved');
         return {'path': pictures.path, 'token': 'lease'};
       }
       expect(call.method, 'stopAccessingIosBookmark');
-      expect(call.arguments['token'], 'lease');
+      expect(arguments['token'], 'lease');
       return null;
     });
     addTearDown(
@@ -159,14 +160,15 @@ void main() {
       binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
         call,
       ) async {
+        final arguments = call.arguments as Map<Object?, Object?>;
         switch (call.method) {
           case 'listSafFolder':
-            expect(call.arguments['folder_uri'], '$tree/document/42');
+            expect(arguments['folder_uri'], '$tree/document/42');
             return [
               {'name': 'Intro.gif', 'uri': document, 'folder': false},
             ];
           case 'safStat':
-            return call.arguments['uri'] == song
+            return arguments['uri'] == song
                 ? {'display_name': 'Intro.m4a'}
                 : {'exists': true, 'size': null, 'modified': 100};
           case 'safCopyToTemp':
