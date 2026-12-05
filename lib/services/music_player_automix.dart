@@ -538,6 +538,7 @@ class _MusicAutoMix {
               elapsed,
               transition,
               fadeDuration: fadeDuration,
+              limitSummedGain: playbackEqualizer.value.enabled,
             );
             final dry = _effectDry;
             final progress = (clock.elapsedMicroseconds / 240000).clamp(
