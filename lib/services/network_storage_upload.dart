@@ -53,7 +53,10 @@ extension NetworkStorageUpload on NetworkStorageService {
     }
   }
 
-  Future<void> _makeUploadFolder(NetworkConnection c, String path) async {
+  Future<List<NetworkEntry>> _makeUploadFolder(
+    NetworkConnection c,
+    String path,
+  ) async {
     if (c.protocol == NetworkProtocol.webdav) {
       await _uploadCommand(c, 'MKCOL', path, accepted: {201, 405});
     } else {
@@ -72,7 +75,7 @@ extension NetworkStorageUpload on NetworkStorageService {
       }
     }
     // An existing file or a forbidden collection must not pass as a folder.
-    await list(c, path);
+    return list(c, path);
   }
 
   /// Choose a non-colliding name before transfer and persist it in the journal.
@@ -143,14 +146,13 @@ extension NetworkStorageUpload on NetworkStorageService {
     if (name.isEmpty || name.contains('/')) {
       throw const FormatException('Invalid filename');
     }
-    await list(c, parent);
+    var entries = await list(c, parent);
     for (final segment in networkPath(
       relativeDir,
     ).split('/').where((s) => s.isNotEmpty)) {
       parent += '$segment/';
-      await _makeUploadFolder(c, parent);
+      entries = await _makeUploadFolder(c, parent);
     }
-    final entries = await list(c, parent);
     return (
       connection: c,
       parent: parent,

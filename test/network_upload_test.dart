@@ -306,6 +306,7 @@ void main() {
         'Song #1.flac',
       );
       expect(target, 'network://nas/Artist/Album/Song%20%231.flac');
+      expect(dav.methods.where((method) => method == 'PROPFIND'), hasLength(3));
       expect(
         dav.folders,
         containsAll(['/music/Artist/', '/music/Artist/Album/']),
@@ -324,6 +325,13 @@ void main() {
       );
     },
   );
+
+  test('preparing a name in the destination folder lists it once', () async {
+    dav.files['/music/song.FLAC'] = [9];
+    final target = await storage.prepareUpload(folder, '', 'Song.flac');
+    expect(Uri.parse(target).pathSegments.last, 'Song (2).flac');
+    expect(dav.methods.where((method) => method == 'PROPFIND'), hasLength(1));
+  });
 
   test('an existing lyrics sidecar also reserves its audio name', () async {
     dav.files['/music/Song #1.lrc'] = utf8.encode('Older lyrics');
