@@ -73,6 +73,7 @@ pub(crate) struct Runtime {
     pub(crate) watcher: LibraryWatcher,
     pub(crate) link: Link,
     pub(crate) cast: Cast,
+    pub(crate) telegram: mornye_telegram::service::Service,
     pool: Pool,
     calls: Mutex<HashMap<u64, Arc<CallState>>>,
 }
@@ -101,6 +102,7 @@ pub(crate) fn init(callback: Option<MornyeCallback>, config: &[u8]) {
         watcher: LibraryWatcher::default(),
         link: Link::default(),
         cast: Cast::default(),
+        telegram: mornye_telegram::service::Service::new(std::sync::Arc::new(|method, args| inbound(method, args))),
         pool: Pool::default(),
         calls: Mutex::new(HashMap::new()),
     });

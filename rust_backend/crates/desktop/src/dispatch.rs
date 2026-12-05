@@ -66,6 +66,14 @@ const fn inline(name: &'static str, handler: Handler) -> Entry {
     }
 }
 
+/// Forwards a `telegram*` method to the shared sync service.
+fn telegram(c: &Ctx<'_>, a: &Args) -> CallResult {
+    c.rt.telegram
+        .call(c.method, a.value())
+        .map(Reply::from)
+        .map_err(CallError::failure)
+}
+
 fn null(result: Result<(), CallError>) -> CallResult {
     result.map(|()| Reply::null())
 }
@@ -688,6 +696,16 @@ pub(crate) static METHODS: &[Entry] = &[
         c.rt.watcher.stop();
         Ok(Reply::null())
     }),
+    // Telegram library sync (crates/telegram); progress is the inbound call
+    // `telegramEvent`.
+    pool("telegramStatus", telegram),
+    pool("telegramConnect", telegram),
+    pool("telegramRequestCode", telegram),
+    pool("telegramSubmitCode", telegram),
+    pool("telegramSubmitPassword", telegram),
+    pool("telegramSignOut", telegram),
+    pool("telegramStartSync", telegram),
+    pool("telegramCancelSync", telegram),
     // Desktop only: the Mornye Link server (link.rs, LINK_CONTRACT.md 6).
     pool("linkStart", |c, a| c.rt.link.start(&c.rt.config, a)),
     pool("linkStop", |c, _| {

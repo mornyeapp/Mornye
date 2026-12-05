@@ -212,6 +212,8 @@ class PlatformBridge {
   static final StreamController<List<String>>
   _iosBackgroundDownloadExpirationEvents =
       StreamController<List<String>>.broadcast();
+  static final StreamController<Object?> _telegramEvents =
+      StreamController<Object?>.broadcast();
   static final StreamController<String> _discordPresenceStatusEvents =
       StreamController<String>.broadcast();
   static final StreamController<String> _libraryFolderChangeEvents =
@@ -295,6 +297,9 @@ class PlatformBridge {
     String method, [
     Object? arguments,
   ]) => _channel.invokeMethod<T>(method, arguments);
+
+  /// Progress of a Telegram library sync, as the maps the backend pushes.
+  static Stream<Object?> telegramEvents() => _events(_telegramEvents);
 
   /// Desktop Discord status changes: `active` or `unavailable`.
   static Stream<String> discordPresenceStatusEvents() =>
@@ -505,6 +510,9 @@ class PlatformBridge {
           final args = call.arguments;
           final root = args is Map ? args['root']?.toString() ?? '' : '';
           if (root.isNotEmpty) _libraryFolderChangeEvents.add(root);
+          return null;
+        case 'telegramEvent':
+          _telegramEvents.add(call.arguments);
           return null;
         case 'linkRequest':
           if (call.arguments is Map) {

@@ -16,8 +16,10 @@ pub mod model;
 pub mod plan;
 pub mod remote;
 pub mod scan;
+pub mod service;
+pub mod session_store;
 pub mod tg;
 
-pub use engine::{Event, Report, sync};
+pub use engine::{Event, Report, sync, sync_cancellable};
 pub use error::Error;
 pub use model::{LocalTrack, RemoteTrack, SyncMode, TrackMeta};

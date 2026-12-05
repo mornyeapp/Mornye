@@ -13,7 +13,9 @@ serde_json.workspace = true
 sha2.workspace = true
 thiserror.workspace = true
 grammers-client = "=0.12.0"
-grammers-session = "=0.12.0"
+# No sqlite-storage: its bundled libsql collides with the rusqlite already linked
+# into the app (duplicate sqlite3_* symbols). Sessions persist via session_store.
+grammers-session = { version = "=0.12.0", default-features = false, features = ["serde"] }
 grammers-mtsender = "=0.12.0"
 
 [dev-dependencies]

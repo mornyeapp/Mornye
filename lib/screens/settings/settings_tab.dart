@@ -32,6 +32,7 @@ import 'package:mornye/screens/network_storage_screen.dart';
 import 'package:mornye/screens/settings/log_screen.dart';
 import 'package:mornye/screens/settings/lyrics_settings_page.dart';
 import 'package:mornye/screens/settings/podcasts_settings_page.dart';
+import 'package:mornye/screens/settings/telegram_sync_page.dart';
 import 'package:mornye/screens/settings/metadata_settings_page.dart';
 import 'package:mornye/screens/settings/playback_settings_page.dart';
 import 'package:mornye/utils/settings_search_catalog.dart';
@@ -81,6 +82,7 @@ enum _Page {
   spoken,
   library,
   networkStorage,
+  telegramSync,
   link,
   linkDesktop,
   download,
@@ -353,6 +355,15 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
       keywords: const ['nas', 'server', 'network', 'smb', 'webdav', 'http'],
       pageBuilder: () => const NetworkStorageScreen(),
     );
+    final telegramSync = _Destination(
+      id: _Page.telegramSync,
+      icon: Icons.cloud_sync_outlined,
+      iconColor: Colors.lightBlue,
+      title: l10n.telegramSyncTitle,
+      subtitle: l10n.telegramSyncSubtitle,
+      keywords: const ['telegram', 'backup', 'cloud', 'sync', 'restore'],
+      pageBuilder: () => const TelegramSyncPage(),
+    );
     final link = linkListed && (Platform.isAndroid || Platform.isIOS)
         ? _Destination(
             id: _Page.link,
@@ -513,7 +524,13 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
       pageBuilder: () => const AboutPage(),
     );
     final sources = _Group(
-      destinations: [library, networkStorage, ?link, ?linkDesktop],
+      destinations: [
+        library,
+        networkStorage,
+        telegramSync,
+        ?link,
+        ?linkDesktop,
+      ],
     );
     final groups = [
       // On its own at the top, so its progress reads as the app's status.

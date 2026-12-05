@@ -9,6 +9,8 @@ use crate::scan::{scan_dir, sha256_file};
 #[derive(Debug, Clone)]
 pub enum Event {
     Scanned { local: usize, remote: usize },
+    /// What this pass is about to do, so a UI can show "3 of 40".
+    Planned { uploads: usize, downloads: usize },
     Uploaded(String),
     Downloaded(String),
     Failed { path: String, reason: String },
@@ -19,6 +21,7 @@ pub struct Report {
     pub uploaded: usize,
     pub downloaded: usize,
     pub failed: usize,
+    pub cancelled: bool,
 }
 
 /// Picks `name (2).ext`, `name (3).ext` … when the recorded path is taken by
@@ -69,7 +72,18 @@ pub async fn sync<R: Remote>(
     remote: &R,
     root: &Path,
     mode: SyncMode,
+    on_event: impl FnMut(Event) + Send,
+) -> Result<Report, Error> {
+    sync_cancellable(remote, root, mode, on_event, || false).await
+}
+
+/// Like [`sync`], and stops before the next file once `cancelled` returns true.
+pub async fn sync_cancellable<R: Remote>(
+    remote: &R,
+    root: &Path,
+    mode: SyncMode,
     mut on_event: impl FnMut(Event) + Send,
+    cancelled: impl Fn() -> bool + Send,
 ) -> Result<Report, Error> {
     let scan_root = root.to_path_buf();
     let local = tokio::task::spawn_blocking(move || scan_dir(&scan_root))
@@ -79,9 +93,14 @@ pub async fn sync<R: Remote>(
     on_event(Event::Scanned { local: local.len(), remote: listed.len() });
 
     let plan = plan(&local, &listed, mode);
+    on_event(Event::Planned { uploads: plan.uploads.len(), downloads: plan.downloads.len() });
     let mut report = Report::default();
 
     for track in &plan.uploads {
+        if cancelled() {
+            report.cancelled = true;
+            return Ok(report);
+        }
         let path = track.meta.path.clone();
         let outcome = if track.meta.size > MAX_FILE_BYTES {
             Err(Error::TooLarge(path.clone()))
@@ -100,6 +119,10 @@ pub async fn sync<R: Remote>(
         }
     }
     for track in &plan.downloads {
+        if cancelled() {
+            report.cancelled = true;
+            return Ok(report);
+        }
         let path = track.meta.path.clone();
         match fetch(remote, root, track).await {
             Ok(()) => {

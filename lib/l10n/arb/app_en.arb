@@ -15609,5 +15609,182 @@
         "type": "int"
       }
     }
+  },
+  "telegramSyncTitle": "Telegram sync",
+  "@telegramSyncTitle": {
+    "description": "Settings page that backs up the music library to Telegram"
+  },
+  "telegramSyncSubtitle": "Back up your music to your own Telegram and restore it on another device",
+  "@telegramSyncSubtitle": {
+    "description": "Subtitle of the Telegram sync entry in Settings"
+  },
+  "telegramSyncIntro": "Songs are saved in your own Telegram \"Saved Messages\", so only you can see them. Sign in with the same account on another device to get them back. Files up to 2 GB work.",
+  "@telegramSyncIntro": {
+    "description": "Explains what Telegram sync does"
+  },
+  "telegramUnavailable": "Telegram sync is not available in this build yet.",
+  "@telegramUnavailable": {
+    "description": "Shown when the app's backend has no Telegram support"
+  },
+  "telegramApiTitle": "Telegram API keys",
+  "@telegramApiTitle": {
+    "description": "Section for the user's Telegram API ID and hash"
+  },
+  "telegramApiHelp": "Create a free API ID and API hash at my.telegram.org under API development tools. They stay in this device's secure storage.",
+  "@telegramApiHelp": {
+    "description": "Tells the user where to get Telegram API keys"
+  },
+  "telegramApiId": "API ID",
+  "@telegramApiId": {
+    "description": "Label of the Telegram API ID field"
+  },
+  "telegramApiHash": "API hash",
+  "@telegramApiHash": {
+    "description": "Label of the Telegram API hash field"
+  },
+  "telegramApiIdInvalid": "The API ID is a number.",
+  "@telegramApiIdInvalid": {
+    "description": "Error when the API ID field is not a number"
+  },
+  "telegramSave": "Save",
+  "@telegramSave": {
+    "description": "Button that saves the Telegram API keys"
+  },
+  "telegramPhone": "Phone number",
+  "@telegramPhone": {
+    "description": "Label of the phone number field, entered with the country code"
+  },
+  "telegramPhoneHint": "+31 6 12345678",
+  "@telegramPhoneHint": {
+    "description": "Example phone number with country code"
+  },
+  "telegramSendCode": "Send login code",
+  "@telegramSendCode": {
+    "description": "Button that asks Telegram to send a login code"
+  },
+  "telegramCode": "Login code",
+  "@telegramCode": {
+    "description": "Label of the field for the code Telegram sends"
+  },
+  "telegramCodeSent": "Telegram sent a code to your other devices or by SMS.",
+  "@telegramCodeSent": {
+    "description": "Shown after the login code was requested"
+  },
+  "telegramVerify": "Sign in",
+  "@telegramVerify": {
+    "description": "Button that submits the Telegram login code or password"
+  },
+  "telegramWrongNumber": "Use a different number",
+  "@telegramWrongNumber": {
+    "description": "Button that goes back to the phone number step"
+  },
+  "telegramPasswordTitle": "Two-step verification",
+  "@telegramPasswordTitle": {
+    "description": "Title of the Telegram cloud password step"
+  },
+  "telegramPasswordLabel": "Password",
+  "@telegramPasswordLabel": {
+    "description": "Label of the Telegram cloud password field"
+  },
+  "telegramPasswordHint": "Hint: {hint}",
+  "@telegramPasswordHint": {
+    "description": "Shows the password hint saved in the user's Telegram account",
+    "placeholders": {
+      "hint": {
+        "type": "String"
+      }
+    }
+  },
+  "telegramSignedIn": "Signed in to Telegram",
+  "@telegramSignedIn": {
+    "description": "Status shown when Telegram is connected"
+  },
+  "telegramSignOut": "Sign out of Telegram",
+  "@telegramSignOut": {
+    "description": "Button that signs out of Telegram on this device"
+  },
+  "telegramRemoveKeys": "Remove API keys",
+  "@telegramRemoveKeys": {
+    "description": "Button that deletes the saved Telegram API keys and signs out"
+  },
+  "telegramMusicFolder": "Music folder",
+  "@telegramMusicFolder": {
+    "description": "Row that picks the folder to sync"
+  },
+  "telegramMusicFolderUnset": "Choose a folder",
+  "@telegramMusicFolderUnset": {
+    "description": "Shown when no folder to sync was chosen"
+  },
+  "telegramDirection": "Direction",
+  "@telegramDirection": {
+    "description": "Row that picks whether to upload, download or both"
+  },
+  "telegramDirectionUpload": "Upload only",
+  "@telegramDirectionUpload": {
+    "description": "Sync direction: send local songs to Telegram"
+  },
+  "telegramDirectionDownload": "Download only",
+  "@telegramDirectionDownload": {
+    "description": "Sync direction: fetch songs from Telegram"
+  },
+  "telegramDirectionBoth": "Upload and download",
+  "@telegramDirectionBoth": {
+    "description": "Sync direction: both ways"
+  },
+  "telegramSyncNow": "Sync now",
+  "@telegramSyncNow": {
+    "description": "Button that starts the Telegram sync"
+  },
+  "telegramCancel": "Stop",
+  "@telegramCancel": {
+    "description": "Button that stops a running Telegram sync"
+  },
+  "telegramComparing": "Comparing your folder with Telegram…",
+  "@telegramComparing": {
+    "description": "Shown while the sync is scanning and listing before transfers"
+  },
+  "telegramProgress": "{done} of {total} songs",
+  "@telegramProgress": {
+    "description": "Progress of the running sync",
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "telegramNowWorking": "Current: {name}",
+  "@telegramNowWorking": {
+    "description": "The song most recently finished",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "telegramSummary": "{uploaded} uploaded, {downloaded} downloaded, {failed} failed",
+  "@telegramSummary": {
+    "description": "Result of a finished sync",
+    "placeholders": {
+      "uploaded": {
+        "type": "int"
+      },
+      "downloaded": {
+        "type": "int"
+      },
+      "failed": {
+        "type": "int"
+      }
+    }
+  },
+  "telegramStopped": "Stopped before finishing. Run it again to continue.",
+  "@telegramStopped": {
+    "description": "Result of a sync the user stopped"
+  },
+  "telegramFailedFiles": "Songs that didn't sync",
+  "@telegramFailedFiles": {
+    "description": "Heading above the list of songs that failed"
   }
 }

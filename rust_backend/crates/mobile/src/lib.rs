@@ -17,6 +17,8 @@ mod hires;
 mod library_metadata;
 #[cfg(feature = "uniffi")]
 mod link;
+#[cfg(feature = "uniffi")]
+mod telegram;
 mod logging;
 mod lyrics;
 mod manager;

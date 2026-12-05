@@ -14,7 +14,7 @@ use grammers_client::message::InputMessage;
 use grammers_client::tl;
 use grammers_client::{Client, SignInError};
 use grammers_mtsender::SenderPool;
-use grammers_session::storages::SqliteSession;
+use crate::session_store::FileSession;
 use grammers_session::types::PeerRef;
 use tokio::task::JoinHandle;
 
@@ -44,7 +44,7 @@ impl TelegramRemote {
     /// Opens (or creates) the session file and connects. Files go to "Saved
     /// Messages", which only the user can see and which syncs everywhere.
     pub async fn connect(session_path: &Path, api_id: i32, api_hash: &str) -> Result<Self, Error> {
-        let session = Arc::new(SqliteSession::open(session_path).await.map_err(tg)?);
+        let session = Arc::new(FileSession::open(session_path));
         let SenderPool { runner, handle, .. } = SenderPool::new(Arc::clone(&session), api_id);
         let client = Client::new(handle);
         let runner = tokio::spawn(runner.run());
