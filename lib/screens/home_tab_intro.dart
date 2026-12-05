@@ -435,10 +435,13 @@ final _homeShelfMemoProvider = Provider<_HomeShelfMemo>(
 /// Everything under the Home header. Sections without content leave no gap
 /// behind.
 class _HomeSections extends ConsumerWidget {
-  const _HomeSections({required this.inset});
+  const _HomeSections({required this.inset, this.sliverMotion});
 
   /// Horizontal page margin, wider on tablets.
   final double inset;
+
+  /// On a Mornye phone each section resizes inside the page's lazy list.
+  final AppMotionSpec? sliverMotion;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -783,10 +786,10 @@ class _HomeSections extends ConsumerWidget {
           loads.difference(shownLoads).every(answered) &&
           !(mornye && showPlayer && !answered(homeRecentlyPlayedProvider));
     }
-    final sections = [
+    final sections = {
       for (final section in order)
-        if (layout.shows(section)) ?built[section],
-    ];
+        if (layout.shows(section)) section: ?built[section],
+    };
 
     Widget? nothingYet;
     if (settled) {
@@ -809,7 +812,6 @@ class _HomeSections extends ConsumerWidget {
           ),
         ),
       );
-      if (mornye && sections.isEmpty) return nothingYet;
     }
 
     // Everything with something to show is turned off: say so rather than
@@ -832,31 +834,72 @@ class _HomeSections extends ConsumerWidget {
           ),
         ),
       );
-      if (mornye) return allHidden;
+    }
+
+    final notice = mornye && sections.isEmpty ? nothingYet ?? allHidden : null;
+    final footer = [
+      ?nothingYet,
+      if (allHidden != null)
+        allHidden
+      else if (!bare) ...[
+        const SizedBox(height: 28),
+        const _HomeEditButton(),
+      ],
+    ];
+    final motion = sliverMotion;
+    if (motion != null) {
+      final first = sections.keys.firstOrNull;
+      // Keep each section's slot while its height animates and its horizontal
+      // scroll offset in PageStorage when it leaves the phone's viewport.
+      return SliverList.list(
+        addSemanticIndexes: false,
+        children: [
+          for (final section in order)
+            _HomeTabState._resizeSection(
+              motion,
+              key: PageStorageKey(section),
+              sections[section] == null
+                  ? const SizedBox.shrink()
+                  : Padding(
+                      padding: EdgeInsets.only(top: section == first ? 8 : 28),
+                      child: sections[section],
+                    ),
+            ),
+          _HomeTabState._resizeSection(
+            motion,
+            key: const ValueKey('home-sections-footer'),
+            notice ??
+                Padding(
+                  padding: EdgeInsets.only(
+                    top: first == null ? 8 : 0,
+                    bottom: 24,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: footer,
+                  ),
+                ),
+          ),
+        ],
+      );
     }
 
     // Mornye desktop spaces its sections as the reference app does.
     final desktopMornye = mornye && isDesktopPlatform;
-    return Padding(
-      padding: EdgeInsets.only(top: desktopMornye ? 2 : 8, bottom: 24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (final (index, section) in sections.indexed) ...[
-            if (index > 0) SizedBox(height: desktopMornye ? 23 : 28),
-            section,
-          ],
-          ?nothingYet,
-          // Nothing to arrange while Home has nothing: Find music leads.
-          if (allHidden != null)
-            allHidden
-          else if (!bare) ...[
-            const SizedBox(height: 28),
-            const _HomeEditButton(),
-          ],
-        ],
-      ),
-    );
+    return notice ??
+        Padding(
+          padding: EdgeInsets.only(top: desktopMornye ? 2 : 8, bottom: 24),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final (index, section) in sections.values.indexed) ...[
+                if (index > 0) SizedBox(height: desktopMornye ? 23 : 28),
+                section,
+              ],
+              ...footer,
+            ],
+          ),
+        );
   }
 }
 

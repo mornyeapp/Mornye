@@ -1526,19 +1526,22 @@ class _HomeTabState extends ConsumerState<HomeTab>
   }
 
   Widget _buildHomeSectionsSliver(AppMotionSpec sectionMotion) {
-    return SliverToBoxAdapter(
-      child: _resizeSection(
-        sectionMotion,
-        !_showsHome
-            ? const SizedBox.shrink()
-            : _HomeSections(
-                // Mornye's sections add 8 to reach its page margin.
-                inset:
-                    (context.isMornye ? mornyePageMargin() - 8 : 16) +
-                    homeContentInset(context),
-              ),
-      ),
-    );
+    final phoneShelves =
+        _showsHome &&
+        context.isMornye &&
+        !isDesktopPlatform &&
+        !_usesTabletSizes(context);
+    final sections = !_showsHome
+        ? const SizedBox.shrink()
+        : _HomeSections(
+            // Mornye's sections add 8 to reach its page margin.
+            inset:
+                (context.isMornye ? mornyePageMargin() - 8 : 16) +
+                homeContentInset(context),
+            sliverMotion: phoneShelves ? sectionMotion : null,
+          );
+    if (phoneShelves) return sections;
+    return SliverToBoxAdapter(child: _resizeSection(sectionMotion, sections));
   }
 
   /// Opens or closes the space a Home section takes. Sections stay where
