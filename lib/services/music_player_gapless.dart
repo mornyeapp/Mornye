@@ -17,6 +17,7 @@ class _MusicGapless {
   final _pins = <String>{};
   PlaybackDeck? _prepared;
   PlaybackDeck? _queuedDeck;
+  Object? _queuedRead;
   PlayableMedia? _next;
   String? _nextPath;
   Duration? _nextDuration;
@@ -114,6 +115,7 @@ class _MusicGapless {
         : -1;
     PlaybackDeck? deck;
     ContentUriPlaybackLease? lease;
+    final read = Object();
     try {
       if (index < 0 || nextIndex < 0 || nextIndex == index) return;
       final next = handler._media[nextIndex];
@@ -149,13 +151,7 @@ class _MusicGapless {
         if (!_current(generation)) return;
       }
       if (handler._dependencies.isAndroid && audio.isContentUri) {
-        try {
-          lease = await PlatformBridge.openContentUriPlaybackLease(
-            audio.source,
-          );
-        } catch (error) {
-          _log.w('Gapless SAF lease unavailable: $error');
-        }
+        lease = await handler._openPlaybackLease(audio, read);
         if (!_current(generation)) return;
       }
       final path = lease?.path ?? await handler._formats.resolve(audio);
@@ -176,6 +172,9 @@ class _MusicGapless {
         final output = handler._player;
         _rememberSourceFormat(output, path, audio);
         _queuedDeck = output;
+        final queuedRead = Object();
+        safPlayerLyrics.retain(read, queuedRead);
+        _queuedRead = queuedRead;
         _next = next;
         _nextIndex = nextIndex;
         _nextPath = path;
@@ -204,9 +203,14 @@ class _MusicGapless {
             return;
           }
         } finally {
-          if (!accepted && identical(_queuedDeck, output)) {
+          if (!accepted && identical(_queuedRead, queuedRead)) {
             _queuedDeck = null;
-            await (output as QueuedPlaybackDeck).clearNextSource();
+            _queuedRead = null;
+            try {
+              await (output as QueuedPlaybackDeck).clearNextSource();
+            } finally {
+              safPlayerLyrics.release(queuedRead);
+            }
           }
         }
         // The native queue declined. Ordinary completion loads the next song.
@@ -242,6 +246,7 @@ class _MusicGapless {
         return;
       }
       _prepared = deck;
+      safPlayerLyrics.transfer(read, deck);
       deck = null;
       _next = next;
       _nextIndex = nextIndex;
@@ -259,6 +264,7 @@ class _MusicGapless {
         await PlatformBridge.closeContentUriPlaybackLease(lease.token);
       }
       if (deck != null) await handler._disposeDeck(deck);
+      safPlayerLyrics.release(read);
       if (generation == _generation) {
         _preparing = false;
         if (_prepared == null && _queuedDeck == null) _pins.clear();
@@ -359,6 +365,10 @@ class _MusicGapless {
     }
     final outgoing = handler._player;
     final path = _nextPath;
+    if (_queuedRead case final read?) {
+      safPlayerLyrics.transfer(read, incoming);
+      _queuedRead = null;
+    }
     // A natively queued start skips the completion that saves the end.
     if (queued != null) {
       handler._saveProgress(handler._current, Duration.zero, finished: true);
@@ -426,12 +436,18 @@ class _MusicGapless {
     _attempt = null;
     final prepared = _prepared;
     final queued = _queuedDeck;
+    final read = _queuedRead;
+    _queuedRead = null;
     _prepared = null;
     _queuedDeck = null;
     _next = null;
     _nextPath = null;
     _pins.clear();
-    if (queued is QueuedPlaybackDeck) await queued.clearNextSource();
+    try {
+      if (queued is QueuedPlaybackDeck) await queued.clearNextSource();
+    } finally {
+      if (read != null) safPlayerLyrics.release(read);
+    }
     if (prepared == null) return;
     try {
       await handler._player.setNextDeck(null);

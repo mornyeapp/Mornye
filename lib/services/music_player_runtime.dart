@@ -47,6 +47,7 @@ import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/services/playback_deck.dart';
 import 'package:mornye/services/playback_notification.dart';
 import 'package:mornye/services/playback_output_volume.dart';
+import 'package:mornye/services/player_lyrics_persistence.dart';
 import 'package:mornye/services/player_widget_service.dart';
 import 'package:mornye/services/remote_media_session.dart';
 import 'package:mornye/services/remote_playback.dart';
@@ -778,6 +779,13 @@ class MusicPlayerRuntime {
     try {
       // Defer even a synchronous test initializer until _initFuture is stored.
       await Future<void>.value();
+      if (dependencies.isAndroid) {
+        unawaited(
+          safPlayerLyrics.restore().catchError((Object error) {
+            _log.w('Could not restore pending lyrics: $error');
+          }),
+        );
+      }
       // Desktop decks start at the in-app volume the listener left.
       if (isDesktopPlatform) await PlaybackOutputVolumeStore.ensureRestored();
       PlaybackDependencies._skipIntervals = (

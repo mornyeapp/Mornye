@@ -1,8 +1,11 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/services/player_lyrics_persistence.dart';
+import 'package:mornye/services/saf_lyrics_writes.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -13,6 +16,7 @@ void main() {
   late Map<String, dynamic> response;
 
   setUp(() {
+    SharedPreferences.setMockInitialValues({});
     edits = [];
     response = {'success': true, 'method': 'native'};
     messenger.setMockMethodCallHandler(channel, (call) async {
@@ -24,6 +28,70 @@ void main() {
     });
   });
   tearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+  test(
+    'pending SAF lyrics survive restart and wait for the last reader',
+    () async {
+      const direct = 'content://music/document/album%2Fsong.mp3';
+      const tree = 'content://music/tree/album/document/album%2Fsong.mp3';
+      final first = SafLyricsWrites((_, _) async => fail('Still playing'));
+      await first.hold(Object(), direct);
+      await first.save(tree, 'First edit');
+      await first.save(tree, 'Latest edit');
+      expect(first.pendingLyrics(direct), 'Latest edit');
+
+      final written = <(String, String)>[];
+      final restarted = SafLyricsWrites((source, lyrics) async {
+        written.add((source, lyrics));
+      });
+      final playing = Object(), queued = Object();
+      await restarted.hold(playing, direct);
+      await restarted.hold(queued, tree);
+      await restarted.restore();
+      restarted.transfer(queued, playing);
+      expect(restarted.pendingLyrics(direct), 'Latest edit');
+      expect(written, isEmpty);
+      restarted.release(playing);
+      await Future<void>.delayed(Duration.zero);
+      expect(written, [(tree, 'Latest edit')]);
+      expect(restarted.pendingLyrics(direct), isNull);
+      final restoredAgain = SafLyricsWrites((source, lyrics) async {
+        written.add((source, lyrics));
+      });
+      await restoredAgain.restore();
+      expect(written, hasLength(1));
+    },
+  );
+
+  test('a new reader waits for an edit and a failed edit can retry', () async {
+    const source = 'content://music/document/song.mp3';
+    final writing = Completer<void>();
+    final finish = Completer<void>();
+    var attempts = 0;
+    final access = SafLyricsWrites((_, _) async {
+      if (++attempts == 1) {
+        writing.complete();
+        await finish.future;
+        throw StateError('Write failed');
+      }
+    });
+    final save = expectLater(access.save(source, 'Lyrics'), throwsStateError);
+    await writing.future;
+    final reader = Object();
+    var playing = false;
+    final play = access.hold(reader, source).then((_) => playing = true);
+    // A write to one song never stalls a different song.
+    await access.hold(Object(), 'content://music/document/other.mp3');
+    expect(playing, isFalse);
+    finish.complete();
+    await save;
+    await play;
+    expect(access.pendingLyrics(source), 'Lyrics');
+    access.release(reader);
+    await Future<void>.delayed(Duration.zero);
+    expect(attempts, 2);
+    expect(access.pendingLyrics(source), isNull);
+  });
 
   for (final source in [
     '/music/song.flac',

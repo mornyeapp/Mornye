@@ -1707,6 +1707,81 @@ void main() {
   );
 
   test(
+    'online lyrics leave direct SAF playback and its gapless repeat intact',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      const source = 'content://music/document/playing.flac';
+      const lyrics = '[00:01.00]Found online';
+      final edits = <String>[];
+      final deck = _QueuedDeck();
+      const channel = MethodChannel('com.zarz.mornye/backend');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'editFileMetadata') {
+          final args = Map<String, dynamic>.from(call.arguments as Map);
+          final tags =
+              jsonDecode(args['metadata_json'] as String)
+                  as Map<String, dynamic>;
+          expect(tags['lyrics'], lyrics);
+          edits.add(args['file_path'] as String);
+          return {'success': true, 'method': 'native'};
+        }
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      final player = await _runtime(
+        isAndroid: true,
+        settings: const AppSettings(gaplessPlayback: true, autoMix: false),
+        createDeck: (_) => deck,
+        openPlaybackLease: (_) async => const ContentUriPlaybackLease(
+          path: '/proc/self/fd/7',
+          token: 'lease',
+        ),
+      ).initialize();
+      final song = PlayableMedia.fromJson({
+        ..._track.toJson(),
+        'id': 'document',
+        'source': source,
+      })!;
+      await player.setQueueAndPlay([song, song, _track]);
+      final metadata = PlayerMetadataController(
+        fetchOnlineLyrics: (_) async => lyrics,
+        parseLyrics: (raw) async => LyricsParser.parse(raw),
+      );
+      addTearDown(metadata.dispose);
+      await metadata.load(player.mediaItem.value);
+      await metadata.searchOnline();
+      expect(metadata.rawLyrics, lyrics);
+      expect(metadata.onlineLyricsSaveFailed, isFalse);
+      expect(player.playbackState.value.queueIndex, 0);
+      expect(deck.state, PlaybackDeckState.playing);
+      expect(edits, isEmpty);
+      await metadata.load(null);
+      await metadata.load(player.mediaItem.value);
+      await _settle();
+      expect(metadata.rawLyrics, lyrics);
+      await player.pause();
+      await player.play();
+      expect(edits, isEmpty);
+
+      deck.positionEvents.add(const Duration(seconds: 45));
+      for (var i = 0; i < 30 && deck.nextSource == null; i++) {
+        await _settle();
+      }
+      expect(deck.nextSource, '/proc/self/fd/7');
+      deck.advance();
+      await _settle();
+      expect(player.playbackState.value.queueIndex, 1);
+      expect(edits, isEmpty);
+      await player.skipToQueueItem(2);
+      await _settle();
+      expect(player.playbackState.value.queueIndex, 2);
+      expect(edits, [source]);
+    },
+  );
+
+  test(
     'a late moved-file lookup cannot replace the newly selected song',
     () async {
       final pending = Completer<String?>();

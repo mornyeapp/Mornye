@@ -27,6 +27,7 @@ import 'package:mornye/services/playback_normalization.dart';
 import 'package:mornye/services/playback_automation.dart';
 import 'package:mornye/services/playback_session_writer.dart';
 import 'package:mornye/services/content_uri_playback_cache.dart';
+import 'package:mornye/services/player_lyrics_persistence.dart';
 import 'package:mornye/services/direct_usb_handover.dart';
 import 'package:mornye/services/file_access_check.dart';
 import 'package:mornye/services/avplayer_formats.dart';
@@ -920,6 +921,7 @@ class MusicPlayerHandler extends BaseAudioHandler
         await _cancelTransitions();
         if (_disposed || generation != _playRequestGeneration) return;
         await player.stop();
+        safPlayerLyrics.release(player);
       }).catchError((Object error) {
         _log.w('Could not stop failed playback: $error');
       }),
@@ -1005,6 +1007,7 @@ class MusicPlayerHandler extends BaseAudioHandler
       await subscription.cancel();
     }
     await player.dispose();
+    safPlayerLyrics.release(player);
   }
 
   /// Configures the OS audio session and reacts to interruptions (e.g. another
@@ -1890,7 +1893,7 @@ class MusicPlayerHandler extends BaseAudioHandler
         final copy = await _dependencies.offlineCopy(media.source);
         if (copy != null) {
           final resolved = copy.startsWith('content://')
-              ? await _sourceCache.resolve(copy)
+              ? await _resolveContentCopy(copy)
               : copy;
           if (resolved != null) return resolved;
         }
@@ -1933,13 +1936,23 @@ class MusicPlayerHandler extends BaseAudioHandler
         return null;
       }
     }
-    final resolved = await _sourceCache.resolve(media.source);
+    final resolved = await _resolveContentCopy(media.source);
     if (resolved == null && media.originSource != null) {
       try {
         return await _dependencies.resolveNetworkSource(media.originSource!);
       } catch (_) {}
     }
     return resolved;
+  }
+
+  Future<String?> _resolveContentCopy(String source) async {
+    final read = Object();
+    await safPlayerLyrics.hold(read, source);
+    try {
+      return await _sourceCache.resolve(source);
+    } finally {
+      safPlayerLyrics.release(read);
+    }
   }
 
   Future<void> _cleanupPendingResolvedPaths() => _sourceCache.releaseUnpinned();
@@ -2581,22 +2594,26 @@ class MusicPlayerHandler extends BaseAudioHandler
     _switchingGeneration = generation;
     await _player.cancelPreparation();
     await _serializeSourceChange(() async {
+      final read = Object();
       try {
         if (!_isCurrentPlayRequest(generation, media)) return;
         await _cancelTransitions();
         if (!_isCurrentPlayRequest(generation, media)) return;
         // Retire the audible source before publishing another song's title.
         await _player.stop();
+        safPlayerLyrics.release(_player);
         if (!_isCurrentPlayRequest(generation, media)) return;
         await _loadIndex(
           generation,
           media,
+          read: read,
           recordHistory: recordHistory,
           startPaused: startPaused,
           startPosition: startPosition,
           resumeStored: resumeStored,
         );
       } finally {
+        safPlayerLyrics.release(read);
         if (_switchingGeneration == generation) _switchingGeneration = 0;
       }
     });
@@ -2732,6 +2749,7 @@ class MusicPlayerHandler extends BaseAudioHandler
   Future<void> _loadIndex(
     int generation,
     PlayableMedia media, {
+    required Object read,
     required bool recordHistory,
     required Duration startPosition,
     bool startPaused = false,
@@ -2830,7 +2848,7 @@ class MusicPlayerHandler extends BaseAudioHandler
     // immediately after play() without retaining a full-file cache copy.
     // A document that opens has not moved, so only one that does not is
     // looked for as a moved download.
-    var playbackLease = await _openPlaybackLease(audio);
+    var playbackLease = await _openPlaybackLease(audio, read);
     if (!_isCurrentPlayRequest(generation, media)) {
       if (playbackLease != null) {
         await PlatformBridge.closeContentUriPlaybackLease(playbackLease.token);
@@ -2859,7 +2877,7 @@ class MusicPlayerHandler extends BaseAudioHandler
       }
       if (!_isCurrentPlayRequest(generation, media)) return;
       if (media.source != requested) {
-        playbackLease = await _openPlaybackLease(media);
+        playbackLease = await _openPlaybackLease(media, read);
       }
       audio = media;
     }
@@ -2947,6 +2965,7 @@ class MusicPlayerHandler extends BaseAudioHandler
       final startAt = effectiveStartPosition > Duration.zero
           ? effectiveStartPosition
           : null;
+      if (playbackLease != null) safPlayerLyrics.transfer(read, _player);
       try {
         resolved = await _startResolvedSource(
           resolved,
@@ -2997,6 +3016,7 @@ class MusicPlayerHandler extends BaseAudioHandler
           audio: cue == null ? null : audio,
           clip: cue?.clip,
         );
+        safPlayerLyrics.release(_player);
       }
       if (!_isCurrentPlayRequest(generation, media)) return;
       _sourceReady = true;
@@ -3068,15 +3088,21 @@ class MusicPlayerHandler extends BaseAudioHandler
 
   Future<ContentUriPlaybackLease?> _openPlaybackLease(
     PlayableMedia media,
+    Object owner,
   ) async {
     if (!_dependencies.isAndroid || !media.isContentUri || _cast.active) {
       return null;
     }
+    await safPlayerLyrics.hold(owner, media.source);
+    ContentUriPlaybackLease? lease;
     try {
-      return await _dependencies.openPlaybackLease(media.source);
+      lease = await _dependencies.openPlaybackLease(media.source);
+      return lease;
     } catch (e) {
       _log.w('Failed to open direct SAF playback lease: $e');
       return null;
+    } finally {
+      if (lease == null) safPlayerLyrics.release(owner);
     }
   }
 
@@ -3285,6 +3311,7 @@ class MusicPlayerHandler extends BaseAudioHandler
         startPaused: sleep,
       );
     } else {
+      if (safPlayerLyrics.release(_player)) _sourceReady = false;
       _broadcastState(playerState: PlaybackDeckState.completed);
     }
   }
@@ -3678,6 +3705,7 @@ class MusicPlayerHandler extends BaseAudioHandler
       await AudioplayersPlaybackDeck.endUsbSession();
     }
     await _player.stop();
+    safPlayerLyrics.release(_player);
     if (generation != _playRequestGeneration || _disposed) return;
     _sourceReady = false;
     _playbackError = null;

@@ -246,7 +246,9 @@ class PlayerMetadataController extends ChangeNotifier {
     _savingLyricsSources.add(source);
     try {
       await _saveOnline(source, raw);
-      await _metadataEvents.publish(source);
+      if (safPlayerLyrics.pendingLyrics(source) == null) {
+        await _metadataEvents.publish(source);
+      }
       if (_disposed || generation != _generation) return;
       _metadata = Map.unmodifiable({...?_metadata, 'lyrics': raw});
       _setFileLyrics(parsed, raw);
@@ -583,6 +585,8 @@ class PlayerMetadataController extends ChangeNotifier {
   }
 
   Future<void>? _replaceMetadata(Map<String, dynamic> value) {
+    final pendingLyrics = safPlayerLyrics.pendingLyrics(source ?? '');
+    if (pendingLyrics != null) value = {...value, 'lyrics': pendingLyrics};
     final revision = ++_metadataRevision;
     final raw = (value['lyrics'] ?? '').toString();
     // Empty fallback metadata stays synchronous, so file probes start at the
