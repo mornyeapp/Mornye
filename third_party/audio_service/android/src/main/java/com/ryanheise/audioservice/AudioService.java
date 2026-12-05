@@ -384,7 +384,11 @@ public class AudioService extends MediaBrowserServiceCompat {
     }
 
     public void stop() {
-        exitForegroundState();
+        // The notification goes with the foreground state, in one call: once
+        // the app's task is gone, Android ends the process the moment the
+        // service leaves the foreground, before a later cancel is sent.
+        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE);
+        releaseWakeLock();
         deactivateMediaSession();
         stopSelf();
     }
