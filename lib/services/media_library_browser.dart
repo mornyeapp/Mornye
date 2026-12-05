@@ -261,7 +261,8 @@ class MediaLibraryBrowser {
     final start = hostPages && hostStart > 0
         ? hostStart - (songs ? 1 : 0)
         : offset;
-    if (songs && start >= listLimit) return const [];
+    final albums = uri.path == 'albums' || uri.path == 'artist';
+    if ((songs || albums) && start >= listLimit) return const [];
     final requested = hostPages ? size - (shuffle ? 1 : 0) : _itemsPerFolder;
     final count = min(requested, _itemsPerFolder);
     final items = switch (uri.path) {
@@ -274,11 +275,14 @@ class MediaLibraryBrowser {
         songsId,
         await _librarySongs(limit: min(start + count + 1, listLimit)),
       ),
-      'albums' => await _albumItems(),
+      'albums' || 'artist' => await _albumItems(
+        artist: uri.path == 'artist' ? query['name'] ?? '' : null,
+        offset: start,
+        limit: min(count + 1, listLimit - start),
+      ),
       'artists' => await _artistItems(),
       'playlists' => await _playlistItems(),
       'album' => _trackItems(folderId, await _albumSongs(query)),
-      'artist' => await _albumItems(artist: query['name'] ?? ''),
       'loved' => _trackItems(folderId, await _lovedSongs()),
       'playlist' => _trackItems(
         folderId,
@@ -286,14 +290,17 @@ class MediaLibraryBrowser {
       ),
       _ => const <MediaItem>[],
     };
-    if (start >= items.length) return const [];
-    final end = min(start + count, items.length);
+    // Album queries already start at the requested offset in the database.
+    final skip = albums ? 0 : start;
+    if (skip >= items.length) return const [];
+    final length = min(count, items.length - skip);
     final children = [
       if (shuffle) _shuffleItem(),
-      ...items.getRange(start, end),
-      if (end < items.length && (!hostPages || requested > _itemsPerFolder))
+      ...items.getRange(skip, skip + length),
+      if (skip + length < items.length &&
+          (!hostPages || requested > _itemsPerFolder))
         MediaItem(
-          id: _id(uri.path, {...query, 'offset': '$end'}),
+          id: _id(uri.path, {...query, 'offset': '${start + length}'}),
           title: strings().librarySearchShowMore,
           playable: false,
         ),
@@ -437,12 +444,17 @@ class MediaLibraryBrowser {
     extras: _group(group),
   );
 
-  Future<List<MediaItem>> _albumItems({String? artist}) async {
+  Future<List<MediaItem>> _albumItems({
+    String? artist,
+    required int offset,
+    required int limit,
+  }) async {
     final page = await library.getQueueAlbumPageResult(
       QueueLibraryDbQuery(
         includeSingleTrackAlbums: true,
         albumArtist: artist,
-        limit: listLimit,
+        offset: offset,
+        limit: limit,
         sortMode: 'a-z',
         includeLocal: includeLocal(),
       ),

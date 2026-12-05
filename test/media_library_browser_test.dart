@@ -81,12 +81,15 @@ class _Library implements LibraryDatabase {
   ) async {
     albumRequests.add(request);
     return QueueLibraryDbPage(
-      rows: [
-        for (final album in albums)
-          if (request.albumArtist == null ||
-              album['artist_name'] == request.albumArtist)
-            album,
-      ],
+      rows: albums
+          .where(
+            (album) =>
+                request.albumArtist == null ||
+                album['artist_name'] == request.albumArtist,
+          )
+          .skip(request.offset)
+          .take(request.limit)
+          .toList(),
       nextCursor: null,
     );
   }
@@ -385,6 +388,58 @@ void main() {
     final albums = await browser.children(artists.single.id);
     expect(_titles(albums), ['Album']);
     expect(library.albumRequests.last.albumArtist, 'Artist');
+  });
+
+  test('Albums reads only the requested page and its continuation', () async {
+    final library = _Library(
+      artists: [
+        {'artist_name': 'Artist'},
+      ],
+      albums: [
+        for (var i = 0; i <= MediaLibraryBrowser.listLimit; i++)
+          {
+            'queue_source': 'downloaded',
+            'artist_name': 'Artist',
+            'album_name': 'Album ${i.toString().padLeft(3, '0')}',
+          },
+      ],
+    );
+    final browser = _browser(library: library);
+    final artist = (await browser.children(
+      MediaLibraryBrowser.artistsId,
+    )).single;
+    for (final parent in [MediaLibraryBrowser.albumsId, artist.id]) {
+      final first = await browser.children(parent);
+      expect(first.first.title, 'Album 000');
+      expect(first[49].title, 'Album 049');
+      expect(Uri.parse(first.last.id).queryParameters['offset'], '50');
+      final request = library.albumRequests.last;
+      expect(request.sortMode, 'a-z');
+      expect(request.albumArtist, parent == artist.id ? 'Artist' : isNull);
+      expect(request.limit, 51);
+
+      final next = await browser.children(first.last.id);
+      expect(next.first.title, 'Album 050');
+      expect(Uri.parse(next.last.id).queryParameters['offset'], '100');
+      expect(library.albumRequests.last.offset, 50);
+      expect(library.albumRequests.last.limit, 51);
+
+      Future<List<MediaItem>> page(int index, int size) =>
+          browser.children(parent, {
+            'android.media.browse.extra.PAGE': index,
+            'android.media.browse.extra.PAGE_SIZE': size,
+          });
+      expect(_titles(await page(2, 2)), ['Album 004', 'Album 005']);
+      expect(library.albumRequests.last.offset, 4);
+      expect(library.albumRequests.last.limit, 3);
+      final last = await page(9, 50);
+      expect(last, hasLength(50));
+      expect(last.last.title, 'Album 499');
+      expect(library.albumRequests.last.limit, 50);
+      final reads = library.albumRequests.length;
+      expect(await page(10, 50), isEmpty);
+      expect(library.albumRequests.length, reads);
+    }
   });
 
   test(
