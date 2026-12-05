@@ -15,6 +15,17 @@ import 'support/fake_mpv_engine.dart';
 Future<void> _settle() =>
     Future<void>.delayed(const Duration(milliseconds: 150));
 
+/// Waits up to two seconds for [done], then for what follows it.
+Future<void> _settleOnce(bool Function() done) async {
+  for (var waited = 0; waited < 200 && !done(); waited++) {
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+  }
+  await _settle();
+}
+
+bool _refused() =>
+    playbackExclusiveStatus.value == ExclusiveOutputStatus.unavailable;
+
 void main() {
   late FakeMpvEngine engine;
   late MediaKitPlaybackDeck deck;
@@ -850,6 +861,83 @@ void main() {
       expect(engine.volume, closeTo(100, 0.001));
     });
 
+    group('a song that never starts', () {
+      setUp(() {
+        MediaKitPlaybackDeck.debugStallTimeout = const Duration(
+          milliseconds: 60,
+        );
+      });
+      tearDown(() => MediaKitPlaybackDeck.debugStallTimeout = null);
+
+      test('plays shared where it was', () async {
+        playbackExclusiveOutput.value = true;
+        await deck.configureOutput();
+        await deck.setFileSource('/song.flac');
+        await deck.resume();
+        engine.calls.clear();
+        // The driver took the stream and never started it: no position,
+        // and no error from mpv.
+        await _settleOnce(_refused);
+        expect(engine.calls.where((call) => !call.contains('af')), [
+          ['set', 'audio-exclusive', 'no'],
+          ['clearNext'],
+          ['set', 'gapless-audio', 'no'],
+          ['open', '/song.flac'],
+          ['play'],
+        ]);
+        expect(
+          playbackExclusiveStatus.value,
+          ExclusiveOutputStatus.unavailable,
+        );
+        expect(deck.state, PlaybackDeckState.playing);
+      });
+
+      test('a moving, waiting or paused song keeps exclusive mode', () async {
+        playbackExclusiveOutput.value = true;
+        await deck.configureOutput();
+        await deck.setFileSource('/song.flac');
+        await deck.resume();
+        final playing = Timer.periodic(const Duration(milliseconds: 5), (_) {
+          engine.position += const Duration(milliseconds: 5);
+        });
+        await _settle();
+        playing.cancel();
+
+        // A stream that waits for data has not stalled.
+        engine.properties['paused-for-cache'] = 'yes';
+        await _settle();
+        engine.properties.remove('paused-for-cache');
+
+        // Nor has a paused song.
+        await deck.pause();
+        await _settle();
+
+        expect(engine.properties['audio-exclusive'], 'yes');
+        expect(engine.calls.where((call) => call[0] == 'open'), hasLength(1));
+        expect(playbackExclusiveStatus.value, ExclusiveOutputStatus.active);
+      });
+
+      test('a song this engine cannot decode is not the output', () async {
+        playbackExclusiveOutput.value = true;
+        await deck.configureOutput();
+        await deck.setFileSource('/dolby.m4a');
+        engine.errorEvents.add((
+          prefix: 'ad',
+          text: "Failed to initialize a decoder for codec 'ac4'.",
+        ));
+        await deck.resume();
+        await _settle();
+        expect(engine.properties['audio-exclusive'], 'yes');
+        expect(playbackExclusiveStatus.value, ExclusiveOutputStatus.active);
+
+        // The next song is watched again.
+        await deck.setFileSource('/song.flac');
+        await deck.resume();
+        await _settleOnce(_refused);
+        expect(_refused(), isTrue);
+      });
+    });
+
     group('on Windows', () {
       setUp(() {
         debugDefaultTargetPlatformOverride = TargetPlatform.windows;
@@ -941,6 +1029,26 @@ void main() {
         await deck.setFileSource('/next.flac');
         expect(engine.properties['audio-exclusive'], 'yes');
         expect(playbackExclusiveStatus.value, ExclusiveOutputStatus.active);
+      });
+
+      test('a device that never starts a song counts as refusing', () async {
+        MediaKitPlaybackDeck.debugStallTimeout = const Duration(
+          milliseconds: 60,
+        );
+        addTearDown(() => MediaKitPlaybackDeck.debugStallTimeout = null);
+        playbackExclusiveOutput.value = true;
+        await deck.configureOutput();
+        await deck.setFileSource('/song.flac');
+        await deck.resume();
+        await _settleOnce(_refused);
+        expect(_refused(), isTrue);
+
+        // The next song plays shared there at once.
+        engine.calls.clear();
+        await deck.configureOutput();
+        await deck.setFileSource('/next.flac');
+        expect(opens(), 1);
+        expect(engine.properties['audio-exclusive'], 'no');
       });
 
       test(

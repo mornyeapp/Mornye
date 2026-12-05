@@ -423,6 +423,30 @@ class MediaKitPlaybackDeck implements PlaybackDeck, QueuedPlaybackDeck {
   /// The reopening of a source whose exclusive output failed, while it runs.
   Future<void>? _fallback;
 
+  /// Some drivers take an exclusive stream and never start it, and mpv
+  /// reports nothing: a song that should play but has not moved for this
+  /// long counts as a refusal. A laptop's speakers did so at times while
+  /// Windows' spatial audio was on.
+  static const _stallTimeout = Duration(seconds: 3);
+
+  /// Tests shorten [_stallTimeout].
+  @visibleForTesting
+  static Duration? debugStallTimeout;
+
+  /// Checks per [_stallTimeout]. Counting checks rather than reading a clock
+  /// keeps an app that was busy for a moment from looking stalled.
+  static const _stallChecks = 6;
+
+  Timer? _stallTimer;
+
+  /// The position at the last stall check, and the checks since it moved.
+  Duration? _stallPosition;
+  int _stillChecks = 0;
+
+  /// The current source's audio has no decoder in this engine (AC-4 in
+  /// libmpv): it stands still whatever the output does.
+  bool _undecodable = false;
+
   /// From an exclusive failure until its source opens again: the rest of
   /// that failure's reports are not errors of the source.
   bool _refusing = false;
@@ -513,6 +537,7 @@ class MediaKitPlaybackDeck implements PlaybackDeck, QueuedPlaybackDeck {
         _nextSource = null;
         _source = source;
         _seekedTo = null;
+        _undecodable = false;
         _duration = null;
         _gain = volume;
         // The on_load hook blocks event delivery. Use the synchronous native
@@ -571,7 +596,61 @@ class MediaKitPlaybackDeck implements PlaybackDeck, QueuedPlaybackDeck {
   void _setState(PlaybackDeckState value) {
     _state = value;
     _syncPositionTimer();
+    _syncStallWatch();
     if (!_disposed) _states.add(value);
+  }
+
+  bool get _mayStall =>
+      !_disposed &&
+      _exclusive &&
+      !_undecodable &&
+      _releasedAt == null &&
+      _state == PlaybackDeckState.playing;
+
+  /// Watches the position while a song should play in exclusive mode.
+  void _syncStallWatch() {
+    if (!_mayStall) {
+      _stallTimer?.cancel();
+      _stallTimer = null;
+      return;
+    }
+    if (_stallTimer != null) return;
+    final timeout = debugStallTimeout ?? _stallTimeout;
+    _stallPosition = null;
+    _stillChecks = 0;
+    _stallTimer = Timer.periodic(
+      timeout ~/ _stallChecks,
+      (_) => unawaited(_checkStall()),
+    );
+  }
+
+  Future<void> _checkStall() async {
+    if (!_mayStall) {
+      _syncStallWatch();
+      return;
+    }
+    final position = _engine.position;
+    if (position != _stallPosition ||
+        _pendingLoad != null ||
+        _fallback != null) {
+      // Moving, or opening a source: the wait starts again.
+      _stallPosition = position;
+      _stillChecks = 0;
+      return;
+    }
+    if (++_stillChecks < _stallChecks) return;
+    // A stream that waits for data has not stalled.
+    if (await _engine.getProperty('paused-for-cache') == 'yes') {
+      _stillChecks = 0;
+      return;
+    }
+    if (!_mayStall || _fallback != null || _engine.position != position) {
+      return;
+    }
+    _log.w('Exclusive output played nothing; the song plays shared');
+    _fallback ??= _fallBackToShared()
+        .catchError((Object error) => _log.w('Shared output fallback: $error'))
+        .whenComplete(() => _fallback = null);
   }
 
   // "Option af: lavfi-x doesn't exist." and "Error parsing option af".
@@ -650,6 +729,10 @@ class MediaKitPlaybackDeck implements PlaybackDeck, QueuedPlaybackDeck {
       }
       return;
     }
+    if (error.prefix == 'ad' &&
+        error.text.startsWith('Failed to initialize a decoder')) {
+      _undecodable = true;
+    }
     // FFmpeg can reject an ID3 text field while the audio still opens.
     // Apply the same source-error policy during preparation and playback.
     if (!_isSourceError(error)) {
@@ -711,6 +794,7 @@ class MediaKitPlaybackDeck implements PlaybackDeck, QueuedPlaybackDeck {
     if (_disposed) return true;
     _releasedAt ??= _engine.position;
     _syncPositionTimer();
+    _syncStallWatch();
     final watch = Stopwatch()..start();
     try {
       await _engine.stop();
@@ -833,6 +917,7 @@ class MediaKitPlaybackDeck implements PlaybackDeck, QueuedPlaybackDeck {
     if (!reload && _state != PlaybackDeckState.stopped) return;
     _output = target;
     _exclusive = target != _outputFor(exclusive: false);
+    _syncStallWatch();
     playbackExclusiveStatus.value = refused
         ? ExclusiveOutputStatus.unavailable
         : ExclusiveOutputStatus.pending;
@@ -865,6 +950,7 @@ class MediaKitPlaybackDeck implements PlaybackDeck, QueuedPlaybackDeck {
       final shared = _outputFor(exclusive: false);
       _output = shared;
       _exclusive = false;
+      _syncStallWatch();
       playbackExclusiveStatus.value = ExclusiveOutputStatus.unavailable;
       // Windows applies its volume to the shared output again.
       await _modeVolumeChanged();
@@ -977,6 +1063,7 @@ class MediaKitPlaybackDeck implements PlaybackDeck, QueuedPlaybackDeck {
     _releasedAt = null;
     _source = source;
     _seekedTo = null;
+    _undecodable = false;
     String? error;
     try {
       // The output the player configured while the previous song played.
@@ -1247,6 +1334,7 @@ class MediaKitPlaybackDeck implements PlaybackDeck, QueuedPlaybackDeck {
     playbackOutputDevice.removeListener(_outputDeviceChanged);
     _equalizerTimer?.cancel();
     _positionTimer?.cancel();
+    _stallTimer?.cancel();
     reportEqualizerError(playerId, null);
     await stop();
     _setState(PlaybackDeckState.disposed);
