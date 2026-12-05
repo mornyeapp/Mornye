@@ -37,6 +37,15 @@ const _phone = 'phone-1';
 
 String _fileId(int i) => i.toRadixString(16).padLeft(32, '0');
 
+/// Waits until [cond] holds (up to 5 s) with real timers, so file I/O can
+/// finish; a fixed number of event-queue turns is not enough on a slow CI.
+Future<void> waitFor(bool Function() cond) async {
+  final end = DateTime.now().add(const Duration(seconds: 5));
+  while (!cond() && DateTime.now().isBefore(end)) {
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+  }
+}
+
 void main() {
   late Directory root;
   late Directory received;
@@ -277,6 +286,11 @@ void main() {
       final phone = sources();
       final name = '${_fileId(1)}.m4a';
       final resolved = phone.resolve(sourceId, name);
+      await waitFor(() => sent.isNotEmpty);
+      expect(
+        phone.onMessage(_phone, {...sendingMessage(name), 'streamable': false}),
+        isTrue,
+      );
       await until(() => sent.isNotEmpty);
       phone.onMessage(_phone, {...sendingMessage(name), 'streamable': false});
       var done = false;
@@ -742,7 +756,7 @@ void main() {
         final phone = sources();
         final name = '${_fileId(1)}.flac';
         final pending = phone.metadata(sourceId, name);
-        await pumpEventQueue();
+        await waitFor(() => sent.isNotEmpty);
         expect(sent, hasLength(1));
         final request = sent.single;
         expect(request.deviceId, _phone);

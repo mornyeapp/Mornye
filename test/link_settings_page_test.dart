@@ -25,6 +25,7 @@ import 'package:mornye/widgets/link/link_row_action.dart';
 import 'package:mornye/widgets/link/link_transfer_tile.dart';
 import 'package:mornye/widgets/link/link_transfers_view.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
+import 'package:mornye/widgets/settings_group.dart' show SettingsItem;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/link_client_fakes.dart';
@@ -639,6 +640,124 @@ void main() {
       await tester.pump();
     });
 
+    testWidgets('each computer row separates connection and destination', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(800, 2400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final harness = await pumpPage(tester);
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(LinkSettingsPage)),
+      );
+      final controller = container.read(linkClientControllerProvider.notifier);
+      await controller.pair(linkTestTarget('a'), '123456');
+      await controller.pair(linkTestTarget('b', host: '10.0.0.3'), '654321');
+      await controller.pair(linkTestTarget('c', host: '10.0.0.4'), '987654');
+      await _settle(tester);
+      final a = harness.sessions.firstWhere(
+        (session) => session.server.serverId == 'a',
+      );
+      final b = harness.sessions.firstWhere(
+        (session) => session.server.serverId == 'b',
+      );
+      a.emit(LinkConnectionState.connected);
+      b.emit(LinkConnectionState.connected);
+      await controller.setActive('b');
+      await _settle(tester);
+
+      final rowA = find.ancestor(
+        of: find.text('Desktop a'),
+        matching: find.byType(SettingsItem),
+      );
+      final rowB = find.ancestor(
+        of: find.text('Desktop b'),
+        matching: find.byType(SettingsItem),
+      );
+      final rowC = find.ancestor(
+        of: find.text('Desktop c'),
+        matching: find.byType(SettingsItem),
+      );
+      expect(
+        find.descendant(
+          of: rowA,
+          matching: find.text('${_l10n.linkStateConnected} · 10.0.0.2'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: rowB,
+          matching: find.text('${_l10n.linkStateConnected} · 10.0.0.3'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: rowC,
+          matching: find.text('${_l10n.linkStateDisconnected} · 10.0.0.4'),
+        ),
+        findsOneWidget,
+      );
+      expect(tester.widget<SettingsItem>(rowA).onTap, isNull);
+      expect(tester.widget<SettingsItem>(rowC).onTap, isNotNull);
+      await tester.tap(find.text('Desktop c'));
+      await _settle(tester);
+      expect(
+        harness.sessions
+            .singleWhere((session) => session.server.serverId == 'c')
+            .calls,
+        contains('reconnect'),
+      );
+      expect(container.read(linkClientControllerProvider).activeServerId, 'b');
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump();
+    });
+
+    testWidgets('paired computers cannot be activated from Link settings', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(800, 2400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final harness = await pumpPage(tester);
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(LinkSettingsPage)),
+      );
+      final record = await container
+          .read(linkClientControllerProvider.notifier)
+          .pair(linkTestTarget('a'), '123456');
+      await _settle(tester);
+      harness.sessions.single.emit(LinkConnectionState.connected);
+      await _settle(tester);
+
+      expect(
+        container.read(linkClientControllerProvider).activeServerId,
+        isNull,
+      );
+      expect(
+        find.text('${_l10n.linkStateConnected} · 10.0.0.2'),
+        findsOneWidget,
+      );
+      final row = find.ancestor(
+        of: find.text(record.name),
+        matching: find.byType(SettingsItem),
+      );
+      expect(tester.widget<SettingsItem>(row).onTap, isNull);
+      await tester.tap(find.text(record.name));
+      await _settle(tester);
+      expect(
+        container.read(linkClientControllerProvider).activeServerId,
+        isNull,
+      );
+      expect(
+        find.text('${_l10n.linkStateConnected} · 10.0.0.2'),
+        findsOneWidget,
+      );
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump();
+    });
+
     testWidgets('has no Transfers row before a computer is paired', (
       tester,
     ) async {
@@ -785,11 +904,11 @@ void main() {
             ),
           );
           await _settle(tester);
-          await ProviderScope.containerOf(
-                tester.element(find.byType(LinkSettingsPage)),
-              )
-              .read(linkClientControllerProvider.notifier)
-              .pair(linkTestTarget('a'), '123456');
+          final controller = ProviderScope.containerOf(
+            tester.element(find.byType(LinkSettingsPage)),
+          ).read(linkClientControllerProvider.notifier);
+          await controller.pair(linkTestTarget('a'), '123456');
+          await controller.setActive('a');
           await _settle(tester);
           final row = find.byKey(const ValueKey('link-metadata-update-row'));
           expect(find.text('Desktop a'), findsOneWidget);

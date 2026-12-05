@@ -147,6 +147,8 @@ class LinkClientState {
     this.activeServerId,
     this.connection = LinkConnectionState.disconnected,
     this.issue,
+    this.connections = const {},
+    this.issues = const {},
     this.discovered = const [],
     this.discovery = LinkDiscoveryStatus.idle,
     this.localNetworkAvailable = true,
@@ -165,6 +167,12 @@ class LinkClientState {
 
   /// Why the active session last failed, cleared once it connects.
   final LinkSessionIssue? issue;
+
+  /// Independent connection state for every paired computer.
+  final Map<String, LinkConnectionState> connections;
+
+  /// Independent last issue for every paired computer.
+  final Map<String, LinkSessionIssue?> issues;
 
   /// Desktops on the network while discovery runs.
   final List<LinkDiscoveredServer> discovered;
@@ -185,6 +193,11 @@ class LinkClientState {
   LinkDiscoveredServer? discoveredServer(String serverId) =>
       discovered.where((s) => s.serverId == serverId).firstOrNull;
 
+  LinkConnectionState connectionFor(String serverId) =>
+      connections[serverId] ?? LinkConnectionState.disconnected;
+
+  LinkSessionIssue? issueFor(String serverId) => issues[serverId];
+
   /// Whether discovery sees [server] with another certificate than the one
   /// it was paired with.
   bool certificateChanged(LinkServerRecord server) {
@@ -200,6 +213,8 @@ class LinkClientState {
     LinkConnectionState? connection,
     LinkSessionIssue? issue,
     bool clearIssue = false,
+    Map<String, LinkConnectionState>? connections,
+    Map<String, LinkSessionIssue?>? issues,
     List<LinkDiscoveredServer>? discovered,
     LinkDiscoveryStatus? discovery,
     bool? localNetworkAvailable,
@@ -211,6 +226,8 @@ class LinkClientState {
         : activeServerId ?? this.activeServerId,
     connection: connection ?? this.connection,
     issue: clearIssue ? null : issue ?? this.issue,
+    connections: connections ?? this.connections,
+    issues: issues ?? this.issues,
     discovered: discovered ?? this.discovered,
     discovery: discovery ?? this.discovery,
     localNetworkAvailable: localNetworkAvailable ?? this.localNetworkAvailable,
@@ -227,9 +244,16 @@ class LinkClientController extends Notifier<LinkClientState> {
   static const discoveryRefreshInterval = Duration(seconds: 15);
   static const networkDiscoveryDuration = Duration(seconds: 30);
 
-  LinkSession? _session;
-  StreamSubscription<LinkConnectionState>? _stateSubscription;
-  StreamSubscription<Map<String, dynamic>>? _messageSubscription;
+  final Map<String, LinkSession> _sessions = {};
+  final Map<String, StreamSubscription<LinkConnectionState>>
+  _stateSubscriptions = {};
+  final Map<String, StreamSubscription<Map<String, dynamic>>>
+  _messageSubscriptions = {};
+  final Map<String, Timer> _rescans = {};
+
+  /// The live session for [serverId], independent of the selected player
+  /// destination.
+  LinkClientApi? clientFor(String serverId) => _sessions[serverId];
   LinkDiscovery? _discovery;
   AppLifecycleListener? _lifecycle;
   StreamSubscription<void>? _networkSubscription;
@@ -238,7 +262,6 @@ class LinkClientController extends Notifier<LinkClientState> {
   Timer? _networkDiscovery;
   var _discoveryFailures = 0;
   var _restartingDiscovery = false;
-  Timer? _rescan;
   Future<void> _mutation = Future.value();
   Future<void>? _loading;
   LinkDeviceIdentity? _device;
@@ -296,7 +319,10 @@ class LinkClientController extends Notifier<LinkClientState> {
           previous?.showComputerSongs == next.showComputerSongs) {
         return;
       }
-      _rescan?.cancel();
+      for (final timer in _rescans.values) {
+        timer.cancel();
+      }
+      _rescans.clear();
       unawaited(
         _serial(_syncLibrarySources).catchError(
           (Object error) =>
@@ -328,7 +354,8 @@ class LinkClientController extends Notifier<LinkClientState> {
     var active = await store.activeServerId();
     if (_disposed) return;
     if (!servers.any((s) => s.serverId == active)) {
-      active = servers.firstOrNull?.serverId;
+      active = null;
+      await store.setActiveServerId(null);
     }
     state = state.copyWith(
       loaded: true,
@@ -369,70 +396,98 @@ class LinkClientController extends Notifier<LinkClientState> {
 
   /// Replaces the session with one for the active desktop. Runs serialized.
   Future<void> _restartSession() async {
-    final previous = _session;
-    _session = null;
-    await _stateSubscription?.cancel();
-    await _messageSubscription?.cancel();
-    _stateSubscription = null;
-    _messageSubscription = null;
-    _rescan?.cancel();
-    final record = state.activeServer;
-    LinkSession? next;
-    LinkSessionIssue? issue;
-    if (record != null) {
+    final identity = await _identity();
+    if (_disposed) return;
+    final wanted = state.servers.map((server) => server.serverId).toSet();
+    for (final serverId in _sessions.keys.toList()) {
+      if (!wanted.contains(serverId)) {
+        await _stateSubscriptions.remove(serverId)?.cancel();
+        await _messageSubscriptions.remove(serverId)?.cancel();
+        _rescans.remove(serverId)?.cancel();
+        await _sessions.remove(serverId)?.dispose();
+      }
+    }
+
+    final connections = <String, LinkConnectionState>{};
+    final issues = <String, LinkSessionIssue?>{};
+    for (final record in state.servers) {
+      var session = _sessions[record.serverId];
       final connection = await _library.connection(record.connectionId);
-      if (_disposed) {
-        await previous?.dispose();
-        return;
-      }
-      if (connection == null || connection.apiKey.isEmpty) {
-        // The network connection was removed elsewhere: pair again.
-        issue = LinkSessionIssue.unauthorized;
+      if (session == null ||
+          connection == null ||
+          !session.matchesApiKey(connection.apiKey)) {
+        if (_disposed) return;
+        if (session != null) {
+          await _stateSubscriptions.remove(record.serverId)?.cancel();
+          await _messageSubscriptions.remove(record.serverId)?.cancel();
+          _rescans.remove(record.serverId)?.cancel();
+          _sessions.remove(record.serverId);
+          await session.dispose();
+          session = null;
+        }
+        if (connection != null && connection.apiKey.isNotEmpty) {
+          session = _environment.createSession(
+            record,
+            connection.apiKey,
+            identity,
+          );
+          _sessions[record.serverId] = session;
+          _stateSubscriptions[record.serverId] = session.connectionStates
+              .listen((_) => _onConnection(session!));
+          _messageSubscriptions[record.serverId] = session.messages.listen(
+            (message) => _onMessage(session!, message),
+          );
+          if (!_connected) {
+            session.pause();
+          }
+          session.start();
+        } else {
+          issues[record.serverId] = LinkSessionIssue.unauthorized;
+        }
       } else {
-        next = _environment.createSession(
-          record,
-          connection.apiKey,
-          await _identity(),
-        );
+        session.updateServer(record);
+      }
+      if (session != null) {
+        connections[record.serverId] = session.connectionState;
+        issues[record.serverId] = session.issue;
+      } else {
+        connections[record.serverId] = LinkConnectionState.disconnected;
       }
     }
-    if (_disposed) {
-      await previous?.dispose();
-      await next?.dispose();
-      return;
-    }
-    _session = next;
-    if (next != null) {
-      final session = next;
-      _stateSubscription = session.connectionStates.listen(
-        (_) => _onConnection(session),
-      );
-      _messageSubscription = session.messages.listen(
-        (message) => _onMessage(session, message),
-      );
-    }
-    ref.read(linkActiveClientProvider.notifier).set(next);
+
+    final activeId = state.activeServerId;
+    final active = activeId == null ? null : _sessions[activeId];
+    ref.read(linkActiveClientProvider.notifier).set(active);
     state = state.copyWith(
-      connection: next?.connectionState ?? LinkConnectionState.disconnected,
-      issue: issue,
-      clearIssue: issue == null,
+      connections: Map.unmodifiable(connections),
+      issues: Map.unmodifiable(issues),
+      connection: active?.connectionState ?? LinkConnectionState.disconnected,
+      issue: active?.issue ?? issues[activeId],
+      clearIssue: active?.issue == null && issues[activeId] == null,
     );
-    await previous?.dispose();
     unawaited(_syncBackgroundConnection());
-    if (next != null) {
-      if (!_connected) next.pause();
-      next.start();
-    }
     _updateDiscovery();
   }
 
   void _onConnection(LinkSession session) {
-    if (_disposed || !identical(session, _session)) return;
-    final wasConnected = state.connection == LinkConnectionState.connected;
+    if (_disposed || !identical(session, _sessions[session.server.serverId])) {
+      return;
+    }
+    final serverId = session.server.serverId;
+    final wasConnected =
+        state.connectionFor(serverId) == LinkConnectionState.connected;
+    final connections = Map<String, LinkConnectionState>.of(state.connections);
+    final issues = Map<String, LinkSessionIssue?>.of(state.issues);
+    connections[serverId] = session.connectionState;
+    issues[serverId] = session.issue;
     state = state.copyWith(
-      connection: session.connectionState,
-      issue: session.issue,
-      clearIssue: session.issue == null,
+      connections: Map.unmodifiable(connections),
+      issues: Map.unmodifiable(issues),
+      connection: serverId == state.activeServerId
+          ? session.connectionState
+          : state.connection,
+      issue: serverId == state.activeServerId ? session.issue : state.issue,
+      clearIssue: serverId == state.activeServerId && session.issue == null,
     );
     _library.setReachable(
       session.server.connectionId,
@@ -442,8 +497,7 @@ class LinkClientController extends Notifier<LinkClientState> {
     if (!_connected) session.pause();
     _updateDiscovery();
     if (session.connectionState != LinkConnectionState.connected) {
-      _rescan?.cancel();
-      _rescan = null;
+      _rescans.remove(serverId)?.cancel();
     } else if (!wasConnected) {
       // A catalog notification can be lost while the phone is offline or
       // suspended, even when the desktop believes it was delivered.
@@ -472,20 +526,23 @@ class LinkClientController extends Notifier<LinkClientState> {
       );
 
   void _onMessage(LinkSession session, Map<String, dynamic> message) {
-    if (_disposed || !identical(session, _session)) return;
+    if (_disposed || !identical(session, _sessions[session.server.serverId])) {
+      return;
+    }
     if (message['type'] != LinkMessageTypes.catalogChanged) return;
     _scheduleRescan(session);
   }
 
   void _scheduleRescan(LinkSession session) {
+    final serverId = session.server.serverId;
     final connectionId = session.server.connectionId;
-    _rescan?.cancel();
+    _rescans.remove(serverId)?.cancel();
     if (!_showComputerSongs) return;
-    _rescan = Timer(rescanDelay, () {
-      _rescan = null;
+    _rescans[serverId] = Timer(rescanDelay, () {
+      _rescans.remove(serverId);
       if (_disposed ||
           !_showComputerSongs ||
-          !identical(session, _session) ||
+          !identical(session, _sessions[serverId]) ||
           session.connectionState != LinkConnectionState.connected) {
         return;
       }
@@ -516,13 +573,15 @@ class LinkClientController extends Notifier<LinkClientState> {
     }
   }
 
+  Iterable<LinkSession> get _backgroundSessions => _sessions.values.where(
+    (session) => switch (session.issue) {
+      null || LinkSessionIssue.unreachable => true,
+      _ => false,
+    },
+  );
+
   bool get _backgroundConnectionWanted =>
-      _android &&
-      _session != null &&
-      switch (_session!.issue) {
-        null || LinkSessionIssue.unreachable => true,
-        _ => false,
-      };
+      _android && _backgroundSessions.isNotEmpty;
 
   /// Android remains an available playback target even while idle. iOS keeps
   /// its existing playback/transfer lease because its OS can suspend the app.
@@ -533,7 +592,7 @@ class LinkClientController extends Notifier<LinkClientState> {
     final update = _backgroundUpdater;
     if (update == null) return Future.value();
     final name = !_disposed && _backgroundConnectionWanted
-        ? _session!.server.name
+        ? _backgroundSessions.map((session) => session.server.name).join(', ')
         : null;
     // A late start must finish before an unpair/disposal releases its service.
     return _backgroundUpdates = _backgroundUpdates
@@ -555,9 +614,13 @@ class LinkClientController extends Notifier<LinkClientState> {
     change();
     if (_connected == was || _disposed) return;
     if (_connected) {
-      _session?.resume();
+      for (final session in _sessions.values) {
+        session.resume();
+      }
     } else {
-      _session?.pause();
+      for (final session in _sessions.values) {
+        session.pause();
+      }
     }
     if (!_foreground) _updateDiscovery();
   }
@@ -584,12 +647,16 @@ class LinkClientController extends Notifier<LinkClientState> {
 
   void _updateDiscovery() {
     if (_disposed || _restartingDiscovery) return;
-    if (!_connected || !state.localNetworkAvailable || _session == null) {
+    if (!_connected || !state.localNetworkAvailable || _sessions.isEmpty) {
       _networkDiscovery?.cancel();
       _networkDiscovery = null;
     }
-    final reconnecting =
-        _session != null && state.connection != LinkConnectionState.connected;
+    final reconnecting = _sessions.values.any(
+      (session) =>
+          session.connectionState != LinkConnectionState.connected &&
+          (session.issue == null ||
+              session.issue == LinkSessionIssue.unreachable),
+    );
     final wanted =
         _connected &&
         state.localNetworkAvailable &&
@@ -677,8 +744,8 @@ class LinkClientController extends Notifier<LinkClientState> {
           ),
         );
       } else if (!before.contains(server.serverId) &&
-          record.serverId == state.activeServerId) {
-        _session?.reconnectNow();
+          _sessions.containsKey(server.serverId)) {
+        _sessions[server.serverId]?.reconnectNow();
       }
     }
   }
@@ -706,10 +773,8 @@ class LinkClientController extends Notifier<LinkClientState> {
     if (_disposed) return;
     state = state.copyWith(servers: servers);
     final updated = servers.where((s) => s.serverId == serverId).firstOrNull;
-    final session = _session;
-    if (updated != null &&
-        session != null &&
-        serverId == state.activeServerId) {
+    final session = _sessions[serverId];
+    if (updated != null && session != null) {
       session.updateServer(updated);
     }
   }
@@ -728,7 +793,7 @@ class LinkClientController extends Notifier<LinkClientState> {
     if (_disposed) return;
     _networkDiscovery?.cancel();
     _networkDiscovery = null;
-    if (_connected && state.localNetworkAvailable && _session != null) {
+    if (_connected && state.localNetworkAvailable && _sessions.isNotEmpty) {
       // TCP may still look connected after changing Wi-Fi or waking the app.
       // Resolve the desktop again without interrupting a healthy socket.
       _networkDiscovery = Timer(networkDiscoveryDuration, () {
@@ -737,11 +802,12 @@ class LinkClientController extends Notifier<LinkClientState> {
       });
     }
     await _restartDiscovery();
-    if (!_disposed &&
-        _connected &&
-        state.localNetworkAvailable &&
-        state.connection != LinkConnectionState.connected) {
-      _session?.reconnectNow();
+    if (!_disposed && _connected && state.localNetworkAvailable) {
+      for (final session in _sessions.values) {
+        if (session.connectionState != LinkConnectionState.connected) {
+          session.reconnectNow();
+        }
+      }
     }
   }
 
@@ -769,13 +835,23 @@ class LinkClientController extends Notifier<LinkClientState> {
     if (_disposed) return;
     _discoveryBlocked = false;
     await _restartDiscovery();
-    _session?.reconnectNow();
+    for (final session in _sessions.values) {
+      session.reconnectNow();
+    }
   }
 
-  /// Retries the active desktop now.
+  /// Retries every paired desktop now.
   void retry() {
     unawaited(_restartDiscovery());
-    _session?.reconnectNow();
+    for (final session in _sessions.values) {
+      session.reconnectNow();
+    }
+  }
+
+  /// Retries one paired desktop without changing the player destination.
+  void retryServer(String serverId) {
+    unawaited(_restartDiscovery());
+    _sessions[serverId]?.reconnectNow();
   }
 
   /// Reads a desktop's `info` before asking for its PIN.
@@ -814,8 +890,10 @@ class LinkClientController extends Notifier<LinkClientState> {
     if (_disposed || connection == null || connection.apiKey.isEmpty) {
       return false;
     }
-    final active = state.activeServerId == record.serverId;
-    if (active && state.issue == LinkSessionIssue.unauthorized) return false;
+    if (record.serverId == state.activeServerId &&
+        state.issueFor(record.serverId) == LinkSessionIssue.unauthorized) {
+      return false;
+    }
     await _move(
       record.serverId,
       target.address,
@@ -823,14 +901,7 @@ class LinkClientController extends Notifier<LinkClientState> {
       typed: typed,
     );
     if (_disposed) return false;
-    if (!active) {
-      await _store.setActiveServerId(record.serverId);
-      if (_disposed) return false;
-      state = state.copyWith(activeServerId: record.serverId);
-      await _restartSession();
-    } else {
-      _session?.reconnectNow();
-    }
+    _sessions[record.serverId]?.reconnectNow();
     return true;
   });
 
@@ -877,12 +948,12 @@ class LinkClientController extends Notifier<LinkClientState> {
       final servers = await _store.upsert(record);
       var active = state.activeServerId;
       if (active == null || !servers.any((s) => s.serverId == active)) {
-        active = record.serverId;
-        await _store.setActiveServerId(active);
+        active = null;
+        await _store.setActiveServerId(null);
       }
       if (!_disposed) {
         state = state.copyWith(servers: servers, activeServerId: active);
-        if (active == record.serverId) await _restartSession();
+        await _restartSession();
       }
       return (record, connection);
     });
@@ -910,34 +981,58 @@ class LinkClientController extends Notifier<LinkClientState> {
     }
     await _store.setActiveServerId(serverId);
     if (_disposed) return;
-    state = state.copyWith(activeServerId: serverId);
-    await _restartSession();
+    final session = _sessions[serverId];
+    state = state.copyWith(
+      activeServerId: serverId,
+      connection: session?.connectionState ?? state.connectionFor(serverId),
+      issue: session?.issue ?? state.issueFor(serverId),
+      clearIssue: session?.issue == null && state.issueFor(serverId) == null,
+    );
+    ref.read(linkActiveClientProvider.notifier).set(session);
+    unawaited(_syncBackgroundConnection());
   });
 
   /// Forgets a paired desktop. With [removeLibrary] its network connection
   /// and Library source go too; otherwise its music stays browsable.
-  Future<void> forget(String serverId, {required bool removeLibrary}) =>
-      _serial(() async {
-        final record = state.servers
-            .where((s) => s.serverId == serverId)
-            .firstOrNull;
-        if (record == null) return;
-        final servers = await _store.remove(serverId);
-        final wasActive = state.activeServerId == serverId;
-        final active = wasActive
-            ? servers.firstOrNull?.serverId
-            : state.activeServerId;
-        if (wasActive) await _store.setActiveServerId(active);
-        if (!_disposed) {
-          state = state.copyWith(
-            servers: servers,
-            activeServerId: active,
-            clearActiveServer: active == null,
-          );
-          if (wasActive) await _restartSession();
-        }
-        if (removeLibrary) await _library.removeConnection(record.connectionId);
-      });
+  Future<void> forget(
+    String serverId, {
+    required bool removeLibrary,
+  }) => _serial(() async {
+    final record = state.servers
+        .where((s) => s.serverId == serverId)
+        .firstOrNull;
+    if (record == null) return;
+    final servers = await _store.remove(serverId);
+    final wasActive = state.activeServerId == serverId;
+    final active = wasActive ? null : state.activeServerId;
+    if (wasActive) await _store.setActiveServerId(active);
+    if (!_disposed) {
+      await _stateSubscriptions.remove(serverId)?.cancel();
+      await _messageSubscriptions.remove(serverId)?.cancel();
+      _rescans.remove(serverId)?.cancel();
+      final removedSession = _sessions.remove(serverId);
+      await removedSession?.dispose();
+      final connections = Map<String, LinkConnectionState>.of(state.connections)
+        ..remove(serverId);
+      final issues = Map<String, LinkSessionIssue?>.of(state.issues)
+        ..remove(serverId);
+      final activeSession = active == null ? null : _sessions[active];
+      state = state.copyWith(
+        servers: servers,
+        activeServerId: active,
+        clearActiveServer: active == null,
+        connections: Map.unmodifiable(connections),
+        issues: Map.unmodifiable(issues),
+        connection:
+            activeSession?.connectionState ?? LinkConnectionState.disconnected,
+        issue: activeSession?.issue,
+        clearIssue: activeSession?.issue == null,
+      );
+      ref.read(linkActiveClientProvider.notifier).set(activeSession);
+      unawaited(_syncBackgroundConnection());
+    }
+    if (removeLibrary) await _library.removeConnection(record.connectionId);
+  });
 
   void _dispose() {
     _disposed = true;
@@ -949,15 +1044,25 @@ class LinkClientController extends Notifier<LinkClientState> {
     _discoveryRetry?.cancel();
     _discoveryRefresh?.cancel();
     _networkDiscovery?.cancel();
-    _rescan?.cancel();
-    unawaited(_stateSubscription?.cancel());
-    unawaited(_messageSubscription?.cancel());
+    for (final timer in _rescans.values) {
+      timer.cancel();
+    }
+    _rescans.clear();
+    for (final subscription in _stateSubscriptions.values) {
+      unawaited(subscription.cancel());
+    }
+    for (final subscription in _messageSubscriptions.values) {
+      unawaited(subscription.cancel());
+    }
+    _stateSubscriptions.clear();
+    _messageSubscriptions.clear();
     final discovery = _discovery;
     _discovery = null;
     unawaited(discovery?.stop());
-    final session = _session;
-    _session = null;
-    unawaited(session?.dispose());
+    for (final session in _sessions.values) {
+      unawaited(session.dispose());
+    }
+    _sessions.clear();
   }
 }
 
@@ -965,3 +1070,14 @@ final linkClientControllerProvider =
     NotifierProvider<LinkClientController, LinkClientState>(
       LinkClientController.new,
     );
+
+/// Resolves the live Link session belonging to [serverId]. It does not return
+/// the playback destination, so a song owned by another computer stays routed
+/// to that computer.
+final linkClientForServerProvider = Provider.family<LinkClientApi?, String>((
+  ref,
+  serverId,
+) {
+  ref.watch(linkClientControllerProvider);
+  return ref.read(linkClientControllerProvider.notifier).clientFor(serverId);
+});

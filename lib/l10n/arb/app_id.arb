@@ -11656,8 +11656,6 @@
   "linkStateConnected": "Terhubung",
   "linkStateConnecting": "Menghubungkan...",
   "linkStateDisconnected": "Tidak terhubung",
-  "linkStateInactive": "Ketuk untuk memakai perangkat ini",
-  "linkActive": "Dipakai",
   "linkForget": "Lupakan",
   "linkForgetTitle": "Lupakan {name}?",
   "linkForgetMessage": "Ponsel ini berhenti terhubung ke komputer tersebut. Anda dapat memasangkannya lagi nanti.",

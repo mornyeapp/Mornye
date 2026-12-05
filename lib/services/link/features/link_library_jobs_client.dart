@@ -26,6 +26,8 @@ class LinkLibraryJobsState {
 class LinkLibraryJobsClient extends Notifier<LinkLibraryJobsState> {
   LinkClientApi? _client;
   Timer? _poll;
+  StreamSubscription<Map<String, dynamic>>? _messages;
+  StreamSubscription<LinkConnectionState>? _connections;
   int _revision = 0;
   bool _refreshing = false;
   final _reconciled = <String>{};
@@ -33,29 +35,49 @@ class LinkLibraryJobsClient extends Notifier<LinkLibraryJobsState> {
 
   @override
   LinkLibraryJobsState build() {
-    _refreshing = false;
+    ref.onDispose(_detach);
+    ref.listen(linkPhoneClientProvider, (_, client) => _attach(client));
+    _attach(ref.read(linkPhoneClientProvider), building: true);
+    return const LinkLibraryJobsState();
+  }
+
+  void _detach() {
     _revision++;
-    final client = _client = ref.watch(linkPhoneClientProvider);
-    if (client == null) return const LinkLibraryJobsState();
-    final messages = client.messages.listen((message) {
+    _poll?.cancel();
+    _poll = null;
+    unawaited(_messages?.cancel());
+    unawaited(_connections?.cancel());
+    _messages = null;
+    _connections = null;
+    _client = null;
+    _refreshing = false;
+  }
+
+  void _startClient(LinkClientApi client) {
+    _messages = client.messages.listen((message) {
       if (message['type'] != 'library.job') return;
       try {
         _accept(LinkLibraryJob.fromJson(linkLibraryMap(message['job'])));
       } on Object {
-        /* Ignore malformed messages from an older desktop. */
+        // Ignore malformed messages from an older desktop.
       }
     });
-    final connections = client.connectionStates.listen((connection) {
+    _connections = client.connectionStates.listen((connection) {
       _schedulePoll();
       if (connection == LinkConnectionState.connected) unawaited(refresh());
     });
-    ref.onDispose(() {
-      _poll?.cancel();
-      unawaited(messages.cancel());
-      unawaited(connections.cancel());
-    });
     Future.microtask(refresh);
-    return const LinkLibraryJobsState();
+  }
+
+  void _attach(LinkClientApi? client, {bool building = false}) {
+    if (identical(client, _client)) return;
+    _detach();
+    _client = client;
+    if (!building) state = const LinkLibraryJobsState();
+    if (client == null) {
+      return;
+    }
+    _startClient(client);
   }
 
   Future<void> refresh() async {

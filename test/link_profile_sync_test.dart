@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mornye/providers/user_profile_provider.dart';
+import 'package:mornye/services/link/client/link_client_controller.dart';
 import 'package:mornye/services/link/link_client_api.dart';
 import 'package:mornye/services/link/link_host_router.dart';
 import 'package:mornye/services/link/sync/link_profile_sync.dart';
@@ -147,9 +148,9 @@ const _timing = LinkSoundSyncSettings(
   messageDebounce: Duration(milliseconds: 10),
 );
 
-Future<void> _eventually(bool Function() condition) async {
+Future<void> _eventually(FutureOr<bool> Function() condition) async {
   for (var attempt = 0; attempt < 300; attempt++) {
-    if (condition()) return;
+    if (await condition()) return;
     await Future<void>.delayed(const Duration(milliseconds: 10));
   }
   fail('Timed out waiting for profile sync');
@@ -180,6 +181,9 @@ Future<_Side> _side(_Clock clock, {bool enabled = false}) async {
   final store = _ProfileStore(await linkSyncTempDirectory(), clock.call);
   final container = ProviderContainer(
     overrides: [
+      linkClientForServerProvider.overrideWith(
+        (ref, _) => ref.watch(linkActiveClientProvider),
+      ),
       userProfileStoreProvider.overrideWithValue(store),
       linkProfileSyncProvider.overrideWith(
         (ref) => LinkSoundSync(
@@ -222,8 +226,8 @@ Future<void> _edit(
 _FakeClient _connect(_Side phone, _Side desk) {
   final client = _FakeClient(desk.container.read(_deskRouter));
   addTearDown(client.close);
-  phone.container.read(linkProfileSyncRunnerProvider);
   phone.container.read(linkActiveClientProvider.notifier).set(client);
+  phone.container.read(linkProfileSyncRunnerForServerProvider('desk-1'));
   return client;
 }
 
@@ -292,7 +296,7 @@ void main() {
       await _edit(phone, name: 'Ann', photo: _png(1));
       final client = _connect(phone, desk);
       await phone.container
-          .read(linkProfileSyncRunnerProvider.notifier)
+          .read(linkProfileSyncRunnerForServerProvider('desk-1').notifier)
           .syncNow();
       client.pushed.add({
         'type': LinkSoundSyncMessages.preferencesChanged,
@@ -325,7 +329,7 @@ void main() {
 
       // A second round moves no picture.
       await phone.container
-          .read(linkProfileSyncRunnerProvider.notifier)
+          .read(linkProfileSyncRunnerForServerProvider('desk-1').notifier)
           .syncNow();
       expect(client.posts, hasLength(3));
       expect(client.posts.last.containsKey('photo'), isFalse);
@@ -382,12 +386,11 @@ void main() {
       final phone = await _side(clock, enabled: true);
       await _edit(desk, name: 'Desk name', photo: _png(3));
       await _edit(phone, name: 'Phone name', photo: _png(4));
-      final deskPhotoBefore = desk.store.profile.photoPath;
       _connect(phone, desk);
       await _eventually(
-        () =>
+        () async =>
             desk.store.profile.name == 'Phone name' &&
-            desk.store.profile.photoPath != deskPhotoBefore,
+            orderedEquals(_png(4)).matches(await _photo(desk), {}),
       );
       expect(await _photo(desk), _png(4));
       expect(phone.store.profile.name, 'Phone name');

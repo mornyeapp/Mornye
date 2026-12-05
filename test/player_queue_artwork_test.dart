@@ -31,6 +31,10 @@ void main() {
   setUp(() async {
     directory = await Directory.systemTemp.createTemp('queue_artwork_');
     extracted = [];
+    await DownloadedEmbeddedCoverResolver.resetMemoryStateForTesting(
+      preservePersistentFiles: true,
+    );
+    DownloadedEmbeddedCoverResolver.setPersistentCacheDirectoryForTesting(null);
     DownloadedEmbeddedCoverResolver.setPersistentCacheDirectoryForTesting(
       Directory('${directory.path}/previews'),
     );

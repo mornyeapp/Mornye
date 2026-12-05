@@ -1156,6 +1156,25 @@ void main() {
       expect(desktop.posts.single.body['action'], LinkActions.pause);
     });
 
+    test('forgetting the destination resets remote playback mode', () {
+      final switching = ProviderContainer(
+        overrides: [
+          linkPhoneClientProvider.overrideWith(
+            (ref) => ref.watch(linkActiveClientProvider),
+          ),
+          musicPlayerRuntimeProvider.overrideWithValue(runtime),
+        ],
+      );
+      addTearDown(switching.dispose);
+      switching.read(linkActiveClientProvider.notifier).set(client);
+      switching.listen(linkPlaysOnDesktopProvider, (_, _) {});
+      switching.read(linkPlaysOnDesktopProvider.notifier).set(true);
+      expect(switching.read(linkPlaysOnDesktopProvider), isTrue);
+
+      switching.read(linkActiveClientProvider.notifier).set(null);
+      expect(switching.read(linkPlaysOnDesktopProvider), isFalse);
+    });
+
     test('a phone the desktop pauses follows it', () async {
       final desktop = FakeLinkClient(
         onGet: (op, query) => _state(playing: false)['state'],

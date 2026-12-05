@@ -291,10 +291,9 @@ final linkProfileSyncGroup = LinkSyncGroup(
   carrier: linkProfileCarrierProvider,
 );
 
-/// Runs the profile group on phones; the app root keeps it alive.
-final linkProfileSyncRunnerProvider =
-    NotifierProvider<LinkPreferenceSyncRunner, void>(
-      () => LinkPreferenceSyncRunner(linkProfileSyncGroup),
+final linkProfileSyncRunnerForServerProvider =
+    NotifierProvider.family<LinkPreferenceSyncRunner, void, String>(
+      (serverId) => LinkPreferenceSyncRunner(linkProfileSyncGroup, serverId),
     );
 
 /// Registers the profile exchange on the host's [router] and watches this

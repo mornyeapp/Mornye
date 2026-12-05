@@ -156,20 +156,19 @@ final linkSourcePresenceProvider = Provider<LinkSourcePresence>((ref) {
       (state) => (
         loaded: state.loaded,
         servers: state.servers,
-        active: state.activeServer,
-        connection: state.connection,
+        connections: state.connections,
       ),
     ),
     (_, state) {
       final sources = {for (final server in state.servers) server.connectionId};
-      final active = state.active;
       presence.update(
         ready: state.loaded,
         isLink: sources.contains,
         connected: {
-          if (active != null &&
-              state.connection == LinkConnectionState.connected)
-            active.connectionId,
+          for (final server in state.servers)
+            if (state.connections[server.serverId] ==
+                LinkConnectionState.connected)
+              server.connectionId,
         },
       );
     },

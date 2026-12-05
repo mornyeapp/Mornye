@@ -65,12 +65,17 @@ PlayableMedia? linkDesktopPlayable(TrackRef ref, LinkServerRecord? server) {
 /// seconds, then title and artist with the duration within two seconds),
 /// else the desktop song streamed through [server]'s Subsonic connection.
 class LinkTrackResolver {
-  const LinkTrackResolver({required this.lookup, this.server});
+  const LinkTrackResolver({
+    required this.lookup,
+    this.server,
+    this.servers = const {},
+  });
 
   final LinkLibraryLookup lookup;
 
   /// The paired desktop, whose song ids the phone can stream.
   final LinkServerRecord? server;
+  final Map<String, LinkServerRecord> servers;
 
   static const durationToleranceMs = 2000;
 
@@ -112,12 +117,16 @@ class LinkTrackResolver {
       if (media != null) return media;
     }
 
-    final desktop = linkDesktopPlayable(ref, server);
+    final owner = ref.serverId == null
+        ? server
+        : servers[ref.serverId!] ??
+              (server?.serverId == ref.serverId ? server : null);
+    final desktop = linkDesktopPlayable(ref, owner);
     if (desktop != null) {
       // A row scanned from this desktop already carries its cover and tags.
       for (final track in network) {
         if (track.media.source == desktop.source ||
-            linkDesktopSongId(track.media.source, server!) == ref.songId) {
+            linkDesktopSongId(track.media.source, owner!) == ref.songId) {
           return track.media;
         }
       }
@@ -136,10 +145,15 @@ class LinkTrackResolver {
 /// one is looked up once in the phone's records and remembered; until then
 /// the ref built from the item alone stands in.
 class LinkTrackRefCache {
-  LinkTrackRefCache({required this.lookup, this.server});
+  LinkTrackRefCache({
+    required this.lookup,
+    this.server,
+    this.servers = const {},
+  });
 
   final LinkLibraryLookup lookup;
   final LinkServerRecord? server;
+  final Map<String, LinkServerRecord> servers;
   final _refs = <String, TrackRef>{};
 
   static const _limit = 2000;
@@ -147,16 +161,28 @@ class LinkTrackRefCache {
   static String _key(MediaItem item) =>
       '${item.id}\n${item.extras?['source'] ?? ''}';
 
+  LinkServerRecord? _serverFor(MediaItem item) {
+    final source = item.extras?['source']?.toString();
+    if (source != null) {
+      for (final owner in servers.values) {
+        if (linkDesktopSongId(source, owner) != null) return owner;
+      }
+    }
+    return server;
+  }
+
+  TrackRef _refFor(MediaItem item, {String? isrc}) =>
+      linkTrackRefFromMediaItem(item, server: _serverFor(item), isrc: isrc);
+
   /// The remembered ref for [item], else one built from the item alone.
-  TrackRef refFor(MediaItem item) =>
-      _refs[_key(item)] ?? linkTrackRefFromMediaItem(item, server: server);
+  TrackRef refFor(MediaItem item) => _refs[_key(item)] ?? _refFor(item);
 
   /// The ref for [item] with its record's ISRC and its phone catalog file id.
   Future<TrackRef> resolve(MediaItem item) async {
     final key = _key(item);
     final known = _refs[key];
     if (known != null) return known;
-    var ref = linkTrackRefFromMediaItem(item, server: server);
+    var ref = _refFor(item);
     final source = item.extras?['source']?.toString() ?? '';
     // A desktop song id already names the track on the desktop, and a
     // station, episode or audiobook file has no record or upload to name.
@@ -164,7 +190,7 @@ class LinkTrackRefCache {
       try {
         final record = await lookup.recordFor(id: item.id, source: source);
         if (record?.isrc case final isrc?) {
-          ref = linkTrackRefFromMediaItem(item, server: server, isrc: isrc);
+          ref = _refFor(item, isrc: isrc);
         }
       } on Object {
         // A failed lookup leaves the ref without an ISRC.
@@ -191,7 +217,7 @@ class LinkTrackRefCache {
     var changed = false;
     for (final item in items.toList()) {
       if (_refs.containsKey(_key(item))) continue;
-      final before = linkTrackRefFromMediaItem(item, server: server);
+      final before = _refFor(item);
       if (await resolve(item) != before) changed = true;
     }
     return changed;

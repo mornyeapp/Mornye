@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/listening_rewind_provider.dart';
 import 'package:mornye/providers/listening_statistics_provider.dart';
+import 'package:mornye/services/link/client/link_client_controller.dart';
 import 'package:mornye/services/link/link_client_api.dart';
 import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/services/link/sync/link_collection_sync_store.dart';
@@ -122,6 +123,9 @@ String _prefsKey(String serverId, String name) => 'link_sync_${serverId}_$name';
 ///
 /// App-lifetime on phones: the app root keeps it alive.
 class LinkSyncRunner extends Notifier<LinkSyncStatus> {
+  LinkSyncRunner([this._serverId]);
+
+  final String? _serverId;
   LinkClientApi? _client;
   ProviderSubscription<LibraryCollectionsState>? _collections;
   StreamSubscription<LinkConnectionState>? _states;
@@ -136,8 +140,11 @@ class LinkSyncRunner extends Notifier<LinkSyncStatus> {
   @override
   LinkSyncStatus build() {
     ref.onDispose(_detach);
-    ref.listen(linkActiveClientProvider, (_, client) => _attach(client));
-    final client = ref.read(linkActiveClientProvider);
+    final clientProvider = _serverId == null
+        ? linkActiveClientProvider
+        : linkClientForServerProvider(_serverId);
+    ref.listen(clientProvider, (_, client) => _attach(client));
+    final client = ref.read(clientProvider);
     _attach(client, building: true);
     return LinkSyncStatus(serverId: client?.server.serverId);
   }
@@ -464,6 +471,7 @@ class LinkSyncRunner extends Notifier<LinkSyncStatus> {
   }
 }
 
-final linkSyncRunnerProvider = NotifierProvider<LinkSyncRunner, LinkSyncStatus>(
-  LinkSyncRunner.new,
-);
+final linkSyncRunnerForServerProvider =
+    NotifierProvider.family<LinkSyncRunner, LinkSyncStatus, String>(
+      (serverId) => LinkSyncRunner(serverId),
+    );

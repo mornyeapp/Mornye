@@ -51,6 +51,13 @@ class FakeLinkSession implements LinkSession {
   @override
   LinkSessionIssue? issue;
 
+  @override
+  bool matchesApiKey(String apiKey) => this.apiKey == apiKey;
+
+  bool get hasStateListener => _states.hasListener;
+
+  bool get hasMessageListener => _messages.hasListener;
+
   void emit(LinkConnectionState state, [LinkSessionIssue? reason]) {
     connectionState = state;
     issue = reason;
@@ -326,6 +333,8 @@ class LinkClientHarness {
       container.read(linkClientControllerProvider.notifier);
   LinkClientState get state => container.read(linkClientControllerProvider);
   LinkClientApi? get active => container.read(linkActiveClientProvider);
+  LinkClientApi? clientFor(String serverId) =>
+      container.read(linkClientForServerProvider(serverId));
 
   /// Keeps the controller alive, as the app root does, and waits for it to
   /// load.

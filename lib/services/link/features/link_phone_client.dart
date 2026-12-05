@@ -7,11 +7,14 @@ import 'package:mornye/utils/desktop_platform.dart';
 /// [debugDesktopPlatformOverride].
 bool get isLinkPhonePlatform => !isDesktopPlatform;
 
-/// The paired desktop's name for labels such as "Play on Studio PC".
-String linkDesktopName(LinkClientApi client) {
-  final name = client.server.name.trim();
+/// The paired server's display name, with the shared fallback when unnamed.
+String linkServerName(LinkServerRecord server) {
+  final name = server.name.trim();
   return name.isEmpty ? 'Mornye' : name;
 }
+
+/// The paired desktop's name for labels such as "Play on Studio PC".
+String linkDesktopName(LinkClientApi client) => linkServerName(client.server);
 
 /// The paired desktop's session on a phone, or null when none is paired or
 /// this is the desktop app. Phone UI shows link actions only while it is set.
