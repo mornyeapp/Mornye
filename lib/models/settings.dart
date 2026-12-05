@@ -444,7 +444,8 @@ class AppSettings {
   final bool swipeToQueue;
 
   /// Library artists without a picture are looked up by name through the
-  /// extensions as their rows show. A chosen picture shows either way.
+  /// extensions as their rows show. A chosen picture shows either way. Off
+  /// unless chosen: a namesake with the same name lends the wrong face.
   final bool libraryArtistPictures;
 
   /// What a tap on a Library song row with a play button does:
@@ -791,7 +792,7 @@ class AppSettings {
     this.showAlbumTrackFormat = false,
     this.albumTrackTime = AlbumTrackTime.compact,
     this.swipeToQueue = true,
-    this.libraryArtistPictures = true,
+    this.libraryArtistPictures = false,
     this.librarySongTap = AppSettings.librarySongTapDetails,
     this.askQualityBeforeDownload = true,
     this.enableLogging = false,

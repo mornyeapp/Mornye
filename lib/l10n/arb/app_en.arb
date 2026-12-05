@@ -4310,7 +4310,7 @@
   "@libraryArtistPictures": {
     "description": "Switch in Settings > Library: artists in the Library get a picture looked up by name through the installed extensions"
   },
-  "libraryArtistPicturesDescription": "Look up a picture for each artist in your Library by name, through your extensions, as you browse. Only an artist with exactly the same name counts. A picture you choose yourself always shows.",
+  "libraryArtistPicturesDescription": "Look up a picture for each artist in your Library by name, through your extensions, as you browse. Only an artist with exactly the same name counts, so another artist with that name can show up. A picture you choose yourself always shows.",
   "@libraryArtistPicturesDescription": {
     "description": "Description of the Find artist pictures switch"
   },

@@ -28,7 +28,8 @@ void main() {
   var resizes = 0;
 
   ProviderContainer container({
-    AppSettings settings = const AppSettings(),
+    // The lookup is off until the person turns it on.
+    AppSettings settings = const AppSettings(libraryArtistPictures: true),
     List<ArtistPictureSource> sources = const [
       (id: 'provider-a', filter: 'artist'),
     ],
@@ -150,7 +151,7 @@ void main() {
   test('nothing is asked while turned off, offline or without an '
       'extension, and the name stays to be asked later', () async {
     for (final pictures in [
-      container(settings: const AppSettings(libraryArtistPictures: false)),
+      container(settings: const AppSettings()),
       container(offline: true),
       container(sources: const []),
     ]) {

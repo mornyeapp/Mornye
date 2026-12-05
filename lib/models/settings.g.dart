@@ -181,7 +181,7 @@ AppSettings _$AppSettingsFromJson(Map<String, dynamic> json) => AppSettings(
       ) ??
       AlbumTrackTime.compact,
   swipeToQueue: json['swipeToQueue'] as bool? ?? true,
-  libraryArtistPictures: json['libraryArtistPictures'] as bool? ?? true,
+  libraryArtistPictures: json['libraryArtistPictures'] as bool? ?? false,
   librarySongTap:
       json['librarySongTap'] as String? ?? AppSettings.librarySongTapDetails,
   askQualityBeforeDownload: json['askQualityBeforeDownload'] as bool? ?? true,
