@@ -521,7 +521,8 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
     );
     // Material plays motion artwork only as the full-screen cover, which its
     // backdrop looks up itself; the card cover stays still.
-    final motion = mornye
+    final customCover = mediaItem.extras?['trackArtwork'] == true;
+    final motion = mornye && !customCover
         ? _watchShownMotion(context, ref, motionSong)
         : (artwork: _shownMotion(null), resolving: false);
     final motionArtwork = motion.artwork;
@@ -1102,7 +1103,7 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
             // only the backdrop.
             child: Consumer(
               builder: (context, ref, _) {
-                final state = materialFullScreen
+                final state = materialFullScreen && !customCover
                     ? _watchMotionArtwork(context, ref, motionSong)
                     : null;
                 final motionArtwork = _shownMotion(state);

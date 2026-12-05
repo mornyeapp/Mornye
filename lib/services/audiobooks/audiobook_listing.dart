@@ -125,19 +125,8 @@ class DocumentTreeAudiobookListing implements AudiobookListing {
   /// The folder document uri of a picked tree uri: the listing call opens
   /// folder documents, and a bare `.../tree/<id>` uri names none.
   @visibleForTesting
-  static String folderDocumentUri(String treeUri) {
-    final uri = Uri.tryParse(treeUri);
-    if (uri == null || uri.scheme != 'content') return treeUri;
-    final segments = uri.pathSegments;
-    if (segments.length == 2 && segments[0] == 'tree') {
-      final trimmed = treeUri.endsWith('/')
-          ? treeUri.substring(0, treeUri.length - 1)
-          : treeUri;
-      final id = trimmed.substring(trimmed.lastIndexOf('/') + 1);
-      return '$trimmed/document/$id';
-    }
-    return treeUri;
-  }
+  static String folderDocumentUri(String treeUri) =>
+      PlatformBridge.safFolderDocumentUri(treeUri);
 
   static bool _wantsStat(String name) {
     final extension = AudiobookNames.extension(name);

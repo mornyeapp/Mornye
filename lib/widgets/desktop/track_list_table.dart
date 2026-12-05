@@ -14,6 +14,7 @@ import 'package:mornye/widgets/preview_button.dart';
 import 'package:mornye/widgets/track_card.dart';
 import 'package:mornye/widgets/track_collection_quick_actions.dart';
 import 'package:mornye/widgets/track_list_tile.dart';
+import 'package:mornye/widgets/track_artwork_thumbnail.dart';
 
 /// The desktop song table for album, playlist and folder [Track] lists, in
 /// place of
@@ -35,6 +36,7 @@ class TrackListTable extends ConsumerStatefulWidget {
     this.albumLayout = false,
     this.albumArtist,
     this.covers,
+    this.artworkSources,
     this.showPreview = false,
     this.onSaveCover,
     this.rowAction,
@@ -92,6 +94,9 @@ class TrackListTable extends ConsumerStatefulWidget {
   /// track's own cover.
   final List<String?>? covers;
 
+  /// Original filenames for matching artwork in a Library collection.
+  final List<String?>? artworkSources;
+
   /// Search results keep the preview button of their phone rows beside the
   /// title.
   final bool showPreview;
@@ -125,6 +130,7 @@ class _TrackListTableState extends ConsumerState<TrackListTable> {
         widget.rowActionPinned != oldWidget.rowActionPinned ||
         widget.numbered != oldWidget.numbered ||
         !listEquals(widget.covers, oldWidget.covers) ||
+        !listEquals(widget.artworkSources, oldWidget.artworkSources) ||
         !listEquals(widget.tracks, oldWidget.tracks) ||
         !listEquals(widget.ids, oldWidget.ids) ||
         !listEquals(widget.isInHistory, oldWidget.isInHistory)) {
@@ -144,6 +150,26 @@ class _TrackListTableState extends ConsumerState<TrackListTable> {
     ) = widget;
     Widget badges(int i) =>
         TrackListTileBadges(track: tracks[i], isInHistory: isInHistory[i]);
+    Widget artwork(int i) {
+      final track = tracks[i];
+      final cover = _Artwork(
+        url: covers != null ? covers[i] : track.coverUrl,
+        title: track.name,
+        onSave: onSaveCover == null ? null : () => widget.onSaveCover?.call(i),
+      );
+      final sources = widget.artworkSources;
+      if (sources == null) return cover;
+      return TrackArtworkThumbnail(
+        source: sources[i] ?? '',
+        title: track.name,
+        artist: track.artistName,
+        album: track.albumName,
+        size: 32,
+        radius: 4,
+        child: cover,
+      );
+    }
+
     final rows = [
       for (var i = 0; i < tracks.length; i++)
         TrackTableRow(
@@ -161,16 +187,7 @@ class _TrackListTableState extends ConsumerState<TrackListTable> {
           duration: tracks[i].duration > 0
               ? Duration(seconds: tracks[i].duration)
               : null,
-          leading: showArtwork
-              ? _Artwork(
-                  url: covers != null ? covers[i] : tracks[i].coverUrl,
-                  title: tracks[i].name,
-                  // Reads the current callback, as the rows outlive it.
-                  onSave: onSaveCover == null
-                      ? null
-                      : () => widget.onSaveCover?.call(i),
-                )
-              : null,
+          leading: showArtwork ? artwork(i) : null,
           titleTrailing: showPreview
               ? Row(
                   mainAxisSize: MainAxisSize.min,

@@ -31,6 +31,7 @@ import 'package:mornye/services/notification_service.dart';
 import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/services/share_intent_service.dart';
 import 'package:mornye/services/cover_cache_manager.dart';
+import 'package:mornye/services/track_artwork_folder.dart';
 import 'package:mornye/services/app_state_database.dart';
 import 'package:mornye/services/app_navigation_service.dart';
 import 'package:mornye/services/app_orientation.dart';
@@ -669,6 +670,7 @@ class _EagerInitializationState extends ConsumerState<EagerInitialization>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _logRefreshRate();
+      unawaited(TrackArtworkFolder.instance.initialize());
       _verificationNotificationSubscription =
           PlatformBridge.verificationNotificationEvents().listen(
             (_) => unawaited(_consumeVerificationNotification()),
@@ -737,6 +739,9 @@ class _EagerInitializationState extends ConsumerState<EagerInitialization>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _logRefreshRate();
+      if (TrackArtworkFolder.instance.enabled) {
+        unawaited(TrackArtworkFolder.instance.refresh());
+      }
       unawaited(_consumeVerificationNotification());
       CoverCacheManager.scheduleMaintenance();
       // Native downloads can finish while Flutter is suspended. Refresh the

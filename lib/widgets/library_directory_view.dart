@@ -36,6 +36,7 @@ import 'package:mornye/widgets/app_refresh_indicator.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
+import 'package:mornye/widgets/track_artwork_thumbnail.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/desktop/desktop_selection.dart';
 import 'package:mornye/widgets/desktop/detail_header.dart';
@@ -1495,13 +1496,20 @@ class _SongArtwork extends StatelessWidget {
       borderRadius: BorderRadius.circular(size > 40 ? 8 : 4),
       child: SizedBox.square(
         dimension: size,
-        child: local == null
-            ? image(item.coverUrl, songFile: item.filePath)
-            : LocalLibraryArtworkBuilder(
-                coverPath: local.coverPath,
-                filePath: local.filePath,
-                builder: (context, cover) => image(cover),
-              ),
+        child: TrackArtworkThumbnail(
+          source: item.historyItem?.originFilePath ?? item.filePath,
+          title: item.trackName,
+          artist: item.artistName,
+          album: item.albumName,
+          size: size,
+          child: local == null
+              ? image(item.coverUrl, songFile: item.filePath)
+              : LocalLibraryArtworkBuilder(
+                  coverPath: local.coverPath,
+                  filePath: local.filePath,
+                  builder: (context, cover) => image(cover),
+                ),
+        ),
       ),
     );
   }

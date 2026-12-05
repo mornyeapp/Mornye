@@ -24,6 +24,10 @@ import 'package:mornye/services/music_player_service.dart'
     show resetAutoplayLearning;
 import 'package:mornye/services/song_analysis.dart';
 import 'package:mornye/services/spatial_audio.dart';
+import 'package:mornye/services/platform_bridge.dart';
+import 'package:mornye/services/track_artwork_folder.dart';
+import 'package:mornye/utils/desktop_folders.dart';
+import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/services/suggestion_outcomes.dart';
 import 'package:mornye/screens/listening_statistics_screen.dart';
 import 'package:mornye/screens/equalizer_screen.dart';
@@ -195,6 +199,8 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
   @override
   void initState() {
     super.initState();
+    TrackArtworkFolder.instance.addListener(_artworkChanged);
+    unawaited(TrackArtworkFolder.instance.initialize());
     WidgetsBinding.instance.addObserver(this);
     _refreshOutputStatus();
     unawaited(_songAnalysis.refreshProgress());
@@ -202,8 +208,51 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
 
   @override
   void dispose() {
+    TrackArtworkFolder.instance.removeListener(_artworkChanged);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  void _artworkChanged() => setState(() {});
+
+  Future<void> _pickTrackArtwork() async {
+    try {
+      final ArtworkDirectory folder;
+      if (Platform.isAndroid) {
+        final result = await PlatformBridge.pickSafTree();
+        final uri = result?['tree_uri'] as String?;
+        if (uri == null || uri.isEmpty) return;
+        folder = (
+          path: uri,
+          name: result?['display_name'] as String? ?? uri,
+          bookmark: '',
+        );
+      } else if (Platform.isIOS) {
+        final picked = await PlatformBridge.pickIosDirectory();
+        if (picked == null) return;
+        folder = (
+          path: picked.path,
+          name: picked.path,
+          bookmark: picked.bookmark,
+        );
+      } else {
+        final path = await pickDesktopDirectoryPath();
+        if (path == null) return;
+        folder = (path: path, name: path, bookmark: '');
+      }
+      await TrackArtworkFolder.instance.select(folder);
+    } catch (error) {
+      if (mounted) {
+        showAppSnackBar(
+          context,
+          content: Text(
+            context.l10n.snackbarFolderPickerFailed(
+              context.friendlyError(error),
+            ),
+          ),
+        );
+      }
+    }
   }
 
   /// How far ranking has learned the listener, and whether that ranks their
@@ -805,6 +854,28 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
             ...settingsSectionSlivers(
               title: context.l10n.motionArtwork,
               children: [
+                SettingsItem(
+                  icon: Icons.folder_outlined,
+                  title: context.l10n.trackArtworkFolder,
+                  subtitle: [
+                    if (TrackArtworkFolder.instance.folder case final folder?)
+                      folder.name,
+                    context.l10n.trackArtworkFolderHint,
+                  ].join('\n'),
+                  onTap: _pickTrackArtwork,
+                ),
+                if (TrackArtworkFolder.instance.enabled) ...[
+                  SettingsItem(
+                    icon: Icons.refresh,
+                    title: context.l10n.trackArtworkRefresh,
+                    onTap: TrackArtworkFolder.instance.refresh,
+                  ),
+                  SettingsItem(
+                    icon: Icons.folder_off_outlined,
+                    title: context.l10n.trackArtworkDisconnect,
+                    onTap: () => TrackArtworkFolder.instance.select(null),
+                  ),
+                ],
                 SettingsSwitchItem(
                   icon: Icons.motion_photos_on_outlined,
                   title: context.l10n.motionArtwork,

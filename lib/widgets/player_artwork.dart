@@ -4,6 +4,8 @@ import 'dart:math' as math;
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/services/cover_cache_manager.dart';
 import 'package:mornye/services/cover_store.dart';
 import 'package:mornye/theme/app_motion.dart';
@@ -19,6 +21,7 @@ class PlayerArtwork extends StatelessWidget {
   /// An HTTP(S) URL, file URI, absolute local artwork path, or `network://`
   /// cover reference.
   final String? artUri;
+  final String? trackAnimation;
   final ColorScheme colorScheme;
   final int? cacheWidth;
   final double iconSize;
@@ -39,6 +42,7 @@ class PlayerArtwork extends StatelessWidget {
   const PlayerArtwork({
     super.key,
     required this.artUri,
+    this.trackAnimation,
     required this.colorScheme,
     this.cacheWidth,
     this.iconSize = 40,
@@ -94,6 +98,30 @@ class PlayerArtwork extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final animation = trackAnimation;
+    if (animation != null &&
+        !MediaQuery.disableAnimationsOf(context) &&
+        TickerMode.of(context)) {
+      return Consumer(
+        builder: (context, ref, _) {
+          if (!ref.watch(
+            settingsProvider.select((s) => s.motionArtworkEnabled),
+          )) {
+            return _still(context);
+          }
+          return Image(
+            key: ValueKey(animation),
+            image: coverImageProvider(animation, cacheWidth: cacheWidth)!,
+            fit: BoxFit.cover,
+            errorBuilder: (_, _, _) => _still(context),
+          );
+        },
+      );
+    }
+    return _still(context);
+  }
+
+  Widget _still(BuildContext context) {
     final motion = crossfade;
     if (motion != null &&
         motion.duration > Duration.zero &&

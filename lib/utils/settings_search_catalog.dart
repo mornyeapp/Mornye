@@ -513,6 +513,12 @@ class SettingsSearchCatalog {
              subtitle: l10n.motionArtworkDescription,
              keywords: const ['canvas', 'video', 'animation'],
            ),
+           SettingsSearchEntry(
+             icon: Icons.folder_outlined,
+             title: l10n.trackArtworkFolder,
+             subtitle: l10n.trackArtworkFolderHint,
+             keywords: const ['custom cover', 'artwork', 'gif', 'webp'],
+           ),
            if (!isDesktopPlatform)
              SettingsSearchEntry(
                icon: Icons.fullscreen,

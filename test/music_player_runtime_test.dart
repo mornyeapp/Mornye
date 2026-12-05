@@ -21,6 +21,8 @@ import 'package:mornye/services/autoplay_ranker.dart';
 import 'package:mornye/services/autoplay_taste.dart';
 import 'package:mornye/services/background_favorites.dart';
 import 'package:mornye/services/cover_store.dart';
+import 'package:mornye/services/track_artwork_folder.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mornye/services/cast_output.dart';
 import 'package:mornye/services/cast_playback_deck.dart' show CastSongRefused;
 import 'package:mornye/services/history_database.dart';
@@ -64,6 +66,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart'
     show databaseFactoryFfi, sqfliteFfiInit;
 
 import 'support/fixed_settings.dart';
+import 'support/animated_cover.dart';
 import 'support/link_fakes.dart';
 import 'support/virtual_time.dart';
 
@@ -5572,6 +5575,46 @@ void main() {
         await directory.delete(recursive: true);
       });
     });
+
+    test(
+      'track artwork overrides the notification while the original NAS cover stays available',
+      () async {
+        SharedPreferences.setMockInitialValues({});
+        const paths = MethodChannel('plugins.flutter.io/path_provider');
+        final messenger =
+            TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+        messenger.setMockMethodCallHandler(paths, (_) async => directory.path);
+        addTearDown(() => messenger.setMockMethodCallHandler(paths, null));
+        final pictures = await Directory('${directory.path}/pictures').create();
+        await File(
+          '${pictures.path}/01.gif',
+        ).writeAsBytes(base64Decode(animatedCoverGif));
+        final artwork = TrackArtworkFolder.instance;
+        await artwork.select((
+          path: pictures.path,
+          name: 'Covers',
+          bookmark: '',
+        ));
+        addTearDown(() => artwork.select(null));
+        final original = Uri.file((await covers.file(cover))!);
+        final handler = await _runtime(
+          coverStore: covers,
+          resolveNetworkSource: resolve,
+          readNetworkMetadata: (_) async => {},
+        ).initialize();
+        await handler.setQueueAndPlay([song]);
+        final item = await shown(
+          handler,
+          (item) => item.extras?['trackArtwork'] == true,
+        );
+        expect(item.artUri!.path, endsWith('.png'));
+        expect(item.extras!['trackArtworkAnimation'], endsWith('.gif'));
+        expect(handler.queue.value.single.artUri, original);
+        await File('${pictures.path}/01.gif').delete();
+        await artwork.refresh();
+        expect(handler.mediaItem.value!.artUri, original);
+      },
+    );
 
     test(
       'a stored cover shows from the first item, the same every play',

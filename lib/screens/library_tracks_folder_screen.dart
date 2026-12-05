@@ -30,6 +30,8 @@ import 'package:mornye/widgets/album_detail_header.dart';
 import 'package:mornye/widgets/header_toolbar_actions.dart';
 import 'package:mornye/widgets/song_share_sheet.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
+import 'package:mornye/widgets/track_artwork_thumbnail.dart';
+import 'package:mornye/services/track_artwork_folder.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/home_pin.dart';
@@ -214,10 +216,19 @@ class _LibraryTracksFolderScreenState
   @override
   void initState() {
     super.initState();
+    TrackArtworkFolder.instance.addListener(_artworkFolderChanged);
     if (widget.mode == LibraryTracksFolderMode.playlist &&
         widget.playlistId != null) {
       Future.microtask(_loadPlaylist);
     }
+  }
+
+  void _artworkFolderChanged() => setState(() {});
+
+  @override
+  void dispose() {
+    TrackArtworkFolder.instance.removeListener(_artworkFolderChanged);
+    super.dispose();
   }
 
   Future<void> _loadPlaylist() async {
@@ -471,6 +482,10 @@ class _LibraryTracksFolderScreenState
         : 0.0;
 
     final inHistory = _folderData.inHistory(existingHistoryKeys);
+    final artworkSources =
+        TrackArtworkFolder.instance.enabled && folderTracks.isNotEmpty
+        ? ref.watch(collectionArtworkSourcesProvider(folderTracks)).value
+        : null;
     final ids = _folderData.ids;
     slideSelectIds = ids;
     // The desktop table builds every row at once, so one lookup answers the
@@ -595,6 +610,7 @@ class _LibraryTracksFolderScreenState
             showArtwork: true,
             showAlbum: true,
             covers: _folderData.desktopCovers(resolvedCovers),
+            artworkSources: artworkSources,
           )
         else
           SliverPadding(
@@ -616,6 +632,7 @@ class _LibraryTracksFolderScreenState
                       index: index,
                       child: _CollectionTrackTile(
                         entry: entry,
+                        artworkSource: artworkSources?[index],
                         mode: widget.mode,
                         folderTracks: folderTracks,
                         trackIndex: index,
@@ -1494,6 +1511,7 @@ class _LibraryTracksFolderScreenState
 
 class _CollectionTrackTile extends ConsumerWidget {
   final CollectionTrackEntry entry;
+  final String? artworkSource;
   final LibraryTracksFolderMode mode;
   final List<Track> folderTracks;
   final int trackIndex;
@@ -1505,6 +1523,7 @@ class _CollectionTrackTile extends ConsumerWidget {
 
   const _CollectionTrackTile({
     required this.entry,
+    this.artworkSource,
     required this.mode,
     required this.folderTracks,
     required this.trackIndex,
@@ -1599,15 +1618,26 @@ class _CollectionTrackTile extends ConsumerWidget {
             final size = context.tokens.coverCompact;
             final cover = ClipRRect(
               borderRadius: context.tokens.borderRadiusThumb,
-              child: effectiveCoverUrl != null && effectiveCoverUrl.isNotEmpty
-                  ? _buildTrackCover(
-                      context,
-                      effectiveCoverUrl,
-                      size,
-                      songFile: inMemoryHistoryItem?.filePath,
-                      hasFile: hasFile,
-                    )
-                  : TrackCoverPlaceholder(size: size),
+              child: TrackArtworkThumbnail(
+                source:
+                    artworkSource ??
+                    inMemoryHistoryItem?.originFilePath ??
+                    inMemoryHistoryItem?.filePath ??
+                    '',
+                title: track.name,
+                artist: track.artistName,
+                album: track.albumName,
+                size: size,
+                child: effectiveCoverUrl != null && effectiveCoverUrl.isNotEmpty
+                    ? _buildTrackCover(
+                        context,
+                        effectiveCoverUrl,
+                        size,
+                        songFile: inMemoryHistoryItem?.filePath,
+                        hasFile: hasFile,
+                      )
+                    : TrackCoverPlaceholder(size: size),
+              ),
             );
             return heroTag != null
                 ? Hero(

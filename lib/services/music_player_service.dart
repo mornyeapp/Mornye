@@ -59,6 +59,7 @@ import 'package:mornye/services/music_haptics.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/int_utils.dart';
 import 'package:mornye/utils/playback_artwork.dart';
+import 'package:mornye/services/track_artwork_folder.dart';
 import 'package:mornye/services/downloaded_embedded_cover_resolver.dart';
 import 'package:mornye/utils/logger.dart';
 import 'package:mornye/services/playable_media.dart';
@@ -545,6 +546,7 @@ class MusicPlayerHandler extends BaseAudioHandler
   void _init() {
     if (_initialized) return;
     _initialized = true;
+    TrackArtworkFolder.instance.addListener(_covers.refreshTrackArtwork);
     _configurePersonalization();
     void recordListening() {
       // Stations, episodes and audiobook files are no listening statistics
@@ -2144,7 +2146,7 @@ class MusicPlayerHandler extends BaseAudioHandler
       _lastPeriodicPersistAt = null;
       _sessionWriter.queueRestored(needsRewrite: queueNeedsRewrite);
       queue.add(List<MediaItem>.unmodifiable(_queueItems));
-      mediaItem.add(_toMediaItem(_media[_index]));
+      _covers.publish(_toMediaItem(_media[_index]));
       _covers.fetchFor(_media[_index]);
       _becameCurrent(_media[_index]);
       if (position > Duration.zero) {
@@ -2777,7 +2779,7 @@ class MusicPlayerHandler extends BaseAudioHandler
       _runtime.personalization.finish();
     }
     _playbackInstance++;
-    mediaItem.add(_toMediaItem(media));
+    _covers.publish(_toMediaItem(media));
     _becameCurrent(media);
     _lastBroadcastPosition = Duration.zero;
     _lastPositionBroadcastAt = null;
@@ -2849,7 +2851,7 @@ class MusicPlayerHandler extends BaseAudioHandler
         if (recovered != null && recovered != media.source) {
           _relocateQueuedSource(media.source, recovered);
           media = _media[_index];
-          mediaItem.add(_toMediaItem(media));
+          _covers.publish(_toMediaItem(media));
         }
       } catch (error) {
         _log.w('Could not resolve a moved download: $error');
@@ -3014,7 +3016,7 @@ class MusicPlayerHandler extends BaseAudioHandler
       // the same metadata twice on every Next. SAF needs this second event so
       // the UI can inspect its temporary local copy.
       if (usingLocalSafCopy) {
-        mediaItem.add(_toMediaItem(_media[_index], resolvedSource: resolved));
+        _covers.publish(_toMediaItem(_media[_index], resolvedSource: resolved));
       }
       _broadcastPosition(effectiveStartPosition, force: true);
       // A source held paused is ready to play, whatever the deck reports.
@@ -3098,8 +3100,10 @@ class MusicPlayerHandler extends BaseAudioHandler
     if (artwork == null || !_isCurrentPlayRequest(generation, media)) return;
     final current = mediaItem.value;
     if (current == null) return;
-    final updated = current.copyWith(artUri: Uri.parse(artwork));
-    mediaItem.add(updated);
+    final updated = _covers
+        .original(current)
+        .copyWith(artUri: Uri.parse(artwork));
+    _covers.publish(updated);
     _media[_index] = PlayableMedia.fromJson({
       ..._media[_index].toJson(),
       'artUri': artwork,
@@ -3131,18 +3135,24 @@ class MusicPlayerHandler extends BaseAudioHandler
         return value.isEmpty ? fallback : value;
       }
 
-      final updated = current.copyWith(
+      final originalItem = _covers.original(current);
+      final updated = originalItem.copyWith(
         title: text('title', current.title),
         artist: text('artist', current.artist ?? ''),
         album: text('album', current.album ?? ''),
-        artUri: cover ?? current.artUri,
+        artUri: cover ?? originalItem.artUri,
         extras: {
-          ...?current.extras,
+          ...?originalItem.extras,
           for (final key in ['bit_depth', 'sample_rate', 'bitrate', 'format'])
             if (metadata[key] != null) key: metadata[key],
         },
       );
-      mediaItem.add(updated);
+      _covers.publish(updated);
+      if (updated.title != current.title ||
+          updated.album != current.album ||
+          updated.artist != current.artist) {
+        _covers.refreshTrackArtwork();
+      }
       _media[_index] = PlayableMedia.fromJson({
         ...media.toJson(),
         'title': updated.title,
@@ -3889,7 +3899,8 @@ class MusicPlayerHandler extends BaseAudioHandler
     if (_disposed || !_media.any((item) => item.source == previous)) return;
     _relocateQueuedSource(previous, replacement);
     if (_index >= 0 && _index < _queueItems.length) {
-      mediaItem.add(_queueItems[_index]);
+      _covers.publish(_queueItems[_index]);
+      _covers.refreshTrackArtwork();
     }
     await _persistSession(position: playbackState.value.position);
   }
@@ -3974,7 +3985,8 @@ class MusicPlayerHandler extends BaseAudioHandler
         }
         final current = mediaItem.value;
         if (i == _index && current != null) {
-          mediaItem.add(replace(current));
+          _covers.publish(replace(_covers.original(current)));
+          _covers.refreshTrackArtwork();
         }
         changed = true;
       }
@@ -4151,6 +4163,7 @@ class MusicPlayerHandler extends BaseAudioHandler
   }
 
   Future<void> _dispose() async {
+    TrackArtworkFolder.instance.removeListener(_covers.refreshTrackArtwork);
     _autoplay.reset();
     _prefetch.stop();
     _disposed = true;

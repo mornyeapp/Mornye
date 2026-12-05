@@ -1,14 +1,74 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mornye/models/settings.dart';
+import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/player_artwork.dart';
 
+import 'support/animated_cover.dart';
+import 'support/fixed_settings.dart';
+
 void main() {
+  testWidgets('track animation follows motion settings and player visibility', (
+    tester,
+  ) async {
+    final folder = await tester.runAsync(() async {
+      final folder = await Directory.systemTemp.createTemp('player-cover-');
+      await File(
+        '${folder.path}/cover.gif',
+      ).writeAsBytes(base64Decode(animatedCoverGif));
+      await File('${folder.path}/poster.png').writeAsBytes(
+        base64Decode(
+          'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR4nGP8zwACTGCSAQANHQEDgslx/wAAAABJRU5ErkJggg==',
+        ),
+      );
+      return folder;
+    });
+    final moving = '${folder!.path}/cover.gif';
+    final poster = '${folder.path}/poster.png';
+    addTearDown(() => folder.delete(recursive: true));
+    for (final (enabled, reduced, visible) in [
+      (true, false, true),
+      (false, false, true),
+      (true, true, true),
+      (true, false, false),
+    ]) {
+      await tester.pumpWidget(
+        ProviderScope(
+          key: ValueKey((enabled, reduced, visible)),
+          overrides: [
+            settingsProvider.overrideWith(
+              () => FixedSettingsNotifier(
+                AppSettings(motionArtworkEnabled: enabled),
+              ),
+            ),
+          ],
+          child: MediaQuery(
+            data: MediaQueryData(disableAnimations: reduced),
+            child: TickerMode(
+              enabled: visible,
+              child: PlayerArtwork(
+                artUri: poster,
+                trackAnimation: moving,
+                colorScheme: const ColorScheme.dark(),
+              ),
+            ),
+          ),
+        ),
+      );
+      final image = tester.widget<Image>(find.byType(Image)).image as FileImage;
+      expect(image.file.path, enabled && !reduced && visible ? moving : poster);
+    }
+    await tester.pumpWidget(const SizedBox());
+  });
+
   Future<List<int>> transitionWidths(
     WidgetTester tester,
     List<Size> sizes,

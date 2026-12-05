@@ -1046,19 +1046,30 @@ extension _QueueTabItemWidgets on _QueueTabState {
     final isDownloaded = item.source == LibraryItemSource.downloaded;
     // Grid badges line up with the card's other corner overlays.
     final badgeInset = size == null ? 4.0 : 0.0;
+    Widget artwork(Widget child) => TrackArtworkThumbnail(
+      source: item.historyItem?.originFilePath ?? item.filePath,
+      title: item.trackName,
+      artist: item.artistName,
+      album: item.albumName,
+      size: size,
+      radius: size == null ? 0 : 8,
+      child: child,
+    );
 
     // Scanned SAF tracks also recover artwork after a transient provider error.
     if (isDownloaded || item.filePath.startsWith('content://')) {
       return OfflineAvailabilityCover(
         item: item,
         inset: badgeInset,
-        child: ValueListenableBuilder<int>(
-          valueListenable: _embeddedCoverListenable(item.filePath),
-          builder: (context, _, child) => _buildUnifiedCoverImageInner(
-            item,
-            colorScheme,
-            isDownloaded,
-            size,
+        child: artwork(
+          ValueListenableBuilder<int>(
+            valueListenable: _embeddedCoverListenable(item.filePath),
+            builder: (context, _, child) => _buildUnifiedCoverImageInner(
+              item,
+              colorScheme,
+              isDownloaded,
+              size,
+            ),
           ),
         ),
       );
@@ -1067,11 +1078,8 @@ extension _QueueTabItemWidgets on _QueueTabState {
     return OfflineAvailabilityCover(
       item: item,
       inset: badgeInset,
-      child: _buildUnifiedCoverImageInner(
-        item,
-        colorScheme,
-        isDownloaded,
-        size,
+      child: artwork(
+        _buildUnifiedCoverImageInner(item, colorScheme, isDownloaded, size),
       ),
     );
   }

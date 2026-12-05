@@ -634,6 +634,7 @@ class _PlayerColumn extends StatelessWidget {
     final corners = BorderRadius.circular(mornye ? 12 : 28);
     final artwork = PlayerArtwork(
       artUri: mediaItem.artUri?.toString(),
+      trackAnimation: mediaItem.extras?['trackArtworkAnimation'] as String?,
       colorScheme: colorScheme,
       iconSize: 96,
       cacheWidth: (decodeSize * MediaQuery.devicePixelRatioOf(context)).round(),

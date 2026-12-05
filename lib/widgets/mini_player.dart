@@ -244,6 +244,7 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
     final settings = ref.read(settingsProvider);
     if (settings.playerCoverStyleFor(mornye: true) == 'fullscreen') return true;
     return mediaKindOf(mediaItem).isSong &&
+        mediaItem.extras?['trackArtwork'] != true &&
         settings.motionArtworkEnabled &&
         !MediaQuery.disableAnimationsOf(context) &&
         ref.read(songMotionArtworkProvider(_motionSong(mediaItem))).value !=
@@ -1215,7 +1216,8 @@ class _MiniPlayerCoverState extends ConsumerState<_MiniPlayerCover> {
       crossfade: playerTrackChangeMotion(context),
     );
     // Motion covers belong to songs' albums.
-    if (!context.isMornye ||
+    if (mediaItem.extras?['trackArtwork'] == true ||
+        !context.isMornye ||
         !mediaKindOf(mediaItem).isSong ||
         !ref.watch(settingsProvider.select((s) => s.motionArtworkEnabled)) ||
         MediaQuery.disableAnimationsOf(context)) {
