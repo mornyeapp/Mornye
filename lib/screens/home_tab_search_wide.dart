@@ -277,13 +277,6 @@ extension _HomeTabSearchWideUI on _HomeTabState {
   }
 
   Widget _buildSearchTopResults(List<Widget> cards) {
-    // A computer sets the picks as flat rows, as its other result rows.
-    if (searchMornyeDesktop(context)) {
-      return _buildSearchDesktopRows(
-        cards.length,
-        (context, index) => cards[index],
-      );
-    }
     final edge = searchCoverEdge(context);
     final height = MediaQuery.textScalerOf(
       context,
@@ -419,6 +412,7 @@ class _SearchTopResultCard extends StatelessWidget {
     required this.onTap,
     this.onLongPress,
     required this.onContextMenu,
+    this.opensPage = false,
   });
 
   static const _artwork = 42.0;
@@ -433,6 +427,9 @@ class _SearchTopResultCard extends StatelessWidget {
   final VoidCallback onTap;
   final VoidCallback? onLongPress;
   final ValueChanged<Offset> onContextMenu;
+
+  /// An album or playlist, which a computer ends in a chevron.
+  final bool opensPage;
 
   @override
   Widget build(BuildContext context) {
@@ -452,13 +449,18 @@ class _SearchTopResultCard extends StatelessWidget {
     final subtitle = artistName.isEmpty
         ? kindLabel
         : '$kindLabel · $artistName';
-    // A computer drops the card: a flat row whose More dots open the menu.
+    // A computer sets the reference app's filled tile.
     if (searchMornyeDesktop(context)) {
-      return _SearchDesktopRow(
-        artwork: _SearchDesktopArtwork(url: coverUrl, icon: placeholderIcon),
+      return _SearchDesktopTile(
+        artwork: _SearchDesktopArtwork(
+          url: coverUrl,
+          icon: placeholderIcon,
+          size: _SearchDesktopTile.artworkSize,
+        ),
         title: title,
         subtitle: subtitle,
         explicit: explicit,
+        chevron: opensPage,
         onTap: onTap,
         onMenu: (anchor) => onContextMenu(anchor.bottomLeft),
       );
@@ -624,6 +626,7 @@ class _SearchTopCollectionCard extends StatelessWidget {
       kindLabel: kindLabel,
       artistName: item.artistName,
       explicit: item.explicit == true,
+      opensPage: true,
       onTap: onTap,
       onContextMenu: (position) => showContextMenu(
         context,

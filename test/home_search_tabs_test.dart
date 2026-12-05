@@ -22,7 +22,8 @@ import 'package:mornye/screens/settings/extensions_page.dart';
 import 'package:mornye/services/library_search.dart';
 import 'package:mornye/services/music_player_service.dart'
     show PlayableMedia, PlaybackResumePreview;
-import 'package:mornye/utils/adaptive_layout.dart' show searchDesktopRowHeight;
+import 'package:mornye/utils/adaptive_layout.dart'
+    show searchDesktopRecentHeight;
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/app_theme.dart';
@@ -1354,10 +1355,18 @@ void main() {
     final second = tester.getRect(find.text('Recent artist 1'));
     expect(second.top, closeTo(first.top, 1));
     expect(second.left, greaterThan(first.right));
-    // Recents are flat 48 pt rows under a 15 pt heading.
+    // Recents are 70 pt filled tiles in one row under a 15 pt heading.
     expect(
       tester.getSize(find.byKey(const ValueKey('artist:recent-0'))).height,
-      searchDesktopRowHeight,
+      searchDesktopRecentHeight,
+    );
+    expect(
+      tester
+          .widget<ListView>(
+            find.descendant(of: cards, matching: find.byType(ListView)),
+          )
+          .scrollDirection,
+      Axis.horizontal,
     );
     expect(
       find.ancestor(

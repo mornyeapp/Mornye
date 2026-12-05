@@ -155,7 +155,7 @@ void main() {
     expect(card('top-playlist-playlist-0'), findsOneWidget);
     final album = tester.getRect(card('top-album-album-0'));
     final playlist = tester.getRect(card('top-playlist-playlist-0'));
-    expect(album.height, searchDesktopRowHeight);
+    expect(album.height, searchTopResultHeight);
     expect(album.top, lessThan(playlist.top));
     expect(playlist.left, greaterThan(album.left));
     final segments = find.textContaining(' · ');

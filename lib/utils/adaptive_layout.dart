@@ -279,6 +279,10 @@ const double searchCoverGap = 16;
 /// The height of a Mornye Top Results card.
 const double searchTopResultHeight = 80;
 
+/// The height of a Recently Searched tile on a Mornye computer, as the
+/// reference app sets its sideways row.
+const double searchDesktopRecentHeight = 70;
+
 /// Mornye Top Results cards across a pane [width] wide.
 int searchTopResultColumns(double width) => width >= 840 ? 3 : 2;
 

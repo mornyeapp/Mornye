@@ -40,6 +40,7 @@ import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/sliver_layout_info_builder.dart';
+import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
@@ -901,12 +902,28 @@ class _HomeTabState extends ConsumerState<HomeTab>
   Widget build(BuildContext context) {
     super.build(context);
 
-    final hasActualResults =
+    final searchText = _showsSearch ? _urlController.text.trim() : '';
+    final hasSearchInput = searchText.isNotEmpty;
+    // Results of a typed query outlive the field when nothing cleared them
+    // with it; under an empty field they are dropped, never shown.
+    final staleResults =
         _showsSearch &&
+        !hasSearchInput &&
+        ref.watch(trackProvider.select((s) => s.hasSearchText));
+    if (staleResults) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _urlController.text.trim().isEmpty) {
+          _resetSearchSurface(clearText: false);
+        }
+      });
+    }
+    final showsResultState = _showsSearch && !staleResults;
+    final hasActualResults =
+        showsResultState &&
         ref.watch(trackProvider.select((s) => s.tracks.isNotEmpty));
     final isLoading =
-        _showsSearch && ref.watch(trackProvider.select((s) => s.isLoading));
-    final searchError = _showsSearch
+        showsResultState && ref.watch(trackProvider.select((s) => s.isLoading));
+    final searchError = showsResultState
         ? ref.watch(trackProvider.select((s) => s.error))
         : null;
     final explicitSearchProvider = _showsSearch
@@ -948,8 +965,6 @@ class _HomeTabState extends ConsumerState<HomeTab>
         );
 
     final colorScheme = Theme.of(context).colorScheme;
-    final searchText = _showsSearch ? _urlController.text.trim() : '';
-    final hasSearchInput = searchText.isNotEmpty;
     final isSearchFocused = _showsSearch && _searchFocusNode.hasFocus;
     // A short query already searched with Enter shows its results.
     final hasShortSearchInput =
@@ -1168,7 +1183,7 @@ class _HomeTabState extends ConsumerState<HomeTab>
               _buildHomeSectionsSliver(sectionMotion),
               if (showExplore) _buildExploreSliver(colorScheme: colorScheme),
               if (showExploreLoading) _buildExploreLoadingSliver(),
-              if (_showsSearch && !showLibraryResults)
+              if (showsResultState && !showLibraryResults)
                 _buildSearchResultsSliver(
                   colorScheme: colorScheme,
                   hasActiveSearchSurface: hasActiveSearchSurface,

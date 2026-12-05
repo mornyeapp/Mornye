@@ -141,9 +141,11 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **One button shape on a computer**: In the Mornye style, the buttons on a song's details page and in the tag editor (Save, Pick Cover, Fetch from Online, Check and the rest) are the same small capsules as in every other panel, instead of smaller squared ones.
 - **Indonesian is complete**: The 314 texts that still showed in English in Indonesian are translated, among them lyrics translation, song identification, Home's mixes, the lyrics share card, missing covers and reorganizing files.
 - **Windows title bar matches the app**: On Windows 11 the title bar and the window's border take the color of Mornye's sidebar, and of the Now Playing page while it is open, instead of the system's gray or accent color. On Windows 10 the bar turns dark or light with the app.
+- **Search results as tiles on a computer**: In the Mornye style, the top results of a search and Recently Searched are rounded tiles instead of plain rows. Recently Searched is one row that scrolls sideways, songs end in a More button, and albums, playlists and artists in an arrow.
 
 ### Fixed
 
+- **Old results under an empty search field**: Search no longer shows the results of an earlier search below Browse and Recently Searched once the field is empty.
 - **Straight columns under an album on a computer**: Suggested songs under an album now keep their preview buttons in one column and line their times up with the album's songs.
 - **Headset button with the screen off**: On Android, Mornye now keeps the phone awake for a moment after each press of a wired headset's button, so a press while the screen is off and nothing is playing is not handled late.
 - **Bitrate counts only the audio**: The kbps of a song no longer includes its cover, lyrics, tags or padding, which made FLAC and Apple Lossless songs with large covers look higher than they are. This holds for FLAC, M4A, Opus, Ogg and MP3. The song info page shows the new value right away; for songs already in your Library, run *Force Full Scan* in the Library settings.

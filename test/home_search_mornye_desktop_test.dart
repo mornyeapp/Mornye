@@ -1,3 +1,4 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/models/settings.dart';
@@ -6,6 +7,7 @@ import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/widgets/app_shape.dart';
 import 'package:mornye/widgets/desktop/track_list_table.dart';
 import 'package:mornye/widgets/error_card.dart';
+import 'package:mornye/widgets/mornye_squircle_border.dart';
 
 import 'support/search_results_fixture.dart';
 import 'support/tooltip_finder.dart';
@@ -56,6 +58,25 @@ bool _onFill(WidgetTester tester, Finder finder) => tester
           color != Theme.of(tester.element(finder)).colorScheme.surface &&
           color != Theme.of(tester.element(finder)).scaffoldBackgroundColor;
     });
+
+/// Whether a filled rounded box sits between [finder] and the page.
+bool _onTile(WidgetTester tester, Finder finder) => tester
+    .widgetList<DecoratedBox>(
+      find.ancestor(of: finder, matching: find.byType(DecoratedBox)),
+    )
+    .any((box) {
+      final decoration = box.decoration;
+      return decoration is ShapeDecoration &&
+          (decoration.color?.a ?? 0) > 0 &&
+          decoration.shape is MornyeSquircleBorder;
+    });
+
+/// Answers like [SearchFixtureResults], and lets a test set what it holds.
+class _Settable extends SearchFixtureResults {
+  _Settable() : super(count: 3, songCount: 4);
+
+  void hold(TrackState next) => state = next;
+}
 
 void main() {
   testWidgets('Mornye desktop list sets flat rows and the song table', (
@@ -119,14 +140,62 @@ void main() {
       results: SearchFixtureResults(count: 3, songCount: 8),
       filters: searchFixtureAllFilters,
     );
+    // Top Results are the reference app's filled tiles, three across.
     final top = find.byKey(const ValueKey('top-album-album-0'));
-    expect(tester.getSize(top).height, searchDesktopRowHeight);
-    expect(_onFill(tester, find.text('Found album 0').first), isFalse);
+    expect(tester.getSize(top).height, searchTopResultHeight);
+    expect(_onTile(tester, find.text('Found album 0').first), isTrue);
+    final song = tester.getRect(
+      find.byKey(const ValueKey('top-track-track-0')),
+    );
+    expect(tester.getRect(top).left - song.right, searchCoverGap);
+    expect(_fontSize(tester, 'Found album 0'), 15);
     final first = tester.getRect(find.byKey(const ValueKey('album-album-0')));
     final second = tester.getRect(find.byKey(const ValueKey('album-album-1')));
     expect(first.width, 204);
     expect(second.left - first.right, 20);
     expect(_fontSize(tester, 'Artists'), 15);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('an empty field shows no results left from a typed query', (
+    tester,
+  ) async {
+    final results = _Settable();
+    await pumpSearchFixture(
+      tester,
+      size: _wide,
+      mornye: true,
+      desktop: true,
+      settings: _grid,
+      results: results,
+      filters: searchFixtureAllFilters,
+    );
+    expect(find.text('Search Results'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), '');
+    await tester.pumpAndSettle();
+
+    // Results of a query the field no longer holds, as when the page
+    // missed the edit that cleared it.
+    final leftOver = [
+      searchFixtureItem('album', 0),
+      searchFixtureItem('artist', 0),
+      searchFixtureItem('track', 0, source: 'example'),
+    ];
+    results.hold(TrackState(hasSearchText: true, tracks: leftOver));
+    await tester.pump();
+    expect(find.text('Search Results'), findsNothing);
+    expect(find.text('Found album 0'), findsNothing);
+    expect(find.text('Recently Searched'), findsOneWidget);
+    await tester.pumpAndSettle();
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(TextField)),
+    );
+    expect(container.read(trackProvider).tracks, isEmpty);
+
+    // A link opened from elsewhere fills Search without typing.
+    results.hold(TrackState(tracks: leftOver));
+    await tester.pumpAndSettle();
+    expect(find.text('Found album 0'), findsWidgets);
     expect(tester.takeException(), isNull);
   });
 

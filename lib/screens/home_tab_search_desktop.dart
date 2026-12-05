@@ -32,6 +32,47 @@ extension _HomeTabSearchDesktopUI on _HomeTabState {
     );
   }
 
+  /// [count] tiles from [tile] in one row that scrolls sideways, each as wide
+  /// as a Top Results column, with arrows for a mouse.
+  Widget _buildSearchDesktopTileShelf(
+    int count,
+    Widget Function(BuildContext context, int index) tile, {
+    Key? key,
+  }) {
+    final edge = searchCoverEdge(context);
+    final height = MediaQuery.textScalerOf(
+      context,
+    ).scale(searchDesktopRecentHeight);
+    return SliverPadding(
+      key: key,
+      padding: const EdgeInsets.only(bottom: 8),
+      sliver: SliverToBoxAdapter(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final content = constraints.maxWidth - 2 * edge;
+            final columns = searchTopResultColumns(content);
+            final width = (content - searchCoverGap * (columns - 1)) / columns;
+            return SizedBox(
+              height: height,
+              child: DesktopScrollArrows(
+                builder: (context, controller) => ListView.separated(
+                  controller: controller,
+                  scrollDirection: Axis.horizontal,
+                  padding: EdgeInsets.symmetric(horizontal: edge),
+                  itemCount: count,
+                  separatorBuilder: (_, _) =>
+                      const SizedBox(width: searchCoverGap),
+                  itemBuilder: (context, index) =>
+                      SizedBox(width: width, child: tile(context, index)),
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
   /// An album, playlist or artist as a flat row: a click opens it, the
   /// More button and a right click offer Open and Save Cover Art.
   Widget _searchDesktopCollectionRow(
@@ -327,12 +368,18 @@ class _SearchCoverCaption extends StatelessWidget {
   }
 }
 
-/// A 34 pt result cover, or a gray glyph on a quiet square without one.
+/// A result cover, 34 pt unless [size] says otherwise, or a gray glyph on a
+/// quiet square without one.
 class _SearchDesktopArtwork extends StatelessWidget {
-  const _SearchDesktopArtwork({required this.url, required this.icon});
+  const _SearchDesktopArtwork({
+    required this.url,
+    required this.icon,
+    this.size = _SearchDesktopRow.artworkSize,
+  });
 
   final String? url;
   final IconData icon;
+  final double size;
 
   @override
   Widget build(BuildContext context) {
@@ -345,7 +392,7 @@ class _SearchDesktopArtwork extends StatelessWidget {
     );
     final url = this.url;
     return SizedBox.square(
-      dimension: _SearchDesktopRow.artworkSize,
+      dimension: size,
       child: url == null || url.isEmpty
           ? placeholder
           : CachedCoverImage(
@@ -490,6 +537,204 @@ class _SearchDesktopRowState extends State<_SearchDesktopRow> {
   }
 }
 
+/// A result as a filled tile, as the reference app boxes Top Results and
+/// Recently Searched: a 42 pt cover, a 15 pt title over a 13 pt gray line,
+/// and More dots, or a chevron for what opens a page. A click or the
+/// keyboard runs [onTap]; the dots and a right click run [onMenu].
+class _SearchDesktopTile extends StatefulWidget {
+  const _SearchDesktopTile({
+    required this.artwork,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+    required this.onMenu,
+    this.round = false,
+    this.explicit = false,
+    this.chevron = false,
+  });
+
+  static const artworkSize = 42.0;
+  static const _radius = 12.0;
+
+  final Widget artwork;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+  final ValueChanged<Rect> onMenu;
+
+  /// Clips the cover round, for artists.
+  final bool round;
+  final bool explicit;
+
+  /// Ends in a chevron instead of the More dots.
+  final bool chevron;
+
+  @override
+  State<_SearchDesktopTile> createState() => _SearchDesktopTileState();
+}
+
+class _SearchDesktopTileState extends State<_SearchDesktopTile> {
+  final _moreKey = GlobalKey();
+  bool _hovered = false;
+  bool _pressed = false;
+  bool _focused = false;
+
+  void _openFromMore() {
+    final box = _moreKey.currentContext?.findRenderObject();
+    if (box is! RenderBox || !box.hasSize) return;
+    widget.onMenu(box.localToGlobal(Offset.zero) & box.size);
+  }
+
+  /// Opens the menu from the tile's trailing end, for the screen reader.
+  void _openFromTile() {
+    final box = context.findRenderObject();
+    if (box is! RenderBox || !box.hasSize) return;
+    widget.onMenu(
+      box.localToGlobal(box.size.centerRight(Offset.zero)) & Size.zero,
+    );
+  }
+
+  void _press(bool pressed) {
+    if (_pressed != pressed) setState(() => _pressed = pressed);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final type = theme.textTheme;
+    final cover = widget.round
+        ? ClipOval(child: widget.artwork)
+        : ClipPath(
+            clipper: const ShapeBorderClipper(shape: MornyeSquircleBorder(4)),
+            child: widget.artwork,
+          );
+    // The chevron ends 10 pt from the edge, as the reference app sets it.
+    final trailing = widget.chevron
+        ? SizedBox(
+            width: 22,
+            height: 28,
+            child: Center(
+              child: AppIcon.adaptive(
+                Icons.chevron_right,
+                size: 14,
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+          )
+        : _SearchDesktopMore(
+            key: _moreKey,
+            accent: _hovered,
+            color: scheme.onSurface,
+            onPressed: _openFromMore,
+          );
+    return Semantics(
+      container: true,
+      button: true,
+      customSemanticsActions: widget.chevron
+          ? {
+              CustomSemanticsAction(
+                label: MaterialLocalizations.of(context).moreButtonTooltip,
+              ): _openFromTile,
+            }
+          : null,
+      child: DesktopContextMenuRegion(
+        onContextMenu: (position) => widget.onMenu(position & Size.zero),
+        child: FocusableActionDetector(
+          mouseCursor: SystemMouseCursors.click,
+          actions: {
+            ActivateIntent: CallbackAction<ActivateIntent>(
+              onInvoke: (_) {
+                widget.onTap();
+                return null;
+              },
+            ),
+          },
+          onShowHoverHighlight: (hovered) {
+            if (_hovered != hovered) setState(() => _hovered = hovered);
+          },
+          onShowFocusHighlight: (focused) {
+            if (_focused != focused) setState(() => _focused = focused);
+          },
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTapDown: (_) => _press(true),
+            onTapUp: (_) => _press(false),
+            onTapCancel: () => _press(false),
+            onTap: widget.onTap,
+            child: DecoratedBox(
+              // The keyboard focus ring follows the tile's corners.
+              position: DecorationPosition.foreground,
+              decoration: ShapeDecoration(
+                shape: RoundedSuperellipseBorder(
+                  borderRadius: BorderRadius.circular(
+                    _SearchDesktopTile._radius,
+                  ),
+                  side: _focused
+                      ? BorderSide(color: scheme.primary, width: 2)
+                      : BorderSide.none,
+                ),
+              ),
+              child: DecoratedBox(
+                decoration: ShapeDecoration(
+                  // A few steps lighter than the page, as the tablet cards.
+                  color: scheme.onSurface.withValues(alpha: 0.08),
+                  shape: const MornyeSquircleBorder(_SearchDesktopTile._radius),
+                ),
+                child: Opacity(
+                  opacity: _pressed ? 0.5 : 1,
+                  child: Padding(
+                    padding: const EdgeInsetsDirectional.only(start: 14),
+                    child: Row(
+                      children: [
+                        cover,
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              ExplicitMarkedTitle(
+                                title: widget.title,
+                                explicit: widget.explicit,
+                                style: type.bodyMedium?.copyWith(
+                                  fontSize: 15,
+                                  height: 18 / 15,
+                                  letterSpacing: 0,
+                                  color: scheme.onSurface,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                widget.subtitle,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: type.bodySmall?.copyWith(
+                                  fontSize: 13,
+                                  height: 16 / 13,
+                                  letterSpacing: 0,
+                                  color: scheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        trailing,
+                        const SizedBox(width: 2),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// The More dots of a flat row: gray, the accent under the pointer, 28 pt to
 /// press and no tooltip.
 class _SearchDesktopMore extends StatelessWidget {
@@ -497,10 +742,14 @@ class _SearchDesktopMore extends StatelessWidget {
     super.key,
     required this.accent,
     required this.onPressed,
+    this.color,
   });
 
   final bool accent;
   final VoidCallback onPressed;
+
+  /// The dots away from the pointer; gray unless set.
+  final Color? color;
 
   @override
   Widget build(BuildContext context) {
@@ -517,7 +766,7 @@ class _SearchDesktopMore extends StatelessWidget {
           child: Icon(
             CupertinoIcons.ellipsis,
             size: 17,
-            color: accent ? scheme.primary : scheme.onSurfaceVariant,
+            color: accent ? scheme.primary : color ?? scheme.onSurfaceVariant,
           ),
         ),
       ),

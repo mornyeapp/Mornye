@@ -12,14 +12,14 @@ extension _HomeTabRecentUI on _HomeTabState {
       slivers: [
         SliverToBoxAdapter(child: _buildRecentAccessHeader(view, colorScheme)),
         if (view.uniqueItems.isNotEmpty && _recentAccessAsCards)
-          _buildSearchDesktopRows(
+          _buildSearchDesktopTileShelf(
             view.uniqueItems.length,
             key: const ValueKey('recent-access-cards'),
             (context, index) {
               final item = view.uniqueItems[index];
               return KeyedSubtree(
                 key: ValueKey('${item.type.name}:${item.id}'),
-                child: _buildRecentAccessDesktopRow(
+                child: _buildRecentAccessDesktopTile(
                   item,
                   colorScheme,
                   view.downloadFilePathByRecentKey,
@@ -268,19 +268,19 @@ extension _HomeTabRecentUI on _HomeTabState {
     );
   }
 
-  /// A recent on the Mornye desktop Search page: a flat row whose More
-  /// button and right click offer Remove.
-  Widget _buildRecentAccessDesktopRow(
+  /// A recent on the Mornye desktop Search page: a filled tile whose right
+  /// click, and a song's More dots, offer Remove.
+  Widget _buildRecentAccessDesktopTile(
     RecentAccessItem item,
     ColorScheme colorScheme,
     Map<String, String> downloadFilePathByRecentKey,
   ) {
     final (typeIcon, typeLabel) = _recentAccessType(item);
-    const size = _SearchDesktopRow.artworkSize;
+    const size = _SearchDesktopTile.artworkSize;
     final downloadedFilePath = item.providerId == 'download'
         ? downloadFilePathByRecentKey[_recentKey(item)]
         : null;
-    return _SearchDesktopRow(
+    return _SearchDesktopTile(
       artwork: DownloadableCover(
         coverUrl: item.imageUrl,
         baseName: item.subtitle == null
@@ -297,6 +297,7 @@ extension _HomeTabRecentUI on _HomeTabState {
         ),
       ),
       round: item.type == RecentAccessType.artist,
+      chevron: item.type != RecentAccessType.track,
       title: item.name,
       subtitle: _recentAccessSubtitle(item, typeLabel),
       onTap: () => _navigateToRecentItem(
