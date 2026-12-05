@@ -1576,7 +1576,12 @@ class DesktopSidebar extends ConsumerWidget {
   static Color panelColor(BuildContext context, Color? tint) {
     final scheme = Theme.of(context).colorScheme;
     final dark = scheme.brightness == Brightness.dark;
-    final base = dark ? const Color(0xff282828) : const Color(0xffefeff3);
+    // Pure black keeps the sidebar gray it had before 5.5.
+    final base = !dark
+        ? const Color(0xffefeff3)
+        : MornyeTheme.pureBlackOf(context)
+        ? const Color(0xff1e1e20)
+        : const Color(0xff282828);
     if (tint == null) return base;
     return Color.lerp(base, tint, dark ? 0.32 : 0.18)!;
   }

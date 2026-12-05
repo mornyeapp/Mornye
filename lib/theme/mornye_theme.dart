@@ -23,6 +23,7 @@ class MornyeTheme extends ThemeExtension<MornyeTheme> {
     this.fontFamily,
     this.glassClarity = kDefaultMornyeGlassClarity,
     this.glassOutlines = true,
+    this.pureBlack = false,
   });
 
   final Color? chromeSurface;
@@ -31,6 +32,13 @@ class MornyeTheme extends ThemeExtension<MornyeTheme> {
   final String? fontFamily;
   final double glassClarity;
   final bool glassOutlines;
+
+  /// AMOLED Dark on a computer: the earlier black window instead of the
+  /// graphite one. Phones are black in the dark either way.
+  final bool pureBlack;
+
+  static bool pureBlackOf(BuildContext context) =>
+      Theme.of(context).extension<MornyeTheme>()?.pureBlack ?? false;
 
   static double glassClarityOf(BuildContext context) =>
       Theme.of(context).extension<MornyeTheme>()?.glassClarity ??
@@ -137,7 +145,16 @@ class MornyeTheme extends ThemeExtension<MornyeTheme> {
   // sets the tooltip delay.
   static final _themeCache =
       <
-        (TargetPlatform, bool, Brightness, Color?, MornyeAccent, bool, String?),
+        (
+          TargetPlatform,
+          bool,
+          Brightness,
+          Color?,
+          MornyeAccent,
+          bool,
+          String?,
+          bool,
+        ),
         ThemeData
       >{};
   static final _glassVariants = Expando<ThemeData>();
@@ -150,6 +167,7 @@ class MornyeTheme extends ThemeExtension<MornyeTheme> {
     String? fontFamily,
     double glassClarity = kDefaultMornyeGlassClarity,
     bool glassOutlines = true,
+    bool pureBlack = false,
   }) {
     final key = (
       defaultTargetPlatform,
@@ -159,6 +177,7 @@ class MornyeTheme extends ThemeExtension<MornyeTheme> {
       accent,
       useSystemFont,
       fontFamily,
+      pureBlack,
     );
     var theme = _themeCache.remove(key);
     // Artwork chrome only tints a few roles, so derive it from the base theme.
@@ -168,6 +187,7 @@ class MornyeTheme extends ThemeExtension<MornyeTheme> {
             selectedAccent: accent,
             useSystemFont: useSystemFont,
             fontFamily: fontFamily,
+            pureBlack: pureBlack,
           )
         : _withChromeSurface(
             build(
@@ -175,6 +195,7 @@ class MornyeTheme extends ThemeExtension<MornyeTheme> {
               accent: accent,
               useSystemFont: useSystemFont,
               fontFamily: fontFamily,
+              pureBlack: pureBlack,
             ),
             chromeSurface,
           );
@@ -250,6 +271,7 @@ class MornyeTheme extends ThemeExtension<MornyeTheme> {
       fontFamily: preferences?.fontFamily,
       glassClarity: preferences?.glassClarity ?? kDefaultMornyeGlassClarity,
       glassOutlines: preferences?.glassOutlines ?? true,
+      pureBlack: preferences?.pureBlack ?? false,
     );
   }
 
@@ -258,13 +280,15 @@ class MornyeTheme extends ThemeExtension<MornyeTheme> {
     required MornyeAccent selectedAccent,
     required bool useSystemFont,
     String? fontFamily,
+    bool pureBlack = false,
   }) {
     final dark = brightness == Brightness.dark;
     final accent = accentColor(selectedAccent, brightness);
     final foreground = dark ? Colors.white : Colors.black;
     // Dark desktop windows use the reference app's graphite, not black, so
-    // grouped surfaces step lighter than the page instead of darker.
-    final desktopDark = dark && isDesktopPlatform;
+    // grouped surfaces step lighter than the page instead of darker. Pure
+    // black keeps the phone's colors, as computers had before 5.5.
+    final desktopDark = dark && isDesktopPlatform && !pureBlack;
     // There, text and glyphs take the system label color, white at 85%
     // (221 on the page); the sidebar's rows stay fully white.
     final label = desktopDark ? const Color(0xd9ffffff) : foreground;
@@ -392,6 +416,7 @@ class MornyeTheme extends ThemeExtension<MornyeTheme> {
           accent: selectedAccent,
           useSystemFont: useSystemFont,
           fontFamily: fontFamily,
+          pureBlack: pureBlack,
         ),
         tokens,
       ],
@@ -490,6 +515,7 @@ class MornyeTheme extends ThemeExtension<MornyeTheme> {
     String? fontFamily,
     double? glassClarity,
     bool? glassOutlines,
+    bool? pureBlack,
   }) => MornyeTheme(
     chromeSurface: chromeSurface ?? this.chromeSurface,
     accent: accent ?? this.accent,
@@ -497,6 +523,7 @@ class MornyeTheme extends ThemeExtension<MornyeTheme> {
     fontFamily: fontFamily ?? this.fontFamily,
     glassClarity: glassClarity ?? this.glassClarity,
     glassOutlines: glassOutlines ?? this.glassOutlines,
+    pureBlack: pureBlack ?? this.pureBlack,
   );
 
   @override
@@ -513,6 +540,7 @@ class MornyeTheme extends ThemeExtension<MornyeTheme> {
     glassOutlines: t < 0.5
         ? glassOutlines
         : other?.glassOutlines ?? glassOutlines,
+    pureBlack: t < 0.5 ? pureBlack : other?.pureBlack ?? pureBlack,
   );
 
   @override
@@ -523,7 +551,8 @@ class MornyeTheme extends ThemeExtension<MornyeTheme> {
       other.useSystemFont == useSystemFont &&
       other.fontFamily == fontFamily &&
       other.glassClarity == glassClarity &&
-      other.glassOutlines == glassOutlines;
+      other.glassOutlines == glassOutlines &&
+      other.pureBlack == pureBlack;
 
   @override
   int get hashCode => Object.hash(
@@ -533,6 +562,7 @@ class MornyeTheme extends ThemeExtension<MornyeTheme> {
     fontFamily,
     glassClarity,
     glassOutlines,
+    pureBlack,
   );
 }
 

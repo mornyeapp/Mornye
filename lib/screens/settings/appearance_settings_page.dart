@@ -157,7 +157,10 @@ class AppearanceSettingsPage extends ConsumerWidget {
                   onChanged: (mode) =>
                       ref.read(themeProvider.notifier).setThemeMode(mode),
                 ),
-                if (themeSettings.style == AppThemeStyle.material &&
+                // Mornye phones are black in the dark already; a Mornye
+                // computer is graphite unless this is on.
+                if ((themeSettings.style == AppThemeStyle.material ||
+                        isDesktopPlatform) &&
                     Theme.of(context).brightness == Brightness.dark)
                   SettingsSwitchItem(
                     icon: Icons.brightness_2,
