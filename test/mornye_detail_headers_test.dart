@@ -551,6 +551,33 @@ void main() {
           expect(tester.getRect(findByTooltip('Back')), originalBack);
           expect(play.hitTestable(), findsOneWidget);
           expect(tester.element(artwork), same(element));
+          final artworkBranch = <Element>{element};
+          element.visitAncestorElements((ancestor) {
+            if (ancestor.widget is Positioned) return false;
+            artworkBranch.add(ancestor);
+            return true;
+          });
+          var artworkBuilds = 0;
+          final previous = debugOnRebuildDirtyWidget;
+          debugOnRebuildDirtyWidget = (element, builtOnce) {
+            previous?.call(element, builtOnce);
+            if (artworkBranch.contains(element)) artworkBuilds++;
+          };
+          try {
+            for (var frame = 0; frame < 10; frame++) {
+              await gesture.moveBy(const Offset(0, 4));
+              await tester.pump(const Duration(milliseconds: 8));
+            }
+          } finally {
+            debugOnRebuildDirtyWidget = previous;
+          }
+          if (!reduceMotion) {
+            expect(
+              tester.getRect(artwork).width,
+              greaterThan(stretchedArt.width),
+            );
+          }
+          expect(artworkBuilds, 0);
           await gesture.up();
           await tester.pumpAndSettle();
           expect(tester.getRect(artwork), originalArt);

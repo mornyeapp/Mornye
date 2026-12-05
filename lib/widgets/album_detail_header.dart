@@ -4,7 +4,8 @@ import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart' show kPrimaryButton;
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/rendering.dart' show RenderProxySliver;
+import 'package:flutter/rendering.dart'
+    show PipelineOwner, RenderProxySliver, RenderTransform;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/runtime_profile_provider.dart';
@@ -824,76 +825,77 @@ class MornyeActionCapsule extends ConsumerWidget {
   }
 }
 
-class _AlbumStretchArtwork extends StatefulWidget {
-  const _AlbumStretchArtwork({required this.child});
+class _AlbumStretchArtwork extends SingleChildRenderObjectWidget {
+  _AlbumStretchArtwork({required Widget child})
+    : super(child: RepaintBoundary(child: child));
 
-  final Widget child;
+  ScrollPosition? _positionOf(BuildContext context) =>
+      MediaQuery.disableAnimationsOf(context)
+      ? null
+      : Scrollable.maybeOf(context)?.position;
 
   @override
-  State<_AlbumStretchArtwork> createState() => _AlbumStretchArtworkState();
+  _RenderAlbumStretchArtwork createRenderObject(BuildContext context) =>
+      _RenderAlbumStretchArtwork(_positionOf(context));
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderAlbumStretchArtwork renderObject,
+  ) => renderObject.position = _positionOf(context);
 }
 
-class _AlbumStretchArtworkState extends State<_AlbumStretchArtwork> {
-  final GlobalKey _artworkKey = GlobalKey();
+class _RenderAlbumStretchArtwork extends RenderTransform {
+  _RenderAlbumStretchArtwork(this._position)
+    : super(transform: Matrix4.identity(), alignment: Alignment.topCenter);
+
   ScrollPosition? _position;
+  double _height = 0;
   double _overscroll = 0;
+  double _scale = 1;
 
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final next = MediaQuery.disableAnimationsOf(context)
-        ? null
-        : Scrollable.maybeOf(context)?.position;
-    if (next == _position) return;
-    _position?.removeListener(_onScroll);
-    _position = next;
-    _position?.addListener(_onScroll);
-    _overscroll = _readOverscroll();
+  set position(ScrollPosition? value) {
+    if (identical(value, _position)) return;
+    if (attached) _position?.removeListener(_updateStretch);
+    _position = value;
+    if (attached) _position?.addListener(_updateStretch);
+    _updateStretch();
   }
 
-  double _readOverscroll() {
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _position?.addListener(_updateStretch);
+    _updateStretch();
+  }
+
+  @override
+  void detach() {
+    _position?.removeListener(_updateStretch);
+    super.detach();
+  }
+
+  @override
+  void performLayout() {
+    super.performLayout();
+    _height = size.height;
+    _updateStretch();
+  }
+
+  void _updateStretch() {
     final position = _position;
-    if (position == null || !position.hasContentDimensions) return 0;
-    return (position.minScrollExtent - position.pixels).clamp(
-      0.0,
-      double.infinity,
-    );
-  }
-
-  void _onScroll() {
-    final next = _readOverscroll();
-    if (next != _overscroll && mounted) {
-      setState(() => _overscroll = next);
-    }
-  }
-
-  @override
-  void dispose() {
-    _position?.removeListener(_onScroll);
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final artwork = RepaintBoundary(key: _artworkKey, child: widget.child);
-    if (_position == null || _overscroll <= 0) return artwork;
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final height = constraints.maxHeight;
-        final scale = height > 0 ? 1 + _overscroll / height : 1.0;
-        // The viewport moves the details down during a pull. Keep the image
-        // at the top and enlarge it without changing the scrollable layout.
-        return Transform.translate(
-          offset: Offset(0, -_overscroll),
-          child: Transform.scale(
-            scale: scale,
-            alignment: Alignment.topCenter,
-            filterQuality: FilterQuality.low,
-            child: artwork,
-          ),
-        );
-      },
-    );
+    final pull = position != null && position.hasContentDimensions
+        ? math.max(0.0, position.minScrollExtent - position.pixels)
+        : 0.0;
+    final scale = _height > 0 ? 1 + pull / _height : 1.0;
+    if (pull == _overscroll && scale == _scale) return;
+    _overscroll = pull;
+    _scale = scale;
+    // The viewport moves the details down during a pull. Anchor the painted
+    // image to its top edge without rebuilding or laying out the cover.
+    transform = Matrix4.diagonal3Values(scale, scale, 1)
+      ..setTranslationRaw(0, -pull, 0);
+    filterQuality = pull > 0 ? FilterQuality.low : null;
   }
 }
 
