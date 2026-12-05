@@ -316,20 +316,22 @@ class _MiniPlayerLyricsState extends ConsumerState<_MiniPlayerLyrics>
 
   PlayerMetadataController get metadata => widget.metadata;
 
-  List<LyricLine>? _shiftedSource;
-  int _shiftedOffsetMs = 0;
-  List<LyricLine> _shifted = const [];
+  List<LyricLine>? _sourceLines;
+  int _offsetMs = 0;
+  List<LyricLine> _leadLines = const [];
 
-  /// [lines] with the lyrics timing (app-wide plus the song's) applied, kept
-  /// while neither
-  /// changes so word-timed lines keep their sweep across rebuilds.
-  List<LyricLine> _withOffset(List<LyricLine> lines, int offsetMs) {
-    if (!identical(lines, _shiftedSource) || offsetMs != _shiftedOffsetMs) {
-      _shiftedSource = lines;
-      _shiftedOffsetMs = offsetMs;
-      _shifted = lyricsShiftedBy(lines, Duration(milliseconds: offsetMs));
+  /// The panel shows the current and next lead. Keep their timing together
+  /// so a seek can find both without scanning the song from the beginning.
+  List<LyricLine> _leadLinesFor(List<LyricLine> lines, int offsetMs) {
+    if (!identical(lines, _sourceLines) || offsetMs != _offsetMs) {
+      _sourceLines = lines;
+      _offsetMs = offsetMs;
+      _leadLines = lyricsShiftedBy([
+        for (final line in lines)
+          if (!line.isBackground && line.text.trim().isNotEmpty) line,
+      ], Duration(milliseconds: offsetMs));
     }
-    return _shifted;
+    return _leadLines;
   }
 
   @override
@@ -393,15 +395,15 @@ class _MiniPlayerLyricsState extends ConsumerState<_MiniPlayerLyrics>
     }
     final state = ref.read(playbackStateProvider).value;
     final position = state?.position ?? Duration.zero;
-    final current = _sungLineAt(lines, position);
-    final next = _leadLineAfter(lines, current);
+    final current = LyricsParser.activeIndex(lines, position);
+    final next = current + 1;
     if (_visible &&
         state != null &&
         state.playing &&
         state.processingState == AudioProcessingState.ready &&
         state.speed.isFinite &&
         state.speed > 0 &&
-        next >= 0) {
+        next < lines.length) {
       final wait = lines[next].time - position;
       _nextLine = Timer(
         Duration(microseconds: (wait.inMicroseconds / state.speed).ceil()),
@@ -446,7 +448,7 @@ class _MiniPlayerLyricsState extends ConsumerState<_MiniPlayerLyrics>
       }
       return Consumer(
         builder: (context, ref, _) {
-          final lines = _withOffset(
+          final lines = _leadLinesFor(
             lyrics.lines,
             ref.watch(
               lyricsOffsetMsForSongProvider(
@@ -455,7 +457,7 @@ class _MiniPlayerLyricsState extends ConsumerState<_MiniPlayerLyrics>
             ),
           );
           final current = _followPlayback(ref, lines);
-          final next = _leadLineAfter(lines, current);
+          final next = current + 1;
           final lineFade = AppMotion.effects(
             context,
             const AppMotionSpec(Duration.zero, Curves.linear),
@@ -506,7 +508,7 @@ class _MiniPlayerLyricsState extends ConsumerState<_MiniPlayerLyrics>
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                         ),
-                    if (next >= 0)
+                    if (next < lines.length)
                       Text(
                         lines[next].text,
                         textDirection: strongTextDirection(lines[next].text),
@@ -525,26 +527,4 @@ class _MiniPlayerLyricsState extends ConsumerState<_MiniPlayerLyrics>
       );
     },
   );
-}
-
-bool _isLeadLine(LyricLine line) =>
-    !line.isBackground && line.text.trim().isNotEmpty;
-
-/// The last lead line that has started at [position], or -1 before the
-/// first one.
-int _sungLineAt(List<LyricLine> lines, Duration position) {
-  var sung = -1;
-  for (var index = 0; index < lines.length; index++) {
-    if (lines[index].time > position) break;
-    if (_isLeadLine(lines[index])) sung = index;
-  }
-  return sung;
-}
-
-/// The first lead line after [index], or -1 when none follows.
-int _leadLineAfter(List<LyricLine> lines, int index) {
-  for (var next = index + 1; next < lines.length; next++) {
-    if (_isLeadLine(lines[next])) return next;
-  }
-  return -1;
 }
