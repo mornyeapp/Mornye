@@ -59,7 +59,9 @@ class _Sorts extends CollectionTrackSorts {
   final Map<String, CollectionTrackSort> sorts;
 
   @override
-  Map<String, CollectionTrackSort> build() => sorts;
+  Map<String, List<CollectionTrackSort>> build() => {
+    for (final entry in sorts.entries) entry.key: [entry.value],
+  };
 }
 
 class _Playback extends PlaybackController {
