@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:mornye/theme/app_motion.dart';
 
 /// Retains visited tabs without scrolling their pages out of the viewport.
 /// Give children stable keys so adding/removing a destination preserves state.
@@ -9,19 +10,37 @@ class LazyTabView extends StatefulWidget {
     required this.index,
     required this.children,
     this.preloadKeys = const {},
+    this.fade,
   });
 
   final int index;
   final List<Widget> children;
   final Set<Key> preloadKeys;
 
+  /// Cross-fades the tab left and the tab shown when set; null swaps them
+  /// in one frame.
+  final AppMotionSpec? fade;
+
   @override
   State<LazyTabView> createState() => _LazyTabViewState();
 }
 
-class _LazyTabViewState extends State<LazyTabView> {
+class _LazyTabViewState extends State<LazyTabView>
+    with SingleTickerProviderStateMixin {
   final _mountedTabs = <Key>{};
   bool _preloadScheduled = false;
+  late final _fade = AnimationController(vsync: this, value: 1)
+    ..addStatusListener((status) {
+      if (status == AnimationStatus.completed && _leaving != null) {
+        setState(() => _leaving = null);
+      }
+    });
+  Curve? _curve;
+  late Animation<double> _fadeIn = _fade;
+  late Animation<double> _fadeOut = ReverseAnimation(_fade);
+
+  /// The tab fading out while [_fade] runs.
+  Key? _leaving;
 
   Key _tabKey(int index) => widget.children[index].key ?? ValueKey(index);
 
@@ -39,9 +58,38 @@ class _LazyTabViewState extends State<LazyTabView> {
   @override
   void didUpdateWidget(covariant LazyTabView oldWidget) {
     super.didUpdateWidget(oldWidget);
+    final left = oldWidget.index < oldWidget.children.length
+        ? oldWidget.children[oldWidget.index].key ?? ValueKey(oldWidget.index)
+        : null;
     _mountedTabs.retainAll(_tabKeys);
-    _mountedTabs.add(_tabKey(widget.index));
+    final shown = _tabKey(widget.index);
+    _mountedTabs.add(shown);
+    final fade = widget.fade;
+    if (left != shown) {
+      if (fade == null ||
+          fade.duration == Duration.zero ||
+          !_tabKeys.contains(left)) {
+        // Cleared first: the controller's completion must not set state here.
+        _leaving = null;
+        _fade.value = 1;
+      } else {
+        _leaving = left;
+        if (fade.curve != _curve) {
+          _curve = fade.curve;
+          _fadeIn = _fade.drive(CurveTween(curve: fade.curve));
+          _fadeOut = ReverseAnimation(_fadeIn);
+        }
+        _fade.duration = fade.duration;
+        _fade.forward(from: 0);
+      }
+    }
     _schedulePreload();
+  }
+
+  @override
+  void dispose() {
+    _fade.dispose();
+    super.dispose();
   }
 
   void _schedulePreload() {
@@ -75,31 +123,57 @@ class _LazyTabViewState extends State<LazyTabView> {
   }
 
   @override
-  Widget build(BuildContext context) => Stack(
-    fit: StackFit.expand,
-    children: [
-      for (var index = 0; index < widget.children.length; index++)
-        Visibility(
-          key: _tabKey(index),
-          visible: index == widget.index,
-          maintainState: true,
-          maintainAnimation: true,
-          maintainSize: true,
+  Widget build(BuildContext context) {
+    final fading = _leaving != null;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        for (var index = 0; index < widget.children.length; index++)
+          _tab(
+            index,
+            leaving: fading && _tabKey(index) == _leaving,
+            opacity: !fading
+                ? kAlwaysCompleteAnimation
+                : index == widget.index
+                ? _fadeIn
+                : _fadeOut,
+          ),
+      ],
+    );
+  }
+
+  Widget _tab(
+    int index, {
+    required bool leaving,
+    required Animation<double> opacity,
+  }) {
+    final key = _tabKey(index);
+    return Visibility(
+      key: key,
+      visible: index == widget.index || leaving,
+      maintainState: true,
+      maintainAnimation: true,
+      maintainSize: true,
+      child: IgnorePointer(
+        ignoring: leaving,
+        child: FadeTransition(
+          opacity: opacity,
           child: ExcludeFocus(
             excluding: index != widget.index,
             child: TickerMode(
               enabled: index == widget.index,
               child: HiddenTabMediaQuery(
                 hidden: index != widget.index,
-                child: _mountedTabs.contains(_tabKey(index))
+                child: _mountedTabs.contains(key)
                     ? widget.children[index]
                     : const SizedBox.shrink(),
               ),
             ),
           ),
         ),
-    ],
-  );
+      ),
+    );
+  }
 }
 
 /// Keeps hidden tabs at their last visible size and padding, without a

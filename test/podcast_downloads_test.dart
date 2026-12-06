@@ -8,10 +8,47 @@ import 'package:mornye/services/media_kind.dart';
 import 'package:mornye/services/media_progress.dart';
 import 'package:mornye/services/podcasts/podcast_database.dart';
 import 'package:mornye/services/podcasts/podcast_downloads.dart';
+import 'package:mornye/services/podcasts/podcast_folder.dart';
 import 'package:mornye/services/podcasts/podcast_models.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 final _audio = Uint8List.fromList(List.generate(4000, (i) => i % 251));
+
+/// Stands in for an Android storage tree: files become content URIs.
+class _TreeWriter extends PodcastFolderWriter {
+  final files = <String, Uint8List>{};
+  final placed = <String>[];
+  bool refuse = false;
+
+  @override
+  Future<String> place(
+    File file, {
+    required String folder,
+    required String showName,
+    required String fileName,
+    required String mimeType,
+  }) async {
+    if (refuse) throw const FileSystemException('No access');
+    final uri = '$folder/document/$showName%2F$fileName';
+    files[uri] = await file.readAsBytes();
+    placed.add('$showName/$fileName $mimeType');
+    await file.delete();
+    return uri;
+  }
+
+  @override
+  Future<bool> exists(String path) async =>
+      files.containsKey(path) || await super.exists(path);
+
+  @override
+  Future<int?> size(String path) async =>
+      files[path]?.length ?? await super.size(path);
+
+  @override
+  Future<void> delete(String path) async {
+    if (files.remove(path) == null) await super.delete(path);
+  }
+}
 
 Future<PodcastDownloadState> _settled(
   PodcastDownloads downloads,
@@ -54,10 +91,12 @@ void main() {
   PodcastDownloads make({
     Future<List<ConnectivityResult>> Function()? connectivity,
     Stream<List<ConnectivityResult>>? changes,
+    PodcastFolderWriter? folderWriter,
   }) => PodcastDownloads(
     database: database,
     root: () async => root,
     progress: progress,
+    folderWriter: folderWriter,
     connectivity: connectivity ?? () async => [ConnectivityResult.wifi],
     connectivityChanges: changes ?? const Stream.empty(),
     beginWork: (title) async => work.add('begin $title'),
@@ -393,5 +432,140 @@ void main() {
     expect(second.stateOf(done.id).value.phase, PodcastDownloadPhase.done);
     expect(second.stateOf(queued.id).value.phase, PodcastDownloadPhase.done);
     expect(requests, hasLength(2));
+  });
+
+  group('a chosen folder', () {
+    late Directory chosen;
+
+    setUp(() async {
+      chosen = await Directory.systemTemp.createTemp('podcast_folder_');
+    });
+
+    tearDown(() async {
+      if (await chosen.exists()) await chosen.delete(recursive: true);
+    });
+
+    test('takes finished files by show and episode title', () async {
+      final one = episode('a', '/audio/one.mp3');
+      final two = PodcastEpisode(
+        id: podcastEpisodeId(show.id, 'b'),
+        showId: show.id,
+        guid: 'b',
+        title: 'Episode a',
+        audioUrl: '$base/audio/two.mp3',
+      );
+      await database.saveFeed(show, [one, two], markNew: false);
+      final downloads = make()..folder = chosen.path;
+      await downloads.enqueue(one);
+      await downloads.enqueue(two);
+      await downloads.whenIdle();
+
+      final first = '${chosen.path}/Example Show/Episode a.mp3';
+      final second = '${chosen.path}/Example Show/Episode a (2).mp3';
+      final paths = {
+        downloads.stateOf(one.id).value.path,
+        downloads.stateOf(two.id).value.path,
+      };
+      expect(paths, {first, second});
+      expect(await File(first).readAsBytes(), _audio);
+      expect(await (await downloads.fileFor(one)).exists(), isFalse);
+      final saved = (await database.episode(one.id))!.downloadedPath!;
+      expect(await downloads.downloadedPath(one.id), saved);
+      expect(await downloads.sizeOnDisk(), _audio.length * 2);
+
+      await downloads.remove(one);
+      expect(await File(saved).exists(), isFalse);
+      expect(await downloads.sizeOnDisk(), _audio.length);
+    });
+
+    test('an empty folder keeps files in the app', () async {
+      final one = episode('a', '/audio/one.mp3');
+      await database.saveFeed(show, [one], markNew: false);
+      final downloads = make()
+        ..folder = chosen.path
+        ..folder = '';
+      await downloads.enqueue(one);
+      final state = await _settled(downloads, one.id);
+      expect(state.path, (await downloads.fileFor(one)).path);
+      expect(chosen.listSync(), isEmpty);
+    });
+
+    test('unfollowing deletes the files saved there', () async {
+      final one = episode('a', '/audio/one.mp3');
+      await database.saveFeed(show, [one], markNew: false);
+      final downloads = make()..folder = chosen.path;
+      await downloads.enqueue(one);
+      final path = (await _settled(downloads, one.id)).path!;
+
+      await downloads.removeShow(show.id);
+      expect(await File(path).exists(), isFalse);
+    });
+
+    test('a storage tree keeps the content URI it gives', () async {
+      final one = episode('a', '/audio/one.mp3', mime: 'audio/mpeg');
+      await database.saveFeed(show, [one], markNew: false);
+      final tree = _TreeWriter();
+      const folder = 'content://storage/tree/primary%3APodcasts';
+      final downloads = make(folderWriter: tree)..folder = folder;
+      await downloads.enqueue(one);
+      final state = await _settled(downloads, one.id);
+
+      final uri = '$folder/document/Example Show%2FEpisode a.mp3';
+      expect(state.path, uri);
+      expect(tree.placed, ['Example Show/Episode a.mp3 audio/mpeg']);
+      expect((await database.episode(one.id))!.downloadedPath, uri);
+      expect(await downloads.downloadedPath(one.id), uri);
+
+      final again = make(folderWriter: tree);
+      await again.load();
+      expect(again.stateOf(one.id).value.path, uri);
+      expect(again.stateOf(one.id).value.received, _audio.length);
+
+      await again.remove(one);
+      expect(tree.files, isEmpty);
+    });
+
+    test('a folder that refuses the file leaves it in the app', () async {
+      final one = episode('a', '/audio/one.mp3');
+      await database.saveFeed(show, [one], markNew: false);
+      final tree = _TreeWriter()..refuse = true;
+      final downloads = make(folderWriter: tree)..folder = 'content://gone';
+      await downloads.enqueue(one);
+      final state = await _settled(downloads, one.id);
+      expect(state.phase, PodcastDownloadPhase.done);
+      expect(state.path, (await downloads.fileFor(one)).path);
+      expect(await File(state.path!).readAsBytes(), _audio);
+    });
+  });
+
+  group('podcastFolderInLibrary', () {
+    test('matches the library folder and folders inside it', () {
+      expect(podcastFolderInLibrary('/music', ['/music']), isTrue);
+      expect(podcastFolderInLibrary('/music/shows', ['/music/']), isTrue);
+      expect(podcastFolderInLibrary('/musicals', ['/music']), isFalse);
+      expect(podcastFolderInLibrary('/data', ['', '/music']), isFalse);
+    });
+
+    test('reads a storage tree as the device path it names', () {
+      const tree =
+          'content://com.android.externalstorage.documents/tree/'
+          'primary%3AMusic%2FShows';
+      expect(podcastFolderPath(tree), '/storage/emulated/0/Music/Shows');
+      expect(
+        podcastFolderInLibrary(tree, ['/storage/emulated/0/Music']),
+        isTrue,
+      );
+      expect(
+        podcastFolderInLibrary(
+          'content://com.android.externalstorage.documents/tree/'
+          '1A2B-3C4D%3APodcasts',
+          [
+            'content://com.android.externalstorage.documents/tree/'
+                'primary%3APodcasts',
+          ],
+        ),
+        isFalse,
+      );
+    });
   });
 }

@@ -91,10 +91,10 @@ fn open(request: &Value, writable: bool) -> Result<Connection, String> {
         .pragma_query_value(None, "user_version", |row| row.get(0))
         .map_err(|e| err("History schema", e))?;
     // v18 adds the independent offline copy's network origin. v19 updates
-    // artist index values while keeping the same columns.
-    if version != 19 && !(16..=18).contains(&version) {
+    // artist index values and v20 updates NAS path keys with the same columns.
+    if version != 20 && !(16..=19).contains(&version) {
         return Err(format!(
-            "History schema v{version} is incompatible with native v16 through v19"
+            "History schema v{version} is incompatible with native v16 through v20"
         ));
     }
     db.execute_batch("PRAGMA recursive_triggers=ON; PRAGMA synchronous=NORMAL;")

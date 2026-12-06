@@ -67,8 +67,7 @@ private final class LinkNowPlayingController {
                     let data = try JSONSerialization.data(withJSONObject: values)
                     let connection = try JSONDecoder().decode(LinkNowPlayingConnection.self, from: data)
                     guard connection.address.scheme == "https", connection.address.host != nil,
-                          connection.fingerprint.count == 64,
-                          connection.fingerprint.allSatisfy({ $0.isHexDigit }),
+                          connection.fingerprint.map({ $0.count == 64 && $0.allSatisfy(\.isHexDigit) }) ?? true,
                           !connection.apiKey.isEmpty else { throw LinkNowPlayingError.invalidConnection }
                     try await self.end()
                     // An install without the app group has no shared

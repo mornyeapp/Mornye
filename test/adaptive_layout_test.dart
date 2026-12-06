@@ -80,6 +80,19 @@ void main() {
     });
   });
 
+  group('player panes', () {
+    test('a large nearly square window holds two panes either way', () {
+      expect(playerLandscape(const Size(852, 393)), isTrue);
+      expect(playerLandscape(const Size(393, 852)), isFalse);
+      expect(playerLandscape(const Size(673, 841)), isTrue);
+      expect(playerLandscape(const Size(750, 832)), isTrue);
+      expect(playerLandscape(const Size(832, 750)), isTrue);
+      expect(playerLandscape(const Size(820, 1180)), isFalse);
+      expect(playerLandscape(const Size(1032, 1376)), isFalse);
+      expect(playerLandscape(const Size(500, 560)), isFalse);
+    });
+  });
+
   group('player cover', () {
     test('a tablet takes a larger cover than a phone', () {
       expect(playerCoverMaxSize(const Size(393, 852)), 360);

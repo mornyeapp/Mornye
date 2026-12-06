@@ -4,6 +4,7 @@ import 'package:mornye/services/sqlite_helpers.dart' show normalizeLookupText;
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/local_library_artwork_builder.dart';
+import 'package:mornye/widgets/track_artwork_thumbnail.dart';
 
 /// A Library song's own artwork, available offline first: a scanned
 /// thumbnail or the cover embedded in the file, then a download's online
@@ -36,21 +37,28 @@ class LibraryItemArtwork extends StatelessWidget {
     );
     return SizedBox.square(
       dimension: size,
-      child: LocalLibraryArtworkBuilder(
-        coverPath: item.localCoverPath,
-        filePath: item.filePath,
-        builder: (context, cover) {
-          final source = cover ?? item.coverUrl?.trim();
-          if (source == null || source.isEmpty) return fallback(context);
-          return LocalOrNetworkCoverImage(
-            url: source,
-            width: size,
-            height: size,
-            localCacheWidth: cacheWidth,
-            networkCacheWidth: cacheWidth,
-            placeholder: fallback,
-          );
-        },
+      child: TrackArtworkThumbnail(
+        source: item.historyItem?.originFilePath ?? item.filePath,
+        title: item.trackName,
+        artist: item.artistName,
+        album: item.albumName,
+        size: size,
+        child: LocalLibraryArtworkBuilder(
+          coverPath: item.localCoverPath,
+          filePath: item.filePath,
+          builder: (context, cover) {
+            final source = cover ?? item.coverUrl?.trim();
+            if (source == null || source.isEmpty) return fallback(context);
+            return LocalOrNetworkCoverImage(
+              url: source,
+              width: size,
+              height: size,
+              localCacheWidth: cacheWidth,
+              networkCacheWidth: cacheWidth,
+              placeholder: fallback,
+            );
+          },
+        ),
       ),
     );
   }

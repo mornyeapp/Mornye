@@ -12,6 +12,8 @@ import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/services/shell_navigation_service.dart';
 import 'package:mornye/theme/cover_palette.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/adaptive_layout.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
 import 'package:mornye/widgets/animation_utils.dart';
@@ -19,9 +21,14 @@ import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_shape.dart';
+import 'package:mornye/widgets/desktop/artist_album_sections.dart';
+import 'package:mornye/widgets/desktop/detail_header.dart';
+import 'package:mornye/widgets/desktop/track_table.dart';
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/expressive_button.dart';
+import 'package:mornye/widgets/mornye_squircle_border.dart';
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/shelf_tile_ink.dart';
 
 class ConcertDetailScreen extends StatefulWidget {
   const ConcertDetailScreen({
@@ -89,6 +96,19 @@ class _ConcertDetailScreenState extends State<ConcertDetailScreen> {
   @override
   Widget build(BuildContext context) {
     final source = _detail.coverUrl ?? widget.coverUrl;
+    if (context.isMornye && isDesktopPlatform) {
+      final theme = Theme.of(context);
+      final route = ModalRoute.of(context);
+      if (route != null) {
+        ShellNavigationService.setChromeBrightness(
+          owner: this,
+          route: route,
+          brightness: theme.brightness,
+          surface: theme.colorScheme.surface,
+        );
+      }
+      return _desktopPage(context, source);
+    }
     if (!context.isMornye) {
       // Material keeps the page on the app scheme; only the header takes the
       // cover-derived palette.
@@ -436,6 +456,238 @@ class _ConcertDetailScreenState extends State<ConcertDetailScreen> {
             const NavBarSliverSpacer(),
           ],
         ),
+      ),
+    );
+  }
+
+  /// A Mornye computer sets the concert as an artist page: the photo beside
+  /// the name, place and date, its actions under them, then the set list.
+  Widget _desktopPage(BuildContext context, String? source) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final l10n = context.l10n;
+    final locale = Localizations.localeOf(context).toString();
+    final date = widget.concert.date;
+    final artist = _detail.artistName ?? widget.artistName;
+    final (venue, address) = _place;
+    final hasTicket = _detail.ticketUrl != null;
+    final hasSetList = _detail.setListId != null && widget.providerId != null;
+    final hasCalendar = _detail.start != null;
+    final hasMap = _detail.mapUrl != null;
+    final inset = wideListInset(context) + TrackTableLayout.albumListInset;
+    final small = desktopArtistSmallStyle(theme);
+    final body = theme.textTheme.bodyMedium?.copyWith(
+      fontSize: 13,
+      height: 16 / 13,
+      color: scheme.onSurface,
+    );
+    // Opaque, so the artwork's shadow stays under it.
+    Widget placeholder(double size) => ColoredBox(
+      color: Color.alphaBlend(
+        scheme.onSurface.withValues(alpha: 0.06),
+        scheme.surface,
+      ),
+      child: AppIcon.adaptive(
+        Icons.person,
+        size: size * 0.4,
+        color: scheme.onSurfaceVariant,
+      ),
+    );
+    final Widget? actions = _loading
+        ? const ShimmerLoading(
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 12,
+              children: [
+                SkeletonBox(width: 130, height: 36, borderRadius: 18),
+                SkeletonBox(width: 36, height: 36, borderRadius: 18),
+              ],
+            ),
+          )
+        : hasTicket || hasSetList || hasCalendar || hasMap
+        ? Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 12,
+            children: [
+              if (hasTicket)
+                HeaderFilledButton(
+                  icon: CupertinoIcons.tickets_fill,
+                  label: l10n.concertGetTickets,
+                  onPressed: () => _openLink(_detail.ticketUrl!),
+                ),
+              if (hasSetList)
+                HeaderFilledButton(
+                  tonal: true,
+                  icon: CupertinoIcons.music_note_list,
+                  label: l10n.concertSetListButton,
+                  onPressed: _openSetList,
+                ),
+              if (hasCalendar)
+                HeaderCircleButton(
+                  tonal: true,
+                  icon: CupertinoIcons.calendar_badge_plus,
+                  tooltip: l10n.concertAddToCalendar,
+                  onPressed: _addToCalendar,
+                ),
+              if (hasMap)
+                HeaderCircleButton(
+                  tonal: true,
+                  icon: CupertinoIcons.map_pin_ellipse,
+                  tooltip: l10n.concertOpenMaps,
+                  onPressed: () => _openLink(_detail.mapUrl!),
+                ),
+            ],
+          )
+        : null;
+    return Scaffold(
+      body: CustomScrollView(
+        slivers: [
+          ...desktopDetailHeaderSlivers(
+            context,
+            title: artist,
+            circularArtwork: true,
+            artwork: (context, size) => source == null
+                ? placeholder(size)
+                : CachedCoverImage(
+                    imageUrl: source,
+                    fit: BoxFit.cover,
+                    alignment: Alignment.topCenter,
+                    errorWidget: (_, _, _) => placeholder(size),
+                  ),
+            subtitle: Text(
+              venue,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: desktopDetailSubtitleStyle(
+                context,
+              ).copyWith(color: scheme.onSurfaceVariant),
+            ),
+            meta: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 4,
+              children: [
+                HeaderMetaRow(
+                  items: [
+                    HeaderMetaItem(
+                      '${DateFormat.EEEE(locale).format(date)}, '
+                      '${DateFormat.yMMMMd(locale).format(date)}',
+                    ),
+                    if (widget.concert.hasTime)
+                      HeaderMetaItem(DateFormat.Hm(locale).format(date)),
+                  ],
+                ),
+                if (address.isNotEmpty) HeaderMetaItem(address),
+              ],
+            ),
+            actions: actions,
+            appBarActions: [
+              Builder(
+                builder: (context) => HeaderCircleButton(
+                  icon: CupertinoIcons.share,
+                  tooltip: l10n.trackMetadataShare,
+                  onPressed: () => _share(context),
+                ),
+              ),
+            ],
+          ),
+          SliverPadding(
+            padding: EdgeInsets.symmetric(horizontal: inset),
+            sliver: SliverToBoxAdapter(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (_detail.attribution != null)
+                    Text(_detail.attribution!, style: small),
+                  if (_failed) ...[
+                    Text(
+                      l10n.concertDetailsUnavailable,
+                      style: body?.copyWith(color: scheme.onSurfaceVariant),
+                    ),
+                    const SizedBox(height: 12),
+                    HeaderFilledButton(
+                      tonal: true,
+                      icon: CupertinoIcons.arrow_clockwise,
+                      label: l10n.dialogRetry,
+                      onPressed: _load,
+                    ),
+                  ],
+                  if (hasSetList && !_loading) ...[
+                    const SizedBox(height: 28),
+                    Semantics(
+                      header: true,
+                      child: Text(
+                        l10n.concertSetList,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                          color: scheme.onSurface,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    ShelfTileInk(
+                      onTap: _openSetList,
+                      borderRadius: BorderRadius.zero,
+                      child: Container(
+                        height: 48,
+                        decoration: BoxDecoration(
+                          border: Border(
+                            bottom: albumCompactSeparatorSide(scheme),
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            ClipPath(
+                              clipper: const ShapeBorderClipper(
+                                shape: MornyeSquircleBorder(4),
+                              ),
+                              child: SizedBox.square(
+                                dimension: 34,
+                                child: _detail.setListCover == null
+                                    ? ColoredBox(
+                                        color: scheme.onSurface.withValues(
+                                          alpha: 0.06,
+                                        ),
+                                        child: AppIcon.adaptive(
+                                          Icons.queue_music,
+                                          size: 16,
+                                          color: scheme.onSurfaceVariant,
+                                        ),
+                                      )
+                                    : CachedCoverImage(
+                                        imageUrl: _detail.setListCover!,
+                                        fit: BoxFit.cover,
+                                      ),
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Text(
+                                _detail.setListName ?? l10n.concertSetList,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: body,
+                              ),
+                            ),
+                            Icon(
+                              CupertinoIcons.chevron_forward,
+                              size: 13,
+                              color: scheme.onSurfaceVariant,
+                            ),
+                            const SizedBox(width: 6),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          const SliverToBoxAdapter(
+            child: SizedBox(height: desktopDetailBottomInset),
+          ),
+        ],
       ),
     );
   }

@@ -1,13 +1,20 @@
 import 'dart:async';
 
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/services/platform_bridge.dart';
+import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/lyrics_provider_names.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
+import 'package:mornye/widgets/desktop/desktop_page_controls.dart'
+    show DesktopHairline;
+import 'package:mornye/widgets/desktop/desktop_plain_row.dart';
+import 'package:mornye/widgets/desktop/desktop_sheet_controls.dart';
 import 'package:mornye/widgets/settings_group.dart';
 
 typedef LyricsProviderLoader = Future<List<String>> Function();
@@ -181,6 +188,9 @@ class _LyricsProviderPickerState extends ConsumerState<LyricsProviderPicker> {
   @override
   Widget build(BuildContext context) {
     final providers = _providers;
+    if (context.isMornye && isDesktopPlatform) {
+      return _desktop(context, providers);
+    }
     if (providers == null) {
       return const Padding(
         padding: EdgeInsets.all(32),
@@ -223,6 +233,122 @@ class _LyricsProviderPickerState extends ConsumerState<LyricsProviderPicker> {
         ),
       ],
     );
+  }
+
+  /// The picker on a computer panel: plain ruled rows with a 13 pt name, an
+  /// 11 pt gray status and preview, and a Cancel push button at the end.
+  Widget _desktop(BuildContext context, List<String>? providers) {
+    final colors = Theme.of(context).colorScheme;
+    final quiet = TextStyle(
+      fontSize: 12,
+      height: 15 / 12,
+      color: colors.onSurfaceVariant,
+    );
+    final extensionNames = <String, String>{
+      for (final extension in ref.watch(extensionProvider).extensions)
+        'extension:${extension.id.toLowerCase()}': extension.displayName,
+    };
+    final Widget body;
+    if (providers == null) {
+      body = const Padding(
+        padding: EdgeInsets.symmetric(vertical: 24),
+        child: Center(child: AppLoadingIndicator(size: 16, strokeWidth: 2)),
+      );
+    } else if (providers.isEmpty) {
+      body = Padding(
+        padding: const EdgeInsets.symmetric(vertical: 18),
+        child: Text(
+          context.l10n.lyricsPickerNoProviders,
+          textAlign: TextAlign.center,
+          style: quiet,
+        ),
+      );
+    } else {
+      body = Flexible(
+        child: ListView(
+          shrinkWrap: true,
+          padding: EdgeInsets.zero,
+          children: [
+            for (var index = 0; index < providers.length; index++)
+              _desktopRow(
+                context,
+                providers[index],
+                _results[providers[index]],
+                extensionNames: extensionNames,
+                last: index == providers.length - 1,
+              ),
+          ],
+        ),
+      );
+    }
+    return Padding(
+      key: const ValueKey('lyrics-picker-desktop'),
+      padding: const EdgeInsets.symmetric(horizontal: 24),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const DesktopHairline(),
+          body,
+          DesktopSheetButtons(
+            children: [
+              DesktopPushButton(
+                label: context.l10n.dialogCancel,
+                onPressed: () => Navigator.maybePop(context),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _desktopRow(
+    BuildContext context,
+    String provider,
+    LyricsProviderResult? result, {
+    required Map<String, String> extensionNames,
+    required bool last,
+  }) {
+    final colors = Theme.of(context).colorScheme;
+    final preview = result == null || result.kind == LyricsResultKind.none
+        ? const <String>[]
+        : lyricsPreviewLines(result.lyrics);
+    final usable = result != null && result.usable;
+    final row = DesktopPlainRow(
+      key: ValueKey('lyrics-provider-$provider'),
+      icon: CupertinoIcons.quote_bubble,
+      title: lyricsProviderDisplayName(provider, extensionNames),
+      subtitle: result == null ? null : _status(context, result),
+      footer: preview.isEmpty
+          ? null
+          : Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                preview.join('\n'),
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 11,
+                  height: 14 / 11,
+                  color: colors.onSurfaceVariant.withValues(alpha: 0.8),
+                ),
+              ),
+            ),
+      trailing: result == null
+          ? const AppLoadingIndicator(size: 12, strokeWidth: 1.5)
+          : usable
+          ? Icon(
+              CupertinoIcons.chevron_right,
+              size: 12,
+              color: colors.onSurfaceVariant,
+            )
+          : null,
+      onTap: usable ? () => Navigator.pop(context, result.lyrics) : null,
+      rule: !last,
+    );
+    // Providers without lyrics stay listed, dimmed, as on a phone.
+    return result != null && !usable ? Opacity(opacity: 0.5, child: row) : row;
   }
 
   Widget _tile(

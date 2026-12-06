@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/destructive_selection_button.dart';
 import 'package:mornye/widgets/selection_action_button.dart';
@@ -78,9 +79,15 @@ class LibraryTrackSelectionBar extends StatelessWidget {
             // A muted caption, so the group name is not read as a button.
             child: Text(
               context.l10n.trackEditMetadata,
-              style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                color: colorScheme.onSurfaceVariant,
-              ),
+              // A computer's group caption is a small gray line.
+              style: context.isMornye && isDesktopPlatform
+                  ? Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      fontSize: 11,
+                      color: colorScheme.onSurfaceVariant,
+                    )
+                  : Theme.of(context).textTheme.labelLarge?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
+                    ),
             ),
           ),
         SelectionActionGrid(

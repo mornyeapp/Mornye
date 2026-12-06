@@ -4,7 +4,21 @@ import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/material_expressive.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_icon.dart';
+import 'package:mornye/widgets/desktop/desktop_push_button.dart';
+
+/// Under this, a Mornye phone or tablet draws the shared button as an accent
+/// text action, as the reference app's empty pages offer their next step.
+class MornyePlainActionScope extends InheritedWidget {
+  const MornyePlainActionScope({super.key, required super.child});
+
+  static bool of(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<MornyePlainActionScope>() != null;
+
+  @override
+  bool updateShouldNotify(MornyePlainActionScope oldWidget) => false;
+}
 
 /// Expressive actions retain caller colors, disabled states and flexible labels.
 class ExpressiveButton extends StatelessWidget {
@@ -50,6 +64,24 @@ class ExpressiveButton extends StatelessWidget {
     final icon = this.icon == null ? null : symbolIconWidget(this.icon!);
     final style = _inThemeFont(context, this.style);
     if (context.isMornye) {
+      // A desktop block that asks for it gets the capsule push button,
+      // unless the caller chose the button's colors.
+      if (isDesktopPlatform &&
+          DesktopPushButtonScope.of(context) &&
+          style?.backgroundColor == null &&
+          style?.foregroundColor == null) {
+        return DesktopPushButton(
+          onPressed: onPressed,
+          accent: !(tonal || outlined || text),
+          child: child,
+        );
+      }
+      if (!isDesktopPlatform &&
+          MornyePlainActionScope.of(context) &&
+          style?.backgroundColor == null &&
+          style?.foregroundColor == null) {
+        return _buildMornyePlain(context);
+      }
       return _buildMornye(context, icon: icon, style: style);
     }
     if (!materialExpressiveEnabled(context)) {
@@ -134,6 +166,26 @@ class ExpressiveButton extends StatelessWidget {
           iconSize: style?.iconSize?.resolve(states),
         ),
         child: content,
+      ),
+    );
+  }
+
+  Widget _buildMornyePlain(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return CupertinoButton(
+      onPressed: onPressed,
+      padding: EdgeInsets.symmetric(horizontal: context.tokens.gapMd),
+      minimumSize: const Size(44, 44),
+      child: DefaultTextStyle(
+        style: theme.textTheme.bodyLarge!.copyWith(
+          fontSize: 17,
+          color: onPressed == null
+              ? colors.onSurfaceVariant.withValues(alpha: 0.5)
+              : colors.primary,
+        ),
+        textAlign: TextAlign.center,
+        child: child,
       ),
     );
   }

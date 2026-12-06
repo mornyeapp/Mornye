@@ -6,7 +6,15 @@ import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/repo_provider.dart';
 import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
+import 'package:mornye/widgets/album_detail_header.dart'
+    show HeaderCircleButton, HeaderFilledButton, HeaderMetaItem, HeaderMetaRow;
+import 'package:mornye/widgets/desktop/detail_header.dart'
+    show desktopDetailBottomInset;
+import 'package:mornye/widgets/desktop/track_table.dart' show TrackTableLayout;
+import 'package:mornye/widgets/radio/radio_common.dart'
+    show RadioSectionHeading;
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/mornye_icons.dart';
 import 'package:mornye/widgets/extension_repo_card.dart';
@@ -56,6 +64,17 @@ class _ExtensionDetailsScreenState
 
     final isDownloading = storeState.downloadingId == liveExtension.id;
     final colorScheme = Theme.of(context).colorScheme;
+
+    if (context.isMornye && isDesktopPlatform) {
+      return _buildDesktop(
+        context,
+        liveExtension,
+        sourceMissing: merged.sourceMissing,
+        canChangeSource: canChangeSource,
+        showRepository: showRepository,
+        isDownloading: isDownloading,
+      );
+    }
 
     return MornyeSettingsTheme(
       child: Scaffold(
@@ -139,6 +158,334 @@ class _ExtensionDetailsScreenState
             const NavBarSliverSpacer(),
           ],
         ),
+      ),
+    );
+  }
+
+  /// The page on a Mornye computer, laid out as an album page: a floating
+  /// back button, the icon beside a 26 pt name, 12 pt details and the album's
+  /// Play pill, then 15 pt sections on the window background.
+  Widget _buildDesktop(
+    BuildContext context,
+    RepoExtension ext, {
+    required bool sourceMissing,
+    required bool canChangeSource,
+    required bool showRepository,
+    required bool isDownloading,
+  }) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final l10n = context.l10n;
+    final inset = wideListInset(context) + TrackTableLayout.albumListInset;
+    final body = theme.textTheme.bodyMedium?.copyWith(
+      fontSize: 13,
+      color: colors.onSurface,
+    );
+    Widget section(String title, Widget child) => SliverMainAxisGroup(
+      slivers: [
+        SliverToBoxAdapter(
+          child: RadioSectionHeading(title: title, inset: inset),
+        ),
+        SliverPadding(
+          padding: EdgeInsets.symmetric(horizontal: inset),
+          sliver: SliverToBoxAdapter(
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 720),
+                child: child,
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+    Widget notice(Key key, String text) => Padding(
+      key: key,
+      padding: EdgeInsets.fromLTRB(inset, 0, inset, 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 1),
+            child: Icon(
+              CupertinoIcons.exclamationmark_triangle_fill,
+              size: 14,
+              color: colors.error,
+            ),
+          ),
+          const SizedBox(width: 6),
+          Flexible(child: Text(text, style: body?.copyWith(fontSize: 12))),
+        ],
+      ),
+    );
+
+    return Scaffold(
+      body: CustomScrollView(
+        slivers: [
+          SliverAppBar(
+            pinned: true,
+            automaticallyImplyLeading: false,
+            toolbarHeight: 52,
+            backgroundColor: Colors.transparent,
+            surfaceTintColor: Colors.transparent,
+            scrolledUnderElevation: 0,
+            leadingWidth: 64,
+            leading: Padding(
+              padding: const EdgeInsetsDirectional.only(start: 8),
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: HeaderCircleButton(
+                  icon: CupertinoIcons.back,
+                  tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+                  buttonSize: 36,
+                  iconSize: 18,
+                  onPressed: () => Navigator.maybePop(context),
+                ),
+              ),
+            ),
+          ),
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(inset, 0, inset, 20),
+              child: _buildDesktopHeader(context, ext, isDownloading),
+            ),
+          ),
+          if (sourceMissing)
+            SliverToBoxAdapter(
+              child: notice(
+                const ValueKey('store-source-missing'),
+                canChangeSource
+                    ? l10n.storeSourceMissing
+                    : l10n.storeSourceMissingNoOther,
+              ),
+            ),
+          if (ext.requiresNewerApp)
+            SliverToBoxAdapter(
+              child: notice(
+                const ValueKey('store-requires-newer-app'),
+                l10n.storeRequiresNewerApp(ext.minAppVersion ?? ''),
+              ),
+            ),
+          section(
+            l10n.aboutTitle,
+            Text(ext.description, style: body?.copyWith(height: 1.4)),
+          ),
+          if (ext.tags.isNotEmpty)
+            section(
+              l10n.extensionDetailsTags,
+              Text(
+                ext.tags.join(' · '),
+                style: body?.copyWith(color: colors.onSurfaceVariant),
+              ),
+            ),
+          section(
+            l10n.extensionDetailsInformation,
+            Wrap(
+              spacing: 40,
+              runSpacing: 14,
+              children: [
+                _DesktopInfoCell(
+                  label: l10n.extensionUpdated,
+                  value: ext.updatedAt.isNotEmpty
+                      ? _formatDate(context, ext.updatedAt)
+                      : '-',
+                ),
+                _DesktopInfoCell(label: l10n.extensionId, value: ext.id),
+                _DesktopInfoCell(
+                  label: l10n.extensionMinAppVersion,
+                  value: ext.minAppVersion ?? l10n.storeAnyVersion,
+                ),
+                if (showRepository)
+                  _DesktopInfoCell(
+                    key: const ValueKey('store-extension-repository'),
+                    label: l10n.storeExtensionRepository,
+                    value: ext.registryName.isEmpty
+                        ? ext.registryUrl
+                        : ext.registryName,
+                    onTap: canChangeSource
+                        ? () => _changeRepository(ext)
+                        : null,
+                    tapLabel: l10n.storeChangeRepoTooltip,
+                  ),
+              ],
+            ),
+          ),
+          section(
+            l10n.extensionCapabilities,
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: Column(
+                children: [
+                  for (final (label, enabled, last) in [
+                    (
+                      l10n.extensionMetadataProvider,
+                      ext.category == 'metadata' ||
+                          ext.category == 'integration',
+                      false,
+                    ),
+                    (
+                      l10n.extensionDownloadProvider,
+                      ext.category == 'download',
+                      false,
+                    ),
+                    (
+                      l10n.extensionLyricsProvider,
+                      ext.category == 'lyrics',
+                      false,
+                    ),
+                    (
+                      l10n.extensionUtilityFunctions,
+                      ext.category == 'utility',
+                      true,
+                    ),
+                  ])
+                    _DesktopCapabilityRow(
+                      label: label,
+                      enabled: enabled,
+                      showRule: !last,
+                    ),
+                ],
+              ),
+            ),
+          ),
+          const SliverToBoxAdapter(
+            child: SizedBox(height: desktopDetailBottomInset),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// The icon beside the name and details, the actions on its bottom edge.
+  Widget _buildDesktopHeader(
+    BuildContext context,
+    RepoExtension ext,
+    bool isDownloading,
+  ) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final l10n = context.l10n;
+    const side = 128.0;
+    final corners = BorderRadius.circular(28);
+    // Opaque, so the shadow under the tile does not show through it.
+    final fallback = ColoredBox(
+      color: Color.alphaBlend(
+        colors.onSurface.withValues(alpha: 0.07),
+        theme.scaffoldBackgroundColor,
+      ),
+      child: Center(
+        child: Icon(
+          mornyeIconFor(_getCategoryIcon(ext.category)),
+          size: 56,
+          color: colors.onSurfaceVariant,
+        ),
+      ),
+    );
+    final Widget actions;
+    if (isDownloading) {
+      actions = const SizedBox(
+        width: 130,
+        height: 36,
+        child: Center(child: AppLoadingIndicator(size: 18, strokeWidth: 2)),
+      );
+    } else if (ext.hasUpdate) {
+      actions = HeaderFilledButton(
+        icon: CupertinoIcons.arrow_clockwise,
+        label: '${l10n.storeUpdate} v${ext.version}',
+        onPressed: () => _updateExtension(ext),
+      );
+    } else if (ext.isInstalled) {
+      actions = Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 12,
+        children: [
+          HeaderFilledButton(
+            icon: CupertinoIcons.check_mark,
+            label: l10n.storeInstalled,
+            tonal: true,
+            onPressed: null,
+          ),
+          HeaderCircleButton(
+            icon: CupertinoIcons.trash,
+            tooltip: l10n.extensionsUninstall,
+            tonal: true,
+            onPressed: () => _uninstallExtension(ext),
+          ),
+        ],
+      );
+    } else {
+      actions = HeaderFilledButton(
+        icon: CupertinoIcons.arrow_down_circle,
+        label: l10n.storeInstall,
+        onPressed: () => _installExtension(ext),
+      );
+    }
+    return SizedBox(
+      height: side,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          DecoratedBox(
+            decoration: ShapeDecoration(
+              shape: RoundedSuperellipseBorder(borderRadius: corners),
+              shadows: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.2),
+                  blurRadius: 12,
+                  offset: const Offset(0, 4),
+                ),
+              ],
+            ),
+            child: ClipRSuperellipse(
+              borderRadius: corners,
+              child: SizedBox.square(
+                dimension: side,
+                child: ext.iconUrl != null && ext.iconUrl!.isNotEmpty
+                    ? Image(
+                        image: ExtensionIconImage(
+                          NetworkImage(ext.iconUrl!),
+                          extent:
+                              (side * MediaQuery.devicePixelRatioOf(context))
+                                  .ceil(),
+                        ),
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, _, _) => fallback,
+                      )
+                    : fallback,
+              ),
+            ),
+          ),
+          const SizedBox(width: 28),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const SizedBox(height: 6),
+                Text(
+                  ext.displayName,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.headlineMedium?.copyWith(
+                    color: colors.onSurface,
+                    fontSize: 26,
+                    fontWeight: FontWeight.w700,
+                    height: 1.2,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                HeaderMetaRow(
+                  items: [
+                    HeaderMetaItem(_getCategoryName(context, ext.category)),
+                    HeaderMetaItem('v${ext.version}'),
+                  ],
+                ),
+                const Spacer(),
+                actions,
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -887,6 +1234,135 @@ class _MetadataRow extends StatelessWidget {
             endIndent: 16,
           ),
       ],
+    );
+  }
+}
+
+/// A fact of the desktop Information section: an 11 pt gray label over a
+/// 13 pt value. With [onTap] the value is an accent link with a chevron.
+class _DesktopInfoCell extends StatelessWidget {
+  const _DesktopInfoCell({
+    super.key,
+    required this.label,
+    required this.value,
+    this.onTap,
+    this.tapLabel,
+  });
+
+  final String label;
+  final String value;
+  final VoidCallback? onTap;
+  final String? tapLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final onTap = this.onTap;
+    final valueColor = onTap == null ? colors.onSurface : colors.primary;
+    Widget cell = ConstrainedBox(
+      constraints: const BoxConstraints(minWidth: 120, maxWidth: 280),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            label,
+            style: theme.textTheme.bodySmall?.copyWith(
+              fontSize: 11,
+              color: colors.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(
+                child: Text(
+                  value,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontSize: 13,
+                    color: valueColor,
+                  ),
+                ),
+              ),
+              if (onTap != null)
+                Icon(CupertinoIcons.forward, size: 13, color: valueColor),
+            ],
+          ),
+        ],
+      ),
+    );
+    if (onTap != null) {
+      cell = Semantics(
+        button: true,
+        hint: tapLabel,
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onTap,
+            child: cell,
+          ),
+        ),
+      );
+    }
+    return cell;
+  }
+}
+
+/// A capability of the desktop page: a 13 pt name after an accent check, or
+/// grayed after a dash, over a hairline.
+class _DesktopCapabilityRow extends StatelessWidget {
+  const _DesktopCapabilityRow({
+    required this.label,
+    required this.enabled,
+    required this.showRule,
+  });
+
+  final String label;
+  final bool enabled;
+  final bool showRule;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Container(
+      height: 32,
+      decoration: showRule
+          ? BoxDecoration(
+              border: Border(
+                bottom: BorderSide(
+                  color: colors.onSurface.withValues(alpha: 0.15),
+                ),
+              ),
+            )
+          : null,
+      child: Row(
+        children: [
+          SizedBox(
+            width: 22,
+            child: Icon(
+              enabled ? CupertinoIcons.check_mark : CupertinoIcons.minus,
+              size: 15,
+              color: enabled ? colors.primary : colors.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              label,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                fontSize: 13,
+                color: enabled ? colors.onSurface : colors.onSurfaceVariant,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

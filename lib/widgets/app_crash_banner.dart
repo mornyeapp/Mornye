@@ -1,3 +1,4 @@
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoButton;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -5,7 +6,11 @@ import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/app_crash_report.dart';
 import 'package:mornye/providers/app_crash_provider.dart';
 import 'package:mornye/theme/app_tokens.dart';
+import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
+import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/album_detail_header.dart'
+    show HeaderFilledButton;
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_content_card.dart';
 import 'package:mornye/widgets/app_icon.dart';
@@ -49,6 +54,9 @@ class _AppCrashBannerState extends ConsumerState<AppCrashBanner> {
           ref.read(appCrashProvider.notifier).markShown(crash.id);
         }
       });
+    }
+    if (!widget.diagnostic && context.isMornye && isDesktopPlatform) {
+      return _buildDesktopNotice(context, crash);
     }
     final tokens = context.tokens;
     final colorScheme = Theme.of(context).colorScheme;
@@ -125,6 +133,97 @@ class _AppCrashBannerState extends ConsumerState<AppCrashBanner> {
                             onPressed: () => _dismiss(context, ref, crash),
                             child: Text(l10n.appCrashDismiss),
                           ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// The Mornye desktop notice: no red card, a red glyph beside the text on
+  /// the page, aligned with Home's headings, and compact buttons.
+  Widget _buildDesktopNotice(BuildContext context, AppCrashReport crash) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final type = Theme.of(context).textTheme;
+    final l10n = context.l10n;
+    final start = 24 + homeContentInset(context);
+    TextStyle? text(double size, Color color, [FontWeight? weight]) =>
+        type.bodyMedium?.copyWith(
+          fontSize: size,
+          height: (size + 3) / size,
+          letterSpacing: 0,
+          fontWeight: weight,
+          color: color,
+        );
+    Widget link(String label, VoidCallback onPressed) => CupertinoButton(
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      minimumSize: const Size(0, 28),
+      onPressed: onPressed,
+      child: Text(label, style: text(13, colorScheme.primary)),
+    );
+    return Padding(
+      padding: EdgeInsetsDirectional.fromSTEB(start, 4, start, 20),
+      child: Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 560),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              AppIcon.adaptive(
+                Icons.error_outline,
+                size: 16,
+                color: colorScheme.error,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      crash.isAnr ? l10n.appAnrTitle : l10n.appCrashTitle,
+                      style: text(13, colorScheme.onSurface, FontWeight.w600),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      crash.isAnr ? l10n.appAnrMessage : l10n.appCrashMessage,
+                      style: text(12, colorScheme.onSurfaceVariant),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      crash.description.isEmpty
+                          ? crash.reason
+                          : crash.description,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: text(11, colorScheme.onSurfaceVariant),
+                    ),
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        HeaderFilledButton(
+                          icon: Icons.copy,
+                          label: l10n.appCrashCopy,
+                          tonal: true,
+                          onPressed: () => _copy(context, crash),
+                        ),
+                        link(
+                          l10n.appCrashDetails,
+                          () => _showReport(context, crash),
+                        ),
+                        link(
+                          l10n.appCrashDismiss,
+                          () => _dismiss(context, ref, crash),
+                        ),
                       ],
                     ),
                   ],

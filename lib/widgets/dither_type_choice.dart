@@ -100,7 +100,7 @@ class DitherTypeChoice extends StatelessWidget {
       ),
     );
     final row = SettingsSearchTarget(label: title, child: content);
-    if (!showDivider || settingsRowsConnected(context)) return row;
+    if (!showDivider || settingsRowHidesDivider(context)) return row;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [

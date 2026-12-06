@@ -16,6 +16,7 @@ import 'package:mornye/screens/settings/download_fallback_extensions_page.dart';
 import 'package:mornye/screens/settings/extension_detail_page.dart';
 import 'package:mornye/screens/settings/metadata_provider_priority_page.dart';
 import 'package:mornye/screens/settings/provider_priority_page.dart';
+import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
@@ -225,6 +226,17 @@ class _ExtensionsPageState extends ConsumerState<ExtensionsPage> {
                           context,
                           constraints.maxWidth,
                         );
+                        if (MornyeSettingsTheme.desktopList(context)) {
+                          // A computer's push button, under the list.
+                          final edge = inset + context.tokens.rowPaddingH;
+                          return Padding(
+                            padding: EdgeInsets.fromLTRB(edge, 12, edge, 4),
+                            child: Align(
+                              alignment: AlignmentDirectional.centerStart,
+                              child: installButton,
+                            ),
+                          );
+                        }
                         return Padding(
                           padding: EdgeInsets.fromLTRB(inset, 16, inset, 16),
                           child: context.isMornye

@@ -259,6 +259,9 @@ class PlaybackDependencies {
         MediaKitPlaybackDeck.isAvailable) {
       final mpv = MediaKitPlaybackDeck(playerId: playerId);
       if (defaultTargetPlatform != TargetPlatform.windows) return mpv;
+      // Both engines follow the default output; a change tells libmpv to
+      // try exclusive mode on the new device.
+      watchWindowsOutputDevice();
       return WindowsDolbyEngineDeck(
         mpv: mpv,
         // A fresh native id each time, so a player still being released
@@ -467,6 +470,7 @@ class MusicPlayerRuntime {
     collections: dependencies.collectionsDatabase,
     includeLocal: () => _settings.localLibraryEnabled,
     strings: () => appLocalizationsFor(_settings.locale),
+    showsSpoken: () => _settings.showsRadioTab,
     covers: dependencies.coverStore,
   );
 

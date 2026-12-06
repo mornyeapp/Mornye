@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 import 'package:cupertino_ui/cupertino_ui.dart'
     show CupertinoButton, CupertinoIcons;
 import 'package:flutter/foundation.dart';
@@ -40,6 +41,7 @@ import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/sliver_layout_info_builder.dart';
+import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
@@ -63,6 +65,11 @@ import 'package:mornye/providers/user_profile_provider.dart';
 import 'package:mornye/providers/weekly_releases_provider.dart';
 import 'package:mornye/screens/weekly_releases_screen.dart';
 import 'package:mornye/services/weekly_releases.dart';
+import 'package:mornye/screens/mornye_library_screen.dart'
+    show LibraryBrowseArtwork;
+import 'package:mornye/widgets/desktop/desktop_album_grid.dart';
+import 'package:mornye/widgets/desktop/desktop_page_controls.dart'
+    show DesktopCheckRow, DesktopGlyphButton, DesktopTextAction;
 import 'package:mornye/widgets/desktop/desktop_scroll_arrows.dart';
 import 'package:mornye/widgets/desktop/hover_play_button.dart';
 import 'package:mornye/widgets/explore_featured_section.dart';
@@ -75,6 +82,7 @@ import 'package:mornye/providers/playback_provider.dart';
 import 'package:mornye/providers/audiobook_provider.dart';
 import 'package:mornye/providers/podcast_provider.dart';
 import 'package:mornye/providers/radio_provider.dart';
+import 'package:mornye/routes/mornye_zoom_route.dart';
 import 'package:mornye/screens/podcasts/podcasts_screen.dart';
 import 'package:mornye/screens/radio/radio_screen.dart';
 import 'package:mornye/screens/radio_tab.dart';
@@ -84,6 +92,8 @@ import 'package:mornye/models/home_shortcut.dart';
 import 'package:mornye/screens/equalizer_screen.dart';
 import 'package:mornye/screens/favorite_artists_screen.dart';
 import 'package:mornye/screens/library_mix_screen.dart';
+import 'package:mornye/widgets/album_related_shelves.dart'
+    show openLibraryAlbum;
 import 'package:mornye/screens/library_tracks_folder_screen.dart';
 import 'package:mornye/screens/listening_statistics_screen.dart';
 import 'package:mornye/screens/settings/extensions_page.dart';
@@ -131,6 +141,10 @@ import 'package:mornye/screens/local_album_screen.dart';
 import 'package:mornye/widgets/download_service_picker.dart';
 import 'package:mornye/widgets/track_collection_quick_actions.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
+import 'package:mornye/widgets/desktop/desktop_selection.dart'
+    show applyDesktopClickTo;
+import 'package:mornye/widgets/desktop/track_list_table.dart';
+import 'package:mornye/widgets/mornye_squircle_border.dart';
 import 'package:mornye/widgets/album_gap_fill_sheet.dart';
 import 'package:mornye/widgets/animation_utils.dart';
 import 'package:mornye/widgets/header_toolbar_actions.dart';
@@ -145,6 +159,8 @@ import 'package:mornye/widgets/library_radio_art.dart';
 import 'package:mornye/widgets/local_library_artwork_builder.dart';
 import 'package:mornye/widgets/player_artwork.dart';
 import 'package:mornye/widgets/error_card.dart';
+import 'package:mornye/widgets/album_detail_header.dart'
+    show HeaderFilledButton;
 import 'package:mornye/widgets/in_library_badge.dart';
 import 'package:mornye/widgets/preview_button.dart';
 import 'package:mornye/widgets/app_search_field.dart';
@@ -166,6 +182,7 @@ import 'package:mornye/screens/library_directory_screen.dart';
 export 'package:mornye/screens/extension_collection_screens.dart';
 
 part 'home_tab_context.dart';
+part 'home_tab_desktop.dart';
 part 'home_tab_helpers.dart';
 part 'home_tab_explore.dart';
 part 'home_tab_recent.dart';
@@ -173,6 +190,7 @@ part 'home_tab_import.dart';
 part 'home_tab_intro.dart';
 part 'home_tab_pins.dart';
 part 'home_tab_quick.dart';
+part 'home_tab_search_desktop.dart';
 part 'home_tab_search_results.dart';
 part 'home_tab_search_wide.dart';
 part 'home_tab_shelf_pages.dart';
@@ -260,6 +278,10 @@ class _HomeTabState extends ConsumerState<HomeTab>
   HomeSearchSortOption? _sortedCollectionsMode;
   final Map<List<Track>, List<Track>> _sortedCollectionsCache =
       Map<List<Track>, List<Track>>.identity();
+
+  /// The marked rows of the Mornye desktop song table.
+  final Set<String> _searchSelectedIds = {};
+  String? _searchSelectionAnchor;
 
   double _exploreCardSize(BuildContext context) {
     // Six phone-sized cards across an iPad made the feed look like a desktop
@@ -881,12 +903,28 @@ class _HomeTabState extends ConsumerState<HomeTab>
   Widget build(BuildContext context) {
     super.build(context);
 
-    final hasActualResults =
+    final searchText = _showsSearch ? _urlController.text.trim() : '';
+    final hasSearchInput = searchText.isNotEmpty;
+    // Results of a typed query outlive the field when nothing cleared them
+    // with it; under an empty field they are dropped, never shown.
+    final staleResults =
         _showsSearch &&
+        !hasSearchInput &&
+        ref.watch(trackProvider.select((s) => s.hasSearchText));
+    if (staleResults) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _urlController.text.trim().isEmpty) {
+          _resetSearchSurface(clearText: false);
+        }
+      });
+    }
+    final showsResultState = _showsSearch && !staleResults;
+    final hasActualResults =
+        showsResultState &&
         ref.watch(trackProvider.select((s) => s.tracks.isNotEmpty));
     final isLoading =
-        _showsSearch && ref.watch(trackProvider.select((s) => s.isLoading));
-    final searchError = _showsSearch
+        showsResultState && ref.watch(trackProvider.select((s) => s.isLoading));
+    final searchError = showsResultState
         ? ref.watch(trackProvider.select((s) => s.error))
         : null;
     final explicitSearchProvider = _showsSearch
@@ -928,8 +966,6 @@ class _HomeTabState extends ConsumerState<HomeTab>
         );
 
     final colorScheme = Theme.of(context).colorScheme;
-    final searchText = _showsSearch ? _urlController.text.trim() : '';
-    final hasSearchInput = searchText.isNotEmpty;
     final isSearchFocused = _showsSearch && _searchFocusNode.hasFocus;
     // A short query already searched with Enter shows its results.
     final hasShortSearchInput =
@@ -1148,7 +1184,7 @@ class _HomeTabState extends ConsumerState<HomeTab>
               _buildHomeSectionsSliver(sectionMotion),
               if (showExplore) _buildExploreSliver(colorScheme: colorScheme),
               if (showExploreLoading) _buildExploreLoadingSliver(),
-              if (_showsSearch && !showLibraryResults)
+              if (showsResultState && !showLibraryResults)
                 _buildSearchResultsSliver(
                   colorScheme: colorScheme,
                   hasActiveSearchSurface: hasActiveSearchSurface,
@@ -1282,6 +1318,20 @@ class _HomeTabState extends ConsumerState<HomeTab>
 
   Widget _buildLibraryPromptSliver() {
     final colorScheme = Theme.of(context).colorScheme;
+    // A computer prompts in a short gray line, without an illustration.
+    if (searchMornyeDesktop(context)) {
+      return SliverFillRemaining(
+        hasScrollBody: false,
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 96),
+            child: _SearchDesktopNotice(
+              title: context.l10n.searchLibraryPrompt,
+            ),
+          ),
+        ),
+      );
+    }
     return SliverFillRemaining(
       hasScrollBody: false,
       child: Center(
@@ -1370,15 +1420,13 @@ class _HomeTabState extends ConsumerState<HomeTab>
   }
 
   Widget _buildSearchBarSliver() {
+    final mornyePhone = context.isMornye && !isDesktopPlatform;
+    final side =
+        (mornyePhone ? mornyePageMargin() : 16) + homeContentInset(context);
     return SliverToBoxAdapter(
       child: Padding(
         // Centered with the search results on tablets.
-        padding: EdgeInsets.fromLTRB(
-          16 + homeContentInset(context),
-          8,
-          16 + homeContentInset(context),
-          8,
-        ),
+        padding: EdgeInsets.fromLTRB(side, 8, side, 8),
         child: _buildSearchBar(),
       ),
     );
@@ -1402,8 +1450,10 @@ class _HomeTabState extends ConsumerState<HomeTab>
           );
           // Wide results keep Sort and the view button here, clear of each
           // section's Show all.
+          // A Mornye computer keeps one compact bar at every width.
+          final mornyeDesktop = searchMornyeDesktop(context);
           final showTools =
-              wide &&
+              (wide || mornyeDesktop) &&
               ref.watch(trackProvider.select((s) => s.tracks.isNotEmpty));
           final grid =
               ref.watch(settingsProvider.select((s) => s.searchViewMode)) ==
@@ -1421,7 +1471,7 @@ class _HomeTabState extends ConsumerState<HomeTab>
           );
           // Section headers are shortcuts; the compact filter menu keeps
           // every extension-declared filter reachable, even without results.
-          final noChips = wide && isDesktopPlatform && context.isMornye;
+          final noChips = mornyeDesktop;
           final showBack = noChips && displayFilter != 'all';
           if (!showTools && !showBack && searchFilters.isEmpty) {
             return const SliverToBoxAdapter(child: SizedBox.shrink());
@@ -1432,7 +1482,10 @@ class _HomeTabState extends ConsumerState<HomeTab>
                   children: _buildSearchResultTools(
                     colorScheme,
                     showSortButton: true,
-                    viewToggle: _buildSearchViewToggle(grid: grid),
+                    // Covers need a wide pane, so a narrow one has no toggle.
+                    viewToggle: wide
+                        ? _buildSearchViewToggle(grid: grid)
+                        : null,
                   ),
                 )
               : null;
@@ -1467,14 +1520,22 @@ class _HomeTabState extends ConsumerState<HomeTab>
   }
 
   Widget _buildHomeSectionsSliver(AppMotionSpec sectionMotion) {
-    return SliverToBoxAdapter(
-      child: _resizeSection(
-        sectionMotion,
-        !_showsHome
-            ? const SizedBox.shrink()
-            : _HomeSections(inset: 16 + homeContentInset(context)),
-      ),
-    );
+    final phoneShelves =
+        _showsHome &&
+        context.isMornye &&
+        !isDesktopPlatform &&
+        !_usesTabletSizes(context);
+    final sections = !_showsHome
+        ? const SizedBox.shrink()
+        : _HomeSections(
+            // Mornye's sections add 8 to reach its page margin.
+            inset:
+                (context.isMornye ? mornyePageMargin() - 8 : 16) +
+                homeContentInset(context),
+            sliverMotion: phoneShelves ? sectionMotion : null,
+          );
+    if (phoneShelves) return sections;
+    return SliverToBoxAdapter(child: _resizeSection(sectionMotion, sections));
   }
 
   /// Opens or closes the space a Home section takes. Sections stay where
@@ -1646,6 +1707,15 @@ class _HomeTabState extends ConsumerState<HomeTab>
   /// "No search providers yet" with a way to the Extensions page; also
   /// stands in for an empty result that nothing could have searched.
   Widget _buildNoSearchProviderMessage(ColorScheme colorScheme) {
+    if (searchMornyeDesktop(context)) {
+      return _SearchDesktopNotice(
+        title: context.l10n.homeEmptyTitle,
+        message: context.l10n.homeEmptySubtitle,
+        actionIcon: Icons.extension_outlined,
+        actionLabel: context.l10n.searchGetExtensions,
+        onAction: () => pushPage<void>(context, (_) => const ExtensionsPage()),
+      );
+    }
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [

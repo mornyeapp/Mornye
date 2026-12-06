@@ -79,8 +79,9 @@ class AppearanceSettingsPage extends ConsumerWidget {
             ),
 
             // The preview draws a phone's tab bar, which the desktop window
-            // does not have, so the Settings form leaves it out.
-            if (!MornyeSettingsForm.of(context))
+            // does not have, so a computer's Settings leaves it out.
+            if (!MornyeSettingsForm.of(context) &&
+                !MornyeSettingsTheme.desktopList(context))
               SliverToBoxAdapter(
                 child: Padding(
                   padding: EdgeInsets.symmetric(
@@ -156,7 +157,10 @@ class AppearanceSettingsPage extends ConsumerWidget {
                   onChanged: (mode) =>
                       ref.read(themeProvider.notifier).setThemeMode(mode),
                 ),
-                if (themeSettings.style == AppThemeStyle.material &&
+                // Mornye phones are black in the dark already; a Mornye
+                // computer is graphite unless this is on.
+                if ((themeSettings.style == AppThemeStyle.material ||
+                        isDesktopPlatform) &&
                     Theme.of(context).brightness == Brightness.dark)
                   SettingsSwitchItem(
                     icon: Icons.brightness_2,
@@ -225,12 +229,36 @@ class AppearanceSettingsPage extends ConsumerWidget {
               connected: true,
               children: [
                 const _InterfaceSizeSlider(),
+                // A desktop window has no status bar.
+                if (!isDesktopPlatform)
+                  SettingsSwitchItem(
+                    key: const ValueKey('hide-status-bar'),
+                    icon: Icons.fullscreen,
+                    title: context.l10n.appearanceHideStatusBar,
+                    subtitle: context.l10n.appearanceHideStatusBarSubtitle,
+                    value: settings.hideStatusBar,
+                    onChanged: ref
+                        .read(settingsProvider.notifier)
+                        .setHideStatusBar,
+                  ),
                 _HistoryViewSelector(
                   currentMode: settings.historyViewMode,
                   onChanged: (mode) => ref
                       .read(settingsProvider.notifier)
                       .setHistoryViewMode(mode),
                 ),
+                // Only Mornye on a computer has the striped Songs table.
+                if (isDesktopPlatform && context.isMornye)
+                  SettingsSwitchItem(
+                    key: const ValueKey('desktop-songs-table'),
+                    icon: Icons.table_rows_outlined,
+                    title: context.l10n.appearanceDesktopSongsTable,
+                    subtitle: context.l10n.appearanceDesktopSongsTableSubtitle,
+                    value: settings.desktopSongsTable,
+                    onChanged: ref
+                        .read(settingsProvider.notifier)
+                        .setDesktopSongsTable,
+                  ),
                 if (settings.usesBuiltInPlayer)
                   SettingsSwitchItem(
                     key: const ValueKey('home-continue-listening'),

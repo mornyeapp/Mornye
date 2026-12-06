@@ -30,6 +30,13 @@ void main() {
   ) async {
     await tester.pumpWidget(_app(34));
     await tester.pumpWidget(_app(35));
+    var labelBuilds = 0;
+    final previous = debugOnRebuildDirtyWidget;
+    debugOnRebuildDirtyWidget = (element, builtOnce) {
+      previous?.call(element, builtOnce);
+      if (element.widget is MornyePlaybackTime) labelBuilds++;
+    };
+    addTearDown(() => debugOnRebuildDirtyWidget = previous);
     // Draw a frame at each 8 ms vsync only when something asked for one.
     var frames = 0;
     for (var elapsed = 0; elapsed < 1000; elapsed += 8) {
@@ -39,6 +46,7 @@ void main() {
       await tester.pump();
     }
     expect(frames, inInclusiveRange(1, 10));
+    expect(labelBuilds, 1);
     expect(find.text('4'), findsNothing);
     expect(DecorativePhase.debugClockRunning, isFalse);
     expect(tester.takeException(), isNull);
@@ -84,8 +92,12 @@ void main() {
     final rest = tester.getTopLeft(find.text('4')).dy;
     final height = tester.getSize(find.text('4')).height;
     await tester.pumpWidget(_app(35));
+    final colon = tester.widget<Text>(find.text(':'));
+    final enteringGlyph = tester.widget<Text>(find.text('5'));
     // 136 ms is a whole number of decorative clock ticks.
     await tester.pump(const Duration(milliseconds: 136));
+    expect(tester.widget<Text>(find.text(':')), same(colon));
+    expect(tester.widget<Text>(find.text('5')), same(enteringGlyph));
     const t = 136 / 280;
     final entering = Curves.easeOutCubic.transform(t);
     final leaving = Curves.easeInCubic.transform(1 - t);

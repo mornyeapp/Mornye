@@ -28,9 +28,8 @@ AutoplayLearningTrack _learningTrack(PlayableMedia media) =>
 /// Bounded database pages keep recommendation work independent of Library
 /// size. Downloaded tracks and most scanned sources are local files; songs
 /// of a network Library, a paired phone's included, join while their host
-/// can be reached. A few songs by the seed's artist join small pages spread
-/// across the Library: one large page in date-added order holds whole
-/// albums, so it offered mostly one artist.
+/// can be reached. In a large Library, look up the seed's genre or theme
+/// as well as sampling across the Library so a small genre can be found.
 @visibleForTesting
 Future<List<PlayableMedia>> loadAutoplayLibrary(
   PlayableMedia seed,
@@ -43,7 +42,35 @@ Future<List<PlayableMedia>> loadAutoplayLibrary(
   final count = (await database.getQueueCounts(query)).allTrackCount;
   final random = Random();
   final whole = count <= pages * pageSize;
+  final lookUpMood = !whole && runtime.settings.autoplayRandomness < 1;
+  final christmas = lookUpMood ? _christmasTerm(seed) : null;
+  final tag = normalizeLookupText(seed.genre);
+  final genreTags = christmas == null
+      ? {if (tag.isNotEmpty) tag, ..._autoplayGenres(tag)}
+      : {
+          'christmas',
+          'holiday',
+          'holidays',
+          if (_christmasWords.hasMatch(tag)) tag,
+        };
   final rows = [
+    if (lookUpMood && genreTags.isNotEmpty)
+      ...await database.getQueueTrackPage(
+        QueueLibraryDbQuery(
+          includeLocal: includeLocal,
+          genreTags: genreTags.take(8).toList(),
+          limit: pageSize,
+        ),
+      ),
+    if (christmas != null)
+      for (final term in {'christmas', christmas})
+        ...await database.getQueueTrackPage(
+          QueueLibraryDbQuery(
+            includeLocal: includeLocal,
+            searchQuery: term,
+            limit: pageSize,
+          ),
+        ),
     if (seed.artist.trim().isNotEmpty)
       ...await database.getQueueTrackPage(
         QueueLibraryDbQuery(
@@ -114,11 +141,33 @@ Future<List<PlayableMedia>> loadAutoplayLibrary(
   return result;
 }
 
+final _autoplayGenreSeparators = RegExp(r'[,;/|&\x00]');
+
 /// The genres of a tag such as `Pop; Dance/Electronic`, normalized.
 Set<String> _autoplayGenres(String? value) => {
-  for (final part in (value ?? '').split(RegExp(r'[,;/|&]')))
+  for (final part in (value ?? '').split(_autoplayGenreSeparators))
     if (normalizeLookupText(part) case final genre when genre.isNotEmpty) genre,
 };
+
+// Seasonal albums are often tagged simply as Pop or Jazz. Only treat
+// "Holiday" as a genre: many unrelated songs and albums have that title.
+final _christmasWords = RegExp(
+  r'\b(christmas(?:time)?|x[ -]?mas|natal|navidad|no[ëe]l|weihnachten|'
+  r'jingle bells?|silent night|o holy night|deck the halls|malam kudus|'
+  r'carol of the bells)\b',
+  caseSensitive: false,
+);
+
+String? _christmasTerm(PlayableMedia song) {
+  for (final text in [song.genre ?? '', song.album, song.title]) {
+    final match = _christmasWords.firstMatch(text);
+    if (match != null) return match[0]!.toLowerCase();
+  }
+  final genres = _autoplayGenres(song.genre);
+  return genres.contains('holiday') || genres.contains('holidays')
+      ? 'christmas'
+      : null;
+}
 
 /// Songs that play between two by one artist, while other artists fit.
 const _autoplayArtistGap = 4;
@@ -181,8 +230,10 @@ List<PlayableMedia> selectAutoplayTracks({
 /// multiply the score parts by name (1 when absent). [recentChoices] keeps
 /// played and suggested songs out of fresh picks across queue replacements,
 /// without making an earlier queue's genres part of the current session.
-/// [history] provides persisted rotation order. At zero [randomness], repeats
-/// return oldest first; increasing it widens that pool and reduces score bias.
+/// With low [randomness], rotation favors fresh songs among those that fit
+/// the music. A good match from further back in [history] can beat an
+/// unrelated fresh song. Increasing randomness widens the range of fits.
+/// A curated mix supplies its own musical context and can opt out.
 List<AutoplayPick> rankAutoplayTracks({
   required PlayableMedia seed,
   required List<PlayableMedia> candidates,
@@ -198,8 +249,10 @@ List<AutoplayPick> rankAutoplayTracks({
   double Function(PlayableMedia)? exploration,
   List<AutoplaySignal> signals = const [],
   Map<String, double> weights = const {},
+  bool followSessionMood = true,
 }) {
   final variety = autoplayRandomnessFromJson(randomness);
+  final matchMood = followSessionMood && variety < 1;
   double weighted(Map<String, double> parts) {
     var total = 0.0;
     for (final MapEntry(:key, :value) in parts.entries) {
@@ -235,6 +288,9 @@ List<AutoplayPick> rankAutoplayTracks({
       session.add(item);
     }
   }
+  final lastGenres = _autoplayGenres(session.last.genre);
+  final christmas = matchMood && _christmasTerm(session.last) != null;
+  final latestRemembered = history.values.fold(-1, max);
   final genreWeights = <String, double>{};
   var genreTotal = 0.0;
   // Songs back from the session's end, and plays, of each artist.
@@ -278,6 +334,8 @@ List<AutoplayPick> rankAutoplayTracks({
           PlayableMedia item,
           double score,
           int played,
+          int songsSince,
+          double continuity,
           String artist,
           String album,
           Map<String, double> parts,
@@ -288,17 +346,38 @@ List<AutoplayPick> rankAutoplayTracks({
     final artist = normalized(item.artist);
     final album = normalized(item.album);
     final parts = <String, double>{};
+    final genres = _autoplayGenres(item.genre);
+    var continuity = 0.0;
     if (genreTotal > 0) {
       var fit = 0.0;
-      for (final genre in _autoplayGenres(item.genre)) {
+      for (final genre in genres) {
         fit += genreWeights[genre] ?? 0;
       }
-      parts['genre'] = 6 * min(1.0, fit / genreTotal);
+      final sessionFit = 6.0 * min(1.0, fit / genreTotal);
+      parts['genre'] = sessionFit;
+      if (matchMood && genres.isNotEmpty) {
+        // An unknown genre is neutral. A deliberate change of music at
+        // the end of the queue should outweigh the preceding session.
+        final lastFit = genres.any(lastGenres.contains) ? 6.0 : 0.0;
+        continuity =
+            (lastGenres.isEmpty
+                ? sessionFit
+                : 0.75 * lastFit + 0.25 * sessionFit) -
+            3;
+      }
+    }
+    if (christmas && _christmasTerm(item) != null) {
+      parts['christmas'] = 10;
+      continuity += 10;
     }
     if (seedArtist.isNotEmpty && seedArtist == artist) parts['artist'] = 2;
     if (seedAlbum.isNotEmpty && seedAlbum == album) parts['album'] = 1;
     if (preferenceAdjustment != null) {
-      parts['preference'] = preferenceAdjustment(item);
+      final preference = preferenceAdjustment(item);
+      parts['preference'] = preference;
+      // A transition the listener repeatedly chooses can bridge genres,
+      // without letting a favorite override a much larger musical gap.
+      continuity += 0.25 * preference.clamp(-8.0, 8.0);
     }
     for (final signal in signals) {
       parts['signal:${signal.name}'] = signal.score(item);
@@ -334,6 +413,13 @@ List<AutoplayPick> rankAutoplayTracks({
       item: item,
       score: score + (1 - variety) * weighted(parts),
       played: played,
+      songsSince: min(
+        remembered < 0 ? _autoplaySessionWindow : latestRemembered - remembered,
+        inSession < 0
+            ? _autoplaySessionWindow
+            : seenRecently.length - 1 - inSession,
+      ),
+      continuity: continuity + (parts['signal:sound'] ?? 0),
       artist: artist,
       album: album,
       parts: parts,
@@ -344,6 +430,7 @@ List<AutoplayPick> rankAutoplayTracks({
   // The artists that played last, newest at the end.
   final latest = [for (final item in session) normalized(item.artist)];
   final picked = <String>{};
+  final pickedAlbums = <String, int>{};
   // The song the next pick follows.
   PlayableMedia? before = session.isEmpty ? null : session.last;
   while (selected.length < limit && scored.isNotEmpty) {
@@ -353,7 +440,14 @@ List<AutoplayPick> rankAutoplayTracks({
       ...picked,
     };
     final follows = before;
-    final totals = [for (final entry in scored) entry.score];
+    final totals = [
+      for (final entry in scored)
+        entry.score - (pickedAlbums[entry.album] ?? 0) * 3 * (1 - variety),
+    ];
+    final fits = [
+      if (matchMood)
+        for (final entry in scored) entry.continuity,
+    ];
     // How each candidate follows the song before it, per signal.
     final transitions = [
       for (final signal in signals)
@@ -368,12 +462,27 @@ List<AutoplayPick> rankAutoplayTracks({
           (1 - variety) * (weights['follow:${signals[s].name}'] ?? 1);
       for (var i = 0; i < scored.length; i++) {
         totals[i] += weight * values[i];
+        if (matchMood && signals[s].name == 'sound') fits[i] += values[i];
       }
     }
     int? best;
-    final ages = scored.map((entry) => entry.played).toSet().toList()..sort();
-    // Fresh songs always win. Once exhausted, start with the oldest ones;
-    // learned scores and artist spacing cannot override this rotation.
+    // Rotate within musical reach of the best available transition. The
+    // slider gradually opens that range to the whole pool. A recent play
+    // or suggestion cannot displace a fresh track just for fitting better.
+    var pool = [for (var i = 0; i < scored.length; i++) i];
+    if (matchMood) {
+      final longestRest = scored.map((entry) => entry.songsSince).reduce(max);
+      // A small library may all have played lately. Relax the usual
+      // twelve-song break to three, or the longest break available.
+      final rest = longestRest >= _autoplaySessionWindow
+          ? _autoplaySessionWindow
+          : min(3, longestRest);
+      final rested = pool.where((i) => scored[i].songsSince >= rest);
+      final bestFit = rested.map((i) => fits[i]).reduce(max);
+      final floor = bestFit - 3 / (1 - variety);
+      pool = rested.where((i) => fits[i] >= floor).toList();
+    }
+    final ages = {for (final i in pool) scored[i].played}.toList()..sort();
     final oldest = ages.first;
     final cutoff = oldest < 0
         ? oldest
@@ -385,7 +494,7 @@ List<AutoplayPick> rankAutoplayTracks({
       {previous},
       const <String>{},
     ]) {
-      for (var i = 0; i < scored.length; i++) {
+      for (final i in pool) {
         final entry = scored[i];
         if (entry.played > cutoff) continue;
         if (entry.artist.isNotEmpty && rule.contains(entry.artist)) continue;
@@ -406,20 +515,9 @@ List<AutoplayPick> rankAutoplayTracks({
     before = next.item;
     latest.add(next.artist);
     if (next.artist.isNotEmpty) picked.add(next.artist);
-    if (next.album.isEmpty) continue;
     // Songs of one album, such as a compilation's, stay apart too.
-    for (var i = 0; i < scored.length; i++) {
-      final entry = scored[i];
-      if (entry.album == next.album) {
-        scored[i] = (
-          item: entry.item,
-          score: entry.score - 3 * (1 - variety),
-          played: entry.played,
-          artist: entry.artist,
-          album: entry.album,
-          parts: entry.parts,
-        );
-      }
+    if (next.album.isNotEmpty) {
+      pickedAlbums.update(next.album, (n) => n + 1, ifAbsent: () => 1);
     }
   }
   return selected;
@@ -547,13 +645,15 @@ class _MusicAutoplay {
 
   Future<void> _fill(PlayableMedia seed, int generation) async {
     try {
+      final tail = handler._media.last;
       await history.load();
-      final candidates = await loadLibrary(seed);
+      final candidates = await loadLibrary(tail.kind.isSong ? tail : seed);
       final signals = await _loadSignals(candidates);
       if (!enabled ||
           handler._disposed ||
           generation != _generation ||
-          handler._index < 0) {
+          handler._index < 0 ||
+          handler._media.last.source != tail.source) {
         return;
       }
       // Re-check the live queue after I/O: quick skips and manual additions

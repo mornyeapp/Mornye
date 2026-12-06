@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -30,7 +31,12 @@ Future<HttpServer> _desktop({
   required String claimedFingerprint,
   bool pairing = true,
   int protocol = linkProtocolVersion,
+  List<String>? features,
   Future<void> Function(HttpRequest request, Map<String, dynamic> body)? onPair,
+  Future<void> Function(HttpRequest request, Map<String, dynamic> body)?
+  onPairRequest,
+  Future<void> Function(HttpRequest request, Map<String, dynamic> body)?
+  onPairWait,
 }) async {
   final context = SecurityContext()
     ..useCertificateChain('test/fixtures/network_tls/cert.pem')
@@ -52,6 +58,7 @@ Future<HttpServer> _desktop({
           'appVersion': '5.3.0',
           'fingerprint': claimedFingerprint,
           'pairing': pairing,
+          'features': ?features,
         }),
       );
     } else if (request.uri.path == '/mornye/v1/pair' &&
@@ -60,6 +67,18 @@ Future<HttpServer> _desktop({
           jsonDecode(await utf8.decoder.bind(request).join())
               as Map<String, dynamic>;
       await onPair?.call(request, body);
+    } else if (request.uri.path == '/mornye/v1/pair/request' &&
+        request.method == 'POST') {
+      final body =
+          jsonDecode(await utf8.decoder.bind(request).join())
+              as Map<String, dynamic>;
+      await onPairRequest?.call(request, body);
+    } else if (request.uri.path == '/mornye/v1/pair/wait' &&
+        request.method == 'POST') {
+      final body =
+          jsonDecode(await utf8.decoder.bind(request).join())
+              as Map<String, dynamic>;
+      await onPairWait?.call(request, body);
     } else {
       response.statusCode = 404;
     }
@@ -319,6 +338,315 @@ void main() {
         ),
       );
     });
+  });
+
+  group('pair.request', () {
+    LinkPairingTarget target(HttpServer server) => LinkPairingTarget(
+      address: 'https://127.0.0.1:${server.port}',
+      info: LinkServerInfo(
+        serverId: 'server-1',
+        name: 'Studio PC',
+        protocol: linkProtocolVersion,
+        appVersion: '5.3.0',
+        fingerprint: fingerprint,
+        pairing: true,
+        features: const [LinkHostFeatures.pairRequest],
+      ),
+    );
+
+    test(
+      'pairs immediately on a trusted network without sending a PIN',
+      () async {
+        Map<String, dynamic>? sent;
+        final server = await _desktop(
+          claimedFingerprint: fingerprint,
+          features: const [LinkHostFeatures.pairRequest],
+          onPairRequest: (request, body) async {
+            sent = body;
+            request.response.write(
+              jsonEncode({
+                'status': 'approved',
+                'apiKey': 'key-1',
+                'serverId': 'server-1',
+                'name': 'Studio PC',
+                'fingerprint': fingerprint,
+              }),
+            );
+          },
+        );
+        addTearDown(() => server.close(force: true));
+        final paired = await LinkPairingClient().pairWithoutPin(
+          target(server),
+          device: _device,
+          cancellation: LinkPairingCancellation(),
+        );
+
+        expect(sent, {
+          'deviceId': 'phone-1',
+          'name': 'Test phone',
+          'platform': 'android',
+        });
+        expect(sent!.containsKey('proof'), isFalse);
+        expect(paired.apiKey, 'key-1');
+        expect(paired.fingerprint, fingerprint);
+      },
+    );
+
+    test('repeats pair/wait while pending, then accepts approval', () async {
+      final paths = <String>[];
+      final waitBodies = <Map<String, dynamic>>[];
+      final pending = <bool>[];
+      var waits = 0;
+      final server = await _desktop(
+        claimedFingerprint: fingerprint,
+        features: const [LinkHostFeatures.pairRequest],
+        onPairRequest: (request, body) async {
+          paths.add(request.uri.path);
+          request.response.statusCode = HttpStatus.accepted;
+          request.response.write(
+            jsonEncode({'status': 'pending', 'requestId': 'request-1'}),
+          );
+        },
+        onPairWait: (request, body) async {
+          paths.add(request.uri.path);
+          waitBodies.add(body);
+          waits++;
+          request.response.write(
+            jsonEncode(
+              waits == 1
+                  ? {'status': 'pending'}
+                  : {
+                      'status': 'approved',
+                      'apiKey': 'key-1',
+                      'serverId': 'server-1',
+                      'name': 'Studio PC',
+                      'fingerprint': fingerprint,
+                    },
+            ),
+          );
+        },
+      );
+      addTearDown(() => server.close(force: true));
+
+      final paired = await LinkPairingClient().pairWithoutPin(
+        target(server),
+        device: _device,
+        cancellation: LinkPairingCancellation(),
+        onPending: pending.add,
+      );
+
+      expect(paths, [
+        '/mornye/v1/pair/request',
+        '/mornye/v1/pair/wait',
+        '/mornye/v1/pair/wait',
+      ]);
+      expect(
+        waitBodies,
+        everyElement({'requestId': 'request-1', 'deviceId': 'phone-1'}),
+      );
+      expect(pending, [true, false]);
+      expect(paired.apiKey, 'key-1');
+    });
+
+    test('maps denial, expiry and unknown requests', () async {
+      for (final (label, body, status, error) in [
+        (
+          'denied',
+          {'status': 'denied'},
+          HttpStatus.ok,
+          LinkPairingError.requestDenied,
+        ),
+        (
+          'expired',
+          {'status': 'expired'},
+          HttpStatus.ok,
+          LinkPairingError.requestExpired,
+        ),
+        (
+          'not found',
+          {'error': 'not_found'},
+          HttpStatus.notFound,
+          LinkPairingError.requestExpired,
+        ),
+      ]) {
+        final server = await _desktop(
+          claimedFingerprint: fingerprint,
+          features: const [LinkHostFeatures.pairRequest],
+          onPairRequest: (request, _) async {
+            request.response.statusCode = HttpStatus.accepted;
+            request.response.write(
+              jsonEncode({'status': 'pending', 'requestId': 'r'}),
+            );
+          },
+          onPairWait: (request, _) async {
+            request.response.statusCode = status;
+            request.response.write(jsonEncode(body));
+          },
+        );
+        addTearDown(() => server.close(force: true));
+
+        await expectLater(
+          LinkPairingClient().pairWithoutPin(
+            target(server),
+            device: _device,
+            cancellation: LinkPairingCancellation(),
+          ),
+          throwsA(
+            isA<LinkPairingException>().having(
+              (exception) => exception.error,
+              label,
+              error,
+            ),
+          ),
+        );
+      }
+    });
+
+    test('paces pair/wait when the host answers pending at once', () async {
+      var waits = 0;
+      final server = await _desktop(
+        claimedFingerprint: fingerprint,
+        features: const [LinkHostFeatures.pairRequest],
+        onPairRequest: (request, _) async {
+          request.response.statusCode = HttpStatus.accepted;
+          request.response.write(
+            jsonEncode({'status': 'pending', 'requestId': 'request-1'}),
+          );
+        },
+        onPairWait: (request, _) async {
+          waits++;
+          request.response.write(jsonEncode({'status': 'pending'}));
+        },
+      );
+      addTearDown(() => server.close(force: true));
+      final cancellation = LinkPairingCancellation();
+      final result =
+          LinkPairingClient(
+            pairWaitMinInterval: const Duration(milliseconds: 200),
+          ).pairWithoutPin(
+            target(server),
+            device: _device,
+            cancellation: cancellation,
+          );
+
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+      cancellation.cancel();
+      await expectLater(result, throwsA(isA<LinkPairingException>()));
+
+      expect(waits, inInclusiveRange(2, 4));
+    });
+
+    test('maps 400 and 429 from pair/request', () async {
+      for (final (status, error) in [
+        (HttpStatus.badRequest, LinkPairingError.failed),
+        (HttpStatus.tooManyRequests, LinkPairingError.tooManyAttempts),
+      ]) {
+        final server = await _desktop(
+          claimedFingerprint: fingerprint,
+          features: const [LinkHostFeatures.pairRequest],
+          onPairRequest: (request, _) async {
+            request.response.statusCode = status;
+            request.response.write(jsonEncode({'error': 'invalid'}));
+          },
+        );
+        addTearDown(() => server.close(force: true));
+        await expectLater(
+          LinkPairingClient().pairWithoutPin(
+            target(server),
+            device: _device,
+            cancellation: LinkPairingCancellation(),
+          ),
+          throwsA(
+            isA<LinkPairingException>().having(
+              (exception) => exception.error,
+              'error',
+              error,
+            ),
+          ),
+        );
+      }
+    });
+
+    test('cancel closes the outstanding pair/wait request', () async {
+      final waiting = Completer<void>();
+      final release = Completer<void>();
+      final server = await _desktop(
+        claimedFingerprint: fingerprint,
+        features: const [LinkHostFeatures.pairRequest],
+        onPairRequest: (request, _) async {
+          request.response.statusCode = HttpStatus.accepted;
+          request.response.write(
+            jsonEncode({'status': 'pending', 'requestId': 'request-1'}),
+          );
+        },
+        onPairWait: (request, _) async {
+          waiting.complete();
+          await release.future;
+          request.response.write(jsonEncode({'status': 'pending'}));
+        },
+      );
+      addTearDown(() async {
+        if (!release.isCompleted) release.complete();
+        await server.close(force: true);
+      });
+      final cancellation = LinkPairingCancellation();
+      final result = LinkPairingClient().pairWithoutPin(
+        target(server),
+        device: _device,
+        cancellation: cancellation,
+      );
+
+      await waiting.future;
+      cancellation.cancel();
+
+      await expectLater(
+        result,
+        throwsA(
+          isA<LinkPairingException>().having(
+            (exception) => exception.error,
+            'error',
+            LinkPairingError.cancelled,
+          ),
+        ),
+      );
+      release.complete();
+    });
+
+    test(
+      'does not send pair/request when the host omitted its feature',
+      () async {
+        final cancellation = LinkPairingCancellation();
+        final host = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+        final target = LinkPairingTarget(
+          address: 'https://127.0.0.1:${host.port}',
+          info: LinkServerInfo(
+            serverId: 'server-1',
+            name: 'Studio PC',
+            protocol: linkProtocolVersion,
+            appVersion: '5.3.0',
+            fingerprint: fingerprint,
+            pairing: true,
+          ),
+        );
+        await host.close();
+
+        await expectLater(
+          LinkPairingClient().pairWithoutPin(
+            target,
+            device: _device,
+            cancellation: cancellation,
+          ),
+          throwsA(
+            isA<LinkPairingException>().having(
+              (exception) => exception.error,
+              'error',
+              LinkPairingError.incompatible,
+            ),
+          ),
+        );
+        expect(cancellation.isCancelled, isFalse);
+      },
+    );
   });
 
   group('fingerprint checks', () {

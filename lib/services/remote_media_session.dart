@@ -27,6 +27,9 @@ class RemoteMediaSession extends BaseAudioHandler {
       remote.queues.listen(queue.add),
       remote.playbackStates.listen(_showState),
       remote.volumes.listen(_showVolume),
+      _local.androidPlaybackInfo.listen((_) {
+        if (_ownVolume && !_disposed) _showVolumeTarget();
+      }),
     ];
   }
 
@@ -60,7 +63,7 @@ class RemoteMediaSession extends BaseAudioHandler {
     final index = _volumeIndex;
     androidPlaybackInfo.add(
       _ownVolume
-          ? LocalAndroidPlaybackInfo()
+          ? _local.androidPlaybackInfo.valueOrNull ?? LocalAndroidPlaybackInfo()
           : RemoteAndroidPlaybackInfo(
               volumeControlType: index == null
                   ? AndroidVolumeControlType.fixed
@@ -81,7 +84,9 @@ class RemoteMediaSession extends BaseAudioHandler {
 
   @override
   Future<void> androidSetRemoteVolume(int volumeIndex) async {
-    if (_disposed || _ownVolume || _volumeIndex == null) return;
+    if (_disposed) return;
+    if (_ownVolume) return _local.androidSetRemoteVolume(volumeIndex);
+    if (_volumeIndex == null) return;
     final index = volumeIndex.clamp(0, _maxVolume);
     if (index == _volumeIndex) return;
     final volume = index / _maxVolume;
@@ -91,10 +96,15 @@ class RemoteMediaSession extends BaseAudioHandler {
   }
 
   @override
-  Future<void> androidAdjustRemoteVolume(AndroidVolumeDirection direction) =>
-      androidSetRemoteVolume(
-        (_volumeIndex ?? 0) + direction.index * _volumeStep,
-      );
+  Future<void> androidAdjustRemoteVolume(
+    AndroidVolumeDirection direction,
+  ) async {
+    if (_disposed) return;
+    if (_ownVolume) return _local.androidAdjustRemoteVolume(direction);
+    await androidSetRemoteVolume(
+      (_volumeIndex ?? 0) + direction.index * _volumeStep,
+    );
+  }
 
   void _showItem(MediaItem? item) {
     mediaItem.add(item);

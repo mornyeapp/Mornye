@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:cupertino_ui/cupertino_ui.dart'
+    show CupertinoColors, CupertinoIcons;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
@@ -7,6 +9,7 @@ import 'package:mornye/providers/audiobook_provider.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/utils/saf_display_path.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
@@ -14,6 +17,8 @@ import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/audiobooks/audiobook_add_folder.dart';
+import 'package:mornye/widgets/desktop/desktop_plain_row.dart';
+import 'package:mornye/widgets/desktop/network_desktop_list.dart';
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/settings_group.dart';
@@ -28,6 +33,9 @@ class AudiobookFoldersScreen extends ConsumerWidget {
     final folders = ref.watch(audiobooksProvider.select((s) => s.folders));
     final loaded = ref.watch(audiobooksProvider.select((s) => s.isLoaded));
     void add() => unawaited(addAudiobookFolder(context, ref));
+    if (context.isMornye && isDesktopPlatform) {
+      return _buildDesktop(context, folders, loaded, add);
+    }
     return MornyeSettingsTheme(
       child: Scaffold(
         body: CustomScrollView(
@@ -89,6 +97,62 @@ class AudiobookFoldersScreen extends ConsumerWidget {
   }
 }
 
+/// Mornye on a computer: the folders as a plain list on the window, with
+/// Add in the toolbar and a gray line while there are none.
+Widget _buildDesktop(
+  BuildContext context,
+  List<AudiobookFolder> folders,
+  bool loaded,
+  VoidCallback add,
+) {
+  final l10n = context.l10n;
+  return Scaffold(
+    body: CustomScrollView(
+      slivers: [
+        AppSliverHeader.page(
+          title: l10n.audiobookFolders,
+          actions: [
+            IconButton(
+              tooltip: l10n.audiobookAddFolder,
+              onPressed: add,
+              icon: const Icon(CupertinoIcons.add),
+            ),
+          ],
+        ),
+        if (loaded && folders.isEmpty)
+          SliverToBoxAdapter(
+            child: NetworkDesktopNote(
+              message: l10n.audiobookEmptyTitle,
+              detail: l10n.audiobookEmptyMessage,
+              action: NetworkDesktopCapsule(
+                label: l10n.audiobookAddFolder,
+                onPressed: add,
+              ),
+            ),
+          )
+        else if (loaded)
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(
+              networkDesktopInset,
+              8,
+              networkDesktopInset,
+              32,
+            ),
+            sliver: SliverList.builder(
+              itemCount: folders.length,
+              itemBuilder: (context, index) => _FolderRow(
+                key: ValueKey('audiobook-folder:${folders[index].id}'),
+                folder: folders[index],
+                showDivider: index < folders.length - 1,
+              ),
+            ),
+          ),
+        const NavBarSliverSpacer(),
+      ],
+    ),
+  );
+}
+
 /// Where [folder] is, as the listener reads it.
 String _place(AudiobookFolder folder) => switch (folder.kind) {
   AudiobookFolderKind.documentTree => formatSafUriForDisplay(folder.location),
@@ -139,6 +203,33 @@ class _FolderRow extends ConsumerWidget {
               ? l10n.audiobookScanReading(scan.read, scan.total)
               : l10n.audiobookScanLooking)
         : l10n.audiobookBookCount(count);
+    if (context.isMornye && isDesktopPlatform) {
+      return ConstrainedBox(
+        // The Downloads page's row height.
+        constraints: const BoxConstraints(minHeight: 48),
+        child: DesktopPlainRow(
+          icon: network ? CupertinoIcons.cloud : CupertinoIcons.folder,
+          title: folder.name,
+          subtitle: [
+            network ? l10n.networkStorage : place,
+            status,
+          ].where((part) => part.isNotEmpty).join(' · '),
+          rule: showDivider,
+          footer: failure == null
+              ? null
+              : _FolderProblem(
+                  folder: folder,
+                  failure: failure,
+                  busy: scan.running,
+                ),
+          trailing: NetworkDesktopGlyphButton(
+            tooltip: l10n.dialogRemove,
+            icon: CupertinoIcons.trash,
+            onPressed: () => unawaited(_remove(context, ref)),
+          ),
+        ),
+      );
+    }
     return SettingsItem(
       icon: network ? Icons.cloud_outlined : Icons.folder_outlined,
       showIconInMornye: true,
@@ -183,6 +274,50 @@ class _FolderProblem extends ConsumerWidget {
     final l10n = context.l10n;
     final theme = Theme.of(context);
     final onDevice = folder.kind != AudiobookFolderKind.network;
+    void retry() => unawaited(
+      ref.read(audiobooksProvider.notifier).rescan(folderId: folder.id),
+    );
+    void chooseAgain() => unawaited(addAudiobookDeviceFolder(context, ref));
+    if (context.isMornye && isDesktopPlatform) {
+      // An 11 pt red line and small neutral capsules.
+      return Padding(
+        padding: const EdgeInsets.only(top: 2),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              failure == AudiobookScanFailure.unavailable
+                  ? l10n.audiobookFolderUnavailable
+                  : l10n.audiobookFolderFailed,
+              style: theme.textTheme.bodySmall?.copyWith(
+                fontSize: 11,
+                height: 14 / 11,
+                color: theme.brightness == Brightness.dark
+                    ? CupertinoColors.systemRed.darkColor
+                    : CupertinoColors.systemRed.highContrastColor,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                NetworkDesktopCapsule(
+                  label: l10n.dialogRetry,
+                  onPressed: busy ? null : retry,
+                ),
+                if (onDevice)
+                  NetworkDesktopCapsule(
+                    label: l10n.audiobookFolderChooseAgain,
+                    onPressed: chooseAgain,
+                  ),
+              ],
+            ),
+            const SizedBox(height: 2),
+          ],
+        ),
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [

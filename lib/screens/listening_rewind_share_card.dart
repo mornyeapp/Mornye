@@ -337,21 +337,44 @@ class _RewindShareSheetState extends State<_RewindShareSheet> {
               ),
               const SizedBox(height: 8),
             ],
-            AppActionButton(
-              key: _shareButtonKey,
-              onPressed: _sharing ? null : _share,
-              icon: const Icon(Icons.share),
-              label: Text(l10n.listeningRewindShareCard),
-            ),
-            const SizedBox(height: 8),
-            AppActionButton(
-              tonal: true,
-              onPressed: _sharing
-                  ? null
-                  : () => Navigator.of(context).pop(true),
-              icon: const Icon(Icons.image_outlined),
-              label: Text(l10n.listeningRewindShareSlide),
-            ),
+            if (context.isMornye && isDesktopPlatform)
+              // A computer's panel ends in small capsules at the right.
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  DesktopPushButton(
+                    label: l10n.listeningRewindShareSlide,
+                    onPressed: _sharing
+                        ? null
+                        : () => Navigator.of(context).pop(true),
+                  ),
+                  const SizedBox(width: 12),
+                  DesktopPushButton(
+                    key: _shareButtonKey,
+                    label: l10n.listeningRewindShareCard,
+                    accent: true,
+                    busy: _sharing,
+                    onPressed: _sharing ? null : _share,
+                  ),
+                ],
+              )
+            else ...[
+              AppActionButton(
+                key: _shareButtonKey,
+                onPressed: _sharing ? null : _share,
+                icon: const Icon(Icons.share),
+                label: Text(l10n.listeningRewindShareCard),
+              ),
+              const SizedBox(height: 8),
+              AppActionButton(
+                tonal: true,
+                onPressed: _sharing
+                    ? null
+                    : () => Navigator.of(context).pop(true),
+                icon: const Icon(Icons.image_outlined),
+                label: Text(l10n.listeningRewindShareSlide),
+              ),
+            ],
           ],
         ),
       ),

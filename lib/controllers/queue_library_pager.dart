@@ -62,6 +62,31 @@ class QueueLibraryPager<
       if (entry.value > 0) entry.key: entry.value,
   };
 
+  /// Reads the entire filtered list for a batch action. Only publish pages
+  /// once the read finishes and the user is still selecting in this list.
+  Future<P?> loadAllForSelection({
+    required String filterMode,
+    required R Function(int offset, P? previous) requestAt,
+    required Future<P> Function(R request) readPage,
+    required bool Function(P page) isLastPage,
+    required bool Function() isCurrent,
+  }) async {
+    final pages = <(R, P)>[];
+    P? previous;
+    for (var offset = 0; ; offset += pageSize) {
+      final request = requestAt(offset, previous);
+      final page = await readPage(request);
+      if (!isCurrent()) return null;
+      if (page.isEmpty && offset > 0) break;
+      pages.add((request, page));
+      if (page.isEmpty || isLastPage(page)) break;
+      previous = page;
+    }
+    replaceLoadedPages(filterMode, pages);
+    _pageOffsetByFilter[filterMode] = pages.last.$1.offset;
+    return _combine([for (final entry in pages) entry.$2]);
+  }
+
   /// Swaps a fresh read of [filterMode]'s loaded pages in, first page first.
   /// A page past the first that came back empty ends the list before it.
   void replaceLoadedPages(String filterMode, List<(R, P)> pages) {

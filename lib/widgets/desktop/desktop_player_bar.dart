@@ -1693,9 +1693,21 @@ class _MornyeVolumeState extends ConsumerState<_MornyeVolume>
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                FadeTransition(
-                  opacity: _covers,
-                  child: IgnorePointer(ignoring: _open, child: widget.covered),
+                // A station or a book has one toggle; two buttons' room
+                // stays so the open pill never reaches the song's More.
+                ConstrainedBox(
+                  constraints: BoxConstraints(minWidth: _buttonSize.width * 2),
+                  child: Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    heightFactor: 1,
+                    child: FadeTransition(
+                      opacity: _covers,
+                      child: IgnorePointer(
+                        ignoring: _open,
+                        child: widget.covered,
+                      ),
+                    ),
+                  ),
                 ),
                 SizedBox.fromSize(size: _buttonSize),
               ],

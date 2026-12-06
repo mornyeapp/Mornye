@@ -37,7 +37,9 @@ class _HomeStatusLine extends ConsumerWidget {
           () => _openHomeDownloads(context),
         ),
     ];
-    final inset = 24 + homeContentInset(context);
+    final inset =
+        (context.isMornye ? mornyePageMargin() : 24) +
+        homeContentInset(context);
     return _HomeTabState._resizeSection(
       AppMotion.surface(context),
       parts.isEmpty
@@ -66,9 +68,13 @@ class _HomeStatusParts extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final style = Theme.of(
-      context,
-    ).textTheme.bodyMedium?.copyWith(color: colorScheme.onSurfaceVariant);
+    // Secondary text on a computer is 13 pt, as under the matched shelves.
+    final desktop = _homeMornyeDesktop(context);
+    final style = Theme.of(context).textTheme.bodyMedium?.copyWith(
+      color: colorScheme.onSurfaceVariant,
+      fontSize: desktop ? 13 : null,
+      letterSpacing: desktop ? 0 : null,
+    );
     const separator = ' · ';
     double widthOf(String text) {
       final painter = TextPainter(
@@ -186,6 +192,42 @@ class _HomeDownloadsSection extends ConsumerWidget {
     ];
     void open() => _openHomeDownloads(context);
 
+    if (_homeMornyeDesktop(context)) {
+      final waits =
+          downloading == null && queue.active > 0 && counts.isNotEmpty;
+      final rest = waits ? counts.skip(1) : counts;
+      return _HomeSection(
+        title: l10n.libraryDownloads,
+        inset: inset,
+        onShowAll: open,
+        child: _HomeDesktopRows(
+          rows: downloading != null
+              ? [
+                  _HomeDownloadingRow(
+                    key: ValueKey(downloading),
+                    itemId: downloading,
+                    onTap: open,
+                    showDivider: false,
+                  ),
+                  if (counts.isNotEmpty)
+                    _HomeDesktopRow(
+                      icon: Icons.schedule,
+                      title: counts.join(' · '),
+                      onTap: open,
+                    ),
+                ]
+              : [
+                  _HomeDesktopRow(
+                    icon: waits ? Icons.schedule : Icons.download_done_rounded,
+                    title: waits ? counts.first : l10n.homeDownloadsNothing,
+                    subtitle: rest.isEmpty ? null : rest.join(' · '),
+                    onTap: open,
+                  ),
+                ],
+        ),
+      );
+    }
+
     final List<Widget> rows;
     if (downloading != null) {
       rows = [
@@ -258,11 +300,26 @@ class _HomeDownloadingRow extends ConsumerWidget {
         : item.percent > 0
         ? '${item.percent}%'
         : l10n.queueDownloadStarting;
+    final subtitle = item.artist.isEmpty ? state : '${item.artist} · $state';
+    if (_homeMornyeDesktop(context)) {
+      return RepaintBoundary(
+        child: _HomeDesktopRow(
+          icon: Icons.downloading_rounded,
+          title: item.title,
+          subtitle: subtitle,
+          onTap: onTap,
+          footer: _HomeDesktopProgress(
+            value: finalizing ? 1 : item.percent / 100,
+            semanticsLabel: item.title,
+          ),
+        ),
+      );
+    }
     return RepaintBoundary(
       child: SettingsItem(
         icon: Icons.downloading_rounded,
         title: item.title,
-        subtitle: item.artist.isEmpty ? state : '${item.artist} · $state',
+        subtitle: subtitle,
         showDivider: showDivider,
         onTap: onTap,
         footer: AppProgressIndicator.linear(

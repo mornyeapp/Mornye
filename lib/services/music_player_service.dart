@@ -36,12 +36,15 @@ import 'package:mornye/services/cast_playback_deck.dart'
 import 'package:mornye/services/cover_store.dart';
 import 'package:mornye/services/music_player_runtime.dart';
 import 'package:mornye/services/media3_playback_deck.dart'
-    show Media3EngineDeck;
+    show Media3EngineDeck, Media3PlaybackDeck;
+import 'package:mornye/services/media_kit_playback_deck.dart'
+    show MediaKitPlaybackDeck;
 import 'package:mornye/services/music_playback_deck.dart';
 import 'package:mornye/services/network_playback_cache.dart';
 import 'package:mornye/services/network_storage_service.dart'
     show subsonicSongIdFromPath;
 import 'package:mornye/services/playback_deck.dart';
+import 'package:mornye/services/playback_equalizer.dart';
 import 'package:mornye/services/queue_dedup.dart';
 import 'package:mornye/services/switching_playback_deck.dart';
 import 'package:mornye/services/automix_analysis.dart';
@@ -57,6 +60,7 @@ import 'package:mornye/services/music_haptics.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/int_utils.dart';
 import 'package:mornye/utils/playback_artwork.dart';
+import 'package:mornye/services/track_artwork_folder.dart';
 import 'package:mornye/services/downloaded_embedded_cover_resolver.dart';
 import 'package:mornye/utils/logger.dart';
 import 'package:mornye/services/playable_media.dart';
@@ -80,6 +84,20 @@ part 'music_player_gapless.dart';
 part 'music_player_prefetch.dart';
 
 final _log = AppLogger('MusicPlayer');
+
+void _rememberSourceFormat(
+  PlaybackDeck deck,
+  String path,
+  PlayableMedia media,
+) {
+  final engine = deck is ClipPlaybackDeck ? deck.inner : deck;
+  if (engine is Media3EngineDeck) {
+    engine.rememberSourceFormat(
+      path,
+      media.format ?? fileExtension(media.source),
+    );
+  }
+}
 
 /// Muted artwork shares the music session. Recover its Now Playing ownership
 /// after video initialization, including failed or abandoned initialization.
@@ -339,6 +357,9 @@ class MusicPlayerHandler extends BaseAudioHandler
   bool get isDisposed => _disposed;
   int get playbackRequestGeneration => _playRequestGeneration;
 
+  /// The songs autoplay suggested lately, which a backup carries.
+  AutoplayHistory get autoplayHistory => _autoplay.history;
+
   /// Counts the queues that replaced the whole queue, so one tells which
   /// queue plays. Reordering or adding songs keeps it.
   int get queueGeneration => _queueGeneration;
@@ -417,8 +438,6 @@ class MusicPlayerHandler extends BaseAudioHandler
     HapticPulse? hapticPulse,
     CastOutput? castOutput,
   }) : _runtime = runtime ?? musicPlayerRuntime {
-    // Switching back from a remote session restores phone volume handling.
-    androidPlaybackInfo.add(LocalAndroidPlaybackInfo());
     _haptics = MusicHaptics(
       state: () => playbackState.value,
       analyzer: hapticsAnalyzer,
@@ -528,6 +547,7 @@ class MusicPlayerHandler extends BaseAudioHandler
   void _init() {
     if (_initialized) return;
     _initialized = true;
+    TrackArtworkFolder.instance.addListener(_covers.refreshTrackArtwork);
     _configurePersonalization();
     void recordListening() {
       // Stations, episodes and audiobook files are no listening statistics
@@ -616,6 +636,10 @@ class MusicPlayerHandler extends BaseAudioHandler
     _watchGateway(_dependencies.streamGateway);
 
     _listenToPlayer(_player);
+    if (_dependencies.isAndroid) {
+      usbHardwareVolume.addListener(_updateAndroidVolume);
+    }
+    _updateAndroidVolume();
     _cast.initialize();
     if (_dependencies.isIOS) WidgetsBinding.instance.addObserver(this);
   }
@@ -2123,7 +2147,7 @@ class MusicPlayerHandler extends BaseAudioHandler
       _lastPeriodicPersistAt = null;
       _sessionWriter.queueRestored(needsRewrite: queueNeedsRewrite);
       queue.add(List<MediaItem>.unmodifiable(_queueItems));
-      mediaItem.add(_toMediaItem(_media[_index]));
+      _covers.publish(_toMediaItem(_media[_index]));
       _covers.fetchFor(_media[_index]);
       _becameCurrent(_media[_index]);
       if (position > Duration.zero) {
@@ -2603,9 +2627,7 @@ class MusicPlayerHandler extends BaseAudioHandler
     PlaybackClip? clip,
   }) async {
     final file = audio ?? media;
-    if (_player case final Media3EngineDeck deck) {
-      deck.rememberDolbyFormat(path, file.format);
-    }
+    _rememberSourceFormat(_player, path, file);
     if (_player case final ClipPlaybackDeck deck) deck.clip = clip;
     // AudioPlayer.play combines prepare/seek/resume without a cancellation
     // boundary. A late prepare from an old request could resume the wrong
@@ -2758,7 +2780,7 @@ class MusicPlayerHandler extends BaseAudioHandler
       _runtime.personalization.finish();
     }
     _playbackInstance++;
-    mediaItem.add(_toMediaItem(media));
+    _covers.publish(_toMediaItem(media));
     _becameCurrent(media);
     _lastBroadcastPosition = Duration.zero;
     _lastPositionBroadcastAt = null;
@@ -2830,7 +2852,7 @@ class MusicPlayerHandler extends BaseAudioHandler
         if (recovered != null && recovered != media.source) {
           _relocateQueuedSource(media.source, recovered);
           media = _media[_index];
-          mediaItem.add(_toMediaItem(media));
+          _covers.publish(_toMediaItem(media));
         }
       } catch (error) {
         _log.w('Could not resolve a moved download: $error');
@@ -2995,7 +3017,7 @@ class MusicPlayerHandler extends BaseAudioHandler
       // the same metadata twice on every Next. SAF needs this second event so
       // the UI can inspect its temporary local copy.
       if (usingLocalSafCopy) {
-        mediaItem.add(_toMediaItem(_media[_index], resolvedSource: resolved));
+        _covers.publish(_toMediaItem(_media[_index], resolvedSource: resolved));
       }
       _broadcastPosition(effectiveStartPosition, force: true);
       // A source held paused is ready to play, whatever the deck reports.
@@ -3079,8 +3101,10 @@ class MusicPlayerHandler extends BaseAudioHandler
     if (artwork == null || !_isCurrentPlayRequest(generation, media)) return;
     final current = mediaItem.value;
     if (current == null) return;
-    final updated = current.copyWith(artUri: Uri.parse(artwork));
-    mediaItem.add(updated);
+    final updated = _covers
+        .original(current)
+        .copyWith(artUri: Uri.parse(artwork));
+    _covers.publish(updated);
     _media[_index] = PlayableMedia.fromJson({
       ..._media[_index].toJson(),
       'artUri': artwork,
@@ -3112,18 +3136,24 @@ class MusicPlayerHandler extends BaseAudioHandler
         return value.isEmpty ? fallback : value;
       }
 
-      final updated = current.copyWith(
+      final originalItem = _covers.original(current);
+      final updated = originalItem.copyWith(
         title: text('title', current.title),
         artist: text('artist', current.artist ?? ''),
         album: text('album', current.album ?? ''),
-        artUri: cover ?? current.artUri,
+        artUri: cover ?? originalItem.artUri,
         extras: {
-          ...?current.extras,
+          ...?originalItem.extras,
           for (final key in ['bit_depth', 'sample_rate', 'bitrate', 'format'])
             if (metadata[key] != null) key: metadata[key],
         },
       );
-      mediaItem.add(updated);
+      _covers.publish(updated);
+      if (updated.title != current.title ||
+          updated.album != current.album ||
+          updated.artist != current.artist) {
+        _covers.refreshTrackArtwork();
+      }
       _media[_index] = PlayableMedia.fromJson({
         ...media.toJson(),
         'title': updated.title,
@@ -3296,7 +3326,9 @@ class MusicPlayerHandler extends BaseAudioHandler
   }
 
   @override
-  Future<void> play() async {
+  Future<void> play() => _play();
+
+  Future<void> _play({bool spoken = false}) async {
     _playbackAutomation.manualPlaybackRequested();
     final activeOperation = _activePlayOperation;
     if (activeOperation != null) {
@@ -3304,7 +3336,7 @@ class MusicPlayerHandler extends BaseAudioHandler
       return;
     }
 
-    final operation = _playInternal();
+    final operation = _playInternal(spoken: spoken);
     _activePlayOperation = operation;
     try {
       await operation;
@@ -3315,18 +3347,21 @@ class MusicPlayerHandler extends BaseAudioHandler
     }
   }
 
-  Future<void> _playInternal() async {
+  Future<void> _playInternal({required bool spoken}) async {
     final afterInterruption = _pausedByInterruption;
     _pausedByInterruption = false;
     _interruptionActive = false;
     _userPaused = false;
     if (_media.isEmpty) {
       // Play from a car, a headset button or the system with nothing queued:
-      // the saved session comes back first, else the Library plays shuffled.
+      // the saved session comes back first, else the Library plays shuffled
+      // when the setting allows it. A spoken request always does.
       await _runtime.restoreSession();
       if (_disposed) return;
       if (_media.isEmpty) {
-        await _playBrowserQueue(await _runtime.browser.queueForSearch(''));
+        if (spoken || _settings.shuffleLibraryWhenEmpty) {
+          await _playBrowserQueue(await _runtime.browser.queueForSearch(''));
+        }
         return;
       }
     }
@@ -3592,6 +3627,14 @@ class MusicPlayerHandler extends BaseAudioHandler
     }
   }
 
+  /// Android cleared the app from recent apps. Playback goes on behind the
+  /// notification unless the person chose to stop it; the queue then stays
+  /// for Home's Resume, as after a dismissed notification.
+  @override
+  Future<void> onTaskRemoved() async {
+    if (_settings.stopWhenClearedFromRecents) await stop();
+  }
+
   /// The system stops without arguments, as when the playback notification
   /// or media card is dismissed: the queue then stays for Home's Resume.
   @override
@@ -3793,14 +3836,14 @@ class MusicPlayerHandler extends BaseAudioHandler
     if (index >= 0) await _playIndex(index);
   }
 
-  /// Plays a spoken request. Without words it is a plain [play], which
-  /// resumes the queue or shuffles the Library when there is none.
+  /// Plays a spoken request. Without words it resumes the queue, or shuffles
+  /// the Library when there is none, whatever the setting says.
   @override
   Future<void> playFromSearch(
     String query, [
     Map<String, dynamic>? extras,
   ]) async {
-    if (query.trim().isEmpty) return play();
+    if (query.trim().isEmpty) return _play(spoken: true);
     await _playBrowserQueue(
       await _runtime.browser.queueForSearch(query, extras),
     );
@@ -3857,7 +3900,8 @@ class MusicPlayerHandler extends BaseAudioHandler
     if (_disposed || !_media.any((item) => item.source == previous)) return;
     _relocateQueuedSource(previous, replacement);
     if (_index >= 0 && _index < _queueItems.length) {
-      mediaItem.add(_queueItems[_index]);
+      _covers.publish(_queueItems[_index]);
+      _covers.refreshTrackArtwork();
     }
     await _persistSession(position: playbackState.value.position);
   }
@@ -3942,7 +3986,8 @@ class MusicPlayerHandler extends BaseAudioHandler
         }
         final current = mediaItem.value;
         if (i == _index && current != null) {
-          mediaItem.add(replace(current));
+          _covers.publish(replace(_covers.original(current)));
+          _covers.refreshTrackArtwork();
         }
         changed = true;
       }
@@ -4083,21 +4128,52 @@ class MusicPlayerHandler extends BaseAudioHandler
 
   Future<void> dispose() => _disposeFuture ??= _dispose();
 
-  @override
-  Future<void> androidSetRemoteVolume(int volumeIndex) =>
-      _cast.setVolume(volumeIndex);
+  void _updateAndroidVolume() {
+    if (_disposed) return;
+    final cast = _cast.active ? _cast.output : null;
+    final usb = _dependencies.isAndroid && cast == null
+        ? usbHardwareVolume.value
+        : null;
+    final level = cast != null && cast.hasVolume ? cast.volume : usb?.fraction;
+    final info = level == null
+        ? LocalAndroidPlaybackInfo()
+        : RemoteAndroidPlaybackInfo(
+            volumeControlType: usb?.available == false
+                ? AndroidVolumeControlType.fixed
+                : AndroidVolumeControlType.absolute,
+            maxVolume: 100,
+            volume: (level.clamp(0.0, 1.0) * 100).round(),
+          );
+    if (androidPlaybackInfo.valueOrNull != info) androidPlaybackInfo.add(info);
+  }
 
   @override
-  Future<void> androidAdjustRemoteVolume(AndroidVolumeDirection direction) =>
-      _cast.adjustVolume(direction);
+  Future<void> androidSetRemoteVolume(int volumeIndex) async {
+    if (_disposed) return;
+    if (_cast.active) return _cast.setVolume(volumeIndex);
+    if (_dependencies.isAndroid) await setUsbHardwareVolume(volumeIndex / 100);
+  }
+
+  @override
+  Future<void> androidAdjustRemoteVolume(
+    AndroidVolumeDirection direction,
+  ) async {
+    if (_disposed) return;
+    if (_cast.active) return _cast.adjustVolume(direction);
+    if (_dependencies.isAndroid) await adjustUsbHardwareVolume(direction.index);
+  }
 
   Future<void> _dispose() async {
+    TrackArtworkFolder.instance.removeListener(_covers.refreshTrackArtwork);
     _autoplay.reset();
     _prefetch.stop();
     _disposed = true;
     playbackSpeed.removeListener(_tempoChanged);
     playbackTempoSupportRevision.removeListener(_tempoChanged);
     usbAudioStatus.removeListener(refreshPlaybackOutput);
+    if (_dependencies.isAndroid) {
+      usbHardwareVolume.removeListener(_updateAndroidVolume);
+    }
     playbackExclusiveStatus.removeListener(refreshPlaybackOutput);
     _watchedGateway?.live.removeListener(_liveInfoChanged);
     _watchedGateway = null;

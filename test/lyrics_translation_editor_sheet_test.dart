@@ -11,8 +11,11 @@ import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/services/lyrics_translation.dart';
 import 'package:mornye/services/source_metadata_events.dart';
 import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/lyrics_parser.dart';
 import 'package:mornye/widgets/app_action_button.dart';
+import 'package:mornye/widgets/desktop/desktop_push_button.dart';
 import 'package:mornye/widgets/lyrics_translation_editor_sheet.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -42,17 +45,20 @@ class _Events extends SourceMetadataEvents {
   Future<void> publish(String source) async => published.add(source);
 }
 
-Widget _app({required List<Override> overrides, required Widget home}) =>
-    ProviderScope(
-      overrides: overrides,
-      child: MaterialApp(
-        theme: AppTheme.dark(),
-        locale: const Locale('en'),
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        home: home,
-      ),
-    );
+Widget _app({
+  required List<Override> overrides,
+  required Widget home,
+  ThemeData? theme,
+}) => ProviderScope(
+  overrides: overrides,
+  child: MaterialApp(
+    theme: theme ?? AppTheme.dark(),
+    locale: const Locale('en'),
+    localizationsDelegates: AppLocalizations.localizationsDelegates,
+    supportedLocales: AppLocalizations.supportedLocales,
+    home: home,
+  ),
+);
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -139,6 +145,77 @@ void main() {
       'سلام',
       null,
     ]);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('a Mornye computer edits a translation in plain rows', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    debugDesktopPlatformOverride = true;
+    tester.view.physicalSize = const Size(1100, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(() {
+      debugDesktopPlatformOverride = null;
+      tester.view.reset();
+    });
+    final saved = <(String, String)>[];
+    final metadata = PlayerMetadataController(
+      readMetadata: (path) async => {
+        'lyrics': '[00:00.00]Hello there\n[00:03.00]Second line',
+      },
+      parseLyrics: (raw) async => LyricsParser.parse(raw),
+      saveOnlineLyrics: (source, raw) async => saved.add((source, raw)),
+      metadataEvents: _Events(),
+    );
+    addTearDown(metadata.dispose);
+    await metadata.load(
+      const MediaItem(
+        id: '/music/Album/song.flac',
+        title: 'Song',
+        artist: 'Artist',
+        extras: {'source': '/music/Album/song.flac'},
+      ),
+    );
+    await tester.pumpWidget(
+      _app(
+        theme: MornyeTheme.build(Brightness.dark),
+        overrides: [
+          initialSettingsProvider.overrideWithValue(
+            const AppSettings(lyricsTranslationLanguage: 'fa'),
+          ),
+          lyricsAiKeyStoreProvider.overrideWithValue(MemoryLyricsAiKeyStore()),
+          lyricsTranslationCacheProvider.overrideWithValue(_MemoryCache()),
+        ],
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => openLyricsTranslationEditor(context, metadata),
+              child: const Text('Open editor'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Open editor'));
+    await tester.pumpAndSettle();
+
+    // Small text, no close button beside Cancel, and capsule buttons.
+    final field = find.byKey(const ValueKey('lyrics-translation-field-0'));
+    expect(tester.widget<TextField>(field).style?.fontSize, 13);
+    expect(tester.widget<Text>(find.text('Hello there')).style?.fontSize, 11);
+    expect(find.byType(AppActionButton), findsNothing);
+    final save = find.byKey(const ValueKey('lyrics-translation-editor-save'));
+    expect(tester.getSize(save).height, DesktopPushButton.height);
+    expect(tester.widget<DesktopPushButton>(save).onPressed, isNull);
+
+    await tester.enterText(field, 'سلام');
+    await tester.pumpAndSettle();
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(saved.single.$2, contains('[x-translated:0:سلام]'));
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });

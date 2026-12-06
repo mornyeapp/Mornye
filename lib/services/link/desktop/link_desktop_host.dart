@@ -27,6 +27,8 @@ import 'package:mornye/services/link/desktop/link_phone_sources.dart';
 import 'package:mornye/services/link/desktop/link_player.dart';
 import 'package:mornye/services/link/desktop/link_transfer_songs.dart';
 import 'package:mornye/services/link/desktop/link_web_covers.dart';
+import 'package:mornye/services/link/features/link_library_lookup.dart';
+import 'package:mornye/services/link/features/link_track_resolver.dart';
 import 'package:mornye/services/link/link_host_router.dart';
 import 'package:mornye/services/link/link_lyrics_translations.dart';
 import 'package:mornye/services/link/link_protocol.dart';
@@ -670,6 +672,17 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
       receivedDir: () => state.server?.receivedDir ?? '',
       phoneCovers: (fileIds) async =>
           await _phoneCatalogs?.coversFor(fileIds) ?? const {},
+      // The catalog index has no network source songs; a phone's track of
+      // one still plays from the Library.
+      networkPlayable: LinkTrackResolver(
+        lookup: LinkNetworkLookup(
+          library: ref
+              .read(musicPlayerRuntimeProvider)
+              .dependencies
+              .libraryDatabase,
+          includeLibrary: () => ref.read(settingsProvider).localLibraryEnabled,
+        ),
+      ).resolve,
       arriving: _arrivingFiles(),
       autoplay: () => ref.read(settingsProvider).autoplay,
       autoMix: () => ref.read(settingsProvider).autoMix,

@@ -17,6 +17,7 @@ class _SearchProviderDropdown extends ConsumerWidget {
       ),
     );
     final colorScheme = Theme.of(context).colorScheme;
+    final desktopMornye = searchMornyeDesktop(context);
 
     final searchProviders = extensions
         .where((ext) => ext.enabled && ext.hasCustomSearch)
@@ -92,14 +93,30 @@ class _SearchProviderDropdown extends ConsumerWidget {
                   errorBuilder: (_, e, st) => Icon(displayIcon, size: 20),
                 ),
               )
+            else if (desktopMornye)
+              AppIcon.adaptive(
+                displayIcon,
+                size: 16,
+                color: colorScheme.onSurfaceVariant,
+              )
             else
               Icon(displayIcon, size: 20),
-            const SizedBox(width: 2),
-            Icon(
-              Icons.arrow_drop_down,
-              size: 16,
-              color: colorScheme.onSurfaceVariant,
-            ),
+            // A computer marks the pop-up with a small chevron.
+            if (desktopMornye) ...[
+              const SizedBox(width: 3),
+              Icon(
+                CupertinoIcons.chevron_down,
+                size: 10,
+                color: colorScheme.onSurfaceVariant,
+              ),
+            ] else ...[
+              const SizedBox(width: 2),
+              Icon(
+                Icons.arrow_drop_down,
+                size: 16,
+                color: colorScheme.onSurfaceVariant,
+              ),
+            ],
           ],
         ),
         tooltip: context.l10n.homeChangeSearchProviderTooltip,

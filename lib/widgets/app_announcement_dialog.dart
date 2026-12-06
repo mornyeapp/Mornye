@@ -2,10 +2,14 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/services/app_remote_config_service.dart';
+import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
+import 'package:mornye/widgets/desktop/desktop_alert_panel.dart';
+import 'package:mornye/widgets/desktop/desktop_push_button.dart';
 
 class AppAnnouncementDialog extends StatelessWidget {
   final RemoteAnnouncement announcement;
@@ -70,6 +74,49 @@ class AppAnnouncementDialog extends StatelessWidget {
     // non-dismissible announcement may omit the X only when it carries a CTA,
     // so the user can never get permanently trapped.
     final showCloseButton = announcement.dismissible || !announcement.hasCta;
+
+    // A Mornye computer shows an alert panel: Close and the link as push
+    // buttons at the bottom right instead of an X in the corner.
+    if (isDesktopPlatform && context.isMornye) {
+      return PopScope(
+        canPop: false,
+        child: DesktopAlertPanel(
+          icon: AppIcon.adaptive(
+            isUrgent ? Icons.priority_high_rounded : Icons.campaign_rounded,
+            size: 32,
+            color: isUrgent ? colorScheme.error : colorScheme.primary,
+          ),
+          title: announcement.title,
+          body: ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 260),
+            child: SingleChildScrollView(
+              child: Text(
+                announcement.message,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  fontSize: 12,
+                  height: 1.4,
+                  color: colorScheme.onSurface,
+                ),
+              ),
+            ),
+          ),
+          actions: [
+            if (showCloseButton)
+              DesktopPushButton(
+                label: MaterialLocalizations.of(context).closeButtonLabel,
+                accent: !announcement.hasCta,
+                onPressed: () => _close(context),
+              ),
+            if (announcement.hasCta)
+              DesktopPushButton(
+                accent: true,
+                label: announcement.ctaLabel!,
+                onPressed: () => _openCta(context),
+              ),
+          ],
+        ),
+      );
+    }
 
     final actions = <Widget>[
       if (announcement.hasCta)

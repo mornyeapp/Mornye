@@ -147,28 +147,38 @@ class _MornyePlaybackTimeState extends State<MornyePlaybackTime> {
 
   void _tick() {
     var rolling = false;
+    var removed = false;
     for (final slot in _slots.values) {
+      final count = slot.length;
       slot.removeWhere((digit) => !digit.entering && _valueOf(digit) == 0);
+      removed |= slot.length != count;
       rolling |= slot.any((digit) => !digit.entering || _valueOf(digit) < 1);
     }
-    if (!rolling) _clock.stop();
-    setState(() {});
+    if (!rolling) _settle();
+    if (removed || !rolling) setState(() {});
   }
 
   Widget _digit(_RollingDigit digit, String current, TextStyle style) {
-    final value = _valueOf(digit);
-    final curved = value == 0 || value == 1
-        ? value
-        : digit.curve!.transform(value);
+    final glyph = Text(digit.digit, style: style);
+    if (digit.entering && _valueOf(digit) == 1) return glyph;
     final direction = _increasing ? 0.7 : -0.7;
     final begin = digit.digit == current ? direction : -direction;
-    return FractionalTranslation(
+    // Only the moving glyphs follow the clock. Their text stays laid out
+    // while the translation and opacity advance.
+    return ListenableBuilder(
       key: ObjectKey(digit),
-      translation: Offset(0, begin * (1 - curved)),
-      child: Opacity(
-        opacity: curved,
-        child: Text(digit.digit, style: style),
-      ),
+      listenable: _clock,
+      child: glyph,
+      builder: (context, child) {
+        final value = _valueOf(digit);
+        final curved = value == 0 || value == 1
+            ? value
+            : digit.curve!.transform(value);
+        return FractionalTranslation(
+          translation: Offset(0, begin * (1 - curved)),
+          child: Opacity(opacity: curved, child: child),
+        );
+      },
     );
   }
 

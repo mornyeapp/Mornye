@@ -3,6 +3,7 @@ part of 'queue_tab.dart';
 sealed class _LibraryAlbumGroup {}
 
 class _GroupedAlbum extends _LibraryAlbumGroup {
+  final String? mixedAlbumKey;
   final String albumName;
   final String artistName;
   final String? coverUrl;
@@ -14,6 +15,7 @@ class _GroupedAlbum extends _LibraryAlbumGroup {
   final String searchKey;
 
   _GroupedAlbum({
+    this.mixedAlbumKey,
     required this.albumName,
     required this.artistName,
     this.coverUrl,
@@ -117,6 +119,7 @@ class _QueueLibraryPageRequest
   });
 
   QueueLibraryDbQuery toDbQuery() => QueueLibraryDbQuery(
+    combineAlbumSources: true,
     limit: limit,
     offset: offset,
     filterMode: filterMode,
@@ -412,8 +415,9 @@ Future<_QueueLibraryPageData> _readQueueLibraryPage(
         );
         groupedLocalAlbums.add(album);
         orderedAlbums.add(album);
-      } else if (source == 'downloaded') {
+      } else if (source == 'downloaded' || source == 'mixed') {
         final album = _GroupedAlbum(
+          mixedAlbumKey: source == 'mixed' ? row['album_key'] as String : null,
           albumName: row['album_name'] as String? ?? '',
           artistName: row['artist_name'] as String? ?? '',
           coverUrl: row['cover_url'] as String?,

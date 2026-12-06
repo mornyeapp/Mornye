@@ -6,9 +6,15 @@ import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/theme_settings.dart';
 import 'package:mornye/providers/song_lyrics_offset_provider.dart';
 import 'package:mornye/providers/theme_provider.dart';
+import 'package:mornye/theme/app_tokens.dart';
+import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_slider.dart';
+import 'package:mornye/widgets/desktop/desktop_page_controls.dart'
+    show DesktopGlyphButton, DesktopHairline;
+import 'package:mornye/widgets/desktop/desktop_sheet_controls.dart';
 import 'package:mornye/widgets/lyrics_text_scale.dart';
 import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_group.dart';
@@ -162,6 +168,9 @@ class _LyricsOffsetSlider extends StatelessWidget {
     final semanticLabel = title == l10n.lyricsOffset
         ? title
         : '${l10n.lyricsOffset}, $title';
+    if (context.isMornye && isDesktopPlatform) {
+      return _desktop(context, value, semanticLabel, format);
+    }
     return Padding(
       padding: settingsRowPadding(context, const EdgeInsets.all(16)),
       child: Column(
@@ -192,6 +201,69 @@ class _LyricsOffsetSlider extends StatelessWidget {
       ),
     );
   }
+
+  /// A computer panel's row: a 13 pt title with its value in gray and a
+  /// small reset glyph, an 11 pt gray note and a thin centered slider.
+  Widget _desktop(
+    BuildContext context,
+    String value,
+    String semanticLabel,
+    String Function(double) format,
+  ) {
+    final colors = Theme.of(context).colorScheme;
+    return Padding(
+      // In Settings the row starts where the rows around it do.
+      padding: EdgeInsets.symmetric(
+        vertical: 12,
+        horizontal: MornyeSettingsTheme.desktopList(context)
+            ? context.tokens.rowPaddingH
+            : 0,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: DesktopValueLabel(title: title, value: value),
+              ),
+              const SizedBox(width: 4),
+              DesktopGlyphButton(
+                icon: Icons.restart_alt,
+                label: context.l10n.libraryFilterReset,
+                size: 22,
+                onPressed: offsetMs == 0
+                    ? null
+                    : () => onChanged(0, persist: true),
+              ),
+            ],
+          ),
+          if (subtitle != null)
+            Text(
+              subtitle!,
+              style: TextStyle(
+                fontSize: 11,
+                height: 14 / 11,
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+          const SizedBox(height: 8),
+          DesktopSlider(
+            value: offsetMs.toDouble(),
+            min: -kMaxLyricsOffsetMs.toDouble(),
+            max: kMaxLyricsOffsetMs.toDouble(),
+            centered: true,
+            semanticLabel: semanticLabel,
+            semanticFormatterCallback: format,
+            onChanged: (value) =>
+                onChanged((value / 100).round() * 100, persist: false),
+            onChangeEnd: (value) =>
+                onChanged((value / 100).round() * 100, persist: true),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 /// Opens the lyrics timing of the playing song from the player: "This song"
@@ -211,21 +283,66 @@ Future<void> showLyricsTimingSheet(
     title: l10n.lyricsOffset,
     maxHeightFactor: 0.85,
     dialogSize: AppDialogSize.compact,
-    builder: (_) => SingleChildScrollView(
-      padding: const EdgeInsets.only(bottom: 16),
-      child: SettingsGroup(
-        connected: true,
+    builder: (sheetContext) => sheetContext.isMornye && isDesktopPlatform
+        ? _DesktopLyricsTiming(songKey: songKey, songTitle: songTitle)
+        : SingleChildScrollView(
+            padding: const EdgeInsets.only(bottom: 16),
+            child: SettingsGroup(
+              connected: true,
+              children: [
+                if (songKey.isNotEmpty)
+                  SongLyricsOffsetSetting(
+                    songKey: songKey,
+                    subtitle: songTitle?.trim().isEmpty ?? true
+                        ? null
+                        : songTitle,
+                  ),
+                LyricsOffsetSetting(title: l10n.lyricsOffsetAllSongs),
+              ],
+            ),
+          ),
+  );
+}
+
+/// The lyrics timing on a computer panel: the two sliders on the panel with
+/// a hairline between them and a Done push button at the bottom end.
+class _DesktopLyricsTiming extends StatelessWidget {
+  const _DesktopLyricsTiming({required this.songKey, this.songTitle});
+
+  final String songKey;
+  final String? songTitle;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return SingleChildScrollView(
+      key: const ValueKey('lyrics-timing-desktop'),
+      padding: const EdgeInsets.symmetric(horizontal: 24),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (songKey.isNotEmpty)
+          if (songKey.isNotEmpty) ...[
             SongLyricsOffsetSetting(
               songKey: songKey,
               subtitle: songTitle?.trim().isEmpty ?? true ? null : songTitle,
             ),
+            const DesktopHairline(),
+          ],
           LyricsOffsetSetting(title: l10n.lyricsOffsetAllSongs),
+          DesktopSheetButtons(
+            children: [
+              DesktopPushButton(
+                label: l10n.dialogDone,
+                accent: true,
+                onPressed: () => Navigator.maybePop(context),
+              ),
+            ],
+          ),
         ],
       ),
-    ),
-  );
+    );
+  }
 }
 
 /// How strongly Mornye blurs the lyric lines around the current one. The

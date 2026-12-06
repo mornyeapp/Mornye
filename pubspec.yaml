@@ -1,7 +1,7 @@
 name: mornye
 description: Mornye, extension-driven music metadata and downloads for mobile devices
 publish_to: "none"
-version: 5.5.0+181
+version: 5.5.1+182
 
 environment:
   sdk: ^3.10.0
@@ -97,7 +97,6 @@ dependencies:
   xml: ^7.1.0
   html: ^0.15.7
   dart_smb2: 0.5.2
-  synchronized: ^3.6.1
 
   # Notifications
   flutter_local_notifications: ^23.0.0
@@ -120,6 +119,9 @@ dependencies:
   smtc_windows: ^1.1.0
 
 dependency_overrides:
+  # Keep Android NSD callback cleanup safe when Mornye Link loses a peer.
+  bonsoir_android:
+    path: third_party/bonsoir_android
   # Retain the existing Apple keychain fixes while Android uses legacy migration.
   # The v10 and v11 Apple option maps use the same platform interface contract.
   flutter_secure_storage_darwin: 0.4.3

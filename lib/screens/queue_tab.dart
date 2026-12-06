@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' show Random;
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:mornye/widgets/open_audio_button.dart';
+import 'package:mornye/utils/logger.dart';
 import 'package:flutter/foundation.dart'
     show ValueListenable, listEquals, setEquals;
 import 'package:material_ui/material_ui.dart';
@@ -32,6 +34,7 @@ import 'package:mornye/widgets/album_detail_header.dart'
     show HeaderFilledButton;
 import 'package:mornye/widgets/app_search_field.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
+import 'package:mornye/widgets/library_artist_picture.dart';
 import 'package:mornye/widgets/library_directory_view.dart';
 import 'package:mornye/widgets/library_search_results.dart';
 import 'package:mornye/widgets/library_track_selection_bar.dart';
@@ -90,6 +93,7 @@ import 'package:mornye/screens/listening_rewind_screen.dart';
 import 'package:mornye/screens/favorite_artists_screen.dart';
 import 'package:mornye/screens/downloaded_album_screen.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
+import 'package:mornye/widgets/track_artwork_thumbnail.dart';
 import 'package:mornye/screens/library_artist_screen.dart';
 import 'package:mornye/screens/library_tracks_folder_screen.dart';
 import 'package:mornye/screens/library_mix_screen.dart';
@@ -116,8 +120,17 @@ import 'package:mornye/widgets/two_finger_pinch_listener.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/desktop/compact_menu.dart' show CompactMenuPress;
 import 'package:mornye/widgets/desktop/context_menu.dart';
+import 'package:mornye/widgets/desktop/desktop_album_grid.dart';
 import 'package:mornye/widgets/home_pin_action.dart';
+import 'package:mornye/widgets/desktop/desktop_download_row.dart';
+import 'package:mornye/widgets/desktop/desktop_info_section.dart'
+    show desktopInfoLabelGap, desktopInfoLabelWidth, desktopInfoNoteStyle;
+import 'package:mornye/widgets/desktop/desktop_push_button.dart';
 import 'package:mornye/widgets/desktop/desktop_selection.dart';
+import 'package:mornye/widgets/desktop/desktop_sheet_controls.dart'
+    show DesktopSheetButtons;
+import 'package:mornye/widgets/settings_form_choice.dart'
+    show SettingsFormPopUp;
 import 'package:mornye/widgets/desktop/desktop_table_columns.dart';
 import 'package:mornye/widgets/desktop/hover_play_button.dart';
 import 'package:mornye/widgets/desktop/library_track_menu.dart';
@@ -170,7 +183,11 @@ class _QueueTabState extends ConsumerState<QueueTab> {
   bool _embeddedCoverBroadcastAll = false;
 
   bool _isSelectionMode = false;
+  bool _hasMoreSelectableTracks = false;
+  Object? _pendingSelectAll;
   bool _isDraggingLibraryTrack = false;
+  // Watched in build: the pager builds its pages after build returns.
+  bool _desktopSongsTable = true;
   final Set<String> _selectedIds = {};
   String? _selectionAnchorId;
 
@@ -580,12 +597,14 @@ class _QueueTabState extends ConsumerState<QueueTab> {
   );
 
   /// Mornye on a computer lists Songs in a desktop music library app's
-  /// striped table, with the page's tools in the toolbar.
+  /// striped table, with the page's tools in the toolbar, unless the
+  /// earlier list was chosen in Appearance.
   bool _songsTableLayout(BuildContext context, String filterMode) =>
       context.isMornye &&
       isDesktopPlatform &&
       widget.librarySection != null &&
-      (filterMode == 'all' || filterMode == 'singles');
+      (filterMode == 'all' || filterMode == 'singles') &&
+      _desktopSongsTable;
 
   /// The Songs table's toolbar: More with Shuffle and Create playlist, then
   /// Filters and the library search field.
@@ -645,26 +664,32 @@ class _QueueTabState extends ConsumerState<QueueTab> {
       ),
       // Ready to type in, as on Albums, but it never takes focus by itself.
       if (showSearchField)
-        SizedBox(
-          width: 220,
-          child: AppSearchField(
-            key: const ValueKey('songs-toolbar-search'),
-            controller: _searchController,
-            focusNode: _searchFocusNode,
-            compact: true,
-            // Named after the page, as the reference's toolbar fields.
-            hintText: l10n.libraryFindIn(l10n.searchSongs),
-            clearTooltip: l10n.dialogClear,
-            samplesBackdrop: false,
-            onChanged: _onSearchChanged,
-            onClear: () {
-              _clearSearch();
-              FocusScope.of(context).unfocus();
-            },
-          ),
+        _toolbarSearchField(
+          const ValueKey('songs-toolbar-search'),
+          l10n.searchSongs,
         ),
     ];
   }
+
+  /// A computer's short toolbar search, named after its page as the
+  /// reference's toolbar fields.
+  Widget _toolbarSearchField(Key key, String section) => SizedBox(
+    width: 220,
+    child: AppSearchField(
+      key: key,
+      controller: _searchController,
+      focusNode: _searchFocusNode,
+      compact: true,
+      hintText: context.l10n.libraryFindIn(section),
+      clearTooltip: context.l10n.dialogClear,
+      samplesBackdrop: false,
+      onChanged: _onSearchChanged,
+      onClear: () {
+        _clearSearch();
+        FocusScope.of(context).unfocus();
+      },
+    ),
+  );
 
   void _resetLibraryPaging() {
     _pageRefresh++;
@@ -912,6 +937,9 @@ class _QueueTabState extends ConsumerState<QueueTab> {
     _initializePageController();
     _applyDefaultLibraryViewOnTabVisible();
     ref.watch(settingsProvider.select((s) => s.historySortMode));
+    _desktopSongsTable = ref.watch(
+      settingsProvider.select((s) => s.desktopSongsTable),
+    );
     final localLibraryEnabled = ref.watch(
       settingsProvider.select((s) => s.localLibraryEnabled),
     );
@@ -955,9 +983,16 @@ class _QueueTabState extends ConsumerState<QueueTab> {
         downloadQueueLookupProvider.select((s) => s.notCompletedItemIds),
       );
       final colors = Theme.of(context).colorScheme;
+      // Mornye on a computer keeps the queue's tools in the page toolbar.
+      final desktopList = context.isMornye && isDesktopPlatform;
       return CustomScrollView(
         slivers: [
-          AppSliverHeader.page(title: context.l10n.libraryDownloads),
+          AppSliverHeader.page(
+            title: context.l10n.libraryDownloads,
+            actions: desktopList && ids.isNotEmpty
+                ? _buildDesktopQueueToolbar(context)
+                : null,
+          ),
           _buildQueueHeaderSliver(context, colors),
           // The rows share the header's centered column on wide windows.
           SliverPadding(
@@ -979,7 +1014,14 @@ class _QueueTabState extends ConsumerState<QueueTab> {
           if (ids.isEmpty)
             SliverFillRemaining(
               hasScrollBody: false,
-              child: Center(child: Text(context.l10n.libraryNoActiveDownloads)),
+              child: Center(
+                child: Text(
+                  context.l10n.libraryNoActiveDownloads,
+                  style: desktopList
+                      ? TextStyle(fontSize: 13, color: colors.onSurfaceVariant)
+                      : null,
+                ),
+              ),
             ),
           const NavBarSliverSpacer(),
         ],
@@ -1191,6 +1233,9 @@ class _QueueTabState extends ConsumerState<QueueTab> {
       _ => queueCounts.allTrackCount,
     };
     final hasMoreLibrary = currentLoadedCount < currentTotalCount;
+    _hasMoreSelectableTracks =
+        hasMoreLibrary ||
+        (countsValue.isLoading && currentLoadedCount >= _libraryPageSize);
     final isLibraryPageLoading =
         countsValue.isLoading || activePageValue.isLoading;
     final hasAnyLibraryItems =
@@ -1213,6 +1258,12 @@ class _QueueTabState extends ConsumerState<QueueTab> {
         hasActiveSearch;
     final showSearchField = shouldShowLibraryControls || hasQueueItems;
     final songsTable = _songsTableLayout(context, historyFilterMode);
+    // A computer's other section pages keep the search in the toolbar too.
+    final toolbarSearch =
+        context.isMornye &&
+        isDesktopPlatform &&
+        widget.librarySection != null &&
+        !songsTable;
     final listInset = wideListInset(context);
     if (!searchingLibrary) {
       _scheduleBlankLibraryRepair(
@@ -1245,12 +1296,15 @@ class _QueueTabState extends ConsumerState<QueueTab> {
     }
 
     final page = PopScope(
-      canPop: !_isSelectionMode && !_isPlaylistSelectionMode,
+      canPop:
+          !_isSelectionMode &&
+          !_isPlaylistSelectionMode &&
+          _pendingSelectAll == null,
       onPopInvokedWithResult: (didPop, result) {
         if (!didPop) {
           if (_isPlaylistSelectionMode) {
             _exitPlaylistSelectionMode();
-          } else if (_isSelectionMode) {
+          } else if (_isSelectionMode || _pendingSelectAll != null) {
             _exitSelectionMode();
           }
         }
@@ -1293,10 +1347,30 @@ class _QueueTabState extends ConsumerState<QueueTab> {
                     title: widget.librarySection == 'playlists'
                         ? context.l10n.searchPlaylists
                         : context.l10n.searchSongs,
-                    actions: [if (showSearchField) _buildSearchAction()],
+                    actions: [
+                      // A computer makes playlists from the toolbar.
+                      if (toolbarSearch &&
+                          widget.librarySection == 'playlists' &&
+                          !_isPlaylistSelectionMode)
+                        IconButton(
+                          key: const ValueKey('playlists-toolbar-create'),
+                          tooltip: context.l10n.collectionCreatePlaylist,
+                          icon: const AppIcon.adaptive(Icons.add),
+                          onPressed: () => _showCreatePlaylistDialog(context),
+                        ),
+                      if (showSearchField && toolbarSearch)
+                        _toolbarSearchField(
+                          const ValueKey('library-toolbar-search'),
+                          widget.librarySection == 'playlists'
+                              ? context.l10n.searchPlaylists
+                              : context.l10n.searchSongs,
+                        )
+                      else if (showSearchField)
+                        _buildSearchAction(),
+                    ],
                   ),
 
-                if (showSearchField && !songsTable)
+                if (showSearchField && !songsTable && !toolbarSearch)
                   SliverToBoxAdapter(
                     key: _searchFieldKey,
                     child: Padding(
@@ -1451,26 +1525,29 @@ class _QueueTabState extends ConsumerState<QueueTab> {
                     ),
             ),
           ),
+          if (_pendingSelectAll != null)
+            const Align(
+              alignment: Alignment.topCenter,
+              child: Padding(
+                padding: EdgeInsets.all(12),
+                child: AppLoadingIndicator(size: 20),
+              ),
+            ),
         ],
       ),
     );
     return DesktopListScope(
       onSelectAll: selectionItems.isEmpty
           ? null
-          : () {
-              _applyDesktopClick(
-                selectionItems.first.id,
-                DesktopClick.replace,
-                const [],
-              );
-              _selectAll(selectionItems);
-            },
+          : () => _selectAll(selectionItems),
       onClearSelection: _isPlaylistSelectionMode
           ? _exitPlaylistSelectionMode
-          : _isSelectionMode
+          : _isSelectionMode || _pendingSelectAll != null
           ? _exitSelectionMode
           : null,
-      onDelete: _isSelectionMode ? () => _deleteSelected(selectionItems) : null,
+      onDelete: _isSelectionMode && _pendingSelectAll == null
+          ? () => _deleteSelected(selectionItems)
+          : null,
       onActivate: () {
         final anchor = selectionItems
             .where((item) => item.id == _selectionAnchorId)
@@ -1480,6 +1557,54 @@ class _QueueTabState extends ConsumerState<QueueTab> {
       child: page,
     );
   }
+
+  /// The Mornye desktop Downloads toolbar: Retry all while failed downloads
+  /// wait, Pause or Resume, then Clear All, as round toolbar buttons.
+  List<Widget> _buildDesktopQueueToolbar(BuildContext context) => [
+    Consumer(
+      builder: (context, ref, _) {
+        final l10n = context.l10n;
+        final failedCount = ref.watch(
+          downloadQueueProvider.select((state) => state.failedCount),
+        );
+        final isProcessing = ref.watch(
+          downloadQueueProvider.select((state) => state.isProcessing),
+        );
+        final isPaused = ref.watch(
+          downloadQueueProvider.select((state) => state.isPaused),
+        );
+        final notifier = ref.read(downloadQueueProvider.notifier);
+        final colorScheme = Theme.of(context).colorScheme;
+        return Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 9,
+          children: [
+            if (failedCount > 0 && !isProcessing)
+              IconButton(
+                key: const ValueKey('downloads-retry-all'),
+                tooltip: l10n.queueRetryAllFailed(failedCount),
+                icon: const Icon(CupertinoIcons.arrow_clockwise),
+                onPressed: notifier.retryAllFailed,
+              ),
+            IconButton(
+              key: const ValueKey('downloads-pause'),
+              tooltip: isPaused ? l10n.actionResume : l10n.actionPause,
+              icon: Icon(
+                isPaused ? CupertinoIcons.play_fill : CupertinoIcons.pause_fill,
+              ),
+              onPressed: notifier.togglePause,
+            ),
+            IconButton(
+              key: const ValueKey('downloads-clear-all'),
+              tooltip: l10n.queueClearAll,
+              icon: const Icon(CupertinoIcons.trash),
+              onPressed: () => _showClearAllDialog(context, ref, colorScheme),
+            ),
+          ],
+        );
+      },
+    ),
+  ];
 
   Widget _buildQueueHeaderSliver(
     BuildContext context,
@@ -1550,6 +1675,35 @@ class _QueueTabState extends ConsumerState<QueueTab> {
               exitCurve: fade.leaving,
               child: queueCount == 0
                   ? const SizedBox(width: double.infinity)
+                  : context.isMornye && isDesktopPlatform
+                  // A section heading, as Home's; the tools sit in the toolbar.
+                  ? Padding(
+                      padding: EdgeInsetsDirectional.fromSTEB(
+                        DesktopDownloadLayout.gutter + wideListInset(context),
+                        10,
+                        DesktopDownloadLayout.gutter + wideListInset(context),
+                        6,
+                      ),
+                      // Full width, so the switcher does not center it.
+                      child: SizedBox(
+                        width: double.infinity,
+                        child: Semantics(
+                          header: true,
+                          child: Text(
+                            title,
+                            key: const ValueKey('downloads-desktop-heading'),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context).textTheme.titleMedium
+                                ?.copyWith(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w600,
+                                  color: colorScheme.onSurface,
+                                ),
+                          ),
+                        ),
+                      ),
+                    )
                   : Padding(
                       padding: EdgeInsetsDirectional.fromSTEB(
                         16 + wideListInset(context),

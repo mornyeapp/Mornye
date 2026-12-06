@@ -29,7 +29,12 @@ import 'package:mornye/widgets/app_progress_indicator.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
+import 'package:mornye/widgets/desktop/desktop_info_section.dart';
+import 'package:mornye/widgets/desktop/desktop_push_button.dart';
+import 'package:mornye/widgets/desktop/desktop_page_controls.dart'
+    show DesktopCheckRow;
 import 'package:mornye/widgets/discard_changes_dialog.dart';
+import 'package:mornye/widgets/settings_form.dart' show SettingsFormPushButton;
 import 'package:mornye/widgets/lyrics_provider_picker.dart';
 import 'package:mornye/widgets/metadata_editor_fields.dart';
 import 'package:mornye/widgets/metadata_text_field.dart';
@@ -386,6 +391,7 @@ class _EditMetadataSheetState extends State<EditMetadataSheet> {
     // A swipe down on the header would close the sheet without asking, so
     // while there are unsaved edits it asks instead.
     final guardSwipe = _hasChanges && !_saving;
+    final info = desktopInfoLayout(context);
     Widget swipeGuard(Widget child) => GestureDetector(
       behavior: HitTestBehavior.opaque,
       onVerticalDragStart: guardSwipe ? (_) {} : null,
@@ -422,8 +428,10 @@ class _EditMetadataSheetState extends State<EditMetadataSheet> {
                       Expanded(
                         child: Text(
                           context.l10n.trackEditMetadata,
-                          style: Theme.of(context).textTheme.titleLarge
-                              ?.copyWith(fontWeight: FontWeight.bold),
+                          style: info
+                              ? desktopInfoHeadingStyle(context)
+                              : Theme.of(context).textTheme.titleLarge
+                                    ?.copyWith(fontWeight: FontWeight.bold),
                         ),
                       ),
                       if (_saving)
@@ -437,6 +445,14 @@ class _EditMetadataSheetState extends State<EditMetadataSheet> {
                               strokeWidth: 2,
                             ),
                           ),
+                        )
+                      else if (info)
+                        DesktopPushButton(
+                          accent: true,
+                          label: context.l10n.dialogSave,
+                          onPressed: _fetching || _fetchingMusicBrainz
+                              ? null
+                              : _save,
                         )
                       else
                         AppActionButton(
@@ -456,7 +472,8 @@ class _EditMetadataSheetState extends State<EditMetadataSheet> {
                   ),
                 ),
               ),
-              if (context.isMornye)
+              // Each group of the info layout opens with its own hairline.
+              if (context.isMornye && !info)
                 Divider(
                   height: 1,
                   color: cs.outlineVariant.withValues(alpha: 0.5),
@@ -567,27 +584,50 @@ class _EditMetadataSheetState extends State<EditMetadataSheet> {
                           maxLines: 8,
                           keyboard: TextInputType.multiline,
                         ),
-                        SizedBox(
-                          width: double.infinity,
-                          child: AppActionButton(
-                            key: const ValueKey('find-lyrics-online'),
-                            outlined: true,
-                            glass: false,
-                            tonal: true,
-                            onPressed: _fetching || _saving
-                                ? null
-                                : _findLyricsOnline,
-                            style: OutlinedButton.styleFrom(
-                              backgroundColor: cs.surfaceContainerHigh,
-                              padding: const EdgeInsets.symmetric(vertical: 12),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
+                        if (info)
+                          Padding(
+                            padding: const EdgeInsetsDirectional.only(
+                              start:
+                                  metadataEditorLabelWidth +
+                                  desktopInfoLabelGap,
+                            ),
+                            child: Align(
+                              alignment: AlignmentDirectional.centerStart,
+                              child: SettingsFormPushButton(
+                                key: const ValueKey('find-lyrics-online'),
+                                title: context.l10n.editMetadataLyricsSearch,
+                                onPressed: _fetching || _saving
+                                    ? null
+                                    : _findLyricsOnline,
                               ),
                             ),
-                            icon: const Icon(Icons.manage_search),
-                            label: Text(context.l10n.editMetadataLyricsSearch),
+                          )
+                        else
+                          SizedBox(
+                            width: double.infinity,
+                            child: AppActionButton(
+                              key: const ValueKey('find-lyrics-online'),
+                              outlined: true,
+                              glass: false,
+                              tonal: true,
+                              onPressed: _fetching || _saving
+                                  ? null
+                                  : _findLyricsOnline,
+                              style: OutlinedButton.styleFrom(
+                                backgroundColor: cs.surfaceContainerHigh,
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 12,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                              ),
+                              icon: const Icon(Icons.manage_search),
+                              label: Text(
+                                context.l10n.editMetadataLyricsSearch,
+                              ),
+                            ),
                           ),
-                        ),
                       ],
                     ),
                     MetadataEditorSectionCard(

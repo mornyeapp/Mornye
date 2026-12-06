@@ -345,7 +345,12 @@ class AutoMixPlan {
 
 /// Equal-power gain ramps; tempo returns gradually after the outgoing song ends.
 ({double outgoing, double incoming, double rate, bool complete})
-autoMixEnvelope(Duration elapsed, AutoMixPlan plan, {Duration? fadeDuration}) {
+autoMixEnvelope(
+  Duration elapsed,
+  AutoMixPlan plan, {
+  Duration? fadeDuration,
+  bool limitSummedGain = false,
+}) {
   final duration = fadeDuration ?? plan.duration;
   final t = (elapsed.inMicroseconds / duration.inMicroseconds).clamp(0.0, 1.0);
   final recovery = ((elapsed - duration).inMicroseconds / 8000000).clamp(
@@ -353,9 +358,14 @@ autoMixEnvelope(Duration elapsed, AutoMixPlan plan, {Duration? fadeDuration}) {
     1.0,
   );
   final smooth = recovery * recovery * (3 - 2 * recovery);
+  final outgoing = math.cos(t * math.pi / 2);
+  final incoming = math.sin(t * math.pi / 2);
+  // Each equalized deck can already be at full scale. Reserve headroom
+  // in the overlap even when their peaks line up.
+  final divisor = limitSummedGain ? math.max(1.0, outgoing + incoming) : 1.0;
   return (
-    outgoing: math.cos(t * math.pi / 2),
-    incoming: math.sin(t * math.pi / 2),
+    outgoing: outgoing / divisor,
+    incoming: incoming / divisor,
     rate: plan.rate + (1 - plan.rate) * smooth,
     complete: recovery >= 1 || (t >= 1 && plan.rate == 1),
   );

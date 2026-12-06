@@ -9,6 +9,8 @@ import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
+import 'package:mornye/widgets/desktop/desktop_info_section.dart';
+import 'package:mornye/widgets/desktop/desktop_push_button.dart';
 import 'package:mornye/widgets/mornye_metadata_row.dart';
 import 'package:mornye/widgets/mornye_player_details_sheet.dart';
 import 'package:mornye/widgets/player_details_sheet.dart';
@@ -104,7 +106,24 @@ void main() {
         await open(tester, mornye: true);
         expect(find.byType(MornyePlayerDetailsSheet), findsOneWidget);
         expect(find.byType(AppBottomSheet), findsNothing);
-        expect(find.byType(AppSheetHandle), findsOneWidget);
+        // A computer's panel has no handle: gray labels in a column before
+        // the values and a Done capsule.
+        expect(
+          find.byType(AppSheetHandle),
+          desktop ? findsNothing : findsOneWidget,
+        );
+        expect(
+          find.byType(DesktopInfoRow),
+          desktop ? findsWidgets : findsNothing,
+        );
+        expect(
+          find.byType(MornyeMetadataRow),
+          desktop ? findsNothing : findsWidgets,
+        );
+        expect(
+          find.widgetWithText(DesktopPushButton, 'Done'),
+          desktop ? findsOneWidget : findsNothing,
+        );
         expect(
           find.byKey(const ValueKey('app-sheet-dialog')),
           desktop ? findsOneWidget : findsNothing,
@@ -138,11 +157,11 @@ void main() {
       debugDesktopPlatformOverride = desktop;
       await open(tester, mornye: true);
       final list = find.byType(CustomScrollView);
-      final rows = find.byType(MornyeMetadataRow);
+      final rows = find.byType(desktop ? DesktopInfoRow : MornyeMetadataRow);
       // Only the list's own padding follows the last row.
       expect(
         tester.getBottomLeft(list).dy - tester.getBottomLeft(rows.last).dy,
-        moreOrLessEquals(24),
+        moreOrLessEquals(desktop ? 12 : 24),
       );
       expect(tester.takeException(), isNull);
     });

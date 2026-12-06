@@ -92,10 +92,18 @@ import 'package:mornye/widgets/album_detail_header.dart'
         HeaderCircleButton,
         HeaderFilledButton;
 import 'package:mornye/widgets/desktop/context_menu.dart';
+import 'package:mornye/widgets/desktop/desktop_info_section.dart';
+import 'package:mornye/widgets/desktop/desktop_page_controls.dart'
+    show DesktopHairline;
+import 'package:mornye/widgets/desktop/desktop_push_button.dart';
+import 'package:mornye/widgets/desktop/desktop_sheet_controls.dart'
+    show DesktopSheetButtons;
+import 'package:mornye/widgets/desktop/track_table.dart' show TrackTableLayout;
+import 'package:mornye/widgets/settings_form.dart' show SettingsFormPushButton;
 import 'package:mornye/utils/reveal_in_file_manager.dart';
 import 'package:mornye/widgets/desktop/reveal_action.dart';
 import 'package:mornye/widgets/desktop/detail_header.dart'
-    show desktopDetailSubtitleStyle;
+    show desktopDetailBottomInset, desktopDetailSubtitleStyle;
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/expressive_button_group.dart';
 import 'package:mornye/widgets/link/link_actions.dart';
@@ -861,16 +869,35 @@ class _TrackMetadataScreenState extends ConsumerState<TrackMetadataScreen>
           slivers: [
             ..._buildHeader(context, colorScheme),
             SliverToBoxAdapter(
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxWidth: _trackMetadataContentMaxWidth(
-                      MediaQuery.sizeOf(context).width,
+              child: desktopInfoLayout(context)
+                  // Lined up with the header's cover, as the album pages'
+                  // song lists are.
+                  ? Padding(
+                      padding: EdgeInsets.symmetric(
+                        horizontal:
+                            wideListInset(context) +
+                            TrackTableLayout.albumListInset,
+                      ),
+                      child: _buildAnimatedTrackContent(
+                        context,
+                        ref,
+                        colorScheme,
+                      ),
+                    )
+                  : Center(
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: _trackMetadataContentMaxWidth(
+                            MediaQuery.sizeOf(context).width,
+                          ),
+                        ),
+                        child: _buildAnimatedTrackContent(
+                          context,
+                          ref,
+                          colorScheme,
+                        ),
+                      ),
                     ),
-                  ),
-                  child: _buildAnimatedTrackContent(context, ref, colorScheme),
-                ),
-              ),
             ),
             SliverToBoxAdapter(child: SizedBox(height: bottomInset)),
           ],

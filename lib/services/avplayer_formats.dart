@@ -2,7 +2,10 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:mornye/services/content_uri_playback_cache.dart';
+import 'package:mornye/utils/audio_format_utils.dart';
 import 'package:mornye/utils/logger.dart';
+
+export 'package:mornye/utils/audio_format_utils.dart' show fileExtension;
 
 final _log = AppLogger('AVPlayerFormats');
 
@@ -14,6 +17,7 @@ final _log = AppLogger('AVPlayerFormats');
 typedef AvPlayerFormat = ({String label, bool never, bool lossy});
 
 const _formats = <String, AvPlayerFormat>{
+  'alac': (label: 'ALAC', never: false, lossy: false),
   'ac3': (label: 'AC-3', never: false, lossy: true),
   'ac-3': (label: 'AC-3', never: false, lossy: true),
   'eac3': (label: 'E-AC-3', never: false, lossy: true),
@@ -61,15 +65,19 @@ AvPlayerFormat? avPlayerFormat({String? name, String? codec}) {
   if (key == 'e-ac-3' || key == 'ec_3' || key == 'eac3-joc') key = 'eac3';
   final byCodec = _formats[key];
   if (byCodec != null) return byCodec;
-  return _formats[fileExtension(name)];
-}
-
-/// The lowercase extension of the last path segment of [name], or ''.
-String fileExtension(String? name) {
-  if (name == null) return '';
-  final segment = name.split(RegExp(r'[/\\]')).last;
-  final dot = segment.lastIndexOf('.');
-  return dot <= 0 ? '' : segment.substring(dot + 1).toLowerCase();
+  final extension = fileExtension(name);
+  // A remote M4A may reach the player before its codec is known. Let
+  // AVPlayer try it first, then allow a lossless copy if opening it fails.
+  final container = key.isEmpty ? extension : key;
+  if (mp4AudioContainerExtensions.contains(container) &&
+      const {
+        'http',
+        'https',
+        'network',
+      }.contains(Uri.tryParse(name ?? '')?.scheme)) {
+    return (label: container.toUpperCase(), never: false, lossy: false);
+  }
+  return _formats[extension];
 }
 
 /// The sample rate a FLAC copy uses instead of [rate], or null to keep it.

@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/l10n/l10n.dart';
@@ -7,6 +8,7 @@ import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/screens/favorite_artists_screen.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 
 class _Extensions extends ExtensionNotifier {
   @override
@@ -74,4 +76,47 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('a Mornye computer sets favorites as round photos in a grid', (
+    tester,
+  ) async {
+    debugDesktopPlatformOverride = true;
+    addTearDown(() => debugDesktopPlatformOverride = null);
+    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          extensionProvider.overrideWith(_Extensions.new),
+          libraryCollectionsProvider.overrideWith(_Collections.new),
+        ],
+        child: MaterialApp(
+          theme: MornyeTheme.build(Brightness.dark),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const FavoriteArtistsScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(SliverGrid), findsOneWidget);
+    expect(find.byType(ListTile), findsNothing);
+    expect(find.byType(ClipOval), findsNWidgets(2));
+    final name = tester.widget<Text>(find.text('Installed Artist'));
+    expect(name.style?.fontSize, 13);
+    expect(find.text('Example Provider'), findsOneWidget);
+    expect(find.text('removed-provider'), findsOneWidget);
+    expect(find.text('New releases'), findsOneWidget);
+    // Removing stays reachable from the pointer's star.
+    expect(find.byTooltip('Remove from Favorite Artists'), findsNothing);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    addTearDown(mouse.removePointer);
+    await mouse.moveTo(tester.getCenter(find.byType(ClipOval).first));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Remove from Favorite Artists'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }

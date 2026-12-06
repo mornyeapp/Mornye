@@ -28,6 +28,16 @@ impl Root {
     fn open(path: &Path) -> io::Result<Arc<Self>> {
         let path = clean(&std::path::absolute(path)?);
         std::fs::create_dir_all(&path)?;
+        Self::open_clean(path)
+    }
+
+    /// A folder that must exist already, so reading a moved song never
+    /// brings back its old, empty folder.
+    fn open_existing(path: &Path) -> io::Result<Arc<Self>> {
+        Self::open_clean(clean(&std::path::absolute(path)?))
+    }
+
+    fn open_clean(path: PathBuf) -> io::Result<Arc<Self>> {
         Ok(Arc::new(Self {
             directory: Dir::open_ambient_dir(&path, ambient_authority())?,
             path,
@@ -84,7 +94,7 @@ impl FileRegistry {
         self: &Arc<Self>,
         path: &Path,
     ) -> io::Result<TemporaryGrant> {
-        let root = Root::open(path)?;
+        let root = Root::open_existing(path)?;
         let mut temporary = self.temporary.write().expect("temporary file grants lock");
         temporary.retain(|root| root.strong_count() != 0);
         temporary.push(Arc::downgrade(&root));

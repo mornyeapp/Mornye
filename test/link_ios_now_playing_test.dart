@@ -151,6 +151,35 @@ void main() {
   );
 
   test(
+    'public origins configure native playback without a certificate pin',
+    () async {
+      final publicBinding =
+          IosLinkNowPlaying(
+            remote: remote,
+            server: server.copyWith(address: 'https://music.example.net'),
+            apiKey: () async => 'pairing-secret',
+            track: () => null,
+            invoke: native.invoke,
+          )..updateServer(
+            server.copyWith(address: 'https://music.example.net'),
+            useSystemTrust: true,
+          );
+      publicBinding.start();
+      await _flush();
+      final configurations = native.calls.where(
+        (call) => call.method == 'configure',
+      );
+      expect(configurations, isNotEmpty);
+      expect(
+        configurations.every((call) => call.arguments?['fingerprint'] == null),
+        isTrue,
+      );
+      publicBinding.dispose();
+      await _flush();
+    },
+  );
+
+  test(
     'position ticks extrapolate but a seek or pause publishes immediately',
     () async {
       binding.start();

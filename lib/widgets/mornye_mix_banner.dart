@@ -295,7 +295,7 @@ class _MornyeBannerFieldState extends State<MornyeBannerField> {
 }
 
 class _BannerPainter extends CustomPainter {
-  const _BannerPainter(this.seed, this.phase, this.silk)
+  _BannerPainter(this.seed, this.phase, this.silk)
     : super(repaint: silk == null ? null : phase);
 
   final int seed;
@@ -311,7 +311,8 @@ class _BannerPainter extends CustomPainter {
       ..setFloat(slot + 2, color.b);
   }
 
-  static final _paint = Paint();
+  final _paint = Paint();
+  Size? _configuredSize;
   static final _captionGradient = LinearGradient(
     begin: Alignment.topCenter,
     end: Alignment.bottomCenter,
@@ -323,32 +324,37 @@ class _BannerPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final palette = _palettes[seed % _palettes.length];
     final rect = Offset.zero & size;
     final silk = this.silk;
-    if (silk == null) {
-      _paint.shader = LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [palette.start, palette.end],
-      ).createShader(rect);
-    } else {
-      // The seed's upper bits lay the folds, apart from the palette's
-      // choice. A field at rest is the loop's start.
-      silk
-        ..setFloat(0, size.width)
-        ..setFloat(1, phase?.value ?? 0)
-        ..setFloat(2, (seed >> 3).isEven ? 1 : -1)
-        ..setFloat(3, ((seed >> 8) & 0xff) / 255)
-        ..setFloat(4, ((seed >> 16) & 0xff) / 255);
-      _setColor(silk, 5, palette.start);
-      _setColor(silk, 8, palette.end);
-      _setColor(silk, 11, palette.glow);
-      _setColor(silk, 14, palette.depth);
-      _paint.shader = silk;
+    final palette = _palettes[seed % _palettes.length];
+    if (silk != null) {
+      // Only the phase changes during the loop. Each field owns its shader.
+      if (_configuredSize != size) {
+        silk
+          ..setFloat(0, size.width)
+          ..setFloat(2, (seed >> 3).isEven ? 1 : -1)
+          ..setFloat(3, ((seed >> 8) & 0xff) / 255)
+          ..setFloat(4, ((seed >> 16) & 0xff) / 255)
+          ..setFloat(17, size.height);
+        _setColor(silk, 5, palette.start);
+        _setColor(silk, 8, palette.end);
+        _setColor(silk, 11, palette.glow);
+        _setColor(silk, 14, palette.depth);
+        _paint.shader = silk;
+        _configuredSize = size;
+      }
+      silk.setFloat(1, phase?.value ?? 0);
+      canvas.drawRect(rect, _paint);
+      return;
     }
+
+    _paint.shader = LinearGradient(
+      begin: Alignment.topLeft,
+      end: Alignment.bottomRight,
+      colors: [palette.start, palette.end],
+    ).createShader(rect);
     canvas.drawRect(rect, _paint);
-    // Keeps the small caption legible on the lightest folds.
+    // Match the caption shading in the silk shader while it is unavailable.
     final caption = Rect.fromLTRB(
       0,
       size.height * 0.68,

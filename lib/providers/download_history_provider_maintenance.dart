@@ -651,25 +651,17 @@ extension _HistoryStartupMaintenance on DownloadHistoryNotifier {
 
         Map<String, dynamic>? probed;
         var performedFullProbe = false;
+        // The file size counts covers and tags, so bitrate comes from the
+        // audio data too; SAF files are read in place, not copied.
         if (item.lyricsMetadataScanVersion < 1 ||
             item.replayGainMetadataScanVersion < 1 ||
+            _needsAverageBitrateBackfill(item) ||
             _shouldBackfillAudioMetadataIgnoringBitrate(item)) {
           performedFullProbe = true;
           probed = await _probeAudioMetadata(
             item,
             fallbackQuality: item.quality,
           );
-        } else if (_needsAverageBitrateBackfill(item)) {
-          // A stat is enough for average bitrate and avoids copying an entire
-          // SAF file to cache merely to update the Library badge.
-          final stat = await fileStat(item.filePath);
-          final bitrate = estimateAverageBitrateKbps(
-            fileSizeBytes: stat?.size,
-            durationSeconds: item.duration,
-          );
-          if (bitrate != null) {
-            probed = {'bitrate': bitrate};
-          }
         }
         if (probed == null) {
           continue;

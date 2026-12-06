@@ -119,6 +119,14 @@ fn flac_inner(
             if sync[0] != 0xff || sync[1] >> 2 != 0x3e {
                 return Err("frames do not begin with sync code".into());
             }
+            if let Some(Some(found)) = quality.as_deref_mut() {
+                let start = reader
+                    .stream_position()
+                    .map_err(|error| error.to_string())?
+                    - 2;
+                let bitrate = crate::media::flac_audio_bitrate(reader, start, found);
+                found.bitrate = bitrate;
+            }
             return Ok(metadata);
         }
     }

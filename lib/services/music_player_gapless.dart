@@ -174,9 +174,7 @@ class _MusicGapless {
       // A native queue starts the next file at its beginning.
       if (_canQueue && nextCue == null) {
         final output = handler._player;
-        if (output is Media3EngineDeck) {
-          output.rememberDolbyFormat(path, audio.format);
-        }
+        _rememberSourceFormat(output, path, audio);
         _queuedDeck = output;
         _next = next;
         _nextIndex = nextIndex;
@@ -223,9 +221,7 @@ class _MusicGapless {
         clipped.clip = nextCue?.clip;
       }
       handler._listenToPlayer(deck);
-      if (deck is Media3EngineDeck) {
-        deck.rememberDolbyFormat(path, audio.format);
-      }
+      _rememberSourceFormat(deck, path, audio);
       await deck.configureOutput();
       await deck.setVolume(volume);
       if (!_current(generation)) return;
@@ -391,7 +387,7 @@ class _MusicGapless {
       handler._runtime.personalization.finish();
     }
     handler._playbackInstance++;
-    handler.mediaItem.add(
+    handler._covers.publish(
       handler
           ._toMediaItem(next, resolvedSource: _nextIsCopy ? path : null)
           .copyWith(duration: _nextDuration),

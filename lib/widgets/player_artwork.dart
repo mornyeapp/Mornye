@@ -1,8 +1,11 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/services/cover_cache_manager.dart';
 import 'package:mornye/services/cover_store.dart';
 import 'package:mornye/theme/app_motion.dart';
@@ -18,6 +21,7 @@ class PlayerArtwork extends StatelessWidget {
   /// An HTTP(S) URL, file URI, absolute local artwork path, or `network://`
   /// cover reference.
   final String? artUri;
+  final String? trackAnimation;
   final ColorScheme colorScheme;
   final int? cacheWidth;
   final double iconSize;
@@ -38,6 +42,7 @@ class PlayerArtwork extends StatelessWidget {
   const PlayerArtwork({
     super.key,
     required this.artUri,
+    this.trackAnimation,
     required this.colorScheme,
     this.cacheWidth,
     this.iconSize = 40,
@@ -46,11 +51,24 @@ class PlayerArtwork extends StatelessWidget {
     this.songFile,
   });
 
+  // A full-bleed cover is drawn about this tall against the screen's long side.
+  static const _fullBleedHeight = 0.66;
+  static const _transitionCacheMax = 2048;
+
   /// Share one full-size decode while artwork moves between player panels.
-  static int transitionCacheWidth(BuildContext context) =>
-      (MediaQuery.sizeOf(context).shortestSide *
-              MediaQuery.devicePixelRatioOf(context))
-          .round();
+  /// A full-bleed cover is scaled to its box's height and cropped at the
+  /// sides, so the decode must cover that height, not only the width.
+  static int transitionCacheWidth(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    final side = math.max(
+      size.shortestSide,
+      size.longestSide * _fullBleedHeight,
+    );
+    return (side * MediaQuery.devicePixelRatioOf(context)).round().clamp(
+      1,
+      _transitionCacheMax,
+    );
+  }
 
   Widget _placeholder() => Container(
     color: colorScheme.surfaceContainerHighest,
@@ -80,6 +98,30 @@ class PlayerArtwork extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final animation = trackAnimation;
+    if (animation != null &&
+        !MediaQuery.disableAnimationsOf(context) &&
+        TickerMode.valuesOf(context).enabled) {
+      return Consumer(
+        builder: (context, ref, _) {
+          if (!ref.watch(
+            settingsProvider.select((s) => s.motionArtworkEnabled),
+          )) {
+            return _still(context);
+          }
+          return Image(
+            key: ValueKey(animation),
+            image: coverImageProvider(animation, cacheWidth: cacheWidth)!,
+            fit: BoxFit.cover,
+            errorBuilder: (_, _, _) => _still(context),
+          );
+        },
+      );
+    }
+    return _still(context);
+  }
+
+  Widget _still(BuildContext context) {
     final motion = crossfade;
     if (motion != null &&
         motion.duration > Duration.zero &&

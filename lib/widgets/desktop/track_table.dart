@@ -53,7 +53,9 @@ class TrackTableRow {
     this.durationText,
     this.leading,
     this.titleTrailing,
+    this.titleEnd,
     this.trailing,
+    this.pinned,
     this.playback,
     this.disc,
     this.genre,
@@ -88,9 +90,17 @@ class TrackTableRow {
   /// Badges after the title, such as Explicit or In Library.
   final Widget? titleTrailing;
 
+  /// A button at the end of the title column, such as a preview, so it
+  /// lines up from row to row whatever the title's length.
+  final Widget? titleEnd;
+
   /// Row actions at the end of the row, such as the options button. They show
   /// on hover, selection, keyboard focus or while the row is current.
   final Widget? trailing;
+
+  /// A button after [trailing] that every row shows, such as the add
+  /// button of suggested songs.
+  final Widget? pinned;
 
   /// How this song follows the player, such as
   /// [mediaItemPlaybackUiProvider] for a Library file or
@@ -142,7 +152,16 @@ class SliverTrackTable extends StatefulWidget {
     this.markedRow,
     this.uniformRowHeight = false,
     this.libraryLayout = false,
+    this.showHeader = true,
+    this.trailingWidth = TrackTableLayout.trailing,
   });
+
+  /// False leaves out the column header, for a list under its own heading
+  /// that continues the columns of a table above it.
+  final bool showHeader;
+
+  /// The room of the row actions at the end of each row.
+  final double trailingWidth;
 
   /// The compact album layout: no column headers, the number,
   /// title and duration with a "More" button, the artist under the title only
@@ -281,7 +300,9 @@ class _SliverTrackTableState extends State<SliverTrackTable> {
         ? rows
         : [for (final i in _sortOrder(rows, sort)) rows[i]];
     _orderedIds = [for (final row in _rows) row.id];
-    _hasTrailing = _rows.any((row) => row.trailing != null);
+    _hasTrailing = _rows.any(
+      (row) => row.trailing != null || row.pinned != null,
+    );
     _albumEntries = _discEntries(_rows);
   }
 
@@ -496,6 +517,7 @@ class _SliverTrackTableState extends State<SliverTrackTable> {
                   row: rows.first,
                   columns: widget.columns,
                   hasTrailing: hasTrailing,
+                  trailingWidth: widget.trailingWidth,
                   selected: false,
                   current: false,
                   playing: false,
@@ -514,25 +536,28 @@ class _SliverTrackTableState extends State<SliverTrackTable> {
 
     return SliverMainAxisGroup(
       slivers: [
-        SliverPersistentHeader(
-          pinned: true,
-          delegate: _HeaderDelegate(
-            height: TrackTableLayout.headerHeightFor(context),
-            columns: widget.columns,
-            sortColumn: sort?.column,
-            ascending: sort?.ascending ?? true,
-            sortableColumns: widget.sortableColumns,
-            hasTrailing: hasTrailing,
-            child: _TrackTableHeader(
+        if (widget.showHeader)
+          SliverPersistentHeader(
+            pinned: true,
+            delegate: _HeaderDelegate(
+              height: TrackTableLayout.headerHeightFor(context),
               columns: widget.columns,
               sortColumn: sort?.column,
               ascending: sort?.ascending ?? true,
               sortableColumns: widget.sortableColumns,
               hasTrailing: hasTrailing,
-              onSort: _sortBy,
+              trailingWidth: widget.trailingWidth,
+              child: _TrackTableHeader(
+                columns: widget.columns,
+                sortColumn: sort?.column,
+                ascending: sort?.ascending ?? true,
+                sortableColumns: widget.sortableColumns,
+                hasTrailing: hasTrailing,
+                trailingWidth: widget.trailingWidth,
+                onSort: _sortBy,
+              ),
             ),
           ),
-        ),
         rowList((context, index) {
           final row = rows[index];
           Widget rowView({
@@ -544,6 +569,7 @@ class _SliverTrackTableState extends State<SliverTrackTable> {
             row: row,
             columns: widget.columns,
             hasTrailing: hasTrailing,
+            trailingWidth: widget.trailingWidth,
             selected: widget.selectedIds.contains(row.id),
             current: current,
             playing: playing,
@@ -698,6 +724,9 @@ class TrackTableLayout {
   static const double albumMoreEnd = 10;
   static const double albumSeparatorEnd = 6;
 
+  /// The space between an album row's time and its More button.
+  static const double albumDurationGap = 8;
+
   // Compact album rows: their height, the fill's lead before the number,
   // the number's column up to the title, the gap from the duration to More,
   // and More's distance from the list's end.
@@ -726,6 +755,18 @@ class TrackTableLayout {
 
   static double headerHeightFor(BuildContext context) =>
       MediaQuery.textScalerOf(context).scale(20) + 16;
+
+  /// Where the plain table's title column starts, from the table's edge,
+  /// for headings and notes that line up with the song titles.
+  static double titleStartFor(BuildContext context) =>
+      context.tokens.gapXs * 2 + number + gap;
+
+  /// The same for an album page's list.
+  static const double albumTitleStart =
+      albumListInset + albumNumber + albumTitleGap;
+
+  /// Where an album page list's disc headings and footer start.
+  static const double albumNoteStart = albumListInset + 14;
 
   /// The library layout's 22pt rows and 23pt header (a 22pt fill over its
   /// 1pt line), taller only for larger text.
@@ -796,6 +837,7 @@ class TrackTableLayout {
     required Widget Function(TrackTableColumn column) cell,
     required bool hasTrailing,
     Widget? trailing,
+    double trailingWidth = TrackTableLayout.trailing,
   }) => [
     for (final column in columns) ...[
       if (width(column) case final width?)
@@ -805,7 +847,7 @@ class TrackTableLayout {
       const SizedBox(width: gap),
     ],
     if (hasTrailing)
-      SizedBox(width: TrackTableLayout.trailing, child: trailing)
+      SizedBox(width: trailingWidth, child: trailing)
     else
       const SizedBox(width: gap),
   ];
@@ -821,6 +863,7 @@ class _HeaderDelegate extends SliverPersistentHeaderDelegate {
     required this.hasTrailing,
     required this.child,
     this.crossAxisExtent = 0,
+    this.trailingWidth = TrackTableLayout.trailing,
   });
 
   final double height;
@@ -829,6 +872,7 @@ class _HeaderDelegate extends SliverPersistentHeaderDelegate {
   final bool ascending;
   final Set<TrackTableColumn>? sortableColumns;
   final bool hasTrailing;
+  final double trailingWidth;
   final Widget child;
 
   /// The pane width the library layout's column widths came from.
@@ -853,6 +897,7 @@ class _HeaderDelegate extends SliverPersistentHeaderDelegate {
       sortColumn != oldDelegate.sortColumn ||
       ascending != oldDelegate.ascending ||
       hasTrailing != oldDelegate.hasTrailing ||
+      trailingWidth != oldDelegate.trailingWidth ||
       crossAxisExtent != oldDelegate.crossAxisExtent ||
       !listEquals(columns, oldDelegate.columns) ||
       !setEquals(sortableColumns, oldDelegate.sortableColumns);
@@ -866,6 +911,7 @@ class _TrackTableHeader extends StatelessWidget {
     required this.sortableColumns,
     required this.hasTrailing,
     required this.onSort,
+    this.trailingWidth = TrackTableLayout.trailing,
   });
 
   final List<TrackTableColumn> columns;
@@ -873,6 +919,7 @@ class _TrackTableHeader extends StatelessWidget {
   final bool ascending;
   final Set<TrackTableColumn>? sortableColumns;
   final bool hasTrailing;
+  final double trailingWidth;
   final ValueChanged<TrackTableColumn> onSort;
 
   static String _label(BuildContext context, TrackTableColumn column) {
@@ -960,6 +1007,7 @@ class _TrackTableHeader extends StatelessWidget {
               columns: columns,
               cell: cell,
               hasTrailing: hasTrailing,
+              trailingWidth: trailingWidth,
             ),
           ),
         ),
@@ -979,11 +1027,13 @@ class _TrackTableRowView extends StatefulWidget {
     required this.onContextMenu,
     this.current = false,
     this.playing = false,
+    this.trailingWidth = TrackTableLayout.trailing,
   });
 
   final TrackTableRow row;
   final List<TrackTableColumn> columns;
   final bool hasTrailing;
+  final double trailingWidth;
   final bool selected;
   final VoidCallback onTap;
   final ValueChanged<Offset>? onContextMenu;
@@ -1035,7 +1085,7 @@ class _TrackTableRowViewState extends State<_TrackTableRowView> {
     // Row actions appear for the row under the pointer, the selection, the
     // current track, or keyboard focus, so a long list does not repeat them
     // on every row.
-    final trailing = row.trailing == null
+    final actions = row.trailing == null
         ? null
         : Focus(
             canRequestFocus: false,
@@ -1054,6 +1104,13 @@ class _TrackTableRowViewState extends State<_TrackTableRowView> {
               ),
               child: row.trailing,
             ),
+          );
+    final pinned = row.pinned;
+    final trailing = pinned == null
+        ? actions
+        : Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [?actions, pinned],
           );
     final secondary = theme.textTheme.bodyMedium?.copyWith(
       color: content ?? colorScheme.onSurfaceVariant,
@@ -1098,6 +1155,23 @@ class _TrackTableRowViewState extends State<_TrackTableRowView> {
         fontFeatures: end ? const [FontFeature.tabularFigures()] : null,
       ),
     );
+    final titleWithBadges = [
+      Flexible(
+        child: Text(
+          row.title,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: theme.textTheme.bodyMedium?.copyWith(
+            fontWeight: current ? FontWeight.w700 : FontWeight.w500,
+            color: content,
+          ),
+        ),
+      ),
+      if (row.titleTrailing != null) ...[
+        const SizedBox(width: 6),
+        row.titleTrailing!,
+      ],
+    ];
 
     Widget cell(TrackTableColumn column) => switch (column) {
       TrackTableColumn.number =>
@@ -1113,21 +1187,12 @@ class _TrackTableRowViewState extends State<_TrackTableRowView> {
             indicator,
             const SizedBox(width: 10),
           ],
-          Flexible(
-            child: Text(
-              row.title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                fontWeight: current ? FontWeight.w700 : FontWeight.w500,
-                color: content,
-              ),
-            ),
-          ),
-          if (row.titleTrailing != null) ...[
+          if (row.titleEnd case final end?) ...[
+            Expanded(child: Row(children: titleWithBadges)),
             const SizedBox(width: 6),
-            row.titleTrailing!,
-          ],
+            end,
+          ] else
+            ...titleWithBadges,
         ],
       ),
       TrackTableColumn.artist => plain(row.displayArtist),
@@ -1163,6 +1228,7 @@ class _TrackTableRowViewState extends State<_TrackTableRowView> {
               cell: cell,
               hasTrailing: hasTrailing,
               trailing: trailing,
+              trailingWidth: widget.trailingWidth,
             ),
           ),
         ),
@@ -1468,29 +1534,37 @@ class _AlbumRowViewState extends State<_AlbumRowView> {
               ),
             ),
           );
+    final titleLine = [
+      Flexible(
+        child: Text(
+          row.title,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: body?.copyWith(color: content),
+        ),
+      ),
+      // 4.5pt after the title's ink, as measured.
+      if (row.explicit) ...[
+        const SizedBox(width: 4),
+        LibraryExplicitBadge(content: content, album: true),
+      ],
+      if (row.titleTrailing != null) ...[
+        const SizedBox(width: 6),
+        row.titleTrailing!,
+      ],
+    ];
     final title = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
         Row(
           children: [
-            Flexible(
-              child: Text(
-                row.title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: body?.copyWith(color: content),
-              ),
-            ),
-            // 4.5pt after the title's ink, as measured.
-            if (row.explicit) ...[
-              const SizedBox(width: 4),
-              LibraryExplicitBadge(content: content, album: true),
-            ],
-            if (row.titleTrailing != null) ...[
+            if (row.titleEnd case final end?) ...[
+              Expanded(child: Row(children: titleLine)),
               const SizedBox(width: 6),
-              row.titleTrailing!,
-            ],
+              end,
+            ] else
+              ...titleLine,
           ],
         ),
         if (widget.artist != null)
@@ -1597,7 +1671,7 @@ class _AlbumRowViewState extends State<_AlbumRowView> {
                                 SizedBox(
                                   width: compact
                                       ? TrackTableLayout.albumCompactDurationGap
-                                      : 8,
+                                      : TrackTableLayout.albumDurationGap,
                                 ),
                                 more,
                                 SizedBox(

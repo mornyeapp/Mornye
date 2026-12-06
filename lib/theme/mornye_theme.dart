@@ -5,6 +5,8 @@ import 'package:mornye/models/theme_settings.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/page_transitions.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/desktop/desktop_push_button.dart'
+    show DesktopPushButtonScope;
 import 'package:mornye/widgets/mornye_page_sheet.dart'
     show MornyePageSheetScope, mornyePageSheetColor;
 import 'package:mornye/widgets/settings_form.dart' show MornyeSettingsForm;
@@ -21,6 +23,7 @@ class MornyeTheme extends ThemeExtension<MornyeTheme> {
     this.fontFamily,
     this.glassClarity = kDefaultMornyeGlassClarity,
     this.glassOutlines = true,
+    this.pureBlack = false,
   });
 
   final Color? chromeSurface;
@@ -29,6 +32,13 @@ class MornyeTheme extends ThemeExtension<MornyeTheme> {
   final String? fontFamily;
   final double glassClarity;
   final bool glassOutlines;
+
+  /// AMOLED Dark on a computer: the earlier black window instead of the
+  /// graphite one. Phones are black in the dark either way.
+  final bool pureBlack;
+
+  static bool pureBlackOf(BuildContext context) =>
+      Theme.of(context).extension<MornyeTheme>()?.pureBlack ?? false;
 
   static double glassClarityOf(BuildContext context) =>
       Theme.of(context).extension<MornyeTheme>()?.glassClarity ??
@@ -135,7 +145,16 @@ class MornyeTheme extends ThemeExtension<MornyeTheme> {
   // sets the tooltip delay.
   static final _themeCache =
       <
-        (TargetPlatform, bool, Brightness, Color?, MornyeAccent, bool, String?),
+        (
+          TargetPlatform,
+          bool,
+          Brightness,
+          Color?,
+          MornyeAccent,
+          bool,
+          String?,
+          bool,
+        ),
         ThemeData
       >{};
   static final _glassVariants = Expando<ThemeData>();
@@ -148,6 +167,7 @@ class MornyeTheme extends ThemeExtension<MornyeTheme> {
     String? fontFamily,
     double glassClarity = kDefaultMornyeGlassClarity,
     bool glassOutlines = true,
+    bool pureBlack = false,
   }) {
     final key = (
       defaultTargetPlatform,
@@ -157,6 +177,7 @@ class MornyeTheme extends ThemeExtension<MornyeTheme> {
       accent,
       useSystemFont,
       fontFamily,
+      pureBlack,
     );
     var theme = _themeCache.remove(key);
     // Artwork chrome only tints a few roles, so derive it from the base theme.
@@ -166,6 +187,7 @@ class MornyeTheme extends ThemeExtension<MornyeTheme> {
             selectedAccent: accent,
             useSystemFont: useSystemFont,
             fontFamily: fontFamily,
+            pureBlack: pureBlack,
           )
         : _withChromeSurface(
             build(
@@ -173,6 +195,7 @@ class MornyeTheme extends ThemeExtension<MornyeTheme> {
               accent: accent,
               useSystemFont: useSystemFont,
               fontFamily: fontFamily,
+              pureBlack: pureBlack,
             ),
             chromeSurface,
           );
@@ -248,6 +271,7 @@ class MornyeTheme extends ThemeExtension<MornyeTheme> {
       fontFamily: preferences?.fontFamily,
       glassClarity: preferences?.glassClarity ?? kDefaultMornyeGlassClarity,
       glassOutlines: preferences?.glassOutlines ?? true,
+      pureBlack: preferences?.pureBlack ?? false,
     );
   }
 
@@ -256,13 +280,15 @@ class MornyeTheme extends ThemeExtension<MornyeTheme> {
     required MornyeAccent selectedAccent,
     required bool useSystemFont,
     String? fontFamily,
+    bool pureBlack = false,
   }) {
     final dark = brightness == Brightness.dark;
     final accent = accentColor(selectedAccent, brightness);
     final foreground = dark ? Colors.white : Colors.black;
     // Dark desktop windows use the reference app's graphite, not black, so
-    // grouped surfaces step lighter than the page instead of darker.
-    final desktopDark = dark && isDesktopPlatform;
+    // grouped surfaces step lighter than the page instead of darker. Pure
+    // black keeps the phone's colors, as computers had before 5.5.
+    final desktopDark = dark && isDesktopPlatform && !pureBlack;
     // There, text and glyphs take the system label color, white at 85%
     // (221 on the page); the sidebar's rows stay fully white.
     final label = desktopDark ? const Color(0xd9ffffff) : foreground;
@@ -390,6 +416,7 @@ class MornyeTheme extends ThemeExtension<MornyeTheme> {
           accent: selectedAccent,
           useSystemFont: useSystemFont,
           fontFamily: fontFamily,
+          pureBlack: pureBlack,
         ),
         tokens,
       ],
@@ -488,6 +515,7 @@ class MornyeTheme extends ThemeExtension<MornyeTheme> {
     String? fontFamily,
     double? glassClarity,
     bool? glassOutlines,
+    bool? pureBlack,
   }) => MornyeTheme(
     chromeSurface: chromeSurface ?? this.chromeSurface,
     accent: accent ?? this.accent,
@@ -495,6 +523,7 @@ class MornyeTheme extends ThemeExtension<MornyeTheme> {
     fontFamily: fontFamily ?? this.fontFamily,
     glassClarity: glassClarity ?? this.glassClarity,
     glassOutlines: glassOutlines ?? this.glassOutlines,
+    pureBlack: pureBlack ?? this.pureBlack,
   );
 
   @override
@@ -511,6 +540,7 @@ class MornyeTheme extends ThemeExtension<MornyeTheme> {
     glassOutlines: t < 0.5
         ? glassOutlines
         : other?.glassOutlines ?? glassOutlines,
+    pureBlack: t < 0.5 ? pureBlack : other?.pureBlack ?? pureBlack,
   );
 
   @override
@@ -521,7 +551,8 @@ class MornyeTheme extends ThemeExtension<MornyeTheme> {
       other.useSystemFont == useSystemFont &&
       other.fontFamily == fontFamily &&
       other.glassClarity == glassClarity &&
-      other.glassOutlines == glassOutlines;
+      other.glassOutlines == glassOutlines &&
+      other.pureBlack == pureBlack;
 
   @override
   int get hashCode => Object.hash(
@@ -531,6 +562,7 @@ class MornyeTheme extends ThemeExtension<MornyeTheme> {
     fontFamily,
     glassClarity,
     glassOutlines,
+    pureBlack,
   );
 }
 
@@ -538,8 +570,24 @@ extension MornyeThemeContext on BuildContext {
   bool get isMornye => Theme.of(this).extension<MornyeTheme>() != null;
 }
 
+/// Marks a computer's Settings list. Sheets and dialogs capture the themes
+/// they open from; as the nearest one, this hands them the theme outside it.
+class _DesktopSettingsScope extends InheritedTheme {
+  const _DesktopSettingsScope({required this.outside, required super.child});
+
+  final ThemeData outside;
+
+  @override
+  Widget wrap(BuildContext context, Widget child) =>
+      Theme(data: outside, child: child);
+
+  @override
+  bool updateShouldNotify(_DesktopSettingsScope oldWidget) => false;
+}
+
 /// Settings uses iOS's inset grouped surfaces while the music library keeps
-/// its artwork-led, plain background.
+/// its artwork-led, plain background. On a computer its groups are gray
+/// boxes in the desktop's type instead ([desktopList]).
 class MornyeSettingsTheme extends StatelessWidget {
   const MornyeSettingsTheme({super.key, required this.child});
 
@@ -548,12 +596,92 @@ class MornyeSettingsTheme extends StatelessWidget {
   // Reusing the derived theme keeps rebuilds from notifying the whole page.
   static final _themes = Expando<ThemeData>();
   static final _sheetThemes = Expando<ThemeData>();
+  static final _desktopThemes = Expando<ThemeData>();
+
+  /// Whether Settings draws as a computer's list here: each group a rounded
+  /// gray box of rows parted by hairlines, in the desktop's type.
+  static bool desktopList(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<_DesktopSettingsScope>() != null;
+
+  /// The widest a computer's Settings page runs, centered in its pane: rows
+  /// read across a short line, not across a full-screen window.
+  static const double desktopColumnWidth = 1080;
+
+  /// A group's inset from either side of the page on a computer.
+  static const double desktopColumnEdge = 20;
+
+  /// The corner radius of a computer's Settings group.
+  static const double desktopGroupRadius = 10;
+
+  /// The fill of a computer's Settings group: a step lighter than the page
+  /// in the dark, pure black included, and a step darker in the light.
+  static Color desktopGroupColor(BuildContext context) {
+    final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
+    return Color.alphaBlend(
+      theme.colorScheme.onSurface.withValues(alpha: dark ? 0.08 : 0.045),
+      theme.scaffoldBackgroundColor,
+    );
+  }
+
+  static ThemeData _desktopTheme(ThemeData theme) {
+    final text = theme.textTheme;
+    TextStyle? sized(TextStyle? style, double size, [FontWeight? weight]) =>
+        style?.copyWith(
+          fontSize: size,
+          fontWeight: weight,
+          letterSpacing: 0,
+          height: 1.25,
+        );
+    return theme.copyWith(
+      // Hairlines that read on a group box's gray as well as on the page.
+      colorScheme: theme.colorScheme.copyWith(
+        outlineVariant: theme.colorScheme.onSurface.withValues(alpha: 0.1),
+      ),
+      textTheme: text.copyWith(
+        titleLarge: sized(text.titleLarge, 17, FontWeight.w600),
+        titleMedium: sized(text.titleMedium, 15, FontWeight.w600),
+        titleSmall: sized(text.titleSmall, 13, FontWeight.w600),
+        bodyLarge: sized(text.bodyLarge, 15),
+        bodyMedium: sized(text.bodyMedium, 13),
+        bodySmall: sized(text.bodySmall, 13),
+        labelLarge: sized(text.labelLarge, 14),
+        labelMedium: sized(text.labelMedium, 12),
+      ),
+      extensions: [
+        for (final extension in theme.extensions.values)
+          if (extension is AppTokens)
+            extension.copyWith(
+              rowPaddingH: 14,
+              rowPaddingV: 10,
+              rowPaddingVCompact: 9,
+              rowMinHeight: 26,
+              rowChevronSize: 13,
+              minTouchTarget: 28,
+            )
+          else
+            extension,
+      ],
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     // The desktop Settings form keeps the window's plain background.
     if (!context.isMornye || MornyeSettingsForm.of(context)) return child;
     final theme = Theme.of(context);
+    if (isDesktopPlatform && MornyePageSheetScope.maybeOf(context) == null) {
+      // A page inside Settings is already in the list.
+      if (desktopList(context)) return child;
+      return Theme(
+        data: _desktopThemes[theme] ??= _desktopTheme(theme),
+        child: _DesktopSettingsScope(
+          outside: theme,
+          // The pages' own buttons become capsule push buttons.
+          child: DesktopPushButtonScope(child: child),
+        ),
+      );
+    }
     final dark = theme.brightness == Brightness.dark;
     // A page sheet sits one level up, so its groups take the next fill.
     final inSheet = MornyePageSheetScope.maybeOf(context) != null;

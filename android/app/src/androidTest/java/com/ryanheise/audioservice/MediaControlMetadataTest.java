@@ -3,6 +3,9 @@ package com.ryanheise.audioservice;
 import android.app.Instrumentation;
 import android.graphics.Bitmap;
 import android.graphics.Color;
+import android.media.MediaMetadata;
+import android.os.Bundle;
+import android.os.Parcel;
 import android.os.SystemClock;
 import android.support.v4.media.MediaMetadataCompat;
 import android.support.v4.media.session.MediaControllerCompat;
@@ -18,6 +21,8 @@ import java.io.FileOutputStream;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.Map;
 
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -32,6 +37,30 @@ import static org.junit.Assert.assertSame;
 /** Exercises real platform session publication when artwork/metadata arrives after state. */
 @RunWith(AndroidJUnit4.class)
 public class MediaControlMetadataTest {
+    @Test
+    public void browserCanReadSongExtrasWithOnlyFrameworkClasses() {
+        AudioService service = createService(InstrumentationRegistry.getInstrumentation());
+        Map<String, Object> song = new HashMap<>();
+        song.put("id", "browse-song");
+        song.put("title", "Song");
+        song.put("playable", true);
+        song.put("duration", 180000L);
+        song.put("extras", Collections.singletonMap("android.media.extra.PLAYBACK_STATUS", 1));
+        Bundle extras = AudioServicePlugin.rawToMediaItem(song, service).getDescription().getExtras();
+        Parcel parcel = Parcel.obtain();
+        try {
+            parcel.writeBundle(extras);
+            parcel.setDataPosition(0);
+            Bundle received = parcel.readBundle(null);
+            assertEquals(1, received.getInt("android.media.extra.PLAYBACK_STATUS"));
+            MediaMetadata metadata = received.getParcelable("com.ryanheise.audio_service.metadata");
+            assertEquals("browse-song", metadata.getString(MediaMetadata.METADATA_KEY_MEDIA_ID));
+            assertEquals(180000L, metadata.getLong(MediaMetadata.METADATA_KEY_DURATION));
+        } finally {
+            parcel.recycle();
+        }
+    }
+
     @Test
     public void nextTrackMetadataRefreshesPlayingStateWithoutPauseResume() throws Exception {
         verifyMetadataPublication(true);

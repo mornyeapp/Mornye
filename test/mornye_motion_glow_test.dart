@@ -269,9 +269,20 @@ void main() {
     // Halfway the copy still ends above the screen's edge, where an opaque
     // lower edge would show as a line.
     final halfway = MornyeMotionGlow.softMaskAt(0.5);
-    expect(halfway.stops, [0, 0.375, 0.55, 1]);
+    expect(halfway.stops, MornyeMotionGlow.softMask.stops);
     expect(halfway.colors.first.a, 0);
     expect(halfway.colors.last.a, lessThan(0.2));
     expect(MornyeMotionGlow.softMaskAt(0.95).colors.last.a, greaterThan(0.8));
+
+    // Both sides of the colour layer's upper edge must remain fully hidden
+    // as the cover grows. A translucent stop here would expose a seam.
+    for (final immersion in [0.0, 0.5, 1.0]) {
+      final mask = MornyeMotionGlow.softMaskAt(immersion);
+      final edge = mask.stops!.indexWhere(
+        (position) => position > MornyeMotionGlow.colourStart,
+      );
+      expect(mask.colors[edge - 1].a, 1);
+      expect(mask.colors[edge].a, 1);
+    }
   });
 }

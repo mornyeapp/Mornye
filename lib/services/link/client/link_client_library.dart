@@ -17,7 +17,12 @@ abstract interface class LinkLibraryBridge {
   Future<void> saveConnection(NetworkConnection connection);
 
   /// Points the connection at the desktop's new `https://host:port`.
-  Future<void> updateAddress(String connectionId, String address);
+  Future<void> updateAddress(
+    String connectionId,
+    String address, {
+    bool clearCertificatePin = false,
+    String? certificatePin,
+  });
 
   /// Whether the session reaches the desktop; its songs fail quickly while
   /// it does not.
@@ -74,9 +79,21 @@ class LinkNetworkLibraryBridge implements LinkLibraryBridge {
       _storage.save(connection);
 
   @override
-  Future<void> updateAddress(String connectionId, String address) async {
+  Future<void> updateAddress(
+    String connectionId,
+    String address, {
+    bool clearCertificatePin = false,
+    String? certificatePin,
+  }) async {
     final current = await connection(connectionId);
-    if (current == null || current.address == address) return;
+    if (current == null) return;
+    final nextPin = clearCertificatePin
+        ? null
+        : certificatePin ?? current.trustedCertificateSha256;
+    if (current.address == address &&
+        current.trustedCertificateSha256 == nextPin) {
+      return;
+    }
     await _storage.save(
       NetworkConnection(
         id: current.id,
@@ -87,7 +104,7 @@ class LinkNetworkLibraryBridge implements LinkLibraryBridge {
         password: current.password,
         domain: current.domain,
         smbEncrypt: current.smbEncrypt,
-        trustedCertificateSha256: current.trustedCertificateSha256,
+        trustedCertificateSha256: nextPin,
         subsonicAuth: current.subsonicAuth,
         apiKey: current.apiKey,
       ),

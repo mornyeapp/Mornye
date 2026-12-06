@@ -79,6 +79,28 @@ String? podcastFeedLink(String link) {
 bool _isWebLink(Uri uri) =>
     (uri.isScheme('http') || uri.isScheme('https')) && uri.host.isNotEmpty;
 
+/// Notes stations and episodes a media browser (a car) starts in the app's
+/// radio and podcast state while the app shell runs. Returns the undo.
+void Function() noteBrowserStarts(WidgetRef ref) {
+  final browser = ref.read(musicPlayerRuntimeProvider).browser;
+  browser
+    ..onStation = (station) async {
+      ref.read(radioProvider.notifier).noteStation(station);
+    }
+    ..onEpisode = (episode) async {
+      if (await ref
+          .read(podcastRepositoryProvider)
+          .markEpisodeSeen(episode.id)) {
+        ref.read(podcastStoreRevisionProvider.notifier).bump();
+      }
+    };
+  return () {
+    browser
+      ..onStation = null
+      ..onEpisode = null;
+  };
+}
+
 /// Records and reports each station reached with Next or Previous, for the
 /// life of the app.
 ProviderSubscription<AsyncValue<MediaItem?>> watchStationMoves(WidgetRef ref) {

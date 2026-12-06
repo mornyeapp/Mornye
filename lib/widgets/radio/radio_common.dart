@@ -7,6 +7,10 @@ import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/animation_utils.dart';
 import 'package:mornye/widgets/app_icon.dart';
+import 'package:mornye/widgets/desktop/desktop_media_row.dart'
+    show DesktopMediaRowLayout;
+import 'package:mornye/widgets/desktop/desktop_plain_row.dart'
+    show DesktopPlainRow, desktopPlainRule;
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/settings_group.dart';
@@ -35,6 +39,7 @@ class RadioSectionHeading extends StatelessWidget {
     this.onShowAll,
     this.trailing,
     this.inset,
+    this.first = false,
   });
 
   final String title;
@@ -43,6 +48,9 @@ class RadioSectionHeading extends StatelessWidget {
 
   /// Null lines the title up with the row titles; Podcasts gives its own.
   final double? inset;
+
+  /// Right under the large title, which leaves room enough above it.
+  final bool first;
 
   @override
   Widget build(BuildContext context) {
@@ -116,7 +124,7 @@ class RadioSectionHeading extends StatelessWidget {
     return Padding(
       padding: EdgeInsetsDirectional.fromSTEB(
         inset,
-        context.tokens.gapXl,
+        first ? 0 : context.tokens.gapXl,
         end == null ? inset : inset - 12,
         context.tokens.gapSm,
       ),
@@ -238,6 +246,71 @@ class RadioStationSkeleton extends StatelessWidget {
     final fill = mornye
         ? Theme.of(context).scaffoldBackgroundColor
         : settingsGroupColor(context);
+    if (mornye && isDesktopPlatform) {
+      // The measures of a computer's station row, so the list does not
+      // jump when it loads.
+      final textStart = DesktopMediaRowLayout.textStart(cover: true);
+      return SizedBox(
+        height: DesktopMediaRowLayout.coverHeight,
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: ShimmerLoading(
+                surface: fill,
+                child: Row(
+                  children: [
+                    const SizedBox(width: DesktopMediaRowLayout.coverMark),
+                    const SkeletonBox(
+                      width: DesktopMediaRowLayout.cover,
+                      height: DesktopMediaRowLayout.cover,
+                      borderRadius: 4,
+                    ),
+                    const SizedBox(width: DesktopMediaRowLayout.coverGap),
+                    Expanded(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          FractionallySizedBox(
+                            alignment: AlignmentDirectional.centerStart,
+                            widthFactor: 0.2 + (index % 3) * 0.06,
+                            child: const SkeletonBox(
+                              width: double.infinity,
+                              height: 11,
+                              borderRadius: 3,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          FractionallySizedBox(
+                            alignment: AlignmentDirectional.centerStart,
+                            widthFactor: 0.3 + (index % 2) * 0.08,
+                            child: const SkeletonBox(
+                              width: double.infinity,
+                              height: 9,
+                              borderRadius: 3,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            if (index != count - 1)
+              PositionedDirectional(
+                start: textStart,
+                end: 0,
+                bottom: 0,
+                height: 0.5,
+                child: ColoredBox(
+                  color: desktopPlainRule(Theme.of(context).colorScheme),
+                ),
+              ),
+          ],
+        ),
+      );
+    }
     final row = ShimmerLoading(
       surface: fill,
       child: Row(
@@ -344,6 +417,75 @@ Widget radioStationSkeletonSliver(BuildContext context, {int count = 6}) =>
             RadioStationSkeleton(index: index, count: count),
       ),
     );
+
+/// A loading genre or country row of a Mornye computer, in the measures of
+/// its plain row: 44 pt, a 16 pt glyph, two lines and a hairline.
+class RadioPlainRowSkeleton extends StatelessWidget {
+  const RadioPlainRowSkeleton({
+    super.key,
+    required this.index,
+    required this.count,
+  });
+
+  final int index;
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: DesktopPlainRow.minHeight,
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: ShimmerLoading(
+              surface: Theme.of(context).scaffoldBackgroundColor,
+              child: Row(
+                children: [
+                  const SizedBox(width: 2),
+                  const SkeletonBox(width: 16, height: 16, borderRadius: 4),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        FractionallySizedBox(
+                          alignment: AlignmentDirectional.centerStart,
+                          widthFactor: 0.16 + (index % 3) * 0.05,
+                          child: const SkeletonBox(
+                            width: double.infinity,
+                            height: 11,
+                            borderRadius: 3,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        const SkeletonBox(
+                          width: 64,
+                          height: 9,
+                          borderRadius: 3,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (index != count - 1)
+            PositionedDirectional(
+              start: 30,
+              end: 0,
+              bottom: 0,
+              height: 1,
+              child: ColoredBox(
+                color: desktopPlainRule(Theme.of(context).colorScheme),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
 
 /// A directory tag as a label: "jazz" reads "Jazz".
 String radioTagLabel(String tag) {

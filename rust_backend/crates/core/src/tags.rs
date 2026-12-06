@@ -474,28 +474,55 @@ mod tests {
             atom(b"trak", &atom(b"mdia", &media))
         }
         let audio = track(b"soun", b"mp4a", 2, 119_055);
-        let video = track(b"vide", b"avc1", 1, 0);
+        let video = track(b"vide", b"avc1", 2, 0);
+        let poster = track(b"vide", b"avc1", 1, 0);
         let picture = track(b"vide", b"jpeg", 1, 0);
-        for (tracks, is_video, bitrate) in [
-            (audio.clone(), false, 119),
-            (track(b"soun", b"mp4a", 2, 0), false, 120),
-            ([picture.clone(), audio.clone()].concat(), false, 119),
-            ([audio.clone(), video.clone()].concat(), true, 119),
-            ([video.clone(), audio.clone()].concat(), true, 119),
-            ([audio, track(b"vide", b"mjpg", 2, 0)].concat(), true, 119),
-            (video, true, 0),
-            (picture, true, 0),
+        for (path, hint, allow_poster) in [
+            ("recording.mp4", "", false),
+            ("recording.m4a", "", true),
+            ("content://provider/document/42", "song.M4A", true),
         ] {
-            let bytes = [
-                atom(b"ftyp", b"isom\0\0\0\0"),
-                atom(b"moov", &tracks),
-                atom(b"mdat", &vec![0; 250_000]),
-            ]
-            .concat();
-            for path in ["recording.mp4", "recording.m4a"] {
+            for (tracks, is_video, bitrate) in [
+                (audio.clone(), false, 119),
+                (track(b"soun", b"mp4a", 2, 0), false, 120),
+                ([picture.clone(), audio.clone()].concat(), false, 119),
+                ([audio.clone(), video.clone()].concat(), true, 119),
+                ([video.clone(), audio.clone()].concat(), true, 119),
+                (
+                    [audio.clone(), track(b"vide", b"mjpg", 2, 0)].concat(),
+                    true,
+                    119,
+                ),
+                ([poster.clone(), audio.clone()].concat(), !allow_poster, 119),
+                (
+                    [audio.clone(), track(b"vide", b"avc3", 1, 0)].concat(),
+                    !allow_poster,
+                    119,
+                ),
+                (
+                    [audio.clone(), poster.clone(), video.clone()].concat(),
+                    true,
+                    119,
+                ),
+                (
+                    [audio.clone(), poster.clone(), atom(b"mvex", &[])].concat(),
+                    true,
+                    119,
+                ),
+                (video.clone(), true, 0),
+                (picture.clone(), true, 0),
+                (poster.clone(), true, 0),
+            ] {
+                let bytes = [
+                    atom(b"ftyp", b"isom\0\0\0\0"),
+                    atom(b"moov", &tracks),
+                    atom(b"mdat", &vec![0; 250_000]),
+                ]
+                .concat();
                 let mut reader = Cursor::new(&bytes);
-                let scan = read_library_metadata(&mut reader, path, "", "", 0, &|| Ok(())).unwrap();
-                let full = read_file_metadata(&mut reader, path, "", &|| Ok(())).unwrap();
+                let scan =
+                    read_library_metadata(&mut reader, path, hint, "", 0, &|| Ok(())).unwrap();
+                let full = read_file_metadata(&mut reader, path, hint, &|| Ok(())).unwrap();
                 assert_eq!(full["isVideo"].as_bool().unwrap_or(false), is_video);
                 if is_video {
                     assert_eq!(scan, serde_json::json!({"isVideo": true}));
@@ -506,6 +533,40 @@ mod tests {
                 }
             }
         }
+
+        // ALAC details were measured by file size, covers and all.
+        let bytes = [
+            atom(b"ftyp", b"M4A \0\0\0\0"),
+            atom(b"moov", &track(b"soun", b"alac", 2, 0)),
+            atom(b"mdat", &vec![0; 250_000]),
+        ]
+        .concat();
+        let mut reader = Cursor::new(&bytes);
+        let scan = read_library_metadata(&mut reader, "song.m4a", "", "", 0, &|| Ok(())).unwrap();
+        let full = read_file_metadata(&mut reader, "song.m4a", "", &|| Ok(())).unwrap();
+        assert_eq!(scan["format"], "alac");
+        assert_eq!(scan["bitrate"], 120);
+        assert_eq!(full["bitrate"], 120);
+
+        // Without a sample table only mdat counts, not a cover in moov.
+        let bytes = [
+            atom(b"ftyp", b"M4A \0\0\0\0"),
+            atom(
+                b"moov",
+                &[
+                    track(b"soun", b"alac", 0, 0),
+                    atom(b"udta", &vec![0x42; 500_000]),
+                ]
+                .concat(),
+            ),
+            atom(b"mdat", &vec![0; 250_000]),
+        ]
+        .concat();
+        let mut reader = Cursor::new(&bytes);
+        let scan = read_library_metadata(&mut reader, "song.m4a", "", "", 0, &|| Ok(())).unwrap();
+        let full = read_file_metadata(&mut reader, "song.m4a", "", &|| Ok(())).unwrap();
+        assert_eq!(scan["bitrate"], 1000);
+        assert_eq!(full["bitrate"], 1000);
     }
 
     #[test]

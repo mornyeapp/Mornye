@@ -302,11 +302,23 @@ extension _QueueTabNavigation on _QueueTabState {
   void _navigateToDownloadedAlbum(_GroupedAlbum album) {
     _navigateWithUnfocus(
       slidePageRoute(
-        page: DownloadedAlbumScreen(
-          albumName: album.albumName,
-          artistName: album.artistName,
-          coverUrl: album.coverUrl,
-        ),
+        page: album.mixedAlbumKey != null
+            ? LibraryMixScreen.album(
+                album: LibraryBrowseEntry(
+                  source: 'mixed',
+                  key: album.mixedAlbumKey!,
+                  name: album.albumName,
+                  artist: album.artistName,
+                  cover: album.coverUrl,
+                  samplePath: album.sampleFilePath,
+                  trackCount: album.displayTrackCount,
+                ),
+              )
+            : DownloadedAlbumScreen(
+                albumName: album.albumName,
+                artistName: album.artistName,
+                coverUrl: album.coverUrl,
+              ),
       ),
     );
   }
@@ -328,6 +340,10 @@ extension _QueueTabNavigation on _QueueTabState {
 
   Future<void> _playDownloadedAlbum(_GroupedAlbum album) async {
     try {
+      if (album.mixedAlbumKey case final key?) {
+        await playMixedAlbum(ref, key);
+        return;
+      }
       await playDownloadedAlbum(
         ref,
         albumName: album.albumName,

@@ -15,7 +15,7 @@ import java.util.Locale
 internal object NativeHistoryStore {
     private const val TAG = "NativeFinalizer"
     // Keep this schema contract in sync with Dart HistoryDatabase before bumping either side.
-    const val HISTORY_SCHEMA_VERSION = 19
+    const val HISTORY_SCHEMA_VERSION = 20
 
     // One guarded native writer prevents interleaved transactions. Flutter/sqflite
     // uses its own WAL connection, so configure the busy timeout once per connection.
@@ -129,7 +129,6 @@ internal object NativeHistoryStore {
                     // Only older schemas need metadata backfills. v15 adds
                     // tree-independent document identities to the path index.
                     val needsBackfill = currentVersion < 13
-                    val needsPathBackfill = currentVersion < 15
                     val definitions = historyColumns.entries.joinToString(", ") { (name, type) ->
                         "$name $type"
                     }
@@ -141,7 +140,9 @@ internal object NativeHistoryStore {
                     } else if (currentVersion < 19) {
                         backfillArtistKeys(db)
                     }
-                    if (needsPathBackfill) backfillHistoryPathKeys(db)
+                    if (currentVersion < 20) {
+                        backfillHistoryPathKeys(db, networkOnly = currentVersion >= 15)
+                    }
                     validateHistorySchema(db)
                     db.execSQL("CREATE INDEX IF NOT EXISTS idx_spotify_id ON history(spotify_id)")
                     db.execSQL("CREATE INDEX IF NOT EXISTS idx_isrc ON history(isrc)")
@@ -333,8 +334,9 @@ internal object NativeHistoryStore {
         }
     }
 
-    private fun backfillHistoryPathKeys(db: SQLiteDatabase) {
-        db.query("history", arrayOf("id", "file_path"), null, null, null, null, null).use { cursor ->
+    private fun backfillHistoryPathKeys(db: SQLiteDatabase, networkOnly: Boolean) {
+        val selection = if (networkOnly) "file_path GLOB 'network://*'" else null
+        db.query("history", arrayOf("id", "file_path"), selection, null, null, null, null).use { cursor ->
             val idIndex = cursor.getColumnIndex("id")
             val pathIndex = cursor.getColumnIndex("file_path")
             while (cursor.moveToNext()) {
@@ -558,7 +560,7 @@ internal object NativeHistoryStore {
         }
 
         addNormalized(cleaned)
-        if (!includeExtensionless) return keys
+        if (!includeExtensionless || cleaned.startsWith("network://")) return keys
         val extensionStripped = linkedSetOf<String>()
         for (key in keys) {
             stripAudioExtension(key)?.let {

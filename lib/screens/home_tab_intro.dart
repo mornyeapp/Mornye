@@ -435,10 +435,13 @@ final _homeShelfMemoProvider = Provider<_HomeShelfMemo>(
 /// Everything under the Home header. Sections without content leave no gap
 /// behind.
 class _HomeSections extends ConsumerWidget {
-  const _HomeSections({required this.inset});
+  const _HomeSections({required this.inset, this.sliverMotion});
 
   /// Horizontal page margin, wider on tablets.
   final double inset;
+
+  /// On a Mornye phone each section resizes inside the page's lazy list.
+  final AppMotionSpec? sliverMotion;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -783,10 +786,10 @@ class _HomeSections extends ConsumerWidget {
           loads.difference(shownLoads).every(answered) &&
           !(mornye && showPlayer && !answered(homeRecentlyPlayedProvider));
     }
-    final sections = [
+    final sections = {
       for (final section in order)
-        if (layout.shows(section)) ?built[section],
-    ];
+        if (layout.shows(section)) section: ?built[section],
+    };
 
     Widget? nothingYet;
     if (settled) {
@@ -794,10 +797,11 @@ class _HomeSections extends ConsumerWidget {
         constraints: BoxConstraints(
           minHeight: MediaQuery.sizeOf(context).height * (mornye ? 0.5 : 0.3),
         ),
+        // With another app playing, nothing played is recorded here. A
+        // Mornye computer draws it as every page's gray notice.
         child: EmptyState(
           icon: Icons.music_note,
           title: l10n.homeNothingYetTitle,
-          // With another app playing, nothing played is recorded here.
           message: showPlayer
               ? l10n.homeNothingYetMessage
               : l10n.homeNothingYetMessageNoPlayer,
@@ -808,7 +812,6 @@ class _HomeSections extends ConsumerWidget {
           ),
         ),
       );
-      if (mornye && sections.isEmpty) return nothingYet;
     }
 
     // Everything with something to show is turned off: say so rather than
@@ -831,31 +834,72 @@ class _HomeSections extends ConsumerWidget {
           ),
         ),
       );
-      if (mornye) return allHidden;
+    }
+
+    final notice = mornye && sections.isEmpty ? nothingYet ?? allHidden : null;
+    final footer = [
+      ?nothingYet,
+      if (allHidden != null)
+        allHidden
+      else if (!bare) ...[
+        const SizedBox(height: 28),
+        const _HomeEditButton(),
+      ],
+    ];
+    final motion = sliverMotion;
+    if (motion != null) {
+      final first = sections.keys.firstOrNull;
+      // Keep each section's slot while its height animates and its horizontal
+      // scroll offset in PageStorage when it leaves the phone's viewport.
+      return SliverList.list(
+        addSemanticIndexes: false,
+        children: [
+          for (final section in order)
+            _HomeTabState._resizeSection(
+              motion,
+              key: PageStorageKey(section),
+              sections[section] == null
+                  ? const SizedBox.shrink()
+                  : Padding(
+                      padding: EdgeInsets.only(top: section == first ? 8 : 28),
+                      child: sections[section],
+                    ),
+            ),
+          _HomeTabState._resizeSection(
+            motion,
+            key: const ValueKey('home-sections-footer'),
+            notice ??
+                Padding(
+                  padding: EdgeInsets.only(
+                    top: first == null ? 8 : 0,
+                    bottom: 24,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: footer,
+                  ),
+                ),
+          ),
+        ],
+      );
     }
 
     // Mornye desktop spaces its sections as the reference app does.
     final desktopMornye = mornye && isDesktopPlatform;
-    return Padding(
-      padding: EdgeInsets.only(top: desktopMornye ? 2 : 8, bottom: 24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (final (index, section) in sections.indexed) ...[
-            if (index > 0) SizedBox(height: desktopMornye ? 23 : 28),
-            section,
-          ],
-          ?nothingYet,
-          // Nothing to arrange while Home has nothing: Find music leads.
-          if (allHidden != null)
-            allHidden
-          else if (!bare) ...[
-            const SizedBox(height: 28),
-            const _HomeEditButton(),
-          ],
-        ],
-      ),
-    );
+    return notice ??
+        Padding(
+          padding: EdgeInsets.only(top: desktopMornye ? 2 : 8, bottom: 24),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final (index, section) in sections.values.indexed) ...[
+                if (index > 0) SizedBox(height: desktopMornye ? 23 : 28),
+                section,
+              ],
+              ...footer,
+            ],
+          ),
+        );
   }
 }
 
@@ -877,12 +921,22 @@ class _HomeEditButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Center(
-    child: ExpressiveButton(
-      text: true,
-      onPressed: () => pushPage<void>(context, (_) => const HomeLayoutPage()),
-      icon: const Icon(Icons.tune),
-      child: Text(context.l10n.homeEdit),
-    ),
+    // A neutral capsule on a computer, as beside an album's Play.
+    child: _homeMornyeDesktop(context)
+        ? HeaderFilledButton(
+            icon: Icons.tune,
+            label: context.l10n.homeEdit,
+            tonal: true,
+            onPressed: () =>
+                pushPage<void>(context, (_) => const HomeLayoutPage()),
+          )
+        : ExpressiveButton(
+            text: true,
+            onPressed: () =>
+                pushPage<void>(context, (_) => const HomeLayoutPage()),
+            icon: const Icon(Icons.tune),
+            child: Text(context.l10n.homeEdit),
+          ),
   );
 }
 
@@ -1034,7 +1088,12 @@ class _HomeSection extends StatelessWidget {
           child
         else
           Padding(
-            padding: EdgeInsets.symmetric(horizontal: inset),
+            padding: EdgeInsets.symmetric(
+              // A Mornye phone's cards start under the heading.
+              horizontal: context.isMornye && !isDesktopPlatform
+                  ? inset + 8
+                  : inset,
+            ),
             child: child,
           ),
       ],
@@ -1205,6 +1264,98 @@ class _HomeContinueListeningCardState
       ),
     );
 
+    if (_homeMornyeDesktop(context)) {
+      // No card on a computer: the cover and text sit on the page, with the
+      // album page's Play capsule as the one action.
+      const coverSize = 120.0;
+      final VoidCallback? open = isLoading
+          ? null
+          : current == null
+          ? () => _resume(openPlayer: true)
+          : _openPlayer;
+      return Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: Padding(
+          padding: const EdgeInsetsDirectional.only(start: 8),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              maxWidth: _homeDesktopRowsMaxWidth,
+            ),
+            child: Row(
+              children: [
+                _HomeDesktopPress(
+                  onTap: open,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: SizedBox.square(
+                      dimension: coverSize,
+                      child: artwork(coverSize),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _HomeDesktopPress(
+                        onTap: open,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              mediaItem.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: textTheme.bodyMedium?.copyWith(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w600,
+                                letterSpacing: 0,
+                                color: colorScheme.onSurface,
+                              ),
+                            ),
+                            if (artist.isNotEmpty || album.isNotEmpty)
+                              Text(
+                                [
+                                  artist,
+                                  if (album != mediaItem.title) album,
+                                ].where((part) => part.isNotEmpty).join(' · '),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: textTheme.bodySmall?.copyWith(
+                                  fontSize: 13,
+                                  letterSpacing: 0,
+                                  color: colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      SizedBox(width: 200, child: progress),
+                      const SizedBox(height: 16),
+                      HeaderFilledButton(
+                        icon: isPlaying ? Icons.pause : Icons.play_arrow,
+                        label: isPlaying
+                            ? context.l10n.actionPause
+                            : context.l10n.tooltipPlay,
+                        onPressed: isLoading
+                            ? null
+                            : current == null
+                            ? _resume
+                            : () => controller.togglePlayPause(isPlaying),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
     final Widget content;
     if (hero) {
       content = Padding(
@@ -1331,6 +1482,14 @@ class _HomeContinueListeningProgress extends ConsumerWidget {
     final progress = durationMs > 0
         ? (positionMs / durationMs).clamp(0.0, 1.0)
         : 0.0;
+    if (_homeMornyeDesktop(context)) {
+      return RepaintBoundary(
+        child: Directionality(
+          textDirection: TextDirection.ltr,
+          child: _HomeDesktopProgress(value: progress),
+        ),
+      );
+    }
     // Repaints on every position tick without repainting the sections.
     return RepaintBoundary(
       child: Directionality(
@@ -1361,6 +1520,7 @@ class _HomeShelf extends StatelessWidget {
     required this.itemCount,
     required this.itemBuilder,
     this.coverSize,
+    this.wrap = false,
   });
 
   final double inset;
@@ -1370,10 +1530,21 @@ class _HomeShelf extends StatelessWidget {
   /// Null for the platform's shelf cover size.
   final double? coverSize;
 
+  /// Sets every tile in rows on a Mornye computer, as a page that shows a
+  /// shelf in full.
+  final bool wrap;
+
   @override
   Widget build(BuildContext context) {
     final textScale = MediaQuery.textScalerOf(context).scale(1);
     final coverSize = this.coverSize ?? _homeShelfCoverSizeOf(context);
+    if (wrap && _homeCompactText(context)) {
+      return _HomeShelfRows(
+        inset: inset,
+        gap: _homeMornyeDesktopShelfGap,
+        children: [for (var i = 0; i < itemCount; i++) itemBuilder(context, i)],
+      );
+    }
     return SizedBox(
       height: coverSize + 52 * textScale,
       child: DesktopScrollArrows(
@@ -1394,6 +1565,26 @@ class _HomeShelf extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A shelf's tiles in rows that fill the page's width, [gap] apart both
+/// ways, as the reference app's grid pages set covers.
+class _HomeShelfRows extends StatelessWidget {
+  const _HomeShelfRows({
+    required this.inset,
+    required this.gap,
+    required this.children,
+  });
+
+  final double inset;
+  final double gap;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: EdgeInsets.symmetric(horizontal: inset),
+    child: Wrap(spacing: gap, runSpacing: gap, children: children),
+  );
 }
 
 /// Hands [builder] the shelf cover size, fitting about six covers across a
@@ -1455,51 +1646,54 @@ class _HomeShelfTile extends StatelessWidget {
     // its desktop also sets the shelf's heading smaller.
     final compactText = context.isMornye;
     final marked = explicit && _homeCompactText(context);
-    final tile = Semantics(
-      button: true,
-      label: marked
-          ? '$semanticLabel, ${context.l10n.metadataExplicitValue}'
-          : semanticLabel,
-      excludeSemantics: true,
-      child: ShelfTileInk(
-        onTap: onTap,
-        onLongPress: onLongPress,
-        borderRadius: BorderRadius.circular(radius),
-        child: SizedBox(
-          width: size,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(radius),
-                child: SizedBox.square(dimension: size, child: cover),
-              ),
-              SizedBox(height: coverCaptionGap(context)),
-              ExplicitMarkedTitle(
-                title: title,
-                explicit: marked,
-                style: coverCaptionStyle(
-                  context,
-                  textTheme.labelLarge?.copyWith(
-                    color: colorScheme.onSurface,
-                    fontSize: compactText ? 13 : null,
-                    fontWeight: compactText ? FontWeight.w400 : null,
+    final tile = MornyeZoomSource(
+      radius: radius,
+      child: Semantics(
+        button: true,
+        label: marked
+            ? '$semanticLabel, ${context.l10n.metadataExplicitValue}'
+            : semanticLabel,
+        excludeSemantics: true,
+        child: ShelfTileInk(
+          onTap: onTap,
+          onLongPress: onLongPress,
+          borderRadius: BorderRadius.circular(radius),
+          child: SizedBox(
+            width: size,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(radius),
+                  child: SizedBox.square(dimension: size, child: cover),
+                ),
+                SizedBox(height: coverCaptionGap(context)),
+                ExplicitMarkedTitle(
+                  title: title,
+                  explicit: marked,
+                  style: coverCaptionStyle(
+                    context,
+                    textTheme.labelLarge?.copyWith(
+                      color: colorScheme.onSurface,
+                      fontSize: compactText ? 13 : null,
+                      fontWeight: compactText ? FontWeight.w400 : null,
+                    ),
                   ),
                 ),
-              ),
-              Text(
-                subtitle,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: coverCaptionStyle(
-                  context,
-                  textTheme.bodySmall?.copyWith(
-                    color: colorScheme.onSurfaceVariant,
-                    fontSize: compactText ? 13 : null,
+                Text(
+                  subtitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: coverCaptionStyle(
+                    context,
+                    textTheme.bodySmall?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
+                      fontSize: compactText ? 13 : null,
+                    ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -1533,6 +1727,7 @@ class _HomeRecommendationsShelf extends StatelessWidget {
     required this.tracks,
     required this.inset,
     this.learns = true,
+    this.wrap = false,
   });
 
   final List<Track> tracks;
@@ -1541,12 +1736,16 @@ class _HomeRecommendationsShelf extends StatelessWidget {
   /// Whether learning logs the songs: only the day's shelf, in Home's order.
   final bool learns;
 
+  /// See [_HomeShelf.wrap].
+  final bool wrap;
+
   @override
   Widget build(BuildContext context) => _HomeShelfSize(
     inset: inset,
     builder: (context, coverSize) => _HomeShelf(
       inset: inset,
       coverSize: coverSize,
+      wrap: wrap,
       itemCount: tracks.length,
       itemBuilder: (context, index) => _HomeRecommendationTile(
         track: tracks[index],
@@ -2051,26 +2250,7 @@ class _HomeLibraryAlbumsShelf extends StatelessWidget {
 }
 
 void _openHomeLibraryAlbum(BuildContext context, LibraryBrowseEntry album) {
-  pushPage<void>(
-    context,
-    (_) => album.source == 'local'
-        ? LocalAlbumScreen(
-            albumName: album.name,
-            artistName: album.artist,
-            coverPath: album.cover,
-            loadTracks: () async => [
-              for (final row
-                  in await LibraryDatabase.instance
-                      .getQueueLocalAlbumTracksByKey(album.key))
-                LocalLibraryItem.fromJson(row),
-            ],
-          )
-        : DownloadedAlbumScreen(
-            albumName: album.name,
-            artistName: album.artist,
-            coverUrl: album.cover,
-          ),
-  );
+  openLibraryAlbum(context, album);
 }
 
 /// A Library album's cover for a card that draws it itself: a scanned
@@ -2149,7 +2329,7 @@ class _HomeMixesShelf extends StatelessWidget {
                 )
               : LibraryMixCover(items: view.items, size: coverSize),
           onTap: () =>
-              pushPage<void>(context, (_) => LibraryMixScreen(view: view)),
+              pushCardPage<void>(context, (_) => LibraryMixScreen(view: view)),
         );
       },
     );
@@ -2259,6 +2439,7 @@ class _HomeTopPicksShelf extends StatefulWidget {
     required this.picks,
     required this.inset,
     required this.drift,
+    this.wrap = false,
   });
 
   /// The cards in their order.
@@ -2267,6 +2448,9 @@ class _HomeTopPicksShelf extends StatefulWidget {
 
   /// Whether the banners' color fields move.
   final bool drift;
+
+  /// See [_HomeShelf.wrap].
+  final bool wrap;
 
   @override
   State<_HomeTopPicksShelf> createState() => _HomeTopPicksShelfState();
@@ -2330,22 +2514,25 @@ class _HomeTopPicksShelfState extends State<_HomeTopPicksShelf> {
     required Widget child,
     required VoidCallback onTap,
   }) {
-    return Semantics(
-      button: true,
-      label: label,
-      excludeSemantics: true,
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(12),
-        child: Stack(
-          children: [
-            child,
-            Positioned.fill(
-              child: Material(
-                color: Colors.transparent,
-                child: InkWell(onTap: onTap),
+    return MornyeZoomSource(
+      radius: 12,
+      child: Semantics(
+        button: true,
+        label: label,
+        excludeSemantics: true,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(12),
+          child: Stack(
+            children: [
+              child,
+              Positioned.fill(
+                child: Material(
+                  color: Colors.transparent,
+                  child: InkWell(onTap: onTap),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -2384,7 +2571,7 @@ class _HomeTopPicksShelfState extends State<_HomeTopPicksShelf> {
         return _card(
           label: '$title, $subtitle',
           onTap: () =>
-              pushPage<void>(context, (_) => LibraryMixScreen(view: view)),
+              pushCardPage<void>(context, (_) => LibraryMixScreen(view: view)),
           child: MornyeRadioPick(
             seed: seed!,
             title: title,
@@ -2403,7 +2590,7 @@ class _HomeTopPicksShelfState extends State<_HomeTopPicksShelf> {
           subtitle: libraryMixSubtitle(l10n, view.mix),
           width: width,
           onTap: () =>
-              pushPage<void>(context, (_) => LibraryMixScreen(view: view)),
+              pushCardPage<void>(context, (_) => LibraryMixScreen(view: view)),
         );
       case _PlaylistPick(:final item):
         return _banner(
@@ -2414,7 +2601,7 @@ class _HomeTopPicksShelfState extends State<_HomeTopPicksShelf> {
               ? item.artists
               : item.description ?? '',
           width: width,
-          onTap: () => pushPage<void>(
+          onTap: () => pushCardPage<void>(
             context,
             (_) => ExtensionPlaylistScreen(
               extensionId: item.providerId ?? '',
@@ -2461,7 +2648,7 @@ class _HomeTopPicksShelfState extends State<_HomeTopPicksShelf> {
       case _FeedAlbumPick(:final item):
         return _card(
           label: l10n.a11yOpenAlbum(item.name),
-          onTap: () => pushPage<void>(
+          onTap: () => pushCardPage<void>(
             context,
             (_) => ExtensionAlbumScreen(
               extensionId: item.providerId ?? '',
@@ -2528,6 +2715,25 @@ class _HomeTopPicksShelfState extends State<_HomeTopPicksShelf> {
             ? ((content + _gap) / 4.6 - _gap).clamp(180.0, 320.0)
             // A phone shows one card and a good part of the next.
             : math.min(constraints.maxWidth * 0.61, 280.0);
+        if (widget.wrap && mornyeDesktop) {
+          // Every card is laid out; the page's own visibility gates the clock.
+          final banners = seedOf.any((seed) => seed != null);
+          if (_bannerInView != banners) {
+            _bannerInView = banners;
+            _syncDrift();
+          }
+          return _HomeShelfRows(
+            inset: inset,
+            gap: gap,
+            children: [
+              for (final (index, pick) in order.indexed)
+                SizedBox(
+                  width: width,
+                  child: _pick(context, pick, seedOf[index], width),
+                ),
+            ],
+          );
+        }
         // ListView keeps neighboring cards in its cache. Start the clock
         // only when some part of an animated card is actually visible.
         void updateBanners(double offset) {

@@ -6,6 +6,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_3_expressive/material_3_expressive.dart'
+    show M3ESliderThumb, M3ESliderValueIndicator;
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/providers/music_player_provider.dart';
@@ -367,4 +369,52 @@ void main() {
       },
     );
   }
+
+  testWidgets('Material shows the held level as a percentage, above or below', (
+    tester,
+  ) async {
+    /// The gap between the handle and the level's bubble while held.
+    Future<double> heldGap({required bool below}) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          key: UniqueKey(),
+          overrides: [
+            systemVolumeProvider.overrideWith((ref) => Stream.value(0.5)),
+            systemVolumeWriterProvider.overrideWith((ref) => (value) async {}),
+          ],
+          child: MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(
+              body: Center(child: PlayerVolumeControl(levelBelow: below)),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final slider = find.byType(AppSlider);
+      final finger = await tester.startGesture(tester.getCenter(slider));
+      await finger.moveBy(const Offset(20, 0));
+      await tester.pump();
+      final value = tester.widget<AppSlider>(slider).value;
+      final bubble = find.byType(M3ESliderValueIndicator);
+      final level = find.descendant(
+        of: bubble,
+        matching: find.text('${(value * 100).round()}%'),
+      );
+      expect(level, findsOneWidget);
+      final handle = tester.getRect(find.byType(M3ESliderThumb));
+      final shown = tester.getRect(bubble);
+      await finger.up();
+      await tester.pumpAndSettle();
+      expect(level, findsNothing);
+      expect(tester.takeException(), isNull);
+      return below ? shown.top - handle.bottom : handle.top - shown.bottom;
+    }
+
+    final above = await heldGap(below: false);
+    expect(above, greaterThan(0));
+    // Below, the bubble keeps the same gap off the handle.
+    expect(await heldGap(below: true), moreOrLessEquals(above));
+  });
 }

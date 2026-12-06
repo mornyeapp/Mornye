@@ -92,8 +92,13 @@ for lib in "$DESTINATION_DIR"/lib*.dylib; do
   [[ -f "$lib" && ! -L "$lib" ]] || continue
   codesign --force --sign "$SIGN_IDENTITY" --timestamp=none "$lib"
 done
+tool_sign=(--force --sign "$SIGN_IDENTITY" --timestamp=none)
+# Ad hoc binaries have no Team ID for hardened library validation to match
+# against the FFmpeg libraries beside them.
+if [[ "$SIGN_IDENTITY" != "-" ]]; then
+  tool_sign+=(--options runtime)
+fi
 for tool in ffmpeg ffprobe; do
-  codesign --force --sign "$SIGN_IDENTITY" --options runtime --timestamp=none \
-    "$DESTINATION_DIR/$tool"
+  codesign "${tool_sign[@]}" "$DESTINATION_DIR/$tool"
 done
 echo "Embedded FFmpeg from $SOURCE_DIR in $DESTINATION_DIR (signed with identity $SIGN_IDENTITY)."

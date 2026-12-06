@@ -5,11 +5,21 @@ import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_icons.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/user_facing_error.dart';
 import 'package:mornye/widgets/app_action_button.dart';
 import 'package:mornye/widgets/app_checkbox.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_text_field.dart';
+import 'package:mornye/widgets/desktop/desktop_info_section.dart'
+    show desktopInfoLabelGap, desktopInfoNoteStyle, desktopInfoValueStyle;
+import 'package:mornye/widgets/desktop/desktop_page_controls.dart'
+    show DesktopCheckRow, DesktopGlyphButton, DesktopHairline;
+import 'package:mornye/widgets/desktop/desktop_plain_row.dart';
+import 'package:mornye/widgets/desktop/desktop_sheet_controls.dart';
+import 'package:mornye/widgets/metadata_text_field.dart'
+    show MetadataTextField, metadataEditorLabelWidth;
+import 'package:mornye/widgets/mornye_squircle_border.dart';
 import '../l10n/app_localizations.dart';
 import 'package:mornye/services/batch_metadata_re_enrich.dart';
 import 'package:mornye/services/cover_image_picker.dart';
@@ -198,10 +208,258 @@ class _ReEnrichFieldSheetState extends State<_ReEnrichFieldSheet> {
     }
   }
 
+  /// Returns the choice to review, or null while there is nothing to review.
+  VoidCallback? _review(BuildContext context) =>
+      (_mode == ReEnrichBatchMode.selectedFields && _selected.isEmpty) ||
+          (_mode == ReEnrichBatchMode.manualValues &&
+              !_hasManualValues &&
+              _cover == null)
+      ? null
+      : () => Navigator.pop(
+          context,
+          ReEnrichFieldSelection(
+            mode: _mode,
+            fields: _selected.toList(),
+            manualValues: _manualValues,
+            manualCoverPath: _mode == ReEnrichBatchMode.manualValues
+                ? _cover?.preview.path
+                : null,
+          ),
+        );
+
+  /// The choice on a computer panel: modes as checked plain rows, fields as
+  /// checkboxes and common values as a labeled form over push buttons.
+  Widget _desktop(BuildContext context, AppLocalizations l10n) {
+    final colors = Theme.of(context).colorScheme;
+    final gutter = context.tokens.gapXl;
+    final note = TextStyle(
+      fontSize: 11,
+      height: 14 / 11,
+      color: colors.onSurfaceVariant,
+    );
+    final modes = [
+      (
+        Icons.fingerprint,
+        l10n.trackReEnrichModeIsrc,
+        l10n.trackReEnrichModeIsrcSubtitle,
+        ReEnrichBatchMode.isrcOnly,
+      ),
+      (
+        Icons.playlist_add_check,
+        l10n.trackReEnrichModeMissing,
+        l10n.trackReEnrichModeMissingSubtitle,
+        ReEnrichBatchMode.missingOnly,
+      ),
+      (
+        Icons.tune,
+        l10n.trackReEnrichModeReplace,
+        l10n.trackReEnrichModeReplaceSubtitle,
+        ReEnrichBatchMode.selectedFields,
+      ),
+      (
+        Icons.edit_note,
+        l10n.trackReEnrichModeManual,
+        l10n.trackReEnrichModeManualSubtitle,
+        ReEnrichBatchMode.manualValues,
+      ),
+    ];
+    return Column(
+      key: const ValueKey('re-enrich-fields-desktop'),
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Flexible(
+          child: SingleChildScrollView(
+            padding: EdgeInsets.symmetric(horizontal: gutter),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  l10n.downloadedAlbumSelectedCount(widget.selectedCount),
+                  style: desktopInfoNoteStyle(context),
+                ),
+                const SizedBox(height: 8),
+                const DesktopHairline(),
+                for (final (index, (icon, title, subtitle, mode))
+                    in modes.indexed)
+                  DesktopPlainRow(
+                    icon: mornyeIconFor(icon),
+                    title: title,
+                    subtitle: subtitle,
+                    selected: _mode == mode,
+                    trailing: SizedBox(
+                      width: 16,
+                      child: _mode == mode
+                          ? Icon(
+                              CupertinoIcons.checkmark_alt,
+                              size: 16,
+                              color: colors.primary,
+                            )
+                          : null,
+                    ),
+                    rule: index < modes.length - 1,
+                    onTap: () => setState(() => _mode = mode),
+                  ),
+                if (_mode == ReEnrichBatchMode.selectedFields) ...[
+                  DesktopSheetHeading(l10n.trackReEnrichFieldsTitle, top: 16),
+                  const SizedBox(height: 4),
+                  DesktopCheckRow(
+                    title: l10n.trackReEnrichSelectAll,
+                    value: _allSelected,
+                    onChanged: _toggleAll,
+                  ),
+                  for (final field in ReEnrichFields.all) ...[
+                    const SizedBox(height: 8),
+                    DesktopCheckRow(
+                      title: _labelFor(field, l10n),
+                      value: _selected.contains(field),
+                      onChanged: (value) => _toggle(field, value),
+                    ),
+                  ],
+                ],
+                if (_mode == ReEnrichBatchMode.manualValues) ...[
+                  DesktopSheetHeading(
+                    l10n.trackReEnrichManualFieldsTitle,
+                    top: 16,
+                  ),
+                  Text(l10n.trackReEnrichManualHint, style: note),
+                  const SizedBox(height: 12),
+                  if (widget.covers != null) _desktopCoverRow(l10n),
+                  for (final field in manualBatchMetadataFields)
+                    MetadataTextField(
+                      colors,
+                      _manualLabelFor(field, l10n),
+                      _manualControllers[field]!,
+                    ),
+                ],
+              ],
+            ),
+          ),
+        ),
+        Padding(
+          padding: EdgeInsets.symmetric(horizontal: gutter),
+          // The fields have no change callback here, so Review follows them.
+          child: ListenableBuilder(
+            listenable: Listenable.merge(_manualControllers.values),
+            builder: (context, _) => DesktopSheetButtons(
+              children: [
+                DesktopPushButton(
+                  label: l10n.dialogCancel,
+                  onPressed: () => Navigator.maybePop(context),
+                ),
+                DesktopPushButton(
+                  label: l10n.trackReEnrichReview,
+                  accent: true,
+                  onPressed: _review(context),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// The cover beside its right-aligned label: a 34 pt thumbnail and the
+  /// file's name once picked, a Pick Cover push button and a clear glyph.
+  Widget _desktopCoverRow(AppLocalizations l10n) {
+    final colors = Theme.of(context).colorScheme;
+    final cover = _cover;
+    final error = _coverError;
+    final gray = desktopInfoNoteStyle(context);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: metadataEditorLabelWidth,
+            child: Padding(
+              padding: EdgeInsets.only(top: cover == null ? 6 : 10),
+              child: Text(
+                l10n.editMetadataFieldCover,
+                textAlign: TextAlign.end,
+                style: gray,
+              ),
+            ),
+          ),
+          const SizedBox(width: desktopInfoLabelGap),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    if (cover != null) ...[
+                      ClipPath(
+                        clipper: const ShapeBorderClipper(
+                          shape: MornyeSquircleBorder(4),
+                        ),
+                        child: Image.file(
+                          File(cover.preview.path),
+                          key: ValueKey(cover.preview.path),
+                          width: 34,
+                          height: 34,
+                          fit: BoxFit.cover,
+                          cacheWidth:
+                              (34 * MediaQuery.devicePixelRatioOf(context))
+                                  .round(),
+                          filterQuality: FilterQuality.low,
+                          errorBuilder: (_, _, _) => ColoredBox(
+                            color: colors.onSurface.withValues(alpha: 0.08),
+                            child: const SizedBox.square(dimension: 34),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          cover.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: desktopInfoValueStyle(context),
+                        ),
+                      ),
+                      DesktopGlyphButton(
+                        icon: CupertinoIcons.xmark_circle_fill,
+                        label: l10n.trackCoverClearSelected,
+                        onPressed: _clearCover,
+                      ),
+                      const SizedBox(width: 8),
+                    ],
+                    DesktopPushButton(
+                      label: l10n.trackCoverPick,
+                      busy: _pickingCover,
+                      onPressed: _pickingCover ? null : _pickCover,
+                    ),
+                  ],
+                ),
+                if (error != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text(
+                      error,
+                      style: TextStyle(
+                        fontSize: 11,
+                        height: 14 / 11,
+                        color: colors.error,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final colorScheme = Theme.of(context).colorScheme;
+    if (context.isMornye && isDesktopPlatform) return _desktop(context, l10n);
 
     return SafeArea(
       top: false,
@@ -381,25 +639,7 @@ class _ReEnrichFieldSheetState extends State<_ReEnrichFieldSheet> {
               child: SizedBox(
                 width: double.infinity,
                 child: AppActionButton(
-                  onPressed:
-                      (_mode == ReEnrichBatchMode.selectedFields &&
-                              _selected.isEmpty) ||
-                          (_mode == ReEnrichBatchMode.manualValues &&
-                              !_hasManualValues &&
-                              _cover == null)
-                      ? null
-                      : () => Navigator.pop(
-                          context,
-                          ReEnrichFieldSelection(
-                            mode: _mode,
-                            fields: _selected.toList(),
-                            manualValues: _manualValues,
-                            manualCoverPath:
-                                _mode == ReEnrichBatchMode.manualValues
-                                ? _cover?.preview.path
-                                : null,
-                          ),
-                        ),
+                  onPressed: _review(context),
                   icon: const Icon(Icons.preview_outlined, size: 18),
                   label: Text(l10n.trackReEnrichReview),
                 ),

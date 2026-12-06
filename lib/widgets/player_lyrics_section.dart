@@ -7,12 +7,15 @@ import 'package:mornye/providers/lyrics_translation_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/song_lyrics_offset_provider.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/lyrics_parser.dart';
 import 'package:mornye/utils/playback_seek_preview.dart';
 import 'package:mornye/utils/text_direction.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
+import 'package:mornye/widgets/desktop/desktop_push_button.dart'
+    show DesktopPushButtonScope;
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/lyrics_editor_sheet.dart';
 import 'package:mornye/widgets/lyrics_options_activity.dart';
@@ -125,7 +128,83 @@ class PlayerLyricsSection extends ConsumerWidget {
     return _lyricsContent(context, visibility, lyrics);
   }
 
-  Widget _noLyrics(BuildContext context) => Padding(
+  String _noLyricsText(BuildContext context) => metadata.instrumental
+      ? context.l10n.trackInstrumental
+      : metadata.onlineSearchFailed
+      ? context.l10n.nowPlayingLyricsSearchFailed
+      : metadata.onlineSearchMissed
+      ? context.l10n.nowPlayingNoLyricsOnline
+      : context.l10n.nowPlayingNoLyrics;
+
+  Future<void> _searchOnline(BuildContext context) async {
+    await metadata.searchOnline();
+    if (context.mounted && metadata.onlineLyricsSaveFailed) {
+      showAppSnackBar(
+        context,
+        content: Text(context.l10n.snackbarFailedToEmbedLyrics),
+      );
+    }
+  }
+
+  // A computer says it in one gray line with small capsules under it.
+  Widget _desktopNoLyrics(BuildContext context) {
+    final search = metadata.canSearchOnline && !metadata.instrumental;
+    final write = canEditPlayerLyrics(metadata);
+    return Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            _noLyricsText(context),
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontFamily: Theme.of(context).textTheme.bodyMedium?.fontFamily,
+              fontSize: 13,
+              height: 16 / 13,
+              color: colorScheme.onSurfaceVariant,
+            ),
+          ),
+          if (search || write) ...[
+            const SizedBox(height: 12),
+            // The capsules take the player's colors, not the page's.
+            Theme(
+              data: Theme.of(context).copyWith(colorScheme: colorScheme),
+              child: DesktopPushButtonScope(
+                child: Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    if (search)
+                      ExpressiveButton(
+                        tonal: true,
+                        onPressed: () => _searchOnline(context),
+                        child: Text(context.l10n.nowPlayingSearchLyricsOnline),
+                      ),
+                    if (write)
+                      ExpressiveButton(
+                        key: const ValueKey('lyrics-write'),
+                        tonal: true,
+                        onPressed: () => openLyricsEditor(context, metadata),
+                        child: Text(context.l10n.lyricsEditWrite),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _noLyrics(BuildContext context) =>
+      context.isMornye && isDesktopPlatform
+      ? _desktopNoLyrics(context)
+      : _phoneNoLyrics(context);
+
+  Widget _phoneNoLyrics(BuildContext context) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 16),
     child: Column(
       mainAxisSize: MainAxisSize.min,
@@ -137,13 +216,7 @@ class PlayerLyricsSection extends ConsumerWidget {
         ),
         const SizedBox(height: 12),
         Text(
-          metadata.instrumental
-              ? context.l10n.trackInstrumental
-              : metadata.onlineSearchFailed
-              ? context.l10n.nowPlayingLyricsSearchFailed
-              : metadata.onlineSearchMissed
-              ? context.l10n.nowPlayingNoLyricsOnline
-              : context.l10n.nowPlayingNoLyrics,
+          _noLyricsText(context),
           textAlign: TextAlign.center,
           style: Theme.of(
             context,
@@ -153,15 +226,7 @@ class PlayerLyricsSection extends ConsumerWidget {
           const SizedBox(height: 16),
           ExpressiveButton(
             tonal: true,
-            onPressed: () async {
-              await metadata.searchOnline();
-              if (context.mounted && metadata.onlineLyricsSaveFailed) {
-                showAppSnackBar(
-                  context,
-                  content: Text(context.l10n.snackbarFailedToEmbedLyrics),
-                );
-              }
-            },
+            onPressed: () => _searchOnline(context),
             icon: const Icon(Icons.manage_search),
             child: Text(context.l10n.nowPlayingSearchLyricsOnline),
           ),

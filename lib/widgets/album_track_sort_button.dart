@@ -1,11 +1,15 @@
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/album_track_sort_provider.dart';
+import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
+import 'package:mornye/widgets/desktop/desktop_sheet_controls.dart';
 import 'package:mornye/widgets/header_toolbar_actions.dart';
 import 'package:mornye/widgets/scaled_drag_proxy.dart';
 import 'package:mornye/widgets/settings_group.dart';
@@ -159,21 +163,49 @@ class _CustomOrderListState extends ConsumerState<_CustomOrderList> {
         ),
       ),
     ),
-    itemBuilder: (context, index) => ConnectedGroupRow(
-      key: ValueKey('album-order-${_songs[index].$1}'),
-      index: index,
-      count: _songs.length,
-      child: ListTile(
-        title: Text(
-          _songs[index].$2,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
-        trailing: ReorderableDragStartListener(
-          index: index,
-          child: const SizedBox.square(
-            dimension: 44,
-            child: AppIcon(Icons.drag_handle),
+    itemBuilder: (context, index) => context.isMornye && isDesktopPlatform
+        ? _desktopRow(context, index)
+        : ConnectedGroupRow(
+            key: ValueKey('album-order-${_songs[index].$1}'),
+            index: index,
+            count: _songs.length,
+            child: ListTile(
+              title: Text(
+                _songs[index].$2,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              trailing: ReorderableDragStartListener(
+                index: index,
+                child: const SizedBox.square(
+                  dimension: 44,
+                  child: AppIcon(Icons.drag_handle),
+                ),
+              ),
+            ),
+          ),
+  );
+
+  /// A computer's panel row: 30 pt, ruled, a gray grip at the end.
+  Widget _desktopRow(BuildContext context, int index) => Padding(
+    key: ValueKey('album-order-${_songs[index].$1}'),
+    padding: const EdgeInsets.symmetric(horizontal: 24),
+    child: DesktopSheetChoiceRow.action(
+      label: _songs[index].$2,
+      onTap: null,
+      rule: index < _songs.length - 1,
+      trailing: ReorderableDragStartListener(
+        index: index,
+        child: MouseRegion(
+          cursor: SystemMouseCursors.grab,
+          child: SizedBox(
+            width: 22,
+            height: DesktopSheetChoiceRow.height,
+            child: Icon(
+              CupertinoIcons.line_horizontal_3,
+              size: 15,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
           ),
         ),
       ),

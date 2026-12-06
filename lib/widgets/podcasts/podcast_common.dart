@@ -165,16 +165,24 @@ class PodcastSectionTitle extends StatelessWidget {
     required this.title,
     required this.inset,
     this.onShowAll,
+    this.first = false,
   });
 
   final String title;
   final double inset;
   final VoidCallback? onShowAll;
 
+  /// See [RadioSectionHeading.first].
+  final bool first;
+
   // One heading for the three pages of the Radio tab.
   @override
-  Widget build(BuildContext context) =>
-      RadioSectionHeading(title: title, inset: inset, onShowAll: onShowAll);
+  Widget build(BuildContext context) => RadioSectionHeading(
+    title: title,
+    inset: inset,
+    onShowAll: onShowAll,
+    first: first,
+  );
 }
 
 /// The inset of the Podcasts page's titles and rows from the screen edge.

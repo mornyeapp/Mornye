@@ -114,6 +114,7 @@ Future<void> _openHomePin(
 ) async {
   final l10n = context.l10n;
   final pins = ref.read(homePinsProvider.notifier);
+  final card = takeTappedCard();
   final exists = await ref.read(homePinTargetExistsProvider)(pin);
   if (!context.mounted) return;
   if (!exists) {
@@ -129,6 +130,18 @@ Future<void> _openHomePin(
   }
   final Widget screen;
   switch (pin.kind) {
+    case HomePinKind.album when pin.source == 'mixed':
+      screen = LibraryMixScreen.album(
+        album: LibraryBrowseEntry(
+          source: 'mixed',
+          key: pin.id,
+          name: pin.title,
+          artist: pin.subtitle,
+          cover: pin.cover,
+          samplePath: pin.coverFile ?? '',
+          trackCount: 0,
+        ),
+      );
     case HomePinKind.album when pin.source == 'local':
       screen = LocalAlbumScreen(
         albumName: pin.title,
@@ -181,7 +194,12 @@ Future<void> _openHomePin(
     case HomePinKind.folder:
       screen = LibraryDirectoryScreen(folderKey: pin.id);
   }
-  await pushPage<void>(context, (_) => screen);
+  // Albums and playlists open out of their card.
+  if (pin.kind == HomePinKind.album || pin.kind == HomePinKind.playlist) {
+    await pushCardPage<void>(context, (_) => screen, card: card);
+  } else {
+    await pushPage<void>(context, (_) => screen);
+  }
 }
 
 /// A pin's menu on Home: Move to front and Unpin, then [more] in a group

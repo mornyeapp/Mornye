@@ -10046,6 +10046,10 @@
   "@playlistEditOrderDescription": {
     "description": "Explanation at the top of the playlist reorder page"
   },
+  "playlistEditOrderDescriptionPointer": "Bir parçayı taşımak için tutamacından sürükleyin.",
+  "@playlistEditOrderDescriptionPointer": {
+    "description": "Explanation at the top of the playlist reorder page on a computer, where there is a pointer and no touch"
+  },
   "playlistEditOrderSaved": "Çalma listesi sırası kaydedildi",
   "collectionOrderSaved": "Şarkı sırası kaydedildi",
   "collectionOrderChanged": "Bu koleksiyon düzenleme sırasında değişti. Lütfen yeniden sıralayın.",

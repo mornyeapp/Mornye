@@ -1,3 +1,4 @@
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/controllers/clickable_metadata.dart';
@@ -8,11 +9,18 @@ import 'package:mornye/services/network_storage_service.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/widgets/animation_utils.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/audiobooks/audiobook_add_folder.dart';
+import 'package:mornye/widgets/desktop/desktop_page_controls.dart'
+    show DesktopHairline;
+import 'package:mornye/widgets/desktop/desktop_plain_row.dart';
+import 'package:mornye/widgets/desktop/desktop_push_button.dart';
+import 'package:mornye/widgets/desktop/network_desktop_list.dart'
+    show networkDesktopInset;
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/settings_group.dart';
@@ -149,6 +157,36 @@ class _AudiobookNetworkFolderScreenState
     final title = _trail.isNotEmpty
         ? _trail.last.name
         : connection?.name ?? context.l10n.networkStorage;
+    if (_desktop(context)) {
+      // A computer lists servers and folders as plain rows on the window.
+      return PopScope(
+        canPop: connection == null,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) _up();
+        },
+        child: Scaffold(
+          body: CustomScrollView(
+            slivers: [
+              AppSliverHeader.page(title: title, onBack: _up),
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(
+                  networkDesktopInset,
+                  8,
+                  networkDesktopInset,
+                  32,
+                ),
+                sliver: SliverMainAxisGroup(
+                  slivers: connection == null
+                      ? _connectionSlivers(context)
+                      : _folderSlivers(context, connection),
+                ),
+              ),
+              const NavBarSliverSpacer(),
+            ],
+          ),
+        ),
+      );
+    }
     return PopScope(
       canPop: connection == null,
       onPopInvokedWithResult: (didPop, _) {
@@ -198,6 +236,22 @@ class _AudiobookNetworkFolderScreenState
         ),
       ];
     }
+    if (_desktop(context)) {
+      return [
+        SliverList.builder(
+          itemCount: connections.length,
+          itemBuilder: (context, index) => DesktopPlainRow(
+            key: ValueKey('audiobook-server:${connections[index].id}'),
+            icon: CupertinoIcons.cloud,
+            title: connections[index].name,
+            subtitle: connections[index].root.host,
+            trailing: const _DesktopChevron(),
+            rule: index < connections.length - 1,
+            onTap: () => _openConnection(connections[index]),
+          ),
+        ),
+      ];
+    }
     return [
       SliverToBoxAdapter(
         child: SettingsGroup(
@@ -226,6 +280,81 @@ class _AudiobookNetworkFolderScreenState
     final tokens = context.tokens;
     final textTheme = Theme.of(context).textTheme;
     final folders = _folders;
+    if (_desktop(context)) {
+      final theme = Theme.of(context);
+      final gray = theme.colorScheme.onSurfaceVariant;
+      return [
+        // The place in gray beside the one accent capsule, over a hairline.
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    '${connection.root.host}/${_path.replaceAll(RegExp(r'/+$'), '')}',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: textTheme.bodySmall?.copyWith(
+                      fontSize: 12,
+                      height: 15 / 12,
+                      color: gray,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                DesktopPushButton(
+                  label: context.l10n.audiobookNetworkUseFolder,
+                  accent: true,
+                  onPressed: _failed || folders == null ? null : _use,
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SliverToBoxAdapter(child: DesktopHairline()),
+        if (folders == null)
+          const SliverToBoxAdapter(child: _RowsSkeleton())
+        else if (_failed)
+          SliverToBoxAdapter(
+            child: EmptyState(
+              icon: Icons.error_outline,
+              title: context.l10n.audiobookNetworkLoadFailed,
+              action: ExpressiveButton(
+                text: true,
+                onPressed: _list,
+                child: Text(context.l10n.dialogRetry),
+              ),
+            ),
+          )
+        else if (folders.isEmpty)
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 32),
+              child: Text(
+                context.l10n.audiobookNetworkNoFolders,
+                textAlign: TextAlign.center,
+                style: textTheme.bodyMedium?.copyWith(
+                  fontSize: 13,
+                  color: gray,
+                ),
+              ),
+            ),
+          )
+        else
+          SliverList.builder(
+            itemCount: folders.length,
+            itemBuilder: (context, index) => DesktopPlainRow(
+              key: ValueKey('audiobook-network-folder:${folders[index].path}'),
+              icon: CupertinoIcons.folder,
+              title: folders[index].name,
+              trailing: const _DesktopChevron(),
+              rule: index < folders.length - 1,
+              onTap: () => _enter(folders[index]),
+            ),
+          ),
+      ];
+    }
     return [
       SliverToBoxAdapter(
         child: Padding(
@@ -311,6 +440,20 @@ class _AudiobookNetworkFolderScreenState
         ),
     ];
   }
+}
+
+bool _desktop(BuildContext context) => context.isMornye && isDesktopPlatform;
+
+/// The small gray chevron at the end of a row that opens a folder.
+class _DesktopChevron extends StatelessWidget {
+  const _DesktopChevron();
+
+  @override
+  Widget build(BuildContext context) => Icon(
+    CupertinoIcons.chevron_forward,
+    size: 13,
+    color: Theme.of(context).colorScheme.onSurfaceVariant,
+  );
 }
 
 /// Settings rows while a list loads: an icon and a line each.

@@ -199,12 +199,11 @@ packages:
     source: hosted
     version: "7.1.5"
   bonsoir_android:
-    dependency: transitive
+    dependency: "direct overridden"
     description:
-      name: bonsoir_android
-      sha256: "543689dae95e8d4df3576afadd1f8a343e0c2760ae44e5095959d870cfbcb7d3"
-      url: "https://pub.dev"
-    source: hosted
+      path: "third_party/bonsoir_android"
+      relative: true
+    source: path
     version: "7.1.4"
   bonsoir_darwin:
     dependency: transitive
@@ -1635,7 +1634,7 @@ packages:
     source: hosted
     version: "0.3.1"
   synchronized:
-    dependency: "direct main"
+    dependency: transitive
     description:
       name: synchronized
       sha256: a77637ebe1460f3b48cac89a790d2eb634f0a8593cab0d3f340c6db174ba9b94

@@ -99,7 +99,7 @@
         "album_name_norm": "album",
         "album_artist_norm": "artist",
         "match_key": "café i 💫|artist",
-        "album_key": "album|",
+        "album_key": "album|artist",
         "search_text": "café i 💫 artist album artist",
         "sort_genre": "",
         "sort_release": "",
@@ -921,21 +921,13 @@
     {
       "input": "network://Connection/Music/Track%2520A.flac",
       "expected": [
-        "network://Connection/Music/Track A",
         "network://Connection/Music/Track A.flac",
-        "network://Connection/Music/Track%20A",
         "network://Connection/Music/Track%20A.flac",
-        "network://Connection/Music/Track%2520A",
         "network://Connection/Music/Track%2520A.flac",
-        "network://connection/Music/Track%20A",
         "network://connection/Music/Track%20A.flac",
-        "network://connection/Music/Track%2520A",
         "network://connection/Music/Track%2520A.flac",
-        "network://connection/music/track a",
         "network://connection/music/track a.flac",
-        "network://connection/music/track%20a",
         "network://connection/music/track%20a.flac",
-        "network://connection/music/track%2520a",
         "network://connection/music/track%2520a.flac"
       ]
     },

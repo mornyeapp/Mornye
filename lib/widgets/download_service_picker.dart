@@ -12,7 +12,12 @@ import 'package:mornye/theme/mornye_icons.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
+import 'package:mornye/widgets/app_icon.dart';
+import 'package:mornye/widgets/desktop/desktop_page_controls.dart';
+import 'package:mornye/widgets/desktop/desktop_plain_row.dart';
+import 'package:mornye/widgets/desktop/desktop_sheet_controls.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
+import 'package:mornye/widgets/mornye_squircle_border.dart';
 import 'package:mornye/widgets/settings_group.dart';
 
 class DownloadServicePicker extends ConsumerStatefulWidget {
@@ -67,6 +72,8 @@ class DownloadServicePicker extends ConsumerStatefulWidget {
           recommendedService: recommendedService,
         );
         if (!context.isMornye) return picker;
+        // The computer layout sets its own margins in the panel.
+        if (isDesktopPlatform) return picker;
         final content = Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -74,7 +81,6 @@ class DownloadServicePicker extends ConsumerStatefulWidget {
             Flexible(child: picker),
           ],
         );
-        if (isDesktopPlatform) return content;
         return Padding(
           padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
           child: MornyeGlassPanel.overlay(refracts: false, child: content),
@@ -158,6 +164,9 @@ class _DownloadServicePickerState extends ConsumerState<DownloadServicePicker> {
         .toList(growable: false);
     final hasProviders = downloadExtensions.isNotEmpty;
     final qualityOptions = _getQualityOptions(downloadExtensions);
+    if (context.isMornye && isDesktopPlatform) {
+      return _buildDesktop(context, downloadExtensions, qualityOptions);
+    }
     final qualityRows = [
       for (final quality in qualityOptions)
         if (qualityOptionDisplay(context, quality) case final display)
@@ -287,6 +296,265 @@ class _DownloadServicePickerState extends ConsumerState<DownloadServicePicker> {
             const SizedBox(height: 16),
           ],
         ),
+      ),
+    );
+  }
+
+  /// Mornye on a computer: a small panel with the song over a hairline,
+  /// services as checked rows, qualities as plain rows that download, and
+  /// Cancel at the bottom end.
+  Widget _buildDesktop(
+    BuildContext context,
+    List<Extension> downloadExtensions,
+    List<QualityOption> qualityOptions,
+  ) {
+    final l10n = context.l10n;
+    final colorScheme = Theme.of(context).colorScheme;
+    final trackName = widget.trackName;
+    final download = AppIcon.adaptive(
+      Icons.download,
+      size: 15,
+      color: colorScheme.onSurfaceVariant,
+    );
+    // A provider without quality choices downloads at the saved quality.
+    final choices = <(String?, IconData, String, String)>[
+      for (final quality in qualityOptions)
+        if (qualityOptionDisplay(context, quality) case final display)
+          (
+            quality.id,
+            mornyeIconFor(display.icon),
+            display.label,
+            display.description,
+          ),
+      if (qualityOptions.isEmpty && downloadExtensions.isNotEmpty)
+        (
+          null,
+          CupertinoIcons.arrow_down_circle,
+          l10n.dialogDownload,
+          l10n.downloadNoQualityChoices,
+        ),
+    ];
+    final qualityRows = [
+      for (final (i, (id, icon, title, subtitle)) in choices.indexed)
+        DesktopPlainRow(
+          key: ValueKey('download-quality-${id ?? 'saved'}'),
+          icon: icon,
+          title: title,
+          subtitle: subtitle,
+          trailing: download,
+          rule: i < choices.length - 1,
+          onTap: () {
+            Navigator.pop(context);
+            widget.onSelect(
+              id ?? ref.read(settingsProvider).audioQuality,
+              _selectedService,
+            );
+          },
+        ),
+    ];
+    return SingleChildScrollView(
+      key: const ValueKey('download-picker-desktop'),
+      padding: const EdgeInsets.fromLTRB(
+        desktopSheetEdge,
+        18,
+        desktopSheetEdge,
+        0,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (trackName != null) ...[
+            _DesktopTrackHeader(
+              trackName: trackName,
+              artistName: widget.artistName,
+              coverUrl: widget.coverUrl,
+            ),
+            const SizedBox(height: 12),
+            const DesktopHairline(),
+          ],
+          DesktopSheetHeading(l10n.downloadFrom),
+          if (downloadExtensions.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 2,
+                children: [
+                  Text(
+                    l10n.extensionsNoDownloadProvider,
+                    style: TextStyle(
+                      fontSize: 13,
+                      height: 16 / 13,
+                      color: colorScheme.onSurface,
+                    ),
+                  ),
+                  Text(
+                    l10n.storeAddRepoDescription,
+                    style: TextStyle(
+                      fontSize: 11,
+                      height: 14 / 11,
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            )
+          else
+            for (final (i, ext) in downloadExtensions.indexed)
+              DesktopSheetChoiceRow(
+                key: ValueKey(ext.id),
+                label: ext.displayName,
+                selected: _selectedService == ext.id,
+                leading: _DesktopServiceIcon(iconPath: ext.iconPath),
+                labelTrailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: 6,
+                  children: [
+                    if (widget.recommendedService == ext.id)
+                      Tooltip(
+                        message: '${ext.displayName} (Recommended)',
+                        excludeFromSemantics: true,
+                        child: Icon(
+                          CupertinoIcons.star_fill,
+                          size: 10,
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    if (ext.hasServiceHealth)
+                      _ServiceHealthDot(serviceId: ext.id),
+                  ],
+                ),
+                rule: i < downloadExtensions.length - 1,
+                onTap: () => _selectService(ext),
+              ),
+          if (qualityRows.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            DesktopSheetHeading(l10n.downloadSelectQuality),
+            ...qualityRows,
+          ],
+          DesktopSheetButtons(
+            children: [
+              DesktopPushButton(
+                label: l10n.dialogCancel,
+                onPressed: () => Navigator.pop(context),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The song a computer's picker downloads: a 40 pt cover, a 13 pt bold
+/// title and an 11 pt gray artist, each on two lines at most.
+class _DesktopTrackHeader extends StatelessWidget {
+  const _DesktopTrackHeader({
+    required this.trackName,
+    this.artistName,
+    this.coverUrl,
+  });
+
+  final String trackName;
+  final String? artistName;
+  final String? coverUrl;
+
+  static const double _cover = 40;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final coverUrl = this.coverUrl;
+    final artistName = this.artistName;
+    final cache = (_cover * MediaQuery.devicePixelRatioOf(context)).ceil();
+    final placeholder = ColoredBox(
+      color: colorScheme.onSurface.withValues(alpha: 0.08),
+      child: Icon(
+        CupertinoIcons.music_note,
+        size: 18,
+        color: colorScheme.onSurfaceVariant,
+      ),
+    );
+    return Row(
+      children: [
+        ClipPath(
+          clipper: const ShapeBorderClipper(shape: MornyeSquircleBorder(4)),
+          child: SizedBox.square(
+            dimension: _cover,
+            child: coverUrl == null
+                ? placeholder
+                : Image.network(
+                    coverUrl,
+                    cacheWidth: cache,
+                    cacheHeight: cache,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, _, _) => placeholder,
+                  ),
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                trackName,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 13,
+                  height: 16 / 13,
+                  fontWeight: FontWeight.w600,
+                  color: colorScheme.onSurface,
+                ),
+              ),
+              if (artistName != null)
+                Text(
+                  artistName,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 11,
+                    height: 14 / 11,
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// A service's own 16 pt icon, or a gray grid glyph without one.
+class _DesktopServiceIcon extends StatelessWidget {
+  const _DesktopServiceIcon({this.iconPath});
+
+  final String? iconPath;
+
+  @override
+  Widget build(BuildContext context) {
+    final fallback = Icon(
+      CupertinoIcons.square_grid_2x2,
+      size: 15,
+      color: Theme.of(context).colorScheme.onSurfaceVariant,
+    );
+    final iconPath = this.iconPath;
+    if (iconPath == null) return fallback;
+    final cache = (16 * MediaQuery.devicePixelRatioOf(context)).ceil();
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(4),
+      child: Image.file(
+        File(iconPath),
+        width: 16,
+        height: 16,
+        cacheWidth: cache,
+        cacheHeight: cache,
+        fit: BoxFit.cover,
+        errorBuilder: (_, _, _) => fallback,
       ),
     );
   }

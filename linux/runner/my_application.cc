@@ -4,6 +4,10 @@
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef GDK_WINDOWING_WAYLAND
+#include <EGL/egl.h>
+#include <gdk/gdkwayland.h>
+#endif
 #ifdef GDK_WINDOWING_X11
 #include <gdk/gdkx.h>
 #endif
@@ -251,6 +255,49 @@ static gdouble number_argument(FlValue* arguments, const gchar* key,
   }
 }
 
+static void export_copy_finished(GObject* source, GAsyncResult* result,
+                                 gpointer user_data) {
+  g_autoptr(FlMethodCall) call = FL_METHOD_CALL(user_data);
+  g_autoptr(GError) error = nullptr;
+  if (!g_file_copy_finish(G_FILE(source), result, &error)) {
+    fl_method_call_respond_error(call, "copy-failed", error->message, nullptr,
+                                 nullptr);
+    return;
+  }
+  g_autoptr(FlValue) saved = fl_value_new_bool(TRUE);
+  fl_method_call_respond_success(call, saved, nullptr);
+}
+
+static void export_dialog_response(GtkNativeDialog* dialog, gint response,
+                                   gpointer user_data) {
+  g_autoptr(FlMethodCall) call = FL_METHOD_CALL(user_data);
+  g_autoptr(GFile) destination =
+      gtk_file_chooser_get_file(GTK_FILE_CHOOSER(dialog));
+  gtk_native_dialog_destroy(dialog);
+  g_object_unref(dialog);
+  if (response != GTK_RESPONSE_ACCEPT) {
+    g_autoptr(FlValue) cancelled = fl_value_new_bool(FALSE);
+    fl_method_call_respond_success(call, cancelled, nullptr);
+    return;
+  }
+  if (destination == nullptr) {
+    fl_method_call_respond_error(call, "no-destination",
+                                 "The save dialog returned no file.", nullptr,
+                                 nullptr);
+    return;
+  }
+  g_autoptr(GFile) source = g_file_new_for_path(
+      fl_value_get_string(fl_method_call_get_args(call)));
+  if (g_file_equal(source, destination)) {
+    g_autoptr(FlValue) saved = fl_value_new_bool(TRUE);
+    fl_method_call_respond_success(call, saved, nullptr);
+    return;
+  }
+  g_file_copy_async(source, destination, G_FILE_COPY_OVERWRITE,
+                    G_PRIORITY_DEFAULT, nullptr, nullptr, nullptr,
+                    export_copy_finished, g_steal_pointer(&call));
+}
+
 static void window_method_call_cb(FlMethodChannel* channel,
                                   FlMethodCall* method_call,
                                   gpointer user_data) {
@@ -258,7 +305,21 @@ static void window_method_call_cb(FlMethodChannel* channel,
   const gchar* method = fl_method_call_get_name(method_call);
   FlValue* arguments = fl_method_call_get_args(method_call);
   g_autoptr(FlMethodResponse) response = nullptr;
-  if (strcmp(method, "openMiniPlayer") == 0) {
+  if (strcmp(method, "saveExportFile") == 0 && arguments != nullptr &&
+      fl_value_get_type(arguments) == FL_VALUE_TYPE_STRING) {
+    GtkFileChooserNative* dialog = gtk_file_chooser_native_new(
+        nullptr, self->window, GTK_FILE_CHOOSER_ACTION_SAVE, nullptr, nullptr);
+    g_autofree gchar* name =
+        g_path_get_basename(fl_value_get_string(arguments));
+    gtk_file_chooser_set_current_name(GTK_FILE_CHOOSER(dialog), name);
+    gtk_file_chooser_set_do_overwrite_confirmation(GTK_FILE_CHOOSER(dialog),
+                                                  TRUE);
+    gtk_native_dialog_set_modal(GTK_NATIVE_DIALOG(dialog), TRUE);
+    g_signal_connect(dialog, "response", G_CALLBACK(export_dialog_response),
+                     g_object_ref(method_call));
+    gtk_native_dialog_show(GTK_NATIVE_DIALOG(dialog));
+    return;
+  } else if (strcmp(method, "openMiniPlayer") == 0) {
     g_autoptr(FlValue) opened = fl_value_new_bool(open_mini_player(
         self, number_argument(arguments, "width", 360),
         number_argument(arguments, "height", 140)));
@@ -341,6 +402,72 @@ static void first_frame_cb(MyApplication* self, FlView* view) {
   gtk_widget_show(gtk_widget_get_toplevel(GTK_WIDGET(view)));
 }
 
+#ifdef GDK_WINDOWING_WAYLAND
+static void remember_renderer_scale(GtkWidget* renderer, gpointer) {
+  g_object_set_data(G_OBJECT(renderer), "mornye-renderer-scale",
+                    GINT_TO_POINTER(gtk_widget_get_scale_factor(renderer)));
+}
+
+// Flutter 3.50.1 sets wl_surface buffer scale only at realization. Recreate
+// the renderer's surface after GTK moves it to another scale. Remove when
+// the pinned engine includes flutter/flutter#197763.
+static gboolean refresh_wayland_scale(gpointer data) {
+  GtkWidget* renderer = GTK_WIDGET(data);
+  g_object_set_data(G_OBJECT(renderer), "mornye-scale-pending", nullptr);
+  GtkWidget* view = gtk_widget_get_ancestor(renderer, fl_view_get_type());
+  const gint surface_scale = GPOINTER_TO_INT(
+      g_object_get_data(G_OBJECT(renderer), "mornye-renderer-scale"));
+  if (view == nullptr || !gtk_widget_get_mapped(renderer) ||
+      surface_scale == gtk_widget_get_scale_factor(renderer))
+    return G_SOURCE_REMOVE;
+
+  // The view's realize handler starts its engine. Only the renderer's GTK
+  // class handler should run again, to rebuild EGL at the new scale.
+  const guint realize = g_signal_lookup("realize", GTK_TYPE_WIDGET);
+  const auto match =
+      static_cast<GSignalMatchType>(G_SIGNAL_MATCH_ID | G_SIGNAL_MATCH_DATA);
+  if (g_signal_handlers_block_matched(renderer, match, realize, 0, nullptr,
+                                      nullptr, view) != 0) {
+    const EGLDisplay display = eglGetCurrentDisplay();
+    const EGLContext context = eglGetCurrentContext();
+    const EGLSurface draw = eglGetCurrentSurface(EGL_DRAW);
+    const EGLSurface read = eglGetCurrentSurface(EGL_READ);
+    gtk_widget_unrealize(renderer);
+    gtk_widget_map(renderer);
+    // The renderer's realize handler binds its render context to this GTK
+    // thread. Give it back to the raster thread before the next frame.
+    if (context != EGL_NO_CONTEXT) {
+      eglMakeCurrent(display, draw, read, context);
+    } else if (eglGetCurrentContext() != EGL_NO_CONTEXT) {
+      eglMakeCurrent(eglGetCurrentDisplay(), EGL_NO_SURFACE, EGL_NO_SURFACE,
+                     EGL_NO_CONTEXT);
+    }
+    g_signal_handlers_unblock_matched(renderer, match, realize, 0, nullptr,
+                                      nullptr, view);
+  }
+  return G_SOURCE_REMOVE;
+}
+
+static void wayland_scale_changed(GtkWidget* renderer, GParamSpec*, gpointer) {
+  if (g_object_get_data(G_OBJECT(renderer), "mornye-scale-pending")) return;
+  g_object_set_data(G_OBJECT(renderer), "mornye-scale-pending",
+                    GINT_TO_POINTER(1));
+  g_idle_add_full(G_PRIORITY_DEFAULT_IDLE, refresh_wayland_scale,
+                  g_object_ref(renderer), g_object_unref);
+}
+
+static void watch_wayland_renderer(GtkWidget* child, gpointer) {
+  if (g_strcmp0(G_OBJECT_TYPE_NAME(child), "FlViewRendererSubsurface") == 0) {
+    g_signal_connect_after(child, "realize", G_CALLBACK(remember_renderer_scale),
+                           nullptr);
+    g_signal_connect(child, "notify::scale-factor",
+                     G_CALLBACK(wayland_scale_changed), nullptr);
+  } else if (GTK_IS_CONTAINER(child)) {
+    gtk_container_forall(GTK_CONTAINER(child), watch_wayland_renderer, nullptr);
+  }
+}
+#endif
+
 static void my_application_activate(GApplication* application) {
   MyApplication* self = MY_APPLICATION(application);
 
@@ -407,10 +534,19 @@ static void my_application_activate(GApplication* application) {
   gtk_widget_show(GTK_WIDGET(view));
   gtk_container_add(GTK_CONTAINER(window), GTK_WIDGET(view));
 
-  // Show the window when Flutter renders.
-  // Requires the view to be realized so we can start rendering.
-  g_signal_connect_swapped(view, "first-frame", G_CALLBACK(first_frame_cb),
-                           self);
+  // A Wayland compositor must configure the parent before Flutter can
+  // present the first subsurface frame. Waiting for that frame to show the
+  // parent leaves tiling compositors waiting on a hidden window.
+#ifdef GDK_WINDOWING_WAYLAND
+  if (GDK_IS_WAYLAND_DISPLAY(gtk_widget_get_display(GTK_WIDGET(window)))) {
+    gtk_container_forall(GTK_CONTAINER(view), watch_wayland_renderer, nullptr);
+    gtk_widget_show(GTK_WIDGET(window));
+  } else
+#endif
+  {
+    g_signal_connect_swapped(view, "first-frame", G_CALLBACK(first_frame_cb),
+                             self);
+  }
   gtk_widget_realize(GTK_WIDGET(view));
 
   fl_register_plugins(FL_PLUGIN_REGISTRY(view));

@@ -19,37 +19,41 @@ extension _ArtistScreenDiscography on _ArtistScreenState {
     );
     final singleTracks = singles.fold<int>(0, (sum, a) => sum + a.totalTracks);
     final pageContext = context;
+    // A computer's panel takes the window's theme and the shared title.
+    final desktopPanel = context.isMornye && isDesktopPlatform;
 
     Widget buildSheet(BuildContext context) => AppBottomSheet(
       maxHeightFactor: 0.85,
+      title: desktopPanel ? context.l10n.discographyDownload : null,
       child: SingleChildScrollView(
         padding: const EdgeInsets.symmetric(vertical: 8),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
-              child: Row(
-                children: [
-                  if (!context.isMornye) ...[
-                    Icon(Icons.download, color: colorScheme.primary),
-                    const SizedBox(width: 12),
-                  ],
-                  Expanded(
-                    child: Text(
-                      context.l10n.discographyDownload,
-                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                        fontWeight: context.isMornye
-                            ? FontWeight.w600
-                            : FontWeight.bold,
+            if (!desktopPanel)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
+                child: Row(
+                  children: [
+                    if (!context.isMornye) ...[
+                      Icon(Icons.download, color: colorScheme.primary),
+                      const SizedBox(width: 12),
+                    ],
+                    Expanded(
+                      child: Text(
+                        context.l10n.discographyDownload,
+                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                          fontWeight: context.isMornye
+                              ? FontWeight.w600
+                              : FontWeight.bold,
+                        ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
             // Material sheets separate the header by space; dividers are Mornye's.
-            if (context.isMornye) const Divider(height: 1),
+            if (context.isMornye && !desktopPanel) const Divider(height: 1),
             ..._discographyOptions(context, [
               if (albums.isNotEmpty)
                 _DiscographyOptionTile(
@@ -111,9 +115,10 @@ extension _ArtistScreenDiscography on _ArtistScreenState {
       context: context,
       useRootNavigator: true,
       isScrollControlled: true,
-      // The sheet forces the dark theme on its own glass.
-      mornyeGlass: false,
-      builder: (sheetContext) => sheetContext.isMornye
+      // A phone's sheet forces the dark theme on its own glass; a computer's
+      // panel keeps the window's theme on the dialog's glass.
+      mornyeGlass: desktopPanel,
+      builder: (sheetContext) => sheetContext.isMornye && !desktopPanel
           ? Theme(
               data: MornyeTheme.fromContext(
                 sheetContext,
@@ -184,7 +189,7 @@ extension _ArtistScreenDiscography on _ArtistScreenState {
       showAppDialog<void>(
         context: context,
         barrierDismissible: false,
-        builder: (ctx) => _FetchingProgressDialog(
+        builder: (ctx) => DiscographyFetchingDialog(
           key: progressDialogKey,
           totalAlbums: albums.length,
           onCancel: () {
@@ -400,9 +405,14 @@ String discographyFetchMessage(
       : outcome;
 }
 
-/// The options as Mornye's plain list or as one Material connected group.
+/// The options as Mornye's plain list, a computer's ruled panel rows, or as
+/// one Material connected group.
 List<Widget> _discographyOptions(BuildContext context, List<Widget> rows) =>
-    context.isMornye ? rows : [SettingsGroup(connected: true, children: rows)];
+    context.isMornye
+    ? isDesktopPlatform
+          ? [AppSheetOptions(children: rows)]
+          : rows
+    : [SettingsGroup(connected: true, children: rows)];
 
 class _DiscographyOptionTile extends StatelessWidget {
   final IconData icon;
@@ -422,6 +432,15 @@ class _DiscographyOptionTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    if (context.isMornye && isDesktopPlatform) {
+      // A computer's panel row: gray glyph, title and a gray note.
+      return AppSheetOption(
+        leading: Icon(icon),
+        title: Text(title),
+        subtitle: Text(subtitle),
+        onTap: onTap,
+      );
+    }
     if (context.isMornye) {
       final textTheme = Theme.of(context).textTheme;
       return Padding(
@@ -475,22 +494,24 @@ class _DiscographyOptionTile extends StatelessWidget {
   }
 }
 
-class _FetchingProgressDialog extends StatefulWidget {
+/// The progress of fetching an artist's albums before they download.
+@visibleForTesting
+class DiscographyFetchingDialog extends StatefulWidget {
   final int totalAlbums;
   final VoidCallback onCancel;
 
-  const _FetchingProgressDialog({
+  const DiscographyFetchingDialog({
     super.key,
     required this.totalAlbums,
     required this.onCancel,
   });
 
   @override
-  State<_FetchingProgressDialog> createState() =>
+  State<DiscographyFetchingDialog> createState() =>
       _FetchingProgressDialogState();
 }
 
-class _FetchingProgressDialogState extends State<_FetchingProgressDialog> {
+class _FetchingProgressDialogState extends State<DiscographyFetchingDialog> {
   int _current = 0;
   int _total = 0;
 
@@ -513,6 +534,40 @@ class _FetchingProgressDialogState extends State<_FetchingProgressDialog> {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final progress = _total > 0 ? _current / _total : 0.0;
+
+    if (context.isMornye && isDesktopPlatform) {
+      // As the batch progress panel: the title, a thin bar and the count in
+      // small gray text, with Cancel at the bottom right.
+      return AppAlertDialog(
+        title: Text(context.l10n.discographyFetchingTracks),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            AppProgressIndicator.linear(
+              value: progress > 0 ? progress : null,
+              trackColor: colorScheme.onSurface.withValues(alpha: 0.1),
+              minHeight: 6,
+              borderRadius: BorderRadius.circular(3),
+              wavy: false,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              context.l10n.discographyFetchingAlbum(_current, _total),
+              style: const TextStyle(
+                fontFeatures: [FontFeature.tabularFigures()],
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          AppDialogAction(
+            onPressed: widget.onCancel,
+            child: Text(context.l10n.dialogCancel),
+          ),
+        ],
+      );
+    }
 
     return AppAlertDialog(
       backgroundColor: colorScheme.surfaceContainerHigh,

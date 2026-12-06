@@ -8,6 +8,8 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/user_facing_error.dart';
 import 'package:mornye/widgets/app_action_button.dart';
 import 'package:mornye/widgets/app_content_card.dart';
+import 'package:mornye/widgets/desktop/desktop_info_section.dart';
+import 'package:mornye/widgets/settings_form.dart' show SettingsFormPushButton;
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
@@ -127,6 +129,64 @@ class _HiResCheckCardState extends State<HiResCheckCard> {
     final onShare = result != null && result.supported && report != null
         ? () => _share(result, report)
         : null;
+
+    if (desktopInfoLayout(context)) {
+      final note = desktopInfoNoteStyle(context);
+      return DesktopInfoSection(
+        title: l10n.hiResCheckTitle,
+        trailing: _checking
+            ? const AppLoadingIndicator(size: 14, strokeWidth: 2)
+            : result != null || _error != null
+            ? Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 6,
+                children: [
+                  if (onShare != null)
+                    DesktopGlyphButton(
+                      icon: CupertinoIcons.share,
+                      label: l10n.hiResReportShare,
+                      size: 22,
+                      onPressed: onShare,
+                    ),
+                  DesktopGlyphButton(
+                    icon: CupertinoIcons.refresh,
+                    label: l10n.audioAnalysisRescan,
+                    size: 22,
+                    onPressed: _check,
+                  ),
+                ],
+              )
+            : null,
+        children: [
+          if (_checking)
+            Text(l10n.hiResReportChecking, style: note)
+          else if (_error != null)
+            Text(
+              l10n.hiResCheckFailed(_error!),
+              style: desktopInfoValueStyle(context).copyWith(color: cs.error),
+            )
+          else if (result == null) ...[
+            Text(l10n.hiResReportSummary, style: note),
+            Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: SettingsFormPushButton(
+                  title: l10n.hiResCheckRun,
+                  onPressed: _check,
+                ),
+              ),
+            ),
+          ] else if (!result.supported)
+            Text(l10n.hiResCheckUnsupported, style: note)
+          else
+            HiResReportView(
+              result: result,
+              report: result.report ?? const HiResReport(),
+            ),
+        ],
+      );
+    }
 
     return AppContentCard(
       elevation: 0,

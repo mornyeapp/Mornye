@@ -81,12 +81,15 @@ class _Library implements LibraryDatabase {
   ) async {
     albumRequests.add(request);
     return QueueLibraryDbPage(
-      rows: [
-        for (final album in albums)
-          if (request.albumArtist == null ||
-              album['artist_name'] == request.albumArtist)
-            album,
-      ],
+      rows: albums
+          .where(
+            (album) =>
+                request.albumArtist == null ||
+                album['artist_name'] == request.albumArtist,
+          )
+          .skip(request.offset)
+          .take(request.limit)
+          .toList(),
       nextCursor: null,
     );
   }
@@ -244,20 +247,70 @@ void main() {
       final items = await browser.children(MediaLibraryBrowser.songsId);
       expect(items.first.id, MediaLibraryBrowser.shuffleId);
       expect(items.first.title, 'Shuffle library');
-      expect(items, hasLength(MediaLibraryBrowser.listLimit + 1));
       expect(items[1].title, 'Song d0');
       expect(items[1].artUri.toString(), 'https://covers.example/d0.jpg');
       // Without the cover provider, as here, a car cannot load local covers.
       expect(items[2].artUri, isNull);
 
-      final queue = (await browser.queueFor(items[2].id))!;
+      expect(items.last.playable, isFalse);
+      final firstSongs = items.skip(1).where((item) => item.playable == true);
+      expect(firstSongs.length, inInclusiveRange(1, 100));
+      var folder = items;
+      final listed = <MediaItem>[...firstSongs];
+      while (folder.last.playable == false) {
+        folder = await browser.children(folder.last.id);
+        expect(folder, isNotEmpty);
+        expect(folder.length, lessThanOrEqualTo(items.length));
+        listed.addAll(folder.where((item) => item.playable == true));
+        expect(listed.length, lessThanOrEqualTo(MediaLibraryBrowser.listLimit));
+      }
+      expect(listed.map((item) => item.title), [
+        for (var i = 0; i < MediaLibraryBrowser.listLimit; i++)
+          'Song ${i.isEven ? 'd' : 'l'}$i',
+      ]);
+
+      final queue = (await browser.queueFor(listed.last.id))!;
       expect(queue.items, hasLength(MediaLibraryBrowser.listLimit + 1));
-      expect(queue.items[queue.index].source, '/scanned/l1.flac');
+      expect(queue.index, MediaLibraryBrowser.listLimit - 1);
       expect(queue.shuffle, isFalse);
+
+      final page = await browser.children(MediaLibraryBrowser.songsId, {
+        'android.media.browse.extra.PAGE': 2,
+        'android.media.browse.extra.PAGE_SIZE': 40,
+      });
+      expect(
+        page.map((item) => item.id),
+        listed.skip(79).take(40).map((item) => item.id),
+      );
 
       final shuffled = (await browser.queueFor(MediaLibraryBrowser.shuffleId))!;
       expect(shuffled.shuffle, isTrue);
       expect(shuffled.items, hasLength(MediaLibraryBrowser.listLimit + 1));
+    },
+  );
+
+  test('an empty Songs tab has no playback action', () async {
+    expect(await _browser().children(MediaLibraryBrowser.songsId), isEmpty);
+  });
+
+  test(
+    'Songs skips missing paths when deciding whether there is more',
+    () async {
+      final browser = _browser(
+        library: _Library(
+          songs: [
+            for (var i = 0; i < 51; i++)
+              {
+                'source': 'downloaded',
+                'item': {..._download('missing$i'), 'filePath': ''},
+              },
+            {'source': 'local', 'item': _scanned('only')},
+          ],
+        ),
+      );
+      final songs = await browser.children(MediaLibraryBrowser.songsId);
+      expect(_titles(songs), ['Shuffle library', 'Song only']);
+      expect(songs.last.playable, isTrue);
     },
   );
 
@@ -336,6 +389,109 @@ void main() {
     expect(_titles(albums), ['Album']);
     expect(library.albumRequests.last.albumArtist, 'Artist');
   });
+
+  test('Albums reads only the requested page and its continuation', () async {
+    final library = _Library(
+      artists: [
+        {'artist_name': 'Artist'},
+      ],
+      albums: [
+        for (var i = 0; i <= MediaLibraryBrowser.listLimit; i++)
+          {
+            'queue_source': 'downloaded',
+            'artist_name': 'Artist',
+            'album_name': 'Album ${i.toString().padLeft(3, '0')}',
+          },
+      ],
+    );
+    final browser = _browser(library: library);
+    final artist = (await browser.children(
+      MediaLibraryBrowser.artistsId,
+    )).single;
+    for (final parent in [MediaLibraryBrowser.albumsId, artist.id]) {
+      final first = await browser.children(parent);
+      expect(first.first.title, 'Album 000');
+      expect(first[49].title, 'Album 049');
+      expect(Uri.parse(first.last.id).queryParameters['offset'], '50');
+      final request = library.albumRequests.last;
+      expect(request.sortMode, 'a-z');
+      expect(request.albumArtist, parent == artist.id ? 'Artist' : isNull);
+      expect(request.limit, 51);
+
+      final next = await browser.children(first.last.id);
+      expect(next.first.title, 'Album 050');
+      expect(Uri.parse(next.last.id).queryParameters['offset'], '100');
+      expect(library.albumRequests.last.offset, 50);
+      expect(library.albumRequests.last.limit, 51);
+
+      Future<List<MediaItem>> page(int index, int size) =>
+          browser.children(parent, {
+            'android.media.browse.extra.PAGE': index,
+            'android.media.browse.extra.PAGE_SIZE': size,
+          });
+      expect(_titles(await page(2, 2)), ['Album 004', 'Album 005']);
+      expect(library.albumRequests.last.offset, 4);
+      expect(library.albumRequests.last.limit, 3);
+      final last = await page(9, 50);
+      expect(last, hasLength(50));
+      expect(last.last.title, 'Album 499');
+      expect(library.albumRequests.last.limit, 50);
+      final reads = library.albumRequests.length;
+      expect(await page(10, 50), isEmpty);
+      expect(library.albumRequests.length, reads);
+    }
+  });
+
+  test(
+    'a large album browses in folders and keeps the full playback queue',
+    () async {
+      final browser = _browser(
+        library: _Library(
+          albums: [
+            {
+              'queue_source': 'downloaded',
+              'album_name': 'Album',
+              'album_key': 'album|artist',
+              'artist_name': 'Artist',
+            },
+          ],
+        ),
+        history: _History(
+          album: [for (var i = 0; i < 123; i++) _download('t$i', track: i + 1)],
+        ),
+      );
+      final album = (await browser.children(
+        MediaLibraryBrowser.albumsId,
+      )).single;
+      final first = await browser.children(album.id);
+      expect(first, hasLength(51));
+      expect(first.last.playable, isFalse);
+      final next = await browser.children(first.last.id);
+      final last = await browser.children(next.last.id);
+      expect(last, hasLength(23));
+      expect(last.last.playable, isTrue);
+
+      final all = [...first, ...next, ...last].where((item) => item.playable!);
+      expect(_titles(all.toList()), [for (var i = 0; i < 123; i++) 'Song t$i']);
+      expect(Uri.parse(next.first.id).queryParameters['parent'], album.id);
+      final queue = (await browser.queueFor(next.first.id))!;
+      expect(queue.items, hasLength(123));
+      expect(queue.index, 50);
+
+      Future<List<MediaItem>> page(String id, int number, int size) =>
+          browser.children(id, {
+            'android.media.browse.extra.PAGE': number,
+            'android.media.browse.extra.PAGE_SIZE': size,
+          });
+      expect(_titles(await page(first.last.id, 1, 2)), [
+        'Song t52',
+        'Song t53',
+      ]);
+      final wide = await page(album.id, 0, 100);
+      expect(wide.last.id, first.last.id);
+      expect((await page(album.id, 1, 100)).first.title, 'Song t100');
+    },
+  );
 
   test(
     'playlists list Loved first and play the songs that have a file',

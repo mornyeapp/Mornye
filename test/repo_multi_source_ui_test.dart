@@ -10,9 +10,14 @@ import 'package:mornye/screens/repo/repositories_screen.dart';
 import 'package:mornye/screens/repo_tab.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/desktop/desktop_page_controls.dart'
+    show DesktopGlyphButton;
+import 'package:mornye/widgets/desktop/desktop_plain_row.dart';
 import 'package:mornye/widgets/extension_repo_card.dart';
 import 'package:mornye/widgets/extension_row.dart';
 import 'package:mornye/widgets/profile_avatar.dart';
+import 'package:mornye/widgets/settings_group.dart';
 
 import 'support/tooltip_finder.dart';
 
@@ -179,6 +184,53 @@ void main() {
       await _settle(tester);
       expect(repo.removed, [_second]);
       expect(find.byKey(const ValueKey('repository-$_second')), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('$style repositories on a computer are plain rows only in '
+        'Mornye', (tester) async {
+      debugDesktopPlatformOverride = true;
+      tester.view.physicalSize = const Size(1100, 760);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(() {
+        debugDesktopPlatformOverride = null;
+        tester.view.reset();
+      });
+      final repo = _Repo();
+      await tester.pumpWidget(app(repo, const RepositoriesScreen()));
+      await _settle(tester);
+
+      if (!mornye) {
+        expect(find.byType(DesktopPlainRow), findsNothing);
+        expect(find.byType(SettingsGroup), findsWidgets);
+        await tester.pumpWidget(const SizedBox.shrink());
+        return;
+      }
+      expect(find.byType(SettingsGroup), findsNothing);
+      expect(find.byType(DesktopPlainRow), findsNWidgets(2));
+      expect(tester.getRect(find.byType(DesktopPlainRow).first).left, 25);
+      // The link and the count share the gray line; a failure has its own.
+      expect(find.text('$_first · 3 extensions'), findsOneWidget);
+      expect(find.text('Registry could not be reached'), findsOneWidget);
+
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(const ValueKey('repository-$_second')),
+          matching: find.byType(DesktopGlyphButton),
+        ),
+      );
+      await _settle(tester);
+      await tester.tap(find.text('Remove'));
+      await _settle(tester);
+      expect(repo.removed, [_second]);
+
+      // Add sits in the toolbar and opens the same form.
+      await tester.tap(find.byKey(const ValueKey('repository-add')));
+      await _settle(tester);
+      expect(
+        find.byKey(const ValueKey('repository-url-field')),
+        findsOneWidget,
+      );
       await tester.pumpWidget(const SizedBox.shrink());
     });
 

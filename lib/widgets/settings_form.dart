@@ -3,7 +3,9 @@ import 'dart:math';
 import 'package:flutter/gestures.dart' show kPrimaryButton;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_tokens.dart';
+import 'package:mornye/theme/mornye_theme.dart' show MornyeSettingsTheme;
 import 'package:mornye/widgets/app_icon.dart';
+import 'package:mornye/widgets/desktop/desktop_push_button.dart';
 
 /// Sets the desktop Settings pane in the Mornye style. Inside it the shared
 /// settings rows draw themselves as the reference app's Settings window form:
@@ -118,12 +120,15 @@ abstract final class SettingsFormMetrics {
 
 /// A hand-built settings row's padding: [elsewhere] outside the form, and
 /// the form rows' 5 pt above and below inside it, where the group already
-/// sets the row on the control column.
+/// sets the row on the control column. A computer's Settings list starts
+/// the row where its plain rows start.
 EdgeInsetsGeometry settingsRowPadding(
   BuildContext context,
   EdgeInsetsGeometry elsewhere,
 ) => MornyeSettingsForm.of(context)
     ? const EdgeInsets.symmetric(vertical: 5)
+    : MornyeSettingsTheme.desktopList(context)
+    ? EdgeInsets.symmetric(horizontal: context.tokens.rowPaddingH, vertical: 8)
     : elsewhere;
 
 TextStyle _text(BuildContext context, {Color? color, double? size}) {
@@ -331,6 +336,23 @@ class SettingsFormPushButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final enabled = onPressed != null;
+    // Outside the form, a computer's panels use the window's capsule.
+    if (!MornyeSettingsForm.of(context)) {
+      final tinted = titleColor != null && titleColor != colors.error;
+      return DesktopPushButton(
+        label: tinted ? null : title,
+        onPressed: onPressed,
+        destructive: titleColor == colors.error,
+        child: tinted
+            ? Text(
+                title,
+                style: TextStyle(
+                  color: titleColor!.withValues(alpha: enabled ? 1 : 0.35),
+                ),
+              )
+            : null,
+      );
+    }
     return Semantics(
       button: true,
       enabled: enabled,

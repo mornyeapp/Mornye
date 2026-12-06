@@ -22,6 +22,10 @@ import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
+import 'package:mornye/widgets/desktop/desktop_plain_row.dart'
+    show desktopPlainRule;
+import 'package:mornye/widgets/desktop/desktop_push_button.dart'
+    show DesktopPushButton;
 import 'package:mornye/widgets/discard_changes_dialog.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 
@@ -351,6 +355,41 @@ class _LyricsTranslationEditorSheetState
       if ((widget.metadata.item?.artist ?? '').trim().isNotEmpty)
         widget.metadata.item!.artist!,
     ].join(' · ');
+    if (_desktop(context)) {
+      // A panel's title and gray note, as the lyrics editor; Cancel closes.
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(24, 22, 24, 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              _hadTranslation
+                  ? l10n.lyricsTranslationEditTitle
+                  : l10n.lyricsTranslationAddTitle,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                fontSize: 15,
+                height: 19 / 15,
+                fontWeight: FontWeight.w700,
+                color: scheme.onSurface,
+              ),
+            ),
+            if (subtitle.isNotEmpty) ...[
+              const SizedBox(height: 2),
+              Text(
+                subtitle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  fontSize: 12,
+                  height: 15 / 12,
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ],
+        ),
+      );
+    }
     return Padding(
       padding: const EdgeInsetsDirectional.fromSTEB(24, 20, 12, 12),
       child: Row(
@@ -391,18 +430,27 @@ class _LyricsTranslationEditorSheetState
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final tokens = context.tokens;
-    final caption = theme.textTheme.bodySmall?.copyWith(
-      color: scheme.onSurfaceVariant,
-    );
+    final desktop = _desktop(context);
+    final caption = desktop
+        ? theme.textTheme.bodyMedium?.copyWith(
+            fontSize: 12,
+            height: 15 / 12,
+            color: scheme.onSurfaceVariant,
+          )
+        : theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant);
     return ListView.builder(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+      padding: desktop
+          ? const EdgeInsets.fromLTRB(24, 0, 24, 8)
+          : const EdgeInsets.fromLTRB(16, 0, 16, 8),
       itemCount: _lines.length + 1,
       itemBuilder: (context, index) {
         // Below the lines, as the lyrics editor's Add line: the language,
         // and what an edit does once there is a translation to change.
         if (index == _lines.length) {
           return Padding(
-            padding: EdgeInsetsDirectional.fromSTEB(8, tokens.gapMd, 8, 0),
+            padding: desktop
+                ? const EdgeInsets.only(top: 10)
+                : EdgeInsetsDirectional.fromSTEB(8, tokens.gapMd, 8, 0),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -427,7 +475,7 @@ class _LyricsTranslationEditorSheetState
         final line = _lines[index];
         return Padding(
           key: line.key,
-          padding: EdgeInsets.only(top: index == 0 ? 0 : 2),
+          padding: EdgeInsets.only(top: index == 0 || desktop ? 0 : 2),
           child: _TranslationRow(
             line: line,
             first: index == 0,
@@ -444,6 +492,49 @@ class _LyricsTranslationEditorSheetState
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final mornye = context.isMornye;
+    if (_desktop(context)) {
+      // Cancel and an accent Save as small capsules at the bottom right.
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(24, 8, 24, 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (!_editingCurrentTrack)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Text(
+                  l10n.lyricsTranslationEditNotPlaying,
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontSize: 12,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                DesktopPushButton(
+                  label: l10n.dialogCancel,
+                  onPressed: _saving ? null : _close,
+                ),
+                const SizedBox(width: 12),
+                DesktopPushButton(
+                  key: const ValueKey('lyrics-translation-editor-save'),
+                  label: l10n.dialogSave,
+                  accent: true,
+                  busy: _saving,
+                  onPressed: _dirty && !_saving && _editingCurrentTrack
+                      ? _save
+                      : null,
+                ),
+              ],
+            ),
+          ],
+        ),
+      );
+    }
     final buttons = Row(
       mainAxisAlignment: MainAxisAlignment.end,
       children: [
@@ -499,6 +590,9 @@ class _LyricsTranslationEditorSheetState
       ),
     );
   }
+
+  static bool _desktop(BuildContext context) =>
+      context.isMornye && isDesktopPlatform;
 }
 
 /// One line: the original above its translation field. Rows stack as one
@@ -541,6 +635,76 @@ class _TranslationRow extends StatelessWidget {
         ? MornyeTheme.controlFill(context)
         : scheme.surfaceContainerHighest;
     final onFill = focused ? scheme.onSecondaryContainer : scheme.onSurface;
+    if (context.isMornye && isDesktopPlatform) {
+      // A computer's row: the original in gray over a 13 pt field, with a
+      // hairline; the row being typed in takes the table's selection fill.
+      final family = theme.textTheme.bodyMedium?.fontFamily;
+      return GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: line.focus.requestFocus,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: focused ? scheme.onSurface.withValues(alpha: 0.08) : null,
+            borderRadius: focused ? BorderRadius.circular(5) : null,
+            border: focused || last
+                ? null
+                : Border(bottom: BorderSide(color: desktopPlainRule(scheme))),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(8, 7, 8, 0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  line.original,
+                  style: TextStyle(
+                    fontFamily: family,
+                    fontSize: 11,
+                    height: 14 / 11,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+                ValueListenableBuilder<TextDirection?>(
+                  valueListenable: line.direction,
+                  builder: (context, direction, _) => TextField(
+                    key: ValueKey('lyrics-translation-field-${line.segment}'),
+                    controller: line.text,
+                    focusNode: line.focus,
+                    textDirection: direction,
+                    minLines: 1,
+                    maxLines: null,
+                    // As on a phone: the list scrolls, not the field.
+                    scrollPhysics: const NeverScrollableScrollPhysics(),
+                    textInputAction: TextInputAction.done,
+                    style: TextStyle(
+                      fontFamily: family,
+                      fontSize: 13,
+                      height: 16 / 13,
+                      color: scheme.onSurface,
+                    ),
+                    decoration: InputDecoration(
+                      isDense: true,
+                      border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                      filled: false,
+                      hintText: hint,
+                      hintStyle: TextStyle(
+                        fontFamily: family,
+                        fontSize: 13,
+                        height: 16 / 13,
+                        color: scheme.onSurface.withValues(alpha: 0.4),
+                      ),
+                      contentPadding: const EdgeInsets.fromLTRB(0, 3, 0, 7),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
     return Material(
       color: fill,
       shape: RoundedRectangleBorder(borderRadius: radius),

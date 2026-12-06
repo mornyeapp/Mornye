@@ -620,7 +620,9 @@ class DownloadService : Service() {
      */
     override fun onTimeout(startId: Int, fgsType: Int) {
         android.util.Log.w("DownloadService", "Foreground service timeout reached (6 hours limit). Stopping service.")
-
+        // Acknowledge Android before cancellation, disk writes or widget IPC.
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
         stopNativeWorkerForSystemTimeout()
     }
 

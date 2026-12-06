@@ -1,12 +1,17 @@
 import 'dart:async';
 
+import 'package:cupertino_ui/cupertino_ui.dart'
+    show CupertinoColors, CupertinoDynamicColor;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/services/cast_output.dart';
 import 'package:mornye/services/music_player_service.dart';
+import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/logger.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
+import 'package:mornye/widgets/desktop/desktop_sheet_controls.dart';
 
 /// The protocol names of [kinds] (every named kind when null) as one phrase,
 /// such as "Google Cast, DLNA and FCast".
@@ -175,6 +180,9 @@ class _CastDeviceListState extends State<CastDeviceList> {
         // A session of a kind this sheet does not list belongs to another row.
         final connected =
             output.connected && (kinds == null || kinds.contains(output.kind));
+        if (context.isMornye && isDesktopPlatform) {
+          return _desktop(context, devices, connected: connected);
+        }
         return Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -251,6 +259,117 @@ class _CastDeviceListState extends State<CastDeviceList> {
           ],
         );
       },
+    );
+  }
+
+  /// The list on a computer panel: the shared small rows, a quiet centered
+  /// line while searching, a 12 pt red notice and a Done push button.
+  Widget _desktop(
+    BuildContext context,
+    List<CastDevice> devices, {
+    required bool connected,
+  }) {
+    final l10n = context.l10n;
+    final colors = Theme.of(context).colorScheme;
+    final output = widget.output;
+    final quiet = TextStyle(
+      fontSize: 12,
+      height: 15 / 12,
+      color: colors.onSurfaceVariant,
+    );
+    return Column(
+      key: const ValueKey('cast-device-desktop'),
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (devices.isEmpty)
+          Padding(
+            key: const ValueKey('cast-device-searching'),
+            padding: const EdgeInsets.fromLTRB(24, 18, 24, 6),
+            // The spinner rides the line; the search goes on after it says
+            // nothing was found.
+            child: Text.rich(
+              TextSpan(
+                children: [
+                  const WidgetSpan(
+                    alignment: PlaceholderAlignment.middle,
+                    child: Padding(
+                      padding: EdgeInsetsDirectional.only(end: 8),
+                      child: AppLoadingIndicator(size: 12, strokeWidth: 1.5),
+                    ),
+                  ),
+                  TextSpan(
+                    text: _nothingFound
+                        ? l10n.audioOutputCastNothingFound
+                        : l10n.audioOutputCastSearching(
+                            castKindNames(l10n, widget.kinds),
+                          ),
+                  ),
+                ],
+              ),
+              textAlign: TextAlign.center,
+              style: quiet,
+            ),
+          ),
+        if (devices.isNotEmpty || connected)
+          AppSheetOptions(
+            children: [
+              for (final device in devices)
+                AppSheetOption.choice(
+                  key: ValueKey('cast-device-${device.id}'),
+                  title: Text(device.name),
+                  subtitle: _describe(device),
+                  leading: _connecting == device.id
+                      ? const AppLoadingIndicator(size: 14, strokeWidth: 1.5)
+                      : Icon(
+                          _icon(
+                            device.kind,
+                            connected && output.deviceId == device.id,
+                          ),
+                        ),
+                  selected: connected && output.deviceId == device.id,
+                  onTap: () => _connect(device),
+                ),
+              if (connected)
+                AppSheetOption(
+                  key: const ValueKey('cast-stop'),
+                  title: Text(l10n.audioOutputStopCasting),
+                  leading: const Icon(Icons.stop_circle_outlined),
+                  onTap: _stop,
+                ),
+            ],
+          ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 24),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (_notice case final notice?)
+                Padding(
+                  key: const ValueKey('cast-notice'),
+                  padding: const EdgeInsets.only(top: 10),
+                  child: Text(
+                    notice,
+                    style: quiet.copyWith(
+                      color: CupertinoDynamicColor.resolve(
+                        CupertinoColors.systemRed,
+                        context,
+                      ),
+                    ),
+                  ),
+                ),
+              DesktopSheetButtons(
+                children: [
+                  DesktopPushButton(
+                    label: l10n.dialogDone,
+                    onPressed: () => Navigator.maybePop(context),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

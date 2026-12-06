@@ -447,17 +447,23 @@ class _LogScreenState extends State<LogScreen> {
                     )
                   else
                     Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 20,
-                        vertical: 12,
+                      padding: settingsRowPadding(
+                        context,
+                        const EdgeInsets.symmetric(
+                          horizontal: 20,
+                          vertical: 12,
+                        ),
                       ),
                       child: Row(
                         children: [
-                          AppIcon(
-                            Icons.filter_list,
-                            color: colorScheme.onSurfaceVariant,
-                          ),
-                          const SizedBox(width: 16),
+                          // A computer's rows carry no leading glyph.
+                          if (!MornyeSettingsTheme.desktopList(context)) ...[
+                            AppIcon(
+                              Icons.filter_list,
+                              color: colorScheme.onSurfaceVariant,
+                            ),
+                            const SizedBox(width: 16),
+                          ],
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
@@ -503,7 +509,9 @@ class _LogScreenState extends State<LogScreen> {
                         ],
                       ),
                     ),
-                  if (context.isMornye && !MornyeSettingsForm.of(context))
+                  if (context.isMornye &&
+                      !MornyeSettingsForm.of(context) &&
+                      !MornyeSettingsTheme.desktopList(context))
                     Divider(
                       height: 1,
                       indent: 56,
@@ -516,7 +524,9 @@ class _LogScreenState extends State<LogScreen> {
                       const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
                     ),
                     child: AppSearchField(
-                      compact: MornyeSettingsForm.of(context),
+                      compact:
+                          MornyeSettingsForm.of(context) ||
+                          MornyeSettingsTheme.desktopList(context),
                       controller: _searchController,
                       hintText: context.l10n.logSearchHint,
                       clearTooltip: context.l10n.logClearSearch,

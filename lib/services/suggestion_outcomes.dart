@@ -615,6 +615,48 @@ class SuggestionOutcomes {
     }));
   }
 
+  /// Both logs as rows by table, for a backup.
+  Future<Map<String, List<Map<String, Object?>>>> backupTables() async {
+    await flush();
+    final db = await _open();
+    return {
+      for (final table in _tables) table: await db.query(table, orderBy: 'id'),
+    };
+  }
+
+  /// Replaces both logs with [tables] from a backup; a missing table is
+  /// left empty.
+  Future<void> restoreTables(
+    Map<String, List<Map<String, Object?>>> tables,
+  ) async {
+    _generation++;
+    _mix = null;
+    _pendingMixes.clear();
+    _pendingShown.clear();
+    _pendingActions.clear();
+    _shownToday.clear();
+    _shownDay = null;
+    _places = const {};
+    _loading = null;
+    final restore = _writing.then((_) async {
+      final db = await _open();
+      await db.transaction((transaction) async {
+        for (final table in _tables) {
+          await sqlite.replaceRowsFromBackup(
+            transaction,
+            table,
+            tables[table] ?? const [],
+          );
+        }
+      });
+    });
+    _writing = restore.catchError((_) {});
+    await restore;
+    if (_summary.listened && !_disposed) _loading = refresh();
+  }
+
+  static const _tables = ['mix_outcomes', 'impressions'];
+
   Future<void> dispose() async {
     _disposed = true;
     _mix = null;

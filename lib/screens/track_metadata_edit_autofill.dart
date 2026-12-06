@@ -458,7 +458,139 @@ extension _EditMetadataSheetAutoFill on _EditMetadataSheetState {
     }
   }
 
+  void _setAutoFillField(String key, bool selected) {
+    _setState(() {
+      _invalidateAutoFillPreview();
+      if (selected) {
+        _form.autoFillFields.add(key);
+      } else {
+        _form.autoFillFields.remove(key);
+      }
+    });
+  }
+
+  /// The auto-fill group of the info layout: the fields as checkboxes in
+  /// the field column, small push buttons and the preview as labeled rows.
+  Widget _buildDesktopAutoFillSection(ColorScheme cs) {
+    final busy = _fetching || _saving;
+    Widget field(Widget child, {double top = 0}) => Padding(
+      padding: EdgeInsetsDirectional.only(
+        start: metadataEditorLabelWidth + desktopInfoLabelGap,
+        top: top,
+      ),
+      child: Align(alignment: AlignmentDirectional.centerStart, child: child),
+    );
+    return MetadataEditorSectionCard(
+      colorScheme: widget.colorScheme,
+      icon: Icons.travel_explore,
+      title: context.l10n.editMetadataAutoFill,
+      onHeaderTap: () => _setState(() => _showAutoFill = !_showAutoFill),
+      expanded: _showAutoFill,
+      children: [
+        if (_showAutoFill) ...[
+          Text(
+            context.l10n.editMetadataAutoFillDesc,
+            style: desktopInfoNoteStyle(context),
+          ),
+          const SizedBox(height: 10),
+          Consumer(
+            builder: (context, ref, _) {
+              final extensionState = ref.watch(extensionProvider);
+              final providers =
+                  MetadataAutofillService.lyricsOnly(_form.autoFillFields)
+                  ? _autofill.lyricsProviders(extensionState)
+                  : _autofill.orderedProviders(extensionState);
+              final selectedId =
+                  providers.any(
+                    (extension) => extension.id == _selectedMetadataProviderId,
+                  )
+                  ? _selectedMetadataProviderId
+                  : null;
+              return MetadataEditorSelectionField(
+                colorScheme: widget.colorScheme,
+                label: context.l10n.editMetadataAutoFillSource,
+                value: _metadataProviderName(selectedId),
+                enabled: !busy,
+                onTap: () => _showMetadataProviderPicker(providers),
+              );
+            },
+          ),
+          field(
+            top: 4,
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final (label, onTap) in [
+                  (context.l10n.editMetadataSelectAll, _selectAllFields),
+                  (context.l10n.editMetadataSelectEmpty, _selectEmptyFields),
+                  (context.l10n.editMetadataSelectNone, _selectNoFields),
+                ])
+                  MetadataEditorQuickSelectButton(
+                    label: label,
+                    onTap: onTap,
+                    cs: cs,
+                    fetching: _fetching,
+                  ),
+              ],
+            ),
+          ),
+          field(
+            top: 12,
+            Wrap(
+              spacing: 12,
+              runSpacing: 8,
+              children: [
+                for (final key in MetadataEditorController.fieldKeys)
+                  SizedBox(
+                    width: 132,
+                    child: DesktopCheckRow(
+                      title: _fieldLabel(key),
+                      value: _form.autoFillFields.contains(key),
+                      onChanged: _fetching
+                          ? null
+                          : (selected) => _setAutoFillField(key, selected),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          field(
+            top: 14,
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                SettingsFormPushButton(
+                  title: _fetching
+                      ? context.l10n.editMetadataAutoFillSearching
+                      : context.l10n.editMetadataAutoFillFind,
+                  onPressed: busy ? null : _fetchAutoFillPreview,
+                ),
+                SettingsFormPushButton(
+                  title: context.l10n.editMetadataMusicBrainzButton,
+                  onPressed: busy || _fetchingMusicBrainz
+                      ? null
+                      : _fetchFromMusicBrainz,
+                ),
+                if (_fetchingMusicBrainz)
+                  const AppLoadingIndicator(size: 12, strokeWidth: 1.5),
+              ],
+            ),
+          ),
+          if (_autoFillPreview case final preview?) ...[
+            const SizedBox(height: 16),
+            _buildAutoFillPreview(cs, preview),
+          ],
+          const SizedBox(height: 8),
+        ],
+      ],
+    );
+  }
+
   Widget _buildAutoFillSection(ColorScheme cs) {
+    if (desktopInfoLayout(context)) return _buildDesktopAutoFillSection(cs);
     return MetadataEditorSectionCard(
       colorScheme: widget.colorScheme,
       icon: Icons.travel_explore,
@@ -632,6 +764,103 @@ extension _EditMetadataSheetAutoFill on _EditMetadataSheetState {
           return preview.values.containsKey(key);
         })
         .toList(growable: false);
+
+    if (desktopInfoLayout(context)) {
+      // A 13pt subheading, the cover framed in the field column and the
+      // values beside the form's labels; the Cover row states its size.
+      const indent = metadataEditorLabelWidth + desktopInfoLabelGap;
+      final label = desktopInfoNoteStyle(context);
+      final value = desktopInfoValueStyle(context);
+      final dpr = MediaQuery.devicePixelRatioOf(context);
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsetsDirectional.only(start: indent),
+            child: Text(
+              context.l10n.editMetadataAutoFillPreview(preview.sourceName),
+              style: value.copyWith(fontWeight: FontWeight.w600),
+            ),
+          ),
+          const SizedBox(height: 6),
+          if (preview.coverPath case final coverPath?)
+            Padding(
+              padding: const EdgeInsetsDirectional.only(
+                start: indent,
+                bottom: 8,
+              ),
+              child: Container(
+                foregroundDecoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(6),
+                  border: Border.all(
+                    color: cs.onSurface.withValues(alpha: 0.15),
+                    width: 0.5,
+                  ),
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(6),
+                  child: Image.file(
+                    File(coverPath),
+                    width: 96,
+                    height: 96,
+                    fit: BoxFit.cover,
+                    cacheWidth: (96 * dpr).round(),
+                    cacheHeight: (96 * dpr).round(),
+                    filterQuality: FilterQuality.low,
+                    semanticLabel:
+                        context.l10n.editMetadataAutoFillCoverAvailable,
+                    errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                  ),
+                ),
+              ),
+            ),
+          for (final key in previewFields)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 3),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SizedBox(
+                    width: metadataEditorLabelWidth,
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 1.5),
+                      child: Text(
+                        _fieldLabel(key),
+                        textAlign: TextAlign.end,
+                        style: label,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: desktopInfoLabelGap),
+                  Expanded(
+                    child: Text(
+                      key == 'cover'
+                          ? switch (preview.coverDetails) {
+                              final details? =>
+                                '${details.width} × ${details.height} px · '
+                                    '${_formatCoverBytes(details.bytes)}',
+                              null =>
+                                context.l10n.editMetadataAutoFillCoverAvailable,
+                            }
+                          : preview.values[key]!,
+                      maxLines: key == 'lyrics' ? 3 : 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: value,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          Padding(
+            padding: const EdgeInsetsDirectional.only(start: indent, top: 8),
+            child: SettingsFormPushButton(
+              title: context.l10n.editMetadataAutoFillApply,
+              onPressed: (_fetching || _saving) ? null : _applyAutoFillPreview,
+            ),
+          ),
+        ],
+      );
+    }
 
     return Container(
       width: double.infinity,

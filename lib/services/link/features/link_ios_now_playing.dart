@@ -18,6 +18,7 @@ class IosLinkNowPlaying with WidgetsBindingObserver {
   IosLinkNowPlaying({
     required this.remote,
     required LinkServerRecord server,
+    this.client,
     required this.apiKey,
     required this.track,
     Future<Object?> Function(String, Map<String, Object?>?)? invoke,
@@ -29,6 +30,7 @@ class IosLinkNowPlaying with WidgetsBindingObserver {
   static int _nextBinding = 0;
 
   final RemotePlayback remote;
+  final LinkClientApi? client;
   LinkServerRecord _server;
   LinkServerRecord get server => _server;
   final Future<String?> Function() apiKey;
@@ -44,6 +46,7 @@ class IosLinkNowPlaying with WidgetsBindingObserver {
   bool _disposed = false;
   bool _configured = false;
   bool _nativeConfigured = false;
+  bool _useSystemTrust = false;
   bool _ended = false;
   bool _scheduled = false;
   bool _draining = false;
@@ -69,18 +72,39 @@ class IosLinkNowPlaying with WidgetsBindingObserver {
         }
       }),
     ]);
+    final linkClient = client;
+    if (linkClient != null) {
+      _subscriptions.add(
+        linkClient.connectionStates.listen((_) {
+          final origin = linkClient is LinkPublicOriginClient
+              ? linkClient as LinkPublicOriginClient
+              : null;
+          updateServer(
+            linkClient.server,
+            useSystemTrust: origin?.activeOriginUsesSystemTrust ?? false,
+          );
+        }),
+      );
+      final origin = linkClient is LinkPublicOriginClient
+          ? linkClient as LinkPublicOriginClient
+          : null;
+      _server = linkClient.server;
+      _useSystemTrust = origin?.activeOriginUsesSystemTrust ?? false;
+    }
     unawaited(_configure());
   }
 
   /// Keeps the system's remote controls on the paired computer's current IP.
-  void updateServer(LinkServerRecord server) {
+  void updateServer(LinkServerRecord server, {bool useSystemTrust = false}) {
     if (_disposed || server.serverId != _server.serverId) return;
     if (server.address == _server.address &&
         server.fingerprint == _server.fingerprint &&
-        server.name == _server.name) {
+        server.name == _server.name &&
+        useSystemTrust == _useSystemTrust) {
       return;
     }
     _server = server;
+    _useSystemTrust = useSystemTrust;
     _configured = false;
     unawaited(_configure());
   }
@@ -104,7 +128,7 @@ class IosLinkNowPlaying with WidgetsBindingObserver {
         'binding': _binding,
         'id': server.serverId,
         'address': server.address,
-        'fingerprint': server.fingerprint,
+        'fingerprint': _useSystemTrust ? null : server.fingerprint,
         'apiKey': key,
       });
       _nativeConfigured = true;

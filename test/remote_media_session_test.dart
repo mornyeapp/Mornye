@@ -75,6 +75,15 @@ class _Local extends BaseAudioHandler {
   final calls = <String>[];
 
   @override
+  Future<void> androidAdjustRemoteVolume(
+    AndroidVolumeDirection direction,
+  ) async => calls.add('adjust:${direction.index}');
+
+  @override
+  Future<void> androidSetRemoteVolume(int volumeIndex) async =>
+      calls.add('volume:$volumeIndex');
+
+  @override
   Future<List<MediaItem>> getChildren(
     String parentMediaId, [
     Map<String, dynamic>? options,
@@ -289,6 +298,31 @@ void main() {
     expect(info.volume, 60);
     await session.androidAdjustRemoteVolume(AndroidVolumeDirection.raise);
     expect(remote.volumeWrites, [0.65]);
+  });
+
+  test('playing together follows a DAC connected to this device', () async {
+    remote.volume.add(0.8);
+    session.ownVolume = true;
+    final dac = RemoteAndroidPlaybackInfo(
+      volumeControlType: AndroidVolumeControlType.absolute,
+      maxVolume: 100,
+      volume: 40,
+    );
+    local.androidPlaybackInfo.add(dac);
+    await session.androidPlaybackInfo.firstWhere((info) => info == dac);
+    await session.androidAdjustRemoteVolume(AndroidVolumeDirection.lower);
+    await session.androidSetRemoteVolume(30);
+    expect(local.calls, ['adjust:-1', 'volume:30']);
+    expect(remote.volumeWrites, isEmpty);
+    local.androidPlaybackInfo.add(LocalAndroidPlaybackInfo());
+    await session.androidPlaybackInfo.firstWhere(
+      (info) => info is LocalAndroidPlaybackInfo,
+    );
+    session.ownVolume = false;
+    expect(
+      (session.androidPlaybackInfo.value as RemoteAndroidPlaybackInfo).volume,
+      80,
+    );
   });
 
   test('a session made while this device sounds starts with its own keys', () {

@@ -2,9 +2,14 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_content_card.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_shape.dart';
+import 'package:mornye/widgets/desktop/desktop_page_controls.dart'
+    show DesktopTextAction;
+import 'package:mornye/widgets/desktop/desktop_push_button.dart'
+    show DesktopPushButtonScope;
 import 'package:mornye/widgets/expressive_button.dart';
 
 /// Error card shown by detail screens: a dedicated rate-limit presentation
@@ -40,6 +45,19 @@ class ErrorCard extends StatelessWidget {
     final message = isRateLimit
         ? context.l10n.errorRateLimitedMessage
         : displayError;
+    if (context.isMornye && isDesktopPlatform) {
+      // A computer says a failure in a gray line with a Retry text button.
+      return _DesktopNotice(
+        title: title,
+        message: message,
+        action: onRetry == null
+            ? null
+            : DesktopTextAction(
+                label: context.l10n.dialogRetry,
+                onPressed: onRetry,
+              ),
+      );
+    }
     final icon = isRateLimit ? Icons.timer_off : Icons.error_outline;
     // A solid container with its paired on-color keeps text contrast.
     final background = colorScheme.errorContainer;
@@ -119,6 +137,10 @@ class EmptyState extends StatelessWidget {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
 
+    if (context.isMornye && isDesktopPlatform) {
+      // A computer's empty page is a short gray line, with no picture.
+      return _DesktopNotice(title: title, message: message, action: action);
+    }
     return Center(
       child: Padding(
         padding: EdgeInsets.all(tokens.gapXl),
@@ -129,7 +151,7 @@ class EmptyState extends StatelessWidget {
             if (context.isMornye)
               AppIcon.adaptive(
                 icon,
-                size: 64,
+                size: 52,
                 color: colorScheme.onSurfaceVariant,
               )
             else
@@ -144,25 +166,101 @@ class EmptyState extends StatelessWidget {
                 ),
               ),
             SizedBox(height: tokens.gapLg),
+            // Mornye takes the reference app's larger type and a text action.
             Text(
               title,
               textAlign: TextAlign.center,
-              style: theme.textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w600,
-              ),
+              style: context.isMornye
+                  ? theme.textTheme.titleLarge?.copyWith(
+                      fontSize: 22,
+                      fontWeight: FontWeight.w700,
+                    )
+                  : theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
             ),
             if (message != null) ...[
               SizedBox(height: tokens.gapSm),
               Text(
                 message!,
                 textAlign: TextAlign.center,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: colorScheme.onSurfaceVariant,
-                ),
+                style:
+                    (context.isMornye
+                            ? theme.textTheme.bodyLarge?.copyWith(fontSize: 17)
+                            : theme.textTheme.bodyMedium)
+                        ?.copyWith(color: colorScheme.onSurfaceVariant),
               ),
             ],
-            if (action != null) ...[SizedBox(height: tokens.gapXl), action!],
+            if (action != null)
+              if (context.isMornye) ...[
+                SizedBox(height: tokens.gapMd),
+                MornyePlainActionScope(child: action!),
+              ] else ...[
+                SizedBox(height: tokens.gapXl),
+                action!,
+              ],
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A Mornye computer's failure or empty line: centered gray text of at most
+/// 420 pt, a 13 pt title over a 12 pt note, with [action] under it.
+class _DesktopNotice extends StatelessWidget {
+  const _DesktopNotice({this.title, this.message, this.action});
+
+  final String? title;
+  final String? message;
+  final Widget? action;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final gray = theme.colorScheme.onSurfaceVariant;
+    final family = theme.textTheme.bodyMedium?.fontFamily;
+    final title = this.title;
+    final message = this.message;
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 16),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (title != null)
+                Text(
+                  title,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontFamily: family,
+                    fontSize: 13,
+                    height: 18 / 13,
+                    fontWeight: message == null ? null : FontWeight.w600,
+                    color: gray,
+                  ),
+                ),
+              if (message != null) ...[
+                if (title != null) const SizedBox(height: 2),
+                Text(
+                  message,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontFamily: family,
+                    fontSize: title == null ? 13 : 12,
+                    height: title == null ? 18 / 13 : 16 / 12,
+                    color: gray,
+                  ),
+                ),
+              ],
+              if (action != null) ...[
+                const SizedBox(height: 10),
+                DesktopPushButtonScope(child: action!),
+              ],
+            ],
+          ),
         ),
       ),
     );

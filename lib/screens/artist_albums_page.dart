@@ -153,29 +153,32 @@ class _ArtistAlbumCell extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    button: true,
-    label: context.l10n.a11yOpenAlbum(album.name),
-    child: GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox.square(
-            dimension: coverSize,
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                _ArtistAlbumCover(album: album, size: coverSize),
-                DesktopCoverHover(borderRadius: BorderRadius.circular(8)),
-                if (showTypeBadge) _ArtistAlbumTypeBadge(album: album),
-              ],
+  Widget build(BuildContext context) => MornyeZoomSource(
+    radius: 8,
+    child: Semantics(
+      button: true,
+      label: context.l10n.a11yOpenAlbum(album.name),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox.square(
+              dimension: coverSize,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  _ArtistAlbumCover(album: album, size: coverSize),
+                  DesktopCoverHover(borderRadius: BorderRadius.circular(8)),
+                  if (showTypeBadge) _ArtistAlbumTypeBadge(album: album),
+                ],
+              ),
             ),
-          ),
-          const SizedBox(height: 8),
-          Expanded(child: _ArtistAlbumCaption(album: album)),
-        ],
+            const SizedBox(height: 8),
+            Expanded(child: _ArtistAlbumCaption(album: album)),
+          ],
+        ),
       ),
     ),
   );

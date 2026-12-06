@@ -97,7 +97,9 @@ fn read_metadata(
     result.insert("format".into(), format.into());
     result.insert("audio_codec".into(), codec.into());
     result.insert("duration".into(), 0.into());
-    if format == "m4a" && crate::media::mp4::has_video_track(file).unwrap_or(false) {
+    if format == "m4a"
+        && crate::media::mp4::has_video_track(file, extension == ".m4a").unwrap_or(false)
+    {
         result.insert("isVideo".into(), true.into());
     }
     let quality = if let Some(quality) = parsed_quality {
@@ -125,15 +127,8 @@ fn read_metadata(
                 if !quality.codec.is_empty() {
                     result.insert("audio_codec".into(), quality.codec.into());
                 }
-                if size > 0 && quality.sample_rate > 0 && quality.total_samples > 0 {
-                    Some(
-                        (size as f64 * 8.0
-                            / (quality.total_samples as f64 / quality.sample_rate as f64)
-                            / 1000.0) as i64,
-                    )
-                } else {
-                    None
-                }
+                // Frames only: pictures and tags are not audio.
+                (quality.bitrate > 0).then(|| (quality.bitrate as f64 / 1000.0).round() as i64)
             }
             "m4a" => {
                 let mapped = match quality.codec.trim().to_lowercase().as_str() {
@@ -147,13 +142,9 @@ fn read_metadata(
                 };
                 result.insert("format".into(), mapped.into());
                 result.insert("audio_codec".into(), quality.codec.into());
-                if quality.bitrate > 0 && !matches!(mapped, "flac" | "alac") {
-                    Some(quality.bitrate)
-                } else if quality.duration > 0 && size > 0 {
-                    Some((size as f64 * 8.0 / quality.duration as f64 / 1000.0) as i64)
-                } else {
-                    None
-                }
+                // The audio track's own samples, for ALAC as for AAC; covr is
+                // metadata.
+                (quality.bitrate > 0).then_some(quality.bitrate)
             }
             "mp3" | "aac" | "opus" if quality.bitrate > 0 => Some(quality.bitrate / 1000),
             _ => None,

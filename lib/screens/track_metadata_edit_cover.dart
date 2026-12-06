@@ -105,7 +105,183 @@ extension _EditMetadataSheetCover on _EditMetadataSheetState {
     }
   }
 
+  /// The cover group of the info layout: everything in the field column,
+  /// the covers as small framed tiles with 12pt captions, no shadow.
+  Widget _buildDesktopCoverEditor(ColorScheme cs) {
+    final hasSelectedCover = _hasValue(_selectedCoverPath);
+    final hasCurrentCover = _hasValue(_currentCoverPath);
+    final note = desktopInfoNoteStyle(context);
+    Widget field(Widget child, {double top = 0}) => Padding(
+      padding: EdgeInsetsDirectional.only(
+        start: metadataEditorLabelWidth + desktopInfoLabelGap,
+        top: top,
+      ),
+      child: Align(alignment: AlignmentDirectional.centerStart, child: child),
+    );
+    return MetadataEditorSectionCard(
+      colorScheme: widget.colorScheme,
+      icon: Icons.image_outlined,
+      title: context.l10n.editMetadataFieldCover,
+      children: [
+        if (_loadingCurrentCover)
+          field(const AppLoadingIndicator(size: 14, strokeWidth: 2))
+        else if (!hasCurrentCover && !hasSelectedCover)
+          field(Text(context.l10n.trackCoverNoEmbeddedArt, style: note)),
+        if (hasCurrentCover || hasSelectedCover)
+          field(
+            top: 4,
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 20,
+              children: [
+                if (hasCurrentCover)
+                  _buildDesktopCoverTile(
+                    cs: cs,
+                    path: _currentCoverPath!,
+                    label: context.l10n.trackCoverCurrent,
+                  ),
+                if (hasSelectedCover)
+                  _buildDesktopCoverTile(
+                    cs: cs,
+                    path: _selectedCoverPath!,
+                    label:
+                        _selectedCoverName ==
+                            EditMetadataSheet._onlineCoverSentinel
+                        ? context.l10n.trackCoverOnline
+                        : (_selectedCoverName ??
+                              context.l10n.trackCoverSelected),
+                  ),
+              ],
+            ),
+          ),
+        field(
+          top: 10,
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 8,
+            children: [
+              SettingsFormPushButton(
+                title: hasSelectedCover
+                    ? context.l10n.trackCoverReplace
+                    : context.l10n.trackCoverPick,
+                onPressed: _saving ? null : _pickCoverImage,
+              ),
+              if (hasSelectedCover)
+                SettingsFormPushButton(
+                  title: context.l10n.trackCoverClearSelected,
+                  onPressed: _saving
+                      ? null
+                      : () async {
+                          await _cleanupSelectedCoverTemp();
+                          if (!mounted) return;
+                          _setState(() {});
+                        },
+                ),
+            ],
+          ),
+        ),
+        if (hasSelectedCover)
+          field(
+            top: 6,
+            Text(context.l10n.trackCoverReplaceNotice, style: note),
+          ),
+        if (hasCurrentCover || hasSelectedCover) ...[
+          const SizedBox(height: 12),
+          MetadataEditorSelectionField(
+            colorScheme: widget.colorScheme,
+            label: context.l10n.trackCoverResolution,
+            value: _coverMaxDimension == null
+                ? _originalCoverResolutionLabel(
+                    context.l10n.trackConvertOriginal,
+                  )
+                : '${_coverMaxDimension!} px',
+            enabled: !_saving,
+            onTap: _showCoverResolutionPicker,
+          ),
+          field(Text(context.l10n.trackCoverResolutionHint, style: note)),
+        ],
+        const SizedBox(height: 8),
+      ],
+    );
+  }
+
+  /// A 120pt cover with a hairline rim, its name and size under it in
+  /// 12pt as a shelf caption sets them.
+  Widget _buildDesktopCoverTile({
+    required ColorScheme cs,
+    required String path,
+    required String label,
+  }) {
+    const side = 120.0;
+    final details = _coverDetails[path];
+    final loadingDetails = _coverDetailLoads.contains(path);
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    final caption = desktopInfoNoteStyle(context).copyWith(height: 15 / 12);
+    return SizedBox(
+      width: side,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            foregroundDecoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(6),
+              border: Border.all(
+                color: cs.onSurface.withValues(alpha: 0.15),
+                width: 0.5,
+              ),
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(6),
+              child: Image.file(
+                File(path),
+                width: side,
+                height: side,
+                fit: BoxFit.cover,
+                cacheWidth: (side * dpr).round(),
+                cacheHeight: (side * dpr).round(),
+                filterQuality: FilterQuality.low,
+                errorBuilder: (_, _, _) => SizedBox.square(
+                  dimension: side,
+                  child: ColoredBox(
+                    color: cs.onSurface.withValues(alpha: 0.06),
+                    child: Icon(
+                      CupertinoIcons.photo,
+                      color: cs.onSurfaceVariant,
+                      size: 28,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 7),
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: caption.copyWith(color: cs.onSurface),
+          ),
+          if (details != null)
+            Text(
+              '${details.width} × ${details.height} px · '
+              '${_formatCoverBytes(details.bytes)}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: caption,
+            )
+          else if (loadingDetails)
+            const Padding(
+              padding: EdgeInsets.only(top: 2),
+              child: AppLoadingIndicator(size: 12, strokeWidth: 1.5),
+            ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildCoverEditor(ColorScheme cs) {
+    if (desktopInfoLayout(context)) return _buildDesktopCoverEditor(cs);
     final hasSelectedCover = _hasValue(_selectedCoverPath);
     final hasCurrentCover = _hasValue(_currentCoverPath);
     return MetadataEditorSectionCard(

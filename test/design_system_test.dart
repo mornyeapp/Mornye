@@ -700,6 +700,15 @@ void main() {
       );
       expect(find.text('Home').hitTestable(), findsNothing);
       expect(tester.getSize(find.byType(AppBar)).height, inset);
+      // The page shows through that band under a fade, with icons that
+      // read on the light page.
+      final bar = tester.widget<AppBar>(find.byType(AppBar));
+      expect(bar.backgroundColor, Colors.transparent);
+      expect(bar.systemOverlayStyle?.statusBarIconBrightness, Brightness.dark);
+      expect(
+        tester.getRect(find.byKey(statusBarFadeKey)),
+        const Rect.fromLTWH(0, 0, 430, inset),
+      );
       controller.jumpTo(0);
 
       // Buttons in the toolbar row keep that row above the title.
@@ -708,10 +717,12 @@ void main() {
         actions: [IconButton(onPressed: () {}, icon: const Icon(Icons.link))],
       );
       expect(belowButtons.top, greaterThan(inset + kToolbarHeight));
+      expect(find.byKey(statusBarFadeKey), findsNothing);
 
       // Material keeps its tall expressive header.
       final material = await titleRect(mornye: false);
       expect(material.top, greaterThan(inset + kToolbarHeight));
+      expect(find.byKey(statusBarFadeKey), findsNothing);
     });
 
     testWidgets('title trailing button stays on the title line', (

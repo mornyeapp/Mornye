@@ -6,6 +6,7 @@ import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/audiobook_provider.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/animation_utils.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_progress_indicator.dart';
@@ -135,6 +136,7 @@ class AudiobookSectionTitle extends StatelessWidget {
     required this.title,
     required this.inset,
     this.trailing,
+    this.start,
   });
 
   final String title;
@@ -143,9 +145,13 @@ class AudiobookSectionTitle extends StatelessWidget {
   final double inset;
   final Widget? trailing;
 
+  /// The title's start edge on a Mornye computer, when not set by [inset].
+  final double? start;
+
   @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
+    if (context.isMornye && isDesktopPlatform) return _desktop(context);
     final start = (context.isMornye ? 20.0 : tokens.gapLg + 4) + inset;
     return Padding(
       padding: EdgeInsetsDirectional.fromSTEB(
@@ -172,6 +178,33 @@ class AudiobookSectionTitle extends StatelessWidget {
       ),
     );
   }
+
+  /// A 15 pt heading as the shelves' on a computer.
+  Widget _desktop(BuildContext context) {
+    final theme = Theme.of(context);
+    final start = this.start ?? 20 + inset;
+    return Padding(
+      padding: EdgeInsetsDirectional.fromSTEB(start, 26, start, 8),
+      child: Row(
+        children: [
+          Expanded(
+            child: Semantics(
+              header: true,
+              child: Text(
+                title,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                  color: theme.colorScheme.onSurface,
+                ),
+              ),
+            ),
+          ),
+          ?trailing,
+        ],
+      ),
+    );
+  }
 }
 
 /// The cell size of the book grid in [width]: covers of up to about 180,
@@ -190,6 +223,10 @@ class AudiobookSectionTitle extends StatelessWidget {
 /// progress line or finished mark.
 double audiobookGridTextHeight(BuildContext context) {
   final scaler = MediaQuery.textScalerOf(context);
+  if (context.isMornye && isDesktopPlatform) {
+    // Two 12 pt caption lines on 15 pt, as under the shelf covers.
+    return 7 + scaler.scale(15) * 2 + 6 + scaler.scale(18);
+  }
   return 8 + scaler.scale(24) + scaler.scale(20) + 6 + scaler.scale(18);
 }
 

@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -13,7 +14,10 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/collection_suggestions_section.dart';
 import 'package:mornye/widgets/desktop/track_list_table.dart';
+import 'package:mornye/widgets/desktop/track_table.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
+import 'package:mornye/widgets/preview_button.dart';
+import 'package:mornye/widgets/track_card.dart';
 
 import 'support/fixed_settings.dart';
 import 'support/tooltip_finder.dart';
@@ -188,6 +192,318 @@ void main() {
       );
     }
   }
+
+  for (final mornye in [false, true]) {
+    testWidgets('suggestions on a computer, Mornye=$mornye', (tester) async {
+      debugDesktopPlatformOverride = true;
+      addTearDown(() => debugDesktopPlatformOverride = null);
+      tester.view.physicalSize = const Size(1000, 700);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final container = ProviderContainer(
+        overrides: [
+          settingsProvider.overrideWith(FixedSettingsNotifier.new),
+          currentMediaItemProvider.overrideWithBuild(
+            (ref, notifier) => Stream.value(null),
+          ),
+          collectionSuggestionsProvider.overrideWith(
+            (ref, request) async =>
+                const CollectionSuggestions(tracks: [_fresh], related: true),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      const own = Track(
+        id: 'own',
+        name: 'Own song',
+        artistName: 'Own artist',
+        albumName: 'Album',
+        duration: 200,
+      );
+      await tester.pumpWidget(
+        _app(
+          container,
+          CustomScrollView(
+            slivers: [
+              TrackListTable(
+                tracks: const [own],
+                ids: const ['own'],
+                isInHistory: const [false],
+                selectedIds: const {},
+                onSelect: (_, _, _) {},
+                onActivate: (_) {},
+                showArtwork: true,
+                showAlbum: true,
+              ),
+              const CollectionSuggestionsSliver(
+                collectionKey: 'playlist:example',
+                tracks: [own],
+              ),
+            ],
+          ),
+          mornye: mornye,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Mornye continues the table above: one column header, no number.
+      expect(find.text('Artist'), mornye ? findsOneWidget : findsNWidgets(2));
+      expect(find.text('1'), mornye ? findsOneWidget : findsNWidgets(2));
+      final title = tester.widget<Text>(find.text('Suggested songs'));
+      expect(title.style?.fontSize, mornye ? 15 : isNot(15));
+      // The columns stay under those of the table above.
+      expect(
+        tester.getTopLeft(find.text('Fresh artist')).dx,
+        mornye
+            ? tester.getTopLeft(find.text('Own artist')).dx
+            : lessThan(tester.getTopLeft(find.text('Own artist')).dx),
+      );
+      if (mornye) {
+        expect(
+          tester.getTopLeft(find.text('Suggested songs')).dx,
+          tester.getTopLeft(find.text('Title')).dx,
+        );
+      }
+
+      // Mornye shows the add button on every row, at the row's end under
+      // the refresh button; Material shows it with the pointer on the row.
+      final add = findByTooltip('Add to playlist');
+      final fade = find.ancestor(
+        of: add,
+        matching: find.byType(AnimatedOpacity),
+      );
+      if (mornye) {
+        expect(fade, findsNothing);
+        expect(
+          tester.getCenter(add).dx,
+          tester.getCenter(findByTooltip('Suggest other songs')).dx,
+        );
+      } else {
+        expect(tester.widget<AnimatedOpacity>(fade.first).opacity, 0);
+      }
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: Offset.zero);
+      addTearDown(mouse.removePointer);
+      await mouse.moveTo(tester.getCenter(find.text('Fresh song')));
+      await tester.pumpAndSettle();
+      // The add button and More fit the row's end.
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
+
+  for (final ownQuality in [null, 'FLAC']) {
+    testWidgets('on a Mornye computer suggestions keep the columns of the '
+        'table above (its quality: $ownQuality)', (tester) async {
+      debugDesktopPlatformOverride = true;
+      addTearDown(() => debugDesktopPlatformOverride = null);
+      tester.view.physicalSize = const Size(1000, 700);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      // The suggestion names a quality when the table above names none,
+      // and the other way round.
+      final fresh = Track(
+        id: 'fresh',
+        name: 'Fresh song',
+        artistName: 'Fresh artist',
+        albumName: 'Fresh album',
+        duration: 180,
+        audioQuality: ownQuality == null ? 'MP3' : null,
+      );
+      final own = Track(
+        id: 'own',
+        name: 'Own song',
+        artistName: 'Own artist',
+        albumName: 'Own album',
+        duration: 200,
+        audioQuality: ownQuality,
+      );
+      final container = ProviderContainer(
+        overrides: [
+          settingsProvider.overrideWith(FixedSettingsNotifier.new),
+          currentMediaItemProvider.overrideWithBuild(
+            (ref, notifier) => Stream.value(null),
+          ),
+          collectionSuggestionsProvider.overrideWith(
+            (ref, request) async =>
+                CollectionSuggestions(tracks: [fresh], related: true),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      await tester.pumpWidget(
+        _app(
+          container,
+          CustomScrollView(
+            slivers: [
+              TrackListTable(
+                tracks: [own],
+                ids: const ['own'],
+                isInHistory: const [false],
+                selectedIds: const {},
+                onSelect: (_, _, _) {},
+                onActivate: (_) {},
+                showArtwork: true,
+                showAlbum: true,
+              ),
+              CollectionSuggestionsSliver(
+                collectionKey: 'playlist:example',
+                tracks: [own],
+              ),
+            ],
+          ),
+          mornye: true,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('MP3'), findsNothing);
+      for (final (above, below) in [
+        ('Own artist', 'Fresh artist'),
+        ('Own album', 'Fresh album'),
+      ]) {
+        expect(
+          tester.getTopLeft(find.text(below)).dx,
+          tester.getTopLeft(find.text(above)).dx,
+        );
+      }
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
+
+  testWidgets('under an album list a Mornye computer follows its insets', (
+    tester,
+  ) async {
+    debugDesktopPlatformOverride = true;
+    addTearDown(() => debugDesktopPlatformOverride = null);
+    tester.view.physicalSize = const Size(1000, 700);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final container = ProviderContainer(
+      overrides: [
+        settingsProvider.overrideWith(FixedSettingsNotifier.new),
+        currentMediaItemProvider.overrideWithBuild(
+          (ref, notifier) => Stream.value(null),
+        ),
+        collectionSuggestionsProvider.overrideWith(
+          (ref, request) async =>
+              const CollectionSuggestions(tracks: [_fresh], related: true),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      _app(
+        container,
+        const CustomScrollView(
+          slivers: [
+            CollectionSuggestionsSliver(
+              collectionKey: 'album:example',
+              tracks: [],
+              albumLayout: true,
+            ),
+          ],
+        ),
+        mornye: true,
+      ),
+    );
+    await tester.pumpAndSettle();
+    // The heading and covers start with the album's disc headings and
+    // footer, the text takes the album rows' size, and the add button sits
+    // under the album rows' More buttons.
+    expect(
+      tester.getTopLeft(find.text('Suggested songs')).dx,
+      TrackTableLayout.albumNoteStart,
+    );
+    expect(
+      tester.getTopLeft(find.byType(TrackCoverPlaceholder)).dx,
+      TrackTableLayout.albumNoteStart,
+    );
+    expect(tester.widget<Text>(find.text('Fresh song')).style?.fontSize, 13);
+    final moreCenter =
+        1000 -
+        TrackTableLayout.albumListInset -
+        TrackTableLayout.albumMoreEnd -
+        TrackTableLayout.albumMore / 2;
+    expect(tester.getCenter(findByTooltip('Add to playlist')).dx, moreCenter);
+    // The time ends where the album rows' times end, before their More.
+    expect(
+      tester.getTopRight(find.text('3:00')).dx,
+      moreCenter -
+          TrackTableLayout.albumMore / 2 -
+          TrackTableLayout.albumDurationGap,
+    );
+    expect(findByTooltip('Show menu'), findsNothing);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('preview buttons line up whatever the title length', (
+    tester,
+  ) async {
+    debugDesktopPlatformOverride = true;
+    addTearDown(() => debugDesktopPlatformOverride = null);
+    tester.view.physicalSize = const Size(1000, 700);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final container = ProviderContainer(
+      overrides: [
+        settingsProvider.overrideWith(FixedSettingsNotifier.new),
+        currentMediaItemProvider.overrideWithBuild(
+          (ref, notifier) => Stream.value(null),
+        ),
+        collectionSuggestionsProvider.overrideWith(
+          (ref, request) async => const CollectionSuggestions(
+            tracks: [
+              Track(
+                id: 'short',
+                name: 'Hi',
+                artistName: 'Artist',
+                albumName: 'Album',
+                duration: 180,
+                previewUrl: 'https://example.com/short.m4a',
+              ),
+              Track(
+                id: 'long',
+                name: 'A much longer song title',
+                artistName: 'Artist',
+                albumName: 'Album',
+                duration: 180,
+                previewUrl: 'https://example.com/long.m4a',
+              ),
+            ],
+            related: true,
+          ),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      _app(
+        container,
+        const CustomScrollView(
+          slivers: [
+            CollectionSuggestionsSliver(
+              collectionKey: 'album:example',
+              tracks: [],
+              albumLayout: true,
+            ),
+          ],
+        ),
+        mornye: true,
+      ),
+    );
+    await tester.pumpAndSettle();
+    final previews = find.byType(PreviewButton);
+    expect(previews, findsNWidgets(2));
+    expect(
+      tester.getTopLeft(previews.first).dx,
+      tester.getTopLeft(previews.last).dx,
+    );
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
 
   testWidgets('playlist membership updates filter already loaded suggestions', (
     tester,
