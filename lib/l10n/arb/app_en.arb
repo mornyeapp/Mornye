@@ -8495,6 +8495,7 @@
     "description": "Why a feed could not be read: it is larger than the app reads"
   },
   "podcastFeedErrorNotAFeed": "This link doesn't lead to a podcast feed.",
+  "podcastNoPublicFeed": "Mornye couldn't find a public RSS feed for this show. You can open the show's website to listen.",
   "@podcastFeedErrorNotAFeed": {
     "description": "Why a feed could not be read: the page is not a feed"
   },

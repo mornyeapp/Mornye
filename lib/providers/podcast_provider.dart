@@ -1,9 +1,13 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart'
+    show MissingPluginException, PlatformException;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/services/extension_link_resolver.dart';
+import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/services/media_kind.dart';
 import 'package:mornye/services/media_progress.dart';
 import 'package:mornye/services/notification_service.dart';
@@ -578,10 +582,50 @@ final podcastEpisodeListProvider = FutureProvider.autoDispose
           : List.unmodifiable(kept.reversed);
     });
 
+/// A provider recognized the show but could only supply its public page.
+class PodcastShowWithoutFeed extends PodcastFeedException {
+  const PodcastShowWithoutFeed(this.title, this.page)
+    : super(PodcastFeedError.notAFeed);
+  final String title;
+  final Uri page;
+}
+
 /// A show that is not followed, fetched without saving it.
 final podcastPreviewProvider = FutureProvider.autoDispose
     .family<PodcastFeed, String>(
-      (ref, feedUrl) => ref.watch(podcastRepositoryProvider).preview(feedUrl),
+      (ref, input) async {
+        final repository = ref.watch(podcastRepositoryProvider);
+        Map<String, dynamic>? result;
+        try {
+          if (await PlatformBridge.findURLHandler(input) != null) {
+            result = await PlatformBridge.handleURLWithExtension(input);
+          }
+        } on MissingPluginException {
+          return repository.preview(input);
+        } on PlatformException catch (extensionError) {
+          // A music handler may claim a URL that already serves a working feed.
+          try {
+            return await repository.preview(input);
+          } on PodcastFeedException catch (feedError) {
+            if (feedError.kind == PodcastFeedError.notAFeed) {
+              throw extensionError;
+            }
+            rethrow;
+          }
+        }
+        final url = ExtensionLinkResolver.podcastUrl(result);
+        if (url != null && result?['type'] == 'podcast_website') {
+          final title = result?['name'] as String?;
+          throw PodcastShowWithoutFeed(
+            title == null || title.isEmpty ? url : title,
+            Uri.parse(url),
+          );
+        }
+        return repository.preview(url ?? input);
+      },
+      retry: (count, error) => error is PodcastShowWithoutFeed
+          ? null
+          : ProviderContainer.defaultRetry(count, error),
     );
 
 Future<List<PodcastEpisodeView>> _views(

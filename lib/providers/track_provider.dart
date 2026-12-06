@@ -24,6 +24,7 @@ class TrackState {
   final String? albumDescription;
   final String? playlistName;
   final String? playlistId;
+  final String? podcastUrl;
   final String? artistId;
   final String? artistName;
   final String? coverUrl;
@@ -50,6 +51,7 @@ class TrackState {
     this.albumDescription,
     this.playlistName,
     this.playlistId,
+    this.podcastUrl,
     this.artistId,
     this.artistName,
     this.coverUrl,
@@ -68,7 +70,8 @@ class TrackState {
     this.searchSource,
   });
 
-  bool get hasContent => tracks.isNotEmpty || artistAlbums != null;
+  bool get hasContent =>
+      tracks.isNotEmpty || artistAlbums != null || podcastUrl != null;
 
   TrackState copyWith({
     List<Track>? tracks,
@@ -107,6 +110,7 @@ class TrackState {
       albumDescription: albumDescription ?? this.albumDescription,
       playlistName: playlistName ?? this.playlistName,
       playlistId: playlistId ?? this.playlistId,
+      podcastUrl: podcastUrl,
       artistId: artistId ?? this.artistId,
       artistName: artistName ?? this.artistName,
       coverUrl: coverUrl ?? this.coverUrl,
@@ -231,6 +235,15 @@ class TrackNotifier extends Notifier<TrackState> {
         final type = result['type'] as String?;
         final extensionId = result['extension_id'] as String?;
 
+        final podcastUrl = ExtensionLinkResolver.podcastUrl(result);
+        if (podcastUrl != null &&
+            ref.read(settingsProvider).usesBuiltInPlayer) {
+          state = TrackState(
+            podcastUrl: type == 'podcast_website' ? url : podcastUrl,
+            searchExtensionId: extensionId,
+          );
+          return;
+        }
         if (type == 'track' && result['track'] != null) {
           final trackData = result['track'] as Map<String, dynamic>;
           final track = Track.fromBackendMap(trackData, source: extensionId);

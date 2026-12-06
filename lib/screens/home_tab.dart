@@ -84,6 +84,7 @@ import 'package:mornye/providers/podcast_provider.dart';
 import 'package:mornye/providers/radio_provider.dart';
 import 'package:mornye/routes/mornye_zoom_route.dart';
 import 'package:mornye/screens/podcasts/podcasts_screen.dart';
+import 'package:mornye/widgets/podcasts/podcast_show_tiles.dart';
 import 'package:mornye/screens/radio/radio_screen.dart';
 import 'package:mornye/screens/radio_tab.dart';
 import 'package:mornye/models/unified_library_item.dart';
@@ -810,6 +811,12 @@ class _HomeTabState extends ConsumerState<HomeTab>
   void _navigateToDetailIfNeeded() {
     final trackState = ref.read(trackProvider);
 
+    if (trackState.podcastUrl case final url?) {
+      openPodcastShow(context, url);
+      ref.read(trackProvider.notifier).clear();
+      _urlController.clear();
+      return;
+    }
     if (trackState.albumId != null &&
         trackState.albumName != null &&
         trackState.tracks.isNotEmpty) {

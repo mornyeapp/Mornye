@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/services.dart' show MethodChannel, PlatformException;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/models/settings.dart';
@@ -164,6 +165,69 @@ void main() {
   });
 
   PodcastsNotifier notifier() => container.read(podcastsProvider.notifier);
+
+  test(
+    'Add by link reads and follows the feed supplied by an extension',
+    () async {
+      const page = 'https://example.org/show/1';
+      const externalOnly = 'https://example.org/show/2';
+      const overlap = 'https://example.org/old-handler/rss';
+      feeds[overlap] = _feed(['original']);
+      const channel = MethodChannel('com.zarz.mornye/backend');
+      final messenger =
+          TestWidgetsFlutterBinding.ensureInitialized().defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        final url = call.arguments is Map
+            ? (call.arguments as Map)['url']
+            : null;
+        if (call.method == 'findURLHandler') {
+          return url == feedUrl ? null : 'example.metadata';
+        }
+        if (call.method == 'handleURLWithExtension') {
+          if (url == overlap) {
+            throw PlatformException(code: 'UNSUPPORTED');
+          }
+          return url == page
+              ? {'type': 'podcast', 'id': feedUrl}
+              : {
+                  'type': 'podcast_website',
+                  'id': externalOnly,
+                  'name': 'External show',
+                };
+        }
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      final feed = await container
+          .listen(podcastPreviewProvider(page).future, (_, _) {})
+          .read();
+      expect(feed.show.feedUrl, feedUrl);
+      expect(feed.episodes.first.audioUrl, endsWith('.mp3'));
+      await notifier().followFeed(feed);
+      await notifier().follow(feedUrl);
+      expect((await database.shows()).single.feedUrl, feedUrl);
+      final direct = await container
+          .listen(podcastPreviewProvider(feedUrl).future, (_, _) {})
+          .read();
+      expect(direct.show.id, feed.show.id);
+      final original = await container
+          .listen(podcastPreviewProvider(overlap).future, (_, _) {})
+          .read();
+      expect(original.episodes.single.guid, 'original');
+      await expectLater(
+        container
+            .listen(podcastPreviewProvider(externalOnly).future, (_, _) {})
+            .read(),
+        throwsA(
+          isA<PodcastShowWithoutFeed>().having(
+            (e) => e.page.toString(),
+            'listening page',
+            externalOnly,
+          ),
+        ),
+      );
+    },
+  );
 
   Future<List<PodcastEpisodeView>> episodes(PodcastEpisodesQuery query) {
     final subscription = container.listen(

@@ -58,6 +58,7 @@ String podcastDateLabel(BuildContext context, DateTime date, {DateTime? now}) {
 /// Plain words for why a feed could not be read.
 String podcastFeedErrorText(BuildContext context, Object? error) {
   final l10n = context.l10n;
+  if (error is PodcastShowWithoutFeed) return l10n.podcastNoPublicFeed;
   if (error is! PodcastFeedException) return l10n.podcastFeedErrorNetwork;
   return switch (error.kind) {
     PodcastFeedError.invalidUrl => l10n.podcastFeedErrorInvalidUrl,

@@ -48,6 +48,27 @@ void main() {
     });
   }
 
+  test('a podcast URL handler opens its public page in one lookup', () async {
+    const page = 'https://example.invalid/show/1';
+    var calls = 0;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'findURLHandler') return 'example.metadata';
+      if (call.method == 'handleURLWithExtension') {
+        calls++;
+        return {'type': 'podcast', 'id': page};
+      }
+      return null;
+    });
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    await container.read(trackProvider.notifier).fetchFromUrl(page);
+    final state = container.read(trackProvider);
+    expect(state.error, isNull);
+    expect(state.podcastUrl, page);
+    expect(state.tracks, isEmpty);
+    expect(calls, 1);
+  });
+
   test('failed URL lookups can be retried without a cached error', () async {
     var calls = 0;
     messenger.setMockMethodCallHandler(channel, (call) async {

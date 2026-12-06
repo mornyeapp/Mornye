@@ -548,6 +548,45 @@ void main() {
         expect(find.text('Follow'), findsOneWidget);
       });
 
+      testWidgets('a show page without a public feed offers its website', (
+        tester,
+      ) async {
+        final world = _World(
+          previewError: PodcastShowWithoutFeed(
+            'Example show',
+            Uri.parse('https://example.org/show'),
+          ),
+        );
+        await _pump(tester, world, mornye: mornye, home: _showPage(9));
+        expect(find.text('Example show'), findsOneWidget);
+        expect(find.text('Open website'), findsOneWidget);
+        expect(find.text('Follow'), findsNothing);
+      });
+
+      testWidgets('a show page resolves to the followed subscription', (
+        tester,
+      ) async {
+        final show = _show(1);
+        final world = _World(
+          state: PodcastsState(
+            isLoaded: true,
+            shows: [PodcastShowSummary(show: show, episodes: 1)],
+          ),
+          preview: PodcastFeed(show: show, episodes: [_episode(show, 1)]),
+          episodes: {
+            show.id: [_view(show, 1)],
+          },
+        );
+        await _pump(
+          tester,
+          world,
+          mornye: mornye,
+          home: const PodcastShowScreen(feedUrl: 'https://example.org/show'),
+        );
+        expect(find.text('Following'), findsOneWidget);
+        expect(find.text('Episode 1'), findsOneWidget);
+      });
+
       testWidgets('a feed that cannot be read says why and tries again', (
         tester,
       ) async {

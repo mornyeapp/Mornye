@@ -1,4 +1,5 @@
 {
+  "podcastNoPublicFeed": "Mornye no ha encontrado un canal RSS público para este pódcast. Puedes escucharlo en su sitio web.",
   "extensionsUnsecuredStorage": "Use unsecured extension storage",
   "extensionsUnsecuredStorageDescription": "Run extensions without a Linux keyring. The key is saved locally, so anyone with access to your app files can read extension credentials. Off uses the system keyring.",
   "extensionsStorageKeyringRequired": "Existing extension data needs its original key. Unlock the system keyring once, then enable unsecured storage again. Your data has been preserved.",

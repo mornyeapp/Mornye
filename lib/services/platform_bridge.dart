@@ -2515,7 +2515,12 @@ class PlatformBridge {
       final name = track['name']?.toString().trim() ?? '';
       return name.isNotEmpty;
     }
-    return type == 'album' || type == 'playlist' || type == 'artist';
+    return type == 'album' ||
+        type == 'playlist' ||
+        type == 'artist' ||
+        ((type == 'podcast' || type == 'podcast_website') &&
+            result['id'] is String &&
+            (result['id'] as String).isNotEmpty);
   }
 
   /// Admits [value] under the shared per-entry and per-cache budgets,

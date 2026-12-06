@@ -7540,6 +7540,7 @@
     "description": "Why a feed could not be read: it is larger than the app reads"
   },
   "podcastFeedErrorNotAFeed": "Tautan ini tidak mengarah ke feed podcast.",
+  "podcastNoPublicFeed": "Mornye belum menemukan feed RSS publik untuk podcast ini. Kamu bisa mendengarkannya di situs podcast.",
   "@podcastFeedErrorNotAFeed": {
     "description": "Why a feed could not be read: the page is not a feed"
   },
