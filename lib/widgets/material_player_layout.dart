@@ -136,6 +136,9 @@ class MaterialPlayerLayout extends StatelessWidget {
                         // started this motion.
                         child: PlayerArtwork(
                           artUri: mediaItem.artUri?.toString(),
+                          trackAnimation:
+                              mediaItem.extras?['trackArtworkAnimation']
+                                  as String?,
                           colorScheme: colorScheme,
                           cacheWidth:
                               (artSize * MediaQuery.devicePixelRatioOf(context))

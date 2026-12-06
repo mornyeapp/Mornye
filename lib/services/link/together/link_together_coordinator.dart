@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:mornye/services/link/link_client_api.dart';
 import 'package:mornye/services/link/link_clock_offset.dart';
 import 'package:mornye/services/link/link_protocol.dart';
+import 'package:mornye/services/link/features/link_connect_devices.dart';
 import 'package:mornye/services/link/together/link_together_aligner.dart';
 import 'package:mornye/services/link/together/link_together_deck.dart';
 import 'package:mornye/services/link/together/link_together_follower.dart';
@@ -32,10 +33,11 @@ abstract interface class LinkTogetherPeer {
 
 /// [LinkTogetherPeer] over the phone's Link session, for [session].
 class LinkClientTogetherPeer implements LinkTogetherPeer {
-  LinkClientTogetherPeer(this.client, this.session);
+  LinkClientTogetherPeer(this.client, this.session, {this.target});
 
   final LinkClientApi client;
   final String session;
+  final String? target;
 
   @override
   Future<LinkTogetherReport> read() async {
@@ -66,7 +68,7 @@ class LinkClientTogetherPeer implements LinkTogetherPeer {
 
   @override
   Future<void> command(LinkCommand command) =>
-      client.post(LinkOps.command, command.toJson());
+      client.post(LinkOps.command, linkTargetBody(command.toJson(), target));
 }
 
 /// Reads the computer [samples] times, [gap] apart, adding each reply to

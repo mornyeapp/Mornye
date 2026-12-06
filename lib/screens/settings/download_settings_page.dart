@@ -9,6 +9,7 @@ import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/screens/settings/download_fallback_extensions_page.dart';
 import 'package:mornye/services/local_network_access.dart';
+import 'package:mornye/theme/mornye_theme.dart' show MornyeSettingsTheme;
 import 'package:mornye/utils/audio_format_utils.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';

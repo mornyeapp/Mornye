@@ -6,6 +6,8 @@ import 'package:mornye/models/theme_settings.dart';
 import 'package:mornye/providers/runtime_profile_provider.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/desktop/desktop_push_button.dart'
+    show DesktopScopeCapsule;
 import 'package:mornye/widgets/mornye_glass_press.dart';
 import 'package:mornye/widgets/mornye_selection_pill.dart';
 import 'package:mornye/widgets/mornye_liquid_backdrop.dart';
@@ -35,7 +37,9 @@ class MornyeSegmentedControl extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (MornyeSettingsForm.of(context)) {
+    // A computer's Settings takes the small segmented control as well.
+    if (MornyeSettingsForm.of(context) ||
+        MornyeSettingsTheme.desktopList(context)) {
       return SettingsFormSegments(
         labels: labels,
         selectedIndex: selectedIndex,
@@ -129,6 +133,29 @@ class MornyeGlassPanel extends ConsumerWidget {
     this.highlightIntensity = 1,
     this.glassProgress = 1,
   }) : strongTint = true;
+
+  /// A computer's panel: tinted nearly solid and without the lens, which
+  /// lets the page through whatever its tint, so its text reads over a
+  /// colorful page.
+  const MornyeGlassPanel.desktopPanel({
+    super.key,
+    required this.child,
+    this.radius = 28,
+  }) : firstInGroup = true,
+       lastInGroup = true,
+       strongTint = true,
+       tintOpacity = desktopPanelTint,
+       tintColor = null,
+       blurEnabled = true,
+       samplesBackdrop = true,
+       refracts = false,
+       highlightBorder = false,
+       smoothCorners = false,
+       highlightIntensity = 1,
+       glassProgress = 1;
+
+  /// The [tintOpacity] of a computer's panel.
+  static const double desktopPanelTint = 1;
 
   final Widget child;
   final double radius;
@@ -575,6 +602,23 @@ class MornyeFilterChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    if (isDesktopPlatform) {
+      // A computer's scope capsule: small and gray, the chosen one darker.
+      return Semantics(
+        selected: selected,
+        child: DesktopScopeCapsule(
+          selected: selected,
+          onPressed: onTap,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (icon != null) ...[Icon(icon), const SizedBox(width: 5)],
+              Flexible(child: Text(label)),
+            ],
+          ),
+        ),
+      );
+    }
     final content = Semantics(
       button: true,
       selected: selected,

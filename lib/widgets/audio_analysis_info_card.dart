@@ -9,8 +9,141 @@ class _AudioInfoCard extends StatelessWidget {
 
   const _AudioInfoCard({required this.data, this.onRescan, this.onCompare});
 
+  /// The info window's group: labeled rows for the format, then the levels,
+  /// then each channel, with Rescan as a glyph by the title. No card.
+  Widget _buildDesktop(BuildContext context) {
+    final l10n = context.l10n;
+    final note = desktopInfoNoteStyle(context);
+    final nyquist = data.sampleRate / 2;
+    DesktopInfoRow row(String label, String value) =>
+        DesktopInfoRow(label: label, value: value);
+    Widget subheading(String title) => Padding(
+      padding: const EdgeInsetsDirectional.only(
+        start: desktopInfoLabelWidth + desktopInfoLabelGap,
+        top: 12,
+        bottom: 4,
+      ),
+      child: Text(
+        title,
+        style: desktopInfoValueStyle(
+          context,
+        ).copyWith(fontWeight: FontWeight.w600),
+      ),
+    );
+    Widget aside(String text) => Padding(
+      padding: const EdgeInsetsDirectional.only(
+        start: desktopInfoLabelWidth + desktopInfoLabelGap,
+        top: 2,
+        bottom: 2,
+      ),
+      child: Text(text, style: note),
+    );
+    return DesktopInfoSection(
+      title: l10n.audioAnalysisTitle,
+      trailing: onRescan == null
+          ? null
+          : DesktopGlyphButton(
+              icon: CupertinoIcons.refresh,
+              label: l10n.audioAnalysisRescan,
+              size: 22,
+              onPressed: onRescan,
+            ),
+      children: [
+        if (data.codec.isNotEmpty) row(l10n.audioAnalysisCodec, data.codec),
+        if (data.container.isNotEmpty)
+          row(l10n.audioAnalysisContainer, data.container),
+        row(
+          l10n.audioAnalysisSampleRate,
+          '${(data.sampleRate / 1000).toStringAsFixed(1)} kHz',
+        ),
+        // Lossy formats store no bit depth.
+        if (data.bitsPerSample > 0)
+          row(l10n.audioAnalysisBitDepth, data.bitDepth),
+        if (data.decodedSampleFormat.isNotEmpty)
+          row(l10n.audioAnalysisDecodedFormat, data.decodedSampleFormat),
+        if (data.bitrate > 0) ...[
+          row(
+            data.bitrateIsFileAverage
+                ? l10n.audioAnalysisFileBitrate
+                : l10n.trackConvertBitrate,
+            formatAudioAnalysisBitrate(data.bitrate),
+          ),
+          if (data.bitrateIsFileAverage)
+            aside(l10n.audioAnalysisFileBitrateHint),
+        ],
+        row(l10n.audioAnalysisChannels, _formatChannels(context, data)),
+        row(l10n.audioAnalysisDuration, formatClock(data.duration)),
+        row(
+          l10n.audioAnalysisNyquist,
+          '${(nyquist / 1000).toStringAsFixed(1)} kHz',
+        ),
+        if (data.fileSize > 0)
+          row(l10n.audioAnalysisFileSize, formatBytes(data.fileSize)),
+        const SizedBox(height: 12),
+        row(
+          l10n.audioAnalysisDynamicRange,
+          '${data.dynamicRange.toStringAsFixed(2)} dB',
+        ),
+        row(
+          l10n.audioAnalysisPeak,
+          '${data.peakAmplitude.toStringAsFixed(2)} dB',
+        ),
+        row(l10n.audioAnalysisRms, '${data.rmsLevel.toStringAsFixed(2)} dB'),
+        if (data.integratedLufs != null)
+          row(
+            l10n.audioAnalysisLufs,
+            '${data.integratedLufs!.toStringAsFixed(1)} LUFS',
+          ),
+        if (data.truePeakDb != null)
+          row(
+            l10n.audioAnalysisTruePeak,
+            '${data.truePeakDb!.toStringAsFixed(2)} dBTP',
+          ),
+        row(
+          l10n.audioAnalysisClipping,
+          _formatClipping(context, data.clippingSamples),
+        ),
+        row(
+          l10n.audioAnalysisSpectralCutoff,
+          formatAudioAnalysisSpectralCutoff(
+            data.spectralCutoffHz,
+            notDetectedLabel: l10n.audioAnalysisCutoffNotDetected,
+          ),
+        ),
+        row(l10n.audioAnalysisSamples, _formatNumber(data.totalSamples)),
+        if (data.channelStats.length > 1) ...[
+          subheading(l10n.audioAnalysisChannelStats),
+          for (final stats in data.channelStats)
+            row('Ch ${stats.channel}', _formatChannelStats(stats)),
+        ],
+        if (onCompare != null) ...[
+          Padding(
+            padding: const EdgeInsetsDirectional.only(
+              start: desktopInfoLabelWidth + desktopInfoLabelGap,
+              top: 12,
+              bottom: 4,
+            ),
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: SettingsFormPushButton(
+                key: const ValueKey('audio-analysis-compare'),
+                title: l10n.audioCompareAction,
+                onPressed: onCompare,
+              ),
+            ),
+          ),
+          aside(l10n.audioCompareActionHint),
+        ] else if (!audioCompareAvailable) ...[
+          const SizedBox(height: 8),
+          aside(l10n.audioCompareUnavailable),
+        ],
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (desktopInfoLayout(context)) return _buildDesktop(context);
     final cs = Theme.of(context).colorScheme;
     final nyquist = data.sampleRate / 2;
 

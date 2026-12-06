@@ -45,9 +45,13 @@ mixin CollapsingHeaderScrollMixin<T extends StatefulWidget> on State<T> {
 
   void _onHeaderScroll() => _showTitleAt(scrollController.offset);
 
+  /// The scroll offset past which the toolbar shows the page's title.
+  double get titleRevealOffset =>
+      (_cachedExpandedHeight ?? calculateExpandedHeight(context)) -
+      kToolbarHeight -
+      20;
+
   void _showTitleAt(double offset) {
-    final expandedHeight =
-        _cachedExpandedHeight ?? calculateExpandedHeight(context);
-    showTitleNotifier.value = offset > (expandedHeight - kToolbarHeight - 20);
+    showTitleNotifier.value = offset > titleRevealOffset;
   }
 }

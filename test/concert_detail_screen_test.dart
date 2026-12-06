@@ -11,6 +11,7 @@ import 'package:mornye/screens/artist_concerts_screen.dart';
 import 'package:mornye/screens/concert_detail_screen.dart';
 import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/animation_utils.dart';
 
 import 'support/tooltip_finder.dart';
@@ -217,6 +218,95 @@ void main() {
       },
     );
   }
+
+  testWidgets(
+    'a Mornye computer keeps the app theme and every concert action',
+    (tester) async {
+      tester.view.physicalSize = const Size(1200, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      messenger.setMockMethodCallHandler(backend, (call) async {
+        if (call.method == 'getProviderMetadata') {
+          return {
+            'concert': {
+              'venue': 'Example Hall',
+              'address': '123 Example Street',
+              'start_at': '2026-10-07T01:00:00Z',
+              'ticket_url': 'https://example.com/tickets/1',
+              'map_url': 'https://example.com/map/1',
+              'set_list': {'id': 'list-1', 'name': 'Example Set List'},
+            },
+          };
+        }
+        return null;
+      });
+      // A computer calls the native backend; the lookup cache answers it.
+      await tester.runAsync(() async {
+        await PlatformBridge.clearTrackCache();
+        await PlatformBridge.getProviderMetadata(
+          'example.metadata',
+          'concert',
+          'desktop',
+        );
+      });
+      debugDesktopPlatformOverride = true;
+      addTearDown(() => debugDesktopPlatformOverride = null);
+      await tester.pumpWidget(
+        app(
+          ConcertDetailScreen(
+            artistName: 'Example Artist',
+            providerId: 'example.metadata',
+            concert: event('desktop'),
+          ),
+        ),
+      );
+      for (var i = 0; i < 3; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)),
+        );
+        await tester.pump(const Duration(milliseconds: 300));
+      }
+      // The page follows the app's light theme instead of a dark cover wash.
+      expect(
+        Theme.of(tester.element(find.text('Example Artist').last)).brightness,
+        Brightness.light,
+      );
+      expect(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is DecoratedBox &&
+              widget.decoration is BoxDecoration &&
+              (widget.decoration as BoxDecoration).gradient != null,
+        ),
+        findsNothing,
+      );
+      expect(find.text('Example Hall'), findsOneWidget);
+      expect(find.text('123 Example Street'), findsOneWidget);
+      expect(find.text('Get Tickets'), findsOneWidget);
+      expect(find.text('Set List'), findsOneWidget);
+      expect(find.text('Example Set List'), findsOneWidget);
+      expect(findByTooltip('Add to Calendar'), findsOneWidget);
+      expect(findByTooltip('Open Maps'), findsOneWidget);
+      expect(findByTooltip('Share'), findsOneWidget);
+      // Only the play glyph sits tight to its label in the inverse pill.
+      final ticketIcon = find.descendant(
+        of: find.ancestor(
+          of: find.text('Get Tickets'),
+          matching: find.byType(Row),
+        ),
+        matching: find.byType(Icon),
+      );
+      expect(
+        tester.getTopLeft(find.text('Get Tickets')).dx -
+            tester.getTopRight(ticketIcon.first).dx,
+        6,
+      );
+      final title = tester.widget<Text>(find.text('Example Set List'));
+      expect(title.style?.fontSize, 13);
+      expect(find.text('Oct'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   test(
     'optional fields and unsafe links cannot create bogus detail actions',

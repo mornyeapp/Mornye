@@ -1,7 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:cupertino_ui/cupertino_ui.dart'
-    show CupertinoButton, CupertinoIcons;
+    show CupertinoButton, CupertinoColors, CupertinoIcons;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -17,6 +17,8 @@ import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/app_progress_indicator.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
+import 'package:mornye/widgets/desktop/desktop_download_row.dart';
+import 'package:mornye/widgets/mornye_squircle_border.dart';
 import 'package:mornye/widgets/track_card.dart' show TrackCoverPlaceholder;
 
 /// Separates the parts of a transfer's status line.
@@ -328,6 +330,7 @@ class LinkTransferTile extends ConsumerWidget {
     this.expanded = false,
     this.onTap,
     this.inkRadius = BorderRadius.zero,
+    this.rule = false,
   });
 
   final LinkTransfer transfer;
@@ -337,8 +340,21 @@ class LinkTransferTile extends ConsumerWidget {
   /// Clips the tap feedback to the row's surface.
   final BorderRadius inkRadius;
 
+  /// Draws a hairline under the row; Mornye on a computer only.
+  final bool rule;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (isDesktopPlatform && context.isMornye) {
+      return _LinkTransferDesktopRow(
+        transfer: transfer,
+        expanded: expanded,
+        onTap: onTap,
+        rule: rule,
+        onStop: () =>
+            ref.read(linkTransfersProvider.notifier).cancel(transfer.id),
+      );
+    }
     final l10n = context.l10n;
     final tokens = context.tokens;
     final theme = Theme.of(context);
@@ -499,6 +515,203 @@ class _StopButton extends StatelessWidget {
   }
 }
 
+/// Where an open transfer's songs start on a Mornye computer: under the
+/// transfer's title.
+const double _desktopSongIndent =
+    DesktopDownloadLayout.gutter +
+    DesktopDownloadLayout.cover +
+    DesktopDownloadLayout.coverGap;
+
+/// A transfer on a Mornye computer, as a Downloads row: a gray direction
+/// glyph in the cover slot, a 13 pt title over an 11 pt gray line, the
+/// 3 pt bar in the status column, a gray stop glyph and the disclosure
+/// chevron. No ripple or fill.
+class _LinkTransferDesktopRow extends StatelessWidget {
+  const _LinkTransferDesktopRow({
+    required this.transfer,
+    required this.expanded,
+    required this.onTap,
+    required this.onStop,
+    required this.rule,
+  });
+
+  final LinkTransfer transfer;
+  final bool expanded;
+  final VoidCallback? onTap;
+  final VoidCallback onStop;
+  final bool rule;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final status = transfer.status;
+    final active = transfer.active;
+    final running = status.state == LinkTransferState.running;
+    final failed = status.state == LinkTransferState.failed;
+    final red = theme.brightness == Brightness.dark
+        ? CupertinoColors.systemRed.darkColor
+        : CupertinoColors.systemRed.highContrastColor;
+    final subtitle = running
+        ? _runningSubtitle(transfer)
+        : linkTransferStatusText(l10n, transfer);
+    final outgoing = transfer.direction == LinkTransferDirection.outgoing;
+    final note = TextStyle(
+      fontSize: 11,
+      height: 14 / 11,
+      color: scheme.onSurfaceVariant,
+    );
+    final onTap = this.onTap;
+    final row = ConstrainedBox(
+      constraints: const BoxConstraints(
+        minHeight: DesktopDownloadLayout.rowHeight,
+      ),
+      child: Stack(
+        fit: StackFit.passthrough,
+        children: [
+          if (rule)
+            PositionedDirectional(
+              start: _desktopSongIndent,
+              end: DesktopDownloadLayout.gutter,
+              bottom: 0,
+              height: 1,
+              child: ColoredBox(color: desktopDownloadRuleColor(scheme)),
+            ),
+          LayoutBuilder(
+            builder: (context, constraints) => Padding(
+              padding: const EdgeInsetsDirectional.only(
+                start: DesktopDownloadLayout.gutter,
+                end: DesktopDownloadLayout.gutter - 8,
+                top: 7,
+                bottom: 7,
+              ),
+              child: Row(
+                children: [
+                  SizedBox.square(
+                    dimension: DesktopDownloadLayout.cover,
+                    child: Icon(
+                      failed
+                          ? CupertinoIcons.exclamationmark_circle
+                          : outgoing
+                          ? CupertinoIcons.arrow_up_circle
+                          : CupertinoIcons.arrow_down_circle,
+                      size: 22,
+                      color: failed ? red : scheme.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(width: DesktopDownloadLayout.coverGap),
+                  Expanded(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          linkTransferTitle(l10n, transfer),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            fontSize: 13,
+                            height: 16 / 13,
+                            color: scheme.onSurface,
+                          ),
+                        ),
+                        if (subtitle.isNotEmpty)
+                          Text(
+                            subtitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: note.copyWith(color: failed ? red : null),
+                          ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 16),
+                  SizedBox(
+                    width: DesktopDownloadLayout.statusWidth(
+                      constraints.maxWidth - _desktopSongIndent,
+                    ),
+                    child: !active
+                        ? null
+                        : Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              ExcludeSemantics(
+                                child: _Eased(
+                                  value: status.fraction,
+                                  builder: (value) => DesktopDownloadBar(
+                                    key: const ValueKey(
+                                      'link-transfer-progress',
+                                    ),
+                                    value: value,
+                                  ),
+                                ),
+                              ),
+                              if (running) ...[
+                                const SizedBox(height: 5),
+                                Text(
+                                  _runningProgress(l10n, transfer),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: note.copyWith(
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                  ),
+                  const SizedBox(width: 12),
+                  if (active) ...[
+                    DesktopDownloadGlyphButton(
+                      key: const ValueKey('link-transfer-stop'),
+                      icon: CupertinoIcons.xmark_circle,
+                      size: 16,
+                      tooltip: l10n.linkTransfersStop,
+                      onPressed: onStop,
+                    ),
+                    const SizedBox(width: 2),
+                  ],
+                  SizedBox.square(
+                    dimension: DesktopDownloadLayout.moreButton,
+                    child: onTap == null
+                        ? null
+                        : ExcludeSemantics(
+                            child: Icon(
+                              expanded
+                                  ? CupertinoIcons.chevron_up
+                                  : CupertinoIcons.chevron_down,
+                              size: 13,
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+    return Semantics(
+      container: true,
+      button: onTap != null,
+      expanded: onTap == null ? null : expanded,
+      child: MouseRegion(
+        cursor: onTap == null ? MouseCursor.defer : SystemMouseCursors.click,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: row,
+        ),
+      ),
+    );
+  }
+}
+
 /// One transfer as slivers: its [LinkTransferTile] and, while [expanded],
 /// its songs, built only near the viewport so a long transfer opens as
 /// quickly as a short one. The songs grow open with a spatial spring.
@@ -510,11 +723,15 @@ class LinkTransferSliver extends StatefulWidget {
     required this.onToggle,
     this.color,
     this.borderRadius = BorderRadius.zero,
+    this.rule = false,
   });
 
   final LinkTransfer transfer;
   final bool expanded;
   final VoidCallback onToggle;
+
+  /// Draws a hairline under the transfer's row on a Mornye computer.
+  final bool rule;
 
   /// The transfer's own surface; null when its group draws one.
   final Color? color;
@@ -572,6 +789,7 @@ class _LinkTransferSliverState extends State<LinkTransferSliver>
     final transfer = widget.transfer;
     final tokens = context.tokens;
     final radius = widget.borderRadius;
+    final desktop = isDesktopPlatform && context.isMornye;
     final songs = SliverPadding(
       padding: EdgeInsets.only(bottom: tokens.gapSm),
       sliver: SliverList.builder(
@@ -583,7 +801,9 @@ class _LinkTransferSliverState extends State<LinkTransferSliver>
           fraction: index == transfer.status.index
               ? _songFraction(transfer.status)
               : null,
-          indent: tokens.rowPaddingH + tokens.coverCompact + tokens.rowIconGap,
+          indent: desktop
+              ? _desktopSongIndent
+              : tokens.rowPaddingH + tokens.coverCompact + tokens.rowIconGap,
         ),
       ),
     );
@@ -596,6 +816,7 @@ class _LinkTransferSliverState extends State<LinkTransferSliver>
               transfer: transfer,
               expanded: widget.expanded,
               onTap: transfer.entries.isEmpty ? null : widget.onToggle,
+              rule: widget.rule,
               inkRadius: widget.expanded
                   ? radius.copyWith(
                       bottomLeft: Radius.zero,
@@ -671,7 +892,8 @@ class _TransferSongRow extends StatelessWidget {
       LinkTransferEntryState.pending =>
         stopped ? l10n.linkTransfersSongNotCopied : l10n.linkTransfersWaiting,
     };
-    const glyph = 20.0;
+    final desktop = isDesktopPlatform && mornye;
+    final glyph = desktop ? 14.0 : 20.0;
     final Widget? trailing = switch (state) {
       // Mornye's accent may be red, which would read as a failure.
       LinkTransferEntryState.saved => AppIcon(
@@ -694,11 +916,77 @@ class _TransferSongRow extends StatelessWidget {
       LinkTransferEntryState.running => SizedBox.square(
         dimension: glyph,
         child: fraction != null
-            ? LinkTransferRing(value: fraction, strokeWidth: 2.5)
-            : const AppLoadingIndicator(size: glyph, strokeWidth: 2.5),
+            ? LinkTransferRing(value: fraction, strokeWidth: desktop ? 2 : 2.5)
+            : AppLoadingIndicator(size: glyph, strokeWidth: desktop ? 2 : 2.5),
       ),
       LinkTransferEntryState.pending => null,
     };
+    if (desktop) {
+      // A compact sub-row: 24 pt cover, 12 pt title, 11 pt gray state.
+      final red = theme.brightness == Brightness.dark
+          ? CupertinoColors.systemRed.darkColor
+          : CupertinoColors.systemRed.highContrastColor;
+      return MergeSemantics(
+        child: Padding(
+          padding: EdgeInsetsDirectional.fromSTEB(
+            indent,
+            4,
+            DesktopDownloadLayout.gutter,
+            4,
+          ),
+          child: Row(
+            children: [
+              ClipPath(
+                clipper: const ShapeBorderClipper(
+                  shape: MornyeSquircleBorder(3),
+                ),
+                child: _TransferCover(path: entry.coverPath, size: 24),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      entry.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        fontSize: 12,
+                        height: 15 / 12,
+                        color: scheme.onSurface,
+                      ),
+                    ),
+                    Text(
+                      [
+                        if (entry.artist.isNotEmpty) entry.artist,
+                        label,
+                      ].join(_separator),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11,
+                        height: 14 / 11,
+                        color: state == LinkTransferEntryState.failed
+                            ? red
+                            : scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (trailing != null) ...[
+                const SizedBox(width: 8),
+                ExcludeSemantics(child: trailing),
+                // Under the row's chevron.
+                const SizedBox(width: 7),
+              ],
+            ],
+          ),
+        ),
+      );
+    }
     return MergeSemantics(
       child: Padding(
         padding: EdgeInsetsDirectional.fromSTEB(

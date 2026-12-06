@@ -25,6 +25,7 @@ void main() {
     late bool volumeBlocked;
     Map<String, dynamic>? statusReply;
     Completer<Map<String, dynamic>>? pendingStatus;
+    Completer<Map<String, dynamic>>? pendingVolume;
     Map<String, dynamic>? hardwareVolume;
     late String transport;
     late Map<dynamic, dynamic> prepareArguments;
@@ -52,6 +53,7 @@ void main() {
       volumeBlocked = false;
       statusReply = null;
       pendingStatus = null;
+      pendingVolume = null;
       hardwareVolume = null;
       transport = 'pcm';
       prepareArguments = {};
@@ -86,6 +88,7 @@ void main() {
             };
           case 'volume':
             expect((call.arguments as Map)['token'], token);
+            if (pendingVolume != null) return pendingVolume!.future;
             return {
               ...hardwareVolume!,
               'token': token,
@@ -211,6 +214,53 @@ void main() {
       await deck.stop();
       expect(usbHardwareVolume.value, isNull);
     });
+
+    test(
+      'a volume reply arriving after unplug cannot take over a new DAC',
+      () async {
+        hardwareVolume = {
+          'available': true,
+          'minDb': -80,
+          'maxDb': 0,
+          'currentDb': -60,
+        };
+        await deck.setFileSource(
+          '/one.flac',
+          preferBitPerfect: true,
+          directUsb: true,
+        );
+        final oldToken = token;
+        await deck.resume();
+        pendingVolume = Completer<Map<String, dynamic>>();
+        final adjusting = adjustUsbHardwareVolume(1);
+        await _until(() => usbCalls.contains('volume'));
+        await event('paused', reason: 'route_changed');
+        await _until(() => deck.state == PlaybackDeckState.paused);
+        expect(usbHardwareVolume.value, isNull);
+        await adjustUsbHardwareVolume(1);
+        expect(usbCalls.where((call) => call == 'volume'), hasLength(1));
+
+        hardwareVolume = {...hardwareVolume!, 'currentDb': -20};
+        await deck.setFileSource(
+          '/two.flac',
+          preferBitPerfect: true,
+          directUsb: true,
+        );
+        expect(token, isNot(oldToken));
+        pendingVolume!.complete({
+          ...hardwareVolume!,
+          'token': oldToken,
+          'currentDb': -58,
+        });
+        await adjusting;
+        expect(usbHardwareVolume.value?.token, token);
+        expect(usbHardwareVolume.value?.currentDb, -20);
+        pendingVolume = null;
+        await adjustUsbHardwareVolume(-1);
+        expect(usbHardwareVolume.value?.currentDb, -22);
+        await deck.stop();
+      },
+    );
 
     test(
       'uncontrolled DAC is blocked without ordinary full-volume fallback',

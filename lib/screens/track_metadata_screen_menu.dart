@@ -433,6 +433,22 @@ extension _TrackMetadataMenu on _TrackMetadataScreenState {
     ColorScheme colorScheme, {
     Rect? anchor,
   }) {
+    showContextMenu(
+      screenContext,
+      position:
+          anchor?.bottomLeft ??
+          contextMenuOriginOf(screenContext) ??
+          MediaQuery.sizeOf(screenContext).center(Offset.zero),
+      groups: _desktopMenuGroups(screenContext, ref, colorScheme),
+    );
+  }
+
+  /// The More items as desktop menu groups, a group per divider.
+  List<List<ContextMenuAction>> _desktopMenuGroups(
+    BuildContext screenContext,
+    WidgetRef ref,
+    ColorScheme colorScheme,
+  ) {
     final options = _menuOptions(
       screenContext,
       ref,
@@ -453,14 +469,7 @@ extension _TrackMetadataMenu on _TrackMetadataScreenState {
         ),
       );
     }
-    showContextMenu(
-      screenContext,
-      position:
-          anchor?.bottomLeft ??
-          contextMenuOriginOf(screenContext) ??
-          MediaQuery.sizeOf(screenContext).center(Offset.zero),
-      groups: groups,
-    );
+    return groups;
   }
 
   /// The song as Re-download searches for it, with the tags the page read.

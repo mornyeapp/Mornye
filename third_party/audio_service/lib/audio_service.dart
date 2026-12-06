@@ -1348,6 +1348,15 @@ class AudioService {
     );
   }
 
+  /// Lets an Android media browser start a lazily initialized handler.
+  static void setAndroidBrowserStartHandler(Future<void> Function() start) {
+    const channel = MethodChannel('com.ryanheise.audio_service.browser.start');
+    channel.setMethodCallHandler((call) async {
+      if (call.method != 'start') throw MissingPluginException();
+      await start();
+    });
+  }
+
   /// Re-publishes the retained iOS metadata after the audio session is restored.
   /// Does not reload artwork or change playback. Call only on iOS.
   static Future<void> refreshNowPlayingInfo() async {

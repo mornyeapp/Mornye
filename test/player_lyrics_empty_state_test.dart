@@ -11,6 +11,8 @@ import 'package:mornye/utils/lyrics_parser.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/app_icon.dart';
+import 'package:mornye/widgets/desktop/desktop_push_button.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/player_lyrics.dart';
 import 'package:mornye/widgets/player_lyrics_section.dart';
@@ -137,6 +139,48 @@ void main() {
       );
     }
   }
+
+  testWidgets('a Mornye computer says no lyrics in a gray line and capsules', (
+    tester,
+  ) async {
+    debugDesktopPlatformOverride = true;
+    addTearDown(() => debugDesktopPlatformOverride = null);
+    final metadata = _NoLyrics();
+    final preview = PlaybackSeekPreview();
+    addTearDown(metadata.dispose);
+    addTearDown(preview.dispose);
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: MornyeTheme.build(Brightness.dark),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: PlayerLyricsSection(
+              metadata: metadata,
+              seekPreview: preview,
+              colorScheme: const ColorScheme.dark(),
+              isActive: true,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(AppIcon), findsNothing);
+    final line = tester.widget<Text>(find.text('No lyrics in this file'));
+    expect(line.style?.fontSize, 13);
+    final capsule = find.descendant(
+      of: search,
+      matching: find.byType(DesktopPushButton),
+    );
+    expect(capsule, findsOneWidget);
+    expect(tester.getSize(capsule).height, DesktopPushButton.height);
+    await tester.tap(search);
+    await tester.pumpAndSettle();
+    expect(metadata.searches, 1);
+  });
 
   testWidgets('no-lyrics state centers above the covered controls', (
     tester,

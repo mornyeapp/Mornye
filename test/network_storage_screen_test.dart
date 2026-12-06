@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -25,7 +26,12 @@ import 'package:mornye/services/playable_media.dart';
 import 'package:mornye/services/music_player_service.dart'
     show MusicPlayerHandler;
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_action_button.dart';
+import 'package:mornye/widgets/desktop/desktop_info_section.dart';
+import 'package:mornye/widgets/desktop/desktop_push_button.dart';
+import 'package:mornye/widgets/desktop/network_desktop_list.dart';
+import 'package:mornye/widgets/settings_form_choice.dart';
 import 'package:mornye/widgets/settings_group.dart';
 
 import 'support/tooltip_finder.dart';
@@ -41,6 +47,236 @@ Future<void> _reveal(WidgetTester tester, Finder finder) async {
 }
 
 void main() {
+  group('Mornye on a computer', () {
+    setUp(() => debugDesktopPlatformOverride = true);
+    tearDown(() => debugDesktopPlatformOverride = null);
+
+    Future<void> pumpFolder(WidgetTester tester, ThemeData theme) async {
+      tester.view.physicalSize = const Size(1200, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            theme: theme,
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: NetworkStorageScreen(service: _NetworkFixture()),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('a folder lists compact rows on the window background', (
+      tester,
+    ) async {
+      final service = _NetworkFixture();
+      await service.save(
+        const NetworkConnection(
+          id: 'nas',
+          name: 'My NAS',
+          protocol: NetworkProtocol.webdav,
+          address: 'https://nas.test/music/',
+        ),
+      );
+      tester.view.physicalSize = const Size(1200, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            theme: MornyeTheme.build(Brightness.dark),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: NetworkStorageScreen(service: service),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      // The connections are rows, not a group card.
+      expect(find.byType(SettingsGroup), findsNothing);
+      final connection = find.ancestor(
+        of: find.text('My NAS'),
+        matching: find.byType(NetworkDesktopRow),
+      );
+      expect(tester.getSize(connection).height, NetworkDesktopRow.height);
+      expect(find.text('WebDAV'), findsOneWidget);
+      expect(find.text('nas.test'), findsOneWidget);
+      expect(findByTooltip('Edit connection'), findsOneWidget);
+      // The toolbar names the page, so the content does not repeat it.
+      expect(find.text('Network storage'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(NetworkDesktopHeader),
+          matching: find.text('Network storage'),
+        ),
+        findsNothing,
+      );
+
+      await tester.tap(find.text('My NAS'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Album'));
+      await tester.pumpAndSettle();
+      final song = find.ancestor(
+        of: find.text('Song.flac'),
+        matching: find.byType(NetworkDesktopRow),
+      );
+      expect(tester.getSize(song).height, NetworkDesktopRow.height);
+      // No filled card behind the rows.
+      expect(
+        find.ancestor(of: song, matching: find.byType(Material)).evaluate().any(
+          (element) {
+            final material = element.widget as Material;
+            return material.color != null &&
+                material.color != Colors.transparent &&
+                material.type != MaterialType.canvas;
+          },
+        ),
+        isFalse,
+      );
+      // The capsules keep both folder actions.
+      expect(
+        find.widgetWithText(NetworkDesktopCapsule, 'Add folder to Library'),
+        findsOneWidget,
+      );
+      expect(
+        find.widgetWithText(NetworkDesktopCapsule, 'Download to this folder'),
+        findsOneWidget,
+      );
+      // Play shows while the pointer is on the row.
+      final play = find.descendant(
+        of: song,
+        matching: find.byType(NetworkDesktopGlyphButton),
+      );
+      bool shown() => tester
+          .widget<Visibility>(
+            find.ancestor(of: play, matching: find.byType(Visibility)),
+          )
+          .visible;
+      expect(shown(), isFalse);
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: Offset.zero);
+      await tester.pump();
+      await mouse.moveTo(tester.getCenter(song));
+      await tester.pump();
+      expect(shown(), isTrue);
+      await mouse.removePointer();
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a failed folder is a gray line with Retry', (tester) async {
+      tester.view.physicalSize = const Size(1200, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final service = _NetworkFixture()..fail = true;
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            theme: MornyeTheme.build(Brightness.light),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: NetworkStorageScreen(
+              service: service,
+              connection: const NetworkConnection(
+                id: 'nas',
+                name: 'NAS',
+                protocol: NetworkProtocol.webdav,
+                address: 'https://nas.test/music/',
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(NetworkDesktopNote), findsOneWidget);
+      service.fail = false;
+      await tester.tap(find.widgetWithText(NetworkDesktopCapsule, 'Retry'));
+      await tester.pumpAndSettle();
+      expect(find.text('Album'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('the connection form is a labeled form with push buttons', (
+      tester,
+    ) async {
+      await pumpFolder(tester, MornyeTheme.build(Brightness.dark));
+      await tester.tap(
+        find.widgetWithText(NetworkDesktopCapsule, 'Add connection'),
+      );
+      await tester.pumpAndSettle();
+      // Plain groups on the window: no cards, chips or full-width button.
+      expect(find.byType(SettingsGroup), findsNothing);
+      expect(find.byType(AppActionButton), findsNothing);
+      expect(find.byType(DesktopInfoSection), findsNWidgets(2));
+      final name = find.byKey(const ValueKey('Name'));
+      expect(tester.getSize(name).height, lessThan(30));
+      final label = find.text('Name');
+      expect(tester.widget<Text>(label).style?.fontSize, 12);
+      expect(tester.widget<Text>(label).textAlign, TextAlign.end);
+      expect(
+        tester.getTopRight(label).dx,
+        lessThan(tester.getTopLeft(name).dx),
+      );
+      final save = find.widgetWithText(DesktopPushButton, 'Connect and save');
+      final cancel = find.widgetWithText(DesktopPushButton, 'Cancel');
+      expect(tester.widget<DesktopPushButton>(save).accent, isTrue);
+      expect(tester.getCenter(cancel).dx, lessThan(tester.getCenter(save).dx));
+      expect(find.text('Encrypt connection (SMB3)'), findsOneWidget);
+
+      // The protocol pop-up switches the fields as the chips did.
+      await tester.tap(find.byType(SettingsFormPopUp));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Subsonic').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Encrypt connection (SMB3)'), findsNothing);
+      expect(find.byType(SettingsFormPopUp), findsNWidgets(2));
+
+      // Required fields still validate, and Cancel leaves without edits.
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(find.text('Enter a value.'), findsWidgets);
+      await tester.enterText(name, 'NAS');
+      await tester.pumpAndSettle();
+      await tester.tap(cancel);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Discard'), findsWidgets);
+    });
+
+    testWidgets('Material on a computer keeps its group', (tester) async {
+      await pumpFolder(tester, ThemeData(useMaterial3: true));
+      expect(find.byType(NetworkDesktopHeader), findsNothing);
+      expect(find.byType(NetworkDesktopRow), findsNothing);
+      expect(find.byType(AppActionButton), findsOneWidget);
+    });
+  });
+
+  testWidgets('a Mornye phone keeps the settings rows', (tester) async {
+    final service = _NetworkFixture();
+    await service.save(
+      const NetworkConnection(
+        id: 'nas',
+        name: 'My NAS',
+        protocol: NetworkProtocol.webdav,
+        address: 'https://nas.test/music/',
+      ),
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: MornyeTheme.build(Brightness.dark),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: NetworkStorageScreen(service: service),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(NetworkDesktopRow), findsNothing);
+    expect(find.byType(NetworkDesktopHeader), findsNothing);
+    expect(find.byType(SettingsGroup), findsWidgets);
+  });
+
   testWidgets('network browser honors external player mode', (tester) async {
     final opened = <String>[];
     final played = <PlayableMedia>[];

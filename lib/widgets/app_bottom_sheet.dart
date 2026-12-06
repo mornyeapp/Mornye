@@ -12,6 +12,8 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
+import 'package:mornye/widgets/desktop/desktop_plain_row.dart'
+    show desktopPlainRule;
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/mornye_page_sheet.dart';
 import 'package:mornye/widgets/output_waves_glyph.dart';
@@ -116,9 +118,15 @@ class AppBottomSheet extends StatelessWidget {
                 Expanded(
                   child: Text(
                     title!,
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
+                    // A Mornye computer panel's title is 15 pt bold.
+                    style: isDesktopPlatform && context.isMornye
+                        ? theme.textTheme.titleMedium?.copyWith(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                          )
+                        : theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
                   ),
                 ),
                 if (trailing != null) ...[
@@ -140,7 +148,9 @@ class AppBottomSheet extends StatelessWidget {
               subtitle!,
               maxLines: 3,
               overflow: TextOverflow.ellipsis,
+              // A Mornye computer panel's note is 12 pt.
               style: theme.textTheme.bodyMedium?.copyWith(
+                fontSize: isDesktopPlatform && context.isMornye ? 12 : null,
                 color: theme.colorScheme.onSurfaceVariant,
               ),
             ),
@@ -639,7 +649,9 @@ class AppSheetDialog extends StatelessWidget {
       ),
     );
     if (mornye && mornyeGlass) {
-      content = MornyeGlassPanel.overlay(radius: radius, child: content);
+      content = isDesktopPlatform
+          ? MornyeGlassPanel.desktopPanel(radius: radius, child: content)
+          : MornyeGlassPanel.overlay(radius: radius, child: content);
     } else if (!mornye) {
       // Desktop scrollbars normally fade out when idle. In a dialog the
       // body's bar stays visible, so a cut-off list reads as scrollable.
@@ -682,13 +694,33 @@ class AppSheetOptions extends StatelessWidget {
   final List<Widget> children;
 
   @override
-  Widget build(BuildContext context) => context.isMornye
-      ? Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: children,
-        )
-      : SettingsGroup(connected: true, children: children);
+  Widget build(BuildContext context) {
+    if (!context.isMornye) {
+      return SettingsGroup(connected: true, children: children);
+    }
+    // A computer's panel parts its rows with hairlines.
+    final rule = isDesktopPlatform
+        ? Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 24),
+            child: SizedBox(
+              height: 1,
+              child: ColoredBox(
+                color: desktopPlainRule(Theme.of(context).colorScheme),
+              ),
+            ),
+          )
+        : null;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final (index, child) in children.indexed) ...[
+          if (rule != null && index > 0) rule,
+          child,
+        ],
+      ],
+    );
+  }
 }
 
 /// Flat rows sit directly on a sheet's glass; Material keeps its ListTile,
@@ -769,7 +801,8 @@ class AppSheetOption extends StatelessWidget {
             inMutuallyExclusiveGroup: true,
             child: this.title,
           );
-    Widget adaptedIcon(Widget widget, double size) {
+    Widget adaptedIcon(Widget widget, double size, {Color? fallback}) {
+      final plain = fallback ?? scheme.primary;
       final (icon, color) = switch (widget) {
         Icon(:final icon?, :final color) => (icon, color),
         AppIcon(:final icon?, :final color) => (icon, color),
@@ -779,17 +812,76 @@ class AppSheetOption extends StatelessWidget {
         return Icon(
           mornyeIconFor(icon),
           size: size,
-          color: enabled ? color ?? scheme.primary : theme.disabledColor,
+          color: enabled ? color ?? plain : theme.disabledColor,
         );
       }
       // A drawn glyph takes the row's size and color as an icon does.
       if (widget case OutputWavesGlyph(:final color)) {
         return OutputWavesGlyph(
           size: size,
-          color: enabled ? color ?? scheme.primary : theme.disabledColor,
+          color: enabled ? color ?? plain : theme.disabledColor,
         );
       }
       return widget;
+    }
+
+    if (isDesktopPlatform) {
+      // A computer's panel row: 16 pt gray glyph, 13 pt title, 11 pt note.
+      return CupertinoButton(
+        onPressed: enabled ? onTap : null,
+        minimumSize: Size.zero,
+        padding:
+            contentPadding ??
+            const EdgeInsets.symmetric(horizontal: 24, vertical: 7),
+        child: Row(
+          children: [
+            if (leading != null)
+              SizedBox(
+                width: 30,
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: adaptedIcon(
+                    leading!,
+                    16,
+                    fallback: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  DefaultTextStyle(
+                    style: theme.textTheme.bodyMedium!.copyWith(
+                      fontSize: 13,
+                      height: 16 / 13,
+                      color: enabled ? scheme.onSurface : theme.disabledColor,
+                    ),
+                    child: title,
+                  ),
+                  if (subtitle != null) ...[
+                    const SizedBox(height: 1),
+                    DefaultTextStyle(
+                      style: theme.textTheme.bodySmall!.copyWith(
+                        fontSize: 11,
+                        height: 14 / 11,
+                        color: enabled
+                            ? scheme.onSurfaceVariant
+                            : theme.disabledColor,
+                      ),
+                      child: subtitle!,
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            if (trailing != null) ...[
+              const SizedBox(width: 12),
+              adaptedIcon(trailing, 14, fallback: scheme.onSurfaceVariant),
+            ],
+          ],
+        ),
+      );
     }
 
     return CupertinoButton(

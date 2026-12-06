@@ -44,6 +44,9 @@ int _compareReleaseDates(String? first, String? second) {
   return secondDate.compareTo(firstDate);
 }
 
+/// A disc or track number; 0 or below is how a missing one is saved.
+int? _known(int? number) => number != null && number > 0 ? number : null;
+
 /// The key of a user playlist in [collectionTrackSortsProvider]; Liked Songs
 /// and the Wishlist use `loved` and `wishlist`.
 String playlistTrackSortKey(String playlistId) => 'playlist:$playlistId';
@@ -51,9 +54,6 @@ String playlistTrackSortKey(String playlistId) => 'playlist:$playlistId';
 typedef _Compare = int Function(CollectionTrackEntry a, CollectionTrackEntry b);
 
 int _byName(String a, String b) => compareNaturally(a.trim(), b.trim());
-
-/// A disc or track number that is missing or not positive is unknown.
-int? _known(int? number) => number != null && number > 0 ? number : null;
 
 /// Sorts after every real track number.
 const _unnumbered = 1 << 30;

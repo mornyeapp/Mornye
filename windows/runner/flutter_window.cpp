@@ -1,11 +1,15 @@
 #include "flutter_window.h"
 
+#include <commctrl.h>
+#include <dwmapi.h>
 #include <flutter/standard_method_codec.h>
 #include <shellapi.h>
+#include <tlhelp32.h>
 #include <windowsx.h>
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <optional>
 #include <string>
 #include <variant>
@@ -26,6 +30,116 @@ constexpr int kMiniPlayerScreenInset = 16;
 constexpr UINT_PTR kStartupRedrawTimer = 0x4D52;
 constexpr UINT kStartupRedrawIntervalMs = 250;
 constexpr int kStartupRedraws = 8;
+
+// DWM window attributes, by number so older SDKs build. The two colors need
+// Windows 11; earlier systems refuse them and keep their own caption.
+constexpr DWORD kDwmUseImmersiveDarkMode = 20;
+constexpr DWORD kDwmBorderColor = 34;
+constexpr DWORD kDwmCaptionColor = 35;
+
+// Flutter turns semantics on when any program asks the view for an
+// accessibility object, and its bridge can then crash on an update
+// (flutter/flutter#175041). Only a screen reader gets the answer.
+constexpr UINT_PTR kAccessibilityGateId = 0x4D41;
+constexpr ULONGLONG kAssistiveCheckIntervalMs = 2000;
+constexpr LONG kUiaRootObjectId = -25;
+
+// Narrator, Voice Access, NVDA, JAWS and ZoomText, by process name. The
+// system's screen reader flag is not trusted: it can stay set with none.
+constexpr const wchar_t* kScreenReaders[] = {
+    L"Narrator.exe", L"VoiceAccess.exe", L"nvda.exe", L"jfw.exe", L"Zt.exe"};
+
+// The first of |kScreenReaders| that runs, or null.
+const wchar_t* RunningScreenReader() {
+  const HANDLE snapshot = ::CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+  if (snapshot == INVALID_HANDLE_VALUE) return nullptr;
+  PROCESSENTRY32W entry = {};
+  entry.dwSize = sizeof(entry);
+  const wchar_t* found = nullptr;
+  for (BOOL more = ::Process32FirstW(snapshot, &entry);
+       more && found == nullptr; more = ::Process32NextW(snapshot, &entry)) {
+    for (const wchar_t* reader : kScreenReaders) {
+      if (::_wcsicmp(entry.szExeFile, reader) == 0) found = reader;
+    }
+  }
+  ::CloseHandle(snapshot);
+  return found;
+}
+
+// Appends a line to mornye-accessibility.log in the temp folder, so a crash
+// report can say what the gate decided and why.
+void LogAccessibility(const std::wstring& text) {
+  wchar_t path[MAX_PATH];
+  const DWORD length = ::GetTempPathW(MAX_PATH, path);
+  if (length == 0 || length > MAX_PATH - 32) return;
+  ::wcscat_s(path, L"mornye-accessibility.log");
+  const HANDLE file =
+      ::CreateFileW(path, FILE_APPEND_DATA, FILE_SHARE_READ, nullptr,
+                    OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+  if (file == INVALID_HANDLE_VALUE) return;
+  SYSTEMTIME now;
+  ::GetSystemTime(&now);
+  char line[320];
+  const int size =
+      ::_snprintf_s(line, sizeof(line), _TRUNCATE,
+                    "%04hu-%02hu-%02huT%02hu:%02hu:%02huZ pid=0x%lX %ls\r\n",
+                    now.wYear, now.wMonth, now.wDay, now.wHour, now.wMinute,
+                    now.wSecond, ::GetCurrentProcessId(), text.c_str());
+  DWORD written = 0;
+  if (size > 0) {
+    ::WriteFile(file, line, static_cast<DWORD>(size), &written, nullptr);
+  }
+  ::CloseHandle(file);
+}
+
+// MORNYE_ACCESSIBILITY=1 or 0 overrides the check.
+bool AccessibilityWanted() {
+  static ULONGLONG checked_at = 0;
+  static bool wanted = false;
+  static std::wstring logged;
+  const ULONGLONG now = ::GetTickCount64();
+  if (checked_at != 0 && now - checked_at < kAssistiveCheckIntervalMs) {
+    return wanted;
+  }
+  checked_at = now;
+  wchar_t forced[8];
+  const DWORD length =
+      ::GetEnvironmentVariableW(L"MORNYE_ACCESSIBILITY", forced, 8);
+  std::wstring reason;
+  if (length == 1 && (forced[0] == L'1' || forced[0] == L'0')) {
+    wanted = forced[0] == L'1';
+    reason = wanted ? L"MORNYE_ACCESSIBILITY=1" : L"MORNYE_ACCESSIBILITY=0";
+  } else {
+    const wchar_t* reader = RunningScreenReader();
+    wanted = reader != nullptr;
+    reason = wanted ? reader : L"no screen reader";
+  }
+  BOOL flag = FALSE;
+  ::SystemParametersInfoW(SPI_GETSCREENREADER, 0, &flag, 0);
+  const std::wstring entry =
+      std::wstring(wanted ? L"answered: " : L"refused: ") + reason +
+      (flag ? L", screen reader flag on" : L", screen reader flag off");
+  if (entry != logged) {
+    logged = entry;
+    LogAccessibility(entry);
+  }
+  return wanted;
+}
+
+LRESULT CALLBACK AccessibilityGate(HWND window, UINT message, WPARAM wparam,
+                                   LPARAM lparam, UINT_PTR id, DWORD_PTR) {
+  if (message == WM_GETOBJECT) {
+    // Only the lower 32 bits of lparam hold the object id.
+    const DWORD object_id = static_cast<DWORD>(static_cast<DWORD_PTR>(lparam));
+    const bool asks_for_tree =
+        object_id == static_cast<DWORD>(OBJID_CLIENT) ||
+        object_id == static_cast<DWORD>(kUiaRootObjectId);
+    if (asks_for_tree && !AccessibilityWanted()) return 0;
+  } else if (message == WM_NCDESTROY) {
+    ::RemoveWindowSubclass(window, AccessibilityGate, id);
+  }
+  return ::DefSubclassProc(window, message, wparam, lparam);
+}
 
 // Reads a number from the call arguments, or |fallback| when it is missing.
 double NumberArgument(const flutter::EncodableValue* arguments,
@@ -102,6 +216,14 @@ bool FlutterWindow::OnCreate() {
   if (!flutter_controller_->engine() || !flutter_controller_->view()) {
     return false;
   }
+  // Plugins and SetChildContent (especially SetFocus) can cause synchronous
+  // WM_GETOBJECT requests. Once enabled, Flutter keeps semantics on.
+  const HWND view = flutter_controller_->view()->GetNativeWindow();
+  const BOOL gated =
+      ::SetWindowSubclass(view, AccessibilityGate, kAccessibilityGateId, 0);
+  LogAccessibility(gated ? L"gate installed before plugins and focus"
+                         : L"gate not installed");
+
   RegisterPlugins(flutter_controller_->engine());
   dolby_media_players_ = std::make_unique<DolbyMediaPlayers>(
       flutter_controller_->engine()->messenger());
@@ -156,7 +278,8 @@ bool FlutterWindow::OnCreate() {
         taskbar_controls_->Update(std::move(state));
         result->Success();
       });
-  SetChildContent(flutter_controller_->view()->GetNativeWindow());
+  SetChildContent(view);
+  LogAccessibility(L"SetChildContent returned");
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
     this->Show();
@@ -301,6 +424,13 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     case WM_FONTCHANGE:
       flutter_controller_->engine()->ReloadSystemFonts();
       break;
+    case WM_DWMCOLORIZATIONCOLORCHANGED:
+      // A system theme change would put the system's caption back.
+      if (title_bar_color_) {
+        ApplyTitleBarColor();
+        return 0;
+      }
+      break;
     case WM_GETMINMAXINFO: {
       // The mini player is far smaller than the full layouts' minimum.
       if (mini_player_ || window_mode_ == "fullscreen") {
@@ -353,6 +483,11 @@ void FlutterWindow::HandleWindowCall(
     result->Success();
   } else if (method == "zoomWindow" || method == "titleBarDoubleClick") {
     ZoomWindow();
+    result->Success();
+  } else if (method == "setTitleBarColor") {
+    SetTitleBarColor(
+        static_cast<int>(NumberArgument(call.arguments(), "color", 0)),
+        BoolArgument(call.arguments(), "dark"));
     result->Success();
   } else if (method == "closeWindow") {
     result->Success();
@@ -537,4 +672,29 @@ void FlutterWindow::ZoomWindow() {
   if (window_mode_ != "fullscreen" && !mini_player_) {
     ShowWindow(GetHandle(), IsZoomed(GetHandle()) ? SW_RESTORE : SW_MAXIMIZE);
   }
+}
+
+void FlutterWindow::SetTitleBarColor(int rgb, bool dark) {
+  const bool repaint = !title_bar_color_ || title_bar_dark_ != dark;
+  title_bar_color_ = RGB((rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF);
+  title_bar_dark_ = dark;
+  ApplyTitleBarColor();
+  // Windows 10 repaints its caption only when the frame changes.
+  if (repaint && GetHandle() != nullptr) {
+    SetWindowPos(GetHandle(), nullptr, 0, 0, 0, 0,
+                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE |
+                     SWP_FRAMECHANGED);
+  }
+}
+
+void FlutterWindow::ApplyTitleBarColor() {
+  const HWND hwnd = GetHandle();
+  if (hwnd == nullptr || !title_bar_color_) {
+    return;
+  }
+  const BOOL dark = title_bar_dark_ ? TRUE : FALSE;
+  const COLORREF color = *title_bar_color_;
+  DwmSetWindowAttribute(hwnd, kDwmUseImmersiveDarkMode, &dark, sizeof(dark));
+  DwmSetWindowAttribute(hwnd, kDwmCaptionColor, &color, sizeof(color));
+  DwmSetWindowAttribute(hwnd, kDwmBorderColor, &color, sizeof(color));
 }

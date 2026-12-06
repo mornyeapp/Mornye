@@ -139,6 +139,11 @@ String normalizeLookupText(String? value) {
   return (value ?? '').trim().toLowerCase();
 }
 
+String libraryAlbumKey(String? album, String? albumArtist, String? artist) {
+  final owner = (albumArtist ?? '').trim().isEmpty ? artist : albumArtist;
+  return '${normalizeLookupText(album)}|${normalizeLookupText(owner)}';
+}
+
 String albumLookupKey(String key, String? albumName) {
   if (albumName == null || key.isEmpty) return key;
   final album = normalizeLookupText(albumName);
@@ -412,6 +417,37 @@ Future<void> addColumnIfMissing(
   }
 }
 
+/// Replaces every row of [table] with [rows] read from a backup, in pages.
+/// Only the table's own columns are written, and only text, numbers and null.
+Future<void> replaceRowsFromBackup(
+  DatabaseExecutor db,
+  String table,
+  Iterable<Map<String, Object?>> rows,
+) async {
+  final columns = {
+    for (final column in await db.rawQuery('PRAGMA table_info($table)'))
+      column['name']! as String,
+  };
+  await db.delete(table);
+  var batch = db.batch();
+  var queued = 0;
+  for (final row in rows) {
+    final values = {
+      for (final MapEntry(:key, :value) in row.entries)
+        if (columns.contains(key) &&
+            (value == null || value is num || value is String))
+          key: value,
+    };
+    if (values.isEmpty) continue;
+    batch.insert(table, values);
+    if (++queued % 1000 == 0) {
+      await batch.commit(noResult: true);
+      batch = db.batch();
+    }
+  }
+  await batch.commit(noResult: true);
+}
+
 /// Rewrites every row of [table] by id with [values] computed from its
 /// [columns], in one batch.
 Future<void> backfillRows(
@@ -679,8 +715,9 @@ Future<Map<String, String>> findPhysicalFileRowIdsByPath(
 Future<void> backfillPathKeys(
   Database db,
   String sourceTable,
-  String keyTable,
-) async {
+  String keyTable, {
+  bool networkOnly = false,
+}) async {
   // One SAF path can expand into dozens of aliases. A library-wide batch
   // duplicates all of them in Dart and the platform channel during upgrades.
   // Keep reads/writes bounded and leave correct keys untouched to avoid
@@ -688,10 +725,14 @@ Future<void> backfillPathKeys(
   const pageSize = 250;
   String? lastId;
   while (true) {
+    final conditions = [
+      if (networkOnly) "file_path GLOB 'network://*'",
+      if (lastId != null) 'id > ?',
+    ];
     final rows = await db.query(
       sourceTable,
       columns: ['id', 'file_path'],
-      where: lastId == null ? null : 'id > ?',
+      where: conditions.isEmpty ? null : conditions.join(' AND '),
       whereArgs: lastId == null ? null : [lastId],
       orderBy: 'id',
       limit: pageSize,

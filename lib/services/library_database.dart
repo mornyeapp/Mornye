@@ -186,15 +186,15 @@ class LibraryDatabase {
     );
   }
 
-  /// Lyrics keeps a disposable cache beside the authoritative song indexes.
-  Future<Database> openLyricsSearchDatabase() async {
+  /// The library connection with download history attached as history_db.
+  Future<Database> openWithHistory() async {
     final db = await database;
     await _ensureHistoryAttached(db);
     return db;
   }
 
   Future<void> invalidateLyricsSearch(String path) async {
-    final db = await openLyricsSearchDatabase();
+    final db = await openWithHistory();
     await LibraryLyricsSearchStore.invalidateStored(db, path);
   }
 
@@ -241,7 +241,7 @@ class LibraryDatabase {
     String? albumArtist,
     String artistName,
   ) {
-    return '${normalizeLookupText(albumName)}|${normalizeLookupText(albumArtist ?? artistName)}';
+    return sqlite.libraryAlbumKey(albumName, albumArtist, artistName);
   }
 
   /// Removes rows from one source whose normalized path keys already exist in

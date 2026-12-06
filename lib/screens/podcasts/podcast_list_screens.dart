@@ -3,12 +3,16 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/podcast_provider.dart';
 import 'package:mornye/theme/app_tokens.dart';
+import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/widgets/animation_utils.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_refresh_indicator.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
+import 'package:mornye/widgets/desktop/desktop_media_row.dart';
+import 'package:mornye/widgets/desktop/network_desktop_list.dart';
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/podcasts/podcast_common.dart';
@@ -40,7 +44,7 @@ class PodcastLatestScreen extends ConsumerWidget {
             else if (views.isEmpty)
               SliverFillRemaining(
                 hasScrollBody: false,
-                child: EmptyState(
+                child: PodcastEmptyNote(
                   icon: Icons.podcasts,
                   title: context.l10n.podcastEmptyTitle,
                   message: context.l10n.podcastEmptyMessage,
@@ -69,7 +73,7 @@ class PodcastEpisodeSliver extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SliverPadding(
-    padding: EdgeInsets.symmetric(horizontal: wideListInset(context)),
+    padding: _podcastListPadding(context),
     sliver: SliverList.builder(
       itemCount: views.length,
       itemBuilder: (context, index) => TrackCardSegment.at(
@@ -87,22 +91,41 @@ class PodcastEpisodeSliver extends StatelessWidget {
   );
 }
 
-/// A lazy connected run of shows found by a search or the chart.
+/// A list's side padding: the wide column, and on a Mornye computer the
+/// Downloads page's gutter as well.
+EdgeInsetsGeometry _podcastListPadding(BuildContext context) =>
+    context.isMornye && isDesktopPlatform
+    ? EdgeInsetsDirectional.only(
+        start: desktopMediaListInset(context, detail: false),
+        end: desktopMediaListInset(context, detail: false) - 8,
+      )
+    : EdgeInsets.symmetric(horizontal: wideListInset(context));
+
+/// A lazy connected run of shows found by a search or the chart. A
+/// [ranked] chart numbers its rows on a Mornye computer.
 class PodcastShowSliver extends StatelessWidget {
-  const PodcastShowSliver({super.key, required this.results});
+  const PodcastShowSliver({
+    super.key,
+    required this.results,
+    this.ranked = false,
+  });
 
   final List<PodcastSearchResult> results;
+  final bool ranked;
 
   @override
   Widget build(BuildContext context) => SliverPadding(
-    padding: EdgeInsets.symmetric(horizontal: wideListInset(context)),
+    padding: _podcastListPadding(context),
     sliver: SliverList.builder(
       itemCount: results.length,
       itemBuilder: (context, index) => TrackCardSegment.at(
         key: ValueKey(results[index].feedUrl),
         index: index,
         count: results.length,
-        child: PodcastShowRow(result: results[index]),
+        child: PodcastShowRow(
+          result: results[index],
+          rank: ranked ? index + 1 : null,
+        ),
       ),
     ),
   );
@@ -120,16 +143,44 @@ class PodcastDirectoryErrorState extends StatelessWidget {
   final VoidCallback onRetry;
 
   @override
-  Widget build(BuildContext context) => EmptyState(
-    icon: Icons.cloud_off_outlined,
-    title: podcastDirectoryErrorText(context, error),
-    action: ExpressiveButton(
-      tonal: true,
-      onPressed: onRetry,
-      icon: const AppIcon(Icons.refresh),
-      child: Text(context.l10n.podcastTryAgain),
-    ),
-  );
+  Widget build(BuildContext context) => context.isMornye && isDesktopPlatform
+      ? NetworkDesktopNote(
+          message: podcastDirectoryErrorText(context, error),
+          action: NetworkDesktopCapsule(
+            label: context.l10n.podcastTryAgain,
+            onPressed: onRetry,
+          ),
+        )
+      : EmptyState(
+          icon: Icons.cloud_off_outlined,
+          title: podcastDirectoryErrorText(context, error),
+          action: ExpressiveButton(
+            tonal: true,
+            onPressed: onRetry,
+            icon: const AppIcon(Icons.refresh),
+            child: Text(context.l10n.podcastTryAgain),
+          ),
+        );
+}
+
+/// An empty list: the phone's [EmptyState], or on a Mornye computer a
+/// short centered gray line with the message under it.
+class PodcastEmptyNote extends StatelessWidget {
+  const PodcastEmptyNote({
+    super.key,
+    required this.icon,
+    required this.title,
+    this.message,
+  });
+
+  final IconData icon;
+  final String title;
+  final String? message;
+
+  @override
+  Widget build(BuildContext context) => context.isMornye && isDesktopPlatform
+      ? NetworkDesktopNote(message: title, detail: message)
+      : EmptyState(icon: icon, title: title, message: message);
 }
 
 /// Every followed show as a grid of covers.
@@ -182,13 +233,13 @@ class PodcastChartScreen extends ConsumerWidget {
           if (results != null && results.isEmpty)
             SliverFillRemaining(
               hasScrollBody: false,
-              child: EmptyState(
+              child: PodcastEmptyNote(
                 icon: Icons.podcasts,
                 title: context.l10n.podcastEmptyTitle,
               ),
             )
           else if (results != null)
-            PodcastShowSliver(results: results)
+            PodcastShowSliver(results: results, ranked: true)
           else if (chart.hasError)
             SliverFillRemaining(
               hasScrollBody: false,

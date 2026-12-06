@@ -116,6 +116,7 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
   // Side capsules move between backdrop batches; keep their lenses mounted.
   final _leadingSurfaceKey = GlobalKey();
   final _searchSurfaceKey = GlobalKey();
+  final _frostedBackdropKey = BackdropKey();
   Widget? _player;
   bool? _playerCompact;
   String? _cachedLabelText;
@@ -389,7 +390,10 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
                                 // While folding, a capsule crosses the tab bar
                                 // and needs a backdrop sample of its own.
                                 child: amount == 1
-                                    ? surface
+                                    ? BackdropGroup(
+                                        backdropKey: _frostedBackdropKey,
+                                        child: surface,
+                                      )
                                     : GlassBackdropGroup(child: surface),
                               ),
                             ),
@@ -406,14 +410,14 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
               );
             }
 
-            // Only non-overlapping surfaces share a backdrop: the player, the
-            // tabs and, at rest, the side capsules. Frosted capsules stay out
-            // of the blur group, since they cross the tab bar while folding.
+            // Keep the player's and tabs' blur group stable through the fold.
+            // The side capsules join once they sit clear of the player.
             return GlassBackdropGroup(
               child: Stack(
                 clipBehavior: Clip.none,
                 children: [
                   BackdropGroup(
+                    backdropKey: _frostedBackdropKey,
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       // Laid out top to bottom, but painted bottom first: the

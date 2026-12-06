@@ -210,6 +210,7 @@ public class AudioServicePlugin implements FlutterPlugin, ActivityAware {
 
     private static final String CHANNEL_CLIENT = "com.ryanheise.audio_service.client.methods";
     private static final String CHANNEL_HANDLER = "com.ryanheise.audio_service.handler.methods";
+    private static final String CHANNEL_BROWSER_START = "com.ryanheise.audio_service.browser.start";
     private static final String DESCRIPTION_METADATA = "com.ryanheise.audio_service.metadata";
 
     private static final Set<ClientInterface> clientInterfaces = new HashSet<>();
@@ -379,6 +380,7 @@ public class AudioServicePlugin implements FlutterPlugin, ActivityAware {
             System.out.println("### destroying audio handler interface");
             audioHandlerInterface.destroy();
             audioHandlerInterface = null;
+            flutterReady = false;
             // The listener belongs to this engine. A service can be recreated
             // while its Activity keeps the engine and handler alive.
             AudioService.init(null);
@@ -615,6 +617,7 @@ public class AudioServicePlugin implements FlutterPlugin, ActivityAware {
         private final Handler handler = new Handler(Looper.getMainLooper());
         private final ExecutorService mediaWorker = Executors.newSingleThreadExecutor();
         private volatile boolean destroyed;
+        private boolean browserStartPending;
         private List<MethodInvocation> methodInvocationQueue = new LinkedList<MethodInvocation>();
 
         public AudioHandlerInterface(BinaryMessenger messenger) {
@@ -639,34 +642,73 @@ public class AudioServicePlugin implements FlutterPlugin, ActivityAware {
 
         @Override
         public void onLoadChildren(final String parentMediaId, final MediaBrowserServiceCompat.Result<List<MediaBrowserCompat.MediaItem>> result, Bundle options) {
-            if (audioHandlerInterface != null) {
-                Map<String, Object> args = new HashMap<>();
-                args.put("parentMediaId", parentMediaId);
-                args.put("options", bundleToMap(options));
-                audioHandlerInterface.invokeMethod("getChildren", args, new MethodChannel.Result() {
+            if (destroyed) {
+                result.sendResult(null);
+                return;
+            }
+            Map<String, Object> args = new HashMap<>();
+            args.put("parentMediaId", parentMediaId);
+            args.put("options", bundleToMap(options));
+            result.detach();
+            invokeMethod("getChildren", args, new MethodChannel.Result() {
+                @Override
+                public void error(String errorCode, String errorMessage, Object errorDetails) {
+                    Log.w("AudioService", "Could not load browser children: " + errorCode + " " + errorMessage);
+                    result.sendResult(null);
+                }
+
+                @Override
+                public void notImplemented() {
+                    result.sendResult(null);
+                }
+
+                @Override
+                public void success(Object obj) {
+                    List<MediaBrowserCompat.MediaItem> mediaItems = new ArrayList<>();
+                    try {
+                        Map<?, ?> response = (Map<?, ?>)obj;
+                        @SuppressWarnings("unchecked") List<Map<?, ?>> rawMediaItems = (List<Map<?, ?>>)response.get("children");
+                        for (Map<?, ?> rawMediaItem : rawMediaItems) {
+                            mediaItems.add(rawToMediaItem(rawMediaItem));
+                        }
+                    } catch (RuntimeException e) {
+                        Log.w("AudioService", "Could not build browser children", e);
+                        result.sendResult(null);
+                        return;
+                    }
+                    result.sendResult(mediaItems);
+                }
+            });
+            if (!flutterReady && !browserStartPending) {
+                // The phone can already be open with no restored queue. In
+                // that case Dart initializes playback only when it is needed.
+                browserStartPending = true;
+                new MethodChannel(messenger, CHANNEL_BROWSER_START).invokeMethod("start", null, new Result() {
                     @Override
-                    public void error(String errorCode, String errorMessage, Object errorDetails) {
-                        result.sendError(new Bundle());
+                    public void success(Object value) {
+                        browserStartPending = false;
+                    }
+
+                    @Override
+                    public void error(String code, String message, Object details) {
+                        browserStartPending = false;
+                        failPendingBrowses();
                     }
 
                     @Override
                     public void notImplemented() {
-                        result.sendError(new Bundle());
-                    }
-
-                    @Override
-                    public void success(Object obj) {
-                        Map<?, ?> response = (Map<?, ?>)obj;
-                        @SuppressWarnings("unchecked") List<Map<?, ?>> rawMediaItems = (List<Map<?, ?>>)response.get("children");
-                        List<MediaBrowserCompat.MediaItem> mediaItems = new ArrayList<>();
-                        for (Map<?, ?> rawMediaItem : rawMediaItems) {
-                            mediaItems.add(rawToMediaItem(rawMediaItem));
-                        }
-                        result.sendResult(mediaItems);
+                        error("unavailable", null, null);
                     }
                 });
             }
-            result.detach();
+        }
+
+        private void failPendingBrowses() {
+            methodInvocationQueue.removeIf(call -> {
+                if (!"getChildren".equals(call.method)) return false;
+                call.result.error("unavailable", "Playback service unavailable", null);
+                return true;
+            });
         }
 
         @Override
@@ -826,7 +868,12 @@ public class AudioServicePlugin implements FlutterPlugin, ActivityAware {
         private void invokeMediaItemMethod(String method, MediaDescriptionCompat description, Integer index) {
             MediaMetadataCompat metadata = AudioService.getMediaMetadata(description.getMediaId());
             if (metadata == null && description.getExtras() != null) {
-                metadata = description.getExtras().getParcelable(DESCRIPTION_METADATA);
+                Object stored = description.getExtras().getParcelable(DESCRIPTION_METADATA);
+                if (stored instanceof android.media.MediaMetadata) {
+                    metadata = MediaMetadataCompat.fromMediaMetadata(stored);
+                } else if (stored instanceof MediaMetadataCompat) {
+                    metadata = (MediaMetadataCompat)stored;
+                }
             }
             if (metadata != null) {
                 sendMediaItemMethod(method, mediaMetadata2raw(metadata), index);
@@ -1153,6 +1200,7 @@ public class AudioServicePlugin implements FlutterPlugin, ActivityAware {
 
         private void destroy() {
             destroyed = true;
+            failPendingBrowses();
             channel.setMethodCallHandler(null);
             mediaWorker.shutdown();
             if (silenceAudioTrack != null)
@@ -1267,10 +1315,6 @@ public class AudioServicePlugin implements FlutterPlugin, ActivityAware {
         return raw;
     }
 
-    private static MediaMetadataCompat createMediaMetadata(Map<?, ?> rawMediaItem) {
-        return createMediaMetadata(rawMediaItem, AudioService.instance);
-    }
-
     private static MediaMetadataCompat createMediaMetadata(Map<?, ?> rawMediaItem, AudioService service) {
        //noinspection unchecked
        return service.createMediaMetadata(
@@ -1320,13 +1364,18 @@ public class AudioServicePlugin implements FlutterPlugin, ActivityAware {
     }
 
     private static MediaBrowserCompat.MediaItem rawToMediaItem(Map<?, ?> rawMediaItem) {
-        MediaMetadataCompat mediaMetadata = createMediaMetadata(rawMediaItem);
+        return rawToMediaItem(rawMediaItem, AudioService.instance);
+    }
+
+    static MediaBrowserCompat.MediaItem rawToMediaItem(Map<?, ?> rawMediaItem, AudioService service) {
+        MediaMetadataCompat mediaMetadata = createMediaMetadata(rawMediaItem, service);
         MediaDescriptionCompat description = addExtrasToMediaDescription(mediaMetadata.getDescription(), (Map<?, ?>)rawMediaItem.get("extras"));
         // Browser descriptions can outlive the bounded server cache. Keep their
         // metadata with the returned item instead of retaining every browsed ID.
         Bundle extras = new Bundle();
         if (description.getExtras() != null) extras.putAll(description.getExtras());
-        extras.putParcelable(DESCRIPTION_METADATA, mediaMetadata);
+        // Other processes can only be expected to load framework parcelables.
+        extras.putParcelable(DESCRIPTION_METADATA, (android.media.MediaMetadata)mediaMetadata.getMediaMetadata());
         description = new MediaDescriptionCompat.Builder()
                 .setMediaId(description.getMediaId())
                 .setTitle(description.getTitle())

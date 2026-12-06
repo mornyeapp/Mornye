@@ -1,3 +1,4 @@
+import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/unified_library_item.dart';
@@ -5,6 +6,7 @@ import 'package:mornye/services/audio_analysis_jobs.dart';
 import 'package:mornye/services/hires_check_service.dart';
 import 'package:mornye/services/network_audio_analysis_input.dart';
 import 'package:mornye/theme/app_tokens.dart';
+import 'package:mornye/theme/mornye_icons.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/file_access.dart';
 import 'package:mornye/utils/string_utils.dart';
@@ -14,10 +16,13 @@ import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/app_progress_indicator.dart';
+import 'package:mornye/widgets/desktop/desktop_info_section.dart';
+import 'package:mornye/widgets/desktop/desktop_plain_row.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/hires_check_card.dart';
 import 'package:mornye/widgets/hires_report_content.dart';
 import 'package:mornye/widgets/hires_report_view.dart';
+import 'package:mornye/widgets/settings_form.dart' show SettingsFormPushButton;
 import 'package:share_plus/share_plus.dart';
 
 /// The songs among [items] the check can read: FLAC and WAV files.
@@ -223,12 +228,11 @@ class _HiResBatchCheckState extends State<HiResBatchCheck> {
     final l10n = context.l10n;
     final tokens = context.tokens;
     final mornye = context.isMornye;
+    final info = desktopInfoLayout(context);
     final total = _entries.length;
-    final secondary = TextStyle(
-      color: cs.onSurfaceVariant,
-      fontSize: 15,
-      height: 1.35,
-    );
+    final secondary = info
+        ? desktopInfoNoteStyle(context)
+        : TextStyle(color: cs.onSurfaceVariant, fontSize: 15, height: 1.35);
     return CustomScrollView(
       controller: widget.controller,
       shrinkWrap: _entries.length <= 8,
@@ -255,7 +259,7 @@ class _HiResBatchCheckState extends State<HiResBatchCheck> {
                         l10n.hiResBatchProgress(_current + 1, total),
                         style: secondary,
                       ),
-                      const SizedBox(height: 10),
+                      SizedBox(height: info ? 8 : 10),
                       AppProgressIndicator.linear(value: _current / total),
                     ],
                   ),
@@ -288,7 +292,9 @@ class _HiResBatchCheckState extends State<HiResBatchCheck> {
           itemBuilder: (context, index) => Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: _row(context, index, _entries[index]),
+            children: info
+                ? _desktopRow(context, index, _entries[index])
+                : _row(context, index, _entries[index]),
           ),
         ),
         if (_done && _entries.any((entry) => entry.result != null))
@@ -300,7 +306,15 @@ class _HiResBatchCheckState extends State<HiResBatchCheck> {
                 tokens.gapXl,
                 0,
               ),
-              child: mornye
+              child: info
+                  ? Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: SettingsFormPushButton(
+                        title: l10n.hiResReportShare,
+                        onPressed: _share,
+                      ),
+                    )
+                  : mornye
                   ? AppActionButton(
                       outlined: true,
                       tonal: true,
@@ -319,6 +333,98 @@ class _HiResBatchCheckState extends State<HiResBatchCheck> {
         SliverToBoxAdapter(child: SizedBox(height: tokens.gapLg)),
       ],
     );
+  }
+
+  /// A plain list row of a computer's info window: a 16pt gray glyph, the
+  /// title with its legend dot, the outcome in 11pt and a small disclosure.
+  List<Widget> _desktopRow(BuildContext context, int index, _Entry entry) {
+    final cs = Theme.of(context).colorScheme;
+    final l10n = context.l10n;
+    final content = _content(entry);
+    final result = entry.result;
+    final reading = index == _current;
+    final waiting = index > _current;
+    final expanded = content != null && _expandedId == entry.item.id;
+    final IconData icon;
+    final String status;
+    var statusColor = cs.onSurfaceVariant;
+    if (content != null) {
+      icon = context.adaptiveIcon(HiResLevelIcon.iconOf(content.level));
+      status = content.title;
+      if (content.level == HiResLevel.warning ||
+          content.level == HiResLevel.bad) {
+        statusColor = cs.error;
+      }
+    } else if (reading) {
+      icon = CupertinoIcons.waveform;
+      status = l10n.hiResBatchReading;
+    } else if (waiting) {
+      icon = CupertinoIcons.clock;
+      status = l10n.hiResBatchWaiting;
+    } else {
+      icon = CupertinoIcons.exclamationmark_circle;
+      status = _failure(entry);
+      statusColor = cs.error;
+    }
+    final slot = _showsChart ? entry.slot : null;
+    final color = slot == null ? null : HiResSongColors.of(context, slot);
+    final gutter = context.tokens.gapXl;
+    return [
+      Padding(
+        padding: EdgeInsets.symmetric(horizontal: gutter),
+        child: DesktopPlainRow(
+          icon: icon,
+          title: entry.item.trackName,
+          // The dot is the chart's legend: the song's line has this color.
+          titleTrailing: color == null
+              ? null
+              : ExcludeSemantics(
+                  child: Container(
+                    width: 8,
+                    height: 8,
+                    decoration: BoxDecoration(
+                      color: color,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                ),
+          footer: Text(
+            status,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: desktopInfoNoteStyle(
+              context,
+            ).copyWith(fontSize: 11, height: 14 / 11, color: statusColor),
+          ),
+          trailing: reading && content == null
+              ? const AppLoadingIndicator(size: 12, strokeWidth: 1.5)
+              : content == null
+              ? null
+              : Icon(
+                  expanded
+                      ? CupertinoIcons.chevron_up
+                      : CupertinoIcons.chevron_down,
+                  size: 12,
+                  color: cs.onSurfaceVariant,
+                ),
+          rule: !expanded && index < _entries.length - 1,
+          onTap: content == null
+              ? null
+              : () => setState(
+                  () => _expandedId = expanded ? null : entry.item.id,
+                ),
+        ),
+      ),
+      if (expanded && result != null)
+        Padding(
+          padding: EdgeInsetsDirectional.fromSTEB(gutter + 30, 4, gutter, 16),
+          child: HiResReportView(
+            result: result,
+            report: result.report!,
+            spectrumColor: color,
+          ),
+        ),
+    ];
   }
 
   List<Widget> _row(BuildContext context, int index, _Entry entry) {

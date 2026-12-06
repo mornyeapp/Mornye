@@ -1248,6 +1248,15 @@ class _MainShellState extends ConsumerState<MainShell>
               preloadKeys: isAndroidTv
                   ? const {}
                   : {const ValueKey('tab-search')},
+              // A phone cross-fades its tabs as the platform's music app
+              // does, briefly, so the glass bar's backdrop settles soon.
+              fade: context.isMornye && !isDesktopPlatform && !isAndroidTv
+                  ? AppMotion.effectsFast(
+                      context,
+                      const AppMotionSpec(Duration.zero, Curves.linear),
+                      mornye: MornyeMotion.effectsFast,
+                    )
+                  : null,
               children: [
                 for (var index = 0; index < tabs.length; index++)
                   KeyedSubtree(

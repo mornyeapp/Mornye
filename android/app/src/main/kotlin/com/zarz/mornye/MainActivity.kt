@@ -7,8 +7,11 @@ import android.content.IntentFilter
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.media.AudioManager
+import android.media.session.MediaController
 import android.os.Build
 import android.os.Bundle
+import android.view.KeyEvent
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.WindowCompat
@@ -57,6 +60,31 @@ class MainActivity: FlutterFragmentActivity() {
 
     override fun shouldDestroyEngineWithHost(): Boolean = false
 
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val direction = when (event.keyCode) {
+            KeyEvent.KEYCODE_VOLUME_UP -> AudioManager.ADJUST_RAISE
+            KeyEvent.KEYCODE_VOLUME_DOWN -> AudioManager.ADJUST_LOWER
+            else -> return super.dispatchKeyEvent(event)
+        }
+        val usb = flutterEngine?.plugins?.get(UsbBitPerfectPlugin::class.java) as? UsbBitPerfectPlugin
+        val controller = mediaController
+        if (usb?.hasDirectOutput != true || controller == null ||
+            controller.playbackInfo?.playbackType != MediaController.PlaybackInfo.PLAYBACK_TYPE_REMOTE ||
+            getSystemService(AudioManager::class.java).mode != AudioManager.MODE_NORMAL) {
+            return super.dispatchKeyEvent(event)
+        }
+        // Android can route even a foreground session's keys back to the mixer
+        // when the DAC is claimed over USB rather than through MediaRouter.
+        return when (event.action) {
+            KeyEvent.ACTION_DOWN -> {
+                controller.adjustVolume(direction, AudioManager.FLAG_SHOW_UI)
+                true
+            }
+            KeyEvent.ACTION_UP -> true
+            else -> super.dispatchKeyEvent(event)
+        }
+    }
+
     private val CHANNEL = "com.zarz.mornye/backend"
     private val LARGE_JSON_RESULT_FILE_KEY = "__json_file"
     private val LARGE_JSON_RESULT_FILE_THRESHOLD_BYTES = 256 * 1024
@@ -66,6 +94,7 @@ class MainActivity: FlutterFragmentActivity() {
     internal var audioOutputChannel: MethodChannel? = null
     internal var concertCalendarChannel: MethodChannel? = null
     internal var surfaceChannel: MethodChannel? = null
+    internal var systemBarsChannel: MethodChannel? = null
     internal var surfaceRenderer: FlutterRenderer? = null
     internal var surfaceListener: FlutterUiDisplayListener? = null
     internal val coreBackend: CoreBackend by lazy { createCoreBackend(applicationContext) }
@@ -446,6 +475,11 @@ class MainActivity: FlutterFragmentActivity() {
         super.onStop()
     }
 
+    override fun onPostResume() {
+        super.onPostResume()
+        keepStatusBarHidden()
+    }
+
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) {
@@ -494,6 +528,8 @@ class MainActivity: FlutterFragmentActivity() {
         concertCalendarChannel = null
         audioOutputChannel?.setMethodCallHandler(null)
         audioOutputChannel = null
+        systemBarsChannel?.setMethodCallHandler(null)
+        systemBarsChannel = null
         unregisterSurfaceChannel()
         libraryStorageReceiver?.let {
             try {
@@ -530,6 +566,7 @@ class MainActivity: FlutterFragmentActivity() {
         val messenger = flutterEngine.dartExecutor.binaryMessenger
         registerConcertCalendarChannel(messenger)
         registerAudioOutputChannel(messenger)
+        registerSystemBarsChannel(messenger)
         registerSurfaceChannel(flutterEngine)
 
         attachProgressStreams(messenger)

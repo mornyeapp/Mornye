@@ -220,8 +220,18 @@ void main() {
           Colors.white,
         );
         if (!online) {
+          // Shuffle is a round button with a glyph in the surface's text
+          // color.
           expect(
-            tester.widget<Text>(find.text('Shuffle')).style?.color,
+            tester
+                .widget<HeaderCircleButton>(
+                  find.byWidgetPredicate(
+                    (widget) =>
+                        widget is HeaderCircleButton &&
+                        widget.tooltip == 'Shuffle',
+                  ),
+                )
+                .iconColor,
             Colors.white,
           );
         }
@@ -541,6 +551,33 @@ void main() {
           expect(tester.getRect(findByTooltip('Back')), originalBack);
           expect(play.hitTestable(), findsOneWidget);
           expect(tester.element(artwork), same(element));
+          final artworkBranch = <Element>{element};
+          element.visitAncestorElements((ancestor) {
+            if (ancestor.widget is Positioned) return false;
+            artworkBranch.add(ancestor);
+            return true;
+          });
+          var artworkBuilds = 0;
+          final previous = debugOnRebuildDirtyWidget;
+          debugOnRebuildDirtyWidget = (element, builtOnce) {
+            previous?.call(element, builtOnce);
+            if (artworkBranch.contains(element)) artworkBuilds++;
+          };
+          try {
+            for (var frame = 0; frame < 10; frame++) {
+              await gesture.moveBy(const Offset(0, 4));
+              await tester.pump(const Duration(milliseconds: 8));
+            }
+          } finally {
+            debugOnRebuildDirtyWidget = previous;
+          }
+          if (!reduceMotion) {
+            expect(
+              tester.getRect(artwork).width,
+              greaterThan(stretchedArt.width),
+            );
+          }
+          expect(artworkBuilds, 0);
           await gesture.up();
           await tester.pumpAndSettle();
           expect(tester.getRect(artwork), originalArt);
@@ -634,7 +671,7 @@ void main() {
           await tester.ensureVisible(find.text('Play'));
           await tester.pumpAndSettle();
           await tester.tap(find.text('Play'));
-          await tester.tap(find.text('Shuffle'));
+          await tester.tap(findByTooltip('Shuffle'));
           expect(plays, 1);
           expect(shuffles, 1);
           controller.jumpTo(1300);

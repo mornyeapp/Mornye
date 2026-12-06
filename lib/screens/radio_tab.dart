@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
@@ -12,6 +10,7 @@ import 'package:mornye/widgets/audiobooks/audiobooks_view.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/podcasts/podcasts_view.dart';
 import 'package:mornye/widgets/profile_avatar.dart';
+import 'package:mornye/widgets/radio/radio_tab_toolbar.dart';
 import 'package:mornye/widgets/radio/radio_view.dart';
 
 /// The pages of the Radio tab, in the order its switcher lists them.
@@ -111,25 +110,6 @@ class _RadioTabState extends State<RadioTab> with TickerProviderStateMixin {
     }
   }
 
-  /// Equal segments as wide as the longest label with room around it.
-  static double _compactWidth(BuildContext context, List<String> labels) {
-    final style = Theme.of(
-      context,
-    ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600);
-    var widest = 0.0;
-    for (final label in labels) {
-      final painter = TextPainter(
-        text: TextSpan(text: label, style: style),
-        maxLines: 1,
-        textDirection: Directionality.of(context),
-        textScaler: MediaQuery.textScalerOf(context),
-      )..layout();
-      widest = math.max(widest, painter.width);
-      painter.dispose();
-    }
-    return (labels.length * (widest + 32) + 6).clamp(240.0, 480.0);
-  }
-
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
@@ -148,6 +128,19 @@ class _RadioTabState extends State<RadioTab> with TickerProviderStateMixin {
           PodcastsView(showHeader: false),
           AudiobooksView(showHeader: false),
         ];
+    // A Mornye computer's pages each lead with one toolbar: the switcher,
+    // then the page's own buttons and search, as a Library section's.
+    if (mornye && isDesktopPlatform) {
+      return Scaffold(
+        body: RadioTabScope(
+          labels: labels,
+          selected: controller.index,
+          onSelected: (index) =>
+              radioTabPage.value = RadioTabPage.values[index],
+          child: _DesktopPages(index: controller.index, pages: pages),
+        ),
+      );
+    }
     return Scaffold(
       // Stretch overscroll throws inside a NestedScrollView, as in Library.
       body: ScrollConfiguration(
@@ -157,10 +150,6 @@ class _RadioTabState extends State<RadioTab> with TickerProviderStateMixin {
             AppSliverHeader.tabRoot(
               title: l10n.navRadio,
               alignToContent: true,
-              // A Mornye computer lines the title up with Home's.
-              contentInset: mornye && isDesktopPlatform
-                  ? homeContentInset(context)
-                  : null,
               // The desktop sidebar's account row already opens the profile.
               titleTrailing: mornye && !isDesktopPlatform
                   ? const HomeProfileButton()
@@ -177,24 +166,13 @@ class _RadioTabState extends State<RadioTab> with TickerProviderStateMixin {
                 child: mornye
                     ? ValueListenableBuilder<int>(
                         valueListenable: _nearest,
-                        builder: (context, nearest, _) {
-                          final control = MornyeSegmentedControl(
-                            labels: labels,
-                            selectedIndex: nearest,
-                            compact: isDesktopPlatform,
-                            onChanged: (index) =>
-                                radioTabPage.value = RadioTabPage.values[index],
-                          );
-                          // A computer takes a pointer-sized control as wide
-                          // as its labels, centered as a macOS tab view's.
-                          if (!isDesktopPlatform) return control;
-                          return Center(
-                            child: SizedBox(
-                              width: _compactWidth(context, labels),
-                              child: control,
+                        builder: (context, nearest, _) =>
+                            MornyeSegmentedControl(
+                              labels: labels,
+                              selectedIndex: nearest,
+                              onChanged: (index) => radioTabPage.value =
+                                  RadioTabPage.values[index],
                             ),
-                          );
-                        },
                       )
                     : TabBar(
                         controller: controller,
@@ -207,10 +185,6 @@ class _RadioTabState extends State<RadioTab> with TickerProviderStateMixin {
           ],
           body: TabBarView(
             controller: controller,
-            // On a desktop only the segmented control changes Mornye's page.
-            physics: mornye && isDesktopPlatform
-                ? const NeverScrollableScrollPhysics()
-                : null,
             // A page swapped in at once would show its loading rows for a
             // frame on every return, so Mornye keeps the pages it has shown.
             children: mornye
@@ -225,6 +199,47 @@ class _RadioTabState extends State<RadioTab> with TickerProviderStateMixin {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// A computer's pages, each built at its first showing and kept with its
+/// scroll offset after.
+class _DesktopPages extends StatefulWidget {
+  const _DesktopPages({required this.index, required this.pages});
+
+  final int index;
+  final List<Widget> pages;
+
+  @override
+  State<_DesktopPages> createState() => _DesktopPagesState();
+}
+
+class _DesktopPagesState extends State<_DesktopPages> {
+  final _shown = <int>{};
+
+  @override
+  Widget build(BuildContext context) {
+    _shown.add(widget.index);
+    return IndexedStack(
+      index: widget.index,
+      children: [
+        for (final (index, page) in widget.pages.indexed)
+          KeyedSubtree(
+            key: ValueKey(index),
+            child: !_shown.contains(index)
+                ? const SizedBox.shrink()
+                // A page out of sight runs no animation and holds no
+                // keyboard focus.
+                : TickerMode(
+                    enabled: index == widget.index,
+                    child: ExcludeFocus(
+                      excluding: index != widget.index,
+                      child: page,
+                    ),
+                  ),
+          ),
+      ],
     );
   }
 }

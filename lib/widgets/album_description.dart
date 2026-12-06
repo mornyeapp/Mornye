@@ -1,10 +1,17 @@
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:material_ui/material_ui.dart';
 import 'package:html/dom.dart' as dom;
+import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/editorial_notes.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
+import 'package:mornye/widgets/desktop/desktop_page_controls.dart'
+    show DesktopHairline, DesktopTextAction;
+import 'package:mornye/widgets/desktop/desktop_push_button.dart';
+import 'package:mornye/widgets/desktop/desktop_sheet_controls.dart'
+    show DesktopSheetButtons;
 
 /// A short editorial preview below the album controls, with a full reading sheet.
 class AlbumDescription extends StatefulWidget {
@@ -13,10 +20,15 @@ class AlbumDescription extends StatefulWidget {
     required this.title,
     required this.description,
     this.underSheetEdge = false,
+    this.inHeader = false,
   });
 
   final String title;
   final String description;
+
+  /// Mornye on a computer: up to three lines in the header over its
+  /// actions, the last fading out before a MORE label, as in the reference.
+  final bool inHeader;
 
   /// Whether it is the first thing on the sheet a Material header rounds
   /// off. The round edge is its space above, so it adds none of its own.
@@ -98,6 +110,9 @@ class _AlbumDescriptionState extends State<AlbumDescription> {
       useRootNavigator: true,
       builder: (context) {
         final theme = Theme.of(context);
+        if (context.isMornye && isDesktopPlatform) {
+          return _desktopPanel(context, text);
+        }
         // As tall as the text, up to most of the screen.
         return ConstrainedBox(
           constraints: BoxConstraints(
@@ -160,6 +175,227 @@ class _AlbumDescriptionState extends State<AlbumDescription> {
     );
   }
 
+  /// A computer's reading panel: the 15 pt title, 13 pt text and a Close
+  /// capsule at the end.
+  Widget _desktopPanel(BuildContext context, TextSpan text) {
+    final theme = Theme.of(context);
+    final edge = context.tokens.gapXl;
+    return AppBottomSheet(
+      key: const ValueKey('album-description-desktop'),
+      title: widget.title,
+      maxHeightFactor: 0.8,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Flexible(
+            child: SingleChildScrollView(
+              padding: EdgeInsets.fromLTRB(edge, 4, edge, 0),
+              child: SelectionArea(
+                child: Text.rich(
+                  text,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontSize: 13,
+                    height: 1.45,
+                    color: theme.colorScheme.onSurface,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: edge),
+            child: DesktopSheetButtons(
+              children: [
+                DesktopPushButton(
+                  label: MaterialLocalizations.of(context).closeButtonLabel,
+                  onPressed: () => Navigator.of(context).pop(),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// The page's preview on a computer: 13 pt gray lines with a small More
+  /// text link at the end, no ink, over a hairline.
+  Widget _desktopPreview(
+    BuildContext context,
+    TextSpan text,
+    TextStyle? style,
+    String more,
+    bool hasMore,
+  ) {
+    final open = hasMore ? () => _showFullDescription(context, text) : null;
+    return Column(
+      key: const ValueKey('album-description-desktop-preview'),
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Expanded(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: open,
+                  child: Text.rich(
+                    text,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: style,
+                  ),
+                ),
+              ),
+              if (hasMore) ...[
+                const SizedBox(width: 8),
+                DesktopTextAction(label: more, onPressed: open),
+              ],
+            ],
+          ),
+        ),
+        const DesktopHairline(),
+      ],
+    );
+  }
+
+  // The header's lines, and MORE's room as measured: the last line fades
+  // over 28 pt and ends 3.5 pt before the label.
+  static const _headerMaxLines = 3;
+  static const _headerLineHeight = 16.0;
+  static const _headerFade = 28.0;
+  static const _headerMoreGap = 3.5;
+
+  /// The header's preview: 13 pt gray lines, the last one fading before a
+  /// small MORE at the end when the notes run longer.
+  Widget _headerPreview(BuildContext context, TextSpan text, String more) {
+    final theme = Theme.of(context);
+    final style = theme.textTheme.bodyMedium?.copyWith(
+      fontSize: 13,
+      height: _headerLineHeight / 13,
+      color: theme.colorScheme.onSurfaceVariant,
+    );
+    final moreStyle = theme.textTheme.bodyMedium?.copyWith(
+      fontSize: 11,
+      fontWeight: FontWeight.w700,
+      color: theme.colorScheme.onSurface.withValues(alpha: 0.85),
+    );
+    final label = more.toUpperCase();
+    return LayoutBuilder(
+      key: const ValueKey('album-description-header'),
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        final body = Text.rich(
+          text,
+          maxLines: _headerMaxLines,
+          overflow: TextOverflow.clip,
+          style: style,
+        );
+        final painter = _painter(context, text, style, _headerMaxLines)
+          ..layout(maxWidth: width);
+        if (!painter.didExceedMaxLines) {
+          painter.dispose();
+          return body;
+        }
+        final last = painter.computeLineMetrics().last;
+        final height = painter.height;
+        painter.dispose();
+        final morePainter = _painter(
+          context,
+          TextSpan(text: label),
+          moreStyle,
+          1,
+        )..layout();
+        final moreWidth = morePainter.width;
+        final moreBaseline = morePainter.computeDistanceToActualBaseline(
+          TextBaseline.alphabetic,
+        );
+        morePainter.dispose();
+
+        final rtl = Directionality.of(context) == TextDirection.rtl;
+        final fadeEnd = width - moreWidth - _headerMoreGap;
+        final fadeStart = fadeEnd - _headerFade;
+        double side(double x) => rtl ? width - x : x;
+        // The end of the last line, which fades; the rest stays solid.
+        final lastTop = height - last.height;
+        final fading = rtl
+            ? Rect.fromLTRB(0, lastTop, side(fadeStart), height)
+            : Rect.fromLTRB(fadeStart, lastTop, width, height);
+        void open() => _showFullDescription(context, text);
+        return GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: open,
+          child: SizedBox(
+            width: width,
+            height: height,
+            child: Stack(
+              children: [
+                ClipPath(clipper: _ExceptRect(fading), child: body),
+                ExcludeSemantics(
+                  child: ClipRect(
+                    clipper: _OnlyRect(fading),
+                    child: ShaderMask(
+                      blendMode: BlendMode.dstIn,
+                      shaderCallback: (_) =>
+                          LinearGradient(
+                            colors: rtl
+                                ? const [Colors.transparent, Colors.white]
+                                : const [Colors.white, Colors.transparent],
+                          ).createShader(
+                            Rect.fromLTRB(
+                              rtl ? side(fadeEnd) : fadeStart,
+                              0,
+                              rtl ? side(fadeStart) : fadeEnd,
+                              1,
+                            ),
+                          ),
+                      child: body,
+                    ),
+                  ),
+                ),
+                PositionedDirectional(
+                  end: 0,
+                  top: last.baseline - moreBaseline,
+                  child: Semantics(
+                    button: true,
+                    label: more,
+                    onTap: open,
+                    excludeSemantics: true,
+                    child: Text(label, style: moreStyle),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  /// A painter laid out as a [Text] here would be, for measuring.
+  TextPainter _painter(
+    BuildContext context,
+    TextSpan text,
+    TextStyle? style,
+    int maxLines,
+  ) {
+    var effectiveStyle = DefaultTextStyle.of(context).style.merge(style);
+    if (MediaQuery.boldTextOf(context)) {
+      effectiveStyle = effectiveStyle.merge(
+        const TextStyle(fontWeight: FontWeight.bold),
+      );
+    }
+    return TextPainter(
+      text: TextSpan(style: effectiveStyle, children: [text]),
+      maxLines: maxLines,
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      locale: Localizations.maybeLocaleOf(context),
+    );
+  }
+
   bool _measureHasMore(
     BuildContext context,
     double maxWidth,
@@ -180,19 +416,8 @@ class _AlbumDescriptionState extends State<AlbumDescription> {
       locale,
     );
     if (_measureKey == key) return _hasMore;
-    var effectiveStyle = defaultStyle.merge(previewStyle);
-    if (boldText) {
-      effectiveStyle = effectiveStyle.merge(
-        const TextStyle(fontWeight: FontWeight.bold),
-      );
-    }
-    final painter = TextPainter(
-      text: TextSpan(style: effectiveStyle, children: [_parsedSpan]),
-      maxLines: 2,
-      textDirection: direction,
-      textScaler: scaler,
-      locale: locale,
-    )..layout(maxWidth: maxWidth);
+    final painter = _painter(context, _parsedSpan, previewStyle, 2)
+      ..layout(maxWidth: maxWidth);
     _hasMore = painter.didExceedMaxLines;
     painter.dispose();
     _measureKey = key;
@@ -206,11 +431,19 @@ class _AlbumDescriptionState extends State<AlbumDescription> {
     final text = _parsedSpan;
     final theme = Theme.of(context);
     final more = MaterialLocalizations.of(context).moreButtonTooltip;
-    final previewStyle = theme.textTheme.bodyLarge?.copyWith(
-      fontSize: context.isMornye ? 17 : 16,
-      height: 1.4,
-      color: theme.colorScheme.onSurfaceVariant,
-    );
+    if (widget.inHeader) return _headerPreview(context, text, more);
+    final desktop = context.isMornye && isDesktopPlatform;
+    final previewStyle = desktop
+        ? theme.textTheme.bodyMedium?.copyWith(
+            fontSize: 13,
+            height: 1.35,
+            color: theme.colorScheme.onSurfaceVariant,
+          )
+        : theme.textTheme.bodyLarge?.copyWith(
+            fontSize: context.isMornye ? 17 : 16,
+            height: 1.4,
+            color: theme.colorScheme.onSurfaceVariant,
+          );
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20),
       child: LayoutBuilder(
@@ -220,6 +453,9 @@ class _AlbumDescriptionState extends State<AlbumDescription> {
             constraints.maxWidth,
             previewStyle,
           );
+          if (desktop) {
+            return _desktopPreview(context, text, previewStyle, more, hasMore);
+          }
           return Column(
             children: [
               InkWell(
@@ -271,4 +507,34 @@ class _AlbumDescriptionState extends State<AlbumDescription> {
       ),
     );
   }
+}
+
+/// Everything but [rect].
+class _ExceptRect extends CustomClipper<Path> {
+  const _ExceptRect(this.rect);
+
+  final Rect rect;
+
+  @override
+  Path getClip(Size size) => Path.combine(
+    PathOperation.difference,
+    Path()..addRect(Offset.zero & size),
+    Path()..addRect(rect),
+  );
+
+  @override
+  bool shouldReclip(_ExceptRect oldClipper) => oldClipper.rect != rect;
+}
+
+/// Only [rect].
+class _OnlyRect extends CustomClipper<Rect> {
+  const _OnlyRect(this.rect);
+
+  final Rect rect;
+
+  @override
+  Rect getClip(Size size) => rect;
+
+  @override
+  bool shouldReclip(_OnlyRect oldClipper) => oldClipper.rect != rect;
 }

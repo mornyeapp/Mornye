@@ -112,7 +112,7 @@ class HistoryDatabase {
   // the existing schema migration. The background native writer shares
   // history.db and must accept the same schema contract and
   // user_version without depending on FTS5.
-  static const int schemaVersion = 19;
+  static const int schemaVersion = 20;
   static const String searchFtsTable = 'history_search_fts';
   static final HistoryDatabase instance = HistoryDatabase._init();
   static final sqlite.SingleFlightInitializer<Database> _database =
@@ -597,7 +597,7 @@ class HistoryDatabase {
 
   /// Batch variant used by playlist playback and bulk existence checks. A
   /// compact candidates CTE resolves all identifiers in one indexed lookup per
-  /// bounded chunk, returning only the id/path reference those callers need.
+  /// bounded chunk. Offline copies also carry their original song path.
   Future<List<Map<String, dynamic>?>> findExistingTracks(
     List<HistoryLookupRequest> requests,
   ) async {
@@ -675,31 +675,31 @@ class HistoryDatabase {
         WITH candidates(request_index, priority, lookup_kind, lookup_value) AS (
           VALUES ${candidateRows.join(', ')}
         ), matches AS (
-          SELECT c.request_index, c.priority, h.id, h.file_path,
+          SELECT c.request_index, c.priority, h.id, h.file_path, h.origin_file_path,
                  h.sort_added $albumColumn
           FROM candidates c
           JOIN history h ON h.spotify_id = c.lookup_value
           WHERE c.lookup_kind = 'spotify_id'
           UNION ALL
-          SELECT c.request_index, c.priority, h.id, h.file_path,
+          SELECT c.request_index, c.priority, h.id, h.file_path, h.origin_file_path,
                  h.sort_added $albumColumn
           FROM candidates c
           JOIN history h ON h.spotify_id_norm = c.lookup_value
           WHERE c.lookup_kind = 'spotify_id_norm'
           UNION ALL
-          SELECT c.request_index, c.priority, h.id, h.file_path,
+          SELECT c.request_index, c.priority, h.id, h.file_path, h.origin_file_path,
                  h.sort_added $albumColumn
           FROM candidates c
           JOIN history h ON h.isrc_norm = c.lookup_value
           WHERE c.lookup_kind = 'isrc_norm'
           UNION ALL
-          SELECT c.request_index, c.priority, h.id, h.file_path,
+          SELECT c.request_index, c.priority, h.id, h.file_path, h.origin_file_path,
                  h.sort_added $albumColumn
           FROM candidates c
           JOIN history h ON h.match_key = c.lookup_value
           WHERE c.lookup_kind = 'match_key'
         )
-        SELECT request_index, id, file_path $albumColumn
+        SELECT request_index, id, file_path, origin_file_path $albumColumn
         FROM matches
         ORDER BY request_index, priority, sort_added DESC, id DESC
       ''', args);
@@ -713,6 +713,7 @@ class HistoryDatabase {
         results[resultIndex] ??= {
           'id': row['id'],
           'filePath': _normalizeIosPath(row['file_path'] as String?),
+          'originFilePath': ?row['origin_file_path'],
         };
       }
     }

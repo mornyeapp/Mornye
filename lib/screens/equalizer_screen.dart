@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:math' as math;
 
+import 'package:cupertino_ui/cupertino_ui.dart'
+    show CupertinoButton, CupertinoColors, CupertinoIcons;
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
@@ -16,6 +18,7 @@ import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/material_expressive.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
@@ -28,10 +31,16 @@ import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/app_switch.dart';
 import 'package:mornye/widgets/app_text_field.dart';
 import 'package:mornye/widgets/beta_badge.dart';
+import 'package:mornye/widgets/desktop/compact_menu.dart' show CompactMenuPress;
+import 'package:mornye/widgets/desktop/desktop_page_controls.dart';
+import 'package:mornye/widgets/desktop/desktop_push_button.dart';
+import 'package:mornye/widgets/desktop/desktop_sheet_controls.dart'
+    show DesktopSheetButtons, DesktopSlider, DesktopValueLabel;
 import 'package:mornye/widgets/desktop/desktop_scroll_arrows.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/expressive_icon_button.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
+import 'package:mornye/widgets/mornye_context_menu.dart';
 import 'package:mornye/widgets/mornye_level_slider.dart';
 import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_form_choice.dart';
@@ -41,6 +50,7 @@ import 'package:mornye/widgets/slider_value_header.dart';
 part 'equalizer_widgets.dart';
 part 'equalizer_curve.dart';
 part 'equalizer_filters.dart';
+part 'equalizer_desktop.dart';
 
 class EqualizerScreen extends ConsumerStatefulWidget {
   const EqualizerScreen({super.key});
@@ -269,11 +279,255 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => MornyeSettingsTheme(
-    // Reached from Playback and Now Playing alike, so the page brings its own
-    // inset grouped surfaces in Mornye.
-    child: Builder(builder: _buildPage),
-  );
+  Widget build(BuildContext context) => context.isMornye && isDesktopPlatform
+      ? _buildDesktop(context)
+      : MornyeSettingsTheme(
+          // Reached from Playback and Now Playing alike, so the page brings
+          // its own inset grouped surfaces in Mornye.
+          child: Builder(builder: _buildPage),
+        );
+
+  /// Mornye on a computer: a compact utility layout on the window background,
+  /// with an On checkbox, a preset pop-up and thin faders.
+  Widget _buildDesktop(BuildContext context) {
+    final settings = ref.watch(
+      equalizerProvider.select(
+        (state) => (
+          enabled: state.settings.enabled,
+          parametric: state.settings.parametric,
+          autoHeadroom: state.settings.autoHeadroom,
+          limiter: state.settings.limiter,
+          compressor: state.settings.compressor,
+          error: state.error,
+        ),
+      ),
+    );
+    final notifier = ref.read(equalizerProvider.notifier);
+    final l10n = context.l10n;
+    EqualizerSettings current() => ref.read(equalizerProvider).settings;
+    final edge = wideListInset(context) + desktopPageEdge;
+    Widget toggle(
+      String title,
+      String note,
+      bool value,
+      EqualizerSettings Function(bool value) change,
+    ) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: DesktopCheckRow(
+        title: title,
+        note: note,
+        value: value,
+        onChanged: (value) => notifier.update(change(value)),
+      ),
+    );
+    return Scaffold(
+      body: CustomScrollView(
+        slivers: [
+          AppSliverHeader.page(title: l10n.equalizerTitle),
+          SliverPadding(
+            padding: EdgeInsets.fromLTRB(edge, 12, edge, 48),
+            sliver: SliverToBoxAdapter(
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    maxWidth: _desktopEqualizerWidth,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: DesktopCheckRow(
+                              title: l10n.equalizerEnable,
+                              titleTrailing: const BetaBadge(),
+                              value: settings.enabled,
+                              onChanged: (value) => notifier.update(
+                                current().copyWith(enabled: value),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 16),
+                          _DesktopPresetPullDown(
+                            onSave: _savePreset,
+                            onManage: _presets,
+                            onImport: _busy ? null : _import,
+                            onExport: _export,
+                            onExportFilters: settings.parametric
+                                ? () => _export(filters: true)
+                                : null,
+                          ),
+                        ],
+                      ),
+                      Padding(
+                        padding: const EdgeInsetsDirectional.only(
+                          start: 23,
+                          top: 2,
+                        ),
+                        child: Text(
+                          l10n.equalizerBypass,
+                          style: _desktopNoteStyle(context),
+                        ),
+                      ),
+                      ValueListenableBuilder<String?>(
+                        valueListenable: playbackEqualizerError,
+                        builder: (context, error, _) {
+                          final message = error ?? settings.error;
+                          if (message == null) return const SizedBox.shrink();
+                          return Padding(
+                            padding: const EdgeInsetsDirectional.only(
+                              start: 23,
+                              top: 6,
+                            ),
+                            child: Text(
+                              message,
+                              style: _desktopNoteStyle(context).copyWith(
+                                fontSize: 12,
+                                color: CupertinoColors.systemRed.resolveFrom(
+                                  context,
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                      const SizedBox(height: 20),
+                      const _DesktopCurve(),
+                      _DesktopHeading(
+                        title: settings.parametric
+                            ? l10n.equalizerFilters
+                            : l10n.equalizerBands,
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          spacing: 12,
+                          children: [
+                            if (!settings.parametric) const _DesktopBandCount(),
+                            const _ModePicker(),
+                          ],
+                        ),
+                      ),
+                      if (settings.parametric)
+                        const _FilterList()
+                      else
+                        const _BandEditor(),
+                      const _EngineNotice(),
+                      _DesktopHeading(title: l10n.equalizerTone),
+                      _SliderTile(
+                        title: l10n.equalizerPreamp,
+                        control: _ToneControl.preamp,
+                        min: -24,
+                        max: 12,
+                        step: 0.5,
+                        unit: 'dB',
+                      ),
+                      if (!settings.parametric) ...[
+                        _SliderTile(
+                          title: l10n.equalizerBass,
+                          control: _ToneControl.bass,
+                          min: -12,
+                          max: 12,
+                          step: 0.5,
+                          unit: 'dB',
+                          centered: true,
+                        ),
+                        _SliderTile(
+                          title: l10n.equalizerTreble,
+                          control: _ToneControl.treble,
+                          min: -12,
+                          max: 12,
+                          step: 0.5,
+                          unit: 'dB',
+                          centered: true,
+                        ),
+                      ],
+                      _SliderTile(
+                        title: l10n.equalizerBalance,
+                        control: _ToneControl.balance,
+                        min: -100,
+                        max: 100,
+                        step: 1,
+                        unit: '%',
+                        centered: true,
+                      ),
+                      _DesktopHeading(title: l10n.equalizerDynamics),
+                      toggle(
+                        l10n.equalizerHeadroom,
+                        l10n.equalizerHeadroomDescription,
+                        settings.autoHeadroom,
+                        (v) => current().copyWith(autoHeadroom: v),
+                      ),
+                      toggle(
+                        l10n.equalizerLimiter,
+                        l10n.equalizerLimiterDescription,
+                        settings.limiter,
+                        (v) => current().copyWith(limiter: v),
+                      ),
+                      toggle(
+                        l10n.equalizerCompressor,
+                        l10n.equalizerCompressorDescription,
+                        settings.compressor,
+                        (v) => current().copyWith(compressor: v),
+                      ),
+                      if (settings.compressor) ...[
+                        _SliderTile(
+                          title: l10n.equalizerThreshold,
+                          indented: true,
+                          control: _ToneControl.threshold,
+                          min: -60,
+                          max: 0,
+                          step: 0.5,
+                          unit: 'dB',
+                        ),
+                        _SliderTile(
+                          title: l10n.equalizerRatio,
+                          indented: true,
+                          control: _ToneControl.ratio,
+                          min: 1,
+                          max: 20,
+                          step: 0.5,
+                          unit: ':1',
+                          signed: false,
+                        ),
+                        _SliderTile(
+                          title: l10n.equalizerAttack,
+                          indented: true,
+                          control: _ToneControl.attack,
+                          min: 1,
+                          max: 100,
+                          step: 1,
+                          unit: 'ms',
+                          signed: false,
+                        ),
+                        _SliderTile(
+                          title: l10n.equalizerRelease,
+                          indented: true,
+                          control: _ToneControl.release,
+                          min: 20,
+                          max: 1000,
+                          step: 10,
+                          unit: 'ms',
+                          signed: false,
+                        ),
+                      ],
+                      const SizedBox(height: 28),
+                      Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: DesktopTextAction(
+                          label: l10n.libraryFilterReset,
+                          color: CupertinoColors.systemRed.resolveFrom(context),
+                          onPressed: _reset,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
   Widget _buildPage(BuildContext context) {
     final settings = ref.watch(

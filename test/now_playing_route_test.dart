@@ -24,7 +24,7 @@ bool _morphing(WidgetTester tester) =>
     Clip.none;
 
 class _TestPlayerRoute extends NowPlayingRoute {
-  _TestPlayerRoute({super.miniPlayerGeometry, super.morph})
+  _TestPlayerRoute({super.miniPlayerGeometry, super.morph, super.openingCover})
     : super(child: const SizedBox());
 
   @override
@@ -1344,6 +1344,66 @@ void main() {
     expect(find.byKey(_sheet), findsNothing);
     expect(NowPlayingRoute.moving.value, isFalse);
     expect(NowPlayingRoute.coverLanding.value, isFalse);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a Mornye cover rises out of the mini player onto where the '
+      'player last drew its own', (tester) async {
+    tester.view.physicalSize = const Size(400, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    addTearDown(() => NowPlayingRoute.debugRestingCover = null);
+    final navigator = GlobalKey<NavigatorState>();
+    await tester.pumpWidget(
+      MaterialApp(
+        navigatorKey: navigator,
+        theme: MornyeTheme.build(Brightness.dark),
+        home: const Text('Home'),
+      ),
+    );
+    const miniArt = Rect.fromLTWH(24, 688, 40, 40);
+    const resting = Rect.fromLTWH(60, 120, 280, 280);
+    _TestPlayerRoute open() {
+      final route = _TestPlayerRoute(
+        miniPlayerGeometry: () =>
+            (surface: const Rect.fromLTWH(16, 680, 368, 56), artwork: miniArt),
+        morph: const AppMotionSpec(Duration(milliseconds: 350), Curves.easeOut),
+        openingCover: (_) => const ColoredBox(color: Colors.red),
+      );
+      route.readArtwork = () => (
+        bounds: resting,
+        child: const ColoredBox(color: Colors.red),
+        fullBleed: false,
+      );
+      navigator.currentState!.push(route);
+      return route;
+    }
+
+    const rising = ValueKey('player-rising-cover');
+    // The first opening has no resting cover to aim for.
+    open();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(find.byKey(rising), findsNothing);
+    await tester.pumpAndSettle();
+    navigator.currentState!.pop();
+    await tester.pumpAndSettle();
+
+    final route = open();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 90));
+    final rect = tester.getRect(find.byKey(rising));
+    expect(rect.top, inExclusiveRange(resting.top, miniArt.top));
+    expect(rect.width, inExclusiveRange(miniArt.width, resting.width));
+    // The bar's and the page's own covers give way to it.
+    expect(NowPlayingRoute.coverLanding.value, isTrue);
+    expect(route.pageArtworkOpacity, 0);
+    await tester.pumpAndSettle();
+    expect(find.byKey(rising), findsNothing);
+    expect(NowPlayingRoute.coverLanding.value, isFalse);
+    expect(route.pageArtworkOpacity, 1);
+    navigator.currentState!.pop();
+    await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });
 

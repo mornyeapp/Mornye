@@ -182,10 +182,10 @@ void main() {
         expect(deck.activeDeck, same(media3.last));
       }
       const stream = 'https://example.com/stream/123';
-      deck.rememberDolbyFormat(stream, 'ec-3');
+      deck.rememberSourceFormat(stream, 'ec-3');
       await deck.setNetworkSource(stream);
       expect(deck.activeDeck, same(media3.last));
-      deck.rememberDolbyFormat(stream, 'aac');
+      deck.rememberSourceFormat(stream, 'aac');
       await deck.setNetworkSource(stream);
       expect(deck.activeDeck, same(audioplayers));
       await deck.setFileSource('/normal.flac');
@@ -194,6 +194,26 @@ void main() {
       expect(deck.activeDeck, same(audioplayers));
     },
   );
+
+  test('ALAC reaches media3 for local, network and queued songs', () async {
+    await deck.setFileSource('/track.alac');
+    expect(deck.activeDeck, same(media3.single));
+    const stream = 'http://127.0.0.1/songs/123';
+    deck.rememberSourceFormat(stream, 'alac');
+    expect(
+      await deck.queueNextSource(stream, volume: 1, onStarted: () {}),
+      isTrue,
+    );
+    deck.rememberSourceFormat(stream, 'alac');
+    await deck.setNetworkSource(stream);
+    expect(deck.activeDeck, same(media3.single));
+    const container = 'http://127.0.0.1/album/song.m4a?version=2';
+    await deck.setNetworkSource(container);
+    expect(deck.activeDeck, same(media3.single));
+    deck.rememberSourceFormat(container, 'aac');
+    await deck.setNetworkSource(container);
+    expect(deck.activeDeck, same(audioplayers));
+  });
 
   test('reports what the deck playing now does with speed and pitch', () async {
     var notices = 0;

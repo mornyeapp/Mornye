@@ -817,6 +817,10 @@ void main() {
       [for (final post in client.posts) post.body['action']],
       ['pause', 'seek', 'jump', 'repeat', 'volume'],
     );
+    expect(
+      client.posts.every((post) => !post.body.containsKey('target')),
+      isTrue,
+    );
     expect(client.posts[1].body['args'], {'positionMs': 12000});
     expect(client.posts[3].body['args'], {'mode': 'all'});
   });
@@ -828,6 +832,7 @@ void main() {
     ], initialIndex: 1);
     final play = client.posts.single;
     expect(play.op, LinkOps.handoffPlay);
+    expect(play.body.containsKey('target'), isFalse);
     expect(play.body['index'], 1);
     expect(
       [for (final ref in play.body['queue'] as List) (ref as Map)['songId']],
@@ -836,6 +841,7 @@ void main() {
 
     await playback.enqueue([linkDesktopMedia('c')], playNext: true);
     expect(client.posts.last.op, LinkOps.queueAdd);
+    expect(client.posts.last.body.containsKey('target'), isFalse);
     expect(client.posts.last.body['next'], isTrue);
   });
 

@@ -221,6 +221,7 @@ final libraryGenreAlbumsLoaderProvider =
                 in (await LibraryDatabase.instance.getQueueAlbumPageResult(
                   QueueLibraryDbQuery(
                     includeSingleTrackAlbums: true,
+                    combineAlbumSources: true,
                     genreTags: tags,
                     includeLocal: includeLocal,
                     limit: _genreAlbumsRead,

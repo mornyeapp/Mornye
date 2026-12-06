@@ -109,6 +109,14 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
   /// Songs deleted from this page; the songs it was given still hold them.
   final Set<String> _deletedIds = {};
 
+  /// Whether the header shows the centered cover of a Mornye phone.
+  bool _centeredCover = false;
+
+  @override
+  double get titleRevealOffset => _centeredCover
+      ? mornyeCenteredTitleOffset(context)
+      : super.titleRevealOffset;
+
   void _showCueVirtualTrackSnackBar() {
     showAppSnackBar(
       context,
@@ -388,12 +396,13 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
                   )
                 : _buildTrackList(context, colorScheme, tracks),
           ),
-          if (!_loadingTracks && isDesktopPlatform && context.isMornye)
+          if (!_loadingTracks && context.isMornye)
             buildTrackListFooter(context, colorScheme, [
               for (final item in _albumItems()) item.toTrack(),
             ], albumLayout: true),
           if (!_loadingTracks && !showsSelectionBar)
             CollectionSuggestionsSliver(
+              albumLayout: true,
               collectionKey:
                   'local-album:${widget.artistName}:${widget.albumName}',
               tracks: [
@@ -493,9 +502,12 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
             ),
           );
 
+    // A Mornye album centers its cover; only an animated cover fills the top.
+    final immersive = context.isMornye && motion != null;
+    _centeredCover = context.isMornye && !immersive && !isDesktopPlatform;
     return AlbumDetailHeader(
       title: widget.albumName,
-      immersive: context.isMornye,
+      immersive: immersive,
       squareArtwork: motion == null,
       expandedHeight: expandedHeight,
       showTitleInAppBar: false,
@@ -1041,6 +1053,49 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
     );
   }
 
+  /// A Mornye phone row's More menu: that song's actions, without selecting.
+  void _showRowMenu(
+    BuildContext button,
+    LocalLibraryItem track, {
+    required bool isPlaying,
+    required VoidCallback onPlay,
+  }) {
+    final tracks = _sortedTracksCache;
+    final items = [UnifiedLibraryItem.fromLocalLibrary(track)];
+    showAlbumRowMenu(
+      button,
+      isPlaying: isPlaying,
+      onPlay: onPlay,
+      groups: libraryTrackMenuGroups(
+        context,
+        ref,
+        items: items,
+        onOpenDetails: () => _openMetadata(track),
+        onDone: () {},
+        onReEnrich: () => _actOnSong(track.id, () => _reEnrichSelected(tracks)),
+        onConvert: () => showBatchConvertSheet(
+          context,
+          ref,
+          items,
+          onExitSelectionMode: () {},
+        ),
+        onDelete: () => _actOnSong(track.id, () => _deleteSelected(tracks)),
+      ),
+    );
+  }
+
+  /// Runs a selection's action on the song [id] alone.
+  Future<void> _actOnSong(String id, Future<void> Function() action) async {
+    selectedIds
+      ..clear()
+      ..add(id);
+    try {
+      await action();
+    } finally {
+      if (!isSelectionMode) selectedIds.clear();
+    }
+  }
+
   Widget _buildTrackItem(BuildContext context, LocalLibraryItem track) {
     return slideSelectRow(
       track.id,
@@ -1052,9 +1107,20 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
             ),
           );
           final isPlaying = isCurrent && ref.watch(playbackPlayingProvider);
+          void play() {
+            if (!isCurrent) {
+              _openFile(track);
+              return;
+            }
+            ref.read(musicPlayerControllerProvider).togglePlayPause(isPlaying);
+          }
+
           return AlbumTrackTile(
             isCurrent: isCurrent,
             isPlaying: isPlaying,
+            albumArtist: widget.artistName,
+            onMore: (button) =>
+                _showRowMenu(button, track, isPlaying: isPlaying, onPlay: play),
             trackNumber: track.trackNumber,
             trackName: track.trackName,
             artist: track.artistName,
@@ -1066,11 +1132,7 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
             onToggleSelection: () => toggleSelection(track.id),
             onOpen: () => _openMetadata(track),
             onEnterSelectionMode: () => holdToSelect(track.id),
-            onPlay: isCurrent
-                ? () => ref
-                      .read(musicPlayerControllerProvider)
-                      .togglePlayPause(isPlaying)
-                : () => _openFile(track),
+            onPlay: play,
             queueSwipe: libraryItemQueueSwipe(
               ref,
               UnifiedLibraryItem.fromLocalLibrary(track),

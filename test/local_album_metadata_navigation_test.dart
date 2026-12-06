@@ -21,6 +21,7 @@ import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/album_track_tile.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
+import 'package:mornye/widgets/mornye_context_menu.dart';
 
 import 'support/fixed_settings.dart';
 import 'support/tooltip_finder.dart';
@@ -239,9 +240,26 @@ Future<void> _albumRowTapTest(
   final button = find.descendant(of: row, matching: find.byType(IconButton));
   expect(
     find.descendant(of: row, matching: findByTooltip('Show details')),
-    tapPlays ? findsOneWidget : findsNothing,
+    tapPlays && !mornye ? findsOneWidget : findsNothing,
   );
-  await tester.tap(tapPlays ? button : find.text('Song 2'));
+  // A Mornye phone row's More glyph opens a menu with details and Play.
+  Future<void> tapButton(String menuLabel) async {
+    await tester.tap(button);
+    if (!mornye) return;
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(MornyeContextMenu),
+        matching: find.text(menuLabel),
+      ),
+    );
+  }
+
+  if (tapPlays) {
+    await tapButton('Show details');
+  } else {
+    await tester.tap(find.text('Song 2'));
+  }
   // Details wait a moment for the picture inside the file.
   await tester.pump(const Duration(milliseconds: 300));
   await tester.pumpAndSettle();
@@ -254,7 +272,11 @@ Future<void> _albumRowTapTest(
   expect(playback.played, isEmpty);
   navigator.currentState!.pop();
   await tester.pumpAndSettle();
-  await tester.tap(tapPlays ? find.text('Song 2') : button);
+  if (tapPlays) {
+    await tester.tap(find.text('Song 2'));
+  } else {
+    await tapButton('Play');
+  }
   await tester.pumpAndSettle();
   expect(playback.played, ['2']);
   expect(find.byType(TrackMetadataScreen), findsNothing);

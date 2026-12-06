@@ -1,3 +1,5 @@
+import 'package:cupertino_ui/cupertino_ui.dart'
+    show CupertinoButton, CupertinoIcons;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,6 +8,7 @@ import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_tokens.dart';
+import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/animation_utils.dart';
@@ -15,6 +18,8 @@ import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/app_progress_indicator.dart';
 import 'package:mornye/widgets/app_search_field.dart';
+import 'package:mornye/widgets/desktop/desktop_push_button.dart';
+import 'package:mornye/widgets/desktop/desktop_step_panel.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/tv_navigation.dart';
 
@@ -81,6 +86,172 @@ class _TutorialScreenState extends ConsumerState<TutorialScreen> {
     final colorScheme = Theme.of(context).colorScheme;
     final l10n = context.l10n;
     final isLastPage = _currentPage == _totalPages - 1;
+
+    final welcomeTips = [
+      (Icons.travel_explore_rounded, l10n.tutorialWelcomeTip1),
+      (Icons.high_quality_rounded, l10n.tutorialWelcomeTip2),
+      (Icons.auto_awesome_rounded, l10n.tutorialWelcomeTip3),
+    ];
+    final libraryTips = [
+      (Icons.downloading_rounded, l10n.tutorialLibraryTip1),
+      (Icons.play_circle_fill, l10n.tutorialLibraryTip2),
+      (Icons.grid_view_rounded, l10n.tutorialLibraryTip3),
+    ];
+    final extensionTips = [
+      (Icons.extension_rounded, l10n.tutorialExtensionsTip1),
+      (Icons.add_circle_outline_rounded, l10n.tutorialExtensionsTip2),
+      (Icons.sync_rounded, l10n.tutorialExtensionsTip3),
+    ];
+    final settingsTips = [
+      (Icons.folder_open_rounded, l10n.tutorialSettingsTip1),
+      (Icons.tune_rounded, l10n.tutorialSettingsTip2),
+      (Icons.palette_rounded, l10n.tutorialSettingsTip3),
+    ];
+
+    // A Mornye computer goes on from setup's small centered panel.
+    final tutorial = _desktopPanel(context)
+        ? Scaffold(
+            backgroundColor: colorScheme.surface,
+            body: SafeArea(
+              child: DesktopStepPanel(
+                step: _currentPage,
+                count: _totalPages,
+                body: PageView(
+                  controller: _pageController,
+                  onPageChanged: (page) => setState(() => _currentPage = page),
+                  children: [
+                    DesktopStep(
+                      leading: _appMark(context),
+                      title: l10n.tutorialWelcomeTitle,
+                      message: l10n.tutorialWelcomeDesc,
+                      child: _DesktopTipList(welcomeTips),
+                    ),
+                    _desktopPage(
+                      Icons.search_rounded,
+                      l10n.tutorialSearchTitle,
+                      l10n.tutorialSearchDesc,
+                      const _InteractiveSearchExample(),
+                    ),
+                    _desktopPage(
+                      Icons.download_rounded,
+                      l10n.tutorialDownloadTitle,
+                      l10n.tutorialDownloadDesc,
+                      const _InteractiveDownloadExample(),
+                    ),
+                    _desktopPage(
+                      Icons.library_music_rounded,
+                      l10n.tutorialLibraryTitle,
+                      l10n.tutorialLibraryDesc,
+                      _DesktopTipList(libraryTips),
+                    ),
+                    _desktopPage(
+                      Icons.extension_rounded,
+                      l10n.tutorialExtensionsTitle,
+                      l10n.tutorialExtensionsDesc,
+                      _DesktopTipList(extensionTips),
+                    ),
+                    _desktopPage(
+                      Icons.settings_rounded,
+                      l10n.tutorialSettingsTitle,
+                      l10n.tutorialSettingsDesc,
+                      Column(
+                        children: [
+                          _DesktopTipList(settingsTips),
+                          const SizedBox(height: 14),
+                          _AnimatedReadyCard(text: l10n.tutorialReadyMessage),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                leadingActions: [
+                  if (!isLastPage)
+                    DesktopPushButton(
+                      label: l10n.setupSkip,
+                      onPressed: _skipTutorial,
+                    ),
+                ],
+                actions: [
+                  if (_currentPage > 0)
+                    DesktopPushButton(
+                      label: MaterialLocalizations.of(
+                        context,
+                      ).backButtonTooltip,
+                      onPressed: _prevPage,
+                    ),
+                  DesktopPushButton(
+                    accent: true,
+                    label: isLastPage ? l10n.setupGetStarted : l10n.setupNext,
+                    onPressed: _nextPage,
+                  ),
+                ],
+              ),
+            ),
+          )
+        : _buildPhoneTutorial(
+            context,
+            welcomeTips: welcomeTips,
+            libraryTips: libraryTips,
+            extensionTips: extensionTips,
+            settingsTips: settingsTips,
+          );
+    // System back turns to the previous page, as the on-screen arrow does.
+    final scaffold = PopScope(
+      canPop: _currentPage == 0,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _prevPage();
+      },
+      child: tutorial,
+    );
+    if (!isDesktopPlatform) return scaffold;
+    // Enter moves on, as the default button of a desktop window would.
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.enter): _nextPage,
+        const SingleActivator(LogicalKeyboardKey.numpadEnter): _nextPage,
+      },
+      child: Focus(autofocus: true, child: scaffold),
+    );
+  }
+
+  /// The app mark that opens setup's panel, opening the tutorial too.
+  Widget _appMark(BuildContext context) {
+    const size = 64.0;
+    return Image.asset(
+      'assets/images/logo-transparent.png',
+      width: size,
+      height: size,
+      cacheWidth: (size * MediaQuery.devicePixelRatioOf(context)).ceil().clamp(
+        64,
+        512,
+      ),
+      color: Theme.of(context).colorScheme.primary,
+      fit: BoxFit.contain,
+    );
+  }
+
+  Widget _desktopPage(
+    IconData icon,
+    String title,
+    String description,
+    Widget content,
+  ) => DesktopStep(
+    leading: DesktopStepGlyph(AppIcon.adaptive(icon)),
+    title: title,
+    message: description,
+    child: content,
+  );
+
+  Widget _buildPhoneTutorial(
+    BuildContext context, {
+    required List<(IconData, String)> welcomeTips,
+    required List<(IconData, String)> libraryTips,
+    required List<(IconData, String)> extensionTips,
+    required List<(IconData, String)> settingsTips,
+  }) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final l10n = context.l10n;
+    final isLastPage = _currentPage == _totalPages - 1;
     final scale = responsiveScale(context: context, min: 0.86, max: 1.05);
     final textScale = effectiveTextScale(context);
     final topBarPaddingH = 24 * scale;
@@ -100,7 +271,7 @@ class _TutorialScreenState extends ConsumerState<TutorialScreen> {
       mornye: MornyeMotion.fast,
     );
 
-    final tutorial = Scaffold(
+    return Scaffold(
       backgroundColor: colorScheme.surface,
       body: SafeArea(
         child: _desktopColumn(
@@ -161,14 +332,7 @@ class _TutorialScreenState extends ConsumerState<TutorialScreen> {
                       icon: Icons.waving_hand_rounded,
                       title: l10n.tutorialWelcomeTitle,
                       description: l10n.tutorialWelcomeDesc,
-                      content: _buildFeatureList(context, [
-                        (
-                          Icons.travel_explore_rounded,
-                          l10n.tutorialWelcomeTip1,
-                        ),
-                        (Icons.high_quality_rounded, l10n.tutorialWelcomeTip2),
-                        (Icons.auto_awesome_rounded, l10n.tutorialWelcomeTip3),
-                      ]),
+                      content: _buildFeatureList(context, welcomeTips),
                     ),
                     _TutorialPage(
                       index: 1,
@@ -192,11 +356,7 @@ class _TutorialScreenState extends ConsumerState<TutorialScreen> {
                       icon: Icons.library_music_rounded,
                       title: l10n.tutorialLibraryTitle,
                       description: l10n.tutorialLibraryDesc,
-                      content: _buildFeatureList(context, [
-                        (Icons.downloading_rounded, l10n.tutorialLibraryTip1),
-                        (Icons.play_circle_fill, l10n.tutorialLibraryTip2),
-                        (Icons.grid_view_rounded, l10n.tutorialLibraryTip3),
-                      ]),
+                      content: _buildFeatureList(context, libraryTips),
                     ),
                     _TutorialPage(
                       index: 4,
@@ -204,14 +364,7 @@ class _TutorialScreenState extends ConsumerState<TutorialScreen> {
                       icon: Icons.extension_rounded,
                       title: l10n.tutorialExtensionsTitle,
                       description: l10n.tutorialExtensionsDesc,
-                      content: _buildFeatureList(context, [
-                        (Icons.extension_rounded, l10n.tutorialExtensionsTip1),
-                        (
-                          Icons.add_circle_outline_rounded,
-                          l10n.tutorialExtensionsTip2,
-                        ),
-                        (Icons.sync_rounded, l10n.tutorialExtensionsTip3),
-                      ]),
+                      content: _buildFeatureList(context, extensionTips),
                     ),
                     _TutorialPage(
                       index: 5,
@@ -221,14 +374,7 @@ class _TutorialScreenState extends ConsumerState<TutorialScreen> {
                       description: l10n.tutorialSettingsDesc,
                       content: Column(
                         children: [
-                          _buildFeatureList(context, [
-                            (
-                              Icons.folder_open_rounded,
-                              l10n.tutorialSettingsTip1,
-                            ),
-                            (Icons.tune_rounded, l10n.tutorialSettingsTip2),
-                            (Icons.palette_rounded, l10n.tutorialSettingsTip3),
-                          ]),
+                          _buildFeatureList(context, settingsTips),
                           const SizedBox(height: 24),
                           _AnimatedReadyCard(text: l10n.tutorialReadyMessage),
                         ],
@@ -304,23 +450,6 @@ class _TutorialScreenState extends ConsumerState<TutorialScreen> {
         ),
       ),
     );
-    // System back turns to the previous page, as the on-screen arrow does.
-    final scaffold = PopScope(
-      canPop: _currentPage == 0,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _prevPage();
-      },
-      child: tutorial,
-    );
-    if (!isDesktopPlatform) return scaffold;
-    // Enter moves on, as the default button of a desktop window would.
-    return CallbackShortcuts(
-      bindings: {
-        const SingleActivator(LogicalKeyboardKey.enter): _nextPage,
-        const SingleActivator(LogicalKeyboardKey.numpadEnter): _nextPage,
-      },
-      child: Focus(autofocus: true, child: scaffold),
-    );
   }
 
   Widget _desktopColumn(Widget child) => isDesktopPlatform
@@ -381,6 +510,61 @@ class _TutorialScreenState extends ConsumerState<TutorialScreen> {
   }
 }
 
+/// The Mornye computer tips: a small gray glyph beside each 13 pt line,
+/// on the window with no tile behind the glyph.
+class _DesktopTipList extends StatelessWidget {
+  const _DesktopTipList(this.tips);
+
+  final List<(IconData, String)> tips;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final (index, (icon, text)) in tips.indexed)
+          StaggeredListItem(
+            index: index,
+            staggerDelay: const Duration(milliseconds: 100),
+            child: Padding(
+              padding: EdgeInsets.only(top: index == 0 ? 0 : 10),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SizedBox(
+                    width: 22,
+                    child: AppIcon.adaptive(
+                      icon,
+                      size: 17,
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      text,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        fontSize: 13,
+                        height: 1.35,
+                        color: colors.onSurface,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// True where the tutorial goes on from setup's Mornye computer panel.
+bool _desktopPanel(BuildContext context) =>
+    isDesktopPlatform && context.isMornye;
+
 class _AnimatedReadyCard extends StatelessWidget {
   final String text;
   const _AnimatedReadyCard({required this.text});
@@ -388,6 +572,19 @@ class _AnimatedReadyCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    if (_desktopPanel(context)) {
+      // A closing line on the window, not a filled card.
+      return Text(
+        text,
+        textAlign: TextAlign.center,
+        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+          fontSize: 13,
+          height: 1.35,
+          fontWeight: FontWeight.w600,
+          color: colorScheme.onSurface,
+        ),
+      );
+    }
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
@@ -446,6 +643,43 @@ class _InteractiveSearchExampleState extends State<_InteractiveSearchExample> {
       const AppMotionSpec(Duration.zero, Curves.linear),
       mornye: MornyeMotion.standard,
     );
+    if (_desktopPanel(context)) {
+      // The toolbar's small field and a result row, with no frame around.
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AppSearchField(
+            controller: _controller,
+            compact: true,
+            hintText: context.l10n.tutorialSearchHint,
+            clearTooltip: context.l10n.dialogClear,
+            samplesBackdrop: false,
+            onClear: () => setState(() => _showResult = false),
+            onChanged: (value) {
+              setState(() {
+                _showResult = value.isNotEmpty;
+              });
+            },
+          ),
+          _resize(
+            grow,
+            _showResult
+                ? Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: _DesktopDemoRow(
+                      cover: CupertinoIcons.music_note,
+                      trailing: Icon(
+                        CupertinoIcons.arrow_down_circle,
+                        size: 17,
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  )
+                : const SizedBox.shrink(),
+          ),
+        ],
+      );
+    }
     return Container(
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
@@ -599,6 +833,53 @@ class _InteractiveDownloadExampleState
       context,
       const AppMotionSpec(Duration(milliseconds: 300), Curves.linear),
     );
+    if (_desktopPanel(context)) {
+      // A list row whose small glyph button turns into a progress ring.
+      return _DesktopDemoRow(
+        cover: CupertinoIcons.music_note,
+        trailing: Semantics(
+          button: true,
+          label: _isCompleted
+              ? context.l10n.tutorialDownloadCompletedSemantics
+              : _isDownloading
+              ? context.l10n.tutorialDownloadInProgressSemantics
+              : context.l10n.tutorialStartDownloadSemantics,
+          child: CupertinoButton(
+            onPressed: _startDownload,
+            padding: EdgeInsets.zero,
+            minimumSize: const Size.square(28),
+            pressedOpacity: 0.6,
+            child: SizedBox.square(
+              dimension: 28,
+              child: Center(
+                child: _isDownloading
+                    ? SizedBox.square(
+                        dimension: 16,
+                        child: AppProgressIndicator.circular(
+                          value: _progress,
+                          wavy: false,
+                          strokeWidth: 2,
+                          trackColor: colorScheme.onSurface.withValues(
+                            alpha: 0.15,
+                          ),
+                          color: colorScheme.primary,
+                        ),
+                      )
+                    : ExcludeSemantics(
+                        child: Icon(
+                          _isCompleted
+                              ? CupertinoIcons.checkmark_circle_fill
+                              : CupertinoIcons.arrow_down_circle,
+                          size: 20,
+                          color: colorScheme.primary,
+                        ),
+                      ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     return LayoutBuilder(
       builder: (context, constraints) {
         final cardWidth = constraints.maxWidth;
@@ -732,6 +1013,68 @@ class _InteractiveDownloadExampleState
           ),
         );
       },
+    );
+  }
+}
+
+/// A sample song row as a Mornye computer list draws one: a 34 pt cover,
+/// gray bars for the title and artist, hairlines above and below.
+class _DesktopDemoRow extends StatelessWidget {
+  const _DesktopDemoRow({required this.cover, required this.trailing});
+
+  final IconData cover;
+  final Widget trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final hairline = BorderSide(
+      color: colors.onSurface.withValues(alpha: 0.15),
+    );
+    Widget bar(double width, double height, double alpha) => Container(
+      width: width,
+      height: height,
+      decoration: BoxDecoration(
+        color: colors.onSurface.withValues(alpha: alpha),
+        borderRadius: BorderRadius.circular(height / 2),
+      ),
+    );
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: Border(top: hairline, bottom: hairline),
+      ),
+      child: SizedBox(
+        height: 48,
+        child: Row(
+          children: [
+            Container(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(
+                color: colors.onSurface.withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(4),
+              ),
+              child: Icon(cover, size: 15, color: colors.onSurfaceVariant),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: LayoutBuilder(
+                builder: (context, constraints) => Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    bar(constraints.maxWidth * 0.55, 8, 0.16),
+                    const SizedBox(height: 6),
+                    bar(constraints.maxWidth * 0.3, 7, 0.08),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            trailing,
+          ],
+        ),
+      ),
     );
   }
 }

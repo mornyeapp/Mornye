@@ -604,6 +604,15 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
                       .setAlbumTrackTime(AlbumTrackTime.values.byName(name)),
                   showDivider: true,
                 ),
+                SettingsSwitchItem(
+                  icon: Icons.account_circle_outlined,
+                  title: context.l10n.libraryArtistPictures,
+                  subtitle: context.l10n.libraryArtistPicturesDescription,
+                  value: settings.libraryArtistPictures,
+                  onChanged: (value) => ref
+                      .read(settingsProvider.notifier)
+                      .setLibraryArtistPictures(value),
+                ),
                 if (queueSwipeOffered && settings.usesBuiltInPlayer)
                   SettingsSwitchItem(
                     icon: Icons.queue_music,

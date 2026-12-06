@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'package:mornye/utils/saf_display_path.dart';
 import 'package:flutter/painting.dart' show PaintingBinding;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
@@ -212,6 +213,9 @@ class LocalLibraryNotifier extends Notifier<LocalLibraryState> {
   bool _drainingReconnectScans = false;
   StreamSubscription<void>? _storageEventsSubscription;
   Timer? _storageEventDebounce;
+  Timer? _downloadScanTimer;
+  final _downloadScanSources = <String>{};
+  bool _scanningDownloadSources = false;
   Timer? _availabilityRetry;
   int _availabilityRetryCount = 0;
   int _sourceVersion = 0;
@@ -235,6 +239,8 @@ class LocalLibraryNotifier extends Notifier<LocalLibraryState> {
       _scanCancelRequested = true;
       _scanPauseRequested = false;
       _pendingReconnectScans.clear();
+      _downloadScanTimer?.cancel();
+      _downloadScanSources.clear();
       unawaited(
         _networkScanner?.cancelPending().catchError((Object error) {
           _log.w('Failed to cancel disposed network scan reads: $error');
@@ -388,6 +394,45 @@ class LocalLibraryNotifier extends Notifier<LocalLibraryState> {
 
   /// Lightweight revision bump after album/track cover files change in storage.
   void notifyArtworkChanged() => notifyTrackMetadataChanged();
+
+  Future<void> indexDownloadedDocument(String path) async {
+    try {
+      await _ensureLoadedFromDatabase();
+      if (!ref.mounted) return;
+      final file = Uri.parse(path);
+      for (final source in state.sources) {
+        if (source.enabled &&
+            source.available &&
+            safTreeContainsDocument(source.path, file)) {
+          _downloadScanSources.add(source.id);
+        }
+      }
+      if (_downloadScanSources.isEmpty) return;
+      _downloadScanTimer?.cancel();
+      _downloadScanTimer = Timer(
+        const Duration(seconds: 2),
+        _scanDownloadSources,
+      );
+    } catch (error, stack) {
+      _log.e('Could not schedule library scan after download', error, stack);
+    }
+  }
+
+  Future<void> _scanDownloadSources() async {
+    if (_scanningDownloadSources) return;
+    _scanningDownloadSources = true;
+    try {
+      while (ref.mounted && _downloadScanSources.isNotEmpty) {
+        final source = _downloadScanSources.first;
+        _downloadScanSources.remove(source);
+        await startSourceScan(source, notify: false, waitForCurrentScan: true);
+      }
+    } catch (error, stack) {
+      _log.e('Could not scan library after download', error, stack);
+    } finally {
+      _scanningDownloadSources = false;
+    }
+  }
 
   Future<void> reloadFromStorage() async {
     final loading = _loadFuture;

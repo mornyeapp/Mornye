@@ -56,22 +56,26 @@ extension _QueueTabDownloadDialogs on _QueueTabState {
       builder: (ctx) => AppAlertDialog(
         title: Text(title),
         content: SingleChildScrollView(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                item.track.name,
-                style: Theme.of(
-                  ctx,
-                ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
-              ),
-              const SizedBox(height: 10),
-              SelectableText(
-                message,
-                style: Theme.of(ctx).textTheme.bodyMedium,
-              ),
-            ],
+          // Reads the theme under the dialog, whose text is smaller on a
+          // Mornye computer.
+          child: Builder(
+            builder: (inner) => Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  item.track.name,
+                  style: Theme.of(
+                    inner,
+                  ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(height: 10),
+                SelectableText(
+                  message,
+                  style: Theme.of(inner).textTheme.bodyMedium,
+                ),
+              ],
+            ),
           ),
         ),
         actions: [

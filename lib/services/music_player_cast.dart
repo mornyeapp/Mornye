@@ -10,7 +10,6 @@ class _MusicCast {
   String? _requestedDevice;
   String? _appliedDevice;
   StreamSubscription<Map<Object?, Object?>>? _volumeSubscription;
-  int? _volumeIndex;
   bool _closed = false;
 
   bool get active => _appliedDevice != null;
@@ -19,7 +18,9 @@ class _MusicCast {
     final output = this.output;
     if (output == null) return;
     output.addListener(_changed);
-    _volumeSubscription = output.updates.listen((_) => _showVolume());
+    _volumeSubscription = output.updates.listen((_) {
+      if (active) handler._updateAndroidVolume();
+    });
     unawaited(output.initialize().then((_) => _changed()));
   }
 
@@ -97,11 +98,8 @@ class _MusicCast {
       // iOS keeps the session for the Cast plugin's silent keep-alive, which
       // lets the app keep serving the TV in the background.
       if (!Platform.isIOS) await handler._audioSession?.setActive(false);
-      _showVolume();
-    } else {
-      _volumeIndex = null;
-      handler.androidPlaybackInfo.add(LocalAndroidPlaybackInfo());
     }
+    handler._updateAndroidVolume();
   }
 
   /// A song the connected receiver refused gives way to the next one, as an
@@ -126,21 +124,6 @@ class _MusicCast {
     if (!skip) return false;
     handler._failures.playNext();
     return true;
-  }
-
-  void _showVolume() {
-    // A receiver that reports no level would show as muted and step from 0.
-    if (_closed || !active || output?.hasVolume != true) return;
-    final index = ((output?.volume ?? 0) * 100).round();
-    if (index == _volumeIndex) return;
-    _volumeIndex = index;
-    handler.androidPlaybackInfo.add(
-      RemoteAndroidPlaybackInfo(
-        volumeControlType: AndroidVolumeControlType.absolute,
-        maxVolume: 100,
-        volume: index,
-      ),
-    );
   }
 
   Future<void> setVolume(int value) async {

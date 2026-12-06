@@ -2,6 +2,22 @@ import 'package:mornye/utils/hash_utils.dart';
 import 'package:mornye/utils/int_utils.dart';
 import 'package:mornye/utils/string_utils.dart';
 
+const mp4AudioContainerExtensions = {'m4a', 'mp4', 'm4b', 'mov'};
+
+/// Only URLs have a query or fragment. In a local path, '#' and '?' can
+/// be part of the file name and a Windows drive letter is not a scheme.
+String fileExtension(String? name) {
+  if (name == null) return '';
+  final uri = Uri.tryParse(name);
+  final path =
+      uri != null && const {'http', 'https', 'network'}.contains(uri.scheme)
+      ? uri.path
+      : name;
+  final segment = path.split(RegExp(r'[/\\]')).last;
+  final dot = segment.lastIndexOf('.');
+  return dot <= 0 ? '' : segment.substring(dot + 1).toLowerCase();
+}
+
 /// Audio format/quality helpers shared by the download queue and history
 /// providers.
 Map<String, dynamic> normalizeScannedAudioMetadata(
@@ -83,9 +99,8 @@ int? audioMetadataBitrateKbps(Map<String, dynamic> metadata) {
   return kbps != null && kbps >= 16 ? kbps : null;
 }
 
-/// Estimates average stream bitrate without decoding audio. Older SAF-backed
-/// Library rows can therefore be updated with a cheap size query instead of
-/// copying the complete audio file into app cache.
+/// Estimates average bitrate from the file size, covers and tags included.
+/// Only a placeholder until the file is read, as after a conversion.
 int? estimateAverageBitrateKbps({
   required int? fileSizeBytes,
   required int? durationSeconds,

@@ -41,7 +41,9 @@ class _HomeTopPicksPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
-    final inset = 16 + homeContentInset(context);
+    final inset =
+        (context.isMornye ? mornyePageMargin() - 8 : 16) +
+        homeContentInset(context);
     // As on Home: mixes need the built-in player, releases a network.
     final mixes = ref.watch(playerUiEnabledProvider)
         ? ref.watch(libraryMixesProvider.select((s) => s.value)) ??
@@ -82,7 +84,12 @@ class _HomeTopPicksPage extends ConsumerWidget {
       inset: inset,
       shelf: true,
       onShowAll: onShowAll,
-      child: _HomeTopPicksShelf(picks: picks, inset: inset + 8, drift: drift),
+      child: _HomeTopPicksShelf(
+        picks: picks,
+        inset: inset + 8,
+        drift: drift,
+        wrap: true,
+      ),
     );
 
     return _HomeShelfPage(
@@ -125,7 +132,9 @@ class _HomeRecommendedPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
-    final inset = 16 + homeContentInset(context);
+    final inset =
+        (context.isMornye ? mornyePageMargin() - 8 : 16) +
+        homeContentInset(context);
     final shelfInset = context.isMornye ? inset + 8 : inset;
     final daily =
         ref.watch(homeRecommendationsProvider.select((s) => s.value)) ??
@@ -159,7 +168,11 @@ class _HomeRecommendedPage extends ConsumerWidget {
             title: l10n.homeRecommendedFromLibrary,
             inset: inset,
             shelf: true,
-            child: _HomeRecommendationsShelf(tracks: daily, inset: shelfInset),
+            child: _HomeRecommendationsShelf(
+              tracks: daily,
+              inset: shelfInset,
+              wrap: true,
+            ),
           ),
         for (final mix in genres)
           if (shelves[mix.key] case final tracks?)
@@ -171,6 +184,7 @@ class _HomeRecommendedPage extends ConsumerWidget {
                 tracks: tracks,
                 inset: shelfInset,
                 learns: false,
+                wrap: true,
               ),
             )
           else if (loads[mix.key]?.isLoading ?? false)
@@ -201,6 +215,7 @@ class _HomeShelfSkeleton extends StatelessWidget {
           builder: (context, coverSize) => _HomeShelf(
             inset: inset,
             coverSize: coverSize,
+            wrap: true,
             itemCount: 6,
             itemBuilder: (context, _) => SizedBox(
               width: coverSize,

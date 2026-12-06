@@ -184,9 +184,11 @@ void main() {
       final switches = tester
           .widgetList<SettingsSwitchItem>(find.byType(SettingsSwitchItem))
           .toList();
-      // Settings, history, collections, listening, extensions, secrets.
+      // Settings, history, collections, listening, learning, extensions,
+      // secrets.
       expect(switches.map((item) => item.value), [
         true,
+        false,
         false,
         false,
         false,

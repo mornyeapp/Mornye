@@ -1797,6 +1797,18 @@ class PlatformBridge {
     return null;
   }
 
+  /// A picker returns a bare tree URI. Listing needs its root document URI.
+  static String safFolderDocumentUri(String treeUri) {
+    final uri = Uri.tryParse(treeUri);
+    if (uri == null || uri.scheme != 'content') return treeUri;
+    final segments = uri.pathSegments.where((part) => part.isNotEmpty).toList();
+    if (segments.length != 2 || segments.first != 'tree') return treeUri;
+    final root = treeUri.endsWith('/')
+        ? treeUri.substring(0, treeUri.length - 1)
+        : treeUri;
+    return '$root/document/${root.substring(root.lastIndexOf('/') + 1)}';
+  }
+
   /// The entries of the SAF folder [folderUri], or null when it cannot be
   /// listed.
   static Future<List<({String name, String uri, bool folder})>?> listSafFolder(

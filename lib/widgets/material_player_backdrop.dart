@@ -110,6 +110,9 @@ class MaterialPlayerBackdrop extends StatelessWidget {
                 child: !playsMotionArtwork
                     ? PlayerArtwork(
                         artUri: artUri,
+                        trackAnimation:
+                            mediaItem.extras?['trackArtworkAnimation']
+                                as String?,
                         colorScheme: colorScheme,
                         cacheWidth: PlayerArtwork.transitionCacheWidth(context),
                         crossfade: trackChange,

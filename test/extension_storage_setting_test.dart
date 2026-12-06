@@ -106,6 +106,13 @@ void main() {
       of: find.byType(ExtensionStorageSetting),
       matching: find.byType(SettingsSwitchItem),
     );
+    // The Mornye computer setup panel draws a checkbox row instead.
+    final panelRow = find.descendant(
+      of: find.byWidgetPredicate(
+        (widget) => widget is ExtensionStorageSetting && widget.panel,
+      ),
+      matching: find.text('Use unsecured extension storage'),
+    );
     for (var attempt = 0; attempt < 100; attempt++) {
       // Filesystem and chmod complete outside the widget test's fake clock.
       await tester.runAsync(
@@ -115,9 +122,10 @@ void main() {
       // Invalidation retains the previous value while the filesystem reread
       // runs, so an enabled row alone does not mean its value is current.
       final storage = container.read(unsecuredExtensionStorageProvider);
-      if (!storage.isLoading &&
-          row.evaluate().isNotEmpty &&
-          tester.widget<SettingsSwitchItem>(row).enabled) {
+      final ready = row.evaluate().isNotEmpty
+          ? tester.widget<SettingsSwitchItem>(row).enabled
+          : panelRow.evaluate().isNotEmpty && storage.hasValue;
+      if (!storage.isLoading && ready) {
         await tester.pumpAndSettle();
         return;
       }

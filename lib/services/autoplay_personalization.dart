@@ -755,6 +755,27 @@ class AutoplayPersonalization {
     await flush();
   }
 
+  /// The saved model, for a backup; null when nothing was learned.
+  Future<String?> backupModel() async {
+    await ensureLoaded();
+    await flush();
+    return _model.observations > 0 ? _model.encode() : null;
+  }
+
+  /// Replaces the model with [encoded] from a backup, or with an empty one.
+  Future<void> restoreModel(String? encoded) async {
+    final model = encoded == null
+        ? AutoplayPreferenceModel()
+        : AutoplayPreferenceModel.decode(encoded);
+    _session = null;
+    _previous = null;
+    _pending.clear();
+    await ensureLoaded();
+    _model = model;
+    _dirty = true;
+    await flush();
+  }
+
   Future<void> dispose() async {
     finish();
     _disposed = true;

@@ -184,7 +184,7 @@ jobs:
           sudo apt-get install -y libunwind-dev
           sudo apt-get install -y \
             clang cmake ninja-build pkg-config zip patchelf \
-            libgtk-3-dev liblzma-dev libsecret-1-dev libstdc++-12-dev \
+            libgtk-3-dev libegl-dev liblzma-dev libsecret-1-dev libstdc++-12-dev \
             libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
             libasound2-dev libclang-dev libmpv-dev
 
@@ -217,6 +217,13 @@ jobs:
 
       - name: Fetch LGPL FFmpeg
         run: bash scripts/fetch_desktop_ffmpeg.sh "linux-${{ matrix.flutter_arch }}"
+
+      - name: Select the patched desktop Flutter engine
+        shell: bash
+        run: |
+          version="$(jq -r .flutter .fvmrc)"
+          read -r engine < "patches/flutter/${version}-desktop-engine.version"
+          echo "FLUTTER_PREBUILT_ENGINE_VERSION=$engine" >> "$GITHUB_ENV"
 
       - name: Setup Flutter
         if: matrix.flutter_arch == 'x64'
@@ -348,6 +355,13 @@ jobs:
       - name: Fetch LGPL FFmpeg
         shell: bash
         run: bash scripts/fetch_desktop_ffmpeg.sh windows-${{ matrix.arch }}
+
+      - name: Select the patched desktop Flutter engine
+        shell: bash
+        run: |
+          version="$(jq -r .flutter .fvmrc)"
+          read -r engine < "patches/flutter/${version}-desktop-engine.version"
+          echo "FLUTTER_PREBUILT_ENGINE_VERSION=$engine" >> "$GITHUB_ENV"
 
       - name: Setup Flutter
         if: matrix.arch == 'x64'

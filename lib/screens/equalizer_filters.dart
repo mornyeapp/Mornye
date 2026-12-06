@@ -16,12 +16,16 @@ class _Segments extends StatelessWidget {
     required this.selected,
     required this.onChanged,
     required this.semanticLabel,
+    this.compact = false,
   });
 
   final List<String> labels;
   final int selected;
   final ValueChanged<int> onChanged;
   final String semanticLabel;
+
+  /// The pointer-sized Mornye control of a computer.
+  final bool compact;
 
   @override
   Widget build(BuildContext context) => context.isMornye
@@ -32,6 +36,7 @@ class _Segments extends StatelessWidget {
             selectedIndex: selected,
             onChanged: onChanged,
             samplesBackdrop: false,
+            compact: compact,
           ),
         )
       : SettingsSegmentedChoice<int>(
@@ -57,24 +62,29 @@ class _ModePicker extends ConsumerWidget {
     );
     final l10n = context.l10n;
     final tokens = context.tokens;
+    final desktop = _desktopEqualizer(context);
+    final segments = _Segments(
+      labels: [l10n.equalizerModeGraphic, l10n.equalizerModeParametric],
+      selected: parametric ? 1 : 0,
+      semanticLabel: l10n.equalizerTitle,
+      compact: desktop,
+      onChanged: (index) => ref
+          .read(equalizerProvider.notifier)
+          .update(
+            ref
+                .read(equalizerProvider)
+                .settings
+                .copyWith(parametric: index == 1),
+          ),
+    );
+    // A computer sets it at the end of the section's heading.
+    if (desktop) return SizedBox(width: 220, child: segments);
     return Padding(
       padding: settingsRowPadding(
         context,
         EdgeInsets.fromLTRB(tokens.gapLg, tokens.gapLg, tokens.gapLg, 0),
       ),
-      child: _Segments(
-        labels: [l10n.equalizerModeGraphic, l10n.equalizerModeParametric],
-        selected: parametric ? 1 : 0,
-        semanticLabel: l10n.equalizerTitle,
-        onChanged: (index) => ref
-            .read(equalizerProvider.notifier)
-            .update(
-              ref
-                  .read(equalizerProvider)
-                  .settings
-                  .copyWith(parametric: index == 1),
-            ),
-      ),
+      child: segments,
     );
   }
 }
@@ -143,6 +153,39 @@ class _FilterList extends ConsumerWidget {
     final tokens = context.tokens;
     final mornye = context.isMornye;
     final full = filterCount >= EqualizerSettings.maxFilters;
+    if (_desktopEqualizer(context)) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (filterCount == 0)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Text(
+                l10n.equalizerFiltersEmpty,
+                style: _desktopNoteStyle(context).copyWith(fontSize: 12),
+              ),
+            ),
+          for (var index = 0; index < filterCount; index++)
+            _FilterRow(index: index, onEdit: () => _edit(context, index)),
+          if (full)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Text(
+                l10n.equalizerFiltersFull(EqualizerSettings.maxFilters),
+                style: _desktopNoteStyle(context).copyWith(fontSize: 12),
+              ),
+            ),
+          const SizedBox(height: 8),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: DesktopTextAction(
+              label: l10n.equalizerAddFilter,
+              onPressed: full ? null : () => _add(context, ref),
+            ),
+          ),
+        ],
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -222,31 +265,102 @@ class _FilterRow extends ConsumerWidget {
     );
     if (filter == null) return const SizedBox.shrink();
     final l10n = context.l10n;
+    final subtitle =
+        '${_filterTypeLabel(l10n, filter.type)} · '
+        '${_signed(filter.gain)} dB · '
+        '${l10n.equalizerFilterQ} ${filter.q.toStringAsFixed(2)}';
+    final semanticLabel =
+        '${l10n.equalizerFilterNumber(index + 1)}, '
+        '${_filterHz(filter.frequency)}';
+    void setEnabled(bool enabled) {
+      final settings = ref.read(equalizerProvider).settings;
+      if (index >= settings.filters.length) return;
+      ref
+          .read(equalizerProvider.notifier)
+          .update(
+            settings.copyWith(
+              filters: [
+                for (final (i, other) in settings.filters.indexed)
+                  i == index ? other.copyWith(enabled: enabled) : other,
+              ],
+            ),
+          );
+    }
+
+    if (_desktopEqualizer(context)) {
+      // A checkbox plays or mutes the filter; the rest of the row edits it.
+      return SizedBox(
+        height: 40,
+        child: Stack(
+          children: [
+            const PositionedDirectional(
+              start: 23,
+              end: 0,
+              bottom: 0,
+              child: DesktopHairline(),
+            ),
+            Row(
+              children: [
+                DesktopCheckRow(
+                  title: null,
+                  semanticLabel: semanticLabel,
+                  value: filter.enabled,
+                  onChanged: setEnabled,
+                ),
+                const SizedBox(width: 7),
+                Expanded(
+                  child: Semantics(
+                    button: true,
+                    child: CupertinoButton(
+                      padding: EdgeInsets.zero,
+                      minimumSize: Size.zero,
+                      pressedOpacity: 0.4,
+                      onPressed: onEdit,
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  _filterHz(filter.frequency),
+                                  style: _desktopTextStyle(context),
+                                ),
+                                Text(
+                                  subtitle,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: _desktopNoteStyle(context),
+                                ),
+                              ],
+                            ),
+                          ),
+                          AppIcon.adaptive(
+                            Icons.chevron_right,
+                            size: 13,
+                            color: Theme.of(
+                              context,
+                            ).colorScheme.onSurfaceVariant,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      );
+    }
     return SettingsItem(
       title: _filterHz(filter.frequency),
-      subtitle:
-          '${_filterTypeLabel(l10n, filter.type)} · '
-          '${_signed(filter.gain)} dB · '
-          '${l10n.equalizerFilterQ} ${filter.q.toStringAsFixed(2)}',
+      subtitle: subtitle,
       trailing: AppSwitch(
         value: filter.enabled,
-        semanticLabel:
-            '${l10n.equalizerFilterNumber(index + 1)}, '
-            '${_filterHz(filter.frequency)}',
-        onChanged: (enabled) {
-          final settings = ref.read(equalizerProvider).settings;
-          if (index >= settings.filters.length) return;
-          ref
-              .read(equalizerProvider.notifier)
-              .update(
-                settings.copyWith(
-                  filters: [
-                    for (final (i, other) in settings.filters.indexed)
-                      i == index ? other.copyWith(enabled: enabled) : other,
-                  ],
-                ),
-              );
-        },
+        semanticLabel: semanticLabel,
+        onChanged: setEnabled,
       ),
       onTap: onEdit,
     );
@@ -324,14 +438,17 @@ class _FilterSheet extends ConsumerWidget {
     final l10n = context.l10n;
     final tokens = context.tokens;
     const types = EqualizerFilterType.values;
+    final desktop = _desktopEqualizer(context);
     return SingleChildScrollView(
       child: Padding(
-        padding: EdgeInsets.fromLTRB(
-          tokens.rowPaddingH,
-          tokens.gapSm,
-          tokens.rowPaddingH,
-          tokens.gapLg,
-        ),
+        padding: desktop
+            ? EdgeInsets.fromLTRB(tokens.gapXl, 4, tokens.gapXl, 0)
+            : EdgeInsets.fromLTRB(
+                tokens.rowPaddingH,
+                tokens.gapSm,
+                tokens.rowPaddingH,
+                tokens.gapLg,
+              ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -340,10 +457,11 @@ class _FilterSheet extends ConsumerWidget {
               labels: [for (final type in types) _filterTypeLabel(l10n, type)],
               selected: types.indexOf(filter.type),
               semanticLabel: l10n.equalizerFilterNumber(index + 1),
+              compact: desktop,
               onChanged: (value) =>
                   _change(ref, filter.copyWith(type: types[value])),
             ),
-            SizedBox(height: tokens.gapLg),
+            SizedBox(height: desktop ? 16 : tokens.gapLg),
             _FilterSlider(
               title: l10n.equalizerFilterFrequency,
               label: _filterHz(filter.frequency),
@@ -409,22 +527,43 @@ class _FilterSheet extends ConsumerWidget {
               ),
               onTyped: (value) => _change(ref, filter.copyWith(q: value)),
             ),
-            SizedBox(height: tokens.gapSm),
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: ExpressiveButton(
-                text: true,
-                onPressed: () => _remove(context, ref),
-                icon: AppIcon(
-                  Icons.delete_outline,
-                  color: Theme.of(context).colorScheme.error,
-                ),
-                child: Text(
-                  l10n.equalizerRemoveFilter,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+            // Edits play at once, so Done only closes the panel.
+            if (desktop)
+              DesktopSheetButtons(
+                children: [
+                  DesktopPushButton(
+                    label: l10n.equalizerRemoveFilter,
+                    destructive: true,
+                    onPressed: () => _remove(context, ref),
+                  ),
+                  const Spacer(),
+                  DesktopPushButton(
+                    label: l10n.dialogDone,
+                    accent: true,
+                    onPressed: () => Navigator.pop(context),
+                  ),
+                ],
+              )
+            else ...[
+              SizedBox(height: tokens.gapSm),
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: ExpressiveButton(
+                  text: true,
+                  onPressed: () => _remove(context, ref),
+                  icon: AppIcon(
+                    Icons.delete_outline,
+                    color: Theme.of(context).colorScheme.error,
+                  ),
+                  child: Text(
+                    l10n.equalizerRemoveFilter,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
                 ),
               ),
-            ),
+            ],
           ],
         ),
       ),
@@ -476,6 +615,42 @@ class _FilterSlider extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final value = position.clamp(min, max);
+    final typeLabel = '${context.l10n.equalizerFilterTypeValue}: $title';
+    if (_desktopEqualizer(context)) {
+      // A 13 pt label and gray value, a small pencil, then a thin slider.
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: DesktopValueLabel(title: title, value: label),
+                ),
+                const SizedBox(width: 6),
+                DesktopGlyphButton(
+                  icon: CupertinoIcons.pencil,
+                  label: typeLabel,
+                  size: 22,
+                  onPressed: () => _type(context),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            DesktopSlider(
+              value: value,
+              min: min,
+              max: max,
+              centered: centered,
+              semanticLabel: title,
+              semanticFormatterCallback: (_) => label,
+              onChanged: onSlide,
+            ),
+          ],
+        ),
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -483,7 +658,7 @@ class _FilterSlider extends StatelessWidget {
           title: title,
           value: label,
           trailing: IconButton(
-            tooltip: '${context.l10n.equalizerFilterTypeValue}: $title',
+            tooltip: typeLabel,
             icon: const AppIcon(Icons.edit_outlined),
             onPressed: () => _type(context),
           ),

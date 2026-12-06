@@ -95,6 +95,25 @@ void main() {
     expect(await tempTables(), isEmpty);
   });
 
+  test('a NAS scan excludes only the format saved in Downloads', () async {
+    const album = 'network://nas/Album';
+    await addNativeLibraryDownload(database, '$album/Song.flac');
+    final result = await store.replaceSourceStream(
+      'source',
+      Stream.fromIterable([
+        nativeLibraryTrack('flac', path: '$album/Song.flac'),
+        nativeLibraryTrack('m4a', path: '$album/Song.m4a'),
+        nativeLibraryTrack('other-m4a', path: '$album/Other.M4A'),
+      ]),
+    );
+    expect(result, (inserted: 2, skipped: 1));
+    expect(await ids(), [
+      'elsewhere@other:Track elsewhere',
+      'm4a@source:Track m4a',
+      'other-m4a@source:Track other-m4a',
+    ]);
+  });
+
   test('Windows scan aliases appear once and match downloaded files', () async {
     await addNativeLibraryDownload(database, r'C:\Music\downloaded.flac');
     final result = await store.upsertBatchExcludingHistory([

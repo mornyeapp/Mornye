@@ -16,7 +16,10 @@ import 'package:mornye/services/re_enrich_undo_store.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/app_content_card.dart';
 import 'package:mornye/widgets/app_switch.dart';
+import 'package:mornye/widgets/desktop/desktop_page_controls.dart';
+import 'package:mornye/widgets/desktop/desktop_sheet_controls.dart';
 import 'package:mornye/widgets/re_enrich_review_sheet.dart';
 
 import 'support/re_enrich_settings.dart';
@@ -184,6 +187,82 @@ void main() {
       final cancel = tester.getRect(find.text('Cancel'));
       final apply = tester.getRect(find.text('Apply changes'));
       expect(apply.left, greaterThan(cancel.right), reason: 'end aligned');
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a computer panel picks changes with checkboxes ($mornye)', (
+      tester,
+    ) async {
+      debugDesktopPlatformOverride = true;
+      addTearDown(() => debugDesktopPlatformOverride = null);
+      final result = await open(
+        tester,
+        size: const Size(1400, 1000),
+        loadCovers: (_) async => ReEnrichReviewCovers(
+          current: _cover('current', 3000),
+          proposed: _cover('new', 640),
+        ),
+      );
+      List<bool> checks() => [
+        for (final row in tester.widgetList<DesktopCheckRow>(
+          find.byType(DesktopCheckRow),
+        ))
+          row.value,
+      ];
+      if (!mornye) {
+        // The Material dialog keeps its switches and cards.
+        expect(find.byType(DesktopCheckRow), findsNothing);
+        expect(switches(tester), [true, true, false, true]);
+        return;
+      }
+      expect(find.byKey(const ValueKey('re-enrich-review-desktop')), findsOne);
+      expect(find.byType(AppSwitch), findsNothing);
+      expect(find.byType(AppContentCard), findsNothing);
+      expect(checks(), [true, true, false, true]);
+      // The song heads its group in 13 pt over an 11 pt gray artist.
+      expect(tester.widget<Text>(find.text('Song')).style?.fontSize, 13);
+      expect(tester.widget<Text>(find.text('Artist')).style?.fontSize, 11);
+      final current = tester.widget<Text>(find.text('Original Album'));
+      final proposed = tester.widget<Text>(
+        find.text('Greatest Hits Collection'),
+      );
+      expect(current.style?.fontSize, 13);
+      expect(proposed.style?.fontWeight, isNot(FontWeight.w600));
+      expect(current.style?.color, isNot(proposed.style?.color));
+      // Covers compare at 48 pt with their sizes in 11 pt.
+      expect(
+        tester.widget<Text>(find.text('3000 × 3000 px')).style?.fontSize,
+        11,
+      );
+      final apply = tester.widget<DesktopPushButton>(
+        find.widgetWithText(DesktopPushButton, 'Apply changes'),
+      );
+      expect(apply.accent, isTrue);
+      expect(
+        tester
+            .widget<DesktopPushButton>(
+              find.widgetWithText(DesktopPushButton, 'Cancel'),
+            )
+            .accent,
+        isFalse,
+      );
+
+      // A click on the row toggles its checkbox.
+      await tester.tap(find.text('Original Album'));
+      await tester.pumpAndSettle();
+      expect(checks(), [false, true, false, true]);
+      expect(find.text('2 of 4 changes selected'), findsOneWidget);
+      await tester.tap(find.byType(DesktopCheckRow).at(2));
+      await tester.pumpAndSettle();
+      expect(checks(), [false, true, true, true]);
+
+      await tester.tap(find.text('Apply changes'));
+      await tester.pumpAndSettle();
+      final applied = (await result())!.single;
+      expect(
+        [for (final change in applied.changes) change.field],
+        ['release_date', 'cover_url', 'lyrics'],
+      );
       expect(tester.takeException(), isNull);
     });
 

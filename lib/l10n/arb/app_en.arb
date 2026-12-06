@@ -549,12 +549,12 @@
   "exclusiveOutputWindows": "WASAPI exclusive mode",
   "exclusiveOutputMacos": "Exclusive access (hog mode)",
   "exclusiveOutputLinux": "Direct ALSA output",
-  "exclusiveOutputDescriptionWindows": "Bypass the Windows mixer so the output follows each track's sample rate and bit depth. Other apps cannot play sound while Mornye holds the device. AutoMix and previews are off in this mode. For bit-perfect output, keep the volume at 100% with the equalizer and normalization off.",
+  "exclusiveOutputDescriptionWindows": "Bypass the Windows mixer so the output follows each track's sample rate and bit depth. Other apps cannot play sound while Mornye holds the device. The Windows volume still works: where the mixer would set it, Mornye does. AutoMix and previews are off in this mode. For bit-perfect output, keep Mornye's and Windows' volume at 100% with the equalizer and normalization off.",
   "exclusiveOutputDescriptionMacos": "Hold the output device for Mornye alone and switch it to each track's sample rate and bit depth, so Core Audio does not resample. Other apps cannot play sound while Mornye holds the device. AutoMix and previews are off in this mode. For bit-perfect output, keep the volume at 100% with the equalizer and normalization off.",
   "exclusiveOutputDescriptionLinux": "Play straight to an ALSA hardware device, bypassing PipeWire or PulseAudio, so the output follows each track's sample rate and bit depth. The device must be free: the sound server releases an idle card after a few seconds, or set its profile to Off. AutoMix and previews are off in this mode.",
   "exclusiveOutputPending": "Takes the device when a track plays.",
   "exclusiveOutputActive": "Playing in exclusive mode.",
-  "exclusiveOutputUnavailableWindows": "The device refused exclusive access, so this track plays through the Windows mixer. Close other apps using the device, or allow exclusive control in the device's Windows sound properties.",
+  "exclusiveOutputUnavailableWindows": "This device refused exclusive access or played nothing in it, so songs play through the Windows mixer on it. Mornye tries again when another output device takes over. Bluetooth headphones may refuse it; for other devices, close apps using the device, allow exclusive control in its Windows sound properties, or turn off its spatial audio.",
   "exclusiveOutputUnavailableMacos": "Another app holds the output device, so this track plays through the system mixer.",
   "exclusiveOutputUnavailableLinux": "The ALSA device is busy, usually held by the sound server, so this track plays through it. Set the card's profile to Off in the sound settings, or choose another device.",
   "exclusiveOutputDevice": "Output device",
@@ -922,6 +922,22 @@
   "@settingsPodcastRemovePlayedSubtitle": {
     "description": "Explanation under the Remove downloads after listening switch"
   },
+  "settingsPodcastFolder": "Episode folder",
+  "@settingsPodcastFolder": {
+    "description": "Settings row that picks the folder downloaded podcast episodes are saved to"
+  },
+  "settingsPodcastFolderApp": "Inside the app, where only Mornye plays them",
+  "@settingsPodcastFolderApp": {
+    "description": "Episode folder row when no folder is chosen and downloads stay in the app's private storage"
+  },
+  "settingsPodcastFolderUseApp": "Keep new episodes in the app",
+  "@settingsPodcastFolderUseApp": {
+    "description": "Settings row that stops saving new episode downloads to the chosen folder; files already saved stay there"
+  },
+  "settingsPodcastFolderInLibrary": "This folder is part of your library, so its episodes would show up as songs. Pick a folder outside it.",
+  "@settingsPodcastFolderInLibrary": {
+    "description": "Message when the chosen episode folder is inside a music library folder"
+  },
   "settingsPodcastDownloads": "Episode downloads",
   "@settingsPodcastDownloads": {
     "description": "Settings row showing the space downloaded podcast episodes take; it opens the Podcasts page"
@@ -955,6 +971,14 @@
   "backupSelectListeningDescription": "Followed shows, audiobook folders and favorite stations",
   "@backupSelectListeningDescription": {
     "description": "Explanation under the Podcasts, audiobooks and live radio backup switch"
+  },
+  "backupSelectLearning": "Listening history and recommendations",
+  "@backupSelectLearning": {
+    "description": "Backup switch, and a line in the restore confirmation, for listening statistics and what personalized autoplay, mixes and recommendations learned"
+  },
+  "backupSelectLearningDescription": "Listening statistics and what autoplay, mixes and recommendations learned from your listening",
+  "@backupSelectLearningDescription": {
+    "description": "Explanation under the Listening history and recommendations backup switch"
   },
   "backupContentsShows": "{count, plural, =1{1 followed show} other{{count} followed shows}}",
   "@backupContentsShows": {
@@ -1944,6 +1968,10 @@
   "dialogDone": "Done",
   "@dialogDone": {
     "description": "Dialog button - action completed"
+  },
+  "dialogClose": "Close",
+  "@dialogClose": {
+    "description": "Dialog button - closes a dialog whose action failed or has nothing to confirm"
   },
   "dialogImport": "Import",
   "@dialogImport": {
@@ -3022,6 +3050,18 @@
       }
     }
   },
+  "albumFooterLength": "{count, plural, =1{1 song} other{{count} songs}}, {minutes, plural, =1{1 minute} other{{minutes} minutes}}",
+  "@albumFooterLength": {
+    "description": "Song count and total length under an album's song list on a phone",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
   "revealInFinder": "Show in Finder",
   "@revealInFinder": {
     "description": "macOS menu item: shows a song's file or a folder in Finder"
@@ -3766,6 +3806,22 @@
   "@appearanceForceBlurSubtitle": {
     "description": "Subtitle for the force-blur toggle"
   },
+  "appearanceHideStatusBar": "Hide status bar",
+  "@appearanceHideStatusBar": {
+    "description": "Toggle on phones and tablets that hides the system status bar (clock, battery, signal) in every screen of the app"
+  },
+  "appearanceHideStatusBarSubtitle": "Swipe down from the top of the screen to see it for a moment",
+  "@appearanceHideStatusBarSubtitle": {
+    "description": "Subtitle for the hide status bar toggle; 'it' is the status bar"
+  },
+  "appearanceDesktopSongsTable": "Songs as a full table",
+  "@appearanceDesktopSongsTable": {
+    "description": "Toggle on a computer in the Mornye style: the Library Songs page is a striped table across the window with columns such as Time, Genre and Quality"
+  },
+  "appearanceDesktopSongsTableSubtitle": "Striped rows across the window with more columns. Turn off for the earlier list",
+  "@appearanceDesktopSongsTableSubtitle": {
+    "description": "Subtitle for the full Songs table toggle; turning it off brings back the earlier, narrower song list"
+  },
   "appearanceContinueListeningSubtitle": "Show the last song on Home",
   "@appearanceContinueListeningSubtitle": {
     "description": "Subtitle of the switch that shows or hides Home's Continue listening card"
@@ -4249,6 +4305,26 @@
   "libraryShowDuplicateIndicatorSubtitle": "Show when searching for existing tracks",
   "@libraryShowDuplicateIndicatorSubtitle": {
     "description": "Subtitle for duplicate indicator toggle"
+  },
+  "libraryArtistPictures": "Find artist pictures",
+  "@libraryArtistPictures": {
+    "description": "Switch in Settings > Library: artists in the Library get a picture looked up by name through the installed extensions"
+  },
+  "libraryArtistPicturesDescription": "Look up a picture for each artist in your Library by name, through your extensions, as you browse. Only an artist with exactly the same name counts, so another artist with that name can show up. A picture you choose yourself always shows.",
+  "@libraryArtistPicturesDescription": {
+    "description": "Description of the Find artist pictures switch"
+  },
+  "libraryArtistChoosePicture": "Choose Picture",
+  "@libraryArtistChoosePicture": {
+    "description": "Menu item of a Library artist: pick an image file from the device as the artist's picture"
+  },
+  "libraryArtistRemovePicture": "Remove Picture",
+  "@libraryArtistRemovePicture": {
+    "description": "Menu item of a Library artist with a chosen picture: go back to the artist's own picture"
+  },
+  "libraryArtistPictureFailed": "Could not use this picture.",
+  "@libraryArtistPictureFailed": {
+    "description": "Message when the image chosen as an artist's picture cannot be read"
   },
   "libraryAutoScan": "Auto Scan",
   "@libraryAutoScan": {
@@ -5507,7 +5583,7 @@
       }
     }
   },
-  "trackConvertConfirmMessageLossless": "Convert from {sourceFormat} to {targetFormat}? (Lossless — no quality loss)\n\nThe original file will be deleted after conversion.",
+  "trackConvertConfirmMessageLossless": "Convert from {sourceFormat} to {targetFormat}? (Lossless, no quality loss)\n\nThe original file will be deleted after conversion.",
   "@trackConvertConfirmMessageLossless": {
     "description": "Confirmation dialog message for lossless-to-lossless conversion",
     "placeholders": {
@@ -5531,7 +5607,7 @@
       }
     }
   },
-  "trackConvertLosslessHint": "Lossless conversion — no quality loss",
+  "trackConvertLosslessHint": "Lossless conversion, no quality loss",
   "@trackConvertLosslessHint": {
     "description": "Hint shown when converting between lossless formats"
   },
@@ -5960,7 +6036,7 @@
       }
     }
   },
-  "selectionBatchConvertConfirmMessageLossless": "Convert {count} {count, plural, =1{track} other{tracks}} to {format}? (Lossless — no quality loss)\n\nOriginal files will be deleted after conversion.",
+  "selectionBatchConvertConfirmMessageLossless": "Convert {count} {count, plural, =1{track} other{tracks}} to {format}? (Lossless, no quality loss)\n\nOriginal files will be deleted after conversion.",
   "@selectionBatchConvertConfirmMessageLossless": {
     "description": "Confirmation dialog message for lossless batch conversion",
     "placeholders": {
@@ -7852,6 +7928,10 @@
   "@podcastSearchHint": {
     "description": "Podcasts page: placeholder of the search field"
   },
+  "podcastToolbarSearchHint": "Search shows",
+  "@podcastToolbarSearchHint": {
+    "description": "Podcasts page on a computer: placeholder of the short search field in the toolbar, which also takes a feed link"
+  },
   "podcastSearchClear": "Clear search",
   "@podcastSearchClear": {
     "description": "Podcasts page: tooltip of the button that empties the search field"
@@ -8269,6 +8349,58 @@
     "placeholders": {
       "title": {
         "type": "String"
+      }
+    }
+  },
+  "podcastSelectEpisode": "Select",
+  "@podcastSelectEpisode": {
+    "description": "Episode menu on a show page: start selecting episodes with this one"
+  },
+  "podcastSelectEpisodes": "Select episodes",
+  "@podcastSelectEpisodes": {
+    "description": "Show page menu: start selecting episodes"
+  },
+  "podcastSelectionTapToSelect": "Tap episodes to select",
+  "@podcastSelectionTapToSelect": {
+    "description": "Selection toolbar of a show page while not every episode is selected"
+  },
+  "podcastSelectionAllSelected": "All episodes selected",
+  "@podcastSelectionAllSelected": {
+    "description": "Selection toolbar of a show page with every episode selected"
+  },
+  "podcastSelectionDownloadCount": "Download ({count})",
+  "@podcastSelectionDownloadCount": {
+    "description": "Selection toolbar of a show page: download the selected episodes not downloaded yet",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "podcastSelectionRemoveDownloadCount": "Remove download ({count})",
+  "@podcastSelectionRemoveDownloadCount": {
+    "description": "Selection toolbar of a show page: delete the files of the selected downloaded episodes",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "podcastSelectionDownloadStarted": "{count, plural, =1{Downloading 1 episode} other{Downloading {count} episodes}}",
+  "@podcastSelectionDownloadStarted": {
+    "description": "Message after queueing the selected episodes to download",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "podcastSelectionRemoveDownloadMessage": "{count, plural, =1{Remove the downloaded file of 1 episode?} other{Remove the downloaded files of {count} episodes?}}",
+  "@podcastSelectionRemoveDownloadMessage": {
+    "description": "Dialog confirming to delete the files of the selected downloaded episodes",
+    "placeholders": {
+      "count": {
+        "type": "int"
       }
     }
   },
@@ -9663,6 +9795,14 @@
       }
     }
   },
+  "playerShareFile": "Share File",
+  "@playerShareFile": {
+    "description": "Player menu entry that shares the audio file of the playing song"
+  },
+  "playerDeleteSong": "Delete Song",
+  "@playerDeleteSong": {
+    "description": "Player menu entry that deletes the audio file of the playing song after a confirmation"
+  },
   "playerMarkPlayed": "Mark as played",
   "@playerMarkPlayed": {
     "description": "Player menu entry that marks the playing episode as played"
@@ -10288,6 +10428,43 @@
       }
     }
   },
+  "linkDeviceKindPhone": "Phone",
+  "@linkDeviceKindPhone": {
+    "description": "Mornye Link Devices sheet: kind of a playback device the paired device lists, shown under its name"
+  },
+  "linkDeviceKindComputer": "Computer",
+  "@linkDeviceKindComputer": {
+    "description": "Mornye Link Devices sheet: kind of a playback device the paired device lists (a Mornye app window), shown under its name"
+  },
+  "linkDeviceKindBrowser": "Web browser",
+  "@linkDeviceKindBrowser": {
+    "description": "Mornye Link Devices sheet: kind of a playback device the paired device lists (a browser tab), shown under its name"
+  },
+  "linkDeviceKindSpeaker": "Speaker",
+  "@linkDeviceKindSpeaker": {
+    "description": "Mornye Link Devices sheet: kind of a playback device the paired device lists (its own speaker), shown under its name"
+  },
+  "linkDeviceKindCast": "Cast device",
+  "@linkDeviceKindCast": {
+    "description": "Mornye Link Devices sheet: kind of a playback device the paired device lists (a Cast receiver such as a TV or speaker), shown under its name"
+  },
+  "linkDeviceUnnamed": "Unnamed device",
+  "@linkDeviceUnnamed": {
+    "description": "Mornye Link Devices sheet: title of a playback device that has no name and no known kind"
+  },
+  "linkDeviceCannotPlay": "Can't play right now",
+  "@linkDeviceCannotPlay": {
+    "description": "Mornye Link Devices sheet: under a dimmed playback device the paired device says cannot play at the moment"
+  },
+  "linkDeviceMoveFailed": "Couldn't move playback to {name}.",
+  "@linkDeviceMoveFailed": {
+    "description": "Mornye Link: message when moving playback to another device fails. {name} is the device's name",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "linkPlayTogether": "Play together",
   "@linkPlayTogether": {
     "description": "Mornye Link Devices sheet: plays the same queue on this phone and the paired desktop at the same time"
@@ -10811,6 +10988,10 @@
   "@trackConvertResamplerQualityVeryHigh": {
     "description": "Resampler quality level"
   },
+  "trackConvertResamplerQualityUltra": "Ultra",
+  "@trackConvertResamplerQualityUltra": {
+    "description": "SoXR resampler quality level between Very high and Best (32-bit precision)"
+  },
   "trackConvertResamplerQualityBest": "Best",
   "@trackConvertResamplerQualityBest": {
     "description": "Highest resampler quality level"
@@ -10828,20 +11009,26 @@
       }
     }
   },
-  "trackConvertResamplerSoxrDetail": "{bits}-bit precision",
+  "trackConvertResamplerSoxrDetail": "{bits}-bit precision ({decibels} dB)",
   "@trackConvertResamplerSoxrDetail": {
-    "description": "What the chosen SoXR quality level uses: its calculation precision",
+    "description": "What the chosen SoXR quality level uses: its calculation precision and the stopband rejection that precision reaches",
     "placeholders": {
       "bits": {
+        "type": "int"
+      },
+      "decibels": {
         "type": "int"
       }
     }
   },
-  "trackConvertResamplerSoxrPresetDetail": "{bits}-bit precision, SoX {preset}",
+  "trackConvertResamplerSoxrPresetDetail": "{bits}-bit precision ({decibels} dB), SoX {preset}",
   "@trackConvertResamplerSoxrPresetDetail": {
-    "description": "What the chosen SoXR quality level uses, with the SoX name of that preset (HQ or VHQ)",
+    "description": "What the chosen SoXR quality level uses, with its stopband rejection and the SoX name of that preset (HQ or VHQ)",
     "placeholders": {
       "bits": {
+        "type": "int"
+      },
+      "decibels": {
         "type": "int"
       },
       "preset": {
@@ -12964,7 +13151,11 @@
   "weeklyReleasesEmpty": "No dated releases found in this period. Add favorite artists or try a longer period.",
   "weeklyReleasesUnavailable": "Some artists could not be checked. Their saved results are kept. Providers may not supply artist catalogs or exact release dates.",
   "weeklyReleasesLoadError": "Could not check new releases. Pull to refresh.",
-  "motionArtworkDescription": "Loop video covers supplied by metadata providers. Turn off to use still artwork and reduce battery use.",
+  "motionArtworkDescription": "Play animated covers in the player. Turn off to show still artwork.",
+  "trackArtworkFolder": "Track artwork folder",
+  "trackArtworkFolderHint": "Match the song filename to a JPG, PNG, GIF or WebP. Use Artist/Album subfolders for songs with the same name.",
+  "trackArtworkRefresh": "Refresh track artwork",
+  "trackArtworkDisconnect": "Stop using this artwork folder",
   "motionArtworkFullScreen": "Full screen animated artwork",
   "motionArtworkFullScreenDescription": "Animated artwork fills the screen and the controls hide after 5 seconds. Tap the artwork to bring them back.",
   "motionArtworkHideStatusBar": "Hide status bar",
@@ -13066,6 +13257,22 @@
   "playbackHeadphonesChoices": "Off, after a disconnect, or every time headphones or a car connect.",
   "@playbackHeadphonesChoices": {
     "description": "Settings search summary of the Play when headphones or a car connect choices"
+  },
+  "playbackShuffleWhenEmpty": "Shuffle Library when nothing is queued",
+  "@playbackShuffleWhenEmpty": {
+    "description": "Switch in Settings > Playback > Automatic playback: a play request with no queue to resume plays the whole Library shuffled"
+  },
+  "playbackShuffleWhenEmptyDescription": "When a car, headphones or the system asks to play and there is no queue to resume, play your Library shuffled. When off, nothing plays. Voice requests still play. Built-in player only.",
+  "@playbackShuffleWhenEmptyDescription": {
+    "description": "Description of the Shuffle Library when nothing is queued switch; 'the system' means the phone's media controls"
+  },
+  "playbackStopWhenCleared": "Stop when cleared from recent apps",
+  "@playbackStopWhenCleared": {
+    "description": "Android switch in Settings > Playback > Automatic playback: swiping the app away in the recent apps screen stops playback"
+  },
+  "playbackStopWhenClearedDescription": "Clearing Mornye from recent apps stops playback and removes the player notification, whether a song is playing or paused. When off, music keeps playing. Built-in player only.",
+  "@playbackStopWhenClearedDescription": {
+    "description": "Description of the Stop when cleared from recent apps switch; 'recent apps' is Android's app switcher"
   },
   "appearanceCustomFont": "Custom font",
   "appearanceCustomFontSubtitle": "Import a TTF or OTF file (up to 10 MB). Overrides the theme and system font.",
@@ -14729,6 +14936,10 @@
   "@playlistEditOrderDescription": {
     "description": "Explanation at the top of the playlist reorder page"
   },
+  "playlistEditOrderDescriptionPointer": "Drag a track by its handle to move it.",
+  "@playlistEditOrderDescriptionPointer": {
+    "description": "Explanation at the top of the playlist reorder page on a computer, where there is a pointer and no touch"
+  },
   "playlistEditOrderSaved": "Playlist order saved",
   "collectionOrderSaved": "Song order saved",
   "collectionOrderChanged": "This collection changed while editing. Please reorder it again.",
@@ -15617,5 +15828,75 @@
         "type": "int"
       }
     }
+  },
+  "linkPublicUrlTitle": "Public address",
+  "@linkPublicUrlTitle": {
+    "description": "Mornye Link settings: title of the dialog and field for a paired device's optional public HTTPS address, used to reach it outside the home network"
+  },
+  "linkPublicUrlNotSet": "Not set",
+  "@linkPublicUrlNotSet": {
+    "description": "Mornye Link settings: under Public address, when a paired device has no public address"
+  },
+  "linkPublicUrlSuggested": "Suggested by the other device: {url}",
+  "@linkPublicUrlSuggested": {
+    "description": "Mornye Link settings: under the public address field when an address is already saved, the different address the paired device suggests. {url} is that address",
+    "placeholders": {
+      "url": {
+        "type": "String"
+      }
+    }
+  },
+  "linkPublicUrlError": "Enter an address that starts with https://, without anything after the name.",
+  "@linkPublicUrlError": {
+    "description": "Mornye Link settings: error under the public address field when the text is not an https:// address without a path"
+  },
+  "linkStateConnectedInternet": "Connected over the internet",
+  "@linkStateConnectedInternet": {
+    "description": "Status of the paired device when the phone reaches it through its public address instead of the home network"
+  },
+  "linkPublicIdentityTitle": "Public address leads elsewhere",
+  "@linkPublicIdentityTitle": {
+    "description": "Mornye Link settings: title of the notice shown when the saved public address answers as a different device"
+  },
+  "linkPublicIdentityMessage": "{name}'s public address now answers as a different device, so Mornye uses your home network. Change or remove the address.",
+  "@linkPublicIdentityMessage": {
+    "description": "Mornye Link settings: notice shown when the saved public address answers as a different device; Mornye keeps using the home network until the address is changed. {name} is the paired device's name",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "linkPublicUrlChange": "Change address",
+  "@linkPublicUrlChange": {
+    "description": "Mornye Link settings: button on the public address notice that opens the public address dialog"
+  },
+  "linkPairUsePin": "Use PIN instead",
+  "@linkPairUsePin": {
+    "description": "Mornye Link pairing: button in the waiting dialog that stops the approval request and asks for the PIN the other device shows instead"
+  },
+  "linkPairRequestPending": "Approve the request on {name}. It shows the code {code}; approve only if it matches.",
+  "@linkPairRequestPending": {
+    "description": "Mornye Link pairing: shown while waiting for the other device to approve the pairing request. {name} is that device's name, {code} the short code it shows next to the request",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "linkPairRequestDenied": "The other device declined the request.",
+  "@linkPairRequestDenied": {
+    "description": "Mornye Link pairing: shown when the other device declines the pairing request"
+  },
+  "linkPairRequestExpired": "The request timed out. Try again.",
+  "@linkPairRequestExpired": {
+    "description": "Mornye Link pairing: shown when the pairing request timed out before the other device answered"
+  },
+  "linkPairRequestCancelled": "The request was cancelled.",
+  "@linkPairRequestCancelled": {
+    "description": "Mornye Link pairing: the pairing request was stopped on this phone before the other device answered"
   }
 }

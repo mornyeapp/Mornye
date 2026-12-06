@@ -1,0 +1,376 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:crypto/crypto.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mornye/services/link/client/link_client_pairing.dart';
+import 'package:mornye/services/link/client/link_client_session.dart';
+import 'package:mornye/services/link/link_client_api.dart';
+import 'package:mornye/services/link/link_protocol.dart';
+
+const _device = LinkDeviceIdentity(
+  deviceId: 'phone-1',
+  name: 'Test phone',
+  platform: 'ios',
+  appVersion: '1.0.0',
+);
+const _serverFingerprint =
+    'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+Future<HttpServer> _secureHost({
+  String serverId = 'server-1',
+  String fingerprint = _serverFingerprint,
+  String? publicUrl,
+  List<String>? paths,
+  List<String?>? authorization,
+}) async {
+  final context = SecurityContext()
+    ..useCertificateChain('test/fixtures/link_public_tls/cert.pem')
+    ..usePrivateKey('test/fixtures/link_public_tls/key.pem');
+  final server = await HttpServer.bindSecure(
+    InternetAddress.anyIPv4,
+    0,
+    context,
+  );
+  server.listen((request) async {
+    paths?.add(request.uri.path);
+    authorization?.add(request.headers.value(HttpHeaders.authorizationHeader));
+    final response = request.response;
+    response.headers.contentType = ContentType.json;
+    switch (request.uri.path) {
+      case '$linkApiPath/info':
+        response.write(
+          jsonEncode({
+            'serverId': serverId,
+            'name': 'Studio PC',
+            'protocol': linkProtocolVersion,
+            'appVersion': '5.3.0',
+            'fingerprint': fingerprint,
+            'pairing': false,
+            if (publicUrl != null)
+              'public': {'url': publicUrl, 'tls': 'public'},
+          }),
+        );
+      case '$linkApiPath/state':
+        response.write(jsonEncode({'playing': true}));
+      default:
+        response.statusCode = HttpStatus.notFound;
+    }
+    await response.close();
+  });
+  return server;
+}
+
+class _Socket implements LinkSocket {
+  _Socket(this.serverId);
+
+  final String serverId;
+  final incoming = StreamController<dynamic>();
+  int? _closeCode;
+
+  @override
+  Stream<dynamic> get stream => incoming.stream;
+
+  @override
+  int? get closeCode => _closeCode;
+
+  @override
+  void add(String data) {
+    final message = jsonDecode(data) as Map<String, dynamic>;
+    if (message['type'] == LinkMessageTypes.hello) {
+      scheduleMicrotask(
+        () => incoming.add(
+          jsonEncode({
+            'type': LinkMessageTypes.welcome,
+            'serverId': serverId,
+            'protocol': linkProtocolVersion,
+          }),
+        ),
+      );
+    }
+  }
+
+  @override
+  Future<void> close([int? code, String? reason]) async {
+    _closeCode = code;
+    if (!incoming.isClosed) await incoming.close();
+  }
+}
+
+LinkServerRecord _record({
+  String? publicAddress,
+  String fingerprint = _serverFingerprint,
+}) => LinkServerRecord(
+  serverId: 'server-1',
+  name: 'Studio PC',
+  connectionId: 'connection-1',
+  address: 'https://192.0.2.10:47710',
+  fingerprint: fingerprint,
+  publicAddress: publicAddress,
+);
+
+String _fixtureCertificateFingerprint() {
+  final pem = File('test/fixtures/link_public_tls/cert.pem').readAsStringSync();
+  final encoded = pem
+      .split('\n')
+      .where((line) => line.isNotEmpty && !line.startsWith('-----'))
+      .join();
+  return sha256.convert(base64.decode(encoded)).toString();
+}
+
+HttpClient _fixtureTrustedClient(Uri origin) => HttpClient()
+  ..badCertificateCallback = (certificate, host, _) =>
+      host == origin.host &&
+      host == '127.0.0.1' &&
+      sha256.convert(certificate.der).toString() ==
+          _fixtureCertificateFingerprint();
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  HttpOverrides.global = null;
+
+  group('public TLS Link sessions', () {
+    test(
+      'validates identity before auth and uses a separate public client',
+      () async {
+        final paths = <String>[];
+        final authorization = <String?>[];
+        final server = await _secureHost(
+          fingerprint: _serverFingerprint,
+          publicUrl: 'https://music.example.net',
+          paths: paths,
+          authorization: authorization,
+        );
+        addTearDown(() => server.close(force: true));
+        final publicAddress = 'https://127.0.0.1:${server.port}';
+        final record = _record(publicAddress: publicAddress);
+        final accesses = <Uri>[];
+        final socketUris = <Uri>[];
+        final socketHeaders = <Map<String, dynamic>>[];
+        final publicClients = <HttpClient>[];
+        final pinnedClients = <HttpClient>[];
+        final session = LinkClientSession(
+          server: record,
+          apiKey: 'secret-key',
+          device: _device,
+          publicHttpClient: (origin) {
+            final client = _fixtureTrustedClient(origin);
+            publicClients.add(client);
+            return client;
+          },
+          httpClient: (_) {
+            final client = HttpClient();
+            pinnedClients.add(client);
+            return client;
+          },
+          ensureAccess: (uri) async => accesses.add(uri),
+          connectSocket: (uri, headers, client) async {
+            socketUris.add(uri);
+            socketHeaders.add(headers);
+            return _Socket('server-1');
+          },
+        );
+        addTearDown(session.dispose);
+
+        session.start();
+        await session.connectionStates.firstWhere(
+          (state) => state == LinkConnectionState.connected,
+        );
+        expect(paths, ['$linkApiPath/info']);
+        expect(authorization, [null]);
+        expect(
+          socketUris.single.toString(),
+          'wss://127.0.0.1:${server.port}$linkSocketPath',
+        );
+        expect(
+          socketHeaders.single[HttpHeaders.authorizationHeader],
+          'Bearer secret-key',
+        );
+        expect(publicClients, hasLength(1));
+        expect(pinnedClients, isEmpty);
+        expect(accesses, isEmpty);
+        expect(session.server.fingerprint, _serverFingerprint);
+        expect(session.server.address, publicAddress);
+        expect(session.activeOriginUsesSystemTrust, isTrue);
+        expect(
+          session.server.suggestedPublicAddress,
+          'https://music.example.net',
+        );
+
+        expect(paths, ['$linkApiPath/info']);
+        expect(authorization, [null]);
+      },
+    );
+
+    test(
+      'falls back to LAN when the public certificate is not trusted',
+      () async {
+        final paths = <String>[];
+        final authorization = <String?>[];
+        final server = await _secureHost(
+          paths: paths,
+          authorization: authorization,
+        );
+        addTearDown(() => server.close(force: true));
+        final accesses = <Uri>[];
+        final socketUris = <Uri>[];
+        final session = LinkClientSession(
+          server: _record(publicAddress: 'https://127.0.0.1:${server.port}'),
+          apiKey: 'secret-key',
+          device: _device,
+          httpClient: (_) => HttpClient(),
+          ensureAccess: (uri) async => accesses.add(uri),
+          connectSocket: (uri, _, _) async {
+            socketUris.add(uri);
+            return _Socket('server-1');
+          },
+        );
+        addTearDown(session.dispose);
+
+        session.start();
+        await session.connectionStates.firstWhere(
+          (state) => state == LinkConnectionState.connected,
+        );
+
+        expect(paths, isEmpty);
+        expect(authorization, isEmpty);
+        expect(accesses, [Uri.parse(_record().address)]);
+        expect(
+          socketUris.single.toString(),
+          'wss://192.0.2.10:47710$linkSocketPath',
+        );
+      },
+    );
+
+    test(
+      'falls back to LAN when the public certificate hostname mismatches',
+      () async {
+        final server = await _secureHost();
+        addTearDown(() => server.close(force: true));
+        final accesses = <Uri>[];
+        final socketUris = <Uri>[];
+        final session = LinkClientSession(
+          server: _record(publicAddress: 'https://localhost:${server.port}'),
+          apiKey: 'secret-key',
+          device: _device,
+          publicHttpClient: _fixtureTrustedClient,
+          httpClient: (_) => HttpClient(),
+          ensureAccess: (uri) async => accesses.add(uri),
+          connectSocket: (uri, _, _) async {
+            socketUris.add(uri);
+            return _Socket('server-1');
+          },
+        );
+        addTearDown(session.dispose);
+
+        session.start();
+        await session.connectionStates.firstWhere(
+          (state) => state == LinkConnectionState.connected,
+        );
+
+        expect(accesses, [Uri.parse(_record().address)]);
+        expect(
+          socketUris.single.toString(),
+          'wss://192.0.2.10:47710$linkSocketPath',
+        );
+      },
+    );
+
+    test(
+      'a different public identity disables the URL and falls back to LAN',
+      () async {
+        for (final (serverId, fingerprint) in [
+          ('other-server', _serverFingerprint),
+          ('server-1', 'b' * 64),
+        ]) {
+          final paths = <String>[];
+          final authorization = <String?>[];
+          final server = await _secureHost(
+            serverId: serverId,
+            fingerprint: fingerprint,
+            paths: paths,
+            authorization: authorization,
+          );
+          final accesses = <Uri>[];
+          var sockets = 0;
+          final session = LinkClientSession(
+            server: _record(publicAddress: 'https://127.0.0.1:${server.port}'),
+            apiKey: 'secret-key',
+            device: _device,
+            publicHttpClient: _fixtureTrustedClient,
+            httpClient: (_) => HttpClient(),
+            ensureAccess: (uri) async => accesses.add(uri),
+            connectSocket: (_, _, _) async {
+              sockets++;
+              return _Socket('server-1');
+            },
+          );
+          addTearDown(() async {
+            await session.dispose();
+            await server.close(force: true);
+          });
+
+          session.start();
+          await session.connectionStates.firstWhere(
+            (state) => state == LinkConnectionState.connected,
+          );
+
+          expect(session.issue, LinkSessionIssue.identityMismatch);
+          expect(session.server.publicAddressInvalid, isTrue);
+          expect(session.activeOrigin, Uri.parse(_record().address));
+          expect(accesses, [Uri.parse(_record().address)]);
+          expect(sockets, 1);
+          expect(paths, ['$linkApiPath/info']);
+          expect(authorization, [null]);
+        }
+      },
+    );
+
+    test(
+      'a socket drop on the LAN keeps the pinned HTTP client and its requests',
+      () async {
+        final pinnedClients = <HttpClient>[];
+        final sockets = <_Socket>[];
+        final session = LinkClientSession(
+          server: _record(),
+          apiKey: 'secret-key',
+          device: _device,
+          httpClient: (_) {
+            final client = HttpClient();
+            pinnedClients.add(client);
+            return client;
+          },
+          ensureAccess: (_) async {},
+          connectSocket: (_, _, _) async {
+            final socket = _Socket('server-1');
+            sockets.add(socket);
+            return socket;
+          },
+        );
+        addTearDown(session.dispose);
+
+        session.start();
+        await session.connectionStates.firstWhere(
+          (state) => state == LinkConnectionState.connected,
+        );
+        expect(pinnedClients, hasLength(1));
+
+        // The computer closes the link; the phone reconnects.
+        final dropped = session.connectionStates.firstWhere(
+          (state) => state == LinkConnectionState.disconnected,
+        );
+        await sockets.single.incoming.close();
+        await dropped;
+        final back = session.connectionStates.firstWhere(
+          (state) => state == LinkConnectionState.connected,
+        );
+        session.reconnectNow();
+        await back;
+
+        expect(sockets, hasLength(2));
+        expect(pinnedClients, hasLength(1));
+        expect(session.activeOriginUsesSystemTrust, isFalse);
+      },
+    );
+  });
+}

@@ -6,6 +6,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/theme/app_tokens.dart';
+import 'package:mornye/theme/mornye_theme.dart' show MornyeSettingsTheme;
 import 'package:mornye/widgets/discard_changes_dialog.dart';
 import 'package:mornye/widgets/priority_settings_scaffold.dart';
 import 'package:mornye/widgets/reorderable_priority_item.dart';
@@ -329,6 +331,52 @@ class _DisabledProviderItem extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    if (MornyeSettingsTheme.desktopList(context)) {
+      // A computer's plain row: gray text under the active rows' column.
+      final tokens = context.tokens;
+      final textTheme = Theme.of(context).textTheme;
+      return InkWell(
+        onTap: onToggle,
+        child: Padding(
+          padding: EdgeInsets.symmetric(
+            horizontal: tokens.rowPaddingH,
+            vertical: tokens.rowPaddingV,
+          ),
+          child: Row(
+            children: [
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      info.name,
+                      style: textTheme.bodyLarge?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    Text(
+                      info.description,
+                      style: textTheme.bodyMedium?.copyWith(
+                        color: colorScheme.outline,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              AppSwitch(
+                value: false,
+                semanticLabel: info.name,
+                onChanged: (_) => onToggle(),
+              ),
+              // The active rows end with a 14 pt handle.
+              const SizedBox(width: 22),
+            ],
+          ),
+        ),
+      );
+    }
 
     final backgroundColor = isDark
         ? Color.alphaBlend(

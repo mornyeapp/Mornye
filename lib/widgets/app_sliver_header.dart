@@ -1,18 +1,24 @@
 import 'dart:math' as math;
 
 import 'package:flutter/rendering.dart' show OverflowBoxFit;
+import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/widgets/album_detail_header.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/desktop/desktop_window.dart'
     show desktopWindowActive;
+import 'package:mornye/widgets/header_toolbar_actions.dart';
 import 'package:mornye/widgets/mornye_page_sheet.dart';
 import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/app_bar_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+
+/// The fade a Mornye phone tab root lays over the status bar's band.
+const statusBarFadeKey = ValueKey('app-sliver-header-status-bar-fade');
 
 /// The collapsing header used by every top-level tab and every settings-style
 /// sub-page.
@@ -29,6 +35,7 @@ class AppSliverHeader extends StatelessWidget {
     this.titleTrailingWidth,
     this.alignToContent = false,
     this.contentInset,
+    this.desktopToolbar,
   }) : leading = null,
        onBack = null,
        desktopBand = false,
@@ -47,6 +54,7 @@ class AppSliverHeader extends StatelessWidget {
   }) : contentInset = null,
        titleTrailing = null,
        titleTrailingWidth = null,
+       desktopToolbar = null,
        _showLeading = true;
 
   final String title;
@@ -80,6 +88,10 @@ class AppSliverHeader extends StatelessWidget {
 
   /// The content's own side inset, when it is not [wideListInset].
   final double? contentInset;
+
+  /// A Mornye computer's tab root: a pinned toolbar row over the large
+  /// title, which scrolls away under it.
+  final Widget? desktopToolbar;
 
   final bool _showLeading;
 
@@ -150,6 +162,31 @@ class AppSliverHeader extends StatelessWidget {
         ),
         child: child,
       );
+
+  /// A glass toolbar button's size on a Mornye phone.
+  static const double _barButton = 44;
+
+  /// [child] on a round glass disc when [glass].
+  static Widget _onBarGlass(bool glass, Widget child) =>
+      glass ? _BarGlass(children: [child]) : child;
+
+  /// A page's own actions on glass: one round disc or one capsule. Groups
+  /// that already draw their glass are left alone.
+  static List<Widget>? _barActions(List<Widget>? actions) {
+    if (actions == null ||
+        actions.isEmpty ||
+        actions.any(
+          (action) =>
+              action is HeaderToolbarGroup ||
+              action is HeaderToolbarActions ||
+              action is HeaderCircleButton ||
+              action is HeaderMoreButton ||
+              action is HeaderShareMore,
+        )) {
+      return actions;
+    }
+    return [_BarGlass(children: actions)];
+  }
 
   static bool _isNestedNavigatorRoot(BuildContext context) {
     if (ModalRoute.of(context)?.canPop ?? true) return false;
@@ -310,7 +347,6 @@ class AppSliverHeader extends StatelessWidget {
         : context.isMornye && isDesktopPlatform
         ? shortened - _mornyeDesktopRootLift
         : shortened;
-    final maxHeight = expandedHeight + (titleLed ? 0 : topPadding);
     // A Mornye computer's tab root keeps no bar either: its title leaves
     // with the page, as on the reference app's Home and Radio.
     final desktopRoot =
@@ -318,14 +354,30 @@ class AppSliverHeader extends StatelessWidget {
         isDesktopPlatform &&
         !_showLeading &&
         (actions?.isEmpty ?? true);
+    // Only its own toolbar row stays, when it has one.
+    final toolbar = desktopRoot ? desktopToolbar : null;
+    final toolbarExtent = toolbar == null ? 0.0 : _MornyeDesktopToolbar.height;
+    final maxHeight = toolbar == null
+        ? expandedHeight + (titleLed ? 0 : topPadding)
+        : math.max(
+            expandedHeight + topPadding,
+            toolbarExtent + lineHeight + tokens.gapLg,
+          );
     // That title is part of its page: it keeps its size and leaves with the
     // page, and only the status bar's band stays.
-    final scrollsAway = (titleLed || desktopRoot) && !isShortWindow(screenSize);
+    final scrollsAway =
+        (titleLed || desktopRoot) &&
+        (toolbar != null || !isShortWindow(screenSize));
     final edgeInset = detailHeaderEdgeInset(context);
+    // A Mornye phone's page controls float on glass with plain glyphs, as
+    // the system's toolbar buttons do.
+    final barGlass = _showLeading && context.isMornye && !isDesktopPlatform;
     final contentOffset = alignToContent
         ? contentInset ?? wideListInset(context)
         : 0.0;
-    final contentMargin = _contentMargin + contentOffset;
+    final contentMargin =
+        (context.isMornye ? mornyePageMargin() : _contentMargin) +
+        contentOffset;
     final trailingInset = edgeInset + contentOffset;
     final titleEnd = titleTrailing == null
         ? tokens.gapLg
@@ -346,45 +398,98 @@ class AppSliverHeader extends StatelessWidget {
       ),
     );
     if (scrollsAway) {
-      return SliverAppBar(
-        expandedHeight: maxHeight,
-        toolbarHeight: 0,
-        collapsedHeight: 0,
-        pinned: true,
-        backgroundColor: colorScheme.surface,
-        surfaceTintColor: Colors.transparent,
-        automaticallyImplyLeading: false,
-        flexibleSpace: ClipRect(
-          clipper: _BelowBand(MediaQuery.paddingOf(context).top),
-          child: Stack(
-            children: [
-              PositionedDirectional(
-                start: contentMargin,
-                end: titleEnd,
-                bottom: tokens.gapLg,
-                child: Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: Semantics(
-                    header: true,
-                    namesRoute: switch (Theme.of(context).platform) {
-                      TargetPlatform.iOS || TargetPlatform.macOS => false,
-                      _ => true,
-                    },
-                    child: Text(
-                      title,
-                      style: Theme.of(
-                        context,
-                      ).textTheme.titleLarge!.merge(expandedTitleStyle),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
+      final band = MediaQuery.paddingOf(context).top;
+      // A phone's page shows through the status bar's band, faded so the
+      // status icons stay legible, as it scrolls under iOS's status bar.
+      final seeThrough = titleLed && band > 0;
+      final heading = ClipRect(
+        clipper: _BelowBand(band + toolbarExtent),
+        child: Stack(
+          children: [
+            PositionedDirectional(
+              start: contentMargin,
+              end: titleEnd,
+              bottom: tokens.gapLg,
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: Semantics(
+                  header: true,
+                  namesRoute: switch (Theme.of(context).platform) {
+                    TargetPlatform.iOS || TargetPlatform.macOS => false,
+                    _ => true,
+                  },
+                  child: Text(
+                    title,
+                    style: Theme.of(
+                      context,
+                    ).textTheme.titleLarge!.merge(expandedTitleStyle),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
               ),
-              if (titleTrailing != null) trailingButton(1),
-            ],
-          ),
+            ),
+            if (titleTrailing != null) trailingButton(1),
+          ],
         ),
+      );
+      return SliverAppBar(
+        expandedHeight: maxHeight,
+        toolbarHeight: 0,
+        collapsedHeight: toolbarExtent,
+        pinned: true,
+        backgroundColor: seeThrough ? Colors.transparent : colorScheme.surface,
+        surfaceTintColor: Colors.transparent,
+        elevation: seeThrough ? 0 : null,
+        scrolledUnderElevation: seeThrough ? 0 : null,
+        // A clear bar would read as dark: the icons follow the page instead.
+        systemOverlayStyle: seeThrough
+            ? _statusIconsOver(colorScheme.surface)
+            : null,
+        automaticallyImplyLeading: false,
+        flexibleSpace: toolbar != null
+            ? Stack(
+                children: [
+                  Positioned.fill(child: heading),
+                  Positioned(
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    height: toolbarExtent,
+                    child: toolbar,
+                  ),
+                ],
+              )
+            : !seeThrough
+            ? heading
+            : Stack(
+                children: [
+                  Positioned.fill(child: heading),
+                  Positioned(
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    height: band,
+                    child: IgnorePointer(
+                      key: statusBarFadeKey,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            stops: const [0, 0.5, 1],
+                            colors: [
+                              colorScheme.surface.withValues(alpha: 0.92),
+                              colorScheme.surface.withValues(alpha: 0.7),
+                              colorScheme.surface.withValues(alpha: 0),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
       );
     }
     return SliverAppBar(
@@ -395,40 +500,50 @@ class AppSliverHeader extends StatelessWidget {
       backgroundColor: colorScheme.surface,
       surfaceTintColor: Colors.transparent,
       automaticallyImplyLeading: false,
-      leadingWidth: showLeading ? kToolbarHeight + edgeInset : null,
+      leadingWidth: !showLeading
+          ? null
+          : barGlass
+          ? tokens.gapLg + _barButton
+          : kToolbarHeight + edgeInset,
       leading: showLeading
           ? Padding(
-              padding: EdgeInsetsDirectional.only(start: edgeInset),
-              child:
-                  leading ??
-                  (context.isMornye
-                      ? AppIconButton(
-                          tooltip: MaterialLocalizations.of(
-                            context,
-                          ).backButtonTooltip,
-                          icon: const AppIcon.adaptive(Icons.arrow_back),
-                          onPressed: onBack ?? () => Navigator.pop(context),
-                        )
-                      // Expressive app bars hold navigation in a tonal circle.
-                      : AppIconButton.filledTonal(
-                          tooltip: MaterialLocalizations.of(
-                            context,
-                          ).backButtonTooltip,
-                          icon: const AppIcon(Icons.arrow_back),
-                          style: ButtonStyle(
-                            backgroundColor: WidgetStatePropertyAll(
-                              colorScheme.surfaceContainerHighest,
+              padding: EdgeInsetsDirectional.only(
+                start: barGlass ? tokens.gapLg : edgeInset,
+              ),
+              child: _onBarGlass(
+                barGlass,
+                leading ??
+                    (context.isMornye
+                        ? AppIconButton(
+                            tooltip: MaterialLocalizations.of(
+                              context,
+                            ).backButtonTooltip,
+                            icon: const AppIcon.adaptive(Icons.arrow_back),
+                            onPressed: onBack ?? () => Navigator.pop(context),
+                          )
+                        // Expressive app bars hold navigation in a tonal circle.
+                        : AppIconButton.filledTonal(
+                            tooltip: MaterialLocalizations.of(
+                              context,
+                            ).backButtonTooltip,
+                            icon: const AppIcon(Icons.arrow_back),
+                            style: ButtonStyle(
+                              backgroundColor: WidgetStatePropertyAll(
+                                colorScheme.surfaceContainerHighest,
+                              ),
+                              foregroundColor: WidgetStatePropertyAll(
+                                colorScheme.onSurface,
+                              ),
                             ),
-                            foregroundColor: WidgetStatePropertyAll(
-                              colorScheme.onSurface,
-                            ),
-                          ),
-                          onPressed: onBack ?? () => Navigator.pop(context),
-                        )),
+                            onPressed: onBack ?? () => Navigator.pop(context),
+                          )),
+              ),
             )
           : null,
-      actionsPadding: EdgeInsetsDirectional.only(end: edgeInset),
-      actions: actions,
+      actionsPadding: EdgeInsetsDirectional.only(
+        end: barGlass ? tokens.gapLg : edgeInset,
+      ),
+      actions: barGlass ? _barActions(actions) : actions,
       flexibleSpace: LayoutBuilder(
         builder: (context, constraints) {
           // SliverAppBar adds the platform's actual top safe-area inset to its
@@ -676,6 +791,30 @@ class _MornyeDesktopToolbar extends StatelessWidget {
   }
 }
 
+/// Toolbar controls of a Mornye phone page on one glass shape, round for a
+/// single control, with their glyphs in the page's text color.
+class _BarGlass extends StatelessWidget {
+  const _BarGlass({required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => IconButtonTheme(
+    data: IconButtonThemeData(
+      style: IconButton.styleFrom(
+        foregroundColor: Theme.of(context).colorScheme.onSurface,
+        minimumSize: const Size.square(AppSliverHeader._barButton),
+        iconSize: 22,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      ).merge(IconButtonTheme.of(context).style),
+    ),
+    child: MornyeActionCapsule(
+      inset: children.length > 1 ? 2 : 0,
+      children: children,
+    ),
+  );
+}
+
 /// A round glass toolbar button of the Mornye desktop toolbar.
 class MornyeToolbarDisc extends StatelessWidget {
   const MornyeToolbarDisc({
@@ -737,6 +876,19 @@ class MornyeToolbarDisc extends StatelessWidget {
       icon: AppIcon.adaptive(icon),
       onPressed: onPressed,
     ),
+  );
+}
+
+/// Status bar icons legible over [page], as an app bar of that color sets.
+SystemUiOverlayStyle _statusIconsOver(Color page) {
+  final style = ThemeData.estimateBrightnessForColor(page) == Brightness.dark
+      ? SystemUiOverlayStyle.light
+      : SystemUiOverlayStyle.dark;
+  return SystemUiOverlayStyle(
+    statusBarColor: Colors.transparent,
+    statusBarBrightness: style.statusBarBrightness,
+    statusBarIconBrightness: style.statusBarIconBrightness,
+    systemStatusBarContrastEnforced: style.systemStatusBarContrastEnforced,
   );
 }
 

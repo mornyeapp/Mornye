@@ -10,11 +10,13 @@ import 'package:mornye/services/link/together/link_together_controller.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_progress_indicator.dart';
 import 'package:mornye/widgets/app_slider.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/beta_badge.dart';
+import 'package:mornye/widgets/desktop/desktop_plain_row.dart';
 import 'package:mornye/widgets/download_state_switcher.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/slider_value_header.dart';
@@ -136,6 +138,31 @@ class LinkDesktopPlayTogether extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final name = this.name;
+    // Mornye on a computer: a plain row under the devices, no card.
+    if (name != null && context.isMornye && isDesktopPlatform) {
+      return LinkTogetherReveal(
+        child: Column(
+          key: const ValueKey('desktop-link-together'),
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const DesktopPlainDivider(),
+            DesktopPlainRow(
+              icon: CupertinoIcons.device_laptop,
+              title: context.l10n.linkPlayTogether,
+              titleTrailing: const BetaBadge(),
+              subtitle: context.l10n.linkDesktopPlayTogetherSubtitle(name),
+              trailing: Icon(
+                CupertinoIcons.checkmark_alt,
+                size: 16,
+                color: Theme.of(context).colorScheme.primary,
+              ),
+              selected: true,
+              rule: false,
+            ),
+          ],
+        ),
+      );
+    }
     return LinkTogetherReveal(
       child: name == null
           ? null

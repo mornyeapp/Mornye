@@ -227,6 +227,7 @@ final linkRemotePlaybackProvider = Provider<LinkRemotePlayback?>((ref) {
     final nowPlaying = IosLinkNowPlaying(
       remote: playback,
       server: client.server,
+      client: client,
       apiKey: () async =>
           (await ref
                   .read(linkLibraryBridgeProvider)
@@ -237,7 +238,15 @@ final linkRemotePlaybackProvider = Provider<LinkRemotePlayback?>((ref) {
     ref.listen(
       linkClientControllerProvider.select((state) => state.activeServer),
       (_, server) {
-        if (server != null) nowPlaying.updateServer(server);
+        if (server != null) {
+          final origin = client is LinkPublicOriginClient
+              ? client as LinkPublicOriginClient
+              : null;
+          nowPlaying.updateServer(
+            client.server,
+            useSystemTrust: origin?.activeOriginUsesSystemTrust ?? false,
+          );
+        }
       },
     );
     ref.onDispose(nowPlaying.dispose);

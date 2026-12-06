@@ -7,10 +7,14 @@ import 'package:mornye/providers/podcast_provider.dart';
 import 'package:mornye/services/media_chapters.dart';
 import 'package:mornye/services/podcasts/podcast_chapters.dart';
 import 'package:mornye/theme/app_tokens.dart';
+import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/editorial_notes.dart';
 import 'package:mornye/utils/string_utils.dart';
 import 'package:mornye/widgets/animation_utils.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
+import 'package:mornye/widgets/desktop/desktop_media_row.dart';
+import 'package:mornye/widgets/desktop/desktop_page_controls.dart';
 import 'package:mornye/widgets/podcasts/podcast_common.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -67,6 +71,9 @@ class PodcastEpisodeDetails extends ConsumerWidget {
         ),
     ];
     final list = chapters.value ?? const <MediaChapter>[];
+    if (context.isMornye && isDesktopPlatform) {
+      return _desktop(context, ref, chapters, list);
+    }
     return ListView(
       controller: controller,
       padding: EdgeInsets.only(bottom: tokens.gapXl),
@@ -123,6 +130,117 @@ class PodcastEpisodeDetails extends ConsumerWidget {
       ],
     );
   }
+
+  /// A Mornye computer's details on the sheet's background: facts as label
+  /// and gray value over hairlines, chapters as an album's numbered list,
+  /// 15 pt headings and 13 pt notes.
+  Widget _desktop(
+    BuildContext context,
+    WidgetRef ref,
+    AsyncValue<List<MediaChapter>> chapters,
+    List<MediaChapter> list,
+  ) {
+    final l10n = context.l10n;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final episode = view.episode;
+    final size = episode.sizeBytes;
+    final facts = [
+      if (episode.published case final date?)
+        (l10n.podcastPublished, podcastDateLabel(context, date)),
+      if (episode.duration case final length? when length > Duration.zero)
+        (l10n.podcastLength, podcastLengthLabel(context, length)),
+      if (size != null && size > 0) (l10n.podcastSize, formatBytes(size)),
+    ];
+    final body = theme.textTheme.bodyMedium?.copyWith(
+      fontSize: 13,
+      height: 16 / 13,
+      color: scheme.onSurface,
+    );
+    Widget heading(String title) => Padding(
+      padding: const EdgeInsets.fromLTRB(0, 22, 0, 6),
+      child: Semantics(
+        header: true,
+        child: Text(
+          title,
+          style: theme.textTheme.titleMedium?.copyWith(
+            fontSize: 15,
+            fontWeight: FontWeight.w600,
+            color: scheme.onSurface,
+          ),
+        ),
+      ),
+    );
+    return ListView(
+      controller: controller,
+      padding: const EdgeInsets.fromLTRB(24, 4, 24, 24),
+      children: [
+        for (final (index, (label, value)) in facts.indexed) ...[
+          SizedBox(
+            height: 30,
+            child: Row(
+              children: [
+                Expanded(child: Text(label, style: body)),
+                Text(
+                  value,
+                  style: body?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (index < facts.length - 1) const DesktopHairline(),
+        ],
+        if (chapters.isLoading && !chapters.hasValue) ...[
+          heading(l10n.podcastChapters),
+          ShimmerLoading(
+            child: Column(
+              children: [
+                for (var i = 0; i < 3; i++)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 8),
+                    child: SkeletonBox(width: double.infinity, height: 14),
+                  ),
+              ],
+            ),
+          ),
+        ] else if (list.isNotEmpty) ...[
+          heading(l10n.podcastChapters),
+          for (final (index, chapter) in list.indexed)
+            Semantics(
+              hint: l10n.podcastPlayFromChapter(chapter.title),
+              child: DesktopMediaRow(
+                title: chapter.title,
+                minHeight: 34,
+                mark: Text(
+                  '${index + 1}',
+                  style: body?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+                figure: Text(podcastClockLabel(chapter.start)),
+                rule: index < list.length - 1,
+                onTap: () {
+                  Navigator.of(context).maybePop();
+                  ignorePodcastFuture(
+                    ref
+                        .read(podcastEpisodePlayerProvider)
+                        .playFrom(view, chapter.start),
+                  );
+                },
+              ),
+            ),
+        ],
+        if (episode.description.trim().isNotEmpty) ...[
+          heading(l10n.podcastShowNotes),
+          PodcastNotesText(notes: episode.description, compact: true),
+        ],
+      ],
+    );
+  }
 }
 
 /// A position as "1:02:03" or "2:03".
@@ -138,9 +256,16 @@ String podcastClockLabel(Duration position) {
 /// paragraphs, lists, emphasis and links a tap opens in the browser. Bare
 /// web addresses in the text open too.
 class PodcastNotesText extends StatefulWidget {
-  const PodcastNotesText({super.key, required this.notes});
+  const PodcastNotesText({
+    super.key,
+    required this.notes,
+    this.compact = false,
+  });
 
   final String notes;
+
+  /// 13 pt body text, as a Mornye computer's.
+  final bool compact;
 
   @override
   State<PodcastNotesText> createState() => _PodcastNotesTextState();
@@ -273,6 +398,7 @@ class _PodcastNotesTextState extends State<PodcastNotesText> {
       child: Text.rich(
         _span,
         style: theme.textTheme.bodyLarge?.copyWith(
+          fontSize: widget.compact ? 13 : null,
           height: 1.45,
           color: theme.colorScheme.onSurface,
         ),

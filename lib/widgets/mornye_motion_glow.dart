@@ -49,7 +49,7 @@ class MornyeMotionGlow extends ConsumerStatefulWidget {
   final double immersion;
 
   /// How far the soft copy of the video is blurred, in logical pixels.
-  static const softSigma = 24.0;
+  static const softSigma = 16.0;
 
   /// The share of the video, from its lower edge, that gives the one colour.
   static const colourEdge = 0.3;
@@ -60,36 +60,28 @@ class MornyeMotionGlow extends ConsumerStatefulWidget {
 
   /// How far into the fade the one colour starts: under the part of the soft
   /// copy that hides the artwork, so its upper edge is never seen.
-  static const colourStart = 0.47;
+  static const colourStart = 0.55;
 
-  /// The soft copy over the fade: it comes in over the sharp artwork and
-  /// leaves again over the one colour.
-  static const softMask = LinearGradient(
+  /// Ease into the blur over the sharp art, then ease out over the sampled
+  /// colour. The narrow opaque section hides the start of the colour layer.
+  static LinearGradient _mask(double tailOpacity) => LinearGradient(
     begin: Alignment.topCenter,
     end: Alignment.bottomCenter,
-    stops: [0, 0.4, 0.55, 1],
+    stops: const [0, 0.12, 0.4, 0.53, 0.57, 0.67, 0.9, 1],
     colors: [
-      Color(0x00000000),
-      Color(0xff000000),
-      Color(0xff000000),
-      Color(0x00000000),
+      Colors.transparent,
+      const Color(0x1f000000),
+      const Color(0xdf000000),
+      Colors.black,
+      Colors.black,
+      Colors.black.withValues(alpha: ui.lerpDouble(0.87, 1, tailOpacity)!),
+      Colors.black.withValues(alpha: ui.lerpDouble(0.12, 1, tailOpacity)!),
+      Colors.black.withValues(alpha: tailOpacity),
     ],
   );
 
-  /// The soft copy over a cover that fills the screen: it comes in behind
-  /// the lyric line and stays behind the song and its timeline. The same
-  /// stops as [softMask], so one runs into the other.
-  static const softImmersiveMask = LinearGradient(
-    begin: Alignment.topCenter,
-    end: Alignment.bottomCenter,
-    stops: [0, 0.35, 0.55, 1],
-    colors: [
-      Color(0x00000000),
-      Color(0xff000000),
-      Color(0xff000000),
-      Color(0xff000000),
-    ],
-  );
+  static final softMask = _mask(0);
+  static final softImmersiveMask = _mask(1);
 
   /// The soft copy's mask while the cover grows. Its lower edge stays clear
   /// for most of the way: the copy ends at the cover's edge, which is only
@@ -97,22 +89,7 @@ class MornyeMotionGlow extends ConsumerStatefulWidget {
   static LinearGradient softMaskAt(double immersion) {
     if (immersion <= 0) return softMask;
     if (immersion >= 1) return softImmersiveMask;
-    return LinearGradient(
-      begin: Alignment.topCenter,
-      end: Alignment.bottomCenter,
-      stops: [0, ui.lerpDouble(0.4, 0.35, immersion)!, 0.55, 1],
-      colors: [
-        const Color(0x00000000),
-        const Color(0xff000000),
-        const Color(0xff000000),
-        Color.from(
-          alpha: immersion * immersion * immersion,
-          red: 0,
-          green: 0,
-          blue: 0,
-        ),
-      ],
-    );
+    return _mask(immersion * immersion * immersion);
   }
 
   @override

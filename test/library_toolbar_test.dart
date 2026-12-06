@@ -32,8 +32,11 @@ import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_search_field.dart';
+import 'package:mornye/widgets/desktop/desktop_album_grid.dart';
 import 'package:mornye/widgets/animated_library_sliver_grid.dart';
 import 'package:mornye/widgets/library_directory_view.dart';
+import 'package:mornye/widgets/settings_form_choice.dart'
+    show SettingsFormPopUp;
 import 'package:mornye/widgets/song_row_tap.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
@@ -306,6 +309,37 @@ void main() {
         .hitTestable();
   }
 
+  /// Picks a sort choice in the open sheet. Mornye on a computer keeps the
+  /// choices in the filter form's Sort pop-up.
+  Future<void> chooseSort(
+    WidgetTester tester,
+    String label, {
+    required bool desktop,
+    required bool mornye,
+  }) async {
+    if (desktop && mornye) {
+      await tester.tap(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is SettingsFormPopUp &&
+              widget.semanticLabel == l10nOf(tester).libraryFilterSort,
+        ),
+      );
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      await tester.tap(find.text(label).last);
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      return;
+    }
+    final choice = find.text(label);
+    await tester.ensureVisible(choice);
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(choice);
+  }
+
   Finder toolButton(String? tooltip, {String? label}) => find
       .byWidgetPredicate(
         (widget) =>
@@ -469,11 +503,12 @@ void main() {
         for (var i = 0; i < 10; i++) {
           await tester.pump(const Duration(milliseconds: 50));
         }
-        final choice = find.text(l10n.searchSortTitleAZ);
-        await tester.ensureVisible(choice);
-        await tester.pump(const Duration(milliseconds: 300));
-        await tester.tap(choice);
-        // Material saves its picks with Save, Mornye applies its sheet.
+        await chooseSort(
+          tester,
+          l10n.searchSortTitleAZ,
+          desktop: desktop,
+          mornye: mornye,
+        );
         final confirm = find.text(
           mornye ? l10n.libraryFilterApply : l10n.dialogSave,
         );
@@ -524,14 +559,21 @@ void main() {
         for (var i = 0; i < 10; i++) {
           await tester.pump(const Duration(milliseconds: 50));
         }
-        if (mornye) {
+        if (mornye && !desktop) {
           await tester.ensureVisible(
             find.text(l10n.libraryFilterSortSizeLargest),
           );
         }
-        expect(find.text(l10n.libraryFilterSortSizeLargest), findsOneWidget);
-        expect(find.text(l10n.libraryFilterSortSizeSmallest), findsOneWidget);
-        await tester.tap(find.text(l10n.libraryFilterSortSizeLargest));
+        if (!(mornye && desktop)) {
+          expect(find.text(l10n.libraryFilterSortSizeLargest), findsOneWidget);
+          expect(find.text(l10n.libraryFilterSortSizeSmallest), findsOneWidget);
+        }
+        await chooseSort(
+          tester,
+          l10n.libraryFilterSortSizeLargest,
+          desktop: desktop,
+          mornye: mornye,
+        );
         final confirm = find.text(
           mornye ? l10n.libraryFilterApply : l10n.dialogSave,
         );
@@ -650,10 +692,7 @@ void main() {
           for (var i = 0; i < 10; i++) {
             await tester.pump(const Duration(milliseconds: 50));
           }
-          final choice = find.text(label);
-          await tester.ensureVisible(choice);
-          await tester.pump(const Duration(milliseconds: 300));
-          await tester.tap(choice);
+          await chooseSort(tester, label, desktop: desktop, mornye: mornye);
           final confirm = find.text(
             mornye ? l10n.libraryFilterApply : l10n.dialogSave,
           );
@@ -1302,6 +1341,122 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('a Mornye computer searches Playlists from the toolbar', (
+    tester,
+  ) async {
+    await pumpLibrary(
+      tester,
+      desktop: true,
+      mornye: true,
+      librarySection: 'playlists',
+    );
+    final l10n = l10nOf(tester);
+    // One short field named after the page, and no bar across it.
+    final field = find.byType(AppSearchField);
+    expect(field, findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('library-toolbar-search')),
+      findsOneWidget,
+    );
+    expect(tester.getSize(field).width, 220);
+    expect(tester.getSize(field).height, AppSearchField.compactHeight);
+    expect(find.text(l10n.libraryFindIn(l10n.searchPlaylists)), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a Mornye computer sets playlists in the album grid', (
+    tester,
+  ) async {
+    final now = DateTime(2026);
+    await pumpLibrary(
+      tester,
+      desktop: true,
+      mornye: true,
+      librarySection: 'playlists',
+      playlists: [
+        for (final name in ['First list', 'Second list'])
+          UserPlaylistCollection(
+            id: name,
+            name: name,
+            createdAt: now,
+            updatedAt: now,
+            tracks: const [],
+          ),
+      ],
+    );
+    final l10n = l10nOf(tester);
+    // No count row or text button: Create playlist is a toolbar button.
+    expect(find.text(l10n.queuePlaylistCount(2)), findsNothing);
+    expect(find.text(l10n.collectionCreatePlaylist), findsNothing);
+    expect(
+      find.byKey(const ValueKey('playlists-toolbar-create')),
+      findsOneWidget,
+    );
+    // Tiles keep the album grid's margin, gap and 13 pt captions.
+    final first = tester.getTopLeft(
+      find.byKey(const ValueKey('plgrid_First list')),
+    );
+    final second = tester.getTopLeft(
+      find.byKey(const ValueKey('plgrid_Second list')),
+    );
+    final width = tester
+        .getSize(find.byKey(const ValueKey('plgrid_First list')))
+        .width;
+    expect(first.dx, DesktopAlbumGrid.edge);
+    expect(
+      second.dx - first.dx - width,
+      moreOrLessEquals(DesktopAlbumGrid.spacing),
+    );
+    expect(tester.widget<Text>(find.text('First list')).style?.fontSize, 13);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'a Mornye computer keeps Loved with the playlists, not on Songs',
+    (tester) async {
+      final now = DateTime(2026);
+      final loved = [
+        CollectionTrackEntry(
+          key: 'example:1',
+          addedAt: now,
+          track: Track(
+            id: 'example:1',
+            name: 'Loved song',
+            artistName: 'Example Artist',
+            albumName: 'Example Album',
+            duration: 180,
+            source: 'example',
+          ),
+        ),
+      ];
+      await pumpLibrary(
+        tester,
+        desktop: true,
+        mornye: true,
+        librarySection: 'playlists',
+        loved: loved,
+      );
+      final l10n = l10nOf(tester);
+      expect(
+        find.byKey(const ValueKey('plgrid_special_loved')),
+        findsOneWidget,
+      );
+      expect(find.text(l10n.collectionLoved), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await pumpLibrary(
+        tester,
+        desktop: true,
+        mornye: true,
+        librarySection: 'songs',
+        loved: loved,
+      );
+      // The Songs table lists songs alone.
+      expect(find.text(l10n.collectionLoved), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('Material counts Loved with the playlists it leads', (
     tester,

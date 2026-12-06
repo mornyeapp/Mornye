@@ -2,6 +2,10 @@ package com.zarz.mornye
 
 import android.content.Intent
 import android.os.Build
+import android.view.WindowManager
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.embedding.engine.renderer.FlutterUiDisplayListener
 import io.flutter.plugin.common.BinaryMessenger
@@ -96,4 +100,53 @@ internal fun MainActivity.unregisterSurfaceChannel() {
     surfaceChannel = null
     surfaceRenderer = null
     surfaceListener = null
+}
+
+// Kept for the process: the Flutter engine outlives the activity and does
+// not ask again when a new one opens.
+private var statusBarHidden = false
+
+internal fun MainActivity.registerSystemBarsChannel(messenger: BinaryMessenger) {
+    systemBarsChannel = MethodChannel(messenger, "com.zarz.mornye/system_bars").also { channel ->
+        channel.setMethodCallHandler { call, result ->
+            if (call.method != "hideStatusBar") {
+                result.notImplemented()
+            } else {
+                statusBarHidden = call.arguments as? Boolean ?: false
+                applyStatusBar()
+                result.success(null)
+            }
+        }
+    }
+}
+
+// Flutter rewrites the window's flags on resume, which shows the bar again
+// on Android 10 and older.
+internal fun MainActivity.keepStatusBarHidden() {
+    if (statusBarHidden) applyStatusBar()
+}
+
+// Hides the status bar alone and leaves the window edge to edge. A swipe
+// from the top shows the bar for a moment.
+private fun MainActivity.applyStatusBar() {
+    val hidden = statusBarHidden
+    if (Build.VERSION.SDK_INT >= 28) {
+        // Android 14 and older otherwise leave a black band over the cutout.
+        val mode = if (hidden) {
+            WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        } else {
+            WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT
+        }
+        if (window.attributes.layoutInDisplayCutoutMode != mode) {
+            window.attributes = window.attributes.apply { layoutInDisplayCutoutMode = mode }
+        }
+    }
+    val controller = WindowCompat.getInsetsController(window, window.decorView)
+    if (hidden) {
+        controller.systemBarsBehavior =
+            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        controller.hide(WindowInsetsCompat.Type.statusBars())
+    } else {
+        controller.show(WindowInsetsCompat.Type.statusBars())
+    }
 }

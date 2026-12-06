@@ -142,52 +142,50 @@ void main() {
 
   const albumBlue = Color(0xff464566);
 
-  testWidgets(
-    'player and navbar share a backdrop while moving capsules remain isolated',
-    (tester) async {
-      await pumpShell(tester, blur: true, liquidGlass: false);
-      void expectSharedBackdrop({
-        // The search capsule crosses the bar; the leading circle is the bar.
-        int movingSurfaces = 1,
-        int sharedSurfaces = 2,
-      }) {
-        final filters = find.descendant(
-          of: find.byType(MornyeBottomBar),
-          matching: find.byType(BackdropFilter),
-        );
-        final renderers = filters
-            .evaluate()
-            .map(
-              (element) => element.findRenderObject()! as RenderBackdropFilter,
-            )
-            .toList();
-        final shared = renderers
-            .where((filter) => filter.backdropKey != null)
-            .toList();
-        expect(shared, hasLength(sharedSurfaces));
-        if (sharedSurfaces == 2) {
-          expect(shared[0].backdropKey, same(shared[1].backdropKey));
-        }
-        // Side capsules overlap the folding tabs and must not join their group.
-        expect(
-          renderers.where((filter) => filter.backdropKey == null),
-          hasLength(movingSurfaces),
-        );
-      }
-
-      // Invisible side capsules must not paint additional backdrop passes.
-      expectSharedBackdrop(movingSurfaces: 0);
-      chrome.value = true;
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 190));
-      expectSharedBackdrop();
-      await tester.pumpAndSettle();
-      expectSharedBackdrop(movingSurfaces: 2, sharedSurfaces: 1);
-      expect(tester.takeException(), isNull);
-    },
-  );
-
   for (final withPlayer in [true, false]) {
+    testWidgets(
+      'frosted capsules share the bar blur at rest (player: $withPlayer)',
+      (tester) async {
+        await pumpShell(
+          tester,
+          blur: true,
+          liquidGlass: false,
+          withPlayer: withPlayer,
+        );
+        List<BackdropKey?> filterKeys() => tester
+            .renderObjectList<RenderBackdropFilter>(
+              find.descendant(
+                of: find.byType(MornyeBottomBar),
+                matching: find.byType(BackdropFilter),
+              ),
+            )
+            .map((filter) => filter.backdropKey)
+            .toList();
+
+        final expanded = filterKeys();
+        final shared = expanded.first;
+        expect(shared, isNotNull);
+        expect(expanded, hasLength(withPlayer ? 2 : 1));
+        expect(expanded, everyElement(same(shared)));
+
+        for (final collapsed in [true, false]) {
+          chrome.value = collapsed;
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 190));
+          // Only the search circle crosses the tabs and needs a separate read.
+          final moving = filterKeys();
+          expect(moving, hasLength(expanded.length + 1));
+          expect(moving.where((key) => key == null), hasLength(1));
+          await tester.pumpAndSettle();
+          final resting = filterKeys();
+          expect(resting, hasLength(expanded.length + (collapsed ? 1 : 0)));
+          expect(resting, everyElement(same(shared)));
+          expect(moving.whereType<BackdropKey>(), everyElement(same(shared)));
+        }
+        expect(tester.takeException(), isNull);
+      },
+    );
+
     testWidgets(
       'liquid side capsules join the bar read only at rest (player: $withPlayer)',
       (tester) async {

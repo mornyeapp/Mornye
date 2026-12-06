@@ -36,7 +36,6 @@ void main() {
     }
     for (final (name, codec) in [
       ('a.flac', 'flac'),
-      ('a.m4a', 'alac'),
       ('a.m4a', 'aac'),
       ('a.mp3', null),
       ('a.wav', null),
@@ -49,6 +48,21 @@ void main() {
         isNull,
         reason: name,
       );
+    }
+  });
+
+  test('ALAC and untagged M4A try AVPlayer before a lossless copy', () {
+    for (final (name, codec, label) in [
+      ('network://nas/album/song.m4a', 'alac', 'ALAC'),
+      ('https://example.org/song.ALAC?token=1', null, 'ALAC'),
+      ('https://example.org/song.m4a?token=1', null, 'M4A'),
+      ('network://server/song/123', 'm4a', 'M4A'),
+    ]) {
+      expect(avPlayerFormat(name: name, codec: codec), (
+        label: label,
+        never: false,
+        lossy: false,
+      ));
     }
   });
 

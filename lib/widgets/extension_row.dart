@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_tokens.dart';
+import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/settings_group.dart';
@@ -118,6 +119,8 @@ class ExtensionRow extends StatelessWidget {
     final colorScheme = Theme.of(context).colorScheme;
     final trailing = this.trailing;
     final trailingWidth = this.trailingWidth;
+    // A computer's Settings starts the row where its plain rows start.
+    final desktop = MornyeSettingsTheme.desktopList(context);
 
     Widget text({Widget? below}) => Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -157,8 +160,8 @@ class ExtensionRow extends StatelessWidget {
           onTap: onTap,
           child: Padding(
             padding: EdgeInsets.symmetric(
-              horizontal: tokens.gapLg,
-              vertical: tokens.gapMd,
+              horizontal: desktop ? tokens.rowPaddingH : tokens.gapLg,
+              vertical: desktop ? tokens.rowPaddingV : tokens.gapMd,
             ),
             child: trailing == null || trailingWidth == null
                 ? content(false)
@@ -179,14 +182,16 @@ class ExtensionRow extends StatelessWidget {
                   ),
           ),
         ),
-        if (showDivider && !settingsRowsConnected(context))
+        if (showDivider && !settingsRowHidesDivider(context))
           Divider(
             height: 1,
             thickness: 1,
-            indent: avatar == null
+            indent: desktop
+                ? tokens.rowPaddingH
+                : avatar == null
                 ? tokens.gapLg
                 : ExtensionAvatar.size + tokens.gapLg * 2,
-            endIndent: tokens.gapLg,
+            endIndent: desktop ? tokens.rowPaddingH : tokens.gapLg,
             color: colorScheme.outlineVariant.withValues(alpha: 0.3),
           ),
       ],

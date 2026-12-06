@@ -284,6 +284,11 @@ class DownloadHistoryNotifier extends Notifier<DownloadHistoryState> {
         _reloadFuture = null;
       });
 
+  /// A read already in progress can hold a snapshot from before the native
+  /// worker committed the completed download.
+  Future<void> reloadAfterNativeWrite() =>
+      _enqueueHistoryWrite(_loadFromDatabase);
+
   /// Reloads history another writer may have changed, such as a native
   /// download that finished while the app was suspended. Unlike
   /// [reloadFromStorage], an unchanged snapshot publishes nothing, so Library

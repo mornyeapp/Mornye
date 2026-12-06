@@ -1,7 +1,7 @@
 // ignore_for_file: invalid_use_of_protected_member
 part of 'artist_screen.dart';
 
-const double _mornyeSectionInset = 24;
+double get _mornyeSectionInset => mornyePageMargin();
 
 const double _mornyeHighlightGap = 16;
 
@@ -762,9 +762,7 @@ extension _ArtistScreenSections on _ArtistScreenState {
                 physics: _ColumnSnapPhysics(
                   extent: width + _mornyeHighlightGap,
                 ),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: _mornyeSectionInset,
-                ),
+                padding: EdgeInsets.symmetric(horizontal: _mornyeSectionInset),
                 itemCount: columns.length,
                 separatorBuilder: (_, _) =>
                     const SizedBox(width: _mornyeHighlightGap),
@@ -1278,7 +1276,7 @@ extension _ArtistScreenSections on _ArtistScreenState {
             headingStyle: Theme.of(
               context,
             ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
-            headingPadding: const EdgeInsets.fromLTRB(
+            headingPadding: EdgeInsets.fromLTRB(
               _mornyeSectionInset,
               28,
               _mornyeSectionInset,
@@ -1543,59 +1541,62 @@ extension _ArtistScreenSections on _ArtistScreenState {
           width: tileSize,
           height: sectionHeight,
           margin: const EdgeInsets.symmetric(horizontal: 4),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SizedBox.square(
-                dimension: tileSize,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    _ArtistAlbumCover(
-                      album: album,
-                      size: tileSize,
-                      enabled: !isSelectionMode,
-                    ),
-                    DesktopCoverHover(borderRadius: BorderRadius.circular(8)),
-                    if (isSelected || showsSelectionBar)
-                      Positioned.fill(
-                        child: AnimatedContainer(
-                          duration: selectionTint.duration,
-                          curve: selectionTint.curve,
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(8),
-                            color: isSelected
-                                ? colorScheme.primary.withValues(alpha: 0.3)
-                                : Colors.black.withValues(alpha: 0.1),
-                            border: isSelected
-                                ? Border.all(
-                                    color: colorScheme.primary,
-                                    width: 3,
-                                  )
-                                : null,
+          child: MornyeZoomSource(
+            radius: 8,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox.square(
+                  dimension: tileSize,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      _ArtistAlbumCover(
+                        album: album,
+                        size: tileSize,
+                        enabled: !isSelectionMode,
+                      ),
+                      DesktopCoverHover(borderRadius: BorderRadius.circular(8)),
+                      if (isSelected || showsSelectionBar)
+                        Positioned.fill(
+                          child: AnimatedContainer(
+                            duration: selectionTint.duration,
+                            curve: selectionTint.curve,
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(8),
+                              color: isSelected
+                                  ? colorScheme.primary.withValues(alpha: 0.3)
+                                  : Colors.black.withValues(alpha: 0.1),
+                              border: isSelected
+                                  ? Border.all(
+                                      color: colorScheme.primary,
+                                      width: 3,
+                                    )
+                                  : null,
+                            ),
                           ),
                         ),
-                      ),
-                    if (showsSelectionBar)
-                      PositionedDirectional(
-                        top: 8,
-                        end: 8,
-                        child: AnimatedSelectionCheckbox(
-                          selected: isSelected,
-                          colorScheme: colorScheme,
-                          size: 28,
-                          unselectedColor: colorScheme.surface.withValues(
-                            alpha: 0.9,
+                      if (showsSelectionBar)
+                        PositionedDirectional(
+                          top: 8,
+                          end: 8,
+                          child: AnimatedSelectionCheckbox(
+                            selected: isSelected,
+                            colorScheme: colorScheme,
+                            size: 28,
+                            unselectedColor: colorScheme.surface.withValues(
+                              alpha: 0.9,
+                            ),
                           ),
                         ),
-                      ),
-                    if (showTypeBadge) _ArtistAlbumTypeBadge(album: album),
-                  ],
+                      if (showTypeBadge) _ArtistAlbumTypeBadge(album: album),
+                    ],
+                  ),
                 ),
-              ),
-              const SizedBox(height: 8),
-              Expanded(child: _ArtistAlbumCaption(album: album)),
-            ],
+                const SizedBox(height: 8),
+                Expanded(child: _ArtistAlbumCaption(album: album)),
+              ],
+            ),
           ),
         ),
       ),
@@ -1603,12 +1604,13 @@ extension _ArtistScreenSections on _ArtistScreenState {
   }
 
   Future<void> _navigateToAlbum(ArtistAlbum album) async {
-    if (_savedCopy && await _openLibraryAlbum(album)) return;
+    final card = takeTappedCard();
+    if (_savedCopy && await _openLibraryAlbum(album, card)) return;
     if (!mounted) return;
     ref.read(settingsProvider.notifier).setHasSearchedBefore();
 
     if (album.providerId != null && album.providerId!.isNotEmpty) {
-      pushPage<void>(
+      pushCardPage<void>(
         context,
         (context) => ExtensionAlbumScreen(
           extensionId: album.providerId!,
@@ -1618,15 +1620,17 @@ extension _ArtistScreenSections on _ArtistScreenState {
           initialAlbumType: album.albumType,
           initialTotalTracks: album.totalTracks,
         ),
+        card: card,
       );
     } else {
-      pushPage<void>(
+      pushCardPage<void>(
         context,
         (context) => AlbumScreen(
           albumId: album.id,
           albumName: album.name,
           coverUrl: album.coverUrl,
         ),
+        card: card,
       );
     }
   }

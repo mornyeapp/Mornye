@@ -354,6 +354,19 @@ void main() {
     },
   );
 
+  test('a song numbered 0 has no number and follows the numbered ones', () {
+    final album = [
+      _entry('x', 'Intro', 'One', 'Album', 1, number: 0),
+      _entry('y', 'Second', 'One', 'Album', 2, number: 2),
+      _entry('z', 'First', 'One', 'Album', 3, number: 1),
+    ];
+    expect(_keys(sortCollectionEntries(album, [CollectionTrackSort.album])), [
+      'z',
+      'y',
+      'x',
+    ]);
+  });
+
   test('the release date sort keeps albums whole, newest first and '
       'undated last', () {
     List<String> sorted(List<CollectionTrackSort> sorts) =>
@@ -536,4 +549,43 @@ void main() {
     expect(findByTooltip('Sort Songs'), findsNothing);
     expect(tester.takeException(), isNull);
   });
+
+  for (final mornye in [false, true]) {
+    testWidgets('a playlist header on a computer, Mornye=$mornye', (
+      tester,
+    ) async {
+      await _open(tester, desktop: true, mornye: mornye);
+      double x(Finder finder) => tester.getCenter(finder).dx;
+      final shuffle = x(find.byKey(const ValueKey('collection-shuffle')));
+      final play = x(find.text('Play'));
+      final download = x(find.byKey(const ValueKey('collection-download-all')));
+      final toolbarTitle = tester.widget<AnimatedOpacity>(
+        find
+            .ancestor(
+              of: find.text('My mix'),
+              matching: find.byType(AnimatedOpacity),
+            )
+            .first,
+      );
+      if (mornye) {
+        // As on an album page: Shuffle, Play, then Download All, from the
+        // title's edge, and no second title in the toolbar.
+        expect(shuffle, lessThan(play));
+        expect(play, lessThan(download));
+        expect(
+          tester
+              .getTopLeft(find.byKey(const ValueKey('collection-shuffle')))
+              .dx,
+          tester.getTopLeft(find.text('My mix').last).dx,
+        );
+        expect(toolbarTitle.opacity, 0);
+        expect(tester.getSize(findByTooltip('Back')), const Size(36, 36));
+      } else {
+        expect(download, lessThan(play));
+        expect(play, lessThan(shuffle));
+        expect(toolbarTitle.opacity, 1);
+      }
+      expect(tester.takeException(), isNull);
+    });
+  }
 }

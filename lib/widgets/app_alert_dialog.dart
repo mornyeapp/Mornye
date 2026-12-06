@@ -7,6 +7,9 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_icon.dart';
+import 'package:mornye/widgets/app_loading_indicator.dart';
+import 'package:mornye/widgets/desktop/desktop_alert_panel.dart';
+import 'package:mornye/widgets/desktop/desktop_push_button.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/player_underlay.dart';
@@ -295,6 +298,19 @@ class AppAlertDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (context.isMornye && isDesktopPlatform) {
+      // A computer alert panel: the app's mark beside a titled alert, the
+      // content as its gray message, and the actions as push buttons.
+      return DesktopAlertPanel.widgets(
+        icon: icon ?? (title == null ? null : const DesktopAlertAppMark()),
+        title: title,
+        message: content,
+        actions: [
+          for (final action in actions)
+            _DesktopAlertAction(child: _desktopAction(action)),
+        ],
+      );
+    }
     if (!context.isMornye) {
       return AlertDialog(
         // M3 basic dialogs are 280 to 560dp wide; without a cap, a long
@@ -389,6 +405,40 @@ class AppAlertDialog extends StatelessWidget {
   }
 }
 
+/// Maps a phone-style action onto a computer push button: a filled button
+/// becomes the accent one and a spinner icon its busy state.
+Widget _desktopAction(Widget action) => switch (action) {
+  ExpressiveButton(
+    :final key,
+    :final onPressed,
+    :final child,
+    :final icon,
+    :final text,
+    :final outlined,
+    :final tonal,
+  ) =>
+    DesktopPushButton(
+      key: key,
+      onPressed: onPressed,
+      accent: !text && !outlined && !tonal,
+      busy: icon is AppLoadingIndicator,
+      child: child,
+    ),
+  _ => action,
+};
+
+/// Marks an action inside a computer alert panel, which an [AppDialogAction]
+/// answers by drawing a push button.
+class _DesktopAlertAction extends InheritedWidget {
+  const _DesktopAlertAction({required super.child});
+
+  static bool within(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<_DesktopAlertAction>() != null;
+
+  @override
+  bool updateShouldNotify(_DesktopAlertAction oldWidget) => false;
+}
+
 class AppDialogAction extends StatelessWidget {
   const AppDialogAction({
     super.key,
@@ -411,6 +461,15 @@ class AppDialogAction extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (_DesktopAlertAction.within(context)) {
+      // Order stays as passed; a destructive action is never the accent.
+      return DesktopPushButton(
+        onPressed: onPressed,
+        accent: filled && !isDestructive,
+        destructive: isDestructive,
+        child: child,
+      );
+    }
     if (context.isMornye) {
       final theme = Theme.of(context);
       final scheme = theme.colorScheme;

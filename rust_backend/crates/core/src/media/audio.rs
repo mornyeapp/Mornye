@@ -114,7 +114,16 @@ pub(crate) fn mp3_quality(
     if frames > 0 && quality.sample_rate > 0 {
         quality.duration = frames * samples_per_frame / quality.sample_rate;
         if quality.duration > 0 {
-            quality.bitrate = if bytes > 0 { bytes } else { size - start } * 8 / quality.duration;
+            // Only the frames count: tags before and after them can hold covers.
+            let audio = if bytes > 0 {
+                bytes
+            } else {
+                (size as u64)
+                    .saturating_sub(frame_start)
+                    .saturating_sub(trailing_tag_bytes(file, size as u64)) as i64
+            };
+            let seconds = (frames * samples_per_frame) as f64 / quality.sample_rate as f64;
+            quality.bitrate = (audio as f64 * 8.0 / seconds) as i64;
         }
     } else if quality.bitrate > 0 && size - start - 128 > 0 {
         quality.duration = (size - start - 128) * 8 / quality.bitrate;
@@ -240,10 +249,8 @@ pub(crate) fn ogg_quality(
     };
     if seconds > 0.0 {
         quality.duration = seconds.round() as i64;
-        quality.bitrate = (size as f64 * 8.0 / seconds) as i64;
-    }
-    if quality.bitrate <= 0 && quality.duration > 0 {
-        quality.bitrate = size * 8 / quality.duration;
+        let audio = size.saturating_sub(ogg_audio_start(file, size).unwrap_or(0) as i64);
+        quality.bitrate = (audio as f64 * 8.0 / seconds) as i64;
     }
     if quality.duration > 86400 {
         quality.duration = 0;
@@ -253,6 +260,31 @@ pub(crate) fn ogg_quality(
         quality.bitrate = 0;
     }
     Ok(quality)
+}
+
+/// Offset of the first audio page. Header pages, including tags that may hold
+/// a cover, carry granule 0, or -1 while a header packet continues.
+fn ogg_audio_start(file: &mut (impl Read + Seek), size: i64) -> Option<u64> {
+    let mut offset = 0_u64;
+    for _ in 0..4096 {
+        if offset + 27 > size as u64 {
+            return None;
+        }
+        seek(file, SeekFrom::Start(offset)).ok()?;
+        let header = read::<27>(file).ok()?;
+        if &header[..4] != b"OggS" {
+            return None;
+        }
+        let granule = u64::from_le_bytes(header[6..14].try_into().unwrap());
+        if granule != 0 && granule != u64::MAX {
+            return Some(offset);
+        }
+        let mut segments = vec![0; usize::from(header[26])];
+        file.read_exact(&mut segments).ok()?;
+        let payload: u64 = segments.iter().map(|&length| u64::from(length)).sum();
+        offset += 27 + segments.len() as u64 + payload;
+    }
+    None
 }
 
 pub(crate) fn riff_quality(
@@ -334,6 +366,33 @@ pub(crate) fn riff_quality(
         }
     }
     Ok(quality)
+}
+
+/// Bytes of an ID3v1 tag and an APEv2 tag (which can hold a cover) at the end
+/// of a file, so they are not counted as audio.
+pub(crate) fn trailing_tag_bytes(file: &mut (impl Read + Seek), end: u64) -> u64 {
+    let mut trailing = 0;
+    if end >= 128
+        && seek(file, SeekFrom::Start(end - 128)).is_ok()
+        && read::<3>(file).is_ok_and(|tag| &tag == b"TAG")
+    {
+        trailing = 128;
+    }
+    let footer_end = end - trailing;
+    if footer_end >= 32
+        && seek(file, SeekFrom::Start(footer_end - 32)).is_ok()
+        && let Ok(footer) = read::<32>(file)
+        && &footer[..8] == b"APETAGEX"
+    {
+        // The size counts the items and this footer; a header adds 32 bytes.
+        let header = if le32(&footer[20..24]) & 0x8000_0000 != 0 {
+            32
+        } else {
+            0
+        };
+        trailing += (le32(&footer[12..16]) as u64 + header).min(footer_end);
+    }
+    trailing
 }
 
 fn read<const N: usize>(file: &mut impl Read) -> Result<[u8; N], String> {

@@ -10,6 +10,7 @@ import 'package:mornye/services/music_player_service.dart';
 PlayableMedia track(
   String id, {
   String artist = 'Artist',
+  String album = '',
   String? genre,
   String? source,
 }) => PlayableMedia(
@@ -17,6 +18,7 @@ PlayableMedia track(
   source: source ?? '/$id.flac',
   title: id,
   artist: artist,
+  album: album,
   genre: genre,
 );
 
@@ -53,17 +55,18 @@ class _NoNoise implements Random {
   bool nextBool() => false;
 }
 
-/// A Library whose every page holds [rows].
 class _Library implements LibraryDatabase {
-  _Library(this.rows);
+  _Library(this.rows, {this.count, this.page});
 
   final List<Map<String, dynamic>> rows;
+  final int? count;
+  final List<Map<String, dynamic>> Function(QueueLibraryDbQuery)? page;
 
   @override
   Future<QueueLibraryCounts> getQueueCounts(
     QueueLibraryDbQuery request,
   ) async => QueueLibraryCounts(
-    allTrackCount: rows.length,
+    allTrackCount: count ?? rows.length,
     albumCount: 0,
     singleTrackCount: 0,
   );
@@ -71,36 +74,119 @@ class _Library implements LibraryDatabase {
   @override
   Future<List<Map<String, dynamic>>> getQueueTrackPage(
     QueueLibraryDbQuery request,
-  ) async => rows;
+  ) async => page?.call(request) ?? rows;
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 void main() {
-  test('learned scores cannot bypass oldest-first rotation', () {
-    final older = track('older', artist: 'Seed', genre: 'Jazz');
-    final favorite = track('favorite', artist: 'Favorite', genre: 'Rock');
-    final history = AutoplayHistory(
-      read: () async => null,
-      write: (_) async {},
-    );
-    history.remember(older);
-    history.remember(favorite);
-    final selected = selectAutoplayTracks(
-      seed: track('seed', artist: 'Seed', genre: 'Rock'),
-      candidates: [favorite, older],
-      upcoming: [],
+  test('a Christmas session follows the theme across artists and genres', () {
+    final seed = track('Malam Kudus', genre: 'Pop');
+    final carol = track('Winter Light', album: 'Noël', genre: 'Jazz');
+    final seasonal = track('Evening Star', artist: 'B', genre: 'Holiday');
+    final rock = track('Holiday', artist: 'C', genre: 'Rock');
+    final heard = AutoplayHistory();
+    heard.remember(carol);
+    for (var i = 0; i < 20; i++) {
+      heard.remember(track('elsewhere$i'));
+    }
+    final picks = selectAutoplayTracks(
+      seed: seed,
+      candidates: [rock, carol, seasonal],
       recent: [],
-      history: history.snapshot(),
+      upcoming: [],
+      dismissedSources: {},
+      history: heard.snapshot(),
+      preferenceAdjustment: (song) => song == rock ? 30 : 0,
+      random: _NoNoise(),
+    );
+    expect(picks, [seasonal, carol, rock]);
+  });
+
+  test(
+    'a listener changing genre sets the direction even after a long session',
+    () {
+      final rock = track('new rock', artist: 'R', genre: 'Rock');
+      final jazz = track('old jazz', artist: 'J', genre: 'Jazz');
+      final recent = [
+        jazz,
+        for (var i = 0; i < 16; i++) track('r$i', genre: 'Rock'),
+      ];
+      List<PlayableMedia> picks(double randomness) => selectAutoplayTracks(
+        seed: recent.last,
+        upcoming: [track('chosen jazz', genre: 'Jazz')],
+        recent: recent,
+        candidates: [rock, jazz],
+        dismissedSources: {},
+        randomness: randomness,
+        random: _NoNoise(),
+      );
+      expect(picks(0).first, jazz);
+      expect(picks(1).first, rock);
+    },
+  );
+
+  test(
+    'a Christmas favorite just offered stays behind a fresh alternative',
+    () {
+      final favorite = track('Silent Night');
+      final fresh = track('Something else');
+      final picks = selectAutoplayTracks(
+        seed: track('December', album: 'Christmas Songs'),
+        candidates: [favorite, fresh],
+        recent: [],
+        upcoming: [],
+        dismissedSources: {},
+        history: (AutoplayHistory()..remember(favorite)).snapshot(),
+        random: _NoNoise(),
+      );
+      expect(picks, [fresh, favorite]);
+    },
+  );
+
+  test('a small library can keep the mood after every song has come up', () {
+    final earlier = track('earlier', genre: 'Rock');
+    final quiet = track('quiet', genre: 'Jazz');
+    final latest = track('latest', genre: 'Jazz');
+    final selected = selectAutoplayTracks(
+      seed: track('seed', genre: 'Jazz'),
+      candidates: [earlier, quiet, latest],
+      recent: [earlier, quiet, track('a'), track('b'), latest],
+      upcoming: [],
       dismissedSources: {},
       random: _NoNoise(),
-      preferenceAdjustment: (item) => item == favorite ? 100 : 0,
-      weights: {'preference': 3},
       limit: 1,
     );
-    expect(selected, [older]);
+    expect(selected, [quiet]);
   });
+
+  test(
+    'learned scores cannot bypass oldest-first rotation among recent songs',
+    () {
+      final older = track('older', artist: 'Seed', genre: 'Jazz');
+      final favorite = track('favorite', artist: 'Favorite', genre: 'Rock');
+      final history = AutoplayHistory(
+        read: () async => null,
+        write: (_) async {},
+      );
+      history.remember(older);
+      history.remember(favorite);
+      final selected = selectAutoplayTracks(
+        seed: track('seed', artist: 'Seed', genre: 'Rock'),
+        candidates: [favorite, older],
+        upcoming: [],
+        recent: [],
+        history: history.snapshot(),
+        dismissedSources: {},
+        random: _NoNoise(),
+        preferenceAdjustment: (item) => item == favorite ? 100 : 0,
+        weights: {'preference': 3},
+        limit: 1,
+      );
+      expect(selected, [older]);
+    },
+  );
 
   test('more randomness broadens choices despite strong personalization', () {
     final candidates = [
@@ -379,16 +465,16 @@ void main() {
     expect(selected, [unplayed, older, song, source]);
   });
 
-  test('bounded ranking retains its seeded ordering with a full history', () {
+  test('a full history still yields varied artists in the queued genre', () {
     PlayableMedia song(int id) => PlayableMedia(
       id: '$id',
       source: '/music/$id.flac',
       title: ' Song $id ',
-      artist: ' Artist ${id % 24} ',
+      artist: ' Artist ${id % 23} ',
       album: ' Album ${id % 35} ',
       genre: ' Genre ${id % 8} ',
     );
-    final selected = selectAutoplayTracks(
+    List<PlayableMedia> rank() => selectAutoplayTracks(
       seed: song(1000),
       candidates: List.generate(384, song),
       upcoming: [song(16), song(17)],
@@ -396,15 +482,9 @@ void main() {
       dismissedSources: {'/music/18.flac'},
       random: Random(1),
     );
-    expect(selected.map((item) => item.id), [
-      '96',
-      '80',
-      '81',
-      '25',
-      '90',
-      '135',
-    ]);
-    // Six artists, none heard in the last songs.
+    final selected = rank();
+    expect(selected.map((item) => item.id), rank().map((item) => item.id));
+    expect(selected.map((item) => item.genre), everyElement(song(17).genre));
     expect(selected.map((item) => item.artist).toSet(), hasLength(6));
   });
 
@@ -421,6 +501,59 @@ void main() {
     expect(restored.genre, 'Rock');
     expect(restored.toMediaItem().extras?['autoplay'], isTrue);
   });
+
+  test(
+    'a rare genre or theme can be found outside the sampled pages',
+    () async {
+      Map<String, dynamic> row(String name) => {
+        'item': {
+          'id': name,
+          'filePath': 'content://library/$name',
+          'trackName': name,
+        },
+      };
+      final library = _Library(
+        [],
+        count: 10000,
+        page: (query) {
+          expect(query.includeLocal, isFalse);
+          expect(query.limit, lessThanOrEqualTo(48));
+          if (query.genreTags?.contains('jazz') ?? false) return [row('jazz')];
+          if (query.genreTags?.contains('holiday') ?? false) {
+            return [row('carol')];
+          }
+          if (query.searchQuery == 'natal') return [row('natal')];
+          if (query.searchQuery == 'christmas') return [row('christmas')];
+          return [row('other')];
+        },
+      );
+      final runtime = MusicPlayerRuntime(
+        settings: const AppSettings(localLibraryEnabled: false),
+        dependencies: PlaybackDependencies(libraryDatabase: library),
+      );
+      final jazz = await loadAutoplayLibrary(
+        track('seed', genre: 'Jazz; Soul'),
+        runtime,
+      );
+      expect(jazz.map((song) => song.id), unorderedEquals(['other', 'jazz']));
+      final natal = await loadAutoplayLibrary(
+        track('seed', album: 'Lagu Natal'),
+        runtime,
+      );
+      expect(
+        natal.map((song) => song.id),
+        unorderedEquals(['other', 'carol', 'natal', 'christmas']),
+      );
+      final random = await loadAutoplayLibrary(
+        track('seed', album: 'Lagu Natal', genre: 'Jazz'),
+        MusicPlayerRuntime(
+          settings: runtime.settings.copyWith(autoplayRandomness: 1),
+          dependencies: runtime.dependencies,
+        ),
+      );
+      expect(random.map((song) => song.id), ['other']);
+    },
+  );
 
   test(
     'Autoplay draws on network Library songs while their host is reachable',
