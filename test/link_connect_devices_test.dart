@@ -23,7 +23,12 @@ void main() {
         );
         addTearDown(container.dispose);
 
-        expect(container.read(linkConnectDevicesProvider).enabled, isFalse);
+        expect(
+          container
+              .read(linkConnectDevicesProvider(linkTestServer.serverId))
+              .enabled,
+          isFalse,
+        );
         await Future<void>.delayed(Duration.zero);
 
         expect(client.gets, isEmpty);
@@ -55,11 +60,15 @@ void main() {
       );
       addTearDown(container.dispose);
 
-      final initial = container.read(linkConnectDevicesProvider);
+      final initial = container.read(
+        linkConnectDevicesProvider(linkTestServer.serverId),
+      );
       expect(initial.enabled, isTrue);
       await Future<void>.delayed(Duration.zero);
 
-      var state = container.read(linkConnectDevicesProvider);
+      var state = container.read(
+        linkConnectDevicesProvider(linkTestServer.serverId),
+      );
       expect(client.gets, [LinkOps.devices]);
       expect(state.activeId, isNull);
       expect(state.targetId, isNull);
@@ -82,7 +91,9 @@ void main() {
           ],
         ),
       });
-      state = container.read(linkConnectDevicesProvider);
+      state = container.read(
+        linkConnectDevicesProvider(linkTestServer.serverId),
+      );
       expect(state.activeId, 'mornye-1');
       expect(state.targetId, 'browser-1');
       expect(state.selectedId, 'mornye-1');
@@ -126,16 +137,21 @@ void main() {
         overrides: [linkPhoneClientProvider.overrideWithValue(client)],
       );
       addTearDown(container.dispose);
-      container.read(linkConnectDevicesProvider);
+      container.read(linkConnectDevicesProvider(linkTestServer.serverId));
       await Future<void>.delayed(Duration.zero);
 
       await container
-          .read(linkConnectDevicesProvider.notifier)
+          .read(linkConnectDevicesProvider(linkTestServer.serverId).notifier)
           .transferTo('cast-1');
 
       expect(client.posts.single.op, LinkOps.transfer);
       expect(client.posts.single.body, {'target': 'cast-1'});
-      expect(container.read(linkConnectDevicesProvider).selectedId, 'cast-1');
+      expect(
+        container
+            .read(linkConnectDevicesProvider(linkTestServer.serverId))
+            .selectedId,
+        'cast-1',
+      );
     });
 
     test(

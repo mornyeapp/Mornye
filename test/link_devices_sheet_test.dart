@@ -138,7 +138,7 @@ const _active = LinkTogetherState(phase: LinkTogetherPhase.active);
 
 /// A `connect.devices` list held as given, without asking the host.
 class _Devices extends LinkConnectDevices {
-  _Devices(this.initial);
+  _Devices(super.serverId, this.initial);
 
   final LinkConnectDevicesState initial;
 
@@ -286,7 +286,9 @@ void main() {
         activeRemotePlaybackProvider.overrideWithValue(remote),
         linkPlayTogetherProvider.overrideWith(() => together ?? _Together()),
         if (devices != null)
-          linkConnectDevicesProvider.overrideWith(() => _Devices(devices)),
+          linkConnectDevicesProvider.overrideWith2(
+            (serverId) => _Devices(serverId, devices),
+          ),
         if (handoffs == null)
           linkHandoffProvider.overrideWithValue(
             client == null
@@ -1134,7 +1136,7 @@ void main() {
       );
 
       testWidgets(
-        'connect.devices keeps the other paired computers choosable',
+        'connect.devices lists every host in one list, the phone once',
         (tester) async {
           const office = LinkServerRecord(
             serverId: 'server-2',
@@ -1143,17 +1145,25 @@ void main() {
             address: 'https://192.0.2.11:8443',
             fingerprint: 'ef:gh',
           );
+          const den = LinkServerRecord(
+            serverId: 'server-3',
+            name: 'Den PC',
+            connectionId: 'conn-3',
+            address: 'https://192.0.2.12:8443',
+            fingerprint: 'ij:kl',
+          );
           final studioClient = desktop();
           final officeClient = FakeLinkClient(server: office);
           final controller = _DeviceController(
             const LinkClientState(
               loaded: true,
-              servers: [linkTestServer, office],
+              servers: [linkTestServer, office, den],
               activeServerId: 'server-1',
               connection: LinkConnectionState.connected,
               connections: {
                 'server-1': LinkConnectionState.connected,
                 'server-2': LinkConnectionState.connected,
+                'server-3': LinkConnectionState.disconnected,
               },
             ),
             {'server-1': studioClient, 'server-2': officeClient},
@@ -1163,26 +1173,37 @@ void main() {
               theme: theme,
               client: studioClient,
               controller: controller,
-              devices: _listedDevices,
+              // Nothing moving, so every row can be picked.
+              devices: _listedDevices.copyWith(transferringTo: () => null),
             ),
           );
           await open(tester);
 
-          // The selected host's own devices replace its row and the phone's.
-          expect(
-            find.byKey(const ValueKey('link-connect-device-window-1')),
-            findsOneWidget,
+          // One phone row, taken from the current host's list.
+          expect(find.text('This phone'), findsOneWidget);
+          expect(find.byKey(const ValueKey('link-device-phone')), findsNothing);
+          // Every connected host's devices, each saying whose it is.
+          final studioWindow = row(
+            tester,
+            'link-connect-device-server-1/window-1',
           );
+          final officeWindow = row(
+            tester,
+            'link-connect-device-server-2/window-1',
+          );
+          expect(studioWindow.subtitle, 'Computer · Studio PC');
+          expect(officeWindow.subtitle, 'Computer · Office PC');
+          // Only the current host's playing device is checked.
+          expect(studioWindow.selected, isTrue);
+          expect(officeWindow.selected, isFalse);
+          expect(officeWindow.onTap, isNotNull);
+          // No host row where its devices are listed; an offline host keeps
+          // its own row.
           expect(
             find.byKey(const ValueKey('link-device-desktop-server-1')),
             findsNothing,
           );
-          expect(find.byKey(const ValueKey('link-device-phone')), findsNothing);
-          expect(
-            row(tester, 'link-device-desktop-server-2').title,
-            'Office PC',
-          );
-          expect(row(tester, 'link-device-desktop-server-2').onTap, isNotNull);
+          expect(row(tester, 'link-device-desktop-server-3').onTap, isNull);
         },
       );
 

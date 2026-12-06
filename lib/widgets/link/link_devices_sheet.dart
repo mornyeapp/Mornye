@@ -126,13 +126,34 @@ class LinkDevicesSheet extends ConsumerWidget {
     final l10n = context.l10n;
     final connected = remote.connection == LinkConnectionState.connected;
     final together = ref.watch(linkPlayTogetherProvider);
-    final connectDevices = ref.watch(linkConnectDevicesProvider);
-    LinkConnectDevice? activeConnectDevice() {
-      for (final device in connectDevices.devices) {
-        if (device.id == connectDevices.activeId) return device;
+    // Every paired host lists its own devices: one list of everything the
+    // music can play on, as nothing is picked by hand beforehand.
+    final hostDevices = {
+      for (final server in servers)
+        server.serverId: ref.watch(linkConnectDevicesProvider(server.serverId)),
+    };
+    LinkConnectDevicesState devicesOf(String? serverId) =>
+        hostDevices[serverId] ?? const LinkConnectDevicesState();
+    bool listsDevices(String? serverId) {
+      final devices = devicesOf(serverId);
+      return devices.enabled && devices.devices.isNotEmpty;
+    }
+
+    LinkConnectDevice? activeConnectDevice(String? serverId) {
+      final devices = devicesOf(serverId);
+      for (final device in devices.devices) {
+        if (device.id == devices.activeId) return device;
       }
       return null;
     }
+
+    // The selected host's entry for this phone, so taking over targets the
+    // device that plays rather than the host's default output.
+    final phoneDevice = listsDevices(selectedServerId)
+        ? devicesOf(
+            selectedServerId,
+          ).devices.where((device) => device.self).firstOrNull
+        : null;
 
     final check = AppIcon(
       Icons.check,
@@ -160,7 +181,14 @@ class LinkDevicesSheet extends ConsumerWidget {
       // Takes over what the desktop plays; with nothing to take over, the
       // phone's own queue comes back.
       if (connected && desktopHasTrack) {
-        unawaited(linkContinueOnPhone(root, ref));
+        final active = activeConnectDevice(selectedServerId);
+        unawaited(
+          linkContinueOnPhone(
+            root,
+            ref,
+            target: active == null || active.self ? null : active.id,
+          ),
+        );
       } else {
         ref.read(linkPlaysOnDesktopProvider.notifier).set(false);
       }
@@ -180,6 +208,37 @@ class LinkDevicesSheet extends ConsumerWidget {
         );
     final phoneChosen = !onDesktop && !together.active;
     final desktopChosen = onDesktop && !together.active;
+
+    /// Moves the music to [device] of [server], from wherever it plays now:
+    /// within the host that plays it is a transfer, otherwise a handoff.
+    void chooseDevice(LinkServerRecord server, LinkConnectDevice device) =>
+        choose((root) async {
+          if (together.active) {
+            await ref
+                .read(linkPlayTogetherProvider.notifier)
+                .stop(onPhone: false);
+            if (!root.mounted) return;
+          }
+          // The current host decides itself, as it knows what it plays.
+          if (server.serverId == selectedServerId) {
+            await _chooseConnectDevice(
+              root,
+              ref,
+              server.serverId,
+              device,
+              activeConnectDevice(server.serverId),
+            );
+            return;
+          }
+          await linkSelectDesktop(
+            root,
+            ref,
+            server.serverId,
+            handoff: ref.read(playbackPlayingProvider),
+            target: device.id,
+          );
+        });
+    final multipleHosts = servers.length > 1;
 
     SettingsItem desktopRow(int i, LinkServerRecord server) {
       final chosen = desktopChosen && selectedServerId == server.serverId;
@@ -217,36 +276,33 @@ class LinkDevicesSheet extends ConsumerWidget {
         children: [
           SettingsGroup(
             children: [
-              // Until the selected host lists its devices (or when it could
-              // not), the phone and every paired computer stay choosable as
-              // before. Other paired computers stay listed under the host's
-              // own devices so the music can move to them too.
-              if (connectDevices.enabled &&
-                  connectDevices.devices.isNotEmpty) ...[
-                for (final device in connectDevices.devices)
-                  SettingsDimmed(
-                    enabled: device.canPlay,
-                    child: _connectDeviceItem(
-                      context,
-                      device,
-                      state: connectDevices,
-                      check: check,
-                      onChoose: () => choose(
-                        (root) => unawaited(
-                          _chooseConnectDevice(
-                            root,
-                            ref,
-                            device,
-                            activeConnectDevice(),
+              // This phone first, then every paired host: its own devices
+              // when it lists them, else the host itself. Until a host lists
+              // its devices (or when it could not), its row stays choosable.
+              if (phoneDevice != null)
+                _connectDeviceItem(
+                  context,
+                  phoneDevice,
+                  state: devicesOf(selectedServerId),
+                  selected:
+                      !together.active &&
+                      devicesOf(selectedServerId).activeId == phoneDevice.id,
+                  check: check,
+                  onChoose: together.active
+                      ? endTogether(onPhone: true)
+                      : () => choose(
+                          (root) => unawaited(
+                            _chooseConnectDevice(
+                              root,
+                              ref,
+                              selectedServerId!,
+                              phoneDevice,
+                              activeConnectDevice(selectedServerId),
+                            ),
                           ),
                         ),
-                      ),
-                    ),
-                  ),
-                for (final (i, server) in servers.indexed)
-                  if (server.serverId != selectedServerId)
-                    desktopRow(i, server),
-              ] else ...[
+                )
+              else
                 SettingsItem(
                   key: const ValueKey('link-device-phone'),
                   icon: Icons.phone_android,
@@ -259,9 +315,33 @@ class LinkDevicesSheet extends ConsumerWidget {
                       ? () => choose(playHere)
                       : null,
                 ),
-                for (final (i, server) in servers.indexed)
+              for (final (i, server) in servers.indexed)
+                if (listsDevices(server.serverId) &&
+                    connectionOf(server) == LinkConnectionState.connected)
+                  for (final device in devicesOf(
+                    server.serverId,
+                  ).devices.where((device) => !device.self))
+                    SettingsDimmed(
+                      enabled: device.canPlay,
+                      child: _connectDeviceItem(
+                        context,
+                        device,
+                        state: devicesOf(server.serverId),
+                        // Only the current host's word counts: another host
+                        // may play on its own, but the phone controls this one.
+                        selected:
+                            !together.active &&
+                            server.serverId == selectedServerId &&
+                            devicesOf(server.serverId).activeId == device.id,
+                        // Several hosts: say whose device it is.
+                        host: multipleHosts ? nameOf(server) : null,
+                        keyPrefix: multipleHosts ? '${server.serverId}/' : '',
+                        check: check,
+                        onChoose: () => chooseDevice(server, device),
+                      ),
+                    )
+                else
                   desktopRow(i, server),
-              ],
               if (client case final desktopClient?)
                 linkPlayTogetherItem(
                   context,
@@ -348,19 +428,24 @@ SettingsItem _connectDeviceItem(
   BuildContext context,
   LinkConnectDevice device, {
   required LinkConnectDevicesState state,
+  required bool selected,
   required Widget check,
   required VoidCallback onChoose,
+  String? host,
+  String keyPrefix = '',
 }) {
   final l10n = context.l10n;
-  final selected = state.selectedId == device.id;
   final kind = device.self || device.name.isEmpty
       ? null
       : _connectDeviceKind(l10n, device.kind);
+  final detail = [?kind, ?host].join(' · ');
   return SettingsItem(
-    key: ValueKey('link-connect-device-${device.id}'),
+    key: ValueKey('link-connect-device-$keyPrefix${device.id}'),
     icon: _connectDeviceIcon(device.kind),
     title: _connectDeviceName(l10n, device),
-    subtitle: device.canPlay ? kind : l10n.linkDeviceCannotPlay,
+    subtitle: device.canPlay
+        ? (detail.isEmpty ? null : detail)
+        : l10n.linkDeviceCannotPlay,
     trailing: state.transferringTo == device.id
         ? const SizedBox.square(
             dimension: 20,
@@ -377,10 +462,13 @@ SettingsItem _connectDeviceItem(
 Future<void> _transferToConnectDevice(
   BuildContext context,
   WidgetRef ref,
+  String serverId,
   LinkConnectDevice device,
 ) async {
   try {
-    await ref.read(linkConnectDevicesProvider.notifier).transferTo(device.id);
+    await ref
+        .read(linkConnectDevicesProvider(serverId).notifier)
+        .transferTo(device.id);
   } on Object {
     if (!context.mounted) return;
     final l10n = context.l10n;
@@ -396,6 +484,7 @@ Future<void> _transferToConnectDevice(
 Future<void> _chooseConnectDevice(
   BuildContext context,
   WidgetRef ref,
+  String serverId,
   LinkConnectDevice device,
   LinkConnectDevice? active,
 ) async {
@@ -419,7 +508,7 @@ Future<void> _chooseConnectDevice(
     // songs only the phone has. `transfer` would find nothing to move.
     await linkPlayOnDesktop(context, ref, target: device.id);
   } else {
-    await _transferToConnectDevice(context, ref, device);
+    await _transferToConnectDevice(context, ref, serverId, device);
   }
 }
 

@@ -932,7 +932,7 @@ void main() {
       await tester.pump();
     });
 
-    testWidgets('paired computers cannot be activated from Link settings', (
+    testWidgets('a paired computer needs no activation in Link settings', (
       tester,
     ) async {
       tester.view.physicalSize = const Size(800, 2400);
@@ -949,10 +949,8 @@ void main() {
       harness.sessions.single.emit(LinkConnectionState.connected);
       await _settle(tester);
 
-      expect(
-        container.read(linkClientControllerProvider).activeServerId,
-        isNull,
-      );
+      // Connecting made it current on its own; the row has nothing to pick.
+      expect(container.read(linkClientControllerProvider).activeServerId, 'a');
       expect(
         find.text('${_l10n.linkStateConnected} · 10.0.0.2'),
         findsOneWidget,
@@ -964,10 +962,8 @@ void main() {
       expect(tester.widget<SettingsItem>(row).onTap, isNull);
       await tester.tap(find.text(record.name));
       await _settle(tester);
-      expect(
-        container.read(linkClientControllerProvider).activeServerId,
-        isNull,
-      );
+      // Connecting made it current on its own; the row has nothing to pick.
+      expect(container.read(linkClientControllerProvider).activeServerId, 'a');
       expect(
         find.text('${_l10n.linkStateConnected} · 10.0.0.2'),
         findsOneWidget,

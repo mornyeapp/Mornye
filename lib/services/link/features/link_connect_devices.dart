@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mornye/services/link/client/link_client_controller.dart';
 import 'package:mornye/services/link/features/link_phone_client.dart';
 import 'package:mornye/services/link/link_client_api.dart';
 import 'package:mornye/services/link/link_protocol.dart';
@@ -109,15 +110,26 @@ class LinkConnectDevicesState {
   }
 }
 
-/// Reads the host's available playback devices only when it explicitly
-/// advertises `connect.devices`.
+/// Reads one paired host's available playback devices only when it
+/// explicitly advertises `connect.devices`. Every paired host has its own, so
+/// the Devices sheet lists them all at once.
 class LinkConnectDevices extends Notifier<LinkConnectDevicesState> {
+  LinkConnectDevices(this.serverId);
+
+  /// The paired host whose devices these are.
+  final String serverId;
+
   LinkClientApi? _client;
   int _generation = 0;
 
   @override
   LinkConnectDevicesState build() {
-    final client = _client = ref.watch(linkPhoneClientProvider);
+    final phoneClient = ref.watch(linkPhoneClientProvider);
+    final client = _client = !isLinkPhonePlatform
+        ? null
+        : phoneClient?.server.serverId == serverId
+        ? phoneClient
+        : ref.watch(linkClientForServerProvider(serverId));
     final enabled =
         client?.server.features?.contains(LinkHostFeatures.connectDevices) ??
         false;
@@ -199,15 +211,28 @@ class LinkConnectDevices extends Notifier<LinkConnectDevicesState> {
   }
 }
 
+/// The playback devices of the paired host [serverId].
 final linkConnectDevicesProvider =
-    NotifierProvider<LinkConnectDevices, LinkConnectDevicesState>(
-      LinkConnectDevices.new,
-    );
+    NotifierProvider.family<
+      LinkConnectDevices,
+      LinkConnectDevicesState,
+      String
+    >(LinkConnectDevices.new);
+
+/// The devices of the host the phone's Link features talk to: the one that
+/// plays, or the one picked on its own while the phone plays.
+final linkActiveConnectDevicesProvider = Provider<LinkConnectDevicesState>((
+  ref,
+) {
+  final serverId = ref.watch(linkPhoneClientProvider)?.server.serverId;
+  if (serverId == null) return const LinkConnectDevicesState();
+  return ref.watch(linkConnectDevicesProvider(serverId));
+});
 
 /// The name of the listed device that plays, when it is not this phone;
 /// null when the host lists no devices or the device has no name.
 final linkActiveConnectDeviceNameProvider = Provider<String?>((ref) {
-  final state = ref.watch(linkConnectDevicesProvider);
+  final state = ref.watch(linkActiveConnectDevicesProvider);
   if (!state.enabled) return null;
   for (final device in state.devices) {
     if (device.id != state.activeId) continue;

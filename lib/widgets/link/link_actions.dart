@@ -12,6 +12,7 @@ import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/services/app_navigation_service.dart';
 import 'package:mornye/services/link/client/link_client_controller.dart';
+import 'package:mornye/services/link/features/link_connect_devices.dart';
 import 'package:mornye/services/link/features/link_downloads.dart';
 import 'package:mornye/services/link/features/link_library_lookup.dart';
 import 'package:mornye/services/link/features/link_phone_features.dart';
@@ -125,14 +126,16 @@ Future<void> linkContinueOnPhone(
   }
 }
 
-/// Selects a paired computer, handing off the phone queue when it is playing
-/// or the destination is empty. A playing desktop's queue goes through the
-/// phone when switching computers.
+/// Moves the music to a paired computer, handing off the phone queue when it
+/// is playing or the destination is empty. A playing desktop's queue goes
+/// through the phone when switching computers. With [target], one of the
+/// devices that computer lists plays instead of its default output.
 Future<void> linkSelectDesktop(
   BuildContext context,
   WidgetRef ref,
   String serverId, {
   required bool handoff,
+  String? target,
 }) async {
   final activeClient = ref.read(linkPhoneClientProvider);
   final client =
@@ -166,9 +169,19 @@ Future<void> linkSelectDesktop(
   }
   if (!context.mounted) return;
   if (shouldHandoff) {
-    await linkPlayOnDesktop(context, ref);
-  } else {
-    ref.read(linkPlaysOnDesktopProvider.notifier).set(true);
+    await linkPlayOnDesktop(context, ref, target: target);
+    return;
+  }
+  ref.read(linkPlaysOnDesktopProvider.notifier).set(true);
+  // The computer already plays: what it plays moves to the chosen device.
+  final devices = ref.read(linkConnectDevicesProvider(serverId));
+  if (target == null || !devices.enabled || devices.activeId == target) return;
+  try {
+    await ref
+        .read(linkConnectDevicesProvider(serverId).notifier)
+        .transferTo(target);
+  } on Object catch (error) {
+    if (context.mounted) _failed(context, client, error);
   }
 }
 

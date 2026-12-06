@@ -489,6 +489,12 @@ class LinkClientController extends Notifier<LinkClientState> {
       issue: serverId == state.activeServerId ? session.issue : state.issue,
       clearIssue: serverId == state.activeServerId && session.issue == null,
     );
+    if (session.connectionState == LinkConnectionState.connected &&
+        state.activeServerId == null) {
+      // Nobody picks a host by hand: the first one to connect is the one the
+      // phone's Link features talk to until the music moves elsewhere.
+      unawaited(setActive(serverId));
+    }
     _library.setReachable(
       session.server.connectionId,
       reachable: session.issue != LinkSessionIssue.unreachable,
@@ -1105,7 +1111,17 @@ class LinkClientController extends Notifier<LinkClientState> {
     if (record == null) return;
     final servers = await _store.remove(serverId);
     final wasActive = state.activeServerId == serverId;
-    final active = wasActive ? null : state.activeServerId;
+    // Another paired host takes over, a connected one first.
+    final fallback =
+        servers
+            .where(
+              (s) =>
+                  state.connectionFor(s.serverId) ==
+                  LinkConnectionState.connected,
+            )
+            .firstOrNull ??
+        servers.firstOrNull;
+    final active = wasActive ? fallback?.serverId : state.activeServerId;
     if (wasActive) await _store.setActiveServerId(active);
     if (!_disposed) {
       await _stateSubscriptions.remove(serverId)?.cancel();

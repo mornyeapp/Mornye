@@ -148,8 +148,9 @@ void main() {
     final b = harness.state.activeServer!;
     await harness.controller.forget('b', removeLibrary: true);
     await pumpEventQueue();
-    expect(harness.state.activeServerId, isNull);
-    expect(harness.active, isNull);
+    // The other paired desktop takes over; nobody has to pick it.
+    expect(harness.state.activeServerId, 'a');
+    expect(harness.active, same(first));
     expect(harness.sessions[1].disposed, isTrue);
     expect(harness.bridge.calls.last, 'remove ${b.connectionId}');
 
@@ -162,7 +163,7 @@ void main() {
   });
 
   test(
-    'destination removal has no fallback and host routing stays per-server',
+    'removing the current host falls back to another and routing stays per-server',
     () async {
       final harness = await _started();
       await harness.controller.pair(linkTestTarget('a'), '123456');
@@ -185,12 +186,43 @@ void main() {
 
       await harness.controller.forget('b', removeLibrary: true);
       await pumpEventQueue();
-      expect(harness.state.activeServerId, isNull);
-      expect(harness.active, isNull);
+      expect(harness.state.activeServerId, 'a');
+      expect(harness.active, same(a));
       expect(harness.clientFor('b'), isNull);
       expect(harness.clientFor('a'), same(a));
       expect(a.disposed, isFalse);
       expect(b.disposed, isTrue);
+    },
+  );
+
+  test(
+    'the first host to connect becomes current without being picked',
+    () async {
+      final harness = await _started();
+      await harness.controller.pair(linkTestTarget('a'), '123456');
+      await harness.controller.pair(
+        linkTestTarget('b', host: '10.0.0.3'),
+        '654321',
+      );
+      await pumpEventQueue();
+      expect(harness.state.activeServerId, isNull);
+      final a = harness.sessions.firstWhere(
+        (session) => session.server.serverId == 'a',
+      );
+      final b = harness.sessions.firstWhere(
+        (session) => session.server.serverId == 'b',
+      );
+
+      b.emit(LinkConnectionState.connected);
+      await pumpEventQueue();
+      expect(harness.state.activeServerId, 'b');
+      expect(harness.active, same(b));
+
+      // Another host connecting later does not take over.
+      a.emit(LinkConnectionState.connected);
+      await pumpEventQueue();
+      expect(harness.state.activeServerId, 'b');
+      expect(harness.clientFor('a'), same(a));
     },
   );
 
@@ -562,7 +594,8 @@ void main() {
         harness.bridge.calls.where((c) => c.startsWith('rescan')),
         isEmpty,
       );
-      expect(harness.active, isNull);
+      // Connecting makes it the current host on its own.
+      expect(harness.active, same(session));
 
       harness.container
           .read(linkPhoneOptionsProvider.notifier)
