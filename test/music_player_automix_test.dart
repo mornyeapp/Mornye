@@ -1471,6 +1471,32 @@ void main() {
     expect(native.playing, contains('music-player'));
   });
 
+  test(
+    'a delayed position reply cannot hand the outro to the effect deck',
+    () async {
+      setAutoMixOptions(const AutoMixOptions(effect: AutoMixEffect.muffled));
+      await prepare();
+      await _until(
+        () => native.sources.values.any((path) => path.endsWith('/tail.wav')),
+      );
+      final effect = native.sources.entries
+          .singleWhere((e) => e.value.endsWith('/tail.wav'))
+          .key;
+      final ready = native.resumeGates[effect] = Completer<void>();
+      native.positions['music-player'] = 55000;
+      await _until(
+        () => native.calls.any((c) => c.$1 == effect && c.$2 == 'resume'),
+      );
+      final stale = native.positionReplies['music-player'] = Completer<int?>();
+      ready.complete();
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+      stale.complete(55000);
+      await _until(() => handler.mediaItem.value?.id == 'two');
+      expect(native.live, isNot(contains(effect)));
+      expect(native.playing, contains('music-player'));
+    },
+  );
+
   test('effect rendering failure retains ordinary crossfade', () async {
     effectRenderer.fail = true;
     setAutoMixOptions(

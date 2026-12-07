@@ -645,13 +645,20 @@ class _MusicAutoMix {
     Duration tolerance = const Duration(milliseconds: 50),
   }) async {
     for (var attempt = 0; attempt < 3; attempt++) {
+      final readClock = autoMixStopwatch()..start();
       final effectPosition = await effect.getCurrentPosition();
       final livePosition = await live.getCurrentPosition();
       if (!_current(generation)) return false;
       if (effectPosition == null || livePosition == null) return false;
+      // Both decoders keep playing while their native position replies are
+      // in flight. Close readings can still refer to different instants.
+      final uncertainty = _songTime(readClock.elapsed);
+      if (uncertainty >= tolerance) return false;
       final target = livePosition - plan.start;
-      if ((target - effectPosition).abs() <= tolerance) return true;
       if (target.isNegative) return false;
+      if ((target - effectPosition).abs() + uncertainty <= tolerance) {
+        return true;
+      }
       await effect.seek(target);
       if (!_current(generation)) return false;
       if (await _waitForProgress(effect, target, generation) == null) {
