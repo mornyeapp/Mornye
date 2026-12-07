@@ -33,6 +33,7 @@ import 'package:mornye/services/media_chapters.dart';
 import 'package:mornye/services/media_kind.dart';
 import 'package:mornye/services/media_kit_playback_deck.dart';
 import 'package:mornye/services/windows_media_playback_deck.dart';
+import 'package:mornye/services/windows_dolby_loudness.dart';
 import 'package:mornye/services/media_library_browser.dart';
 import 'package:mornye/services/media_progress.dart';
 import 'package:mornye/services/media_session_art_cache.dart';
@@ -262,12 +263,14 @@ class PlaybackDependencies {
       // Both engines follow the default output; a change tells libmpv to
       // try exclusive mode on the new device.
       watchWindowsOutputDevice();
+      watchWindowsDolbyLoudness();
       return WindowsDolbyEngineDeck(
         mpv: mpv,
         // A fresh native id each time, so a player still being released
         // never shares one with its successor.
         createWindowsMedia: () => WindowsMediaPlaybackDeck(
           playerId: '$playerId-dolby-${_windowsMediaDecks++}',
+          beforeOutput: () => mpv.outputClosed(),
         ),
       );
     }
@@ -592,6 +595,7 @@ class MusicPlayerRuntime {
     playbackSpatialAudio.value = settings.spatialAudio;
     // Windows decks read it as each song loads.
     playbackWindowsDolbyEngine.value = settings.windowsDolbyEngine;
+    playbackWindowsDolbyLoudness.value = settings.windowsDolbyLoudness;
     playbackSpeed.value = _itemSpeed ?? settings.playbackSpeed;
     playbackPitch.value = _pitchFor(settings);
     configureLockScreenLyrics(

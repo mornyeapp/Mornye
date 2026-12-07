@@ -899,6 +899,9 @@ class SettingsNotifier extends Notifier<AppSettings> {
   void setWindowsDolbyEngine(bool enabled) =>
       _commit(state.copyWith(windowsDolbyEngine: enabled));
 
+  void setWindowsDolbyLoudness(String loudness) =>
+      _commit(state.copyWith(windowsDolbyLoudness: loudness));
+
   void setQueueNoDuplicates(bool enabled) =>
       _commit(state.copyWith(queueNoDuplicates: enabled));
 

@@ -472,6 +472,7 @@ class MusicPlayerHandler extends BaseAudioHandler
       readMetadata: _dependencies.readMetadata,
       onReadError: (error) =>
           _log.w('Failed to read gain tags for normalization: $error'),
+      playedLoudness: (path) => playbackPlayedLoudness(path),
     );
     _playbackAutomation = PlaybackAutomation(
       isPlaying: () =>
@@ -634,6 +635,7 @@ class MusicPlayerHandler extends BaseAudioHandler
     usbAudioStatus.addListener(refreshPlaybackOutput);
     playbackExclusiveStatus.addListener(refreshPlaybackOutput);
     _watchGateway(_dependencies.streamGateway);
+    playbackPlayedLoudnessChanges.addListener(_playedLoudnessChanged);
 
     _listenToPlayer(_player);
     if (_dependencies.isAndroid) {
@@ -1821,6 +1823,17 @@ class MusicPlayerHandler extends BaseAudioHandler
       final deck => deck,
     };
     if (player is AudioplayersPlaybackDeck) await player.refreshNativeStatus();
+  }
+
+  /// The playing song now plays at another loudness, such as a Dolby song
+  /// Windows just measured, or every song may after a Dolby loudness change:
+  /// normalization applies again.
+  void _playedLoudnessChanged() {
+    if (_disposed || !_settings.playbackNormalization) return;
+    if (_index < 0 || _index >= _media.length) return;
+    final path = playbackPlayedLoudnessChanges.path;
+    if (path != null && _media[_index].source != path) return;
+    reapplyNormalization();
   }
 
   /// Re-applies normalization to the playing track when the setting flips.
@@ -4182,6 +4195,7 @@ class MusicPlayerHandler extends BaseAudioHandler
     _releaseStreams();
     _runtime.itemSpeed = null;
     _runtime.naturalPitch = false;
+    playbackPlayedLoudnessChanges.removeListener(_playedLoudnessChanged);
     await _autoplay.history.flush();
     await _cast.dispose();
     _runtime.personalization.finish();

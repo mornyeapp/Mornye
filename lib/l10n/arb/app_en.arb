@@ -568,7 +568,7 @@
   "@windowsDolbyEngineDescription": {
     "description": "Subtitle of the Dolby Atmos through Windows switch"
   },
-  "windowsDolbyEngineExclusive": "Exclusive output is on, so Dolby songs play through the app's own engine without Atmos.",
+  "windowsDolbyEngineExclusive": "Exclusive output is on: other songs play in exclusive mode, and Mornye lets go of the device while a Dolby song plays through Windows with Atmos.",
   "windowsDolbyEac3Supported": "E-AC-3: supported on this PC.",
   "@windowsDolbyEac3Supported": {
     "description": "Status under the Dolby Atmos through Windows switch: Windows has a Dolby Digital Plus (E-AC-3) decoder"
@@ -595,6 +595,34 @@
   },
   "@windowsDolbyEngineExclusive": {
     "description": "Added to the Dolby Atmos through Windows subtitle while exclusive output is on"
+  },
+  "windowsDolbyLoudness": "Dolby loudness",
+  "@windowsDolbyLoudness": {
+    "description": "Title of the Windows choice of how loud the Dolby decoders play Dolby songs"
+  },
+  "windowsDolbyLoudnessMatch": "Like my music",
+  "@windowsDolbyLoudnessMatch": {
+    "description": "Dolby loudness option: Dolby songs play about as loud as most music (near -14 LUFS)"
+  },
+  "windowsDolbyLoudnessHomeTheater": "Home theater",
+  "@windowsDolbyLoudnessHomeTheater": {
+    "description": "Dolby loudness option: Dolby songs play at Dolby's quieter home theater reference level"
+  },
+  "windowsDolbyLoudnessMatchDescription": "Dolby songs play about as loud as most music. The decoders turn them up, and AC-4 most of all, since it plays far quieter otherwise.",
+  "@windowsDolbyLoudnessMatchDescription": {
+    "description": "Description of the Dolby loudness choice while Like my music is selected"
+  },
+  "windowsDolbyLoudnessHomeTheaterDescription": "Dolby songs play at Dolby's home theater level: much quieter than most music, with the full dynamic range. Turn the volume up to match.",
+  "@windowsDolbyLoudnessHomeTheaterDescription": {
+    "description": "Description of the Dolby loudness choice while Home theater is selected"
+  },
+  "windowsDolbyLoudnessNormalized": "With volume normalization on, Mornye measures each Dolby song once as Windows plays it and turns it down to the normalization target, like songs with ReplayGain tags.",
+  "@windowsDolbyLoudnessNormalized": {
+    "description": "Added to the Dolby loudness description while volume normalization is on and Like my music is selected"
+  },
+  "windowsDolbyLoudnessNormalizedHomeTheater": "Volume normalization cannot turn Dolby songs up, so at this level they stay below its target.",
+  "@windowsDolbyLoudnessNormalizedHomeTheater": {
+    "description": "Added to the Dolby loudness description while volume normalization is on and Home theater is selected"
   },
   "usbDirect": "Direct USB driver",
   "usbDirectDescription": "Use exclusive USB audio with Android USB permission. FLAC, WAV, ALAC, DSF/DFF and WavPack DSD stay bit-perfect; AAC, MP3, Opus and Vorbis are decoded by the phone and sent directly. Native DSD requires a recognized compatible DAC. Applies from the next track.",

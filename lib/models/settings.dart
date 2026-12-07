@@ -350,6 +350,13 @@ class AppSettings {
   /// song.
   final bool windowsDolbyEngine;
 
+  /// Windows: how loud the Dolby decoders play Dolby songs. 'match' plays
+  /// them near -14 LUFS like most music (E-AC-3 in Portable -14 mode, AC-4
+  /// at a -14 output level); 'homeTheater' keeps Dolby's -31 LUFS home
+  /// theater reference with the full dynamic range. A change reloads the
+  /// Dolby song that is playing.
+  final String windowsDolbyLoudness;
+
   /// Adding a song already coming up in the queue moves that entry instead
   /// of queueing a second copy. The current and played entries stay.
   final bool queueNoDuplicates;
@@ -751,6 +758,7 @@ class AppSettings {
     this.skipSilence = false,
     this.spatialAudio = true,
     this.windowsDolbyEngine = true,
+    this.windowsDolbyLoudness = 'match',
     this.queueNoDuplicates = false,
     this.queueLocked = false,
     this.exclusiveOutput = false,
@@ -998,6 +1006,7 @@ class AppSettings {
     bool? skipSilence,
     bool? spatialAudio,
     bool? windowsDolbyEngine,
+    String? windowsDolbyLoudness,
     bool? queueNoDuplicates,
     bool? queueLocked,
     bool? exclusiveOutput,
@@ -1213,6 +1222,7 @@ class AppSettings {
       skipSilence: skipSilence ?? this.skipSilence,
       spatialAudio: spatialAudio ?? this.spatialAudio,
       windowsDolbyEngine: windowsDolbyEngine ?? this.windowsDolbyEngine,
+      windowsDolbyLoudness: windowsDolbyLoudness ?? this.windowsDolbyLoudness,
       queueNoDuplicates: queueNoDuplicates ?? this.queueNoDuplicates,
       queueLocked: queueLocked ?? this.queueLocked,
       exclusiveOutput: exclusiveOutput ?? this.exclusiveOutput,

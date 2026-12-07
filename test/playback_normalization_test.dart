@@ -5,6 +5,39 @@ import 'package:mornye/models/settings.dart';
 import 'package:mornye/services/playback_normalization.dart';
 
 void main() {
+  test('a known played loudness decides instead of the tags', () async {
+    var reads = 0;
+    final cache = PlaybackNormalizationCache(
+      readMetadata: (_, {displayName}) async {
+        reads++;
+        return {'replaygain_track_gain': '-12.00 dB'};
+      },
+      playedLoudness: (path) async => path == 'dolby.m4a' ? -14.0 : null,
+    );
+    // Brought to the -18 LUFS reference: 4 dB down, album mode alike.
+    expect(await cache.volumeFor('dolby.m4a'), closeTo(0.630957, 0.000001));
+    expect(
+      await cache.volumeFor('dolby.m4a', preferAlbumGain: true),
+      closeTo(0.630957, 0.000001),
+    );
+    expect(await cache.volumeFor('dolby.m4a', preampDb: 4), 1.0);
+    expect(reads, 0);
+    // Other songs keep their tags.
+    expect(await cache.volumeFor('song.flac'), closeTo(0.251189, 0.000001));
+  });
+
+  test('a quiet played loudness rises only with boost', () async {
+    final cache = PlaybackNormalizationCache(
+      readMetadata: (_, {displayName}) async => const {},
+      playedLoudness: (_) async => -24.0,
+    );
+    expect(await cache.volumeFor('quiet.m4a'), 1.0);
+    expect(
+      await cache.volumeFor('quiet.m4a', boost: true),
+      closeTo(1.995262, 0.000001),
+    );
+  });
+
   test('updated gain replaces the cached volume for the same URI', () async {
     var gain = '-4.00 dB';
     final cache = PlaybackNormalizationCache(
