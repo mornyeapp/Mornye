@@ -179,6 +179,14 @@ class PlayerWidgetService {
     if (handler == null) return Future.value();
     final item = handler.mediaItem.value;
     final state = handler.playbackState.value;
+    final queue = <Map<String, String>>[];
+    for (final queueItem in handler.queue.value.take(50)) {
+      queue.add({
+        'id': queueItem.id,
+        'title': queueItem.title,
+        'artist': queueItem.artist,
+      });
+    }
     final payload = <String, Object?>{
       'id': item?.id ?? '',
       'title': item?.title ?? '',
@@ -192,14 +200,7 @@ class PlayerWidgetService {
       'canNext': state.controls.any(
         (control) => control.action == MediaAction.skipToNext,
       ),
-      'queue': [
-        for (final item in handler.queue.value.take(50))
-          {
-            'id': item.id,
-            'title': item.title,
-            'artist': item.artist,
-          },
-      ],
+      'queue': queue,
       'artworkKey': _artwork == null ? '' : _artUri.toString(),
       'background': _artwork?.background ?? 0xff292433,
     };
