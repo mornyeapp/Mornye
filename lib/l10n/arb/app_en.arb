@@ -596,6 +596,26 @@
   "@windowsDolbyEngineExclusive": {
     "description": "Added to the Dolby Atmos through Windows subtitle while exclusive output is on"
   },
+  "windowsDolbyLoudness": "Dolby loudness",
+  "@windowsDolbyLoudness": {
+    "description": "Title of the Windows choice of how loud the Dolby decoders play Dolby songs"
+  },
+  "windowsDolbyLoudnessMatch": "Like my music",
+  "@windowsDolbyLoudnessMatch": {
+    "description": "Dolby loudness option: Dolby songs play about as loud as most music (near -14 LUFS)"
+  },
+  "windowsDolbyLoudnessHomeTheater": "Home theater",
+  "@windowsDolbyLoudnessHomeTheater": {
+    "description": "Dolby loudness option: Dolby songs play at Dolby's quieter home theater reference level"
+  },
+  "windowsDolbyLoudnessMatchDescription": "Dolby songs play about as loud as most music. The decoders turn them up, and AC-4 most of all, since it plays far quieter otherwise.",
+  "@windowsDolbyLoudnessMatchDescription": {
+    "description": "Description of the Dolby loudness choice while Like my music is selected"
+  },
+  "windowsDolbyLoudnessHomeTheaterDescription": "Dolby songs play at Dolby's home theater level: much quieter than most music, with the full dynamic range. Turn the volume up to match.",
+  "@windowsDolbyLoudnessHomeTheaterDescription": {
+    "description": "Description of the Dolby loudness choice while Home theater is selected"
+  },
   "usbDirect": "Direct USB driver",
   "usbDirectDescription": "Use exclusive USB audio with Android USB permission. FLAC, WAV, ALAC, DSF/DFF and WavPack DSD stay bit-perfect; AAC, MP3, Opus and Vorbis are decoded by the phone and sent directly. Native DSD requires a recognized compatible DAC. Applies from the next track.",
   "usbDsdOverPcm": "DSD over PCM (DoP)",

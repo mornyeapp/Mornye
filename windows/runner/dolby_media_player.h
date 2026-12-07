@@ -13,6 +13,8 @@
 #include <memory>
 #include <string>
 
+#include "dolby_decoder_level.h"
+
 struct DolbyMediaPlayer;
 // From endpointvolume.h, which dolby_media_player.cpp includes.
 struct IAudioEndpointVolume;
@@ -61,6 +63,9 @@ class DolbyMediaPlayers {
       const std::string& id,
       std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result);
   void Dispose(const std::string& id);
+  // Loads the player's song again where it was, so its decoder picks up a
+  // new Dolby loudness. Dart sees no change of state.
+  void Reload(DolbyMediaPlayer& player);
 
   flutter::BinaryMessenger* messenger_;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> channel_;
@@ -77,6 +82,9 @@ class DolbyMediaPlayers {
   Microsoft::WRL::ComPtr<IAudioEndpointVolume> output_volume_;
   Microsoft::WRL::ComPtr<IAudioEndpointVolumeCallback> volume_watch_;
   flutter::EncodableMap volume_sent_;
+  // How many Dolby decoders play at the chosen loudness, and that choice.
+  int level_decoders_ = 0;
+  DolbyLoudness loudness_ = DolbyLoudness::kMatchMusic;
   std::map<std::string, std::unique_ptr<DolbyMediaPlayer>> players_;
   uint64_t next_serial_ = 1;
 };

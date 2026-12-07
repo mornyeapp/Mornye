@@ -592,6 +592,7 @@ class MusicPlayerRuntime {
     playbackSpatialAudio.value = settings.spatialAudio;
     // Windows decks read it as each song loads.
     playbackWindowsDolbyEngine.value = settings.windowsDolbyEngine;
+    playbackWindowsDolbyLoudness.value = settings.windowsDolbyLoudness;
     playbackSpeed.value = _itemSpeed ?? settings.playbackSpeed;
     playbackPitch.value = _pitchFor(settings);
     configureLockScreenLyrics(

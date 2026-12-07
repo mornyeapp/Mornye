@@ -345,6 +345,29 @@ const char* ErrorCode(DWORD error) {
 
 }  // namespace
 
+namespace {
+
+// Hands the engine [uri]. A local file goes through a byte stream, which
+// opens any Windows path, Unicode and long paths included; the URL then
+// only tells the engine the file type.
+HRESULT OpenSource(IMFMediaEngine* engine, IMFMediaEngineEx* engine_ex,
+                   const std::wstring& uri, bool is_local) {
+  HRESULT hr = S_OK;
+  BSTR url = SysAllocString(uri.c_str());
+  if (is_local) {
+    ComPtr<IMFByteStream> stream;
+    hr = MFCreateFile(MF_ACCESSMODE_READ, MF_OPENMODE_FAIL_IF_NOT_EXIST,
+                      MF_FILEFLAGS_ALLOW_WRITE_SHARING, uri.c_str(), &stream);
+    if (SUCCEEDED(hr)) hr = engine_ex->SetSourceFromByteStream(stream.Get(), url);
+  } else {
+    hr = engine->SetSource(url);
+  }
+  SysFreeString(url);
+  return hr;
+}
+
+}  // namespace
+
 struct DolbyMediaPlayer {
   std::string id;
   uint64_t serial = 0;
@@ -354,6 +377,13 @@ struct DolbyMediaPlayer {
   std::unique_ptr<flutter::EventSink<EncodableValue>> sink;
   // setSource replies once the song can play, or fails.
   std::unique_ptr<flutter::MethodResult<EncodableValue>> pending;
+  // The song loaded, so a loudness change can load it again.
+  std::wstring uri;
+  bool is_local = false;
+  // A reload in progress, and the time and play state it restores.
+  bool reloading = false;
+  double reload_time = 0;
+  bool reload_playing = false;
 
   void Send(EncodableMap event) {
     if (sink) sink->Success(EncodableValue(std::move(event)));
@@ -369,6 +399,7 @@ struct DolbyMediaPlayer {
 DolbyMediaPlayers::DolbyMediaPlayers(flutter::BinaryMessenger* messenger)
     : messenger_(messenger) {
   media_foundation_ = SUCCEEDED(MFStartup(MF_VERSION, MFSTARTUP_FULL));
+  if (media_foundation_) level_decoders_ = RegisterDolbyDecoderLevels();
 
   const HINSTANCE instance = GetModuleHandle(nullptr);
   WNDCLASSEX window_class = {};
@@ -422,7 +453,10 @@ DolbyMediaPlayers::~DolbyMediaPlayers() {
     window_ = nullptr;
   }
   UnregisterClass(kWindowClass, GetModuleHandle(nullptr));
-  if (media_foundation_) MFShutdown();
+  if (media_foundation_) {
+    UnregisterDolbyDecoderLevels();
+    MFShutdown();
+  }
 }
 
 LRESULT CALLBACK DolbyMediaPlayers::WindowProc(HWND window, UINT message,
@@ -613,6 +647,26 @@ void DolbyMediaPlayers::Dispose(const std::string& id) {
   players_.erase(entry);
 }
 
+void DolbyMediaPlayers::Reload(DolbyMediaPlayer& player) {
+  IMFMediaEngine* engine = player.engine.Get();
+  if (player.uri.empty() || player.pending || player.reloading ||
+      engine->IsEnded() ||
+      engine->GetReadyState() < MF_MEDIA_ENGINE_READY_HAVE_METADATA) {
+    return;
+  }
+  const double time = engine->GetCurrentTime();
+  player.reload_time = std::isfinite(time) && time > 0 ? time : 0;
+  player.reload_playing = !engine->IsPaused();
+  player.reloading = true;
+  engine->Pause();
+  if (FAILED(OpenSource(engine, player.engine_ex.Get(), player.uri,
+                        player.is_local))) {
+    // The song stays as it was, at the old loudness.
+    player.reloading = false;
+    if (player.reload_playing) engine->Play();
+  }
+}
+
 void DolbyMediaPlayers::HandleCall(
     const flutter::MethodCall<EncodableValue>& call,
     std::unique_ptr<flutter::MethodResult<EncodableValue>> result) {
@@ -639,12 +693,30 @@ void DolbyMediaPlayers::HandleCall(
         EncodableValue(available && HasAudioDecoder(kDolbyDigitalPlus));
     reply[EncodableValue("ac4")] = EncodableValue(ac4);
     reply[EncodableValue("spatialSound")] = EncodableValue(SpatialSoundOn());
+    reply[EncodableValue("loudness")] = EncodableValue(level_decoders_ > 0);
     result->Success(EncodableValue(std::move(reply)));
     return;
   }
   if (method == "getOutputDevice") {
     OnOutputChanged();
     result->Success(EncodableValue(OutputVolume()));
+    return;
+  }
+  if (method == "setLoudness") {
+    const DolbyLoudness loudness =
+        StringArgument(arguments, "loudness") == "homeTheater"
+            ? DolbyLoudness::kHomeTheater
+            : DolbyLoudness::kMatchMusic;
+    if (loudness != loudness_) {
+      loudness_ = loudness;
+      SetDolbyLoudness(loudness);
+      // Decoders take the level as a song loads, so the songs loaded now
+      // load again.
+      if (level_decoders_ > 0) {
+        for (auto& entry : players_) Reload(*entry.second);
+      }
+    }
+    result->Success();
     return;
   }
   if (method == "dispose") {
@@ -661,36 +733,33 @@ void DolbyMediaPlayers::HandleCall(
 
   if (method == "setSource") {
     player->Supersede();
+    player->reloading = false;
+    player->uri.clear();
     engine->Pause();
     const std::wstring uri = Wide(StringArgument(arguments, "uri"));
     if (uri.empty()) {
       result->Error("unsupported", "No source.");
       return;
     }
-    HRESULT hr = S_OK;
-    BSTR url = SysAllocString(uri.c_str());
-    if (BoolArgument(arguments, "isLocal")) {
-      // A byte stream opens any Windows path, Unicode and long paths
-      // included; the URL only tells the engine the file type.
-      ComPtr<IMFByteStream> stream;
-      hr = MFCreateFile(MF_ACCESSMODE_READ, MF_OPENMODE_FAIL_IF_NOT_EXIST,
-                        MF_FILEFLAGS_ALLOW_WRITE_SHARING, uri.c_str(), &stream);
-      if (SUCCEEDED(hr)) {
-        hr = player->engine_ex->SetSourceFromByteStream(stream.Get(), url);
-      }
-    } else {
-      hr = engine->SetSource(url);
-    }
-    SysFreeString(url);
+    const bool is_local = BoolArgument(arguments, "isLocal");
+    const HRESULT hr =
+        OpenSource(engine, player->engine_ex.Get(), uri, is_local);
     if (FAILED(hr)) {
       result->Error("unsupported",
                     "Windows could not open this song (" + Hex(hr) + ").");
       return;
     }
+    player->uri = uri;
+    player->is_local = is_local;
     player->pending = std::move(result);
     return;
   }
   if (method == "play") {
+    if (player->reloading) {
+      player->reload_playing = true;
+      result->Success();
+      return;
+    }
     const HRESULT hr = engine->Play();
     if (FAILED(hr)) {
       result->Error("failed", "Could not start playback (" + Hex(hr) + ").");
@@ -700,12 +769,15 @@ void DolbyMediaPlayers::HandleCall(
     return;
   }
   if (method == "pause") {
+    player->reload_playing = false;
     engine->Pause();
     result->Success();
     return;
   }
   if (method == "stop" || method == "clearSource") {
     player->Supersede();
+    player->reloading = false;
+    if (method == "clearSource") player->uri.clear();
     engine->Pause();
     result->Success();
     return;
@@ -713,7 +785,11 @@ void DolbyMediaPlayers::HandleCall(
   if (method == "seek") {
     const double milliseconds =
         std::max(0.0, NumberArgument(arguments, "positionMs", 0));
-    engine->SetCurrentTime(milliseconds / 1000.0);
+    if (player->reloading) {
+      player->reload_time = milliseconds / 1000.0;
+    } else {
+      engine->SetCurrentTime(milliseconds / 1000.0);
+    }
     result->Success();
     return;
   }
@@ -725,7 +801,8 @@ void DolbyMediaPlayers::HandleCall(
     return;
   }
   if (method == "getPosition") {
-    const double seconds = engine->GetCurrentTime();
+    const double seconds =
+        player->reloading ? player->reload_time : engine->GetCurrentTime();
     const int64_t position =
         std::isfinite(seconds) && seconds > 0
             ? static_cast<int64_t>(seconds * 1000.0 + 0.5)
@@ -753,6 +830,12 @@ void DolbyMediaPlayers::OnEngineEvent(uint64_t serial, LPARAM packed) {
   switch (event) {
     case MF_MEDIA_ENGINE_EVENT_CANPLAY:
     case MF_MEDIA_ENGINE_EVENT_CANPLAYTHROUGH:
+      if (player->reloading) {
+        player->reloading = false;
+        engine->SetCurrentTime(player->reload_time);
+        if (player->reload_playing) engine->Play();
+        break;
+      }
       if (player->pending) {
         EncodableMap reply;
         reply[EncodableValue("durationMs")] =
@@ -771,12 +854,14 @@ void DolbyMediaPlayers::OnEngineEvent(uint64_t serial, LPARAM packed) {
       break;
     }
     case MF_MEDIA_ENGINE_EVENT_PLAYING:
+      // A reload keeps the state Dart already shows.
+      if (player->reloading) break;
       player->Send({{EncodableValue("event"), EncodableValue("state")},
                     {EncodableValue("state"), EncodableValue("playing")}});
       break;
     case MF_MEDIA_ENGINE_EVENT_PAUSE:
       // The engine also pauses when a song ends; that reports completed.
-      if (!engine->IsEnded()) {
+      if (!engine->IsEnded() && !player->reloading) {
         player->Send({{EncodableValue("event"), EncodableValue("state")},
                       {EncodableValue("state"), EncodableValue("paused")}});
       }
@@ -786,6 +871,7 @@ void DolbyMediaPlayers::OnEngineEvent(uint64_t serial, LPARAM packed) {
       break;
     case MF_MEDIA_ENGINE_EVENT_ERROR: {
       if (param1 == static_cast<DWORD>(MF_MEDIA_ENGINE_ERR_ABORTED)) break;
+      player->reloading = false;
       const std::string message =
           "Windows could not play this audio (media engine error " +
           std::to_string(param1) + ", " + Hex(param2) + ").";

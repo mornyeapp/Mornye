@@ -958,6 +958,15 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
                 children: [
                   if (defaultTargetPlatform == TargetPlatform.windows)
                     const WindowsDolbySettingItem(),
+                  if (defaultTargetPlatform == TargetPlatform.windows &&
+                      settings.windowsDolbyEngine)
+                    _WindowsDolbyLoudnessChoice(
+                      loudness: settings.windowsDolbyLoudness,
+                      enabled: !settings.exclusiveOutput,
+                      onChanged: (value) => ref
+                          .read(settingsProvider.notifier)
+                          .setWindowsDolbyLoudness(value),
+                    ),
                   ValueListenableBuilder<ExclusiveOutputStatus>(
                     valueListenable: playbackExclusiveStatus,
                     builder: (context, status, _) {
@@ -1294,6 +1303,40 @@ class _HeadphoneResumeChoice extends StatelessWidget {
         'always': l10n.playbackHeadphonesAlways,
       },
       selected: mode,
+      enabled: enabled,
+      onChanged: onChanged,
+    );
+  }
+}
+
+/// Windows: how loud Dolby songs play, like most music or at Dolby's home
+/// theater level.
+class _WindowsDolbyLoudnessChoice extends StatelessWidget {
+  const _WindowsDolbyLoudnessChoice({
+    required this.loudness,
+    required this.enabled,
+    required this.onChanged,
+  });
+
+  final String loudness;
+  final bool enabled;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final homeTheater = loudness == 'homeTheater';
+    return SettingsSegmentedRow(
+      icon: Icons.graphic_eq,
+      title: l10n.windowsDolbyLoudness,
+      description: homeTheater
+          ? l10n.windowsDolbyLoudnessHomeTheaterDescription
+          : l10n.windowsDolbyLoudnessMatchDescription,
+      labels: {
+        'match': l10n.windowsDolbyLoudnessMatch,
+        'homeTheater': l10n.windowsDolbyLoudnessHomeTheater,
+      },
+      selected: homeTheater ? 'homeTheater' : 'match',
       enabled: enabled,
       onChanged: onChanged,
     );
