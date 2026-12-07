@@ -95,6 +95,9 @@ extension _MainShellStartupPrompts on _MainShellState {
     if (_hasCheckedUpdate) return false;
     _hasCheckedUpdate = true;
 
+    // Fork builds do not publish releases in the upstream update channel.
+    if (AppInfo.isCustomBuild) return false;
+
     final settings = ref.read(settingsProvider);
 
     // The check runs even when the user disabled update prompts: versions
