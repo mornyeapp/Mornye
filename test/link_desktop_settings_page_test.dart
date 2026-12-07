@@ -45,10 +45,12 @@ void main() {
     bool mornye = false,
     bool enabled = true,
     bool pushed = false,
+    bool? trustNetwork,
   }) async {
     SharedPreferences.setMockInitialValues({
       linkDesktopEnabledKey: enabled,
       linkDesktopNameKey: 'Studio',
+      linkDesktopTrustNetworkKey: ?trustNetwork,
     });
     tester.view.physicalSize = const Size(1200, 2400);
     tester.view.devicePixelRatio = 1;
@@ -308,6 +310,42 @@ void main() {
     await tester.tap(toggle);
     await tester.pump();
     expect(container.read(settingsProvider).linkHideDisconnectedSongs, isFalse);
+  });
+
+  testWidgets('Trust this network is saved and sent to the server', (
+    tester,
+  ) async {
+    await pumpPage(tester);
+    final toggle = find.byKey(const ValueKey('link-trust-network'));
+    expect(toggle, findsOneWidget);
+    expect(find.text('Trust this network'), findsOneWidget);
+    // Off by default, and the server is told so when it starts.
+    expect(backend.trustNetwork, isFalse);
+    final container = ProviderScope.containerOf(tester.element(toggle));
+    expect(container.read(linkDesktopHostProvider).trustNetwork, isFalse);
+
+    await tester.ensureVisible(toggle);
+    await tester.tap(toggle);
+    await settle(tester);
+    expect(container.read(linkDesktopHostProvider).trustNetwork, isTrue);
+    expect(backend.trustNetwork, isTrue);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getBool(linkDesktopTrustNetworkKey), isTrue);
+
+    await tester.tap(toggle);
+    await settle(tester);
+    expect(backend.trustNetwork, isFalse);
+    expect(prefs.getBool(linkDesktopTrustNetworkKey), isFalse);
+  });
+
+  testWidgets('a saved Trust this network applies when the server starts', (
+    tester,
+  ) async {
+    await pumpPage(tester, trustNetwork: true);
+    expect(backend.trustNetwork, isTrue);
+    final toggle = find.byKey(const ValueKey('link-trust-network'));
+    final container = ProviderScope.containerOf(tester.element(toggle));
+    expect(container.read(linkDesktopHostProvider).trustNetwork, isTrue);
   });
 
   for (final mornye in [false, true]) {

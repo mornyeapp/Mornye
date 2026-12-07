@@ -57,6 +57,9 @@ const linkDesktopEnabledKey = 'link_desktop_enabled';
 /// The name phones see; defaults to the computer's host name.
 const linkDesktopNameKey = 'link_desktop_name';
 
+/// Whether phones on the local network pair without asking (default off).
+const linkDesktopTrustNetworkKey = 'link_desktop_trust_network';
+
 /// Whether the owner shares this phone with other phones (default off).
 /// Apart from the desktop's key, so a settings backup from a computer does
 /// not turn it on.
@@ -119,6 +122,7 @@ class LinkDesktopHostState {
     this.loaded = false,
     this.enabled = false,
     this.name = '',
+    this.trustNetwork = false,
     this.phase = LinkHostPhase.stopped,
     this.server,
     this.error,
@@ -136,6 +140,10 @@ class LinkDesktopHostState {
   final bool loaded;
   final bool enabled;
   final String name;
+
+  /// "Trust this network": phones on the local network pair without a PIN
+  /// and without asking.
+  final bool trustNetwork;
   final LinkHostPhase phase;
 
   /// The running server, or null.
@@ -177,6 +185,7 @@ class LinkDesktopHostState {
     bool? loaded,
     bool? enabled,
     String? name,
+    bool? trustNetwork,
     LinkHostPhase? phase,
     Object? server = _keep,
     Object? error = _keep,
@@ -192,6 +201,7 @@ class LinkDesktopHostState {
     loaded: loaded ?? this.loaded,
     enabled: enabled ?? this.enabled,
     name: name ?? this.name,
+    trustNetwork: trustNetwork ?? this.trustNetwork,
     phase: phase ?? this.phase,
     server: identical(server, _keep) ? this.server : server as LinkHostServer?,
     error: identical(error, _keep) ? this.error : error as String?,
@@ -229,6 +239,7 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
 
   late LinkDesktopBackend _backend;
   final _pairingEvents = StreamController<LinkPairingEvent>.broadcast();
+  final _pairRequests = StreamController<LinkPairRequestEvent>.broadcast();
   final _backendSubscriptions = <StreamSubscription<Object?>>[];
   final _appSubscriptions = <ProviderSubscription<Object?>>[];
   StreamSubscription<void>? _playerSubscription;
@@ -471,19 +482,36 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
   /// `linkPaired` and `linkPairingEnded`, for the pairing dialog.
   Stream<LinkPairingEvent> pairingEvents() => _pairingEvents.stream;
 
+  /// Phones asking to pair without a PIN, for the "Allow" dialog.
+  Stream<LinkPairRequestEvent> pairRequests() => _pairRequests.stream;
+
+  /// Allows or denies a phone's request; false when it expired or was
+  /// answered already. Allowing pairs the phone.
+  Future<bool> answerPairRequest(String requestId, {required bool allow}) =>
+      _backend.answerPairRequest(requestId, allow: allow);
+
   Future<void> _restore() async {
     String? name;
     var enabled = false;
+    var trustNetwork = false;
     try {
       final prefs = await SharedPreferences.getInstance();
       enabled = prefs.getBool(_enabledKey) ?? false;
       name = _cleanName(prefs.getString(_nameKey));
+      if (!_phone) {
+        trustNetwork = prefs.getBool(linkDesktopTrustNetworkKey) ?? false;
+      }
     } on Object catch (error) {
       _log.w('Could not read the Mornye Link settings: $error');
     }
     name ??= await _defaultName();
     if (!ref.mounted) return;
-    state = state.copyWith(loaded: true, enabled: enabled, name: name);
+    state = state.copyWith(
+      loaded: true,
+      enabled: enabled,
+      name: name,
+      trustNetwork: trustNetwork,
+    );
     if (enabled) {
       if (_phone) _watchPhone();
       await _queue(_start);
@@ -545,6 +573,23 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
     });
   }
 
+  /// Turns "Trust this network" on or off and remembers the choice. A
+  /// computer only: a phone host does not pair without a PIN.
+  Future<void> setTrustNetwork(bool trust) async {
+    if (_phone) return;
+    state = state.copyWith(trustNetwork: trust);
+    await _persist((prefs) => prefs.setBool(linkDesktopTrustNetworkKey, trust));
+    await _applyTrustNetwork();
+  }
+
+  Future<void> _applyTrustNetwork() async {
+    try {
+      await _backend.setTrustNetwork(state.trustNetwork);
+    } on Object catch (error) {
+      _log.w('Could not apply "Trust this network": $error');
+    }
+  }
+
   /// Starts the server again after a failure.
   Future<void> retry() async {
     if (_phone) await _askLocalNetwork();
@@ -573,8 +618,12 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
         platform: _phone
             ? ref.read(linkPhoneHostIdentityProvider).platform
             : Platform.operatingSystem,
-        features: _phone ? const <String>[] : LinkHostFeatures.all,
+        // Only a computer asks its owner to allow a phone.
+        features: _phone
+            ? const <String>[]
+            : const [...LinkHostFeatures.all, LinkHostFeatures.pairRequest],
       );
+      if (!_phone) await _applyTrustNetwork();
       _serverStarted = true;
       _serverRun++;
       _log.i(
@@ -910,6 +959,7 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
       _backend.messages.listen(_onMessage),
       _backend.clients.listen(_onClients),
       _backend.pairing.listen(_onPairing),
+      _backend.pairRequests.listen(_onPairRequest),
     ]);
   }
 
@@ -1210,6 +1260,10 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
   void _onPairing(LinkPairingEvent event) {
     if (event is LinkPairedEvent) unawaited(refreshDevices());
     if (!_pairingEvents.isClosed) _pairingEvents.add(event);
+  }
+
+  void _onPairRequest(LinkPairRequestEvent event) {
+    if (!_pairRequests.isClosed) _pairRequests.add(event);
   }
 
   void _onPlayerChanged() {
@@ -1539,6 +1593,7 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
       }
     }
     unawaited(_pairingEvents.close());
+    unawaited(_pairRequests.close());
     unawaited(_arriving?.close());
     if (_serverStarted) {
       _serverStarted = false;

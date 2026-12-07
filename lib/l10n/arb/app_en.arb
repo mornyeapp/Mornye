@@ -15890,5 +15890,46 @@
   "linkPairRequestCancelled": "The request was cancelled.",
   "@linkPairRequestCancelled": {
     "description": "Mornye Link pairing: the pairing request was stopped on this phone before the other device answered"
+  },
+  "linkDesktopTrustNetworkTitle": "Trust this network",
+  "@linkDesktopTrustNetworkTitle": {
+    "description": "Mornye Link desktop settings: switch that lets phones on the local network pair without a PIN and without asking"
+  },
+  "linkDesktopTrustNetworkSubtitle": "Phones on this local network pair without a PIN or a question. Turn it on only on a network you trust, such as your home Wi-Fi.",
+  "@linkDesktopTrustNetworkSubtitle": {
+    "description": "Mornye Link desktop settings: explains the Trust this network switch"
+  },
+  "linkDesktopPairRequestTitle": "Allow {name}?",
+  "@linkDesktopPairRequestTitle": {
+    "description": "Mornye Link desktop: title of the dialog shown when a phone asks to pair without a PIN. {name} is the phone's name",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "linkDesktopPairRequestMessage": "{name} wants to pair with this computer. Allow it only if it shows the code {code}.",
+  "@linkDesktopPairRequestMessage": {
+    "description": "Mornye Link desktop: body of the dialog shown when a phone asks to pair without a PIN. {name} is the phone's name, {code} the short code of this computer that the phone shows",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "linkDesktopPairRequestAllow": "Allow",
+  "@linkDesktopPairRequestAllow": {
+    "description": "Mornye Link desktop: button that lets a phone pair without a PIN"
+  },
+  "linkDesktopPairRequestDeny": "Deny",
+  "@linkDesktopPairRequestDeny": {
+    "description": "Mornye Link desktop: button that refuses a phone's request to pair"
+  },
+  "linkDesktopPairRequestGone": "The request is no longer waiting.",
+  "@linkDesktopPairRequestGone": {
+    "description": "Mornye Link desktop: snackbar when the owner answered a pairing request that had already expired"
   }
 }

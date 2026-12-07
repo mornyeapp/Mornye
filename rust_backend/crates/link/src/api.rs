@@ -2,6 +2,8 @@
 //! - `/rest/<method>` and `/rest/<method>.view`, GET or POST with a form body
 //!   merged after the query: Subsonic authentication, then the Subsonic layer;
 //! - `GET /mornye/v1/info` and `POST /mornye/v1/pair`, no authentication;
+//! - `POST /mornye/v1/pair/request` and `pair/wait`, no authentication, when
+//!   the host announces `pair.request` (else 404);
 //! - `GET /mornye/v1/ws`, the WebSocket;
 //! - `PUT /mornye/v1/files/<name>`: Bearer authentication, then the body is
 //!   stored as a received song file;
@@ -9,8 +11,10 @@
 //!   the app as `linkRequest` with `_method` added to the arguments.
 
 use crate::files::{self, ReceiveError};
+use crate::pair_requests::{RequestError, Status, is_local_address};
 use crate::pairing::{PAIRED, PairError};
 use crate::server::{MAX_BODY, State};
+use crate::store::DeviceRecord;
 use crate::types::{Device, HttpResponse, SubsonicRequest, json};
 use crate::{auth, source, subsonic, ws};
 use bytes::Bytes;
@@ -23,6 +27,9 @@ use std::sync::Arc;
 
 /// The longest accepted `deviceId` in a pairing request.
 const MAX_DEVICE_ID: usize = 200;
+/// `pair/request` keeps this many characters of the name and platform.
+const MAX_NAME: usize = 80;
+const MAX_PLATFORM: usize = 40;
 
 /// Answers one request.
 pub(crate) async fn route(
@@ -43,13 +50,18 @@ pub(crate) async fn route(
     match op {
         "info" if request.method() == Method::GET => info(state),
         "pair" if request.method() == Method::POST => pair(state, peer, request).await,
+        "pair/request" | "pair/wait" if !state.pairs_on_request() => not_found(),
+        "pair/request" if request.method() == Method::POST => {
+            pair_request(state, peer, request).await
+        }
+        "pair/wait" if request.method() == Method::POST => pair_wait(state, request).await,
         "ws" if request.method() == Method::GET => {
             match auth::bearer(&state.store, request.headers()) {
                 Some(device) => ws::upgrade(state, device, request),
                 None => unauthorized(),
             }
         }
-        "info" | "pair" | "ws" => method_not_allowed(),
+        "info" | "pair" | "pair/request" | "pair/wait" | "ws" => method_not_allowed(),
         _ => forward(state, op, request).await,
     }
 }
@@ -181,6 +193,141 @@ async fn pair(state: &Arc<State>, peer: IpAddr, request: http::Request<Incoming>
     }
 }
 
+/// `POST /mornye/v1/pair/request` `{"deviceId","name","platform"}`: pairing
+/// without a PIN. Approved at once (200, with the fields of `pair`) when this
+/// computer trusts its local network and the phone is on it; otherwise 202
+/// `{"status":"pending","requestId","expiresMs"}` and the app asks a person
+/// (`linkPairRequest`). The same device asking again from the same address
+/// gets the same request; 429 when another waits from that address or
+/// [`crate::pair_requests::MAX_PENDING`] wait already.
+async fn pair_request(
+    state: &Arc<State>,
+    peer: IpAddr,
+    request: http::Request<Incoming>,
+) -> HttpResponse {
+    let body = match json_object(request).await {
+        Ok(body) => body,
+        Err(error) => return error.response(),
+    };
+    let text = |key: &str, limit: usize| -> String {
+        body.get(key)
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .unwrap_or("")
+            .chars()
+            .take(limit)
+            .collect()
+    };
+    let device_id = text("deviceId", MAX_DEVICE_ID + 1);
+    if device_id.is_empty() || device_id.len() > MAX_DEVICE_ID {
+        return invalid("deviceId is required");
+    }
+    let name = Some(text("name", MAX_NAME))
+        .filter(|name| !name.is_empty())
+        .unwrap_or_else(|| device_id.clone());
+    let platform = Some(text("platform", MAX_PLATFORM))
+        .filter(|platform| !platform.is_empty())
+        .unwrap_or_else(|| "unknown".to_owned());
+    if state.trusts_network() && is_local_address(peer) {
+        return match state.store.upsert(&device_id, &name, &platform, true) {
+            Ok(record) => {
+                state.emit_paired(&record);
+                paired(state, &record)
+            }
+            Err(message) => json(500, &object!({"error": "internal", "message": message})),
+        };
+    }
+    let opened = match state.pair_requests.open(&device_id, &name, &platform, peer) {
+        Ok(opened) => opened,
+        Err(RequestError::RateLimited) => return json(429, &object!({"error": "rate_limited"})),
+        Err(RequestError::NotFound) => return not_found(),
+        Err(RequestError::Failed(message)) => {
+            return json(500, &object!({"error": "internal", "message": message}));
+        }
+    };
+    if opened.new {
+        state.shared.host.event(
+            "linkPairRequest",
+            object!({
+                "requestId": opened.request_id,
+                "deviceId": opened.device_id,
+                "name": opened.name,
+                "platform": opened.platform,
+                "address": opened.address.to_string(),
+                "expiresMs": opened.expires_ms,
+            }),
+        );
+        let timer = Arc::clone(state);
+        let request_id = opened.request_id.clone();
+        state.tasks.spawn(async move {
+            tokio::select! {
+                _ = tokio::time::sleep(timer.pair_requests.ttl()) => {
+                    if timer.pair_requests.expire(&request_id) {
+                        timer.shared.host.event(
+                            "linkPairRequestEnded",
+                            object!({"requestId": request_id, "status": "expired"}),
+                        );
+                    }
+                }
+                _ = timer.shutdown.cancelled() => {}
+            }
+        });
+    }
+    json(
+        202,
+        &object!({
+            "status": "pending",
+            "requestId": opened.request_id,
+            "expiresMs": opened.expires_ms,
+        }),
+    )
+}
+
+/// `POST /mornye/v1/pair/wait` `{"requestId","deviceId"}`: holds the
+/// connection until the request is answered, or [`crate::Tuning::pair_wait`]
+/// at most, then answers its status: `approved` (with the fields of `pair`),
+/// `denied`, `expired` or `pending`. 404 for an unknown request.
+async fn pair_wait(state: &Arc<State>, request: http::Request<Incoming>) -> HttpResponse {
+    let body = match json_object(request).await {
+        Ok(body) => body,
+        Err(error) => return error.response(),
+    };
+    let text = |key: &str| body.get(key).and_then(Value::as_str).unwrap_or("");
+    let waited = state
+        .pair_requests
+        .wait(text("requestId"), text("deviceId"), state.tuning.pair_wait)
+        .await;
+    match waited {
+        Ok(Status::Approved(record)) => paired(state, &record),
+        Ok(status) => json(200, &object!({"status": status.name()})),
+        Err(_) => not_found(),
+    }
+}
+
+/// The reply to an approved pairing without a PIN.
+fn paired(state: &State, record: &DeviceRecord) -> HttpResponse {
+    json(
+        200,
+        &object!({
+            "status": "approved",
+            "apiKey": record.api_key,
+            "serverId": state.shared.server_id,
+            "name": state.name(),
+            "fingerprint": state.fingerprint,
+        }),
+    )
+}
+
+/// The body as a JSON object.
+async fn json_object(request: http::Request<Incoming>) -> Result<Map<String, Value>, BodyError> {
+    let (parts, body) = request.into_parts();
+    let bytes = read_body(&parts.headers, body).await?;
+    match serde_json::from_slice::<Value>(&bytes) {
+        Ok(Value::Object(map)) => Ok(map),
+        _ => Err(BodyError::NotObject),
+    }
+}
+
 /// Any other `/mornye/v1/<op>`: forwarded to the app.
 async fn forward(state: &Arc<State>, op: &str, request: http::Request<Incoming>) -> HttpResponse {
     let Some(record) = auth::bearer(&state.store, request.headers()) else {
@@ -287,6 +434,7 @@ fn is_form(headers: &HeaderMap) -> bool {
 enum BodyError {
     TooLarge,
     Unreadable,
+    NotObject,
 }
 
 impl BodyError {
@@ -294,6 +442,7 @@ impl BodyError {
         match self {
             Self::TooLarge => json(413, &object!({"error": "too_large"})),
             Self::Unreadable => invalid("The body could not be read"),
+            Self::NotObject => invalid("The body must be a JSON object"),
         }
     }
 }

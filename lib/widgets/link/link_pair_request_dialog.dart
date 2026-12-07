@@ -1,0 +1,181 @@
+import 'dart:async';
+import 'dart:collection';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/services/app_navigation_service.dart';
+import 'package:mornye/services/link/desktop/link_desktop_backend.dart';
+import 'package:mornye/services/link/desktop/link_desktop_host.dart';
+import 'package:mornye/utils/logger.dart';
+import 'package:mornye/widgets/app_alert_dialog.dart';
+import 'package:mornye/widgets/app_snack_bar.dart';
+
+final _log = AppLogger('MornyeLink');
+
+/// "Allow `phone`?": a phone asks to pair without a PIN. Shows this
+/// computer's security code, which the phone shows too, so the owner can
+/// tell it is the phone in their hand. Pops true for Allow, false for Deny,
+/// and null when the request ends first ([ended] reports its end, or its
+/// `expiresMs` passes).
+class LinkPairRequestAllowDialog extends StatefulWidget {
+  const LinkPairRequestAllowDialog({
+    super.key,
+    required this.request,
+    required this.code,
+    required this.ended,
+  });
+
+  final LinkPairRequestAsked request;
+
+  /// This computer's short fingerprint.
+  final String code;
+  final Stream<LinkPairRequestEvent> ended;
+
+  @override
+  State<LinkPairRequestAllowDialog> createState() =>
+      _LinkPairRequestAllowDialogState();
+}
+
+class _LinkPairRequestAllowDialogState
+    extends State<LinkPairRequestAllowDialog> {
+  StreamSubscription<LinkPairRequestEvent>? _ended;
+  Timer? _expiry;
+  bool _closed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final requestId = widget.request.requestId;
+    _ended = widget.ended.listen((event) {
+      if (event is LinkPairRequestEnded && event.requestId == requestId) {
+        _close(null);
+      }
+    });
+    final expiresMs = widget.request.expiresMs;
+    if (expiresMs > 0) {
+      final left = DateTime.fromMillisecondsSinceEpoch(
+        expiresMs,
+      ).difference(DateTime.now());
+      _expiry = Timer(left.isNegative ? Duration.zero : left, () {
+        _close(null);
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    unawaited(_ended?.cancel());
+    _expiry?.cancel();
+    super.dispose();
+  }
+
+  void _close(bool? allow) {
+    if (_closed || !mounted) return;
+    _closed = true;
+    Navigator.of(context).pop(allow);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final name = linkPairRequestName(widget.request);
+    return AppAlertDialog(
+      title: Text(l10n.linkDesktopPairRequestTitle(name)),
+      content: Text(
+        l10n.linkDesktopPairRequestMessage(name, linkGroupedCode(widget.code)),
+      ),
+      actions: [
+        AppDialogAction(
+          key: const ValueKey('link-pair-request-deny'),
+          onPressed: () => _close(false),
+          child: Text(l10n.linkDesktopPairRequestDeny),
+        ),
+        AppDialogAction(
+          key: const ValueKey('link-pair-request-allow'),
+          filled: true,
+          onPressed: () => _close(true),
+          child: Text(l10n.linkDesktopPairRequestAllow),
+        ),
+      ],
+    );
+  }
+}
+
+/// The name to show for a phone asking to pair.
+String linkPairRequestName(LinkPairRequestAsked request) =>
+    request.name.isEmpty ? request.deviceId : request.name;
+
+/// Asks the owner about each phone that asks to pair without a PIN, one
+/// dialog at a time, over whatever page is open. Watched at the app root on
+/// desktop.
+final linkPairRequestNoticesProvider = Provider<void>((ref) {
+  final host = ref.watch(linkDesktopHostProvider.notifier);
+  final waiting = Queue<LinkPairRequestAsked>();
+  var asking = false;
+  var disposed = false;
+
+  Future<void> askNext() async {
+    if (asking) return;
+    asking = true;
+    try {
+      while (waiting.isNotEmpty && !disposed) {
+        await _ask(ref, host, waiting.removeFirst());
+      }
+    } finally {
+      asking = false;
+    }
+  }
+
+  final subscription = host.pairRequests().listen((event) {
+    switch (event) {
+      case LinkPairRequestAsked():
+        waiting.add(event);
+        unawaited(askNext());
+      case LinkPairRequestEnded(:final requestId):
+        waiting.removeWhere((request) => request.requestId == requestId);
+    }
+  });
+  ref.onDispose(() {
+    disposed = true;
+    waiting.clear();
+    unawaited(subscription.cancel());
+  });
+});
+
+Future<void> _ask(
+  Ref ref,
+  LinkDesktopHost host,
+  LinkPairRequestAsked request,
+) async {
+  final context = AppNavigationService.rootNavigatorKey.currentContext;
+  // With nowhere to ask, the request expires on the server.
+  if (context == null || !context.mounted) return;
+  final code = ref.read(linkDesktopHostProvider).server?.shortFingerprint ?? '';
+  final allow = await showAppDialog<bool>(
+    context: context,
+    barrierDismissible: false,
+    builder: (_) => LinkPairRequestAllowDialog(
+      request: request,
+      code: code,
+      ended: host.pairRequests(),
+    ),
+  );
+  if (allow == null) return;
+  var answered = false;
+  try {
+    answered = await host.answerPairRequest(request.requestId, allow: allow);
+  } on Object catch (error) {
+    _log.w('Could not answer a pairing request: $error');
+  }
+  if (!context.mounted) return;
+  final l10n = context.l10n;
+  if (!answered) {
+    showAppSnackBar(context, content: Text(l10n.linkDesktopPairRequestGone));
+  } else if (allow) {
+    showAppSnackBar(
+      context,
+      content: Text(l10n.linkDesktopPaired(linkPairRequestName(request))),
+    );
+  }
+}

@@ -226,6 +226,8 @@ class PlatformBridge {
       StreamController<Map<String, dynamic>>.broadcast();
   static final StreamController<String> _linkPairingEndedEvents =
       StreamController<String>.broadcast();
+  static final StreamController<Map<String, dynamic>> _linkPairRequestEvents =
+      StreamController<Map<String, dynamic>>.broadcast();
   static final StreamController<Map<Object?, Object?>> _castEvents =
       StreamController<Map<Object?, Object?>>.broadcast();
   static bool _backendEventHandlerInstalled = false;
@@ -435,6 +437,25 @@ class PlatformBridge {
     ];
   }
 
+  /// Whether phones on the local network pair without asking.
+  static Future<void> linkSetTrustNetwork(bool trust) =>
+      _invokeVoid('linkSetTrustNetwork', {'trust': trust});
+
+  /// Allows or denies a `linkPairRequest`; false when it already expired or
+  /// was answered.
+  static Future<bool> linkAnswerPairRequest(
+    String requestId, {
+    required bool allow,
+  }) async {
+    final result = _linkMap(
+      await _channel.invokeMethod('linkAnswerPairRequest', {
+        'requestId': requestId,
+        'allow': allow,
+      }),
+    );
+    return result['answered'] == true;
+  }
+
   /// Forwarded requests: `requestId`, `op`, `deviceId` and `args`.
   static Stream<Map<String, dynamic>> linkRequestEvents() =>
       _events(_linkRequestEvents);
@@ -455,6 +476,12 @@ class PlatformBridge {
   /// `cancelled`.
   static Stream<String> linkPairingEndedEvents() =>
       _events(_linkPairingEndedEvents);
+
+  /// Phones asking to pair without a PIN: `requestId`, `deviceId`, `name`,
+  /// `platform`, `address` and `expiresMs`; a request that expired
+  /// unanswered comes again as `requestId` with `ended: true`.
+  static Stream<Map<String, dynamic>> linkPairRequestEvents() =>
+      _events(_linkPairRequestEvents);
 
   static Map<String, dynamic> _linkMap(Object? value) => value is Map
       ? value.map((key, value) => MapEntry(key.toString(), value))
@@ -530,6 +557,19 @@ class PlatformBridge {
           final args = call.arguments;
           final reason = args is Map ? args['reason']?.toString() : null;
           _linkPairingEndedEvents.add(reason ?? 'cancelled');
+          return null;
+        case 'linkPairRequest':
+          if (call.arguments is Map) {
+            _linkPairRequestEvents.add(_linkMap(call.arguments));
+          }
+          return null;
+        case 'linkPairRequestEnded':
+          if (call.arguments is Map) {
+            _linkPairRequestEvents.add({
+              ..._linkMap(call.arguments),
+              'ended': true,
+            });
+          }
           return null;
         case 'castStatus' || 'castDevices' || 'castLog':
           if (call.arguments case final Map<Object?, Object?> payload) {
