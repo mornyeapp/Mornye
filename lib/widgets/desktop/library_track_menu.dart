@@ -1,6 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/controllers/clickable_metadata.dart';
+import 'package:mornye/controllers/local_track_batch_actions.dart';
+import 'package:mornye/controllers/track_redownload.dart';
+import 'package:mornye/services/local_track_redownload_service.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/unified_library_item.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
@@ -47,6 +50,20 @@ List<List<ContextMenuAction>> libraryTrackMenuGroups(
   final root = Navigator.of(context, rootNavigator: true).context;
   final count = items.length;
   final showPlayer = ref.read(playerUiEnabledProvider);
+  // Local files that are not FLAC yet, as the selection bar's Queue FLAC.
+  final flacEligible = [
+    for (final item in items)
+      if (item.localItem case final local?
+          when LocalTrackRedownloadService.isFlacUpgradeEligible(local))
+        local,
+  ];
+  // One song can be searched online again; the file stays where it is.
+  final redownloadAction = redownloadActionFor(
+    root,
+    ref,
+    items,
+    onComplete: onDone,
+  );
 
   Future<void> enqueue({required bool playNext}) async {
     await enqueueLibraryItemsWithFeedback(
@@ -163,6 +180,24 @@ List<List<ContextMenuAction>> libraryTrackMenuGroups(
             onDone?.call();
             onOpenDetails();
           },
+        ),
+      if (redownloadAction != null)
+        ContextMenuAction(
+          icon: Icons.download_outlined,
+          label: l10n.trackRedownload,
+          onSelected: redownloadAction,
+        ),
+      if (flacEligible.isNotEmpty)
+        ContextMenuAction(
+          icon: Icons.download_for_offline_outlined,
+          label: '${l10n.queueFlacAction} (${flacEligible.length})',
+          onSelected: () => queueLocalTracksAsFlac(
+            root,
+            ref,
+            flacEligible,
+            isActive: () => root.mounted,
+            onComplete: () => onDone?.call(),
+          ),
         ),
       if (onReEnrich != null)
         ContextMenuAction(
