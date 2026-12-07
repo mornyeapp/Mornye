@@ -8,6 +8,26 @@ import 'package:mornye/services/link/link_client_api.dart';
 import 'package:mornye/services/link/link_protocol.dart';
 
 /// A device announced by the `connect.devices` extension.
+/// How another Mornye computer lists the computer with server ID
+/// [serverId] among its devices (`mornye:<serverId>`, Mornye-Python's
+/// `peer_device_id`).
+String linkPeerDeviceId(String serverId) => 'mornye:$serverId';
+
+/// Whether [device], listed by one host, is another paired computer that
+/// lists its own devices already: [listing] holds the server IDs of the
+/// hosts whose devices are shown. Two computers paired with each other
+/// list each other, so each showed twice: once by its own devices (its
+/// window) and once as the other host's peer.
+bool linkConnectDeviceListedElsewhere(
+  LinkConnectDevice device,
+  Set<String> listing,
+) {
+  const prefix = 'mornye:';
+  return device.kind == 'mornye' &&
+      device.id.startsWith(prefix) &&
+      listing.contains(device.id.substring(prefix.length));
+}
+
 @immutable
 class LinkConnectDevice {
   const LinkConnectDevice({

@@ -239,6 +239,14 @@ class LinkDevicesSheet extends ConsumerWidget {
           );
         });
     final multipleHosts = servers.length > 1;
+    // Hosts whose own devices are listed: another host's entry for one of
+    // them is the same computer again.
+    final listing = {
+      for (final server in servers)
+        if (listsDevices(server.serverId) &&
+            connectionOf(server) == LinkConnectionState.connected)
+          server.serverId,
+    };
 
     SettingsItem desktopRow(int i, LinkServerRecord server) {
       final chosen = desktopChosen && selectedServerId == server.serverId;
@@ -318,9 +326,11 @@ class LinkDevicesSheet extends ConsumerWidget {
               for (final (i, server) in servers.indexed)
                 if (listsDevices(server.serverId) &&
                     connectionOf(server) == LinkConnectionState.connected)
-                  for (final device in devicesOf(
-                    server.serverId,
-                  ).devices.where((device) => !device.self))
+                  for (final device in devicesOf(server.serverId).devices.where(
+                    (device) =>
+                        !device.self &&
+                        !linkConnectDeviceListedElsewhere(device, listing),
+                  ))
                     SettingsDimmed(
                       enabled: device.canPlay,
                       child: _connectDeviceItem(

@@ -189,4 +189,42 @@ void main() {
       expect(state.devices.single.state?.playing, isTrue);
     });
   });
+
+  group('linkConnectDeviceListedElsewhere', () {
+    LinkConnectDevice device(String id, String kind) => LinkConnectDevice(
+      id: id,
+      name: 'Mornye on Linux',
+      kind: kind,
+      canPlay: true,
+      active: false,
+      self: false,
+    );
+
+    test('hides a paired computer whose own devices are listed', () {
+      expect(
+        linkConnectDeviceListedElsewhere(
+          device(linkPeerDeviceId('media'), 'mornye'),
+          {'mac', 'media'},
+        ),
+        isTrue,
+      );
+    });
+
+    test('keeps a computer the phone does not list on its own', () {
+      expect(
+        linkConnectDeviceListedElsewhere(
+          device(linkPeerDeviceId('media'), 'mornye'),
+          {'mac'},
+        ),
+        isFalse,
+      );
+    });
+
+    test('keeps every other kind of device', () {
+      expect(
+        linkConnectDeviceListedElsewhere(device('media', 'window'), {'media'}),
+        isFalse,
+      );
+    });
+  });
 }
