@@ -5,11 +5,9 @@ import 'dart:math';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/services/link/desktop/link_phone_sources.dart';
 import 'package:mornye/services/link/desktop/link_transfer_songs.dart';
-import 'package:mornye/services/link/features/link_save_offline.dart';
 import 'package:mornye/services/link/link_host_router.dart';
 import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/services/link/link_transfers.dart';
-import 'package:mornye/services/network_storage_service.dart';
 import 'package:mornye/utils/logger.dart';
 
 final _log = AppLogger('LinkDesktopTransfers');
@@ -228,10 +226,8 @@ class LinkDesktopTransfers {
   Future<void> _run(_Incoming job) async {
     _report(job, LinkTransferState.running);
     final LinkTransferDownloads downloads;
-    final LinkOfflineDestination destination;
     try {
       downloads = _downloads();
-      destination = downloads.destination();
     } on Object catch (error) {
       _log.w('No download folder for a song transfer: $error');
       return _finish(job, LinkTransferState.failed, reason: 'no_folder');
@@ -249,7 +245,7 @@ class LinkDesktopTransfers {
         ..index = i
         ..received = 0
         ..size = job.songs[i].song.size > 0 ? job.songs[i].song.size : null;
-      switch (await _receiveSong(job, i, downloads, destination)) {
+      switch (await _receiveSong(job, i, downloads)) {
         case _Outcome.saved:
           saved++;
         case _Outcome.skipped:
@@ -273,12 +269,11 @@ class LinkDesktopTransfers {
   }
 
   /// Receives song [index] of [job]: skipped when the desktop has it, else
-  /// fetched whole from the phone, copied into [destination] and recorded.
+  /// fetched whole from the phone, stored and recorded.
   Future<_Outcome> _receiveSong(
     _Incoming job,
     int index,
     LinkTransferDownloads downloads,
-    LinkOfflineDestination destination,
   ) async {
     final song = job.songs[index].song;
     final historyId = linkTransferHistoryId(job.deviceId, song.name);
@@ -308,7 +303,7 @@ class LinkDesktopTransfers {
     }
     if (job.cancelled) return _Outcome.stopped;
     try {
-      await _save(job, song, path, historyId, downloads, destination);
+      await _save(song, path, historyId, downloads);
       return _Outcome.saved;
     } on Object catch (error) {
       _log.w('Could not save ${song.name}: $error');
@@ -333,32 +328,28 @@ class LinkDesktopTransfers {
     }
   }
 
-  /// Copies the received file at [path] into the download folder as
-  /// `<Album artist>/<Album>/<Title> - <Artist>.<ext>` and records it.
+  /// Copies the received file into the download folder and records it.
   Future<void> _save(
-    _Incoming job,
     LinkPhoneSong song,
     String path,
     String historyId,
     LinkTransferDownloads downloads,
-    LinkOfflineDestination destination,
   ) async {
-    final item = linkReceivedItem(song, path);
-    final fileName = LinkOfflineSaver.fileNameFor(item);
-    final stored = await destination.store(
-      File(path),
-      relativeDir: LinkOfflineSaver.relativeDirFor(item),
-      fileName: fileName,
-      mimeType: networkContentType(fileName),
+    final item = linkReceivedHistory(
+      song,
+      id: historyId,
+      path: path,
+      downloadedAt: _now(),
     );
+    final stored = await downloads.store(item);
     try {
       await downloads.record(
-        linkReceivedHistory(
-          song,
-          id: historyId,
-          path: path,
-          stored: stored,
-          downloadedAt: _now(),
+        item.copyWith(
+          filePath: stored.filePath,
+          storageMode: stored.storageMode,
+          downloadTreeUri: stored.treeUri,
+          safRelativeDir: stored.relativeDir,
+          safFileName: stored.fileName,
         ),
       );
     } on Object {

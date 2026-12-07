@@ -477,8 +477,15 @@ class FakeTransferDownloads implements LinkTransferDownloads {
   Object? recordError;
 
   @override
-  LinkOfflineDestination destination() =>
-      LinkDesktopDownloadFolder(AppSettings(downloadDirectory: root.path));
+  Future<LinkOfflineStored> store(DownloadHistoryItem item) =>
+      LinkDesktopDownloadFolder(
+        AppSettings(downloadDirectory: root.path),
+      ).store(
+        File(item.filePath),
+        relativeDir: '',
+        fileName: '${item.trackName}.${item.format}',
+        mimeType: 'application/octet-stream',
+      );
 
   @override
   Future<void> record(DownloadHistoryItem item) async {
