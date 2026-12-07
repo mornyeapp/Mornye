@@ -260,6 +260,7 @@ jobs:
     if: needs.changes.outputs.android == 'true'
     env:
       MORNYE_DISCORD_SDK: "0"
+      MORNYE_CUSTOM_BUILD: ${{ github.repository != 'mornyeapp/Mornye' }}
 
     steps:
       - name: Checkout repository
