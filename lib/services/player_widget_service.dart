@@ -192,11 +192,16 @@ class PlayerWidgetService {
       'canNext': state.controls.any(
         (control) => control.action == MediaAction.skipToNext,
       ),
-      'queue': handler.queue.value.take(50).map((item) => {
-        'id': item.id,
-        'title': item.title,
-        'artist': item.artist,
-      }).toList(growable: false),
+      'queue': handler.queue.value
+          .take(50)
+          .map(
+            (item) => {
+              'id': item.id,
+              'title': item.title,
+              'artist': item.artist,
+            },
+          )
+          .toList(growable: false),
       'artworkKey': _artwork == null ? '' : _artUri.toString(),
       'background': _artwork?.background ?? 0xff292433,
     };
