@@ -57,6 +57,7 @@ class PlayerWidgetProvider : AppWidgetProvider() {
                 .remove("style_$it")
                 .remove("opacity_$it")
                 .remove("queue_$it")
+                .remove("layout_version_$it")
         }
         editor.apply()
         val count = AppWidgetManager.getInstance(context)
@@ -124,12 +125,19 @@ class PlayerWidgetProvider : AppWidgetProvider() {
             val state = state(context)
             val cover = cover(context, state)
             for (id in widgets) {
+                // The first release defaulted new widgets to Standard. Move those untouched defaults to CD once.
+                if (prefs.getInt("layout_version_$id", 0) < 1) {
+                    val savedStyle = prefs.getString("style_$id", null)
+                    val editor = prefs.edit().putInt("layout_version_$id", 1)
+                    if (savedStyle == null || savedStyle == "standard") editor.putString("style_$id", "cd")
+                    editor.apply()
+                }
                 val options = manager.getAppWidgetOptions(id)
                 val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 280)
                 val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 150)
                 manager.updateAppWidget(id, render(
                     context, id, state, cover, prefs.getString("theme_$id", "artwork"),
-                    prefs.getString("style_$id", "standard") ?: "standard",
+                    prefs.getString("style_$id", "cd") ?: "cd",
                     prefs.getInt("opacity_$id", 100),
                     prefs.getBoolean("artist_$id", true),
                     prefs.getBoolean("queue_$id", false), width, height,
@@ -219,7 +227,7 @@ class PlayerWidgetProvider : AppWidgetProvider() {
             views.setImageViewResource(R.id.player_widget_play_shape, if (playing) R.drawable.widget_shape_squircle else R.drawable.widget_shape_pill)
             bind(R.id.player_widget_play, R.id.player_widget_play_shape, R.id.player_widget_play_icon,
                 if (playing) R.drawable.ic_widget_pause else R.drawable.ic_widget_play, colors.primary, colors.onPrimary, "toggle")
-            if (!compact || showQueue) {
+            if (!compact || showQueue || style == "cd") {
                 bind(R.id.player_widget_previous, R.id.player_widget_previous_shape, R.id.player_widget_previous_icon,
                     R.drawable.ic_widget_previous, colors.tonal, colors.onTonal, "previous")
                 bind(R.id.player_widget_next, R.id.player_widget_next_shape, R.id.player_widget_next_icon,
