@@ -242,7 +242,8 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
 
   /// A drag closed the player, which then lands with a bounce.
   bool _draggedShut = false;
-  _LandingSimulation? _landing;
+  _SurfaceSimulation? _landing;
+  _SurfaceSimulation? _opening;
 
   /// How far open the surface was when its dismissal began.
   double _dismissOpen = 1;
@@ -333,6 +334,7 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
     // shows the route offstage, where [animation] reads as completed.
     controller!.addStatusListener((status) {
       if (status.isCompleted) {
+        _opening = null;
         WidgetsBinding.instance.addPostFrameCallback(
           (_) => _noteRestingCover(),
         );
@@ -414,7 +416,7 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
   void _followLanding() {
     final landing = _landing;
     if (landing == null) return;
-    final dip = landing.past / _dismissStartValue * _dismissTravel;
+    final dip = -landing.position / _dismissStartValue * _dismissTravel;
     landingDip.value = dip > 0 ? dip : 0;
   }
 
@@ -511,7 +513,7 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
     final spring = _slideSpring(context);
     if (forward) {
       if (_openLinear && morph != null) {
-        return _spring(
+        final opening = _spring(
           context != null && context.isMornye
               ? MornyeMotion.standardSpring
               : MotionPace.spring(
@@ -520,13 +522,17 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
           1,
           velocity,
         );
+        if (context != null && !context.isMornye && _openFrom != null) {
+          return _opening = _SurfaceSimulation(opening);
+        }
+        return opening;
       }
       return _usesSpringSlide ? _spring(spring, 1, velocity) : null;
     }
     if (context != null && context.isMornye) {
       // A player dragged shut lands on the mini player with its weight.
       if (_draggedShut && _dismissTarget != null) {
-        return _landing = _LandingSimulation(
+        return _landing = _SurfaceSimulation(
           SpringSimulation(
             MornyeMotion.landingSpring,
             controller!.value,
@@ -550,10 +556,18 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
     );
   }
 
+  double _openingGeometry(double value) {
+    if (!_openLinear) return morph!.curve.transform(value);
+    final position = _opening?.position;
+    return _openValue(
+      value == 1 && position != null && position > 1 ? position : value,
+    );
+  }
+
   Rect _openRect(Size size, double value) => Rect.lerp(
     _openFrom!.surface,
     Offset.zero & size,
-    _openLinear ? _openValue(value) : morph!.curve.transform(value),
+    _openingGeometry(value),
   )!;
 
   // A touch that began before the player closed still ends afterwards.
@@ -766,9 +780,7 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
     to,
     _dismissTarget != null
         ? _dismissOpen * value / _dismissStartValue
-        : _openLinear
-        ? _openValue(value)
-        : morph!.curve.transform(value),
+        : _openingGeometry(value),
   );
 
   /// The landing cover flight at [time] (0 as closing starts): from where the
@@ -1162,22 +1174,17 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
   }
 }
 
-/// A closing spring that remembers how far it is past its end, which the
-/// route's controller clamps away.
-class _LandingSimulation extends Simulation {
-  _LandingSimulation(this._spring) : super(tolerance: _spring.tolerance);
+/// The surface and its artwork can follow the spring past the bounds of
+/// the route controller. Opacity and the Navigator still use its 0..1 value.
+class _SurfaceSimulation extends Simulation {
+  _SurfaceSimulation(this._spring) : super(tolerance: _spring.tolerance);
 
   final SpringSimulation _spring;
 
-  /// How far past closed, in the controller's units.
-  double past = 0;
+  double position = 0;
 
   @override
-  double x(double time) {
-    final x = _spring.x(time);
-    past = x < 0 ? -x : 0;
-    return x;
-  }
+  double x(double time) => position = _spring.x(time);
 
   @override
   double dx(double time) => _spring.dx(time);

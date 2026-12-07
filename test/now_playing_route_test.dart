@@ -1925,7 +1925,19 @@ void main() {
         expect(startTop, lessThan(500));
         await tester.pump(const Duration(milliseconds: 50));
         final movedTop = tester.getRect(find.byKey(_surface)).top;
+        var furthestTop = movedTop;
+        for (var frame = 0; frame < 28; frame++) {
+          await tester.pump(const Duration(milliseconds: 16));
+          final top = tester.getRect(find.byKey(_surface)).top;
+          if (top < furthestTop) furthestTop = top;
+        }
+        expect(
+          furthestTop,
+          lessThan(-1),
+          reason: 'The Material spring passes its resting edge.',
+        );
         await tester.pumpAndSettle();
+        expect(tester.getRect(find.byKey(_surface)).top, 0);
         return movedTop;
       }
 
