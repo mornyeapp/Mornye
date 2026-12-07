@@ -24,7 +24,7 @@ import org.json.JSONObject
 class PlayerWidgetConfigurationActivity : Activity() {
     private var widgetId = AppWidgetManager.INVALID_APPWIDGET_ID
     private var theme = "artwork"
-    private var style = "standard"
+    private var style = "cd"
     private var opacity = 100
     private var showArtist = true
     private var showQueue = false
@@ -42,7 +42,7 @@ class PlayerWidgetConfigurationActivity : Activity() {
         if (widgetId == AppWidgetManager.INVALID_APPWIDGET_ID) { finish(); return }
         val prefs = PlayerWidgetProvider.preferences(this)
         theme = prefs.getString("theme_$widgetId", "artwork") ?: "artwork"
-        style = prefs.getString("style_$widgetId", "standard") ?: "standard"
+        style = prefs.getString("style_$widgetId", "cd") ?: "cd"
         opacity = prefs.getInt("opacity_$widgetId", 100)
         showArtist = prefs.getBoolean("artist_$widgetId", true)
         showQueue = prefs.getBoolean("queue_$widgetId", false)
@@ -116,6 +116,7 @@ class PlayerWidgetConfigurationActivity : Activity() {
             prefs.edit()
                 .putString("theme_$widgetId", theme)
                 .putString("style_$widgetId", style)
+                .putInt("layout_version_$widgetId", 1)
                 .putInt("opacity_$widgetId", opacity)
                 .putBoolean("artist_$widgetId", showArtist)
                 .putBoolean("queue_$widgetId", showQueue)
