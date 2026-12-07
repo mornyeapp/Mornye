@@ -67,6 +67,8 @@ html5ever = "=0.40.1"
 # Match the Unicode 15 tables used by the Go backend's title/artist matching.
 unicode-normalization = "=0.1.22"
 unicode-general-category = "=0.6.0"
+chardetng = "=1.0.0"
+encoding_rs = "=0.8.44"
 time = { version = "=0.3.55", features = ["parsing"] }
 # Pure-Rust FLAC decoder for the Hi-Res authenticity check.
 claxon = "=0.4.3"
