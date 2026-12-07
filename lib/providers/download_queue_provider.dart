@@ -1794,9 +1794,11 @@ class DownloadQueueNotifier extends Notifier<DownloadQueueState> {
     }
     if (settings.downloadNetworkMode == 'wifi_only') {
       final connectivityResult = await Connectivity().checkConnectivity();
-      final hasWifi = connectivityResult.contains(ConnectivityResult.wifi);
-      if (!hasWifi) {
-        _log.w('WiFi-only mode enabled but no WiFi connection. Queue paused.');
+      if (!DownloadConnectivityPolicy.allowsWifiOnly(
+        connectivityResult,
+        desktop: isDesktopPlatform,
+      )) {
+        _log.w('No eligible connection for WiFi-only downloads. Queue paused.');
         _networkPausedByWifiOnly = true;
         _startConnectivityMonitoring();
         state = state.copyWith(isProcessing: false, isPaused: true);
