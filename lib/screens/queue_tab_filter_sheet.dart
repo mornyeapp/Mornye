@@ -6,7 +6,8 @@ extension _QueueTabFilterSheet on _QueueTabState {
     String? tempQuality = _filterQuality;
     String? tempFormat = _filterFormat;
     String? tempMetadata = _filterMetadata;
-    String tempSortMode = _sortMode;
+    final initialSort = joinLibrarySortModes(_sortPicks);
+    String tempSortMode = initialSort;
 
     _showLibraryOptionsSheet<void>(
       context,
@@ -202,10 +203,15 @@ extension _QueueTabFilterSheet on _QueueTabState {
                     children: [
                       for (final mode in _availableLibrarySortModes)
                         AppChoiceChip(
-                          label: Text(_sortLabel(context, mode)),
-                          selected: tempSortMode == mode,
-                          onSelected: (_) =>
-                              setSheetState(() => tempSortMode = mode),
+                          label: Text(
+                            _numberedSortLabel(context, mode, tempSortMode),
+                          ),
+                          selected: parseLibrarySortModes(
+                            tempSortMode,
+                          ).contains(mode),
+                          onSelected: (_) => setSheetState(
+                            () => tempSortMode = _pickSort(tempSortMode, mode),
+                          ),
                         ),
                     ],
                   ),

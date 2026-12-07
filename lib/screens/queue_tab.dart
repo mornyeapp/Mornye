@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' show Random;
+import 'package:mornye/models/library_sort.dart';
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:mornye/widgets/open_audio_button.dart';
 import 'package:mornye/utils/logger.dart';
@@ -304,11 +305,21 @@ class _QueueTabState extends ConsumerState<QueueTab> {
     final settings = ref.read(settingsProvider);
     final mode = settings.historySortMode;
     final section = widget.librarySection ?? settings.historyFilterMode;
-    // Playlists have no size or release year. Keep the saved song order.
-    return section == 'playlists' &&
-            (mode.startsWith('size-') || mode.startsWith('year-'))
-        ? 'latest'
-        : mode;
+    return switch (section) {
+      // The song lists take every sort of a combined choice.
+      'all' || 'singles' || 'albums' => mode,
+      // Playlists have no size, release year or track number. Keep the other
+      // sorts of the choice, or the latest when none is left.
+      'playlists' => joinLibrarySortModes([
+        for (final sort in parseLibrarySortModes(mode))
+          if (!sort.startsWith('size-') &&
+              !sort.startsWith('year-') &&
+              sort != libraryTrackNumberSortMode)
+            sort,
+      ]),
+      // The other pages sort by one mode.
+      _ => firstLibrarySortMode(mode),
+    };
   }
 
   String _libraryQualityLabelMode = AppSettings.libraryQualityLabelBitDepthOnly;

@@ -39,13 +39,12 @@ void showSidebarPlaylistMenu(
             .playlistById(playlist.id)
             ?.tracks ??
         const <CollectionTrackEntry>[];
-    final sort =
-        ref.read(collectionTrackSortsProvider)[playlistTrackSortKey(
-          playlist.id,
-        )] ??
-        CollectionTrackSort.custom;
+    final sorts = collectionTrackSortsIn(
+      ref.read(collectionTrackSortsProvider),
+      playlistTrackSortKey(playlist.id),
+    );
     return [
-      for (final entry in sortCollectionEntries(entries, sort)) entry.track,
+      for (final entry in sortCollectionEntries(entries, sorts)) entry.track,
     ];
   }
 
