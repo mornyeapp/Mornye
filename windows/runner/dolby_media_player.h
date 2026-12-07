@@ -8,10 +8,14 @@
 #include <mmdeviceapi.h>
 #include <wrl/client.h>
 
+#include <atomic>
 #include <cstdint>
 #include <map>
 #include <memory>
+#include <mutex>
+#include <optional>
 #include <string>
+#include <thread>
 
 #include "dolby_decoder_level.h"
 
@@ -59,6 +63,13 @@ class DolbyMediaPlayers {
   void OnOutputVolume();
   flutter::EncodableMap OutputVolume();
 
+  // Measures how loud Windows plays a Dolby song (dolby_loudness.h) on a
+  // thread of its own, one song at a time, and answers Dart when it is done.
+  void MeasureLoudness(
+      const std::wstring& path, bool ac4,
+      std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result);
+  void OnLoudnessMeasured();
+
   DolbyMediaPlayer* Find(const std::string& id);
   DolbyMediaPlayer* FindSerial(uint64_t serial);
   void Create(
@@ -90,6 +101,14 @@ class DolbyMediaPlayers {
   DolbyLoudness loudness_ = DolbyLoudness::kMatchMusic;
   std::map<std::string, std::unique_ptr<DolbyMediaPlayer>> players_;
   uint64_t next_serial_ = 1;
+  // The loudness measurement running, Dart's call waiting for it, and its
+  // answer, handed from the measuring thread to this one.
+  std::thread loudness_thread_;
+  std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>
+      loudness_result_;
+  std::atomic<bool> stop_loudness_{false};
+  std::mutex loudness_mutex_;
+  std::optional<double> measured_loudness_;
 };
 
 #endif  // RUNNER_DOLBY_MEDIA_PLAYER_H_

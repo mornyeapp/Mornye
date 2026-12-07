@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 
 /// Caches successful tag reads by stable media identity. Descriptor paths are
@@ -10,7 +11,20 @@ class PlaybackNormalizationCache {
   int _generation = 0;
   static final _gainNumber = RegExp(r'-?\d+(\.\d+)?');
 
-  PlaybackNormalizationCache({required this.readMetadata, this.onReadError});
+  PlaybackNormalizationCache({
+    required this.readMetadata,
+    this.onReadError,
+    this.playedLoudness,
+  });
+
+  /// The loudness, in LUFS, at which the player will play a song, where it
+  /// knows better than the song's tags; null where the tags decide. Windows'
+  /// Dolby decoders scale each song to their own level, so its tags, if any,
+  /// do not tell how loud it plays.
+  final FutureOr<double?> Function(String path)? playedLoudness;
+
+  /// The loudness ReplayGain 2.0 tags bring songs to.
+  static const referenceLoudness = -18.0;
 
   void invalidate(String source) {
     _gains.remove(source);
@@ -19,7 +33,9 @@ class PlaybackNormalizationCache {
 
   /// The player volume for [path]. [preampDb] shifts the -18 LUFS reference
   /// the tags were written against, so -7 dB targets -25 LUFS. Volume stays
-  /// at or below 1.0 unless [boost] lets quiet songs rise, up to +12 dB.
+  /// at or below 1.0 unless [boost] lets quiet songs rise, up to +12 dB. A
+  /// song whose [playedLoudness] is known goes to the same reference, with
+  /// no album gain of its own.
   Future<double> volumeFor(
     String path, {
     String? cacheKey,
@@ -28,16 +44,25 @@ class PlaybackNormalizationCache {
     bool preferAlbumGain = false,
     bool boost = false,
   }) async {
-    final gains = await _gainsFor(
-      path,
-      cacheKey: cacheKey,
-      displayName: displayName,
-    );
-    final gain = gains == null
-        ? null
-        : preferAlbumGain
-        ? gains.album ?? gains.track
-        : gains.track ?? gains.album;
+    // Answered at once for songs it has no say about, which keeps their
+    // tag read as prompt as before.
+    final pending = playedLoudness?.call(path);
+    final double? played = pending is Future<double?> ? await pending : pending;
+    final double? gain;
+    if (played != null) {
+      gain = referenceLoudness - played;
+    } else {
+      final gains = await _gainsFor(
+        path,
+        cacheKey: cacheKey,
+        displayName: displayName,
+      );
+      gain = gains == null
+          ? null
+          : preferAlbumGain
+          ? gains.album ?? gains.track
+          : gains.track ?? gains.album;
+    }
     if (gain == null) return 1.0;
     return pow(
       10.0,

@@ -962,6 +962,7 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
                       settings.windowsDolbyEngine)
                     _WindowsDolbyLoudnessChoice(
                       loudness: settings.windowsDolbyLoudness,
+                      normalized: settings.playbackNormalization,
                       enabled: true,
                       onChanged: (value) => ref
                           .read(settingsProvider.notifier)
@@ -1314,11 +1315,15 @@ class _HeadphoneResumeChoice extends StatelessWidget {
 class _WindowsDolbyLoudnessChoice extends StatelessWidget {
   const _WindowsDolbyLoudnessChoice({
     required this.loudness,
+    required this.normalized,
     required this.enabled,
     required this.onChanged,
   });
 
   final String loudness;
+
+  /// Volume normalization is on, which levels Dolby songs too.
+  final bool normalized;
   final bool enabled;
   final ValueChanged<String> onChanged;
 
@@ -1326,12 +1331,19 @@ class _WindowsDolbyLoudnessChoice extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final homeTheater = loudness == 'homeTheater';
+    var description = homeTheater
+        ? l10n.windowsDolbyLoudnessHomeTheaterDescription
+        : l10n.windowsDolbyLoudnessMatchDescription;
+    if (normalized) {
+      final note = homeTheater
+          ? l10n.windowsDolbyLoudnessNormalizedHomeTheater
+          : l10n.windowsDolbyLoudnessNormalized;
+      description = '$description $note';
+    }
     return SettingsSegmentedRow(
       icon: Icons.graphic_eq,
       title: l10n.windowsDolbyLoudness,
-      description: homeTheater
-          ? l10n.windowsDolbyLoudnessHomeTheaterDescription
-          : l10n.windowsDolbyLoudnessMatchDescription,
+      description: description,
       labels: {
         'match': l10n.windowsDolbyLoudnessMatch,
         'homeTheater': l10n.windowsDolbyLoudnessHomeTheater,

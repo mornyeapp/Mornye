@@ -22,6 +22,8 @@
 #include <utility>
 #include <variant>
 
+#include "dolby_loudness.h"
+
 // winbase.h maps GetCurrentTime() to GetTickCount(), which breaks
 // IMFMediaEngine::GetCurrentTime.
 #ifdef GetCurrentTime
@@ -40,6 +42,7 @@ constexpr wchar_t kWindowClass[] = L"MornyeDolbyMediaPlayers";
 constexpr UINT kEngineEventMessage = WM_APP + 0x0D44;
 constexpr UINT kOutputChangedMessage = WM_APP + 0x0D45;
 constexpr UINT kOutputVolumeMessage = WM_APP + 0x0D46;
+constexpr UINT kLoudnessMessage = WM_APP + 0x0D48;
 constexpr UINT_PTR kOutputSettleTimer = 0x4D44;
 // Bluetooth headphones can change the default output more than once as
 // they connect; the Dolby songs reload once it has been quiet this long.
@@ -440,6 +443,8 @@ DolbyMediaPlayers::DolbyMediaPlayers(flutter::BinaryMessenger* messenger)
 
 DolbyMediaPlayers::~DolbyMediaPlayers() {
   channel_->SetMethodCallHandler(nullptr);
+  stop_loudness_ = true;
+  if (loudness_thread_.joinable()) loudness_thread_.join();
   if (devices_ && output_watch_) {
     devices_->UnregisterEndpointNotificationCallback(output_watch_.Get());
   }
@@ -488,6 +493,10 @@ LRESULT CALLBACK DolbyMediaPlayers::WindowProc(HWND window, UINT message,
   }
   if (message == kOutputVolumeMessage) {
     if (self != nullptr) self->OnOutputVolume();
+    return 0;
+  }
+  if (message == kLoudnessMessage) {
+    if (self != nullptr) self->OnLoudnessMeasured();
     return 0;
   }
   return DefWindowProc(window, message, wparam, lparam);
@@ -579,6 +588,53 @@ void DolbyMediaPlayers::OnOutputVolume() {
   volume_sent_ = state;
   channel_->InvokeMethod(
       "outputVolume", std::make_unique<EncodableValue>(std::move(state)));
+}
+
+void DolbyMediaPlayers::MeasureLoudness(
+    const std::wstring& path, bool ac4,
+    std::unique_ptr<flutter::MethodResult<EncodableValue>> result) {
+  if (loudness_result_) {
+    result->Error("busy", "Another song is being measured");
+    return;
+  }
+  if (path.empty() || !media_foundation_ || window_ == nullptr) {
+    result->Success();
+    return;
+  }
+  // The last measurement has answered, so its thread is done.
+  if (loudness_thread_.joinable()) loudness_thread_.join();
+  loudness_result_ = std::move(result);
+  loudness_thread_ = std::thread([this, path, ac4] {
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
+    const HRESULT com = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    std::optional<double> loudness;
+    if (SUCCEEDED(MFStartup(MF_VERSION, MFSTARTUP_LITE))) {
+      loudness = MeasureDolbyLoudness(path, ac4, stop_loudness_);
+      MFShutdown();
+    }
+    if (SUCCEEDED(com)) CoUninitialize();
+    {
+      std::lock_guard<std::mutex> lock(loudness_mutex_);
+      measured_loudness_ = loudness;
+    }
+    PostMessage(window_, kLoudnessMessage, 0, 0);
+  });
+}
+
+void DolbyMediaPlayers::OnLoudnessMeasured() {
+  if (loudness_thread_.joinable()) loudness_thread_.join();
+  std::optional<double> loudness;
+  {
+    std::lock_guard<std::mutex> lock(loudness_mutex_);
+    loudness = measured_loudness_;
+  }
+  const auto result = std::move(loudness_result_);
+  if (!result) return;
+  if (loudness && std::isfinite(*loudness)) {
+    result->Success(EncodableValue(*loudness));
+  } else {
+    result->Success();
+  }
 }
 
 DolbyMediaPlayer* DolbyMediaPlayers::Find(const std::string& id) {
@@ -728,6 +784,12 @@ void DolbyMediaPlayers::HandleCall(
     reply[EncodableValue("spatialSound")] = EncodableValue(SpatialSoundOn());
     reply[EncodableValue("loudness")] = EncodableValue(level_decoders_ > 0);
     result->Success(EncodableValue(std::move(reply)));
+    return;
+  }
+  if (method == "measureLoudness") {
+    MeasureLoudness(Wide(StringArgument(arguments, "path")),
+                    StringArgument(arguments, "codec") == "ac4",
+                    std::move(result));
     return;
   }
   if (method == "getOutputDevice") {

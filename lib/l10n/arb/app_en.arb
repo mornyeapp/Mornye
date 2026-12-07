@@ -616,6 +616,14 @@
   "@windowsDolbyLoudnessHomeTheaterDescription": {
     "description": "Description of the Dolby loudness choice while Home theater is selected"
   },
+  "windowsDolbyLoudnessNormalized": "With volume normalization on, Mornye measures each Dolby song once as Windows plays it and turns it down to the normalization target, like songs with ReplayGain tags.",
+  "@windowsDolbyLoudnessNormalized": {
+    "description": "Added to the Dolby loudness description while volume normalization is on and Like my music is selected"
+  },
+  "windowsDolbyLoudnessNormalizedHomeTheater": "Volume normalization cannot turn Dolby songs up, so at this level they stay below its target.",
+  "@windowsDolbyLoudnessNormalizedHomeTheater": {
+    "description": "Added to the Dolby loudness description while volume normalization is on and Home theater is selected"
+  },
   "usbDirect": "Direct USB driver",
   "usbDirectDescription": "Use exclusive USB audio with Android USB permission. FLAC, WAV, ALAC, DSF/DFF and WavPack DSD stay bit-perfect; AAC, MP3, Opus and Vorbis are decoded by the phone and sent directly. Native DSD requires a recognized compatible DAC. Applies from the next track.",
   "usbDsdOverPcm": "DSD over PCM (DoP)",
