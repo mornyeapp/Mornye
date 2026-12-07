@@ -168,10 +168,9 @@ class PlayerWidgetProvider : AppWidgetProvider() {
             val corner = if (Build.VERSION.SDK_INT >= 31) {
                 context.resources.getDimension(android.R.dimen.system_app_widget_background_radius)
             } else 28 * density
-            // The wide row needs room for the cover and all three controls;
-            // shorter sizes without that width use the full-bleed cover.
+            // Reserve the one-button layouts for genuinely narrow or short widget bounds.
             val wide = width >= 340 && height < 240
-            val compact = !wide && (width < 200 || height < 240)
+            val compact = width < 200 || height < 130
             val layout = when {
                 showQueue -> R.layout.widget_player_queue
                 style == "cd" && compact -> R.layout.widget_player_cd_compact
