@@ -1,5 +1,6 @@
 import 'package:mornye/services/sqlite_helpers.dart' as sqlite;
 import 'package:mornye/utils/audio_format_utils.dart';
+import 'package:mornye/utils/string_utils.dart';
 
 // v4 records ReplayGain availability; older rows rescan once.
 const libraryAudioMetadataScanVersion = 4;
@@ -117,9 +118,9 @@ class LocalLibraryItem {
       LocalLibraryItem(
         id: json['id'] as String,
         sourceId: json['sourceId'] as String? ?? legacySourceId,
-        trackName: json['trackName'] as String,
+        trackName: composeUnicode(json['trackName'] as String),
         artistName: json['artistName'] as String,
-        albumName: json['albumName'] as String,
+        albumName: composeUnicode(json['albumName'] as String),
         albumArtist: json['albumArtist'] as String?,
         filePath: json['filePath'] as String,
         coverPath: json['coverPath'] as String?,
