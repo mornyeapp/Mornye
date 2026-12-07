@@ -116,6 +116,11 @@ void watchWindowsOutputDevice() {
         if (arguments['deviceId'] == playbackOutputDevice.value) {
           _followOutputVolume(arguments);
         }
+      case 'outputSettled':
+        _log.i(
+          'Output settled: ${arguments['reloaded']} Dolby songs reloaded, '
+          '${arguments['levelled']} Dolby decoders levelled so far',
+        );
     }
     return null;
   });

@@ -40,6 +40,10 @@ constexpr wchar_t kWindowClass[] = L"MornyeDolbyMediaPlayers";
 constexpr UINT kEngineEventMessage = WM_APP + 0x0D44;
 constexpr UINT kOutputChangedMessage = WM_APP + 0x0D45;
 constexpr UINT kOutputVolumeMessage = WM_APP + 0x0D46;
+constexpr UINT_PTR kOutputSettleTimer = 0x4D44;
+// Bluetooth headphones can change the default output more than once as
+// they connect; the Dolby songs reload once it has been quiet this long.
+constexpr UINT kOutputSettleMs = 1000;
 constexpr char kChannel[] = "com.zarz.mornye/windows_media_player";
 
 static_assert(sizeof(LPARAM) == 8 && sizeof(WPARAM) == 8,
@@ -448,6 +452,7 @@ DolbyMediaPlayers::~DolbyMediaPlayers() {
   devices_.Reset();
   while (!players_.empty()) Dispose(players_.begin()->first);
   if (window_ != nullptr) {
+    KillTimer(window_, kOutputSettleTimer);
     SetWindowLongPtr(window_, GWLP_USERDATA, 0);
     DestroyWindow(window_);
     window_ = nullptr;
@@ -471,7 +476,14 @@ LRESULT CALLBACK DolbyMediaPlayers::WindowProc(HWND window, UINT message,
     return 0;
   }
   if (message == kOutputChangedMessage) {
+    // Each change starts the wait for the output to settle again.
+    SetTimer(window, kOutputSettleTimer, kOutputSettleMs, nullptr);
     if (self != nullptr) self->OnOutputChanged();
+    return 0;
+  }
+  if (message == WM_TIMER && wparam == kOutputSettleTimer) {
+    KillTimer(window, kOutputSettleTimer);
+    if (self != nullptr) self->OnOutputSettled();
     return 0;
   }
   if (message == kOutputVolumeMessage) {
@@ -493,6 +505,25 @@ void DolbyMediaPlayers::OnOutputChanged() {
   volume_sent_ = OutputVolume();
   channel_->InvokeMethod(
       "outputChanged", std::make_unique<EncodableValue>(volume_sent_));
+}
+
+void DolbyMediaPlayers::OnOutputSettled() {
+  // The engine moves a playing song to the new output itself, and the
+  // Dolby decoder it ends up with can play at its own level instead of the
+  // one set as the song loaded. Loading the song again where it was sets
+  // the level again, as a loudness change does.
+  int reloaded = 0;
+  if (level_decoders_ > 0) {
+    for (auto& entry : players_) {
+      if (Reload(*entry.second)) ++reloaded;
+    }
+  }
+  EncodableMap arguments;
+  arguments[EncodableValue("reloaded")] = EncodableValue(reloaded);
+  arguments[EncodableValue("levelled")] =
+      EncodableValue(static_cast<int64_t>(DolbyDecodersLevelled()));
+  channel_->InvokeMethod(
+      "outputSettled", std::make_unique<EncodableValue>(std::move(arguments)));
 }
 
 void DolbyMediaPlayers::WatchOutputVolume(IMMDevice* device) {
@@ -647,12 +678,12 @@ void DolbyMediaPlayers::Dispose(const std::string& id) {
   players_.erase(entry);
 }
 
-void DolbyMediaPlayers::Reload(DolbyMediaPlayer& player) {
+bool DolbyMediaPlayers::Reload(DolbyMediaPlayer& player) {
   IMFMediaEngine* engine = player.engine.Get();
   if (player.uri.empty() || player.pending || player.reloading ||
       engine->IsEnded() ||
       engine->GetReadyState() < MF_MEDIA_ENGINE_READY_HAVE_METADATA) {
-    return;
+    return false;
   }
   const double time = engine->GetCurrentTime();
   player.reload_time = std::isfinite(time) && time > 0 ? time : 0;
@@ -664,7 +695,9 @@ void DolbyMediaPlayers::Reload(DolbyMediaPlayer& player) {
     // The song stays as it was, at the old loudness.
     player.reloading = false;
     if (player.reload_playing) engine->Play();
+    return false;
   }
+  return true;
 }
 
 void DolbyMediaPlayers::HandleCall(

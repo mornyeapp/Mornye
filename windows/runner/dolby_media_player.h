@@ -48,8 +48,10 @@ class DolbyMediaPlayers {
   // Runs on the platform thread for an event the engine posted.
   void OnEngineEvent(uint64_t serial, LPARAM packed);
 
-  // The default output changed: tells Dart.
+  // The default output changed: tells Dart at once, and reloads the Dolby
+  // songs once the change has settled.
   void OnOutputChanged();
+  void OnOutputSettled();
 
   // Follows the volume of the default output, which exclusive mode bypasses
   // where Windows applies it in software, and tells Dart of each change.
@@ -64,8 +66,9 @@ class DolbyMediaPlayers {
       std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result);
   void Dispose(const std::string& id);
   // Loads the player's song again where it was, so its decoder picks up a
-  // new Dolby loudness. Dart sees no change of state.
-  void Reload(DolbyMediaPlayer& player);
+  // new Dolby loudness. Dart sees no change of state. False when the player
+  // had nothing to reload.
+  bool Reload(DolbyMediaPlayer& player);
 
   flutter::BinaryMessenger* messenger_;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> channel_;
