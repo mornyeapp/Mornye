@@ -4,7 +4,7 @@
     android:minResizeWidth="120dp" android:minResizeHeight="120dp"
     android:targetCellWidth="4" android:targetCellHeight="2"
     android:resizeMode="horizontal|vertical" android:updatePeriodMillis="0"
-    android:initialLayout="@layout/widget_player_wide"
+    android:initialLayout="@layout/widget_player_cd_preview"
     android:previewLayout="@layout/widget_player_cd_preview"
     android:previewImage="@drawable/widget_player_preview"
     android:description="@string/player_widget_description"
