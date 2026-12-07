@@ -369,22 +369,30 @@ void main() {
       },
     );
 
+    test('the setting keeps Dolby songs on libmpv', () async {
+      playbackWindowsDolbyEngine.value = false;
+      await deck.setFileSource('/atmos.m4a');
+      expect(deck.activeDeck, same(mpv));
+      expect(windows, isEmpty);
+      expect(mpv.calls.last, 'file /atmos.m4a');
+    });
+
     test(
-      'the setting and exclusive output keep Dolby songs on libmpv',
+      'with exclusive output Dolby songs still play through Windows',
       () async {
-        playbackWindowsDolbyEngine.value = false;
-        await deck.setFileSource('/atmos.m4a');
+        playbackExclusiveOutput.value = true;
+        await deck.setFileSource('/song.flac');
         expect(deck.activeDeck, same(mpv));
 
-        playbackWindowsDolbyEngine.value = true;
-        playbackExclusiveOutput.value = true;
         await deck.setFileSource('/atmos.m4a');
+        expect(deck.activeDeck, same(windows.single));
+        expect(windows.single.calls, contains('file /atmos.m4a'));
+        // libmpv stopped, so it lets go of the exclusive device.
+        expect(mpv.calls, contains('stop'));
+
+        await deck.setFileSource('/song.flac');
         expect(deck.activeDeck, same(mpv));
-        expect(windows, isEmpty);
-        expect(
-          mpv.calls.where((call) => call == 'file /atmos.m4a'),
-          hasLength(2),
-        );
+        expect(windows.single.disposed, isTrue);
       },
     );
 
