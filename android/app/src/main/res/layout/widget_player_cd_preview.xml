@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@drawable/widget_shape_container">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent"
+        android:gravity="center_vertical" android:orientation="horizontal" android:padding="10dp">
+        <ImageView android:layout_width="80dp" android:layout_height="80dp"
+            android:src="@drawable/widget_cd_preview_disc" android:scaleType="fitCenter"
+            android:contentDescription="@null" />
+        <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+            android:layout_marginStart="10dp" android:gravity="center_vertical" android:orientation="vertical">
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:ellipsize="end" android:fontFamily="sans-serif" android:includeFontPadding="false"
+                android:maxLines="1" android:text="Now playing" android:textColor="@color/widgetTextPrimary"
+                android:textSize="15sp" android:textStyle="bold" />
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="2dp" android:ellipsize="end" android:singleLine="true"
+                android:text="Artist name" android:textColor="@color/widgetTextSecondary" android:textSize="12sp" />
+            <include layout="@layout/widget_player_controls_compact" android:layout_width="match_parent"
+                android:layout_height="36dp" android:layout_marginTop="7dp" />
+        </LinearLayout>
+    </LinearLayout>
+</FrameLayout>
