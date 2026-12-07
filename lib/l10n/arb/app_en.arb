@@ -568,7 +568,7 @@
   "@windowsDolbyEngineDescription": {
     "description": "Subtitle of the Dolby Atmos through Windows switch"
   },
-  "windowsDolbyEngineExclusive": "Exclusive output is on, so Dolby songs play through the app's own engine without Atmos.",
+  "windowsDolbyEngineExclusive": "Exclusive output is on: other songs play in exclusive mode, and Mornye lets go of the device while a Dolby song plays through Windows with Atmos.",
   "windowsDolbyEac3Supported": "E-AC-3: supported on this PC.",
   "@windowsDolbyEac3Supported": {
     "description": "Status under the Dolby Atmos through Windows switch: Windows has a Dolby Digital Plus (E-AC-3) decoder"

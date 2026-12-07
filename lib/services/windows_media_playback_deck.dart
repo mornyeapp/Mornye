@@ -221,7 +221,7 @@ PlaybackDeckState? _eventState(Object? state) => switch (state) {
 /// pitch do not apply; volume does. No gapless queue: the next song starts
 /// through the ordinary handoff.
 class WindowsMediaPlaybackDeck implements PlaybackDeck {
-  WindowsMediaPlaybackDeck({required this.playerId}) {
+  WindowsMediaPlaybackDeck({required this.playerId, this.beforeOutput}) {
     playbackEqualizer.addListener(_equalizerChanged);
     playbackOutputVolume.addListener(_outputVolumeChanged);
     _equalizerChanged();
@@ -244,6 +244,11 @@ class WindowsMediaPlaybackDeck implements PlaybackDeck {
   static void markUnavailable() => _missing = true;
 
   final String playerId;
+
+  /// Runs before this deck takes the output. libmpv, which may have held the
+  /// device in exclusive mode, closes it only once idle after it stops.
+  final Future<void> Function()? beforeOutput;
+
   final _states = StreamController<PlaybackDeckState>.broadcast();
   final _durations = StreamController<Duration>.broadcast();
   final _positions = StreamController<Duration>.broadcast();
@@ -399,8 +404,16 @@ class WindowsMediaPlaybackDeck implements PlaybackDeck {
   }
 
   @override
-  Future<void> configureOutput() =>
-      _disposed ? Future.value() : _ensureCreated();
+  Future<void> configureOutput() async {
+    if (_disposed) return;
+    // Dolby songs play through the Windows mixer, never in exclusive mode.
+    if (playbackExclusiveOutput.value) {
+      playbackExclusiveStatus.value = ExclusiveOutputStatus.pending;
+    }
+    await beforeOutput?.call();
+    if (_disposed) return;
+    await _ensureCreated();
+  }
 
   double get _volume =>
       (_gain.clamp(0.0, 1.0) * playbackOutputVolume.value).clamp(0.0, 1.0);
@@ -600,12 +613,13 @@ enum _WindowsAudioRoute { mpv, windows, unsupported }
 
 /// Windows' music deck: libmpv, with Dolby songs (E-AC-3 and AC-4, see
 /// [isDolbyAudioFile]) moved to [WindowsMediaPlaybackDeck] so Windows keeps
-/// their Dolby Atmos. Each source picks its engine as it loads. Exclusive
-/// output keeps every song on libmpv, which owns the device then. A song
-/// goes to Windows only when this PC has the decoder for its format
-/// ([windowsDolbySupport]): E-AC-3 without one plays through libmpv,
-/// without Atmos, and AC-4 without one cannot play at all
-/// ([DolbyDecoderMissing]). A song Windows cannot open still falls back to
+/// their Dolby Atmos. Each source picks its engine as it loads. With
+/// exclusive output on, libmpv holds the device for every other song and
+/// lets go of it while a Dolby song plays through the Windows mixer, where
+/// spatial sound renders Atmos. A song goes to Windows only when this PC has
+/// the decoder for its format ([windowsDolbySupport]): E-AC-3 without one
+/// plays through libmpv, without Atmos, and AC-4 without one cannot play at
+/// all ([DolbyDecoderMissing]). A song Windows cannot open still falls back to
 /// libmpv.
 class WindowsDolbyEngineDeck extends SwitchingPlaybackDeck {
   WindowsDolbyEngineDeck({
@@ -684,9 +698,7 @@ class WindowsDolbyEngineDeck extends SwitchingPlaybackDeck {
   }
 
   bool get _engineWanted =>
-      playbackWindowsDolbyEngine.value &&
-      WindowsMediaPlaybackDeck.isAvailable &&
-      !playbackExclusiveOutput.value;
+      playbackWindowsDolbyEngine.value && WindowsMediaPlaybackDeck.isAvailable;
 
   @override
   String get switchName => 'Windows Dolby engine';

@@ -268,6 +268,7 @@ class PlaybackDependencies {
         // never shares one with its successor.
         createWindowsMedia: () => WindowsMediaPlaybackDeck(
           playerId: '$playerId-dolby-${_windowsMediaDecks++}',
+          beforeOutput: () => mpv.outputClosed(),
         ),
       );
     }

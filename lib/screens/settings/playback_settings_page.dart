@@ -962,7 +962,7 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
                       settings.windowsDolbyEngine)
                     _WindowsDolbyLoudnessChoice(
                       loudness: settings.windowsDolbyLoudness,
-                      enabled: !settings.exclusiveOutput,
+                      enabled: true,
                       onChanged: (value) => ref
                           .read(settingsProvider.notifier)
                           .setWindowsDolbyLoudness(value),

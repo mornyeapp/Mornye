@@ -76,7 +76,7 @@ void main() {
     expect(container.read(settingsProvider).windowsDolbyEngine, isFalse);
   });
 
-  testWidgets('notes that exclusive output keeps Dolby songs in the app', (
+  testWidgets('notes that Dolby songs keep Atmos with exclusive output on', (
     tester,
   ) async {
     await _pump(
@@ -85,7 +85,7 @@ void main() {
       settings: const AppSettings(exclusiveOutput: true),
     );
     expect(
-      find.textContaining('Exclusive output is on, so Dolby songs play'),
+      find.textContaining('Dolby song plays through Windows with Atmos'),
       findsOneWidget,
     );
   });
