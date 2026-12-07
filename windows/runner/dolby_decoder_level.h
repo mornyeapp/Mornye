@@ -3,6 +3,8 @@
 
 #include <cstdint>
 
+struct IMFTransform;
+
 // How loud Windows' Dolby decoders play songs.
 //
 // Dolby decoders scale every song to a reference level. Windows' E-AC-3
@@ -32,5 +34,12 @@ void SetDolbyLoudness(DolbyLoudness loudness);
 
 // How many decoders the stand-ins created, for diagnostics.
 uint32_t DolbyDecodersLevelled();
+
+// Makes sure [decoder], a Dolby decoder (AC-4 with [ac4], else E-AC-3)
+// that is already set up, plays at the level the stand-ins give new
+// decoders. An E-AC-3 decoder takes its mode at any time; an AC-4 decoder
+// reads its level only as it is set up, so one that has another level
+// stays at it. Returns whether the decoder plays at that level.
+bool EnsureDolbyDecoderLevel(IMFTransform* decoder, bool ac4);
 
 #endif  // RUNNER_DOLBY_DECODER_LEVEL_H_

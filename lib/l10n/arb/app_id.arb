@@ -12274,6 +12274,8 @@
   "windowsDolbyLoudnessHomeTheater": "Home theater",
   "windowsDolbyLoudnessMatchDescription": "Lagu Dolby diputar kira-kira sekeras kebanyakan musik. Dekoder menaikkan kenyaringannya, terutama AC-4, yang tanpa itu jauh lebih pelan.",
   "windowsDolbyLoudnessHomeTheaterDescription": "Lagu Dolby diputar di level home theater milik Dolby: jauh lebih pelan dari kebanyakan musik, dengan rentang dinamis penuh. Naikkan volume untuk menyamakan.",
+  "windowsDolbyLoudnessNormalized": "Dengan normalisasi kenyaringan hidup, Mornye mengukur tiap lagu Dolby sekali saat Windows memutarnya, lalu memelankannya ke target normalisasi, seperti lagu dengan tag ReplayGain.",
+  "windowsDolbyLoudnessNormalizedHomeTheater": "Normalisasi kenyaringan tidak bisa menaikkan lagu Dolby, jadi di level ini lagu tersebut tetap di bawah targetnya.",
   "downloadSaveFolderCover": "Simpan Cover Album",
   "downloadSaveFolderCoverSubtitle": "Menambahkan cover album ke foldernya sebagai folder.jpg, untuk album yang punya folder sendiri",
   "downloadFolderCoverSize": "Ukuran File Cover Album",

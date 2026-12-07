@@ -10,7 +10,7 @@ import 'package:mornye/services/switching_playback_deck.dart';
 import 'package:mornye/utils/logger.dart';
 
 export 'package:mornye/services/dolby_audio_file.dart'
-    show DolbyCodec, dolbyCodecOf, isDolbyAudioFile;
+    show DolbyCodec, dolbyCodecOf, isDolbyAudioFile, mayHoldDolbyAudio;
 
 final _log = AppLogger('WindowsMediaDeck');
 
@@ -79,6 +79,27 @@ Future<WindowsDolbySupport?> windowsDolbySupport() async {
     return null;
   } on PlatformException catch (error) {
     _log.w('Dolby support unavailable: ${error.code}');
+    return null;
+  }
+}
+
+/// Asks Windows how loud it plays the Dolby song at [path] ([codec] tells
+/// its decoder): it decodes the song at the decoders' level and measures it
+/// (BS.1770 integrated loudness, in LUFS). Takes a few seconds; one song at
+/// a time. Null when Windows could not measure it.
+Future<double?> measureWindowsDolbyLoudness(
+  String path,
+  DolbyCodec codec,
+) async {
+  try {
+    return await WindowsMediaPlaybackDeck._channel.invokeMethod<double>(
+      'measureLoudness',
+      {'path': path, 'codec': codec.name},
+    );
+  } on MissingPluginException {
+    return null;
+  } on PlatformException catch (error) {
+    _log.w('Measuring the Dolby loudness failed: ${error.code}');
     return null;
   }
 }

@@ -7,6 +7,7 @@
 #include <wrl/client.h>
 
 #include <atomic>
+#include <string>
 #include <vector>
 
 using Microsoft::WRL::ComPtr;
@@ -200,3 +201,27 @@ void SetDolbyLoudness(DolbyLoudness loudness) {
 }
 
 uint32_t DolbyDecodersLevelled() { return g_levelled.load(); }
+
+bool EnsureDolbyDecoderLevel(IMFTransform* decoder, bool ac4) {
+  ComPtr<IMFAttributes> attributes;
+  if (decoder == nullptr || FAILED(decoder->GetAttributes(&attributes)) ||
+      !attributes) {
+    return false;
+  }
+  const bool match =
+      g_loudness.load() == static_cast<int>(DolbyLoudness::kMatchMusic);
+  if (!ac4) {
+    const UINT32 wanted = match ? kDdPortable14Mode : kDdLineMode;
+    UINT32 mode = 0;
+    if (SUCCEEDED(attributes->GetUINT32(kDdOperationalMode, &mode)) &&
+        mode == wanted) {
+      return true;
+    }
+    return SUCCEEDED(attributes->SetUINT32(kDdOperationalMode, wanted));
+  }
+  wchar_t level[16] = {};
+  UINT32 length = 0;
+  return SUCCEEDED(attributes->GetString(kAc4OutputLevel, level, 16,
+                                         &length)) &&
+         std::wstring(level) == (match ? L"-14" : L"-31");
+}
