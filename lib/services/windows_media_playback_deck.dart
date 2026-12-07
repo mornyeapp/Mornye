@@ -20,6 +20,23 @@ final _log = AppLogger('WindowsMediaDeck');
 /// song.
 final playbackWindowsDolbyEngine = ValueNotifier<bool>(true);
 
+/// Windows: how loud the Dolby decoders play, 'match' (near -14 LUFS, like
+/// most music) or 'homeTheater' (Dolby's -31 LUFS reference). Windows
+/// applies it as songs load and reloads the Dolby song that is playing.
+final playbackWindowsDolbyLoudness = ValueNotifier<String>('match')
+  ..addListener(_sendWindowsDolbyLoudness);
+
+void _sendWindowsDolbyLoudness() {
+  if (defaultTargetPlatform != TargetPlatform.windows) return;
+  unawaited(
+    WindowsMediaPlaybackDeck._channel
+        .invokeMethod<void>('setLoudness', {
+          'loudness': playbackWindowsDolbyLoudness.value,
+        })
+        .catchError((Object error) => _log.w('Dolby loudness: $error')),
+  );
+}
+
 /// What this PC offers [WindowsMediaPlaybackDeck] for Dolby songs.
 @immutable
 class WindowsDolbySupport {
@@ -27,6 +44,7 @@ class WindowsDolbySupport {
     required this.dolbyDigitalPlus,
     required this.ac4,
     required this.spatialSound,
+    this.loudness = false,
   });
 
   /// A Dolby Digital Plus (E-AC-3) decoder, which Windows includes.
@@ -38,6 +56,9 @@ class WindowsDolbySupport {
   /// A spatial sound format is on for the default output, so Atmos is
   /// rendered rather than only the channel mix.
   final bool spatialSound;
+
+  /// Windows lets Mornye set how loud its Dolby decoders play.
+  final bool loudness;
 }
 
 /// Asks Windows which Dolby decoders it has and whether spatial sound is on.
@@ -52,6 +73,7 @@ Future<WindowsDolbySupport?> windowsDolbySupport() async {
       dolbyDigitalPlus: reply['dolbyDigitalPlus'] == true,
       ac4: reply['ac4'] == true,
       spatialSound: reply['spatialSound'] == true,
+      loudness: reply['loudness'] == true,
     );
   } on MissingPluginException {
     return null;

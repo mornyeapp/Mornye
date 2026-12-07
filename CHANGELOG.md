@@ -30,6 +30,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 
 ### Improved
 
+- **Dolby songs as loud as the rest of your music on Windows**: Songs in Dolby formats played through Windows used to come out much quieter than other music. A new *Dolby loudness* choice under *Dolby Atmos through Windows* plays them about as loud as most music, or at Dolby's quieter home theater level with the full dynamic range. Volume normalization now levels them too, and they keep Atmos with exclusive output on. Thanks @xCrypti.
 - **Restoring keeps your download history**: When a backup holds download history, you can now merge it with the history already on the device instead of replacing it. Merge is the first choice: your downloads stay, and entries that are also in the backup take the backup's details. *Replace current history* works as before.
 - **Previous and next on smaller player widgets**: The Android widget showed only the play button unless it was about as wide as the screen. It now carries previous, play and next at 3 by 2 and 2 by 2 cells, and at 4 by 2 on launchers with five columns. Only a widget too narrow for three buttons keeps the play button alone.
 - **Audio info names the device that plays**: Audio info now shows the output in use and the volume and gain applied to the song, also when a computer sends the song to a device other than its default one.
