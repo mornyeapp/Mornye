@@ -28,6 +28,7 @@ import 'package:mornye/services/link/features/link_phone_player.dart';
 import 'package:mornye/services/link/features/link_phone_receiver.dart';
 import 'package:mornye/services/link/features/link_phone_sender.dart';
 import 'package:mornye/services/link/features/link_phone_session.dart';
+import 'package:mornye/services/link/features/link_upload_transcode.dart';
 import 'package:mornye/services/link/features/link_remote_playback.dart';
 import 'package:mornye/services/link/features/link_save_offline.dart';
 import 'package:mornye/services/link/features/link_track_resolver.dart';
@@ -96,6 +97,9 @@ final linkTrackResolverProvider = Provider<LinkTrackResolver>(
 final linkPhoneFilesProvider = Provider<LinkPhoneFiles>(
   (ref) => LinkPhoneFiles(
     acquireTransfer: NotificationService().acquireLinkTransferWork,
+    transcoder: FFmpegLinkUploadTranscoder(),
+    // Read at each upload, so a change applies to the next song.
+    compress: () => ref.read(linkPhoneOptionsProvider).compressUploads,
   ),
 );
 
