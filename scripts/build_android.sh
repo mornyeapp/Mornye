@@ -96,6 +96,9 @@ if [[ "$FLUTTER_VERSION" != "$PINNED_FLUTTER_VERSION" ]]; then
 fi
 "${DART_COMMAND[@]}" scripts/prepare_flutter_sdk.dart
 BUILD_GIT_COMMIT="$(git rev-parse --short=8 HEAD)"
+if [[ "${MORNYE_CUSTOM_BUILD:-false}" == "true" || "${MORNYE_CUSTOM_BUILD:-0}" == "1" ]]; then
+  FLUTTER_ARGS+=(--dart-define=MORNYE_CUSTOM_BUILD=true)
+fi
 "${FLUTTER_COMMAND[@]}" build apk \
   --release \
   --obfuscate \
