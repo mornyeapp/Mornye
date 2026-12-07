@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:audio_service/audio_service.dart' show MediaItem;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/services/link/features/link_phone_files.dart';
+import 'package:mornye/services/link/features/link_upload_transcode.dart';
 import 'package:mornye/services/link/link_protocol.dart';
 
 import 'support/link_fakes.dart';
@@ -196,4 +197,183 @@ void main() {
       );
     });
   });
+
+  group('compressed uploads', () {
+    /// A transcoder that makes an M4A copy of [bytes] in the test folder,
+    /// counting its calls; [fails] throws instead, [skips] keeps the song.
+    _FakeTranscoder transcoder({
+      List<int> bytes = const [7, 7],
+      bool fails = false,
+      bool skips = false,
+    }) => _FakeTranscoder(dir, bytes, fails: fails, skips: skips);
+
+    Future<LinkPhoneFile> flac(
+      LinkPhoneFiles files, [
+      String name = 'a',
+    ]) async {
+      final path = '${dir.path}/$name.flac';
+      await File(path).writeAsBytes([1, 2, 3, 4, 5]);
+      return (await files.fileFor(item(path)))!;
+    }
+
+    test('sends the smaller copy under the id and its extension', () async {
+      final fake = transcoder();
+      final files = LinkPhoneFiles(transcoder: fake, compress: () => true);
+      final file = await flac(files);
+      final client = FakeLinkClient();
+      final starts = <LinkUploadStart>[];
+      final progress = <(int, int)>[];
+      await files.upload(
+        client,
+        file,
+        onStart: starts.add,
+        onProgress: (sent, total) => progress.add((sent, total)),
+      );
+      expect(fake.converted, ['${dir.path}/a.flac']);
+      // The id stays the original file's, so the desktop still finds it.
+      expect(client.uploads.single.name, '${file.fileId}.m4a');
+      expect(client.uploads.single.bytes, [7, 7]);
+      expect(starts.single.name, '${file.fileId}.m4a');
+      expect(starts.single.size, 2);
+      expect(progress.last, (2, 2));
+      // The copy is gone, the song stays.
+      expect(fake.made.single.existsSync(), isFalse);
+      expect(File('${dir.path}/a.flac').existsSync(), isTrue);
+    });
+
+    test('says whether the copy, not the original, starts early', () async {
+      List<int> box(String type, int length) => [
+        ...[0, 0, (length + 8) >> 8, (length + 8) & 0xff],
+        ...type.codeUnits,
+        ...List.filled(length, 0),
+      ];
+      Future<LinkUploadStart> start(List<int> copy) async {
+        final files = LinkPhoneFiles(
+          transcoder: transcoder(bytes: copy),
+          compress: () => true,
+        );
+        late LinkUploadStart started;
+        await files.upload(
+          FakeLinkClient(),
+          await flac(files),
+          onStart: (value) => started = value,
+        );
+        return started;
+      }
+
+      final fast = await start([
+        ...box('ftyp', 8),
+        ...box('moov', 16),
+        ...box('mdat', 64),
+      ]);
+      expect(fast.streamable, isTrue);
+      expect(fast.size, 112);
+      final late = await start([
+        ...box('ftyp', 8),
+        ...box('mdat', 64),
+        ...box('moov', 16),
+      ]);
+      expect(late.streamable, isFalse);
+    });
+
+    test('sends lossless while the choice is off', () async {
+      var compress = false;
+      final fake = transcoder();
+      final files = LinkPhoneFiles(transcoder: fake, compress: () => compress);
+      final file = await flac(files);
+      final client = FakeLinkClient();
+      await files.upload(client, file);
+      expect(fake.converted, isEmpty);
+      expect(client.uploads.single.name, '${file.fileId}.flac');
+      expect(client.uploads.single.bytes, [1, 2, 3, 4, 5]);
+
+      // The choice is read at each upload.
+      compress = true;
+      await files.upload(client, file);
+      expect(client.uploads.last.name, '${file.fileId}.m4a');
+    });
+
+    test('a song the transcoder keeps goes as it is', () async {
+      final files = LinkPhoneFiles(
+        transcoder: transcoder(skips: true),
+        compress: () => true,
+      );
+      final file = await flac(files);
+      final client = FakeLinkClient();
+      await files.upload(client, file);
+      expect(client.uploads.single.name, '${file.fileId}.flac');
+    });
+
+    test('a failed conversion still sends the song, lossless', () async {
+      final files = LinkPhoneFiles(
+        transcoder: transcoder(fails: true),
+        compress: () => true,
+      );
+      final file = await flac(files);
+      final client = FakeLinkClient();
+      await files.upload(client, file);
+      expect(client.uploads.single.name, '${file.fileId}.flac');
+      expect(client.uploads.single.bytes, [1, 2, 3, 4, 5]);
+    });
+
+    test('removes the copy when the upload fails', () async {
+      final fake = transcoder();
+      final files = LinkPhoneFiles(transcoder: fake, compress: () => true);
+      final file = await flac(files);
+      final client = FakeLinkClient()
+        ..onUpload = (_) => const LinkException('unavailable', 'Offline');
+      await expectLater(
+        files.upload(client, file),
+        throwsA(isA<LinkException>()),
+      );
+      expect(fake.made.single.existsSync(), isFalse);
+    });
+
+    test('converts the copy of a content URI and removes both', () async {
+      final copy = '${dir.path}/saf_1.flac';
+      final fake = transcoder();
+      final files = LinkPhoneFiles(
+        copyContentUri: (uri) async {
+          await File(copy).writeAsBytes([9, 9, 9]);
+          return copy;
+        },
+        transcoder: fake,
+        compress: () => true,
+      );
+      final file = (await files.fileFor(item('content://media/9')))!;
+      final client = FakeLinkClient();
+      await files.upload(client, file);
+      expect(fake.converted, [copy]);
+      expect(client.uploads.single.name, '${file.fileId}.m4a');
+      expect(File(copy).existsSync(), isFalse);
+      expect(fake.made.single.existsSync(), isFalse);
+    });
+  });
+}
+
+class _FakeTranscoder implements LinkUploadTranscoder {
+  _FakeTranscoder(
+    this.dir,
+    this.bytes, {
+    required this.fails,
+    required this.skips,
+  });
+
+  final Directory dir;
+  final List<int> bytes;
+  final bool fails;
+  final bool skips;
+  final converted = <String>[];
+  final made = <File>[];
+
+  @override
+  Future<LinkUploadCopy?> convert(File source, String extension) async {
+    converted.add(source.path);
+    if (fails) throw const FileSystemException('ffmpeg failed');
+    if (skips) return null;
+    final copy = File('${dir.path}/copy_${made.length}.m4a');
+    await copy.writeAsBytes(bytes);
+    made.add(copy);
+    return (file: copy, extension: 'm4a');
+  }
 }

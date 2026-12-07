@@ -15,6 +15,32 @@ void main() {
     expect(options.loaded, isTrue);
     expect(options.showComputerSongs, isTrue);
     expect(options.shareSongs, isTrue);
+    // Songs go lossless unless the listener asks for smaller copies.
+    expect(options.compressUploads, isFalse);
+  });
+
+  test('compressed uploads persist', () async {
+    SharedPreferences.setMockInitialValues({});
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    final notifier = container.read(linkPhoneOptionsProvider.notifier);
+    await notifier.ensureLoaded();
+    notifier.setCompressUploads(true);
+    expect(container.read(linkPhoneOptionsProvider).compressUploads, isTrue);
+    await pumpEventQueue();
+    expect(
+      (await SharedPreferences.getInstance()).getBool(
+        LinkPhoneOptionsNotifier.compressUploadsKey,
+      ),
+      isTrue,
+    );
+
+    final restored = ProviderContainer();
+    addTearDown(restored.dispose);
+    await restored.read(linkPhoneOptionsProvider.notifier).ensureLoaded();
+    final options = restored.read(linkPhoneOptionsProvider);
+    expect(options.compressUploads, isTrue);
+    expect(options.shareSongs, isTrue);
   });
 
   test(

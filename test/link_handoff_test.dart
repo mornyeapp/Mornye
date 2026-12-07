@@ -7,6 +7,7 @@ import 'package:mornye/services/link/features/link_handoff.dart';
 import 'package:mornye/services/link/features/link_phone_files.dart';
 import 'package:mornye/services/link/features/link_phone_player.dart';
 import 'package:mornye/services/link/features/link_track_resolver.dart';
+import 'package:mornye/services/link/features/link_upload_transcode.dart';
 import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/services/playable_media.dart';
 
@@ -347,6 +348,44 @@ void main() {
         [size, 1],
       );
       expect(client.posts.last.op, LinkOps.handoffAppend);
+    });
+
+    test('a compressed song starts once enough of its copy is sent', () async {
+      const size = 4 << 20;
+      const copySize = 1 << 20;
+      final a = await song('a', bytes: List.filled(size, 1));
+      final player = FakePhonePlayer(
+        LinkPhoneSnapshot(queue: [a], index: 0, playing: true),
+      );
+      final client = desktop([0]);
+      final rest = Completer<void>();
+      client.whileUploading = (name, length, sent) async {
+        sent(600 * 1024);
+        await rest.future;
+        sent(length);
+      };
+      files = LinkPhoneFiles(
+        copyContentUri: (_) async => null,
+        transcoder: _CopyTranscoder(dir, copySize),
+        compress: () => true,
+      );
+      final progress = <(int, int)>[];
+      await withFiles(
+        client,
+        player,
+      ).playOnDesktop(onSending: (sent, total) => progress.add((sent, total)));
+
+      final fileId = linkFileIdFor(a.extras!['source'] as String, size);
+      // The desktop waits for the copy, under its own name and size.
+      expect(client.posts[1].body['arriving'], [
+        {'name': '$fileId.m4a', 'size': copySize},
+      ]);
+      expect(progress.single, (600 * 1024, linkStartBytes(copySize, 0)));
+      expect(player.calls, ['pause']);
+      rest.complete();
+      await until(() => client.uploads.isNotEmpty);
+      expect(client.uploads.single.name, '$fileId.m4a');
+      expect(client.uploads.single.bytes, hasLength(copySize));
     });
 
     test('a song resumed deep in waits for the bytes up to there', () async {
@@ -814,4 +853,28 @@ void main() {
       expect(player.played!.items.single.isNetwork, isTrue);
     });
   });
+}
+
+/// Converts any song to an M4A copy of [size] bytes whose index comes
+/// first, so the desktop can start it early.
+class _CopyTranscoder implements LinkUploadTranscoder {
+  _CopyTranscoder(this.dir, this.size);
+
+  final Directory dir;
+  final int size;
+  var _count = 0;
+
+  @override
+  Future<LinkUploadCopy?> convert(File source, String extension) async {
+    final copy = File('${dir.path}/copy_${_count++}.m4a');
+    await copy.writeAsBytes([
+      ...[0, 0, 0, 16],
+      ...'ftyp'.codeUnits,
+      ...List.filled(8, 0),
+      ...[0, 0, 0, 8],
+      ...'moov'.codeUnits,
+      ...List.filled(size - 24, 0),
+    ]);
+    return (file: copy, extension: 'm4a');
+  }
 }

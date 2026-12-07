@@ -14348,6 +14348,14 @@
   "@linkShareSongsSubtitle": {
     "description": "Switch subtitle for showing this phone's songs on the paired computer or phone"
   },
+  "linkCompressUploadsTitle": "Send smaller copies of lossless songs",
+  "@linkCompressUploadsTitle": {
+    "description": "Switch title: lossless songs this phone sends to a paired computer are converted to AAC first"
+  },
+  "linkCompressUploadsSubtitle": "FLAC, ALAC, WAV and AIFF songs go to the computer as AAC 256 kbps, which arrive sooner. Off sends them lossless",
+  "@linkCompressUploadsSubtitle": {
+    "description": "Switch subtitle for sending lossless songs to the computer as compressed AAC copies"
+  },
   "linkShowComputerSongsTitle": "Show songs from paired devices",
   "@linkShowComputerSongsTitle": {
     "description": "Switch title: songs from paired computers and phones appear in this phone's Library"

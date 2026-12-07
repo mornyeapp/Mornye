@@ -495,6 +495,15 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
                         ? optionsNotifier.setShareSongs
                         : null,
                   ),
+                  SettingsSwitchItem(
+                    icon: Icons.compress,
+                    title: l10n.linkCompressUploadsTitle,
+                    subtitle: l10n.linkCompressUploadsSubtitle,
+                    value: options.compressUploads,
+                    onChanged: options.loaded
+                        ? optionsNotifier.setCompressUploads
+                        : null,
+                  ),
                   // Always on, so a row to read, not a switch.
                   SettingsItem(
                     key: const ValueKey('link-sync-library'),
