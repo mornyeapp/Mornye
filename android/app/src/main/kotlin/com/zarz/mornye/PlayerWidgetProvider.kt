@@ -15,6 +15,7 @@ import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Shader
+import android.net.Uri
 import android.os.Bundle
 import android.os.Build
 import android.os.Handler
@@ -50,7 +51,13 @@ class PlayerWidgetProvider : AppWidgetProvider() {
 
     override fun onDeleted(context: Context, ids: IntArray) {
         val editor = preferences(context).edit()
-        ids.forEach { editor.remove("theme_$it").remove("artist_$it") }
+        ids.forEach {
+            editor.remove("theme_$it")
+                .remove("artist_$it")
+                .remove("style_$it")
+                .remove("opacity_$it")
+                .remove("queue_$it")
+        }
         editor.apply()
         val count = AppWidgetManager.getInstance(context)
             .getAppWidgetIds(ComponentName(context, PlayerWidgetProvider::class.java))
@@ -61,8 +68,12 @@ class PlayerWidgetProvider : AppWidgetProvider() {
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
         if (intent.action != ACTION) return
-        val command = intent.getStringExtra(COMMAND) ?: return
-        if (command !in setOf("toggle", "next", "previous")) return
+        val rawCommand = intent.getStringExtra(COMMAND) ?: return
+        val queueIndex = intent.getIntExtra(QUEUE_INDEX, -1)
+        val command = if (rawCommand == "queue_item" && queueIndex >= 0) {
+            "queue:$queueIndex"
+        } else rawCommand
+        if (command !in setOf("toggle", "next", "previous") && !command.startsWith("queue:")) return
         val pending = goAsync()
         if (!PlayerWidgetBridge.command(command) { pending.finish() }) {
             // A killed process has no audio engine. A widget click may launch
@@ -89,6 +100,7 @@ class PlayerWidgetProvider : AppWidgetProvider() {
     companion object {
         const val ACTION = "com.zarz.mornye.PLAYER_WIDGET_ACTION"
         const val COMMAND = "player_widget_command"
+        const val QUEUE_INDEX = "player_widget_queue_index"
         private const val DISABLED_ALPHA = 0.38f
         fun preferences(context: Context) = context.getSharedPreferences("player_widget", Context.MODE_PRIVATE)
 
@@ -116,9 +128,15 @@ class PlayerWidgetProvider : AppWidgetProvider() {
                 val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 280)
                 val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 150)
                 manager.updateAppWidget(id, render(
-                    context, state, cover, prefs.getString("theme_$id", "artwork"),
-                    prefs.getBoolean("artist_$id", true), width, height,
+                    context, id, state, cover, prefs.getString("theme_$id", "artwork"),
+                    prefs.getString("style_$id", "standard") ?: "standard",
+                    prefs.getInt("opacity_$id", 100),
+                    prefs.getBoolean("artist_$id", true),
+                    prefs.getBoolean("queue_$id", false), width, height,
                 ))
+                if (prefs.getBoolean("queue_$id", false)) {
+                    manager.notifyAppWidgetViewDataChanged(id, R.id.player_widget_queue)
+                }
             }
             cover?.recycle()
         }
@@ -132,8 +150,9 @@ class PlayerWidgetProvider : AppWidgetProvider() {
 
         /** Builds one widget instance; the configuration screen reuses it as a live preview. */
         fun render(
-            context: Context, state: JSONObject, cover: Bitmap?, theme: String?,
-            showArtist: Boolean, width: Int, height: Int,
+            context: Context, widgetId: Int, state: JSONObject, cover: Bitmap?, theme: String?,
+            style: String, opacity: Int, showArtist: Boolean, showQueue: Boolean,
+            width: Int, height: Int,
         ): RemoteViews {
             val active = state.optBoolean("canPlay")
             val playing = state.optBoolean("playing")
@@ -146,6 +165,9 @@ class PlayerWidgetProvider : AppWidgetProvider() {
             val wide = width >= 340 && height < 240
             val compact = !wide && (width < 200 || height < 240)
             val layout = when {
+                showQueue -> R.layout.widget_player_queue
+                style == "cd" && compact -> R.layout.widget_player_cd_compact
+                style == "cd" -> R.layout.widget_player_cd
                 wide -> R.layout.widget_player_wide
                 compact -> R.layout.widget_player_compact
                 else -> R.layout.widget_player
@@ -153,14 +175,16 @@ class PlayerWidgetProvider : AppWidgetProvider() {
             val views = RemoteViews(context.packageName, layout)
             val colors = palette(context, theme, seed(state))
             views.setInt(R.id.player_widget_background, "setColorFilter", colors.container)
+            views.setInt(R.id.player_widget_background, "setImageAlpha", (opacity.coerceIn(0, 100) * 255) / 100)
             views.setTextViewText(R.id.player_widget_title, state.optString("title").ifEmpty { context.getString(R.string.player_widget_name) })
             views.setTextViewText(R.id.player_widget_artist, if (active) state.optString("artist") else context.getString(R.string.player_widget_empty))
             views.setViewVisibility(R.id.player_widget_artist, if (showArtist) View.VISIBLE else View.GONE)
             // Over a full-bleed cover the text sits on a dark scrim.
-            val overCover = compact && cover != null
+            val overCover = compact && !showQueue && style != "cd" && cover != null
             views.setTextColor(R.id.player_widget_title, if (overCover) Color.WHITE else colors.onContainer)
             views.setTextColor(R.id.player_widget_artist, if (overCover) 0xd9ffffff.toInt() else colors.onContainerVariant)
             views.setImageViewBitmap(R.id.player_widget_art, when {
+                style == "cd" -> cdCover(cover, colors)
                 compact -> filledCover(context, cover, width, height, density, corner, colors)
                 cover != null -> roundedCover(cover)
                 else -> placeholder(context, colors)
@@ -195,11 +219,27 @@ class PlayerWidgetProvider : AppWidgetProvider() {
             views.setImageViewResource(R.id.player_widget_play_shape, if (playing) R.drawable.widget_shape_squircle else R.drawable.widget_shape_pill)
             bind(R.id.player_widget_play, R.id.player_widget_play_shape, R.id.player_widget_play_icon,
                 if (playing) R.drawable.ic_widget_pause else R.drawable.ic_widget_play, colors.primary, colors.onPrimary, "toggle")
-            if (!compact) {
+            if (!compact || showQueue) {
                 bind(R.id.player_widget_previous, R.id.player_widget_previous_shape, R.id.player_widget_previous_icon,
                     R.drawable.ic_widget_previous, colors.tonal, colors.onTonal, "previous")
                 bind(R.id.player_widget_next, R.id.player_widget_next_shape, R.id.player_widget_next_icon,
                     R.drawable.ic_widget_next, colors.tonal, colors.onTonal, "next")
+            }
+            if (showQueue) {
+                val adapter = Intent(context, PlayerWidgetQueueService::class.java).apply {
+                    putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
+                    data = Uri.parse("${context.packageName}://player-widget-queue/$widgetId")
+                }
+                views.setRemoteAdapter(R.id.player_widget_queue, adapter)
+                views.setEmptyView(R.id.player_widget_queue, R.id.player_widget_queue_empty)
+                val template = PendingIntent.getBroadcast(
+                    context, 8300 + widgetId,
+                    Intent(context, PlayerWidgetProvider::class.java)
+                        .setAction(ACTION)
+                        .putExtra(COMMAND, "queue_item"),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
+                )
+                views.setPendingIntentTemplate(R.id.player_widget_queue, template)
             }
             views.setContentDescription(R.id.player_widget_play, context.getString(if (playing) R.string.player_widget_pause else R.string.player_widget_play))
             views.setOnClickPendingIntent(R.id.player_widget_root, launchIntent(context, "open"))
@@ -275,6 +315,39 @@ class PlayerWidgetProvider : AppWidgetProvider() {
                 shader = BitmapShader(scaled, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
             })
             if (scaled !== source) scaled.recycle()
+            return result
+        }
+
+        /** A static CD-inspired layout: reflective disc rings around the album cover. */
+        private fun cdCover(source: Bitmap?, colors: Palette): Bitmap {
+            val size = 384
+            val result = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(result)
+            val center = size / 2f
+            val outer = center - 4f
+            canvas.drawCircle(center, center, outer, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = LinearGradient(0f, 0f, size.toFloat(), size.toFloat(),
+                    intArrayOf(0xfff4f3f7.toInt(), 0xff777982.toInt(), 0xffe4e2e8.toInt(), 0xff575a63.toInt()),
+                    null, Shader.TileMode.CLAMP)
+            })
+            for (radius in listOf(outer * 0.88f, outer * 0.83f, outer * 0.77f)) {
+                canvas.drawCircle(center, center, radius, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.WHITE
+                    alpha = if (radius > outer * 0.85f) 36 else 20
+                    style = Paint.Style.STROKE
+                    strokeWidth = 2f
+                })
+            }
+            val label = outer * 0.54f
+            val scaled = source?.let { Bitmap.createScaledBitmap(it, 192, 192, true) }
+            val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = colors.tonal
+                shader = scaled?.let { BitmapShader(it, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP) }
+            }
+            canvas.drawCircle(center, center, label, labelPaint)
+            scaled?.recycle()
+            canvas.drawCircle(center, center, label * 0.16f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xff30323a.toInt() })
+            canvas.drawCircle(center, center, label * 0.07f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xffd8d9de.toInt() })
             return result
         }
 

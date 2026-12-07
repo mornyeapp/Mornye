@@ -13,4 +13,11 @@
     <string name="player_widget_save">Simpan widget</string>
     <string name="player_widget_customize">Pilih tampilan widget ini di layar utama.</string>
     <string name="player_widget_style">Gaya</string>
+    <string name="player_widget_layout">Tata letak pemutar</string>
+    <string name="player_widget_standard">Standar</string>
+    <string name="player_widget_cd">Pemutar CD</string>
+    <string name="player_widget_opacity">Opasitas latar</string>
+    <string name="player_widget_show_queue">Tampilkan antrean putar</string>
+    <string name="player_widget_up_next">BERIKUTNYA</string>
+    <string name="player_widget_queue_empty">Tidak ada lagu berikutnya</string>
 </resources>

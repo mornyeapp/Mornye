@@ -55,6 +55,9 @@ class PlayerWidgetService {
       }
       if (call.method != 'command' || call.arguments is! String) return false;
       final command = call.arguments as String;
+      final queueIndex = command.startsWith('queue:')
+          ? int.tryParse(command.substring('queue:'.length))
+          : null;
       if (!const {
         'play',
         'pause',
@@ -62,7 +65,7 @@ class PlayerWidgetService {
         'next',
         'previous',
         'open',
-      }.contains(command)) {
+      }.contains(command) && (queueIndex == null || queueIndex < 0)) {
         return false;
       }
       final operation = _commands.then((_) async {
@@ -153,6 +156,9 @@ class PlayerWidgetService {
           )
           .listen((_) => unawaited(publish())),
     );
+    _subscriptions.add(
+      handler.queue.listen((_) => unawaited(publish())),
+    );
   }
 
   Future<void> _updateArtwork(Uri? uri, int generation) async {
@@ -186,6 +192,11 @@ class PlayerWidgetService {
       'canNext': state.controls.any(
         (control) => control.action == MediaAction.skipToNext,
       ),
+      'queue': handler.queue.value.take(50).map((item) => {
+        'id': item.id,
+        'title': item.title,
+        'artist': item.artist,
+      }).toList(growable: false),
       'artworkKey': _artwork == null ? '' : _artUri.toString(),
       'background': _artwork?.background ?? 0xff292433,
     };

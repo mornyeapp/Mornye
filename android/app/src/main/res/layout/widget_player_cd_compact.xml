@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Compact CD version keeps the disc artwork and a quick play control. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/player_widget_root" android:layout_width="match_parent" android:layout_height="match_parent">
+    <ImageView android:id="@+id/player_widget_background" android:layout_width="match_parent" android:layout_height="match_parent"
+        android:scaleType="fitXY" android:src="@drawable/widget_shape_container" android:tint="@color/widgetBackground" android:importantForAccessibility="no" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center_horizontal"
+        android:orientation="vertical" android:padding="8dp">
+        <ImageView android:id="@+id/player_widget_art" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+            android:adjustViewBounds="true" android:maxWidth="82dp" android:maxHeight="82dp" android:scaleType="fitCenter" android:src="@drawable/widget_art_placeholder" android:importantForAccessibility="no" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                <TextView android:id="@+id/player_widget_title" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:ellipsize="end" android:fontFamily="sans-serif-medium" android:includeFontPadding="false" android:singleLine="true"
+                    android:text="@string/player_widget_name" android:textColor="@color/widgetTextPrimary" android:textSize="13sp" android:textStyle="bold" />
+                <TextView android:id="@+id/player_widget_artist" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:ellipsize="end" android:fontFamily="sans-serif" android:singleLine="true"
+                    android:text="@string/player_widget_empty" android:textColor="@color/widgetTextSecondary" android:textSize="11sp" />
+            </LinearLayout>
+            <FrameLayout android:id="@+id/player_widget_play" android:layout_width="40dp" android:layout_height="40dp"
+                android:layout_marginStart="6dp" android:contentDescription="@string/player_widget_play">
+                <ImageView android:id="@+id/player_widget_play_shape" android:layout_width="match_parent" android:layout_height="match_parent"
+                    android:scaleType="fitXY" android:src="@drawable/widget_shape_pill" android:tint="@color/widgetAccent" android:importantForAccessibility="no" />
+                <ImageView android:id="@+id/player_widget_play_icon" android:layout_width="21dp" android:layout_height="21dp" android:layout_gravity="center"
+                    android:src="@drawable/ic_widget_play" android:tint="@color/widgetOnAccent" android:importantForAccessibility="no" />
+            </FrameLayout>
+        </LinearLayout>
+    </LinearLayout>
+</FrameLayout>

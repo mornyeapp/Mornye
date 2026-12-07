@@ -13,4 +13,11 @@
     <string name="player_widget_save">Save widget</string>
     <string name="player_widget_customize">Choose how this widget looks on your home screen.</string>
     <string name="player_widget_style">Style</string>
+    <string name="player_widget_layout">Player layout</string>
+    <string name="player_widget_standard">Standard</string>
+    <string name="player_widget_cd">CD player</string>
+    <string name="player_widget_opacity">Background opacity</string>
+    <string name="player_widget_show_queue">Show playback queue</string>
+    <string name="player_widget_up_next">UP NEXT</string>
+    <string name="player_widget_queue_empty">No upcoming tracks</string>
 </resources>

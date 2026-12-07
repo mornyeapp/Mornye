@@ -295,6 +295,11 @@ void main() {
                   ),
                 );
               }
+            } else if (command.startsWith('queue:')) {
+              final index = int.tryParse(command.substring('queue:'.length));
+              if (index != null && index >= 0) {
+                await handler.skipToQueueItem(index);
+              }
             } else {
               await PlayerWidgetService.control(handler, command);
             }

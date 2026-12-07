@@ -10,11 +10,21 @@ enum PlayerWidgetAppearance: String, AppEnum {
     ]
 }
 
+enum PlayerWidgetLayout: String, AppEnum {
+    case standard, cd
+    static var typeDisplayRepresentation: TypeDisplayRepresentation = "Player layout"
+    static var caseDisplayRepresentations: [Self: DisplayRepresentation] = [
+        .standard: "Standard", .cd: "CD player",
+    ]
+}
+
 struct PlayerWidgetConfiguration: WidgetConfigurationIntent {
-    static var title: LocalizedStringResource = "Player appearance"
-    static var description = IntentDescription("Choose the colors and details shown in your music widget.")
+    static var title: LocalizedStringResource = "Player widget settings"
+    static var description = IntentDescription("Choose the layout, colors, and details shown in your music widget.")
+    @Parameter(title: "Player layout", default: .standard) var layout: PlayerWidgetLayout
     @Parameter(title: "Appearance", default: .artwork) var appearance: PlayerWidgetAppearance
     @Parameter(title: "Show artist name", default: true) var showArtist: Bool
+    @Parameter(title: "Background opacity", default: 100) var backgroundOpacity: Int
 }
 
 struct PlayerEntry: TimelineEntry {
@@ -59,7 +69,7 @@ struct PlayerWidgetView: View {
         GeometryReader { bounds in
             if family == .systemMedium {
                 HStack(spacing: 16) {
-                    artwork.frame(width: min(116, bounds.size.height), height: min(116, bounds.size.height))
+                    playerArtwork.frame(width: min(116, bounds.size.height), height: min(116, bounds.size.height))
                     VStack(alignment: .leading, spacing: 8) {
                         metadata
                         Spacer(minLength: 0)
@@ -68,14 +78,14 @@ struct PlayerWidgetView: View {
                 }
             } else if family == .systemLarge {
                 VStack(alignment: .leading, spacing: 12) {
-                    artwork.frame(maxWidth: .infinity, maxHeight: .infinity)
+                    playerArtwork.frame(maxWidth: .infinity, maxHeight: .infinity)
                     metadata
                     controls
                 }
             } else {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(alignment: .top) {
-                        artwork.frame(width: max(44, bounds.size.height - 76), height: max(44, bounds.size.height - 76))
+                        playerArtwork.frame(width: max(44, bounds.size.height - 76), height: max(44, bounds.size.height - 76))
                         Spacer(minLength: 4)
                         Image(systemName: "music.note").font(.system(size: 19, weight: .semibold)).opacity(0.8)
                     }
@@ -91,6 +101,7 @@ struct PlayerWidgetView: View {
         .foregroundStyle(foreground)
         .containerBackground(for: .widget) {
             LinearGradient(colors: [background.opacity(0.88), background], startPoint: .topLeading, endPoint: .bottomTrailing)
+                .opacity(Double(min(max(entry.configuration.backgroundOpacity, 0), 100)) / 100)
         }
         .widgetURL(URL(string: "mornye://player"))
     }
@@ -105,6 +116,39 @@ struct PlayerWidgetView: View {
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .accessibilityHidden(true)
+    }
+
+    @ViewBuilder
+    private var playerArtwork: some View {
+        if entry.configuration.layout == .cd {
+            cdArtwork
+        } else {
+            artwork
+        }
+    }
+
+    private var cdArtwork: some View {
+        GeometryReader { bounds in
+            let side = min(bounds.size.width, bounds.size.height)
+            ZStack {
+                Circle().fill(LinearGradient(
+                    colors: [Color(red: 0.96, green: 0.96, blue: 0.99), Color(red: 0.39, green: 0.41, blue: 0.47), Color(red: 0.88, green: 0.88, blue: 0.92), Color(red: 0.34, green: 0.36, blue: 0.42)],
+                    startPoint: .topLeading, endPoint: .bottomTrailing
+                ))
+                Circle().stroke(.white.opacity(0.48), lineWidth: max(1, side * 0.012)).padding(side * 0.12)
+                Circle().stroke(.white.opacity(0.32), lineWidth: max(1, side * 0.01)).padding(side * 0.19)
+                Circle().stroke(.black.opacity(0.18), lineWidth: max(1, side * 0.008)).padding(side * 0.25)
+                artwork.frame(width: side * 0.56, height: side * 0.56).clipShape(Circle())
+                Circle().fill(Color.black.opacity(0.82)).frame(width: side * 0.09, height: side * 0.09)
+                Circle().fill(Color.white.opacity(0.82)).frame(width: side * 0.03, height: side * 0.03)
+                Circle().trim(from: 0.04, to: 0.4)
+                    .stroke(LinearGradient(colors: [.white.opacity(0.72), .white.opacity(0.02)], startPoint: .top, endPoint: .bottom), style: StrokeStyle(lineWidth: max(2, side * 0.035), lineCap: .round))
+                    .rotationEffect(.degrees(-42)).padding(side * 0.035)
+            }
+            .frame(width: side, height: side)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
         .accessibilityHidden(true)
     }
 
