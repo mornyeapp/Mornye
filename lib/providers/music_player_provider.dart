@@ -157,6 +157,10 @@ Future<UnifiedLibraryItem?> _libraryItemForMedia(
 /// playback started from a file path rather than a Library row ID.
 final playerCollectionTrackProvider = FutureProvider.autoDispose
     .family<Track, MediaItem>((ref, item) async {
+      final covers = ref
+          .watch(musicPlayerRuntimeProvider)
+          .dependencies
+          .coverStore;
       final match = await _libraryItemForMedia(
         ref,
         id: item.id,
@@ -164,11 +168,7 @@ final playerCollectionTrackProvider = FutureProvider.autoDispose
         title: item.title,
         artist: item.artist ?? '',
       );
-      return collectionTrackForMedia(
-        item,
-        match,
-        covers: ref.watch(musicPlayerRuntimeProvider).dependencies.coverStore,
-      );
+      return collectionTrackForMedia(item, match, covers: covers);
     });
 
 final playbackStateProvider = StreamProvider<PlaybackState>((ref) {
