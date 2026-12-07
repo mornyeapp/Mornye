@@ -1,3 +1,12 @@
+import 'package:unorm_dart/unorm_dart.dart' as unicode;
+
+/// Joins a letter and its loose accent into the one character, so an "n" with
+/// a separate tilde draws as "ñ". Tags and file names written on some
+/// systems store accents apart, and the bundled fonts do not place a loose
+/// accent over its letter. Plain ASCII text comes back untouched.
+String composeUnicode(String value) =>
+    value.codeUnits.every((unit) => unit < 128) ? value : unicode.nfc(value);
+
 String? normalizeOptionalString(String? value) {
   if (value == null) return null;
   final trimmed = value.trim();
