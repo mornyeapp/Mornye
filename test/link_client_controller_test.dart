@@ -93,6 +93,128 @@ void main() {
     ]);
   });
 
+  group('computers sharing one library', () {
+    LinkPairingTarget sharing(String id, String host, String? libraryId) {
+      final base = linkTestTarget(id, host: host);
+      return LinkPairingTarget(
+        address: base.address,
+        info: LinkServerInfo(
+          serverId: base.info.serverId,
+          name: base.info.name,
+          protocol: base.info.protocol,
+          appVersion: base.info.appVersion,
+          fingerprint: base.info.fingerprint,
+          pairing: true,
+          platform: 'linux',
+          libraryId: libraryId,
+        ),
+      );
+    }
+
+    LinkServerRecord record(String id, String? libraryId) => LinkServerRecord(
+      serverId: id,
+      name: id,
+      connectionId: 'c-$id',
+      address: 'https://$id:1',
+      fingerprint: 'f',
+      libraryId: libraryId,
+    );
+
+    test('keeps the first of each library', () {
+      expect(
+        linkSharedLibraryConnections([
+          record('a', 'nas'),
+          record('b', 'nas'),
+          record('c', 'other'),
+          record('d', null),
+          record('e', null),
+        ]),
+        {'c-b'},
+      );
+    });
+
+    test(
+      'pairing a second computer of the same library never scans it',
+      () async {
+        final harness = await _started();
+        final a = await harness.controller.pair(
+          sharing('a', '10.0.0.2', 'nas'),
+          '123456',
+        );
+        await pumpEventQueue();
+        final b = await harness.controller.pair(
+          sharing('b', '10.0.0.3', 'nas'),
+          '654321',
+        );
+        await pumpEventQueue();
+        expect(harness.bridge.calls, contains('source ${a.connectionId}'));
+        expect(
+          harness.bridge.calls,
+          isNot(contains('source ${b.connectionId}')),
+        );
+        expect(harness.bridge.calls, contains('hide ${b.connectionId}'));
+        expect(harness.state.servers.last.libraryId, 'nas');
+      },
+    );
+
+    test('a welcome naming the same library hides the later one', () async {
+      final harness = await _started();
+      final a = await harness.controller.pair(
+        sharing('a', '10.0.0.2', null),
+        '123456',
+      );
+      final b = await harness.controller.pair(
+        sharing('b', '10.0.0.3', null),
+        '654321',
+      );
+      await pumpEventQueue();
+      expect(harness.bridge.librarySources, {
+        a.connectionId: true,
+        b.connectionId: true,
+      });
+
+      // Both computers were updated: their welcomes name the library.
+      for (final session in harness.sessions) {
+        session.server = session.server.announced(
+          platform: 'linux',
+          features: session.server.features,
+          libraryId: 'nas',
+        );
+        session.emit(LinkConnectionState.connected);
+      }
+      await pumpEventQueue();
+      expect(harness.bridge.librarySources[a.connectionId], isTrue);
+      expect(harness.bridge.librarySources[b.connectionId], isFalse);
+      expect((await LinkClientStore().servers()).map((s) => s.libraryId), [
+        'nas',
+        'nas',
+      ]);
+    });
+
+    test(
+      'unpairing the computer that showed the songs shows the other',
+      () async {
+        final harness = await _started();
+        await harness.controller.pair(
+          sharing('a', '10.0.0.2', 'nas'),
+          '123456',
+        );
+        final b = await harness.controller.pair(
+          sharing('b', '10.0.0.3', 'nas'),
+          '654321',
+        );
+        await pumpEventQueue();
+        // Never added to Library, so never scanned.
+        expect(harness.bridge.librarySources[b.connectionId], isNot(isTrue));
+
+        await harness.controller.forget('a', removeLibrary: true);
+        await pumpEventQueue();
+        expect(harness.bridge.librarySources[b.connectionId], isTrue);
+        expect(harness.bridge.calls.last, 'source ${b.connectionId}');
+      },
+    );
+  });
+
   test('pairing publishes the first desktop and follows the choice', () async {
     final harness = await _started();
     expect(harness.state.loaded, isTrue);

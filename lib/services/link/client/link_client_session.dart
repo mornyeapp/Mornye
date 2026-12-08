@@ -483,6 +483,7 @@ class LinkClientSession implements LinkSession, LinkPublicOriginClient {
             : '',
         features: linkHostFeaturesFromJson(reply['features']),
         suggestedPublicAddress: suggestedPublicAddress,
+        libraryId: linkLibraryIdFromJson(reply['libraryId']),
       );
       _issue = publicIdentityMismatch
           ? LinkSessionIssue.identityMismatch

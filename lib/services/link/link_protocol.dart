@@ -926,6 +926,7 @@ class LinkServerInfo {
     this.platform = '',
     this.features,
     this.publicEndpoint,
+    this.libraryId,
   });
 
   final String serverId;
@@ -946,6 +947,10 @@ class LinkServerInfo {
   /// Public HTTPS endpoint the user may choose to save.
   final LinkPublicEndpoint? publicEndpoint;
 
+  /// The id of the library the host serves; see
+  /// [LinkServerRecord.libraryId].
+  final String? libraryId;
+
   Map<String, dynamic> toJson() => {
     'serverId': serverId,
     'name': name,
@@ -956,6 +961,7 @@ class LinkServerInfo {
     if (platform.isNotEmpty) 'platform': platform,
     'features': ?features,
     if (publicEndpoint != null) 'public': publicEndpoint!.toJson(),
+    'libraryId': ?libraryId,
   };
 
   static LinkServerInfo? fromJson(Object? json) {
@@ -973,9 +979,14 @@ class LinkServerInfo {
       platform: _string(json['platform']) ?? '',
       features: linkHostFeaturesFromJson(json['features']),
       publicEndpoint: LinkPublicEndpoint.fromJson(json['public']),
+      libraryId: linkLibraryIdFromJson(json['libraryId']),
     );
   }
 }
+
+/// The `libraryId` a host announced, or null when it sent none usable.
+String? linkLibraryIdFromJson(Object? value) =>
+    value is String && value.isNotEmpty && value.length <= 128 ? value : null;
 
 /// A host's announced `features`, or null when it sent no list.
 List<String>? linkHostFeaturesFromJson(Object? value) => value is List

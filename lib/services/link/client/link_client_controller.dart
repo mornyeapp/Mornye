@@ -234,6 +234,26 @@ class LinkClientState {
   );
 }
 
+/// The connection ids of the paired computers whose songs another paired
+/// computer already brings to Library: two computers serving one NAS folder
+/// announce the same [LinkServerRecord.libraryId], and Library shows (and
+/// scans) it once. Of each such group, the first of [servers] keeps its
+/// songs.
+Set<String> linkSharedLibraryConnections(Iterable<LinkServerRecord> servers) {
+  final shown = <String>{};
+  return {
+    for (final server in servers)
+      if (server.libraryId case final id? when !shown.add(id))
+        server.connectionId,
+  };
+}
+
+/// [servers] with [first] ahead of the rest, the rest keeping their order.
+List<LinkServerRecord> _firstOf(
+  Iterable<LinkServerRecord> servers,
+  bool Function(LinkServerRecord server) first,
+) => [...servers.where(first), ...servers.where((s) => !first(s))];
+
 /// The phone side of Mornye Link: paired desktops, discovery, pairing and
 /// the active session it publishes through [linkActiveClientProvider].
 /// The app root keeps it alive on phones; it does nothing elsewhere.
@@ -250,6 +270,10 @@ class LinkClientController extends Notifier<LinkClientState> {
   final Map<String, StreamSubscription<Map<String, dynamic>>>
   _messageSubscriptions = {};
   final Map<String, Timer> _rescans = {};
+
+  /// The Library sources hidden because another paired computer serves the
+  /// same library; shown again once that stops.
+  Set<String> _sharedLibraries = const {};
 
   /// The live session for [serverId], independent of the selected player
   /// destination.
@@ -363,20 +387,72 @@ class LinkClientController extends Notifier<LinkClientState> {
       activeServerId: active,
       clearActiveServer: active == null,
     );
-    if (!_showComputerSongs) await _syncLibrarySources();
+    if (!_showComputerSongs) {
+      await _syncLibrarySources();
+    } else {
+      await _applySharedLibraries();
+    }
     if (!_disposed) await _restartSession();
   }
 
   Future<void> _syncLibrarySources() async {
     if (_disposed) return;
-    final enabled = _showComputerSongs;
+    final show = _showComputerSongs;
+    final shared = show ? _currentSharedLibraries() : const <String>{};
+    _sharedLibraries = shared;
     for (final server in state.servers) {
       if (_disposed) return;
       try {
-        await _library.setLibrarySourceEnabled(server.connectionId, enabled);
+        await _library.setLibrarySourceEnabled(
+          server.connectionId,
+          show && !shared.contains(server.connectionId),
+        );
       } on Object catch (error) {
         _log.w('Updating ${server.name} songs in Library failed: $error');
       }
+    }
+  }
+
+  /// The paired computers whose songs another one brings to Library. One
+  /// already hidden stays hidden while it still shares, so which computer
+  /// Library scans never swaps; otherwise the one paired first keeps them.
+  Set<String> _currentSharedLibraries() => linkSharedLibraryConnections(
+    _firstOf(state.servers, (s) => !_sharedLibraries.contains(s.connectionId)),
+  );
+
+  /// Hides the songs of a computer whose library another paired computer
+  /// already shows. Runs inside [_serial].
+  ///
+  /// A hidden computer shows its songs again only with [removed], after the
+  /// one it shared with was unpaired: two computers sharing a folder update
+  /// their library ids a moment apart after a song is added, and in between
+  /// a full scan of the hidden one would start for nothing. It only shows
+  /// what it hid itself, so a Library source turned off in Library settings
+  /// stays off.
+  Future<void> _applySharedLibraries({bool removed = false}) async {
+    if (_disposed || !_showComputerSongs) return;
+    final previous = _sharedLibraries;
+    final current = _currentSharedLibraries();
+    final shared = removed ? current : {...previous, ...current};
+    _sharedLibraries = shared;
+    final present = {for (final server in state.servers) server.connectionId};
+    for (final connectionId in shared) {
+      if (_disposed) return;
+      await _setLibraryShown(connectionId, false);
+    }
+    for (final connectionId in previous.difference(shared)) {
+      if (_disposed) return;
+      if (present.contains(connectionId)) {
+        await _setLibraryShown(connectionId, true);
+      }
+    }
+  }
+
+  Future<void> _setLibraryShown(String connectionId, bool shown) async {
+    try {
+      await _library.setLibrarySourceEnabled(connectionId, shown);
+    } on Object catch (error) {
+      _log.w('Updating the computer songs in Library failed: $error');
     }
   }
 
@@ -556,10 +632,15 @@ class LinkClientController extends Notifier<LinkClientState> {
           platform: announced.platform,
           features: announced.features,
           suggestedPublicAddress: announced.suggestedPublicAddress,
+          libraryId: announced.libraryId,
         );
         if (identical(updated, stored)) return;
         final servers = await _store.upsert(updated);
-        if (!_disposed) state = state.copyWith(servers: servers);
+        if (_disposed) return;
+        state = state.copyWith(servers: servers);
+        if (updated.libraryId != stored.libraryId) {
+          await _applySharedLibraries();
+        }
       }).catchError(
         (Object error) => _log.w('Saving the host details failed: $error'),
       );
@@ -1018,6 +1099,7 @@ class LinkClientController extends Notifier<LinkClientState> {
         platform: target.info.platform,
         features: target.info.features,
         suggestedPublicAddress: target.info.publicEndpoint?.url,
+        libraryId: target.info.libraryId,
       );
       final servers = await _store.upsert(record);
       var active = state.activeServerId;
@@ -1034,11 +1116,15 @@ class LinkClientController extends Notifier<LinkClientState> {
     unawaited(
       _serial(() async {
         if (_disposed) return;
-        if (_showComputerSongs) {
+        if (_showComputerSongs &&
+            !_currentSharedLibraries().contains(connection.id)) {
+          // A computer serving the library another one already shows is
+          // never scanned: it stays a device, and its songs come from there.
           await _library.addLibrarySource(connection);
         } else {
           await _library.setLibrarySourceEnabled(connection.id, false);
         }
+        await _applySharedLibraries();
       }).catchError(
         (Object error) =>
             _log.w('Adding the computer to Library failed: $error'),
@@ -1149,6 +1235,8 @@ class LinkClientController extends Notifier<LinkClientState> {
       unawaited(_syncBackgroundConnection());
     }
     if (removeLibrary) await _library.removeConnection(record.connectionId);
+    // A computer sharing the removed one's library shows its songs again.
+    await _applySharedLibraries(removed: true);
   });
 
   void _dispose() {
