@@ -1,27 +1,87 @@
+import AVFoundation
 import CryptoKit
 import Flutter
 import NowPlaying
 import UIKit
 
-/// Remote playback has its own iOS 27 session. It neither activates the
-/// phone's audio session nor starts local audio to obtain a Lock Screen card.
+/// Remote playback shows as this app's own playback, as a Connect remote
+/// does: while a paired computer plays, `keepAlive` holds the audio session
+/// with a silent loop, so the Lock Screen, Dynamic Island and headset show
+/// the app's Now Playing (the computer's song, its cover, its controls),
+/// which the Dart media session publishes. The iOS 27 remote session
+/// (`configure`/`update`/`end`), which shows the computer as an external
+/// route like AirPlay, stays available.
 @MainActor
 final class LinkNowPlayingBridge {
     private let channel: FlutterMethodChannel
+    private var keepAlive: AVAudioPlayer?
 
     init(messenger: FlutterBinaryMessenger) {
         channel = FlutterMethodChannel(name: "com.zarz.mornye/link_now_playing", binaryMessenger: messenger)
+        let remote: (FlutterMethodCall, @escaping FlutterResult) -> Void
         if #available(iOS 27.0, *) {
             let controller = LinkNowPlayingController()
-            channel.setMethodCallHandler { call, result in controller.handle(call, result) }
+            remote = { call, result in controller.handle(call, result) }
         } else {
-            channel.setMethodCallHandler { call, result in
-                result(call.method == "supported" ? false : nil)
-            }
+            remote = { call, result in result(call.method == "supported" ? false : nil) }
+        }
+        channel.setMethodCallHandler { [weak self] call, result in
+            guard call.method == "keepAlive" else { remote(call, result); return }
+            let on = (call.arguments as? [String: Any])?["on"] as? Bool == true
+            self?.setKeepAlive(on)
+            result(nil)
         }
     }
 
     deinit { channel.setMethodCallHandler(nil) }
+
+    private func setKeepAlive(_ on: Bool) {
+        guard on else {
+            keepAlive?.stop()
+            keepAlive = nil
+            return
+        }
+        if #available(iOS 27.0, *) {
+            // A card a previous version left would still show the computer
+            // as a route beside the app's own Now Playing.
+            Task {
+                for stale in (try? await NowPlaying.RemoteMediaSession<LinkNowPlayingState>.sessions()) ?? [] {
+                    try? await stale.end()
+                }
+            }
+        }
+        guard keepAlive == nil, let player = try? AVAudioPlayer(data: Self.silence) else { return }
+        let session = AVAudioSession.sharedInstance()
+        if session.category != .playback { try? session.setCategory(.playback) }
+        try? session.setActive(true)
+        player.numberOfLoops = -1
+        player.volume = 0
+        player.play()
+        keepAlive = player
+    }
+
+    /// One second of 8 kHz mono 16-bit silence as a WAV file.
+    private static let silence: Data = {
+        let samples = 8_000
+        var data = Data()
+        func append<T: FixedWidthInteger>(_ value: T) {
+            withUnsafeBytes(of: value.littleEndian) { data.append(contentsOf: $0) }
+        }
+        data.append(contentsOf: Array("RIFF".utf8))
+        append(UInt32(36 + samples * 2))
+        data.append(contentsOf: Array("WAVEfmt ".utf8))
+        append(UInt32(16))
+        append(UInt16(1))
+        append(UInt16(1))
+        append(UInt32(8_000))
+        append(UInt32(16_000))
+        append(UInt16(2))
+        append(UInt16(16))
+        data.append(contentsOf: Array("data".utf8))
+        append(UInt32(samples * 2))
+        data.append(Data(count: samples * 2))
+        return data
+    }()
 }
 
 @available(iOS 27.0, *)
