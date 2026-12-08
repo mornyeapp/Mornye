@@ -18,14 +18,22 @@ String linkPeerDeviceId(String serverId) => 'mornye:$serverId';
 /// hosts whose devices are shown. Two computers paired with each other
 /// list each other, so each showed twice: once by its own devices (its
 /// window) and once as the other host's peer.
+///
+/// The host names that computer after whichever side paired: `mornye:<id>`
+/// when the host paired with it, `phone:<id>` when that computer paired
+/// with the host and connects to it as a client (Mornye-Python's
+/// `phone_device_id`, still with kind `mornye`).
 bool linkConnectDeviceListedElsewhere(
   LinkConnectDevice device,
   Set<String> listing,
 ) {
-  const prefix = 'mornye:';
-  return device.kind == 'mornye' &&
-      device.id.startsWith(prefix) &&
-      listing.contains(device.id.substring(prefix.length));
+  if (device.kind != 'mornye') return false;
+  for (final prefix in const ['mornye:', 'phone:']) {
+    if (device.id.startsWith(prefix)) {
+      return listing.contains(device.id.substring(prefix.length));
+    }
+  }
+  return false;
 }
 
 @immutable

@@ -210,6 +210,25 @@ void main() {
       );
     });
 
+    test('hides a computer that paired with the host as its client', () {
+      expect(
+        linkConnectDeviceListedElsewhere(device('phone:media', 'mornye'), {
+          'mac',
+          'media',
+        }),
+        isTrue,
+      );
+    });
+
+    test('keeps a phone even when its ID matches a listed host', () {
+      expect(
+        linkConnectDeviceListedElsewhere(device('phone:media', 'phone'), {
+          'media',
+        }),
+        isFalse,
+      );
+    });
+
     test('keeps a computer the phone does not list on its own', () {
       expect(
         linkConnectDeviceListedElsewhere(
