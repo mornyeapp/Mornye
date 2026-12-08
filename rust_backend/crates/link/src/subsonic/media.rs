@@ -1,5 +1,9 @@
 //! `stream` and `download`: the original file with single-range support, or
-//! an ffmpeg transcode piped as a chunked body.
+//! an ffmpeg transcode: a cached copy ([`cache`]) that seeks like a file, or
+//! for a `timeOffset` a live pipe sent as a chunked body.
+
+#[cfg(feature = "transcode")]
+pub(super) mod cache;
 
 #[cfg(feature = "transcode")]
 use super::number;
@@ -21,7 +25,7 @@ use http::{HeaderMap, Response};
 use http_body_util::{BodyExt, StreamBody};
 use hyper::body::Frame;
 #[cfg(any(feature = "transcode", test))]
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::io::SeekFrom;
 use std::path::Path;
 use std::pin::Pin;
@@ -67,9 +71,16 @@ pub(super) async fn stream(
         // ffmpeg opens the path itself, which it cannot do for a lent file.
         if let (Some(plan), Some(ffmpeg)) = (plan, &shared.config.ffmpeg_path)
             && !source::needs_app(&song.path)
-            && let Some(response) = transcode(ffmpeg, &song.path, &plan).await
         {
-            return Ok(response);
+            // A client seeking by time gets a live transcode from there.
+            let response = if plan.offset_secs.is_some() {
+                transcode(ffmpeg, &song.path, &plan).await
+            } else {
+                cache::serve(shared, ffmpeg, song, &plan, &request.headers).await
+            };
+            if let Some(response) = response {
+                return Ok(response);
+            }
         }
     }
     file_response(
@@ -284,6 +295,21 @@ impl Codec {
     }
 
     #[cfg(feature = "transcode")]
+    fn name(self) -> &'static str {
+        match self {
+            Self::Mp3 => "mp3",
+            Self::Opus => "opus",
+            Self::Aac => "aac",
+        }
+    }
+
+    /// The cached copy's extension.
+    #[cfg(feature = "transcode")]
+    fn extension(self) -> &'static str {
+        self.name()
+    }
+
+    #[cfg(feature = "transcode")]
     pub(super) fn content_type(self) -> &'static str {
         match self {
             Self::Mp3 => "audio/mpeg",
@@ -357,10 +383,11 @@ pub(super) fn plan(
     })
 }
 
-/// ffmpeg arguments that write `plan` to stdout.
+/// ffmpeg arguments that write `plan` to `output`: a path, or `pipe:1`.
 #[cfg(any(feature = "transcode", test))]
-pub(super) fn ffmpeg_args(input: &Path, plan: &Transcode) -> Vec<OsString> {
-    let mut args: Vec<OsString> = ["-nostdin", "-hide_banner", "-loglevel", "error"]
+pub(super) fn ffmpeg_args(input: &Path, plan: &Transcode, output: &OsStr) -> Vec<OsString> {
+    // -y: a copy left half written is replaced.
+    let mut args: Vec<OsString> = ["-y", "-nostdin", "-hide_banner", "-loglevel", "error"]
         .into_iter()
         .map(OsString::from)
         .collect();
@@ -387,9 +414,16 @@ pub(super) fn ffmpeg_args(input: &Path, plan: &Transcode) -> Vec<OsString> {
         args.push(arg.into());
     }
     args.push(format!("{}k", plan.kbps).into());
+    match plan.codec {
+        // ID3v2.3 is what every player reads.
+        Codec::Mp3 => args.extend(["-id3v2_version".into(), "3".into()]),
+        // Constant rate: libopus' VBR strays too far for an announced length.
+        Codec::Opus => args.extend(["-vbr".into(), "off".into()]),
+        Codec::Aac => {}
+    }
     args.push("-f".into());
     args.push(plan.codec.muxer().into());
-    args.push("pipe:1".into());
+    args.push(output.to_owned());
     args
 }
 
@@ -398,7 +432,7 @@ pub(super) fn ffmpeg_args(input: &Path, plan: &Transcode) -> Vec<OsString> {
 #[cfg(feature = "transcode")]
 async fn transcode(ffmpeg: &Path, input: &Path, plan: &Transcode) -> Option<HttpResponse> {
     let mut child = Command::new(ffmpeg)
-        .args(ffmpeg_args(input, plan))
+        .args(ffmpeg_args(input, plan, OsStr::new("pipe:1")))
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
