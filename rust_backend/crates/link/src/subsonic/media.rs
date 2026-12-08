@@ -43,11 +43,12 @@ const CHUNK: usize = 64 * 1024;
 /// file is served instead.
 #[cfg(feature = "transcode")]
 const FIRST_CHUNK_TIMEOUT: Duration = Duration::from_secs(20);
-/// Sources whose bit rate exceeds any lossy cap even when unknown.
+/// Lossy files every player opens: within the cap they are sent as they
+/// are, whatever `format` asks. Any other source whose bit rate is unknown
+/// counts as over any cap. Mornye-Python decides with the same rules
+/// (mornye/core/stream_transcode.py).
 #[cfg_attr(not(feature = "transcode"), allow(dead_code))]
-const LOSSLESS: &[&str] = &[
-    "flac", "wav", "aif", "aiff", "aifc", "alac", "ape", "wv", "dsf", "dff", "tta",
-];
+const PLAYABLE_LOSSY: &[&str] = &["mp3", "aac", "m4a", "mp4", "opus", "ogg", "oga"];
 
 pub(super) async fn stream(
     shared: &Shared,
@@ -261,7 +262,7 @@ impl Codec {
         match format.trim().to_ascii_lowercase().as_str() {
             "mp3" => Some(Self::Mp3),
             "opus" | "ogg" => Some(Self::Opus),
-            "aac" => Some(Self::Aac),
+            "aac" | "m4a" => Some(Self::Aac),
             _ => None,
         }
     }
@@ -291,15 +292,6 @@ impl Codec {
         }
     }
 
-    /// The source suffix that already is this codec.
-    fn suffix(self) -> &'static str {
-        match self {
-            Self::Mp3 => "mp3",
-            Self::Opus => "opus",
-            Self::Aac => "aac",
-        }
-    }
-
     fn default_kbps(self) -> u32 {
         match self {
             Self::Mp3 => 320,
@@ -325,9 +317,10 @@ pub(super) struct Transcode {
     pub(super) offset_secs: Option<f64>,
 }
 
-/// Decides whether `stream` transcodes: `format=mp3|opus|aac` (unless the
-/// source already is that codec within the cap), or `maxBitRate` below the
-/// source bit rate (to MP3). `format=raw` never transcodes.
+/// Decides whether `stream` transcodes, as a Jellyfin server does: never
+/// for `format=raw` or a lossy file within the cap (converting it again
+/// only loses quality); otherwise to `format=mp3|opus|aac`, or to MP3 when
+/// only `maxBitRate` is below the source bit rate.
 #[cfg(any(feature = "transcode", test))]
 pub(super) fn plan(
     song: &Song,
@@ -340,19 +333,18 @@ pub(super) fn plan(
         return None;
     }
     let cap = max_bit_rate.filter(|cap| *cap > 0);
-    let source = song.source_kbps();
-    let exceeds = |cap: u32| match source {
+    let suffix = song.suffix.to_ascii_lowercase();
+    let lossy = PLAYABLE_LOSSY.contains(&suffix.as_str());
+    let exceeds = cap.is_some_and(|cap| match song.source_kbps() {
         Some(source) => source > cap,
-        None => LOSSLESS.contains(&song.suffix.as_str()),
-    };
+        None => !lossy,
+    });
+    if lossy && !exceeds {
+        return None;
+    }
     let codec = match format.and_then(Codec::parse) {
-        Some(codec) => {
-            if song.suffix == codec.suffix() && cap.is_none_or(|cap| !exceeds(cap)) {
-                return None;
-            }
-            codec
-        }
-        None if cap.is_some_and(exceeds) => Codec::Mp3,
+        Some(codec) => codec,
+        None if exceeds => Codec::Mp3,
         None => return None,
     };
     let kbps = cap

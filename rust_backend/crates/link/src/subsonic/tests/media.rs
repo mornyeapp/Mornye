@@ -129,6 +129,17 @@ fn transcode_plans_follow_format_and_bit_rate_caps() {
         Some((Codec::Mp3, 256, None))
     );
     assert_eq!(decide(&estimated, None, Some(320), None), None);
+    // A lossy song within the cap is not converted to another codec.
+    assert_eq!(decide(&mp3, Some("aac"), Some(320), None), None);
+    assert_eq!(decide(&mp3, Some("opus"), None, None), None);
+    assert_eq!(
+        decide(&mp3, Some("aac"), Some(128), None),
+        Some((Codec::Aac, 128, None))
+    );
+    assert_eq!(
+        decide(&flac, Some("m4a"), None, None),
+        Some((Codec::Aac, 256, None))
+    );
 }
 
 #[test]
