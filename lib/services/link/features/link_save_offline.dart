@@ -10,6 +10,7 @@ import 'package:mornye/models/library_database_models.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/services/cover_download_service.dart';
 import 'package:mornye/services/folder_path_template.dart';
+import 'package:mornye/services/link/features/link_direct_download.dart';
 import 'package:mornye/services/link/features/link_track_refs.dart';
 import 'package:mornye/services/link/link_client_api.dart';
 import 'package:mornye/services/link/link_protocol.dart';
@@ -24,6 +25,8 @@ class LinkOfflineSong {
     required this.songId,
     this.relativeDir,
     this.fileName,
+    this.directUrls = const [],
+    this.directSize = 0,
   });
 
   /// A song the desktop offered (`transfers.offer`), named and recorded with
@@ -64,6 +67,8 @@ class LinkOfflineSong {
         explicit: song.explicit,
         format: song.suffix,
       ),
+      directUrls: song.urls,
+      directSize: song.size,
     );
   }
 
@@ -73,6 +78,14 @@ class LinkOfflineSong {
   final String songId;
   final String? relativeDir;
   final String? fileName;
+
+  /// Where the stored file can be fetched straight from the library's
+  /// server ([LinkTransferSong.urls]), before going through the desktop.
+  final List<String> directUrls;
+
+  /// The stored file's bytes, which a direct download must match; 0 when
+  /// unknown.
+  final int directSize;
 }
 
 /// The history id [LinkOfflineSaver] gives the song [songId] of [serverId].
@@ -240,6 +253,7 @@ class LinkOfflineSaver {
     this.prepareSong,
     this.historyIdForSong,
     this.existsOrigin,
+    this.directDownload = linkDirectDownload,
     DateTime Function()? now,
   }) : _now = now ?? DateTime.now;
 
@@ -262,6 +276,10 @@ class LinkOfflineSaver {
   final Future<LinkOfflineSong> Function(LinkOfflineSong song)? prepareSong;
   final String Function(LinkOfflineSong song)? historyIdForSong;
   final Future<bool> Function(String origin)? existsOrigin;
+
+  /// Fetches a song with [LinkOfflineSong.directUrls] from the library's
+  /// server first; when it cannot, [openTransport]'s download is used.
+  final LinkDirectDownload? directDownload;
   final DateTime Function() _now;
 
   static const service = 'Mornye Link';
@@ -410,20 +428,35 @@ class LinkOfflineSaver {
         try {
           final prepared = await prepareSong?.call(song) ?? song;
           checkpoint();
-          await transport.download(
-            song.songId,
-            file,
-            checkpoint: checkpoint,
-            progress: (received, size) => onProgress?.call(
-              LinkOfflineProgress(
-                done: done,
-                total: songs.length,
-                title: title,
-                received: received,
-                size: size,
-              ),
+          void progress(int received, int? size) => onProgress?.call(
+            LinkOfflineProgress(
+              done: done,
+              total: songs.length,
+              title: title,
+              received: received,
+              size: size,
             ),
           );
+          final direct = directDownload;
+          final fetched =
+              direct != null &&
+              song.directUrls.isNotEmpty &&
+              await direct(
+                song.directUrls,
+                file,
+                checkpoint: checkpoint,
+                progress: progress,
+                expectedSize: song.directSize,
+              );
+          checkpoint();
+          if (!fetched) {
+            await transport.download(
+              song.songId,
+              file,
+              checkpoint: checkpoint,
+              progress: progress,
+            );
+          }
           checkpoint();
           final fileName = prepared.fileName ?? fileNameFor(song.item);
           final stored = await destination.store(

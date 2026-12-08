@@ -250,7 +250,9 @@ String newLinkTransferId([Random? random]) {
 
 /// A desktop song offered to the phone (`transfers.offer`): its catalog id,
 /// which the phone downloads over Subsonic, and the tags the phone names
-/// and records the copy with.
+/// and records the copy with. [urls], when the desktop sends them, fetch the
+/// same file straight from the server its library is on (a NAS), tried in
+/// order before Subsonic.
 class LinkTransferSong {
   const LinkTransferSong({
     required this.songId,
@@ -270,6 +272,7 @@ class LinkTransferSong {
     this.sampleRate,
     this.bitDepth,
     this.explicit = false,
+    this.urls = const [],
   });
 
   /// The desktop catalog id (`l:<library id>` or `d:<history id>`).
@@ -297,6 +300,10 @@ class LinkTransferSong {
   final int? bitDepth;
   final bool explicit;
 
+  /// Signed http(s) urls of the stored file on the library's server, in the
+  /// order to try (home first); empty when it goes only through the desktop.
+  final List<String> urls;
+
   Map<String, dynamic> toJson() => {
     'songId': songId,
     'suffix': suffix,
@@ -315,6 +322,8 @@ class LinkTransferSong {
     if (sampleRate != null) 'sampleRate': sampleRate,
     if (bitDepth != null) 'bitDepth': bitDepth,
     if (explicit) 'explicit': true,
+    if (urls.isNotEmpty) 'url': urls.first,
+    if (urls.isNotEmpty) 'urls': urls,
   };
 
   /// Null for a song without a [songId], [title] or a short alphanumeric
@@ -349,7 +358,27 @@ class LinkTransferSong {
       sampleRate: _int(json['sampleRate']),
       bitDepth: _int(json['bitDepth']),
       explicit: json['explicit'] == true,
+      urls: _directUrls(json['urls'], json['url']),
     );
+  }
+
+  /// The http(s) urls of `urls`, else of `url`; at most four, no repeats.
+  static List<String> _directUrls(Object? list, Object? single) {
+    final values = list is List ? list : [single];
+    final urls = <String>[];
+    for (final value in values) {
+      if (value is! String || urls.length >= 4 || urls.contains(value)) {
+        continue;
+      }
+      final uri = Uri.tryParse(value);
+      if (uri == null ||
+          !(uri.isScheme('http') || uri.isScheme('https')) ||
+          uri.host.isEmpty) {
+        continue;
+      }
+      urls.add(value);
+    }
+    return List.unmodifiable(urls);
   }
 }
 
