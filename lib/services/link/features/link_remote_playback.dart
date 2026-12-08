@@ -253,6 +253,7 @@ class LinkRemotePlayback extends LinkMirroredPlayback {
     super.tick,
     super.seekTimeout,
     super.nowMs,
+    super.prefetchMetadata,
   }) : _remote = remote,
        _handoff = handoff,
        _playHere = playHere,

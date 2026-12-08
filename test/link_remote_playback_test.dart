@@ -79,6 +79,7 @@ void main() {
   late LinkRemotePlayback playback;
   final artwork = <String>[];
   final extracted = <String>[];
+  final prefetched = <String>[];
   String? embeddedCover;
   var artworkUnavailable = false;
   var coverVersion = 0;
@@ -118,6 +119,7 @@ void main() {
     lookup = FakeLibraryLookup();
     artwork.clear();
     extracted.clear();
+    prefetched.clear();
     embeddedCover = null;
     artworkUnavailable = false;
     coverVersion = 0;
@@ -142,6 +144,7 @@ void main() {
         return embeddedCover;
       },
       tick: const Duration(milliseconds: 10),
+      prefetchMetadata: (source) async => prefetched.add(source),
     );
     await Future<void>.delayed(Duration.zero);
   });
@@ -618,6 +621,21 @@ void main() {
       },
     );
   }
+
+  test('reads the next song ahead so its lyrics are ready', () async {
+    client.push(_state());
+    await settle();
+    client.push(_state());
+    await settle();
+    final next = (await playback.queues.first)[1].extras!['source'];
+    expect(next, startsWith('network://'));
+    expect(prefetched, [next]);
+
+    // The last song of the queue has nothing after it to read.
+    client.push(_state(index: 1));
+    await settle();
+    expect(prefetched, [next]);
+  });
 
   test('keeps a valid phone thumbnail without extracting again', () async {
     final directory = await Directory.systemTemp.createTemp('link-cover-');

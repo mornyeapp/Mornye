@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart' show listEquals, protected;
 import 'package:mornye/services/cover_store.dart';
 import 'package:mornye/services/downloaded_embedded_cover_resolver.dart';
 import 'package:mornye/services/link/link_protocol.dart';
+import 'package:mornye/services/network_metadata_service.dart';
 import 'package:mornye/services/playable_media.dart';
 import 'package:mornye/services/remote_playback.dart';
 import 'package:mornye/utils/logger.dart';
@@ -59,7 +60,9 @@ abstract class LinkMirroredPlayback implements RemotePlayback {
     Duration tick = const Duration(milliseconds: 500),
     Duration seekTimeout = const Duration(seconds: 3),
     int Function()? nowMs,
+    Future<void> Function(String source)? prefetchMetadata,
   }) : _covers = covers,
+       _prefetchMetadata = prefetchMetadata ?? _prefetchNetworkMetadata,
        _extractArtwork =
            extractArtwork ??
            ((source) =>
@@ -77,6 +80,15 @@ abstract class LinkMirroredPlayback implements RemotePlayback {
 
   /// The stored files of network covers, which items show.
   final CoverStore _covers;
+
+  /// Reads the tags (and so the lyrics) of the song after the current one
+  /// before the device moves to it, so its lyrics show from its first
+  /// second. Network tag reads take a moment, and the player reads the
+  /// same cache.
+  final Future<void> Function(String source) _prefetchMetadata;
+
+  /// The source last read ahead, so each next song is read once.
+  String? _prefetched;
   final Future<String?> Function(String source) _extractArtwork;
   final Duration _tick;
   final Duration _seekTimeout;
@@ -249,7 +261,28 @@ abstract class LinkMirroredPlayback implements RemotePlayback {
     }
     _drainResolutions();
     _fetchShownCovers();
+    _prefetchNext();
     _showCurrent();
+  }
+
+  /// Reads ahead the tags of the song after the current one, once its
+  /// lookup gave it a source on this device.
+  void _prefetchNext() {
+    final player = _player;
+    final refs = player?.queue ?? const <TrackRef>[];
+    final next = (player?.index ?? -1) + 1;
+    if (next <= 0 || next >= refs.length) return;
+    // Wait for the lookup, so a song this device has is not read from the
+    // computer first.
+    if (!_resolved.contains(refs[next])) return;
+    final source = _items[refs[next]]?.extras?['source']?.toString();
+    if (source == null || source.isEmpty || source == _prefetched) return;
+    _prefetched = source;
+    unawaited(
+      _prefetchMetadata(source).catchError(
+        (Object error) => _log.w('Could not read the next song ahead: $error'),
+      ),
+    );
   }
 
   /// Keep the previous display cover while the new track's lookup or cover
@@ -680,4 +713,11 @@ class _Latest<T> {
   }
 
   void close() => unawaited(_changes.close());
+}
+
+/// Reads a network song's tags into the cache the player reads; a song on
+/// this device reads fast enough when it plays.
+Future<void> _prefetchNetworkMetadata(String source) async {
+  if (!source.startsWith('network://')) return;
+  await NetworkMetadataService.instance.read(source);
 }
