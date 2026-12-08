@@ -343,6 +343,7 @@ final linkPhoneFeaturesProvider = Provider<LinkPhoneSession?>((ref) {
   ref.listen(linkPhoneReceiverProvider, (_, _) {});
   ref.listen(linkPhoneSenderProvider, (_, _) {});
   ref.listen(linkAutoKeepProvider, (_, _) {});
+  ref.listen(linkPhoneOtherSessionsProvider, (_, _) {});
   final client = ref.watch(linkPhoneClientProvider);
   final handoff = ref.watch(linkHandoffProvider);
   if (client == null || handoff == null) return null;
@@ -373,4 +374,49 @@ final linkPhoneFeaturesProvider = Provider<LinkPhoneSession?>((ref) {
   });
   ref.onDispose(session.dispose);
   return session;
+});
+
+/// The phone's side of the session with paired computer [serverId] when it
+/// is not the one [linkPhoneFeaturesProvider] talks to: that computer lists
+/// this phone too, so it hears what the phone plays and may steer it ("Play
+/// on iPhone" there). Without it the phone reports to the active computer
+/// alone, and the other one shows a stale phone that ignores its commands.
+/// Hand-offs it asks for go to that computer, through its own session.
+final linkPhoneOtherSessionProvider = Provider.autoDispose
+    .family<LinkPhoneSession?, String>((ref, serverId) {
+      if (!isLinkPhonePlatform) return null;
+      final client = ref.watch(linkClientForServerProvider(serverId));
+      final active = ref.watch(linkPhoneClientProvider);
+      if (client == null || identical(client, active)) return null;
+      final handoff = LinkHandoff(
+        client: client,
+        player: ref.watch(linkPhonePlayerProvider),
+        refs: ref.watch(linkTrackRefCacheProvider),
+        resolver: ref.watch(linkTrackResolverProvider),
+        files: ref.watch(linkPhoneFilesProvider),
+        isCharging: PlatformBridge.isCharging,
+      );
+      final session = LinkPhoneSession(
+        client: client,
+        player: handoff.player,
+        refs: handoff.refs,
+        handoff: handoff,
+        openUrl: ref.watch(linkOpenUrlProvider),
+      )..start();
+      ref.onDispose(session.dispose);
+      return session;
+    });
+
+/// Keeps [linkPhoneOtherSessionProvider] running for every paired computer.
+final linkPhoneOtherSessionsProvider = Provider<void>((ref) {
+  final serverIds = ref.watch(
+    linkClientControllerProvider.select(
+      (state) =>
+          [for (final server in state.servers) server.serverId].join('\n'),
+    ),
+  );
+  if (serverIds.isEmpty) return;
+  for (final serverId in serverIds.split('\n')) {
+    ref.watch(linkPhoneOtherSessionProvider(serverId));
+  }
 });
