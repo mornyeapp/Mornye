@@ -9,6 +9,7 @@ import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/services/link/link_source_names.dart';
 import 'package:mornye/services/music_player_service.dart';
 import 'package:mornye/services/network_storage_service.dart';
+import 'package:mornye/services/network_stream_quality.dart';
 import 'package:mornye/services/network_storage_error.dart';
 import 'package:mornye/services/network_certificate.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
@@ -1053,6 +1054,8 @@ class _NetworkConnectionFormState extends State<_NetworkConnectionForm> {
   late var _auth = widget.connection?.subsonicAuth ?? SubsonicAuth.saltedToken;
   late var _protocol = widget.connection?.protocol ?? NetworkProtocol.smb;
   late var _smbEncrypt = widget.connection?.smbEncrypt ?? false;
+  late var _wifiKbps = widget.connection?.streamWifiKbps ?? 0;
+  late var _mobileKbps = widget.connection?.streamMobileKbps ?? 0;
   late String? _trustedCertificate =
       widget.connection?.trustedCertificateSha256;
   late String? _trustedOrigin = widget.connection?.root.scheme == 'https'
@@ -1081,6 +1084,8 @@ class _NetworkConnectionFormState extends State<_NetworkConnectionForm> {
     _protocol.name,
     _auth.name,
     _smbEncrypt,
+    _wifiKbps,
+    _mobileKbps,
   ].join('\u0000');
 
   bool get _changed => _snapshot() != _initial;
@@ -1134,6 +1139,10 @@ class _NetworkConnectionFormState extends State<_NetworkConnectionForm> {
         domain: _domain.text.trim(),
         smbEncrypt: _protocol == NetworkProtocol.smb && _smbEncrypt,
         subsonicAuth: _auth,
+        streamWifiKbps: _protocol == NetworkProtocol.subsonic ? _wifiKbps : 0,
+        streamMobileKbps: _protocol == NetworkProtocol.subsonic
+            ? _mobileKbps
+            : 0,
         apiKey:
             _protocol == NetworkProtocol.subsonic &&
                 _auth == SubsonicAuth.apiKey
@@ -1363,6 +1372,51 @@ class _NetworkConnectionFormState extends State<_NetworkConnectionForm> {
       );
 
   /// A pop-up of [labels] on the control column, unusable while busy.
+  String _kbpsLabel(BuildContext context, int kbps) => kbps <= 0
+      ? context.l10n.networkStreamOriginal
+      : context.l10n.networkStreamKbps(kbps);
+
+  /// Wi-Fi and mobile data qualities of a Subsonic connection, as chips.
+  List<Widget> _streamQualityChips(BuildContext context) => [
+    for (final (title, value, set) in [
+      (
+        context.l10n.networkStreamOnWifi,
+        _wifiKbps,
+        (int kbps) => _wifiKbps = kbps,
+      ),
+      (
+        context.l10n.networkStreamOnMobile,
+        _mobileKbps,
+        (int kbps) => _mobileKbps = kbps,
+      ),
+    ]) ...[
+      SettingsSectionHeader(title: title),
+      Padding(
+        padding: EdgeInsets.symmetric(horizontal: context.tokens.gapLg),
+        child: AbsorbPointer(
+          absorbing: _busy,
+          child: SettingsChoiceGrid(
+            children: [
+              for (final kbps in networkStreamBitrates)
+                SettingsChoiceChip(
+                  label: _kbpsLabel(context, kbps),
+                  isSelected: kbps == value,
+                  onTap: () => setState(() => set(kbps)),
+                ),
+            ],
+          ),
+        ),
+      ),
+    ],
+    Padding(
+      padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
+      child: Text(
+        context.l10n.networkStreamQualityDescription,
+        style: Theme.of(context).textTheme.bodySmall,
+      ),
+    ),
+  ];
+
   Widget _desktopChoice(
     String label,
     List<String> labels,
@@ -1538,6 +1592,46 @@ class _NetworkConnectionFormState extends State<_NetworkConnectionForm> {
                             ],
                           ],
                         ),
+                        if (subsonic) ...[
+                          const SizedBox(height: 14),
+                          DesktopInfoSection(
+                            title: l10n.networkStreamQuality,
+                            children: [
+                              for (final (label, value, set) in [
+                                (
+                                  l10n.networkStreamOnWifi,
+                                  _wifiKbps,
+                                  (int kbps) => _wifiKbps = kbps,
+                                ),
+                                (
+                                  l10n.networkStreamOnMobile,
+                                  _mobileKbps,
+                                  (int kbps) => _mobileKbps = kbps,
+                                ),
+                              ])
+                                _desktopChoice(
+                                  label,
+                                  [
+                                    for (final kbps in networkStreamBitrates)
+                                      _kbpsLabel(context, kbps),
+                                  ],
+                                  networkStreamBitrates.indexOf(value),
+                                  (index) => setState(
+                                    () => set(networkStreamBitrates[index]),
+                                  ),
+                                ),
+                              _desktopRow(
+                                '',
+                                Text(
+                                  l10n.networkStreamQualityDescription,
+                                  style: desktopInfoNoteStyle(
+                                    context,
+                                  ).copyWith(fontSize: 11),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
                         if (_failed) ...[
                           const SizedBox(height: 10),
                           _desktopRow(
@@ -1795,6 +1889,8 @@ class _NetworkConnectionFormState extends State<_NetworkConnectionForm> {
                               ),
                           ],
                         ),
+                        if (_protocol == NetworkProtocol.subsonic)
+                          ..._streamQualityChips(context),
                         Padding(
                           padding: const EdgeInsets.all(24),
                           child: Text(

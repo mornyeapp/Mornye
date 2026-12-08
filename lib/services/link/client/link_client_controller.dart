@@ -921,14 +921,19 @@ class LinkClientController extends Notifier<LinkClientState> {
       final name = result.name.isNotEmpty
           ? result.name
           : Uri.parse(target.address).host;
+      final id = existing?.connectionId ?? NetworkStorageService.newId();
+      // Pairing again keeps the streaming quality chosen for this computer.
+      final saved = existing == null ? null : await _library.connection(id);
       final connection = NetworkConnection(
-        id: existing?.connectionId ?? NetworkStorageService.newId(),
+        id: id,
         name: name,
         protocol: NetworkProtocol.subsonic,
         address: target.address,
         subsonicAuth: SubsonicAuth.apiKey,
         apiKey: result.apiKey,
         trustedCertificateSha256: result.fingerprint,
+        streamWifiKbps: saved?.streamWifiKbps ?? 0,
+        streamMobileKbps: saved?.streamMobileKbps ?? 0,
       );
       await _library.saveConnection(connection);
       final record = LinkServerRecord(

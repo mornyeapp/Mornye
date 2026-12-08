@@ -15890,5 +15890,34 @@
   "linkPairRequestCancelled": "The request was cancelled.",
   "@linkPairRequestCancelled": {
     "description": "Mornye Link pairing: the pairing request was stopped on this phone before the other device answered"
+  },
+  "networkStreamQuality": "Streaming quality",
+  "@networkStreamQuality": {
+    "description": "Section title in a Subsonic connection form: the bit rate songs stream at"
+  },
+  "networkStreamOnWifi": "On Wi-Fi",
+  "@networkStreamOnWifi": {
+    "description": "Label of the streaming quality used on Wi-Fi or Ethernet"
+  },
+  "networkStreamOnMobile": "On mobile data",
+  "@networkStreamOnMobile": {
+    "description": "Label of the streaming quality used on mobile data"
+  },
+  "networkStreamOriginal": "Original",
+  "@networkStreamOriginal": {
+    "description": "Streaming quality choice: songs play as stored, never converted"
+  },
+  "networkStreamKbps": "{kbps} kbps",
+  "@networkStreamKbps": {
+    "description": "Streaming quality choice: the most a song streams at, in kilobits per second",
+    "placeholders": {
+      "kbps": {
+        "type": "int"
+      }
+    }
+  },
+  "networkStreamQualityDescription": "Below Original, the server converts lossless songs, and lossy songs above the limit, while they play. Songs already within the limit play as they are.",
+  "@networkStreamQualityDescription": {
+    "description": "Explains the streaming quality choices of a Subsonic connection"
   }
 }

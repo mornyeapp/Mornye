@@ -230,7 +230,9 @@ void main() {
       await tester.tap(find.text('Subsonic').last);
       await tester.pumpAndSettle();
       expect(find.text('Encrypt connection (SMB3)'), findsNothing);
-      expect(find.byType(SettingsFormPopUp), findsNWidgets(2));
+      // Protocol, sign-in, and the Wi-Fi and mobile data stream qualities.
+      expect(find.byType(SettingsFormPopUp), findsNWidgets(4));
+      expect(find.text('On mobile data'), findsOneWidget);
 
       // Required fields still validate, and Cancel leaves without edits.
       await tester.tap(save);
