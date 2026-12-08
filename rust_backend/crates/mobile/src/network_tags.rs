@@ -842,7 +842,11 @@ mod tests {
                 fs::read(cached["cover_path"].as_str().unwrap()).unwrap(),
                 cover.data
             );
-            assert!(fixture.bytes.load(Ordering::Relaxed) - before < 1024 * 1024);
+            // Each of the two reads fetches the head block and, to find
+            // trailing ID3v1/APE tags for the bitrate, the tail block: never
+            // the 32 MiB of audio in between.
+            let transferred = fixture.bytes.load(Ordering::Relaxed) - before;
+            assert!(transferred <= 4 * BLOCK as usize, "{transferred} bytes");
         }
     }
     #[test]
