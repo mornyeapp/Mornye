@@ -57,6 +57,72 @@ Future<void> _flush() async {
 }
 
 void main() {
+  group('IosLinkRemoteKeepAlive', () {
+    late _Remote remote;
+    late List<Object?> calls;
+
+    IosLinkRemoteKeepAlive keepAlive({Duration hold = Duration.zero}) {
+      final created = IosLinkRemoteKeepAlive(
+        remote: remote,
+        pausedHold: hold,
+        invoke: (method, args) async {
+          calls.add('$method ${args?['on']}');
+          return null;
+        },
+      )..start();
+      addTearDown(created.dispose);
+      return created;
+    }
+
+    setUp(() {
+      remote = _Remote();
+      calls = [];
+    });
+
+    test('holds the card while the computer plays', () async {
+      keepAlive();
+      remote.states.add(PlaybackState(playing: true));
+      remote.states.add(PlaybackState(playing: true));
+      await pumpEventQueue();
+      expect(calls, ['keepAlive true']);
+    });
+
+    test('lets it go a while after the computer pauses', () async {
+      keepAlive(hold: const Duration(milliseconds: 10));
+      remote.states.add(PlaybackState(playing: true));
+      remote.states.add(PlaybackState());
+      await pumpEventQueue();
+      expect(calls, ['keepAlive true']);
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+      expect(calls, ['keepAlive true', 'keepAlive false']);
+    });
+
+    test('playing again before the hold ends keeps the card', () async {
+      keepAlive(hold: const Duration(milliseconds: 20));
+      remote.states.add(PlaybackState(playing: true));
+      remote.states.add(PlaybackState());
+      remote.states.add(PlaybackState(playing: true));
+      await Future<void>.delayed(const Duration(milliseconds: 40));
+      expect(calls, ['keepAlive true']);
+    });
+
+    test('never holds a card for a computer that never played', () async {
+      final created = keepAlive();
+      remote.states.add(PlaybackState());
+      await pumpEventQueue();
+      created.dispose();
+      expect(calls, isEmpty);
+    });
+
+    test('releases the card when the remote ends', () async {
+      final created = keepAlive(hold: const Duration(minutes: 1));
+      remote.states.add(PlaybackState(playing: true));
+      await pumpEventQueue();
+      created.dispose();
+      expect(calls, ['keepAlive true', 'keepAlive false']);
+    });
+  });
+
   TestWidgetsFlutterBinding.ensureInitialized();
   const server = LinkServerRecord(
     serverId: 'desktop',

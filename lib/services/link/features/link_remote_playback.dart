@@ -4,7 +4,6 @@ import 'dart:io';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
-import 'package:mornye/services/link/client/link_client_controller.dart';
 import 'package:mornye/services/link/features/link_desktop_remote.dart';
 import 'package:mornye/services/link/features/link_handoff.dart';
 import 'package:mornye/services/link/features/link_ios_now_playing.dart';
@@ -224,32 +223,11 @@ final linkRemotePlaybackProvider = Provider<LinkRemotePlayback?>((ref) {
     }),
   );
   if (Platform.isIOS) {
-    final nowPlaying = IosLinkNowPlaying(
-      remote: playback,
-      server: client.server,
-      client: client,
-      apiKey: () async =>
-          (await ref
-                  .read(linkLibraryBridgeProvider)
-                  .connection(client.server.connectionId))
-              ?.apiKey,
-      track: () => ref.read(linkDesktopRemoteProvider).player?.track,
-    )..start();
-    ref.listen(
-      linkClientControllerProvider.select((state) => state.activeServer),
-      (_, server) {
-        if (server != null) {
-          final origin = client is LinkPublicOriginClient
-              ? client as LinkPublicOriginClient
-              : null;
-          nowPlaying.updateServer(
-            client.server,
-            useSystemTrust: origin?.activeOriginUsesSystemTrust ?? false,
-          );
-        }
-      },
-    );
-    ref.onDispose(nowPlaying.dispose);
+    // The computer plays as this app's own playback, as with a Connect
+    // remote: the app's media session shows its song, cover and controls,
+    // rather than a route to an external device as with AirPlay.
+    final keepAlive = IosLinkRemoteKeepAlive(remote: playback)..start();
+    ref.onDispose(keepAlive.dispose);
   }
   ref.onDispose(playback.dispose);
   return playback;
