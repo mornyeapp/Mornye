@@ -65,6 +65,10 @@ class LinkHostServer {
 String linkShortFingerprint(String fingerprint) =>
     fingerprint.length <= 8 ? fingerprint : fingerprint.substring(0, 8);
 
+/// The security code grouped for reading: `1a2b 3c4d`.
+String linkGroupedCode(String code) =>
+    code.length == 8 ? '${code.substring(0, 4)} ${code.substring(4)}' : code;
+
 /// A device that owns a key: a paired phone or a Subsonic app.
 class LinkPairedDevice {
   const LinkPairedDevice({
@@ -175,6 +179,54 @@ class LinkPairingEndedEvent extends LinkPairingEvent {
   final LinkPairingEndReason reason;
 }
 
+/// A phone asking to pair without a PIN (`pair/request`), or the end of
+/// such a request.
+sealed class LinkPairRequestEvent {
+  const LinkPairRequestEvent(this.requestId);
+
+  final String requestId;
+}
+
+/// A phone asks to pair (`linkPairRequest`); the owner allows or denies it.
+class LinkPairRequestAsked extends LinkPairRequestEvent {
+  const LinkPairRequestAsked({
+    required String requestId,
+    required this.deviceId,
+    required this.name,
+    required this.platform,
+    this.address = '',
+    this.expiresMs = 0,
+  }) : super(requestId);
+
+  factory LinkPairRequestAsked.fromJson(Map<String, dynamic> json) =>
+      LinkPairRequestAsked(
+        requestId: _string(json['requestId']),
+        deviceId: _string(json['deviceId']),
+        name: _string(json['name']),
+        platform: _string(json['platform']),
+        address: _string(json['address']),
+        expiresMs: _int(json['expiresMs']),
+      );
+
+  final String deviceId;
+  final String name;
+  final String platform;
+
+  /// The phone's IP address.
+  final String address;
+
+  /// When the request expires unanswered, in Unix milliseconds.
+  final int expiresMs;
+}
+
+/// A request expired before anyone answered it (`linkPairRequestEnded`).
+class LinkPairRequestEnded extends LinkPairRequestEvent {
+  const LinkPairRequestEnded(super.requestId);
+
+  factory LinkPairRequestEnded.fromJson(Map<String, dynamic> json) =>
+      LinkPairRequestEnded(_string(json['requestId']));
+}
+
 /// The desktop server calls of the link contract (section 6) and its
 /// inbound events. [PlatformLinkDesktopBackend] goes through
 /// [PlatformBridge], [ChannelLinkHostBackend] runs the same server on a
@@ -209,10 +261,19 @@ abstract interface class LinkDesktopBackend {
   /// serve; null for one that is not a readable file.
   Future<List<bool?>> embeddedPictures(List<String> paths);
 
+  /// Whether phones on the local network pair without asking ("Trust this
+  /// network"). Works while stopped; the next start keeps it.
+  Future<void> setTrustNetwork(bool trust);
+
+  /// Allows or denies a [LinkPairRequestAsked]. False when it expired or
+  /// was answered already.
+  Future<bool> answerPairRequest(String requestId, {required bool allow});
+
   Stream<LinkRequestEvent> get requests;
   Stream<LinkMessageEvent> get messages;
   Stream<List<LinkClientInfo>> get clients;
   Stream<LinkPairingEvent> get pairing;
+  Stream<LinkPairRequestEvent> get pairRequests;
 }
 
 /// A forwarded request before routing (`linkRequest`).
@@ -338,6 +399,14 @@ class PlatformLinkDesktopBackend implements LinkDesktopBackend {
       PlatformBridge.linkEmbeddedPictures(paths);
 
   @override
+  Future<void> setTrustNetwork(bool trust) =>
+      PlatformBridge.linkSetTrustNetwork(trust);
+
+  @override
+  Future<bool> answerPairRequest(String requestId, {required bool allow}) =>
+      PlatformBridge.linkAnswerPairRequest(requestId, allow: allow);
+
+  @override
   Stream<LinkRequestEvent> get requests =>
       PlatformBridge.linkRequestEvents().map(LinkRequestEvent.fromJson);
 
@@ -356,6 +425,14 @@ class PlatformLinkDesktopBackend implements LinkDesktopBackend {
       LinkPairingEndedEvent.fromReason,
     ),
   );
+
+  @override
+  Stream<LinkPairRequestEvent> get pairRequests =>
+      PlatformBridge.linkPairRequestEvents().map(
+        (json) => json['ended'] == true
+            ? LinkPairRequestEnded.fromJson(json)
+            : LinkPairRequestAsked.fromJson(json),
+      );
 }
 
 Stream<LinkPairingEvent> _mergePairing(

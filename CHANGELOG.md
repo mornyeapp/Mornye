@@ -11,6 +11,12 @@ first: the dialog stops at 2000 characters in versions before 5.4.5 and at
 Versions 4.9.7 to 5.4.0 have their notes on the
 [releases page](https://github.com/mornyeapp/Mornye/releases).
 
+## [Unreleased]
+
+### Added
+
+- **Approve phones on your computer**: Pairing a phone with your computer no longer needs a PIN. The computer asks whether to allow the phone and shows a code: check that the phone shows the same one, then click *Allow*. To skip the question at home, turn on *Trust this network* in *Settings > Mornye on your phone*, and phones on your local network pair at once. Pairing with a PIN still works.
+
 ## [5.5.1] - 2026-12-06
 
 ### Added
