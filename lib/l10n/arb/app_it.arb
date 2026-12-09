@@ -10789,5 +10789,23 @@
   "serverDownloadsTrackSkipped": "Già presente",
   "serverDownloadsNoTracks": "Nessun brano da mostrare",
   "serverDownloadsShowAll": "Mostra tutti",
-  "offlineSave": "Salva offline"
+  "offlineSave": "Salva offline",
+  "linkDownloadDestinationTitle": "Scarica su",
+  "@linkDownloadDestinationTitle": {
+    "description": "Mornye Link: title of the sheet that asks where Download all goes, this device or the paired host that runs downloads"
+  },
+  "linkDownloadDestinationThisDevice": "Questo dispositivo",
+  "@linkDownloadDestinationThisDevice": {
+    "description": "Mornye Link: option of the download destination sheet that downloads on the phone itself"
+  },
+  "linkDownloadDiscographyOnHost": "Scarica discografia su {name}",
+  "@linkDownloadDiscographyOnHost": {
+    "description": "Mornye Link: queues an artist's whole discography on the paired host that runs downloads",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "selectionButtonLinkDownload": "Scarica sul tuo server"
 }

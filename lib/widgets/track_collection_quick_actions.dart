@@ -19,6 +19,7 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/service_track_link.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/link/link_actions.dart';
+import 'package:mornye/widgets/link/link_download_to_host.dart';
 import 'package:mornye/widgets/playlist_picker_sheet.dart';
 import 'package:mornye/widgets/mornye_context_menu.dart';
 import 'package:mornye/widgets/song_action_sheet.dart';
@@ -201,6 +202,7 @@ List<List<ContextMenuAction>> trackOptionMenuGroups(
     track,
     extensions: ref.read(extensionProvider).extensions,
   );
+  final downloadHost = readLinkDownloadHost(ref);
 
   void notify(String message) {
     if (!root.mounted) return;
@@ -261,6 +263,15 @@ List<List<ContextMenuAction>> trackOptionMenuGroups(
           onSelected: () {
             onAction?.call(SuggestionAction.downloaded);
             downloadSingleTrack(root, ref, track, forceQualityPicker: true);
+          },
+        ),
+      if (downloadHost != null)
+        ContextMenuAction(
+          icon: Icons.computer,
+          label: l10n.linkDownloadOnDesktop(linkDesktopName(downloadHost)),
+          onSelected: () {
+            onAction?.call(SuggestionAction.downloaded);
+            linkDownloadTracksToHost(root, ref, [track]);
           },
         ),
     ],
@@ -367,8 +378,8 @@ class _TrackOptionsSheet extends ConsumerWidget {
       allowQualityVariants: allowQualityVariants,
       hasLocalPlaybackCandidate: hasLocalPlaybackCandidate,
     );
-    // The host that runs downloads, which need not be the one that plays.
-    final linkClient = ref.watch(linkDownloadHostProvider);
+    // The host that runs downloads, not necessarily the one that plays.
+    final linkClient = watchLinkDownloadHost(ref);
 
     if (context.isMornye) {
       final l10n = context.l10n;
@@ -509,6 +520,7 @@ class _TrackOptionsSheet extends ConsumerWidget {
           ),
         if (linkClient != null)
           SettingsItem(
+            key: const ValueKey('link-download-to-host-track'),
             icon: Icons.computer,
             title: context.l10n.linkDownloadOnDesktop(
               linkDesktopName(linkClient),
@@ -738,7 +750,7 @@ class _TrackOptionsSheet extends ConsumerWidget {
     final rootContext = Navigator.of(context, rootNavigator: true).context;
     Navigator.pop(context);
     onAction?.call(SuggestionAction.downloaded);
-    linkDownloadTracksOnDesktop(rootContext, ref, [track]);
+    linkDownloadTracksToHost(rootContext, ref, [track]);
   }
 
   Future<void> _toggleCollection(

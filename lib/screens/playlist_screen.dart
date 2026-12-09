@@ -34,6 +34,7 @@ import 'package:mornye/widgets/loaded_sliver_fade_in.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/cover_viewer.dart';
 import 'package:mornye/widgets/link/link_actions.dart';
+import 'package:mornye/widgets/link/link_download_to_host.dart';
 import 'package:mornye/widgets/motion_header_banner.dart';
 import 'package:mornye/widgets/track_card.dart';
 import 'package:mornye/widgets/track_list_tile.dart';
@@ -136,19 +137,33 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
       onPressed: selectedCount == 0 ? null : _downloadSelected,
       colorScheme: colorScheme,
     );
+    // Only the chosen songs go to the host that runs downloads.
+    final onHost = linkDownloadToHostSelectionAction(
+      context,
+      ref,
+      tracks: () => _selectedTracks,
+      count: selectedCount,
+      colorScheme: colorScheme,
+      onDone: exitSelectionMode,
+      service: _recommendedDownloadService(),
+    );
     return (bottomPadding) => buildSelectionBar(
       ids: ids,
       bottomPadding: bottomPadding,
       // A Mornye computer keeps the capsule at its own width.
       children: [
         if (context.isMornye && isDesktopPlatform)
-          SelectionActionGrid(children: [?transfer, download])
+          SelectionActionGrid(children: [?transfer, download, ?onHost])
         else ...[
           if (transfer != null) ...[
             SizedBox(width: double.infinity, child: transfer),
             const SizedBox(height: 8),
           ],
           SizedBox(width: double.infinity, child: download),
+          if (onHost != null) ...[
+            const SizedBox(height: 8),
+            SizedBox(width: double.infinity, child: onHost),
+          ],
         ],
       ],
     );
@@ -522,6 +537,8 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
         onLoveAll: () => loveAllTracks(this.context, ref, _tracks),
         downloadIcon: Icons.download_rounded,
         tonalDownload: !plain,
+        downloadService: _recommendedDownloadService(),
+        playlistName: _playlistName,
         onDownloadAll: () => confirmDownloadAllDialog(
           context,
           _tracks.length,
