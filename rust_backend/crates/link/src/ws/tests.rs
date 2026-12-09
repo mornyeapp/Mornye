@@ -59,6 +59,8 @@ impl Fixture {
             }),
             store,
             pairing: Pairing::new(tuning.pairing_ttl, tuning.pair_interval),
+            pair_requests: crate::pair_requests::PairRequests::new(Duration::from_secs(1)),
+            trust_network: Default::default(),
             clients: Clients::default(),
             fingerprint: String::new(),
             local: "127.0.0.1:0".parse().unwrap(),

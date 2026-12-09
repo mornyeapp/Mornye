@@ -708,6 +708,10 @@ pub(crate) static METHODS: &[Entry] = &[
     pool("linkCreateKey", |c, a| c.rt.link.create_key(a)),
     pool("linkReply", |c, a| c.rt.link.reply(a)),
     pool("linkSend", |c, a| c.rt.link.send(a)),
+    pool("linkSetTrustNetwork", |c, a| c.rt.link.set_trust_network(a)),
+    pool("linkAnswerPairRequest", |c, a| {
+        c.rt.link.answer_pair_request(a)
+    }),
     pool("linkEmbeddedPictures", |c, a| {
         c.rt.link.embedded_pictures(a)
     }),

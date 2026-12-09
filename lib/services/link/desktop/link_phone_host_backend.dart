@@ -249,6 +249,23 @@ class ChannelLinkHostBackend implements LinkDesktopBackend {
   }
 
   @override
+  Future<void> setTrustNetwork(bool trust) =>
+      _call('linkSetTrustNetwork', {'trust': trust});
+
+  @override
+  Future<bool> answerPairRequest(
+    String requestId, {
+    required bool allow,
+  }) async =>
+      _object(
+        await _call('linkAnswerPairRequest', {
+          'requestId': requestId,
+          'allow': allow,
+        }),
+      )['answered'] ==
+      true;
+
+  @override
   Stream<LinkRequestEvent> get requests =>
       _named('linkRequest').map(LinkRequestEvent.fromJson);
 
@@ -267,6 +284,16 @@ class ChannelLinkHostBackend implements LinkDesktopBackend {
         LinkPairedEvent.fromJson(event.arguments)
       else if (event.method == 'linkPairingEnded')
         LinkPairingEndedEvent.fromReason(event.arguments['reason']?.toString()),
+    ],
+  );
+
+  @override
+  Stream<LinkPairRequestEvent> get pairRequests => _events.expand(
+    (event) => [
+      if (event.method == 'linkPairRequest')
+        LinkPairRequestAsked.fromJson(event.arguments)
+      else if (event.method == 'linkPairRequestEnded')
+        LinkPairRequestEnded.fromJson(event.arguments),
     ],
   );
 

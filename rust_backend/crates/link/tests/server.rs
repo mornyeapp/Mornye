@@ -717,6 +717,221 @@ fn pairing_requests_are_rate_limited_per_address() {
     assert_eq!(second.status, 429);
 }
 
+/// A host that announces `pair.request`, with short pairing timers.
+fn pair_request_fixture(tuning: Tuning) -> Fixture {
+    let mut fixture = Fixture::idle(tuning);
+    fixture.features = Some(vec![mornye_link::PAIR_REQUEST_FEATURE.to_owned()]);
+    fixture.start(free_port());
+    fixture
+}
+
+fn ask(fixture: &Fixture, device_id: &str) -> Response {
+    fixture.post_json(
+        "/mornye/v1/pair/request",
+        None,
+        &json!({"deviceId": device_id, "name": "Pixel", "platform": "android"}),
+    )
+}
+
+fn wait_for(fixture: &Fixture, request_id: &str, device_id: &str) -> Response {
+    fixture.post_json(
+        "/mornye/v1/pair/wait",
+        None,
+        &json!({"requestId": request_id, "deviceId": device_id}),
+    )
+}
+
+#[test]
+fn pair_requests_wait_for_the_desktops_answer() {
+    let fixture = pair_request_fixture(Tuning {
+        pair_wait: Duration::from_millis(200),
+        ..test_tuning()
+    });
+    let info = fixture.get("/mornye/v1/info", None).json();
+    assert_eq!(info["features"], json!(["pair.request"]));
+
+    let asked = ask(&fixture, "phone-1");
+    assert_eq!(asked.status, 202, "{}", asked.text());
+    let pending = asked.json();
+    assert_eq!(pending["status"], "pending");
+    let request_id = pending["requestId"].as_str().unwrap().to_owned();
+    assert!(pending["expiresMs"].as_i64().unwrap() > 0);
+    let event = fixture.host.wait_event("linkPairRequest", 1);
+    assert_eq!(event["requestId"], request_id.as_str());
+    assert_eq!(event["deviceId"], "phone-1");
+    assert_eq!(event["name"], "Pixel");
+    assert_eq!(event["platform"], "android");
+    assert_eq!(event["address"], "127.0.0.1");
+    assert_eq!(event["expiresMs"], pending["expiresMs"]);
+
+    // Asking again gets the same request and asks nobody twice.
+    assert_eq!(
+        ask(&fixture, "phone-1").json()["requestId"],
+        request_id.as_str()
+    );
+    assert_eq!(fixture.host.events("linkPairRequest").len(), 1);
+    // Another device from the same address waits its turn.
+    let other = ask(&fixture, "phone-2");
+    assert_eq!(other.status, 429);
+    assert_eq!(other.json(), json!({"error": "rate_limited"}));
+
+    // Nobody answered yet.
+    let waited = wait_for(&fixture, &request_id, "phone-1");
+    assert_eq!(waited.status, 200);
+    assert_eq!(waited.json(), json!({"status": "pending"}));
+    assert_eq!(wait_for(&fixture, &request_id, "phone-2").status, 404);
+    assert_eq!(wait_for(&fixture, "unknown", "phone-1").status, 404);
+
+    // The answer reaches a held wait.
+    let approved = std::thread::scope(|scope| {
+        let waiter = scope.spawn(|| {
+            let fixture = &fixture;
+            fixture.post_json(
+                "/mornye/v1/pair/wait",
+                None,
+                &json!({"requestId": request_id, "deviceId": "phone-1"}),
+            )
+        });
+        std::thread::sleep(Duration::from_millis(50));
+        assert_eq!(
+            fixture
+                .server()
+                .answer_pair_request(&request_id, true)
+                .unwrap(),
+            json!({"answered": true})
+        );
+        waiter.join().unwrap()
+    });
+    assert_eq!(approved.status, 200, "{}", approved.text());
+    let approved = approved.json();
+    assert_eq!(approved["status"], "approved");
+    assert_eq!(approved["serverId"], fixture.server().server_id());
+    assert_eq!(approved["name"], "Test Desk");
+    assert_eq!(approved["fingerprint"], fixture.server().fingerprint());
+    let key = approved["apiKey"].as_str().unwrap();
+    assert_eq!(fixture.get("/mornye/v1/state", Some(key)).status, 200);
+    assert_eq!(
+        fixture.host.wait_event("linkPaired", 1),
+        json!({"deviceId": "phone-1", "name": "Pixel", "platform": "android"})
+    );
+    // The phone's last wait still reads the answer.
+    assert_eq!(
+        wait_for(&fixture, &request_id, "phone-1").json()["apiKey"],
+        key
+    );
+    assert_eq!(
+        fixture
+            .server()
+            .answer_pair_request(&request_id, false)
+            .unwrap(),
+        json!({"answered": false})
+    );
+
+    let invalid = fixture.post_json("/mornye/v1/pair/request", None, &json!({"name": "x"}));
+    assert_eq!(invalid.status, 400);
+    assert_eq!(invalid.json()["error"], "invalid");
+    let not_json = fixture.request(
+        "POST",
+        "/mornye/v1/pair/wait",
+        None,
+        Some(("application/json", "[]")),
+    );
+    assert_eq!(not_json.status, 400);
+    assert_eq!(fixture.get("/mornye/v1/pair/request", None).status, 405);
+}
+
+#[test]
+fn denied_pair_requests_pair_nothing() {
+    let fixture = pair_request_fixture(test_tuning());
+    let request_id = ask(&fixture, "phone-1").json()["requestId"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert_eq!(
+        fixture
+            .server()
+            .answer_pair_request(&request_id, false)
+            .unwrap(),
+        json!({"answered": true})
+    );
+    assert_eq!(
+        wait_for(&fixture, &request_id, "phone-1").json(),
+        json!({"status": "denied"})
+    );
+    assert!(fixture.device("phone-1").is_none());
+    assert!(fixture.host.events("linkPaired").is_empty());
+}
+
+#[test]
+fn pair_requests_expire() {
+    let fixture = pair_request_fixture(Tuning {
+        pair_request_ttl: Duration::from_millis(200),
+        ..test_tuning()
+    });
+    let request_id = ask(&fixture, "phone-1").json()["requestId"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    // The wait ends with the request.
+    assert_eq!(
+        wait_for(&fixture, &request_id, "phone-1").json(),
+        json!({"status": "expired"})
+    );
+    assert_eq!(
+        fixture.host.wait_event("linkPairRequestEnded", 1),
+        json!({"requestId": request_id, "status": "expired"})
+    );
+    assert_eq!(
+        fixture
+            .server()
+            .answer_pair_request(&request_id, true)
+            .unwrap(),
+        json!({"answered": false})
+    );
+    assert!(fixture.device("phone-1").is_none());
+    // The address may ask again.
+    assert_eq!(ask(&fixture, "phone-2").status, 202);
+}
+
+#[test]
+fn a_trusted_network_pairs_at_once() {
+    let fixture = pair_request_fixture(test_tuning());
+    fixture.server().set_trust_network(true);
+    // Loopback is part of the local network.
+    let paired = ask(&fixture, "phone-1");
+    assert_eq!(paired.status, 200, "{}", paired.text());
+    let paired = paired.json();
+    assert_eq!(paired["status"], "approved");
+    assert_eq!(paired["fingerprint"], fixture.server().fingerprint());
+    let key = paired["apiKey"].as_str().unwrap();
+    assert_eq!(fixture.get("/mornye/v1/state", Some(key)).status, 200);
+    assert_eq!(
+        fixture.host.wait_event("linkPaired", 1)["deviceId"],
+        "phone-1"
+    );
+    assert!(fixture.host.events("linkPairRequest").is_empty());
+
+    fixture.server().set_trust_network(false);
+    assert_eq!(ask(&fixture, "phone-2").status, 202);
+}
+
+#[test]
+fn hosts_without_the_feature_refuse_pair_requests() {
+    let fixture = Fixture::new();
+    let response = ask(&fixture, "phone-1");
+    assert_eq!(response.status, 404);
+    assert_eq!(
+        fixture
+            .post_json(
+                "/mornye/v1/pair/wait",
+                None,
+                &json!({"requestId": "x", "deviceId": "phone-1"}),
+            )
+            .status,
+        404
+    );
+}
+
 #[test]
 fn mornye_endpoints_require_a_bearer_key() {
     let fixture = Fixture::new();

@@ -3,6 +3,7 @@
 //! port is the requested one, else the persisted one, else the first free
 //! port of 47710..=47729, else an OS-assigned port.
 
+use crate::pair_requests::PairRequests;
 use crate::pairing::Pairing;
 use crate::store::Store;
 use crate::types::{Host, HostError, Shared};
@@ -17,7 +18,7 @@ use std::convert::Infallible;
 use std::io;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::sync::Arc;
-use std::sync::atomic::AtomicU64;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
 use tokio::net::TcpListener;
 use tokio_rustls::TlsAcceptor;
@@ -41,6 +42,10 @@ pub struct Tuning {
     pub pairing_ttl: Duration,
     /// Minimum time between pairing requests from one address (429).
     pub pair_interval: Duration,
+    /// How long a `pair/request` waits for an answer.
+    pub pair_request_ttl: Duration,
+    /// How long one `pair/wait` holds the connection at most.
+    pub pair_wait: Duration,
     /// WebSocket ping period.
     pub ping_interval: Duration,
     /// WebSocket clients silent this long are dropped; also the time a new
@@ -58,6 +63,8 @@ impl Default for Tuning {
             request_timeout: Duration::from_secs(20),
             pairing_ttl: Duration::from_secs(5 * 60),
             pair_interval: Duration::from_secs(1),
+            pair_request_ttl: Duration::from_secs(2 * 60),
+            pair_wait: Duration::from_secs(25),
             ping_interval: Duration::from_secs(20),
             idle_timeout: Duration::from_secs(60),
             bind: None,
@@ -71,6 +78,10 @@ pub(crate) struct State {
     pub(crate) shared: Arc<Shared>,
     pub(crate) store: Store,
     pub(crate) pairing: Pairing,
+    pub(crate) pair_requests: PairRequests,
+    /// Phones on the local network pair without asking ("Trust this
+    /// network").
+    pub(crate) trust_network: AtomicBool,
     pub(crate) clients: Clients,
     pub(crate) fingerprint: String,
     /// The bound listener address.
@@ -95,6 +106,27 @@ impl State {
         self.shared
             .host
             .event("linkClients", json!({"clients": self.clients.list()}));
+    }
+
+    pub(crate) fn trusts_network(&self) -> bool {
+        self.trust_network.load(Ordering::Relaxed)
+    }
+
+    /// Whether this host announces, and so answers, `pair/request`.
+    pub(crate) fn pairs_on_request(&self) -> bool {
+        self.shared
+            .config
+            .features
+            .as_ref()
+            .is_some_and(|features| features.iter().any(|f| f == crate::PAIR_REQUEST_FEATURE))
+    }
+
+    /// `linkPaired` for a device that just paired.
+    pub(crate) fn emit_paired(&self, record: &crate::store::DeviceRecord) {
+        self.shared.host.event(
+            "linkPaired",
+            json!({"deviceId": record.device_id, "name": record.name, "platform": record.platform}),
+        );
     }
 
     pub(crate) fn emit_pairing_ended(&self, reason: &str) {

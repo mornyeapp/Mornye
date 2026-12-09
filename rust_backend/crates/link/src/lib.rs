@@ -19,6 +19,7 @@ mod api;
 mod auth;
 mod files;
 mod mdns;
+mod pair_requests;
 mod pairing;
 mod server;
 mod source;
@@ -35,7 +36,7 @@ pub use types::{Device, Host, HostError, LinkConfig, Shared};
 use crate::server::{State, TimedHost};
 use serde_json::{Value, json};
 use std::path::Path;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, PoisonError, RwLock};
 use std::time::Duration;
 use tokio_util::sync::CancellationToken;
@@ -45,6 +46,9 @@ use tokio_util::task::TaskTracker;
 const DEFAULT_NAME: &str = "Mornye";
 /// Platform of keys minted for third-party Subsonic apps.
 const SUBSONIC_PLATFORM: &str = "subsonic";
+/// The feature that turns on `pair/request` and `pair/wait`: a host answers
+/// them only when it announces it.
+pub const PAIR_REQUEST_FEATURE: &str = "pair.request";
 
 /// A running server. Dropping it stops it, like [`LinkServer::stop`].
 pub struct LinkServer {
@@ -112,6 +116,8 @@ impl LinkServer {
             shared,
             store,
             pairing: pairing::Pairing::new(tuning.pairing_ttl, tuning.pair_interval),
+            pair_requests: pair_requests::PairRequests::new(tuning.pair_request_ttl),
+            trust_network: AtomicBool::new(false),
             clients: ws::Clients::default(),
             fingerprint: identity.fingerprint,
             local,
@@ -245,6 +251,33 @@ impl LinkServer {
         }
     }
 
+    /// Whether phones on the local network (private or link-local addresses)
+    /// pair through `pair/request` without asking.
+    pub fn set_trust_network(&self, trust: bool) {
+        self.state.trust_network.store(trust, Ordering::Relaxed);
+    }
+
+    /// Allows or denies the `linkPairRequest` `request_id`:
+    /// `{"answered": bool}`, false when it already expired or was answered.
+    /// Allowing pairs the device (`linkPaired` follows).
+    pub fn answer_pair_request(&self, request_id: &str, allow: bool) -> Result<Value, String> {
+        let answered =
+            self.state
+                .pair_requests
+                .answer(request_id, allow, |device_id, name, platform| {
+                    self.state.store.upsert(device_id, name, platform, true)
+                });
+        match answered {
+            Ok(Some(record)) => {
+                self.state.emit_paired(&record);
+                Ok(json!({"answered": true}))
+            }
+            Ok(None) => Ok(json!({"answered": true})),
+            Err(pair_requests::RequestError::Failed(message)) => Err(message),
+            Err(_) => Ok(json!({"answered": false})),
+        }
+    }
+
     /// `[{"deviceId","name","platform","pairedMs","lastSeenMs","connected"}]`.
     pub fn devices(&self) -> Value {
         let mut devices = self.state.store.devices();
@@ -295,6 +328,7 @@ impl LinkServer {
             return;
         };
         self.state.shutdown.cancel();
+        self.state.pair_requests.clear();
         self.state.clients.close_all();
         self.state.tasks.close();
         if let Some(advertiser) = self.advertiser.take() {

@@ -12578,5 +12578,12 @@
   "linkPairRequestCancelled": "Permintaan dibatalkan.",
   "coverViewerOpen": "Lihat Cover",
   "coverViewerSave": "Simpan Gambar",
-  "coverViewerShareFailed": "Gagal membagikan cover ini"
+  "coverViewerShareFailed": "Gagal membagikan cover ini",
+  "linkDesktopTrustNetworkTitle": "Percayai jaringan ini",
+  "linkDesktopTrustNetworkSubtitle": "Ponsel di jaringan lokal ini dipasangkan tanpa PIN dan tanpa ditanya. Nyalakan hanya di jaringan yang kamu percaya, seperti Wi-Fi rumah.",
+  "linkDesktopPairRequestTitle": "Izinkan {name}?",
+  "linkDesktopPairRequestMessage": "{name} ingin dipasangkan dengan komputer ini. Izinkan hanya jika ponsel itu menampilkan kode {code}.",
+  "linkDesktopPairRequestAllow": "Izinkan",
+  "linkDesktopPairRequestDeny": "Tolak",
+  "linkDesktopPairRequestGone": "Permintaan ini sudah tidak menunggu lagi."
 }

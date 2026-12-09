@@ -2,8 +2,9 @@
 //! share (`LINK_CONTRACT.md` section 6): the `link*` methods, and a [`Host`]
 //! that turns each request the server forwards into the event `linkRequest`
 //! and waits for the app's `linkReply`. The server's other events
-//! (`linkMessage`, `linkClients`, `linkPaired`, `linkPairingEnded`) go to the
-//! same [`Emitter`] unchanged.
+//! (`linkMessage`, `linkClients`, `linkPaired`, `linkPairingEnded`,
+//! `linkPairRequest`, `linkPairRequestEnded`) go to the same [`Emitter`]
+//! unchanged.
 //!
 //! Call every method from a plain thread, not from inside an async task:
 //! starting and stopping the server builds and shuts down its own runtime.
@@ -13,7 +14,7 @@ use futures_util::future::BoxFuture;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use tokio::sync::oneshot;
 
@@ -119,6 +120,8 @@ pub struct AppBridge {
     /// Shared so a slow call (catalog loading) does not hold the lock; the
     /// server stops when the last holder lets go.
     server: Mutex<Option<Arc<LinkServer>>>,
+    /// "Trust this network", kept across restarts of the server.
+    trust_network: AtomicBool,
 }
 
 impl AppBridge {
@@ -130,6 +133,7 @@ impl AppBridge {
                 next_id: AtomicU64::new(0),
             }),
             server: Mutex::new(None),
+            trust_network: AtomicBool::new(false),
         }
     }
 
@@ -160,6 +164,8 @@ impl AppBridge {
             "linkReply" => self.reply(args),
             "linkSend" => self.send(args),
             "linkEmbeddedPictures" => self.embedded_pictures(args),
+            "linkSetTrustNetwork" => self.set_trust_network(args),
+            "linkAnswerPairRequest" => self.answer_pair_request(args),
             _ => Err(BridgeError::Invalid(format!("Unknown method: {method}"))),
         }
     }
@@ -173,8 +179,11 @@ impl AppBridge {
             .ok_or_else(|| BridgeError::Failure("Mornye Link is not running".to_owned()))
     }
 
-    /// `linkStart {"name", "port"?, "platform"?, "features"?, "advertise"?}`.
-    /// Restarts a running server. `advertise: false` leaves mDNS to the app.
+    /// `linkStart {"name", "port"?, "platform"?, "features"?, "advertise"?,
+    /// "trustNetwork"?}`. Restarts a running server. `advertise: false`
+    /// leaves mDNS to the app; `trustNetwork` is as for
+    /// [`AppBridge::set_trust_network`], and without it the last setting
+    /// stays.
     pub fn start(&self, paths: &BridgePaths, args: &Value) -> Result<Started, BridgeError> {
         let port = match number(args, "port") {
             None => 0,
@@ -214,6 +223,10 @@ impl AppBridge {
         let host: Arc<dyn Host> = self.host.clone();
         let server =
             LinkServer::start_with(link_config, host, tuning).map_err(BridgeError::Failure)?;
+        if let Some(trust) = args.get("trustNetwork").and_then(Value::as_bool) {
+            self.trust_network.store(trust, Ordering::Relaxed);
+        }
+        server.set_trust_network(self.trust_network.load(Ordering::Relaxed));
         let started = Started {
             summary: server.summary(),
             discovery_error: server.discovery_error().map(str::to_owned),
@@ -341,6 +354,38 @@ impl AppBridge {
             })
             .collect();
         Ok(json!({"pictures": pictures}))
+    }
+
+    /// `linkSetTrustNetwork {"trust": bool}`: whether phones on the local
+    /// network pair through `pair/request` without asking. Works while
+    /// stopped; the next start keeps it.
+    pub fn set_trust_network(&self, args: &Value) -> BridgeResult {
+        let trust = args
+            .get("trust")
+            .and_then(Value::as_bool)
+            .ok_or_else(|| BridgeError::Invalid("trust must be true or false".to_owned()))?;
+        self.trust_network.store(trust, Ordering::Relaxed);
+        if let Some(server) = self.current() {
+            server.set_trust_network(trust);
+        }
+        Ok(Value::Null)
+    }
+
+    /// `linkAnswerPairRequest {"requestId", "allow": bool}`: allows or denies
+    /// a `linkPairRequest`. `{"answered": false}` when it expired or was
+    /// answered already, or the server stopped.
+    pub fn answer_pair_request(&self, args: &Value) -> BridgeResult {
+        let request_id = required(args, "requestId")?;
+        let allow = args
+            .get("allow")
+            .and_then(Value::as_bool)
+            .ok_or_else(|| BridgeError::Invalid("allow must be true or false".to_owned()))?;
+        match self.current() {
+            Some(server) => server
+                .answer_pair_request(request_id, allow)
+                .map_err(BridgeError::Failure),
+            None => Ok(json!({"answered": false})),
+        }
     }
 
     /// `linkSend {"deviceId"?, "message"}`: `{"delivered": <int>}`.
@@ -524,6 +569,33 @@ mod tests {
             json!({"delivered": 0})
         );
         assert!(invalid(bridge.call(&paths, "linkElsewhere", &json!({}))));
+        assert_eq!(
+            bridge
+                .call(&paths, "linkSetTrustNetwork", &json!({"trust": true}))
+                .unwrap(),
+            Value::Null
+        );
+        assert!(bridge.trust_network.load(Ordering::Relaxed));
+        assert!(invalid(bridge.call(
+            &paths,
+            "linkSetTrustNetwork",
+            &json!({})
+        )));
+        assert_eq!(
+            bridge
+                .call(
+                    &paths,
+                    "linkAnswerPairRequest",
+                    &json!({"requestId": "gone", "allow": true}),
+                )
+                .unwrap(),
+            json!({"answered": false})
+        );
+        assert!(invalid(bridge.call(
+            &paths,
+            "linkAnswerPairRequest",
+            &json!({"requestId": "gone"}),
+        )));
         assert_eq!(
             bridge.call(&paths, "linkBeginPairing", &json!({})),
             Err(BridgeError::Failure(
