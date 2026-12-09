@@ -102,6 +102,10 @@ impl LinkServer {
         };
         config.port = local.port();
         let server_id = store.server_id();
+        runtime.spawn_blocking({
+            let config = config.clone();
+            move || subsonic::clean_transcode_cache(&config)
+        });
         let shared = Arc::new(Shared {
             config,
             server_id,

@@ -7,10 +7,14 @@
 //! estimated length (the codecs run near constant bit rate), a range asking
 //! for bytes not written yet waits for them, and the end is padded with
 //! zeros or cut to the estimate, which every MP3, ADTS and Ogg decoder
-//! skips. One ffmpeg job writes each copy, shared by every request for it.
+//! skips. One ffmpeg job writes each copy, shared by every request for it;
+//! a few jobs run at once, and a job nobody reads any more stops.
 
-use super::{ByteRange, Codec, FIRST_CHUNK_TIMEOUT, Transcode, ffmpeg_args, file_response};
+use super::{
+    ByteRange, Codec, FIRST_CHUNK_TIMEOUT, Transcode, ffmpeg_args, file_response, transcode_failed,
+};
 use crate::catalog::{Song, hex};
+use crate::subsonic::Failure;
 use crate::types::{Body, HttpResponse, Shared, full};
 use bytes::Bytes;
 use futures_util::{Stream, TryStreamExt};
@@ -19,24 +23,35 @@ use http::{HeaderMap, Response};
 use http_body_util::{BodyExt, StreamBody};
 use hyper::body::Frame;
 use sha2::{Digest, Sha256};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::ffi::OsStr;
 use std::io::{self, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::process::Stdio;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError};
 use std::task::{Context, Poll};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tokio::io::{AsyncReadExt, AsyncSeekExt};
 use tokio::process::Command;
-use tokio::sync::watch;
+use tokio::sync::{OwnedSemaphorePermit, Semaphore, watch};
 
 /// Cache folder under the temp dir.
 pub(in crate::subsonic) const CACHE_DIR: &str = "link-transcodes";
-/// Copies kept; the least recently played go first.
+/// Copies kept, and the bytes they may take together (about 100 songs at
+/// 320 kb/s); the least recently played go first.
 pub(in crate::subsonic) const KEEP: usize = 300;
-/// A read waiting for bytes gives up when the copy grew none for this long.
+pub(in crate::subsonic) const MAX_BYTES: u64 = 1024 * 1024 * 1024;
+/// ffmpeg jobs running at once for one cache; more wait for a slot.
+pub(in crate::subsonic) const MAX_JOBS: usize = 3;
+/// A job no client read for this long stops and its copy is deleted; a
+/// seek reconnects well within it.
+const IDLE_GRACE: Duration = Duration::from_millis(if cfg!(test) { 1000 } else { 5000 });
+/// The same while another job waits for a slot, so skipping songs frees it.
+const IDLE_GRACE_QUEUED: Duration = Duration::from_millis(if cfg!(test) { 200 } else { 1000 });
+/// A read waiting for bytes gives up when the copy grew none for this long;
+/// a half written copy this old with no job is left over.
 const STALL: Duration = Duration::from_secs(30);
 /// The longest one transcode may run.
 const JOB_TIMEOUT: Duration = Duration::from_secs(30 * 60);
@@ -53,32 +68,50 @@ fn jobs() -> MutexGuard<'static, HashMap<PathBuf, Arc<Job>>> {
     JOBS.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// Job slots, by cache folder.
+static QUEUES: LazyLock<Mutex<HashMap<PathBuf, Arc<Queue>>>> = LazyLock::new(Mutex::default);
+
+struct Queue {
+    slots: Arc<Semaphore>,
+    /// Jobs waiting for a slot.
+    waiting: AtomicUsize,
+}
+
+fn queue(dir: &Path) -> Arc<Queue> {
+    let mut queues = QUEUES.lock().unwrap_or_else(PoisonError::into_inner);
+    Arc::clone(queues.entry(dir.to_owned()).or_insert_with(|| {
+        Arc::new(Queue {
+            slots: Arc::new(Semaphore::new(MAX_JOBS)),
+            waiting: AtomicUsize::new(0),
+        })
+    }))
+}
+
 /// Answers `stream` with the `plan` copy of `song`, written now unless it
-/// is cached; `None` when ffmpeg failed, so the caller sends the file.
+/// is cached; an error when ffmpeg failed before writing anything.
 pub(in crate::subsonic) async fn serve(
     shared: &Shared,
     ffmpeg: &Path,
     song: &Song,
     plan: &Transcode,
     headers: &HeaderMap,
-) -> Option<HttpResponse> {
+) -> Result<HttpResponse, Failure> {
     let dir = shared.config.temp_dir.join(CACHE_DIR);
-    tokio::fs::create_dir_all(&dir).await.ok()?;
-    let dest = cache_path(&dir, &song.path, plan).ok()?;
+    tokio::fs::create_dir_all(&dir)
+        .await
+        .map_err(|_| transcode_failed())?;
+    let dest = cache_path(&dir, &song.path, plan)
+        .map_err(|_| Failure::not_found("File").with_status(404))?;
     let content_type = plan.codec.content_type();
-    let Some(job) = job_for(ffmpeg, &song.path, plan, &dest, &dir) else {
+    let Some(client) = job_for(ffmpeg, &song.path, plan, &dest, &dir) else {
         touch(&dest);
-        return file_response(shared, &dest, content_type, headers, Vec::new())
-            .await
-            .ok();
+        return file_response(shared, &dest, content_type, headers, Vec::new()).await;
     };
-    wait_for_bytes(&job, FIRST_CHUNK_TIMEOUT).await;
-    match job.outcome() {
-        Some(false) => return None,
+    wait_for_bytes(&client.0, FIRST_CHUNK_TIMEOUT).await;
+    match client.0.outcome() {
+        Some(false) => return Err(transcode_failed()),
         Some(true) => {
-            return file_response(shared, &dest, content_type, headers, Vec::new())
-                .await
-                .ok();
+            return file_response(shared, &dest, content_type, headers, Vec::new()).await;
         }
         None => {}
     }
@@ -88,7 +121,7 @@ pub(in crate::subsonic) async fn serve(
         builder
             .status(200)
             .header(ACCEPT_RANGES, "none")
-            .body(growing_body(job, 0, None))
+            .body(growing_body(client, 0, None))
     } else {
         // An estimated length, so the player can seek.
         let range = headers
@@ -100,19 +133,19 @@ pub(in crate::subsonic) async fn serve(
             ByteRange::Full => builder
                 .status(200)
                 .header(CONTENT_LENGTH, size)
-                .body(growing_body(job, 0, Some(size - 1))),
+                .body(growing_body(client, 0, Some(size - 1))),
             ByteRange::Partial(start, end) => builder
                 .status(206)
                 .header(CONTENT_LENGTH, end - start + 1)
                 .header(CONTENT_RANGE, format!("bytes {start}-{end}/{size}"))
-                .body(growing_body(job, start, Some(end))),
+                .body(growing_body(client, start, Some(end))),
             ByteRange::Unsatisfiable => builder
                 .status(416)
                 .header(CONTENT_RANGE, format!("bytes */{size}"))
                 .body(full(Bytes::new())),
         }
     };
-    response.ok()
+    response.map_err(|error| Failure::new(crate::subsonic::code::GENERIC, error.to_string()))
 }
 
 /// The length announced for a copy still being written: a little over what
@@ -121,19 +154,22 @@ pub(in crate::subsonic) fn estimated_size(duration_ms: u64, plan: &Transcode) ->
     if duration_ms == 0 {
         return 0;
     }
-    let bytes = duration_ms as f64 / 1000.0 * f64::from(plan.kbps) * 125.0 * overshoot(plan.codec);
+    let seconds = duration_ms as f64 / 1000.0;
+    let rate = f64::from(plan.kbps) * 125.0;
+    let bytes = match plan.codec {
+        // CBR Opus is exact; Ogg adds a 27-byte page a second and a lacing
+        // byte per 255 bytes of each 20 ms packet. Ogg players look for the
+        // duration in the last 64 KiB, so the padding must stay below that.
+        Codec::Opus => {
+            let lacing = (plan.kbps * 5 / 2 / 255 + 1) * 50;
+            seconds * (rate + 27.0 + f64::from(lacing))
+        }
+        // ffmpeg's MP3 comes out within 1%, its AAC up to 8% over (tones
+        // and noise).
+        Codec::Mp3 => seconds * rate * 1.01,
+        Codec::Aac => seconds * rate * 1.12,
+    };
     bytes as u64 + ESTIMATE_SLACK
-}
-
-/// How far over its nominal rate a copy may come out (measured with ffmpeg
-/// on tones and noise): MP3 is exact, CBR Opus within 1%, ffmpeg's AAC up
-/// to 8% over.
-fn overshoot(codec: Codec) -> f64 {
-    match codec {
-        Codec::Mp3 => 1.01,
-        Codec::Aac => 1.12,
-        Codec::Opus => 1.02,
-    }
 }
 
 /// Where the `plan` copy of `src` is kept: a new name when the file, the
@@ -183,26 +219,52 @@ struct Job {
     dest: PathBuf,
     /// None while ffmpeg runs, then whether the copy is whole.
     outcome: watch::Sender<Option<bool>>,
+    /// Requests and bodies reading the copy, and since when there were none.
+    clients: Mutex<(usize, Instant)>,
 }
 
 impl Job {
     fn outcome(&self) -> Option<bool> {
         *self.outcome.borrow()
     }
+
+    fn clients(&self) -> MutexGuard<'_, (usize, Instant)> {
+        self.clients.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Whether no client has read the copy for `grace`.
+    fn abandoned(&self, grace: Duration) -> bool {
+        let (count, since) = *self.clients();
+        count == 0 && since.elapsed() >= grace
+    }
 }
 
-/// The job writing the `plan` copy of `src` to `dest`, started now unless
-/// one runs; `None` when the copy is already whole.
-fn job_for(
-    ffmpeg: &Path,
-    src: &Path,
-    plan: &Transcode,
-    dest: &Path,
-    dir: &Path,
-) -> Option<Arc<Job>> {
+/// A request or body reading a job's copy.
+struct Client(Arc<Job>);
+
+impl Client {
+    fn new(job: Arc<Job>) -> Self {
+        job.clients().0 += 1;
+        Self(job)
+    }
+}
+
+impl Drop for Client {
+    fn drop(&mut self) {
+        let mut clients = self.0.clients();
+        clients.0 = clients.0.saturating_sub(1);
+        if clients.0 == 0 {
+            clients.1 = Instant::now();
+        }
+    }
+}
+
+/// A client of the job writing the `plan` copy of `src` to `dest`, started
+/// now unless one runs; `None` when the copy is already whole.
+fn job_for(ffmpeg: &Path, src: &Path, plan: &Transcode, dest: &Path, dir: &Path) -> Option<Client> {
     let mut running = jobs();
     if let Some(job) = running.get(dest) {
-        return Some(Arc::clone(job));
+        return Some(Client::new(Arc::clone(job)));
     }
     if cached(dest) {
         return None;
@@ -214,14 +276,11 @@ fn job_for(
     let job = Arc::new(Job {
         dest: dest.to_owned(),
         outcome: watch::channel(None).0,
+        clients: Mutex::new((0, Instant::now())),
     });
     running.insert(dest.to_owned(), Arc::clone(&job));
+    let client = Client::new(Arc::clone(&job));
     drop(running);
-    let finish = Finish {
-        job: Arc::clone(&job),
-        dir: dir.to_owned(),
-        ok: false,
-    };
     let mut command = Command::new(ffmpeg);
     command
         .args(ffmpeg_args(src, plan, dest.as_os_str()))
@@ -229,21 +288,81 @@ fn job_for(
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .kill_on_drop(true);
-    tokio::spawn(run(command, finish));
-    Some(job)
+    let finish = Finish { job, ok: false };
+    tokio::spawn(run(command, finish, queue(dir), dir.to_owned()));
+    Some(client)
 }
 
-async fn run(mut command: Command, mut finish: Finish) {
-    let status = tokio::time::timeout(JOB_TIMEOUT, command.status()).await;
-    finish.ok = matches!(status, Ok(Ok(status)) if status.success()) && finish.job.dest.is_file();
+async fn run(mut command: Command, mut finish: Finish, queue: Arc<Queue>, dir: PathBuf) {
+    let Some(slot) = wait_for_slot(&finish.job, &queue).await else {
+        return;
+    };
+    finish.ok = encode(&mut command, &finish.job, &queue).await;
+    drop(finish);
+    drop(slot);
+    let _ = tokio::task::spawn_blocking(move || trim(&dir, KEEP, MAX_BYTES)).await;
+}
+
+/// A slot to run in, or `None` once nobody waits for the copy any more.
+async fn wait_for_slot(job: &Job, queue: &Queue) -> Option<OwnedSemaphorePermit> {
+    queue.waiting.fetch_add(1, Ordering::Relaxed);
+    let _waiting = Waiting(queue);
+    let acquire = Arc::clone(&queue.slots).acquire_owned();
+    tokio::pin!(acquire);
+    loop {
+        tokio::select! {
+            slot = &mut acquire => return slot.ok(),
+            () = tokio::time::sleep(POLL) => {
+                if job.abandoned(IDLE_GRACE_QUEUED) {
+                    return None;
+                }
+            }
+        }
+    }
+}
+
+/// Counts a job waiting for a slot while it lives.
+struct Waiting<'a>(&'a Queue);
+
+impl Drop for Waiting<'_> {
+    fn drop(&mut self) {
+        self.0.waiting.fetch_sub(1, Ordering::Relaxed);
+    }
+}
+
+/// Runs ffmpeg, stopping it once its clients are gone or it runs too long.
+/// Whether it wrote a whole copy.
+async fn encode(command: &mut Command, job: &Job, queue: &Queue) -> bool {
+    let Ok(mut child) = command.spawn() else {
+        return false;
+    };
+    let deadline = Instant::now() + JOB_TIMEOUT;
+    let status = loop {
+        tokio::select! {
+            status = child.wait() => break status.ok(),
+            () = tokio::time::sleep(POLL) => {
+                let grace = if queue.waiting.load(Ordering::Relaxed) > 0 {
+                    IDLE_GRACE_QUEUED
+                } else {
+                    IDLE_GRACE
+                };
+                if job.abandoned(grace) || Instant::now() >= deadline {
+                    break None;
+                }
+            }
+        }
+    };
+    if status.is_none() {
+        let _ = child.kill().await;
+    }
+    status.is_some_and(|status| status.success())
+        && std::fs::metadata(&job.dest).is_ok_and(|metadata| metadata.len() > 0)
 }
 
 /// Ends a job however its task ends, a runtime shutting down included: a
-/// whole copy gets its marker, a failed one is removed, and the cache is
-/// trimmed.
+/// whole copy gets its marker and a failed or stopped one is removed.
 struct Finish {
     job: Arc<Job>,
-    dir: PathBuf,
     ok: bool,
 }
 
@@ -254,52 +373,89 @@ impl Drop for Finish {
             self.ok = std::fs::write(marker(dest), b"").is_ok();
         }
         if !self.ok {
-            // Windows refuses while a reader has it open; the next request
-            // starts over anyway.
             let _ = std::fs::remove_file(dest);
         }
         self.job.outcome.send_replace(Some(self.ok));
-        let busy: HashSet<PathBuf> = {
-            let mut running = jobs();
-            if running
-                .get(dest)
-                .is_some_and(|job| Arc::ptr_eq(job, &self.job))
-            {
-                running.remove(dest);
-            }
-            running.keys().cloned().collect()
-        };
-        trim(&self.dir, KEEP, &busy);
+        let mut running = jobs();
+        if running
+            .get(dest)
+            .is_some_and(|job| Arc::ptr_eq(job, &self.job))
+        {
+            running.remove(dest);
+        }
     }
 }
 
-/// Removes the least recently played copies beyond `keep`, never one in
-/// `busy`.
-pub(in crate::subsonic) fn trim(dir: &Path, keep: usize, busy: &HashSet<PathBuf>) {
+/// Removes half written copies no job writes (once [`STALL`] old), markers
+/// without a copy, and the least recently played whole copies until at most
+/// `keep` remain within `max_bytes`. Runs at start and after each job.
+pub(in crate::subsonic) fn trim(dir: &Path, keep: usize, max_bytes: u64) {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;
     };
-    let mut copies: Vec<(SystemTime, PathBuf)> = entries
-        .filter_map(Result::ok)
-        .map(|entry| entry.path())
-        .filter(|path| path.extension() != Some(OsStr::new(MARKER)))
-        .filter_map(|path| {
-            let modified = std::fs::metadata(&path).ok()?.modified().ok()?;
-            Some((modified, path))
-        })
-        .collect();
-    if copies.len() <= keep {
-        return;
-    }
-    copies.sort();
-    let excess = copies.len() - keep;
-    for (_, old) in copies.into_iter().take(excess) {
-        if busy.contains(&old) {
+    let mut whole: Vec<(SystemTime, u64, PathBuf)> = Vec::new();
+    let mut total = 0u64;
+    for path in entries.filter_map(Result::ok).map(|entry| entry.path()) {
+        let Ok(metadata) = std::fs::metadata(&path) else {
+            continue;
+        };
+        if !metadata.is_file() {
             continue;
         }
-        let _ = std::fs::remove_file(marker(&old));
-        let _ = std::fs::remove_file(&old);
+        if path.extension() == Some(OsStr::new(MARKER)) {
+            if !path.with_extension("").is_file() {
+                let _ = std::fs::remove_file(&path);
+            }
+            continue;
+        }
+        let modified = metadata.modified().unwrap_or(UNIX_EPOCH);
+        if marker(&path).is_file() {
+            total += metadata.len();
+            whole.push((modified, metadata.len(), path));
+            continue;
+        }
+        // Held across the removal, so no job starts writing it meanwhile.
+        let running = jobs();
+        let left_over = modified.elapsed().is_ok_and(|age| age > STALL);
+        if running.contains_key(&path) || !left_over {
+            total += metadata.len();
+        } else {
+            let _ = std::fs::remove_file(&path);
+        }
     }
+    whole.sort();
+    let mut count = whole.len();
+    for (_, len, path) in whole {
+        if count <= keep && total <= max_bytes {
+            break;
+        }
+        let _ = std::fs::remove_file(marker(&path));
+        let _ = std::fs::remove_file(&path);
+        count -= 1;
+        total = total.saturating_sub(len);
+    }
+}
+
+/// `dest` registered as written by a job until this drops (tests).
+#[cfg(test)]
+pub(in crate::subsonic) struct Held(PathBuf);
+
+#[cfg(test)]
+impl Drop for Held {
+    fn drop(&mut self) {
+        jobs().remove(&self.0);
+    }
+}
+
+#[cfg(test)]
+pub(in crate::subsonic) fn pretend_running(dest: &Path) -> Held {
+    let job = Arc::new(Job {
+        dest: dest.to_owned(),
+        outcome: watch::channel(None).0,
+        clients: Mutex::new((1, Instant::now())),
+    });
+    jobs().insert(dest.to_owned(), job);
+    Held(dest.to_owned())
 }
 
 /// Waits until the copy has a byte, the job ended, or `timeout` passed.
@@ -317,11 +473,11 @@ async fn wait_for_bytes(job: &Job, timeout: Duration) {
 }
 
 /// Bytes `start..=end` (to the end of the copy when `end` is None) of the
-/// copy `job` writes, waiting for those not written yet. Past the copy's
-/// end, up to `end`, come zeros; bytes past `end` are never sent.
-fn growing_body(job: Arc<Job>, start: u64, end: Option<u64>) -> Body {
+/// copy `client`'s job writes, waiting for those not written yet. Past the
+/// copy's end, up to `end`, come zeros; bytes past `end` are never sent.
+fn growing_body(client: Client, start: u64, end: Option<u64>) -> Body {
     let growing = Growing {
-        job,
+        client,
         file: None,
         position: start,
         end,
@@ -337,12 +493,19 @@ fn growing_body(job: Arc<Job>, start: u64, end: Option<u64>) -> Body {
 }
 
 struct Growing {
-    job: Arc<Job>,
+    /// Keeps the job running while this body is read.
+    client: Client,
     file: Option<tokio::fs::File>,
     position: u64,
     end: Option<u64>,
     last_growth: Instant,
     done: bool,
+}
+
+/// What a body reading a copy whose job failed ends with, so the client
+/// sees an error rather than a short song.
+fn failed() -> io::Error {
+    io::Error::other("the transcode failed")
 }
 
 impl Growing {
@@ -358,6 +521,7 @@ impl Growing {
     }
 
     async fn read(&mut self) -> Option<io::Result<Bytes>> {
+        let job = Arc::clone(&self.client.0);
         loop {
             let want = match self.end {
                 Some(end) if self.position > end => return None,
@@ -368,11 +532,13 @@ impl Growing {
             };
             let file = match &mut self.file {
                 Some(file) => file,
-                None => match tokio::fs::File::open(&self.job.dest).await {
+                None => match tokio::fs::File::open(&job.dest).await {
                     Ok(file) => self.file.insert(file),
                     Err(error) if error.kind() == io::ErrorKind::NotFound => {
-                        if self.job.outcome().is_some() {
-                            return None;
+                        match job.outcome() {
+                            Some(true) => return None,
+                            Some(false) => return Some(Err(failed())),
+                            None => {}
                         }
                         tokio::time::sleep(POLL).await;
                         continue;
@@ -389,8 +555,11 @@ impl Growing {
                 Ok(_) => {}
                 Err(error) => return Some(Err(error)),
             }
-            match self.job.outcome() {
+            match job.outcome() {
                 Some(ok) => {
+                    if !ok {
+                        return Some(Err(failed()));
+                    }
                     // Read once more: the last bytes may have landed just now.
                     match read_at(file, self.position, want).await {
                         Ok(data) if !data.is_empty() => {
@@ -400,9 +569,8 @@ impl Growing {
                         Ok(_) => {}
                         Err(error) => return Some(Err(error)),
                     }
-                    if !ok || self.end.is_none() {
-                        return None;
-                    }
+                    // An open-ended read stops; a range is padded to its end.
+                    self.end?;
                     self.position += want as u64;
                     return Some(Ok(Bytes::from(vec![0; want])));
                 }

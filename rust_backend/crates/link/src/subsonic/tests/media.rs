@@ -132,15 +132,45 @@ fn transcode_plans_follow_format_and_bit_rate_caps() {
         Some((Codec::Mp3, 256, None))
     );
     assert_eq!(decide(&estimated, None, Some(320), None), None);
-    // A lossy song within the cap is not converted to another codec.
-    assert_eq!(decide(&mp3, Some("aac"), Some(320), None), None);
-    assert_eq!(decide(&mp3, Some("opus"), None, None), None);
+    // Another codec asked is honoured: other clients may not play this one.
+    assert_eq!(
+        decide(&mp3, Some("aac"), Some(320), None),
+        Some((Codec::Aac, 256, None))
+    );
+    assert_eq!(
+        decide(&mp3, Some("opus"), None, None),
+        Some((Codec::Opus, 160, None))
+    );
     assert_eq!(
         decide(&mp3, Some("aac"), Some(128), None),
         Some((Codec::Aac, 128, None))
     );
     assert_eq!(
         decide(&flac, Some("m4a"), None, None),
+        Some((Codec::Aac, 256, None))
+    );
+    // .m4a counts as AAC and .ogg as Opus, as the phone asks for them.
+    let m4a = catalog_with(json!({ "suffix": "m4a", "bitRate": 256 }));
+    assert_eq!(decide(&m4a, Some("aac"), Some(320), None), None);
+    assert_eq!(decide(&m4a, Some("aac"), None, None), None);
+    assert_eq!(
+        decide(&m4a, Some("mp3"), Some(320), None),
+        Some((Codec::Mp3, 320, None))
+    );
+    let ogg = catalog_with(json!({ "suffix": "ogg", "bitRate": 128 }));
+    assert_eq!(decide(&ogg, Some("opus"), Some(128), None), None);
+    assert_eq!(
+        decide(&ogg, Some("opus"), Some(96), None),
+        Some((Codec::Opus, 96, None))
+    );
+    assert_eq!(
+        decide(&unknown_lossy, Some("mp3"), Some(320), None),
+        Some((Codec::Mp3, 320, None))
+    );
+    // An ALAC .m4a is not AAC, even with no cap.
+    let alac = catalog_with(json!({ "suffix": "m4a", "bitRate": 900 }));
+    assert_eq!(
+        decide(&alac, Some("aac"), None, None),
         Some((Codec::Aac, 256, None))
     );
 }
@@ -321,20 +351,29 @@ async fn missing_songs_and_files_answer_404_with_error_70() {
 #[tokio::test]
 async fn transcode_requests_fall_back_to_the_file_without_ffmpeg() {
     for ffmpeg in [None, Some(PathBuf::from("/nonexistent/ffmpeg"))] {
+        let broken = ffmpeg.is_some();
         let fixture = Fixture::with_ffmpeg(ffmpeg, |dir| {
             let audio = write_file(dir, "a.flac", &[9, 8, 7]);
             vec![json!({ "id": "s", "title": "T", "artist": "A", "path": audio, "bitRate": 900 })]
         });
-        let reply = fixture
-            .raw(
-                "stream",
-                &[("id", "s"), ("format", "mp3")],
-                HeaderMap::new(),
-            )
-            .await;
-        assert_eq!(reply.status, 200);
-        assert_eq!(reply.header("content-type"), Some("audio/flac"));
-        assert_eq!(reply.body.as_ref(), [9, 8, 7]);
+        for offset in ["0", "5"] {
+            let reply = fixture
+                .raw(
+                    "stream",
+                    &[("id", "s"), ("format", "mp3"), ("timeOffset", offset)],
+                    HeaderMap::new(),
+                )
+                .await;
+            if broken && cfg!(feature = "transcode") {
+                // An ffmpeg that cannot start is an error, never the FLAC.
+                assert_eq!(reply.status, 500, "timeOffset {offset}");
+                assert_ne!(reply.header("content-type"), Some("audio/flac"));
+                continue;
+            }
+            assert_eq!(reply.status, 200);
+            assert_eq!(reply.header("content-type"), Some("audio/flac"));
+            assert_eq!(reply.body.as_ref(), [9, 8, 7]);
+        }
     }
 }
 
@@ -353,13 +392,12 @@ async fn transcodes_with_ffmpeg_when_available() {
             "durationMs": 2000,
         })]
     });
-    let reply = fixture
-        .raw(
-            "stream",
-            &[("id", "tone"), ("format", "mp3"), ("maxBitRate", "128")],
-            headers(&[("range", "bytes=0-10")]),
-        )
-        .await;
+    // The whole body keeps the job's client while the short range ends.
+    let tone = [("id", "tone"), ("format", "mp3"), ("maxBitRate", "128")];
+    let (reply, _) = tokio::join!(
+        fixture.raw("stream", &tone, headers(&[("range", "bytes=0-10")])),
+        fixture.raw("stream", &tone, HeaderMap::new()),
+    );
     // Being written or already whole, the copy answers ranges.
     assert_eq!(reply.status, 206);
     assert_eq!(reply.header("content-type"), Some("audio/mpeg"));
@@ -416,53 +454,157 @@ async fn transcodes_with_ffmpeg_when_available() {
     assert_eq!(raw.header("content-type"), Some("audio/wav"));
 }
 
-#[cfg(feature = "transcode")]
-#[tokio::test]
-async fn dropping_a_transcode_body_stops_ffmpeg() {
-    let Some(ffmpeg) = which_ffmpeg() else {
-        eprintln!("skipping: ffmpeg not found");
-        return;
-    };
-    let running = |pattern: &str| -> Option<bool> {
-        std::process::Command::new("pgrep")
-            .args(["-f", pattern])
-            .output()
-            .ok()
-            .map(|output| output.status.success())
-    };
-    if running("^$").is_none() {
-        eprintln!("skipping: pgrep not found");
-        return;
+/// A stand-in for ffmpeg that writes `abc` (to stdout for `pipe:1`), adds
+/// its pid to `pids` and then runs until killed.
+#[cfg(all(feature = "transcode", unix))]
+fn endless_ffmpeg(dir: &Path, pids: &Path) -> PathBuf {
+    use std::os::unix::fs::PermissionsExt;
+    let path = dir.join("endless-ffmpeg");
+    let script = format!(
+        "#!/bin/sh\nfor arg; do out=$arg; done\n\
+         if [ \"$out\" = pipe:1 ]; then printf abc; else printf abc > \"$out\"; fi\n\
+         echo $$ >> '{}'\nexec sleep 60\n",
+        pids.display()
+    );
+    std::fs::write(&path, script).expect("script");
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+    path
+}
+
+/// The pids `endless_ffmpeg` wrote, waiting for `count` of them.
+#[cfg(all(feature = "transcode", unix))]
+async fn pids(path: &Path, count: usize) -> Vec<u32> {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        let pids: Vec<u32> = std::fs::read_to_string(path)
+            .unwrap_or_default()
+            .lines()
+            .filter_map(|line| line.trim().parse().ok())
+            .collect();
+        if pids.len() >= count {
+            return pids;
+        }
+        assert!(Instant::now() < deadline, "only {} ffmpeg runs", pids.len());
+        tokio::time::sleep(Duration::from_millis(20)).await;
     }
-    let mut marker = String::new();
-    let fixture = Fixture::with_ffmpeg(Some(ffmpeg.clone()), |dir| {
-        // Long enough that ffmpeg blocks on the unread pipe.
-        let wav = dir.join("long-tone-for-drop-test.wav");
-        sine_wav(&ffmpeg, &wav, 300, 8000);
-        marker = wav.to_string_lossy().into_owned();
-        vec![json!({ "id": "long", "title": "Long", "artist": "A", "path": marker })]
-    });
-    let response = fixture
-        .response(
-            "stream",
-            &[("id", "long"), ("format", "opus")],
-            HeaderMap::new(),
-        )
-        .await;
-    assert_eq!(response.status(), 200);
-    let mut body = response.into_body();
-    let frame = body.frame().await.expect("a frame").expect("data");
-    assert!(frame.is_data());
-    assert_eq!(running(&marker), Some(true), "ffmpeg runs while streaming");
-    drop(body);
+}
+
+/// Whether process `pid` still runs (a zombie counts as gone).
+#[cfg(all(feature = "transcode", unix))]
+fn alive(pid: u32) -> bool {
+    std::process::Command::new("ps")
+        .args(["-o", "stat=", "-p", &pid.to_string()])
+        .output()
+        .map(|output| {
+            let stat = String::from_utf8_lossy(&output.stdout);
+            let stat = stat.trim();
+            !stat.is_empty() && !stat.starts_with('Z')
+        })
+        .unwrap_or(false)
+}
+
+#[cfg(all(feature = "transcode", unix))]
+async fn wait_until_gone(pid: u32, what: &str) {
     let deadline = Instant::now() + Duration::from_secs(5);
-    while running(&marker) == Some(true) {
-        assert!(
-            Instant::now() < deadline,
-            "ffmpeg still running after the body was dropped"
-        );
+    while alive(pid) {
+        assert!(Instant::now() < deadline, "{what}");
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
+}
+
+#[cfg(all(feature = "transcode", unix))]
+#[tokio::test]
+async fn dropping_a_transcode_body_stops_ffmpeg() {
+    let scripts = tempfile::tempdir().expect("dir");
+    let pid_file = scripts.path().join("pids");
+    let ffmpeg = endless_ffmpeg(scripts.path(), &pid_file);
+    let fixture = Fixture::with_ffmpeg(Some(ffmpeg), |dir| {
+        let audio = write_file(dir, "a.flac", &[9, 8, 7]);
+        vec![json!({ "id": "s", "title": "T", "artist": "A", "path": audio, "durationMs": 2000 })]
+    });
+    // The cached copy first, then the live pipe a timeOffset gets.
+    for (index, offset) in ["0", "1"].into_iter().enumerate() {
+        let response = fixture
+            .response(
+                "stream",
+                &[("id", "s"), ("format", "opus"), ("timeOffset", offset)],
+                HeaderMap::new(),
+            )
+            .await;
+        assert_eq!(response.status(), 200);
+        let mut body = response.into_body();
+        let frame = body.frame().await.expect("a frame").expect("data");
+        assert_eq!(frame.into_data().expect("data").as_ref(), b"abc");
+        let pid = pids(&pid_file, index + 1).await[index];
+        assert!(alive(pid), "ffmpeg runs while streaming");
+        drop(body);
+        wait_until_gone(pid, "ffmpeg still running after the body was dropped").await;
+    }
+    // The stopped copy is not kept.
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while std::fs::read_dir(transcode_dir(&fixture))
+        .expect("cache dir")
+        .next()
+        .is_some()
+    {
+        assert!(Instant::now() < deadline, "the stopped copy is removed");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+}
+
+#[cfg(all(feature = "transcode", unix))]
+async fn ask_mp3(fixture: &Fixture, id: String) -> HttpResponse {
+    fixture
+        .response(
+            "stream",
+            &[("id", &id), ("format", "mp3")],
+            HeaderMap::new(),
+        )
+        .await
+}
+
+#[cfg(all(feature = "transcode", unix))]
+#[tokio::test]
+async fn only_a_few_transcodes_run_at_once() {
+    let scripts = tempfile::tempdir().expect("dir");
+    let pid_file = scripts.path().join("pids");
+    let ffmpeg = endless_ffmpeg(scripts.path(), &pid_file);
+    let songs = cache::MAX_JOBS + 1;
+    let fixture = Fixture::with_ffmpeg(Some(ffmpeg), |dir| {
+        (0..songs)
+            .map(|index| {
+                let audio = write_file(dir, &format!("{index}.flac"), &[9, 8, 7]);
+                json!({
+                    "id": format!("s{index}"), "title": "T", "artist": "A", "path": audio,
+                    "durationMs": 2000,
+                })
+            })
+            .collect()
+    });
+    let ids: Vec<String> = (0..songs).map(|index| format!("s{index}")).collect();
+    let ask = |id: &str| ask_mp3(&fixture, id.to_owned());
+    let mut playing = Vec::new();
+    for id in &ids[..cache::MAX_JOBS] {
+        playing.push(ask(id).await);
+    }
+    let first_pid = pids(&pid_file, cache::MAX_JOBS).await[0];
+    // One more waits for a slot rather than starting another ffmpeg.
+    let waiting = ask(&ids[cache::MAX_JOBS]);
+    tokio::pin!(waiting);
+    assert!(
+        tokio::time::timeout(Duration::from_millis(800), &mut waiting)
+            .await
+            .is_err()
+    );
+    assert_eq!(pids(&pid_file, 0).await.len(), cache::MAX_JOBS);
+    // The first listener skips on: its job stops and frees the slot.
+    drop(playing.remove(0));
+    let started = tokio::time::timeout(Duration::from_secs(10), &mut waiting)
+        .await
+        .expect("a slot frees once a job has no client");
+    assert_eq!(started.status(), 200);
+    assert_eq!(pids(&pid_file, songs).await.len(), songs);
+    wait_until_gone(first_pid, "the skipped job still runs").await;
 }
 
 /// The folder transcoded copies are cached in.
@@ -616,12 +758,21 @@ async fn an_estimate_past_the_copy_is_padded_and_an_unsatisfiable_range_answers_
 async fn a_failed_transcode_leaves_no_copy_and_runs_again() {
     let (fixture, runs_file, _scripts) = fake_fixture(1);
     let mp3 = [("id", "s"), ("format", "mp3")];
-    let reply = fixture.raw("stream", &mp3, HeaderMap::new()).await;
+    let response = fixture.response("stream", &mp3, HeaderMap::new()).await;
     // The first bytes came before the failure, so the estimate was sent;
-    // the body stops at what was written.
-    assert_eq!(reply.status, 200);
-    assert!(reply.body.starts_with(b"abcdef"));
-    assert!(reply.body.len() < 16);
+    // the body then ends in an error, not in padding.
+    assert_eq!(response.status(), 200);
+    let mut body = response.into_body();
+    let mut received = Vec::new();
+    let failed = loop {
+        match body.frame().await {
+            Some(Ok(frame)) => received.extend_from_slice(&frame.into_data().expect("data")),
+            Some(Err(_)) => break true,
+            None => break false,
+        }
+    };
+    assert!(failed, "the body fails");
+    assert_eq!(received, b"abcdef");
     let deadline = Instant::now() + Duration::from_secs(10);
     while std::fs::read_dir(transcode_dir(&fixture))
         .expect("cache dir")
@@ -631,14 +782,14 @@ async fn a_failed_transcode_leaves_no_copy_and_runs_again() {
         assert!(Instant::now() < deadline, "the failed copy is removed");
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
-    let again = fixture.raw("stream", &mp3, HeaderMap::new()).await;
+    let again = fixture.response("stream", &mp3, HeaderMap::new()).await;
     assert_eq!(runs(&runs_file), 2, "a failed copy is transcoded again");
-    assert!(again.body.starts_with(b"abcdef"));
+    assert_eq!(again.status(), 200);
 }
 
 #[cfg(all(feature = "transcode", unix))]
 #[tokio::test]
-async fn a_transcode_that_writes_nothing_sends_the_file() {
+async fn a_transcode_that_writes_nothing_answers_an_error() {
     use std::os::unix::fs::PermissionsExt;
     let scripts = tempfile::tempdir().expect("dir");
     let ffmpeg = scripts.path().join("broken-ffmpeg");
@@ -648,16 +799,26 @@ async fn a_transcode_that_writes_nothing_sends_the_file() {
         let audio = write_file(dir, "a.flac", &[9, 8, 7]);
         vec![json!({ "id": "s", "title": "T", "artist": "A", "path": audio, "durationMs": 2000 })]
     });
-    let reply = fixture
-        .raw(
-            "stream",
-            &[("id", "s"), ("format", "mp3")],
-            HeaderMap::new(),
-        )
-        .await;
-    assert_eq!(reply.status, 200);
-    assert_eq!(reply.header("content-type"), Some("audio/flac"));
-    assert_eq!(reply.body.as_ref(), [9, 8, 7]);
+    for offset in ["0", "1"] {
+        let reply = fixture
+            .raw(
+                "stream",
+                &[("id", "s"), ("format", "mp3"), ("timeOffset", offset)],
+                HeaderMap::new(),
+            )
+            .await;
+        // Never the FLAC under the MP3 the client asked for.
+        assert_eq!(reply.status, 500, "timeOffset {offset}");
+        assert_ne!(reply.header("content-type"), Some("audio/flac"));
+        assert_ne!(reply.body.as_ref(), [9, 8, 7]);
+    }
+    assert!(
+        std::fs::read_dir(transcode_dir(&fixture))
+            .expect("cache dir")
+            .next()
+            .is_none(),
+        "no copy is kept"
+    );
 }
 
 #[cfg(feature = "transcode")]
@@ -702,9 +863,15 @@ fn estimates_allow_for_each_codec_overshoot() {
         cache::estimated_size(10_000, &plan(Codec::Mp3, 128)),
         161_600 + 16_384
     );
+    // 16000 bytes a second, a 27-byte Ogg page and two lacing bytes for
+    // each of 50 packets.
     assert_eq!(
         cache::estimated_size(10_000, &plan(Codec::Opus, 128)),
-        163_200 + 16_384
+        161_270 + 16_384
+    );
+    assert_eq!(
+        cache::estimated_size(10_000, &plan(Codec::Opus, 256)),
+        321_770 + 16_384
     );
     assert_eq!(
         cache::estimated_size(10_000, &plan(Codec::Aac, 128)),
@@ -731,15 +898,112 @@ fn trimming_removes_the_least_recently_played_copies() {
         path
     };
     let paths: Vec<PathBuf> = (0..6).map(copy).collect();
-    let busy = std::collections::HashSet::from([paths[0].clone()]);
-    cache::trim(dir.path(), 3, &busy);
+    cache::trim(dir.path(), 3, u64::MAX);
     let kept: Vec<bool> = paths.iter().map(|path| path.exists()).collect();
-    // The oldest three go, except the one still being written.
-    assert_eq!(kept, [true, false, false, true, true, true]);
+    // The oldest three go.
+    assert_eq!(kept, [false, false, false, true, true, true]);
     assert!(!dir.path().join("1.mp3.ok").exists(), "its marker goes too");
     assert!(dir.path().join("3.mp3.ok").exists());
     assert!(cache::cached(&paths[5]));
     assert!(!cache::cached(&paths[1]));
+    // The byte cap counts too: two one-byte copies fit in two bytes.
+    cache::trim(dir.path(), 300, 2);
+    let kept: Vec<bool> = paths.iter().map(|path| path.exists()).collect();
+    assert_eq!(kept, [false, false, false, false, true, true]);
+}
+
+#[cfg(feature = "transcode")]
+#[test]
+fn trimming_removes_half_written_copies_no_job_writes() {
+    use std::time::SystemTime;
+    let dir = tempfile::tempdir().expect("dir");
+    let half = |name: &str, age: u64| {
+        let path = dir.path().join(name);
+        std::fs::write(&path, b"half").expect("copy");
+        std::fs::File::options()
+            .write(true)
+            .open(&path)
+            .expect("open")
+            .set_modified(SystemTime::now() - Duration::from_secs(age))
+            .expect("mtime");
+        path
+    };
+    let left_over = half("left.opus", 120);
+    let written = half("written.opus", 120);
+    let fresh = half("fresh.opus", 0);
+    let orphan = dir.path().join("gone.mp3.ok");
+    std::fs::write(&orphan, b"").expect("marker");
+    let _job = cache::pretend_running(&written);
+    cache::trim(dir.path(), 300, u64::MAX);
+    assert!(!left_over.exists(), "a copy no job writes goes");
+    assert!(written.exists(), "a job's copy stays");
+    assert!(fresh.exists(), "a copy just started stays");
+    assert!(!orphan.exists(), "a marker without its copy goes");
+}
+
+#[cfg(feature = "transcode")]
+#[tokio::test]
+async fn the_transcode_cache_is_cleaned_at_start() {
+    let with = Fixture::with_ffmpeg(Some(PathBuf::from("/usr/bin/ffmpeg")), |_| Vec::new());
+    let dir = transcode_dir(&with);
+    std::fs::create_dir_all(&dir).expect("dir");
+    let whole = dir.join("a.mp3");
+    std::fs::write(&whole, b"x").expect("copy");
+    std::fs::write(dir.join("a.mp3.ok"), b"").expect("marker");
+    std::fs::write(dir.join("b.mp3.ok"), b"").expect("orphan marker");
+    crate::subsonic::clean_transcode_cache(&with.shared.config);
+    assert!(
+        cache::cached(&whole),
+        "a whole copy within the limits stays"
+    );
+    assert!(!dir.join("b.mp3.ok").exists());
+    // Without ffmpeg the copies are of no use.
+    let without = Fixture::new(|_| Vec::new());
+    let dir = transcode_dir(&without);
+    std::fs::create_dir_all(&dir).expect("dir");
+    std::fs::write(dir.join("a.mp3"), b"x").expect("copy");
+    crate::subsonic::clean_transcode_cache(&without.shared.config);
+    assert!(!dir.exists());
+}
+
+/// Real ffmpeg: the zeros padding a CBR Opus copy still being written stay
+/// within the last 64 KiB, where Ogg players look for the duration.
+#[cfg(feature = "transcode")]
+#[tokio::test]
+async fn opus_estimates_pad_less_than_an_ogg_page_search() {
+    let Some(ffmpeg) = which_ffmpeg() else {
+        eprintln!("skipping: ffmpeg not found");
+        return;
+    };
+    let dir = tempfile::tempdir().expect("dir");
+    let noise = dir.path().join("noise.wav");
+    let status = std::process::Command::new(&ffmpeg)
+        .args(["-nostdin", "-loglevel", "error", "-f", "lavfi", "-i"])
+        .arg("anoisesrc=d=60:c=pink:r=44100")
+        .args(["-ac", "2", "-y"])
+        .arg(&noise)
+        .status()
+        .expect("ffmpeg runs");
+    assert!(status.success());
+    for kbps in [96, 128, 256] {
+        let plan = Transcode {
+            codec: Codec::Opus,
+            kbps,
+            offset_secs: None,
+        };
+        let out = dir.path().join(format!("{kbps}.opus"));
+        let status = std::process::Command::new(&ffmpeg)
+            .args(ffmpeg_args(&noise, &plan, out.as_os_str()))
+            .status()
+            .expect("ffmpeg runs");
+        assert!(status.success());
+        let real = std::fs::metadata(&out).expect("copy").len();
+        let estimate = cache::estimated_size(60_000, &plan);
+        assert!(
+            estimate > real && estimate - real < 64 * 1024,
+            "{kbps} kb/s: estimate {estimate}, real {real}"
+        );
+    }
 }
 
 #[cfg(feature = "transcode")]
