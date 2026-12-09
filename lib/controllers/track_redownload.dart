@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/models/unified_library_item.dart';
 import 'package:mornye/providers/download_queue_provider.dart';
 import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
@@ -12,6 +13,36 @@ import 'package:mornye/widgets/batch_progress_dialog.dart';
 import 'package:mornye/widgets/track_detail_actions.dart';
 
 final _log = AppLogger('TrackRedownload');
+
+/// The file behind [item] as a Library item that can be searched again, or
+/// null when it has none.
+LocalLibraryItem? redownloadSourceOf(UnifiedLibraryItem item) {
+  final local = item.localItem;
+  if (local != null) return local;
+  final track = item.historyItem;
+  if (track == null) return null;
+  return LocalLibraryItem.fromJson({
+    ...track.toJson(),
+    'scannedAt': track.downloadedAt.toIso8601String(),
+  });
+}
+
+/// Re-download for a selection of exactly one song, as a menu action; null
+/// for any other selection.
+VoidCallback? redownloadActionFor(
+  BuildContext context,
+  WidgetRef ref,
+  List<UnifiedLibraryItem> items, {
+  VoidCallback? onComplete,
+}) {
+  if (items.length != 1) return null;
+  final source = redownloadSourceOf(items.single);
+  if (source == null) return null;
+  return () async {
+    await redownloadTrack(context, ref, source);
+    onComplete?.call();
+  };
+}
 
 /// Confirms, finds [item] online again and queues the match the way a
 /// download from search is queued. The existing file is left alone.
