@@ -15,6 +15,7 @@ import 'package:mornye/services/link/link_protocol.dart'
 import 'package:mornye/services/local_network_access.dart';
 import 'package:mornye/services/network_certificate.dart';
 import 'package:mornye/services/network_smb_client.dart';
+import 'package:mornye/services/network_stream_quality.dart';
 import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/services/secure_storage_options.dart';
 import 'package:mornye/services/source_deletion_events.dart';
@@ -107,8 +108,44 @@ class NetworkConnection {
     this.subsonicAuth = SubsonicAuth.saltedToken,
     this.apiKey = '',
     this.smbEncrypt = false,
+    this.streamWifiKbps = 0,
+    this.streamMobileKbps = 0,
   });
   final String id, name, address, username, password, domain;
+
+  /// Subsonic only: the most a song streams at, in kb/s, on Wi-Fi and on
+  /// mobile data (network_stream_quality.dart); 0 plays it as stored.
+  final int streamWifiKbps, streamMobileKbps;
+
+  int streamKbps({required bool mobile}) => protocol == NetworkProtocol.subsonic
+      ? (mobile ? streamMobileKbps : streamWifiKbps)
+      : 0;
+
+  NetworkConnection copyWith({
+    String? address,
+    String? name,
+    String? apiKey,
+    String? Function()? trustedCertificateSha256,
+    int? streamWifiKbps,
+    int? streamMobileKbps,
+  }) => NetworkConnection(
+    id: id,
+    name: name ?? this.name,
+    protocol: protocol,
+    address: address ?? this.address,
+    username: username,
+    password: password,
+    domain: domain,
+    trustedCertificateSha256: trustedCertificateSha256 != null
+        ? trustedCertificateSha256()
+        : this.trustedCertificateSha256,
+    subsonicAuth: subsonicAuth,
+    apiKey: apiKey ?? this.apiKey,
+    smbEncrypt: smbEncrypt,
+    streamWifiKbps: streamWifiKbps ?? this.streamWifiKbps,
+    streamMobileKbps: streamMobileKbps ?? this.streamMobileKbps,
+  );
+
   final NetworkProtocol protocol;
 
   /// SMB only: require SMB3 encryption for the session.
@@ -131,6 +168,8 @@ class NetworkConnection {
     if (protocol == NetworkProtocol.subsonic) ...{
       'subsonicAuth': subsonicAuth.name,
       'apiKey': apiKey,
+      if (streamWifiKbps > 0) 'streamWifiKbps': streamWifiKbps,
+      if (streamMobileKbps > 0) 'streamMobileKbps': streamMobileKbps,
     },
     if (trustedCertificateSha256 != null)
       'trustedCertificateSha256': trustedCertificateSha256,
@@ -150,7 +189,12 @@ class NetworkConnection {
         ),
         apiKey: json['apiKey'] as String? ?? '',
         smbEncrypt: json['smbEncrypt'] as bool? ?? false,
+        streamWifiKbps: _kbps(json['streamWifiKbps']),
+        streamMobileKbps: _kbps(json['streamMobileKbps']),
       );
+
+  static int _kbps(Object? value) =>
+      value is int && networkStreamBitrates.contains(value) ? value : 0;
 
   void validate() {
     if (!RegExp(r'^[a-z0-9_-]+$').hasMatch(id) ||
@@ -337,7 +381,9 @@ class NetworkStorageService {
     Future<void> Function(String)? write,
     Future<void> Function(Uri)? ensureAccess,
     NetworkSmbSessions? smbSessions,
-  }) : _read = read ?? (() => _storage.read(key: _key)),
+    Future<bool> Function()? mobileData,
+  }) : _mobileData = mobileData ?? onMobileData,
+       _read = read ?? (() => _storage.read(key: _key)),
        _write = write ?? ((value) => _storage.write(key: _key, value: value)),
        _ensureAccess = ensureAccess ?? LocalNetworkAccess.instance.ensureAccess,
        _smbSessions = smbSessions ?? NetworkSmbSessions(idle: timeout);
@@ -351,6 +397,9 @@ class NetworkStorageService {
   final Future<void> Function(String) _write;
   final Future<void> Function(Uri) _ensureAccess;
   final NetworkSmbSessions _smbSessions;
+
+  /// Whether the device is on mobile data now, for the stream quality.
+  final Future<bool> Function() _mobileData;
 
   /// Owners stop scans before removing the connection finishes.
   final connectionRemovals = SourceDeletionEvents();
@@ -400,7 +449,7 @@ class NetworkStorageService {
   List<NetworkConnection>? _connections;
   Future<HttpServer>? _server;
   Future<void> _mutation = Future.value();
-  final _routes = <String, ({String id, String path})>{};
+  final _routes = <String, ({String id, String path, int kbps})>{};
   final _readClients =
       <
         ({
@@ -704,7 +753,15 @@ class NetworkStorageService {
     }
     final name = _networkFileName(c, path);
     final dot = name.lastIndexOf('.');
-    final suffix = dot < 0 ? '' : name.substring(dot + 1).toLowerCase();
+    var suffix = dot < 0 ? '' : name.substring(dot + 1).toLowerCase();
+    // A Subsonic song streams at the quality of the network it starts on;
+    // its route keeps it, so a seek asks the same copy.
+    var kbps = 0;
+    if (c.protocol == NetworkProtocol.subsonic &&
+        path.startsWith('subsonic/song/')) {
+      kbps = c.streamKbps(mobile: await _mobileData());
+      suffix = networkStreamSuffix(kbps: kbps, suffix: suffix);
+    }
     // AVPlayer needs a file-type hint even when a NAS serves generic bytes.
     // Keep names and credentials private behind the unguessable route.
     final token = RegExp(r'^[a-z0-9]{1,10}$').hasMatch(suffix)
@@ -713,7 +770,7 @@ class NetworkStorageService {
     while (_routes.length >= 256) {
       _routes.remove(_routes.keys.first);
     }
-    _routes[token] = (id: host, path: path);
+    _routes[token] = (id: host, path: path, kbps: kbps);
     return 'http://127.0.0.1:${server.port}/$token';
   }
 
@@ -1387,9 +1444,10 @@ class NetworkStorageService {
     String path, {
     String method = 'GET',
     String? range,
+    int kbps = 0,
   }) async {
     final target = c.protocol == NetworkProtocol.subsonic
-        ? _subsonicMediaTarget(c, path)
+        ? _subsonicMediaTarget(c, path, kbps: kbps)
         : networkTarget(c, path);
     if (c.protocol == NetworkProtocol.smb) {
       final smb = await _smb(c, target, shared: true);
@@ -1500,6 +1558,7 @@ class NetworkStorageService {
         route.path,
         method: request.method,
         range: range,
+        kbps: route.kbps,
       );
       request.response.statusCode = read.status >= 300 && read.status < 400
           ? HttpStatus.badGateway

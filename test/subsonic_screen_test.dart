@@ -129,8 +129,12 @@ void main() {
               desk ? DesktopPushButton : AppActionButton,
               'Connect and save',
             );
-            await tester.ensureVisible(save);
-            await tester.pumpAndSettle();
+            // Twice: a lazy list knows its full length only once it has
+            // built the rows the first scroll reached.
+            for (var i = 0; i < 2; i++) {
+              await tester.ensureVisible(save);
+              await tester.pumpAndSettle();
+            }
             await tester.tap(save);
             await tester.pumpAndSettle();
             expect(service.attempted!.subsonicAuth, SubsonicAuth.apiKey);

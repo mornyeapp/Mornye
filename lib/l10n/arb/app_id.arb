@@ -12586,5 +12586,11 @@
   "linkDesktopPairRequestReplaces": "{name} sudah dipasangkan dengan ID ini. Mengizinkan akan menggantikan pemasangannya; jika permintaan ini datang dari perangkat lain, {name} harus dipasangkan lagi.",
   "linkDesktopPairRequestAllow": "Izinkan",
   "linkDesktopPairRequestDeny": "Tolak",
-  "linkDesktopPairRequestGone": "Permintaan ini sudah tidak menunggu lagi."
+  "linkDesktopPairRequestGone": "Permintaan ini sudah tidak menunggu lagi.",
+  "networkStreamQuality": "Kualitas streaming",
+  "networkStreamOnWifi": "Saat WiFi",
+  "networkStreamOnMobile": "Saat data seluler",
+  "networkStreamOriginal": "Asli",
+  "networkStreamKbps": "{kbps} kbps",
+  "networkStreamQualityDescription": "Di bawah Asli, server mengubah lagu lossless, dan lagu lossy di atas batas, saat diputar. Lagu yang sudah dalam batas diputar apa adanya."
 }

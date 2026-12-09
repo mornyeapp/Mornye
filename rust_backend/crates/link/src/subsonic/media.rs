@@ -1,5 +1,9 @@
 //! `stream` and `download`: the original file with single-range support, or
-//! an ffmpeg transcode piped as a chunked body.
+//! an ffmpeg transcode: a cached copy ([`cache`]) that seeks like a file, or
+//! for a `timeOffset` a live pipe sent as a chunked body.
+
+#[cfg(feature = "transcode")]
+pub(super) mod cache;
 
 #[cfg(feature = "transcode")]
 use super::number;
@@ -21,7 +25,7 @@ use http::{HeaderMap, Response};
 use http_body_util::{BodyExt, StreamBody};
 use hyper::body::Frame;
 #[cfg(any(feature = "transcode", test))]
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::io::SeekFrom;
 use std::path::Path;
 use std::pin::Pin;
@@ -43,11 +47,12 @@ const CHUNK: usize = 64 * 1024;
 /// file is served instead.
 #[cfg(feature = "transcode")]
 const FIRST_CHUNK_TIMEOUT: Duration = Duration::from_secs(20);
-/// Sources whose bit rate exceeds any lossy cap even when unknown.
+/// Lossy files every player opens: within the cap they are sent as they
+/// are, whatever `format` asks. Any other source whose bit rate is unknown
+/// counts as over any cap. Mornye-Python decides with the same rules
+/// (mornye/core/stream_transcode.py).
 #[cfg_attr(not(feature = "transcode"), allow(dead_code))]
-const LOSSLESS: &[&str] = &[
-    "flac", "wav", "aif", "aiff", "aifc", "alac", "ape", "wv", "dsf", "dff", "tta",
-];
+const PLAYABLE_LOSSY: &[&str] = &["mp3", "aac", "m4a", "mp4", "opus", "ogg", "oga"];
 
 pub(super) async fn stream(
     shared: &Shared,
@@ -66,9 +71,16 @@ pub(super) async fn stream(
         // ffmpeg opens the path itself, which it cannot do for a lent file.
         if let (Some(plan), Some(ffmpeg)) = (plan, &shared.config.ffmpeg_path)
             && !source::needs_app(&song.path)
-            && let Some(response) = transcode(ffmpeg, &song.path, &plan).await
         {
-            return Ok(response);
+            // A client seeking by time gets a live transcode from there.
+            let response = if plan.offset_secs.is_some() {
+                transcode(ffmpeg, &song.path, &plan).await
+            } else {
+                cache::serve(shared, ffmpeg, song, &plan, &request.headers).await
+            };
+            if let Some(response) = response {
+                return Ok(response);
+            }
         }
     }
     file_response(
@@ -261,7 +273,7 @@ impl Codec {
         match format.trim().to_ascii_lowercase().as_str() {
             "mp3" => Some(Self::Mp3),
             "opus" | "ogg" => Some(Self::Opus),
-            "aac" => Some(Self::Aac),
+            "aac" | "m4a" => Some(Self::Aac),
             _ => None,
         }
     }
@@ -283,20 +295,26 @@ impl Codec {
     }
 
     #[cfg(feature = "transcode")]
+    fn name(self) -> &'static str {
+        match self {
+            Self::Mp3 => "mp3",
+            Self::Opus => "opus",
+            Self::Aac => "aac",
+        }
+    }
+
+    /// The cached copy's extension.
+    #[cfg(feature = "transcode")]
+    fn extension(self) -> &'static str {
+        self.name()
+    }
+
+    #[cfg(feature = "transcode")]
     pub(super) fn content_type(self) -> &'static str {
         match self {
             Self::Mp3 => "audio/mpeg",
             Self::Opus => "audio/ogg",
             Self::Aac => "audio/aac",
-        }
-    }
-
-    /// The source suffix that already is this codec.
-    fn suffix(self) -> &'static str {
-        match self {
-            Self::Mp3 => "mp3",
-            Self::Opus => "opus",
-            Self::Aac => "aac",
         }
     }
 
@@ -325,9 +343,10 @@ pub(super) struct Transcode {
     pub(super) offset_secs: Option<f64>,
 }
 
-/// Decides whether `stream` transcodes: `format=mp3|opus|aac` (unless the
-/// source already is that codec within the cap), or `maxBitRate` below the
-/// source bit rate (to MP3). `format=raw` never transcodes.
+/// Decides whether `stream` transcodes, as a Jellyfin server does: never
+/// for `format=raw` or a lossy file within the cap (converting it again
+/// only loses quality); otherwise to `format=mp3|opus|aac`, or to MP3 when
+/// only `maxBitRate` is below the source bit rate.
 #[cfg(any(feature = "transcode", test))]
 pub(super) fn plan(
     song: &Song,
@@ -340,19 +359,18 @@ pub(super) fn plan(
         return None;
     }
     let cap = max_bit_rate.filter(|cap| *cap > 0);
-    let source = song.source_kbps();
-    let exceeds = |cap: u32| match source {
+    let suffix = song.suffix.to_ascii_lowercase();
+    let lossy = PLAYABLE_LOSSY.contains(&suffix.as_str());
+    let exceeds = cap.is_some_and(|cap| match song.source_kbps() {
         Some(source) => source > cap,
-        None => LOSSLESS.contains(&song.suffix.as_str()),
-    };
+        None => !lossy,
+    });
+    if lossy && !exceeds {
+        return None;
+    }
     let codec = match format.and_then(Codec::parse) {
-        Some(codec) => {
-            if song.suffix == codec.suffix() && cap.is_none_or(|cap| !exceeds(cap)) {
-                return None;
-            }
-            codec
-        }
-        None if cap.is_some_and(exceeds) => Codec::Mp3,
+        Some(codec) => codec,
+        None if exceeds => Codec::Mp3,
         None => return None,
     };
     let kbps = cap
@@ -365,10 +383,11 @@ pub(super) fn plan(
     })
 }
 
-/// ffmpeg arguments that write `plan` to stdout.
+/// ffmpeg arguments that write `plan` to `output`: a path, or `pipe:1`.
 #[cfg(any(feature = "transcode", test))]
-pub(super) fn ffmpeg_args(input: &Path, plan: &Transcode) -> Vec<OsString> {
-    let mut args: Vec<OsString> = ["-nostdin", "-hide_banner", "-loglevel", "error"]
+pub(super) fn ffmpeg_args(input: &Path, plan: &Transcode, output: &OsStr) -> Vec<OsString> {
+    // -y: a copy left half written is replaced.
+    let mut args: Vec<OsString> = ["-y", "-nostdin", "-hide_banner", "-loglevel", "error"]
         .into_iter()
         .map(OsString::from)
         .collect();
@@ -395,9 +414,16 @@ pub(super) fn ffmpeg_args(input: &Path, plan: &Transcode) -> Vec<OsString> {
         args.push(arg.into());
     }
     args.push(format!("{}k", plan.kbps).into());
+    match plan.codec {
+        // ID3v2.3 is what every player reads.
+        Codec::Mp3 => args.extend(["-id3v2_version".into(), "3".into()]),
+        // Constant rate: libopus' VBR strays too far for an announced length.
+        Codec::Opus => args.extend(["-vbr".into(), "off".into()]),
+        Codec::Aac => {}
+    }
     args.push("-f".into());
     args.push(plan.codec.muxer().into());
-    args.push("pipe:1".into());
+    args.push(output.to_owned());
     args
 }
 
@@ -406,7 +432,7 @@ pub(super) fn ffmpeg_args(input: &Path, plan: &Transcode) -> Vec<OsString> {
 #[cfg(feature = "transcode")]
 async fn transcode(ffmpeg: &Path, input: &Path, plan: &Transcode) -> Option<HttpResponse> {
     let mut child = Command::new(ffmpeg)
-        .args(ffmpeg_args(input, plan))
+        .args(ffmpeg_args(input, plan, OsStr::new("pipe:1")))
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
