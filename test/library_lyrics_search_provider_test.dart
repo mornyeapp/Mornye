@@ -25,6 +25,8 @@ class _CountingStore extends LibraryLyricsSearchStore {
   Future<List<LibrarySearchHit>> search({
     required String query,
     required bool includeLocal,
+    String? source,
+    String? sourceId,
     int limit = 40,
     int offset = 0,
   }) async {
@@ -56,6 +58,7 @@ void main() {
         kind: LibrarySearchKind.songs,
         limit: 41,
         offset: 0,
+        source: null,
       );
       final states = <AsyncValue<List<LibrarySearchHit>>>[];
       container.listen(

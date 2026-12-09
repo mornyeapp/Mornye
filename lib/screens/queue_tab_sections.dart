@@ -446,16 +446,17 @@ extension _QueueTabSections on _QueueTabState {
   /// Artists across downloaded and scanned music, alphabetically under
   /// pinned letter headers. Tapping one opens that artist's albums.
   Widget _buildArtistsPage(BuildContext context, ColorScheme colorScheme) {
-    const request = (
-      artists: true,
-      artist: null,
-      search: '',
-      sort: 'a-z',
-      limit: 80,
-      completeness: null,
-    );
     return Consumer(
       builder: (context, ref, _) {
+        final request = (
+          artists: true,
+          artist: null,
+          search: '',
+          sort: 'a-z',
+          limit: 80,
+          completeness: null,
+          source: ref.watch(librarySourceProvider),
+        );
         final state = ref.watch(libraryBrowseProvider(request));
         final entries = state.value?.entries ?? const <LibraryBrowseEntry>[];
         final cached = _artistSectionsCache;
@@ -468,8 +469,15 @@ extension _QueueTabSections on _QueueTabState {
         }
         void openArtist(String artist) =>
             pushPage<void>(context, (_) => LibraryArtistScreen(artist: artist));
+        final noteInset = 16 + wideListInset(context);
         final content = CustomScrollView(
           slivers: [
+            // This page has no Filters button to show a chosen source.
+            SliverToBoxAdapter(
+              child: LibrarySourceNote(
+                padding: EdgeInsets.fromLTRB(noteInset, 4, noteInset - 8, 0),
+              ),
+            ),
             if (state.isLoading && entries.isEmpty)
               const SliverFillRemaining(
                 hasScrollBody: false,

@@ -706,6 +706,8 @@ class _BrowsedLibrary implements LibraryDatabase {
     required String query,
     required LibrarySearchKind kind,
     required bool includeLocal,
+    String? source,
+    String? sourceId,
     int limit = 40,
     int offset = 0,
     bool typosOnly = false,

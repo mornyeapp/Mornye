@@ -26,8 +26,8 @@ extension _QueueTabFilterSheet on _QueueTabState {
             tempSortMode = 'latest';
           });
           void apply() {
+            ref.read(librarySourceProvider.notifier).choose(tempSource);
             _setState(() {
-              _filterSource = tempSource;
               _filterQuality = tempQuality;
               _filterFormat = tempFormat;
               _filterMetadata = tempMetadata;
@@ -100,14 +100,18 @@ extension _QueueTabFilterSheet on _QueueTabState {
                     spacing: 8,
                     runSpacing: 8,
                     children: [
-                      for (final (value, label) in _filterSourceOptions(
-                        context,
-                      ))
+                      for (final option in _filterSourceOptions(context))
                         AppChoiceChip(
-                          label: Text(label),
-                          selected: tempSource == value,
-                          onSelected: (_) =>
-                              setSheetState(() => tempSource = value),
+                          label: Text(
+                            librarySourceOptionText(context.l10n, option),
+                          ),
+                          selected: tempSource == option.value,
+                          // A folder that is away has no songs to show.
+                          onSelected: option.available
+                              ? (_) => setSheetState(
+                                  () => tempSource = option.value,
+                                )
+                              : null,
                         ),
                     ],
                   ),
@@ -228,12 +232,8 @@ extension _QueueTabFilterSheet on _QueueTabState {
     );
   }
 
-  List<(String?, String)> _filterSourceOptions(BuildContext context) => [
-    (null, context.l10n.libraryFilterAll),
-    ('downloaded', context.l10n.libraryFilterDownloaded),
-    ('local', context.l10n.libraryFilterLocal),
-    ('on-device', offlineDeviceFilterLabel(context)),
-  ];
+  List<LibrarySourceOption> _filterSourceOptions(BuildContext context) =>
+      readLibrarySourceOptions(context, ref);
 
   List<(String?, String)> _filterQualityOptions(BuildContext context) => [
     (null, context.l10n.libraryFilterAll),
@@ -291,6 +291,7 @@ extension _QueueTabFilterSheet on _QueueTabState {
   }) {
     final l10n = context.l10n;
     final note = desktopInfoNoteStyle(context);
+    final sources = _filterSourceOptions(context);
     Widget popUp<T>(
       String label,
       List<(T, String)> options,
@@ -334,9 +335,17 @@ extension _QueueTabFilterSheet on _QueueTabState {
               children: [
                 popUp(
                   l10n.libraryFilterSource,
-                  _filterSourceOptions(context),
+                  [
+                    for (final option in sources)
+                      (option.value, librarySourceOptionText(l10n, option)),
+                  ],
                   source,
-                  onSource,
+                  // A folder that is away has no songs to show.
+                  (value) {
+                    if (sources.any((o) => o.value == value && o.available)) {
+                      onSource(value);
+                    }
+                  },
                 ),
                 popUp(
                   l10n.libraryFilterQuality,

@@ -22,6 +22,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Playlist files from your Library folders**: M3U and M3U8 playlists kept in a Library folder now show under Playlists and play like any other playlist. The playlist page counts the songs it names that the Library does not have.
 - **A see-through player widget on Android**: The home screen widget's settings have a *Transparency* slider. The wallpaper shows through the widget's background while the cover, the text and the buttons stay solid, and a fine edge line keeps its shape. Hold the widget and choose its settings or edit button to set it; *Light* suits a bright wallpaper, *Dark* and *Artwork colors* a dark one. A small widget that its cover fills shows the wallpaper only while a song has no cover.
 - **Fine player volume on phones**: Turn on *Fine player volume* in Playback settings to set Mornye's own volume in 1% steps. The phone's buttons still change the system volume, and Direct USB keeps using the DAC's volume.
+- **One source for the whole Library**: The source you pick in Filters (all sources, on this device, Downloaded or Local) now applies to the whole Library. Pick it on Songs or Albums, and Albums, Artists and the Library's search show the same music until you change it or close the app. With two or more Library folders, each folder is a choice too, so you can browse one folder on its own. Artists and search results say which source is showing, with *Show all* to go back.
 
 ### Improved
 

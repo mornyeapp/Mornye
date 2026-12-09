@@ -335,7 +335,13 @@ class QueueLibraryDbQuery {
   final int offset;
   final String filterMode;
   final String? searchQuery;
+
+  /// 'downloaded', 'local' or 'on-device'; null reads every source.
   final String? source;
+
+  /// The Library folder whose scanned songs alone are read. Downloads
+  /// belong to no folder, so this goes with the 'local' [source].
+  final String? sourceId;
   final String? quality;
   final String? format;
   final String? metadata;
@@ -356,6 +362,7 @@ class QueueLibraryDbQuery {
     this.filterMode = 'all',
     this.searchQuery,
     this.source,
+    this.sourceId,
     this.quality,
     this.format,
     this.metadata,
@@ -363,7 +370,7 @@ class QueueLibraryDbQuery {
     this.includeLocal = true,
     this.excludeNetwork = false,
     this.cursor,
-  });
+  }) : assert(sourceId == null || source == 'local');
 }
 
 /// Opaque seek cursor for queue Library pagination.

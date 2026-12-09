@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mornye/models/library_source.dart';
 import 'package:mornye/providers/download_history_provider.dart';
 import 'package:mornye/providers/library_search_provider.dart';
 import 'package:mornye/providers/local_library_provider.dart';
@@ -106,6 +107,8 @@ class LibraryLyricsSearchNotifier
       store.search(
         query: request.query,
         includeLocal: _includeLocal,
+        source: LibrarySource.kind(request.source),
+        sourceId: LibrarySource.folderId(request.source),
         limit: request.limit,
         offset: request.offset,
       );

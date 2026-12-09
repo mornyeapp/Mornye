@@ -4800,6 +4800,36 @@
   "@libraryFilterSource": {
     "description": "Filter section - source type"
   },
+  "librarySourceAll": "All sources",
+  "@librarySourceAll": {
+    "description": "Library source choice that shows downloads and every Library folder"
+  },
+  "librarySourceUnavailable": "{name} (not available)",
+  "@librarySourceUnavailable": {
+    "description": "A Library folder in the source choices that cannot be reached right now, such as a disconnected network folder",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "librarySourceNotAvailable": "Not available right now",
+  "@librarySourceNotAvailable": {
+    "description": "Line under a Library folder in the source choices that cannot be reached right now and so cannot be chosen"
+  },
+  "librarySourceShowing": "Showing: {source}",
+  "@librarySourceShowing": {
+    "description": "Note above a Library list or search that is narrowed to one source, such as 'Showing: On this phone'",
+    "placeholders": {
+      "source": {
+        "type": "String"
+      }
+    }
+  },
+  "librarySourceShowAll": "Show all",
+  "@librarySourceShowAll": {
+    "description": "Button beside the source note that goes back to every source"
+  },
   "libraryFilterQuality": "Quality",
   "@libraryFilterQuality": {
     "description": "Filter section - audio quality"

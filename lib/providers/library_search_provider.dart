@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mornye/models/library_source.dart';
 import 'package:mornye/models/unified_library_item.dart';
 import 'package:mornye/providers/download_history_provider.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
@@ -9,11 +10,14 @@ import 'package:mornye/services/history_database.dart';
 import 'package:mornye/services/library_playlist_search.dart';
 import 'package:mornye/services/library_search.dart';
 
+/// [source] is the part of the Library searched, a [LibrarySource] value.
+/// Playlists belong to no source and are searched whole.
 typedef LibrarySearchRequest = ({
   String query,
   LibrarySearchKind kind,
   int limit,
   int offset,
+  String? source,
 });
 
 /// Resolve the selected record by its source and ID, without matching titles
@@ -78,6 +82,8 @@ Future<List<LibrarySearchHit>> _searchMetadata(
     query: request.query,
     kind: request.kind,
     includeLocal: includeLocal,
+    source: LibrarySource.kind(request.source),
+    sourceId: LibrarySource.folderId(request.source),
     limit: request.limit,
     offset: request.offset,
     typosOnly: typosOnly,
@@ -115,7 +121,8 @@ final librarySongListProvider = FutureProvider.autoDispose
             offset: offset,
             filterMode: request.filterMode,
             searchQuery: '',
-            source: request.source,
+            source: LibrarySource.kind(request.source),
+            sourceId: LibrarySource.folderId(request.source),
             quality: request.quality,
             format: request.format,
             metadata: request.metadata,

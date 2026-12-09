@@ -1,12 +1,14 @@
 import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mornye/models/library_source.dart';
 import 'package:mornye/providers/download_history_provider.dart';
 import 'package:mornye/providers/local_library_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/services/album_completeness.dart';
 import 'package:mornye/services/library_database.dart';
 
+/// [source] is the part of the Library listed, a [LibrarySource] value.
 typedef LibraryBrowseRequest = ({
   bool artists,
   String? artist,
@@ -14,6 +16,7 @@ typedef LibraryBrowseRequest = ({
   String sort,
   int limit,
   String? completeness,
+  String? source,
 });
 
 class LibraryBrowseEntry {
@@ -133,6 +136,8 @@ QueueLibraryDbQuery libraryBrowseQuery(LibraryBrowsePageRequest request) =>
       includeSingleTrackAlbums: true,
       albumArtist: request.browse.artist,
       searchQuery: request.browse.search,
+      source: LibrarySource.kind(request.browse.source),
+      sourceId: LibrarySource.folderId(request.browse.source),
       sortMode: request.browse.sort,
       includeLocal: request.includeLocal,
       metadata: request.browse.completeness,
@@ -192,6 +197,7 @@ class LibraryBrowseNotifier extends AsyncNotifier<LibraryBrowseState> {
             sort: request.sort,
             limit: limit,
             completeness: request.completeness,
+            source: request.source,
           ),
     offset: offset,
     cursor: request.artists ? null : cursor,

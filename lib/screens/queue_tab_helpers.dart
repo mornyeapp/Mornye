@@ -124,7 +124,8 @@ class _QueueLibraryPageRequest
     offset: offset,
     filterMode: filterMode,
     searchQuery: searchQuery,
-    source: filterSource,
+    source: LibrarySource.kind(filterSource),
+    sourceId: LibrarySource.folderId(filterSource),
     quality: filterQuality,
     format: filterFormat,
     metadata: filterMetadata,
@@ -136,7 +137,7 @@ class _QueueLibraryPageRequest
   bool get allowsInMemoryHistoryFallback =>
       offset == 0 &&
       searchQuery.trim().isEmpty &&
-      filterSource != 'local' &&
+      LibrarySource.kind(filterSource) != LibrarySource.local &&
       filterQuality == null &&
       filterFormat == null &&
       filterMetadata == null &&

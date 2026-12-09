@@ -37,6 +37,7 @@ import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/library_artist_picture.dart';
 import 'package:mornye/widgets/library_directory_view.dart';
 import 'package:mornye/widgets/library_search_results.dart';
+import 'package:mornye/widgets/library_source_note.dart';
 import 'package:mornye/widgets/library_track_selection_bar.dart';
 import 'package:mornye/widgets/library_view_toggle.dart';
 import 'package:mornye/widgets/library_selection_playback_actions.dart';
@@ -58,6 +59,7 @@ import 'package:mornye/services/folder_playlists.dart';
 import 'package:mornye/screens/folder_playlist_screen.dart';
 import 'package:mornye/providers/library_directory_provider.dart';
 import 'package:mornye/providers/library_search_provider.dart';
+import 'package:mornye/providers/library_source_provider.dart';
 import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/widgets/app_shape.dart';
 import 'package:mornye/widgets/library_fast_scroller.dart';
@@ -68,10 +70,12 @@ import 'package:mornye/utils/audio_quality_badge_policy.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/utils/file_access.dart';
 import 'package:mornye/utils/library_format_filters.dart';
+import 'package:mornye/utils/library_source_options.dart';
 import 'package:mornye/utils/ordered_range_selection.dart';
 import 'package:mornye/utils/saf_download_tree.dart';
 import 'package:mornye/models/download_item.dart';
 import 'package:mornye/models/home_pin.dart';
+import 'package:mornye/models/library_source.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/models/unified_library_item.dart';
 import 'package:mornye/widgets/network_offline_actions.dart';
@@ -299,7 +303,10 @@ class _QueueTabState extends ConsumerState<QueueTab> {
       _completionBridgeTracker.addedAt;
   Set<String> get _bridgePrecacheStarted =>
       _completionBridgeTracker.precacheStarted;
-  String? _filterSource;
+
+  /// The Library's source choice, which Albums, Artists and the search
+  /// share with this page.
+  String? get _filterSource => ref.read(librarySourceProvider);
   String? _filterQuality;
   String? _filterFormat;
   String? _filterMetadata;
@@ -911,8 +918,8 @@ class _QueueTabState extends ConsumerState<QueueTab> {
 
   /// Clears the filters and keeps the chosen sort.
   void _clearFilters() {
+    ref.read(librarySourceProvider.notifier).choose(null);
     setState(() {
-      _filterSource = null;
       _filterQuality = null;
       _filterFormat = null;
       _filterMetadata = null;
@@ -1087,6 +1094,11 @@ class _QueueTabState extends ConsumerState<QueueTab> {
       settingsProvider.select((s) => s.libraryQualityLabelMode),
     );
     final colorScheme = Theme.of(context).colorScheme;
+    // A source chosen on another Library page starts these lists over.
+    ref.listen(librarySourceProvider, (_, _) {
+      if (mounted) setState(_resetLibraryPaging);
+    });
+    ref.watch(librarySourceProvider);
     final countsRequest = LibraryCountsRequest(
       searchQuery: _searchQuery,
       filterSource: _filterSource,
@@ -1451,6 +1463,7 @@ class _QueueTabState extends ConsumerState<QueueTab> {
                       slivers: [
                         LibrarySearchResults(
                           query: _searchQuery,
+                          source: _filterSource,
                           songList: _searchSongList(),
                           onOpenArtist: (artist) => pushPage<void>(
                             context,

@@ -3841,6 +3841,11 @@
   "@libraryFilterSource": {
     "description": "Filter section - source type"
   },
+  "librarySourceAll": "Semua sumber",
+  "librarySourceUnavailable": "{name} (tidak tersedia)",
+  "librarySourceNotAvailable": "Sedang tidak tersedia",
+  "librarySourceShowing": "Menampilkan: {source}",
+  "librarySourceShowAll": "Tampilkan semua",
   "libraryFilterQuality": "Kualitas",
   "@libraryFilterQuality": {
     "description": "Filter section - audio quality"

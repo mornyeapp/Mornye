@@ -152,16 +152,20 @@ class LibrarySearchStore {
   final bool shadowSnapshot;
 
   /// The Library requests [typosOnly] only after the normal search is empty
-  /// across all the result categories it is displaying.
+  /// across all the result categories it is displaying. [source] and
+  /// [sourceId] narrow the search as they narrow a `QueueLibraryDbQuery`.
   Future<List<LibrarySearchHit>> search({
     required String query,
     required LibrarySearchKind kind,
     required bool includeLocal,
+    String? source,
+    String? sourceId,
     int limit = 40,
     int offset = 0,
     bool typosOnly = false,
     bool Function()? isCancelled,
   }) async {
+    assert(sourceId == null || source == 'local');
     final search = LibrarySearchQuery(
       kind == LibrarySearchKind.artists ? libraryArtistName(query) : query,
     );
@@ -170,9 +174,12 @@ class LibrarySearchStore {
     final typos = typosOnly ? _LibraryTypoQuery(search.text) : null;
     final args = <Object?>[];
     final parts = <String>[];
-    for (final local in [false, if (includeLocal) true]) {
+    for (final local in [
+      if (source != 'local') false,
+      if (includeLocal && source != 'downloaded') true,
+    ]) {
       final alias = local ? 'l' : 'h';
-      final source = local ? 'local' : 'downloaded';
+      final origin = local ? 'local' : 'downloaded';
       final table = local ? 'library_visible' : 'history_db.history';
       final artist = local ? 'album_artist_norm' : 'sort_album_artist';
       final album = local ? 'album_name_norm' : 'sort_album';
@@ -206,8 +213,15 @@ class LibrarySearchStore {
               ftsPreFilterOnly: kind != LibrarySearchKind.songs,
             ),
       );
+      if (source == 'on-device') {
+        where.add("$alias.file_path NOT LIKE 'network://%'");
+      }
+      if (local && sourceId != null) {
+        where.add('l.source_id = ?');
+        args.add(sourceId);
+      }
       parts.add('''
-        SELECT '$source' AS source, $alias.id, $alias.track_name AS title,
+        SELECT '$origin' AS source, $alias.id, $alias.track_name AS title,
           $alias.artist_name AS artist, $alias.album_name AS album,
           $albumArtist AS album_artist,
           $alias.album_key, $alias.$title AS title_key,
@@ -217,6 +231,8 @@ class LibrarySearchStore {
         FROM $table $alias WHERE ${where.join(' AND ')}
       ''');
     }
+    // Scanned songs alone were asked for while scanning is off.
+    if (parts.isEmpty) return [];
     final rows = '(${parts.join(' UNION ALL ')})';
     // Album predicates use only album-level fields, preserving full track
     // counts. Keep downloaded/local albums separate, as their detail screens

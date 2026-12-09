@@ -34,6 +34,7 @@ import 'package:mornye/widgets/desktop/desktop_push_button.dart';
 import 'package:mornye/widgets/desktop/hover_play_button.dart';
 import 'package:mornye/widgets/desktop/library_track_menu.dart';
 import 'package:mornye/widgets/error_card.dart';
+import 'package:mornye/widgets/library_source_note.dart';
 import 'package:mornye/widgets/library_track_selection_bar.dart';
 import 'package:mornye/widgets/library_selection_playback_actions.dart';
 import 'package:mornye/widgets/queue_swipe.dart';
@@ -55,10 +56,15 @@ class LibrarySearchResults extends ConsumerStatefulWidget {
     required this.onOpenArtist,
     this.shelves = false,
     this.songList,
+    this.source,
   });
 
   final String query;
   final ValueChanged<String> onOpenArtist;
+
+  /// The part of the Library searched, a `LibrarySource` value: the
+  /// Library's own search follows the source its lists show.
+  final String? source;
 
   /// The Library list a played song continues into, from the song on, as a
   /// tap in that list plays. Without it a song plays on its own.
@@ -100,7 +106,7 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
   @override
   void didUpdateWidget(covariant LibrarySearchResults oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.query != widget.query) {
+    if (oldWidget.query != widget.query || oldWidget.source != widget.source) {
       _pages = 1;
       // A selection belongs to the results it was made in.
       _selected.clear();
@@ -1011,7 +1017,16 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
       return taken;
     }
 
-    final slivers = <Widget>[SliverToBoxAdapter(child: _kindChips())];
+    final slivers = <Widget>[
+      SliverToBoxAdapter(child: _kindChips()),
+      // A search inside one source says so; playlists are searched whole.
+      if (widget.source != null)
+        const SliverToBoxAdapter(
+          child: LibrarySourceNote(
+            padding: EdgeInsets.symmetric(horizontal: 20),
+          ),
+        ),
+    ];
     var hasResults = false;
     var loading = false;
     var failed = false;
@@ -1098,6 +1113,7 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
               kind: kind,
               limit: (_kind == null ? _overviewPageLimit : 40) + 1,
               offset: 0,
+              source: widget.source,
             )),
           );
           return !first.isLoading &&
@@ -1130,6 +1146,7 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
           kind: kind,
           limit: (_kind != null ? pageSize : _overviewPageLimit) + 1,
           offset: page * pageSize,
+          source: widget.source,
         );
         final result = ref.watch(
           _lyricsSearch

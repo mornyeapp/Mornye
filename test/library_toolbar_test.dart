@@ -17,6 +17,7 @@ import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/library_directory_provider.dart';
 import 'package:mornye/providers/library_genres_provider.dart';
 import 'package:mornye/providers/library_search_provider.dart';
+import 'package:mornye/providers/library_source_provider.dart';
 import 'package:mornye/providers/local_library_provider.dart';
 import 'package:mornye/providers/playback_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
@@ -31,6 +32,7 @@ import 'package:mornye/services/playable_media.dart' show PlayableMedia;
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/app_choice_chip.dart';
 import 'package:mornye/widgets/app_search_field.dart';
 import 'package:mornye/widgets/desktop/desktop_album_grid.dart';
 import 'package:mornye/widgets/animated_library_sliver_grid.dart';
@@ -1664,4 +1666,140 @@ void main() {
     expect(tester.widget(sectionList), isNot(same(widgetBefore)));
     expect(sections(), same(before));
   });
+
+  for (final (mornye, desktop) in [
+    (false, false),
+    (true, false),
+    (true, true),
+  ]) {
+    testWidgets('Filters offer each Library folder and the search follows '
+        'the one chosen (Mornye: $mornye, desktop: $desktop)', (tester) async {
+      final searches = <LibrarySearchRequest>[];
+      final browses = <LibraryBrowseRequest>[];
+      await pumpLibrary(
+        tester,
+        mornye: mornye,
+        desktop: desktop,
+        settings: const AppSettings(
+          defaultLibraryView: 'all',
+          historyViewMode: 'list',
+          listeningStatisticsEnabled: false,
+          localLibraryEnabled: true,
+        ),
+        local: LocalLibraryState(
+          sources: const [
+            LocalLibrarySource(
+              id: 'studio',
+              path: '/music/studio',
+              displayName: 'Studio',
+            ),
+            LocalLibrarySource(
+              id: 'shelf',
+              path: 'network://shelf/music',
+              displayName: 'Shelf',
+              available: false,
+            ),
+          ],
+        ),
+        overrides: [
+          librarySearchProvider.overrideWith((ref, request) async {
+            searches.add(request);
+            return [];
+          }),
+          libraryTypoSearchProvider.overrideWith((ref, request) async => []),
+          libraryBrowsePageLoaderProvider.overrideWithValue((page) async {
+            browses.add(page.browse);
+            return const LibraryBrowsePage([
+              LibraryBrowseEntry(
+                source: 'local',
+                key: 'studio artist',
+                name: 'Studio Artist',
+                artist: 'Studio Artist',
+                samplePath: '',
+                trackCount: 2,
+              ),
+            ]);
+          }),
+        ],
+      );
+      final l10n = l10nOf(tester);
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(QueueTab)),
+      );
+      Future<void> settle() async {
+        for (var i = 0; i < 10; i++) {
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+      }
+
+      await tester.tap(
+        desktop
+            ? findByTooltip(l10n.libraryFilterTitle).hitTestable()
+            : find.text(l10n.libraryFilterTitle).hitTestable(),
+      );
+      await settle();
+      final away = l10n.librarySourceUnavailable('Shelf');
+      if (desktop) {
+        await tester.tap(
+          find.byWidgetPredicate(
+            (widget) =>
+                widget is SettingsFormPopUp &&
+                widget.semanticLabel == l10n.libraryFilterSource,
+          ),
+        );
+        await settle();
+        expect(find.text(l10n.librarySourceAll), findsWidgets);
+        expect(find.text(away), findsOneWidget);
+        await tester.tap(find.text('Studio').last);
+      } else {
+        Finder chip(String label) => find.widgetWithText(AppChoiceChip, label);
+        expect(chip(l10n.librarySourceAll), findsOneWidget);
+        expect(chip(l10n.libraryFilterDownloaded), findsOneWidget);
+        expect(chip(l10n.libraryFilterLocal), findsOneWidget);
+        // The folder that is away is listed and cannot be chosen.
+        await tester.tap(chip(away));
+        await tester.pump();
+        await tester.tap(chip('Studio'));
+      }
+      await settle();
+      await tester.ensureVisible(find.text(l10n.libraryFilterApply));
+      await tester.tap(find.text(l10n.libraryFilterApply));
+      await settle();
+      expect(container.read(librarySourceProvider), 'folder:studio');
+
+      if (!mornye) {
+        // Artists has no Filters button: it follows and says so.
+        await tester.tap(find.text(l10n.searchArtists).hitTestable());
+        await settle();
+        expect(browses.last.artists, isTrue);
+        expect(browses.last.source, 'folder:studio');
+        expect(find.text(l10n.librarySourceShowing('Studio')), findsOneWidget);
+      }
+
+      await tester.enterText(
+        find.descendant(
+          of: find.byType(AppSearchField),
+          matching: find.byType(EditableText),
+        ),
+        'Track',
+      );
+      await settle();
+      expect(searches, isNotEmpty);
+      expect(
+        searches.every((request) => request.source == 'folder:studio'),
+        isTrue,
+      );
+      expect(find.text(l10n.librarySourceShowing('Studio')), findsOneWidget);
+
+      // The note gives the whole Library back, to the search as well.
+      searches.clear();
+      await tester.tap(find.text(l10n.librarySourceShowAll));
+      await settle();
+      expect(container.read(librarySourceProvider), isNull);
+      expect(searches, isNotEmpty);
+      expect(searches.every((request) => request.source == null), isTrue);
+      expect(find.byKey(const ValueKey('library-source-note')), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  }
 }

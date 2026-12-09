@@ -330,7 +330,8 @@ class LibraryQueueStore {
       return null;
     }
     final source = request.source;
-    if (source != null && source != 'downloaded' && source != 'local') {
+    if (request.sourceId != null ||
+        (source != null && source != 'downloaded' && source != 'local')) {
       return null;
     }
 
@@ -374,22 +375,31 @@ class LibraryQueueStore {
   Future<List<Map<String, dynamic>>> artistPage(
     QueueLibraryDbQuery request,
   ) async {
+    final onDevice = request.source == 'on-device';
+    final local = request.includeLocal && request.source != 'downloaded';
+    final folder = request.sourceId;
     final parts = <String>[
-      '''
+      if (request.source != 'local')
+        '''
         SELECT sort_album_artist AS artist_key,
           ${sqlite.libraryArtistLabelSql('h')} AS artist_name,
           cover_url, NULL AS cover_path, file_path AS sample_file_path
         FROM history_db.history h
+        ${onDevice ? "WHERE h.file_path NOT LIKE 'network://%'" : ''}
       ''',
-      if (request.includeLocal)
+      if (local)
         '''
           SELECT album_artist_norm AS artist_key,
             ${sqlite.libraryArtistLabelSql('l')} AS artist_name,
             NULL AS cover_url, cover_path, file_path AS sample_file_path
           FROM ${LibrarySchema.visibleView} l
           WHERE ${_notShadowedByHistory('l')}
+            ${onDevice ? "AND l.file_path NOT LIKE 'network://%'" : ''}
+            ${folder == null ? '' : 'AND l.source_id = ?'}
         ''',
     ];
+    // A folder without scanning turned on has nothing to list.
+    if (parts.isEmpty) return const [];
     final search = libraryArtistKey(request.searchQuery);
     final rows = await _db.rawQuery(
       '''
@@ -405,6 +415,7 @@ class LibraryQueueStore {
       LIMIT ? OFFSET ?
     ''',
       [
+        if (local) ?folder,
         if (search.isNotEmpty) '%${_escapeLikePattern(search)}%',
         request.limit,
         request.offset,
@@ -784,6 +795,7 @@ class LibraryQueueStore {
         sqlite.normalizeLookupText(request.searchQuery).isEmpty &&
         !request.excludeNetwork &&
         request.source != 'on-device' &&
+        request.sourceId == null &&
         request.albumKey == null &&
         request.albumArtist == null &&
         request.genreTags == null &&
@@ -1106,6 +1118,10 @@ class LibraryQueueStore {
     }
     if (request.source == 'on-device') {
       where.add("l.file_path NOT LIKE 'network://%'");
+    }
+    if (request.sourceId != null) {
+      where.add('l.source_id = ?');
+      args.add(request.sourceId);
     }
     if (albumCompleteness) {
       _appendAlbumCompletenessFilter(

@@ -174,6 +174,7 @@ const LibraryBrowseRequest _homeIncompleteAlbumsRequest = (
   sort: 'a-z',
   limit: 40,
   completeness: incompleteAlbumFilter,
+  source: null,
 );
 
 /// The Library's incomplete albums, as its Incomplete albums filter finds

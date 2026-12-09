@@ -42,6 +42,7 @@ void main() {
         artist: null,
         completeness: null,
         limit: 40,
+        source: null,
       );
       final reads = <LibraryBrowsePageRequest>[];
       var returned = 0;
@@ -90,6 +91,7 @@ void main() {
           artist: null,
           completeness: null,
           limit: 2000,
+          source: null,
         ),
         offset: 0,
         cursor: null,
@@ -187,6 +189,7 @@ void main() {
           artist: scenario.artist,
           completeness: scenario.completeness,
           limit: 40,
+          source: null,
         );
         final reads = <LibraryBrowsePageRequest>[];
         var returned = 0;
@@ -225,6 +228,7 @@ void main() {
               artist: request.artist,
               completeness: request.completeness,
               limit: 2000,
+              source: null,
             ),
             offset: 0,
             cursor: null,
