@@ -126,6 +126,8 @@ class NetworkConnection {
     String? name,
     String? apiKey,
     String? Function()? trustedCertificateSha256,
+    int? streamWifiKbps,
+    int? streamMobileKbps,
   }) => NetworkConnection(
     id: id,
     name: name ?? this.name,
@@ -140,8 +142,8 @@ class NetworkConnection {
     subsonicAuth: subsonicAuth,
     apiKey: apiKey ?? this.apiKey,
     smbEncrypt: smbEncrypt,
-    streamWifiKbps: streamWifiKbps,
-    streamMobileKbps: streamMobileKbps,
+    streamWifiKbps: streamWifiKbps ?? this.streamWifiKbps,
+    streamMobileKbps: streamMobileKbps ?? this.streamMobileKbps,
   );
 
   final NetworkProtocol protocol;
