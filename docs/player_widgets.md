@@ -7,9 +7,11 @@ handler. They display the current artwork, track, artist, and playback state.
 ## Adding and customizing
 
 - **Android:** open the launcher's widget picker and add **Mornye Player**.
-  Resize it for a compact, horizontal, or large artwork layout. Open the widget's
-  configuration to choose artwork colors, light, or dark, and toggle the artist
-  name. Reconfiguration availability depends on the launcher.
+  Resize it for a compact, horizontal, or large artwork layout. Every size at
+  least 160 dp wide has previous, play/pause and next; a narrower one has
+  play/pause alone. Open the widget's configuration to choose artwork colors,
+  light, or dark, set how far the wallpaper shows through the background, and
+  toggle the artist name. Reconfiguration availability depends on the launcher.
 - **iOS 17 or later:** add **Mornye Player** from the home screen widget
   gallery. Small includes play/pause; medium and large also include previous
   and next. Long-press and choose **Edit Widget** for appearance and artist name.

@@ -51,7 +51,8 @@ class PlayerWidgetTest {
                     ))
                     val info = manager.getAppWidgetInfo(id)
                     assertNotNull(info)
-                    for ((width, height) in listOf(140 to 156, 300 to 160, 320 to 350)) {
+                    // One size for each layout, narrowest first.
+                    for ((width, height) in listOf(140 to 156, 180 to 204, 300 to 160, 373 to 204, 320 to 350)) {
                         manager.updateAppWidgetOptions(id, Bundle().apply {
                             putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, width)
                             putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, width)
@@ -59,14 +60,23 @@ class PlayerWidgetTest {
                             putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, height)
                         })
                         for (theme in listOf("artwork", "light", "dark")) {
-                            prefs.edit().putString("theme_$id", theme).commit()
+                            // One appearance is see-through, so its calls are applied too.
+                            val clear = if (theme == "light") 60 else 0
+                            prefs.edit().putString("theme_$id", theme).putInt("clear_$id", clear).commit()
                             PlayerWidgetProvider.update(context, intArrayOf(id))
                             val view = host.createView(context, id, info)
                             val titleView = view.findViewById<TextView>(R.id.player_widget_title)
                             assertNotNull("RemoteViews failed at $width x $height, $theme", titleView)
                             assertEquals(title, titleView.text.toString())
                             assertTrue(view.findViewById<android.view.View>(R.id.player_widget_play).isEnabled)
-                            assertTrue(!view.findViewById<android.view.View>(R.id.player_widget_previous).isEnabled)
+                            // Only the narrowest size leaves previous and next out.
+                            val previous = view.findViewById<android.view.View>(R.id.player_widget_previous)
+                            assertEquals("previous at $width x $height", width >= 160, previous != null)
+                            if (previous != null) assertTrue(!previous.isEnabled)
+                            assertEquals(
+                                if (clear > 0) View.VISIBLE else View.GONE,
+                                view.findViewById<android.view.View>(R.id.player_widget_rim).visibility,
+                            )
                             val density = context.resources.displayMetrics.density
                             val pixelsWide = (width * density).toInt()
                             val pixelsHigh = (height * density).toInt()
@@ -85,7 +95,7 @@ class PlayerWidgetTest {
                     }
                 } finally {
                     host.deleteHost()
-                    prefs.edit().remove("theme_$id").remove("artist_$id").commit()
+                    prefs.edit().remove("theme_$id").remove("artist_$id").remove("clear_$id").commit()
                 }
             }
         } finally {

@@ -29,6 +29,29 @@ import org.json.JSONObject
 import java.io.File
 import java.util.concurrent.Executors
 
+/** The player widget's layouts, by the room a launcher gives it. */
+internal enum class PlayerWidgetSize { WIDE, NARROW, TALL, COVER, MINI }
+
+/**
+ * [width] and [height] in dp. Every size with room for them carries all
+ * three controls; only the narrowest keeps the play button alone.
+ */
+internal fun playerWidgetSize(width: Int, height: Int): PlayerWidgetSize = when {
+    height < 240 && width >= 340 -> PlayerWidgetSize.WIDE
+    height < 240 && width >= 230 -> PlayerWidgetSize.NARROW
+    height >= 240 && width >= 200 -> PlayerWidgetSize.TALL
+    width >= 160 -> PlayerWidgetSize.COVER
+    else -> PlayerWidgetSize.MINI
+}
+
+/** The background's alpha for a [transparency] in percent. */
+internal fun playerWidgetBackgroundAlpha(transparency: Int): Int =
+    255 * (100 - transparency.coerceIn(0, 100)) / 100
+
+/** The edge line appears over the first 30 percent and stays faint. */
+internal fun playerWidgetRimAlpha(transparency: Int): Int =
+    52 * transparency.coerceIn(0, 30) / 30
+
 /** Native launcher rendering; audio remains in the app's shared Flutter engine. */
 class PlayerWidgetProvider : AppWidgetProvider() {
     override fun onEnabled(context: Context) {
@@ -67,7 +90,7 @@ class PlayerWidgetProvider : AppWidgetProvider() {
 
     override fun onDeleted(context: Context, ids: IntArray) {
         val editor = preferences(context).edit()
-        ids.forEach { editor.remove("theme_$it").remove("artist_$it") }
+        ids.forEach { editor.remove("theme_$it").remove("artist_$it").remove("clear_$it") }
         editor.apply()
         val count = AppWidgetManager.getInstance(context)
             .getAppWidgetIds(ComponentName(context, PlayerWidgetProvider::class.java))
@@ -140,6 +163,7 @@ class PlayerWidgetProvider : AppWidgetProvider() {
                 val views = render(
                     context, state, cover, prefs.getString("theme_$id", "artwork"),
                     prefs.getBoolean("artist_$id", true), width, height,
+                    transparency = prefs.getInt("clear_$id", 0),
                     ownedBitmaps = created,
                 )
                 manager.updateAppWidget(id, views)
@@ -169,16 +193,12 @@ class PlayerWidgetProvider : AppWidgetProvider() {
             }
         }
 
-        // The wide row needs room for the cover and all three controls;
-        // shorter sizes without that width use the full-bleed cover.
-        private fun isWide(width: Int, height: Int) = width >= 340 && height < 240
-
-        private fun isCompact(width: Int, height: Int) = !isWide(width, height) && (width < 200 || height < 240)
-
-        private fun layout(width: Int, height: Int) = when {
-            isWide(width, height) -> R.layout.widget_player_wide
-            isCompact(width, height) -> R.layout.widget_player_compact
-            else -> R.layout.widget_player
+        private fun layout(width: Int, height: Int) = when (playerWidgetSize(width, height)) {
+            PlayerWidgetSize.WIDE -> R.layout.widget_player_wide
+            PlayerWidgetSize.NARROW -> R.layout.widget_player_narrow
+            PlayerWidgetSize.TALL -> R.layout.widget_player
+            PlayerWidgetSize.COVER -> R.layout.widget_player_cover
+            PlayerWidgetSize.MINI -> R.layout.widget_player_compact
         }
 
         private fun setText(context: Context, views: RemoteViews, state: JSONObject) {
@@ -200,6 +220,7 @@ class PlayerWidgetProvider : AppWidgetProvider() {
         fun render(
             context: Context, state: JSONObject, cover: Bitmap?, theme: String?,
             showArtist: Boolean, width: Int, height: Int,
+            transparency: Int = 0,
             ownedBitmaps: MutableList<Bitmap>? = null,
         ): RemoteViews {
             val active = state.optBoolean("canPlay")
@@ -208,10 +229,18 @@ class PlayerWidgetProvider : AppWidgetProvider() {
             val corner = if (Build.VERSION.SDK_INT >= 31) {
                 context.resources.getDimension(android.R.dimen.system_app_widget_background_radius)
             } else 28 * density
-            val compact = isCompact(width, height)
+            val size = playerWidgetSize(width, height)
+            val compact = size == PlayerWidgetSize.COVER || size == PlayerWidgetSize.MINI
             val views = RemoteViews(context.packageName, layout(width, height))
             val colors = palette(context, theme, seed(state))
             views.setInt(R.id.player_widget_background, "setColorFilter", colors.container)
+            // The wallpaper shows through the background alone: the cover,
+            // the text and the controls stay solid.
+            views.setInt(R.id.player_widget_background, "setImageAlpha", playerWidgetBackgroundAlpha(transparency))
+            val rim = playerWidgetRimAlpha(transparency)
+            views.setViewVisibility(R.id.player_widget_rim, if (rim > 0) View.VISIBLE else View.GONE)
+            views.setInt(R.id.player_widget_rim, "setColorFilter", colors.onContainer)
+            views.setInt(R.id.player_widget_rim, "setImageAlpha", rim)
             setText(context, views, state)
             views.setViewVisibility(R.id.player_widget_artist, if (showArtist) View.VISIBLE else View.GONE)
             // Over a full-bleed cover the text sits on a dark scrim.
@@ -219,7 +248,10 @@ class PlayerWidgetProvider : AppWidgetProvider() {
             views.setTextColor(R.id.player_widget_title, if (overCover) Color.WHITE else colors.onContainer)
             views.setTextColor(R.id.player_widget_artist, if (overCover) 0xd9ffffff.toInt() else colors.onContainerVariant)
             val artBitmap = when {
-                compact -> filledCover(context, cover, width, height, density, corner, colors)
+                // The cover layout stacks a line or two and the controls over the picture.
+                size == PlayerWidgetSize.COVER ->
+                    filledCover(context, cover, width, height, density, corner, colors, if (showArtist) 110 else 92)
+                compact -> filledCover(context, cover, width, height, density, corner, colors, 0)
                 cover != null -> roundedCover(cover)
                 else -> placeholder(context, colors)
             }
@@ -255,7 +287,7 @@ class PlayerWidgetProvider : AppWidgetProvider() {
             views.setImageViewResource(R.id.player_widget_play_shape, if (playing) R.drawable.widget_shape_squircle else R.drawable.widget_shape_pill)
             bind(R.id.player_widget_play, R.id.player_widget_play_shape, R.id.player_widget_play_icon,
                 if (playing) R.drawable.ic_widget_pause else R.drawable.ic_widget_play, colors.primary, colors.onPrimary, "toggle")
-            if (!compact) {
+            if (size != PlayerWidgetSize.MINI) {
                 bind(R.id.player_widget_previous, R.id.player_widget_previous_shape, R.id.player_widget_previous_icon,
                     R.drawable.ic_widget_previous, colors.tonal, colors.onTonal, "previous")
                 bind(R.id.player_widget_next, R.id.player_widget_next_shape, R.id.player_widget_next_icon,
@@ -343,10 +375,14 @@ class PlayerWidgetProvider : AppWidgetProvider() {
             return result
         }
 
-        /** The compact widget's cover fills it edge to edge under a bottom scrim. */
+        /**
+         * The compact widget's cover fills it edge to edge under a bottom
+         * scrim. [content] is the height in dp of what sits over the picture,
+         * or 0 for the single line of the smallest size.
+         */
         private fun filledCover(
             context: Context, source: Bitmap?, width: Int, height: Int,
-            density: Float, corner: Float, colors: Palette,
+            density: Float, corner: Float, colors: Palette, content: Int,
         ): Bitmap {
             val scale = minOf(density, 2f, 512f / maxOf(width, height, 1))
             val w = (width * scale).toInt().coerceAtLeast(1)
@@ -354,12 +390,14 @@ class PlayerWidgetProvider : AppWidgetProvider() {
             val result = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(result)
             val radius = corner * scale / density
+            // Where the text and controls begin, in the picture's own pixels.
+            val contentTop = if (content > 0) (h - content * scale).coerceAtLeast(0f) else h * 0.7f
             if (source == null) {
                 val icon = context.getDrawable(R.drawable.ic_widget_music)!!.mutate()
                 icon.setTint(colors.onContainerVariant)
-                val side = minOf(w, h) * 0.34f
+                val side = if (content > 0) minOf(w * 0.34f, contentTop * 0.6f) else minOf(w, h) * 0.34f
                 val left = (w - side) / 2
-                val top = (h - side) / 2 - h * 0.12f
+                val top = if (content > 0) (contentTop - side) / 2 else (h - side) / 2 - h * 0.12f
                 icon.setBounds(left.toInt(), top.toInt(), (left + side).toInt(), (top + side).toInt())
                 icon.draw(canvas)
                 return result
@@ -376,7 +414,11 @@ class PlayerWidgetProvider : AppWidgetProvider() {
             }
             canvas.drawRoundRect(0f, 0f, w.toFloat(), h.toFloat(), radius, radius, paint)
             canvas.drawRoundRect(0f, 0f, w.toFloat(), h.toFloat(), radius, radius, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                shader = LinearGradient(0f, h * 0.35f, 0f, h.toFloat(), Color.TRANSPARENT, 0xcc000000.toInt(), Shader.TileMode.CLAMP)
+                // A taller stack starts its scrim above the first line, so the
+                // title is as legible as the single line of the smallest size.
+                val from = if (content > 0) (contentTop - h * 0.3f).coerceAtLeast(0f) else h * 0.35f
+                val to = if (content > 0) contentTop + (h - contentTop) * 0.5f else h.toFloat()
+                shader = LinearGradient(0f, from, 0f, to, Color.TRANSPARENT, 0xcc000000.toInt(), Shader.TileMode.CLAMP)
             })
             return result
         }
