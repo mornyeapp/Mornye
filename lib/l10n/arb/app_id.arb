@@ -12582,7 +12582,8 @@
   "linkDesktopTrustNetworkTitle": "Percayai jaringan ini",
   "linkDesktopTrustNetworkSubtitle": "Ponsel di jaringan lokal ini dipasangkan tanpa PIN dan tanpa ditanya. Nyalakan hanya di jaringan yang kamu percaya, seperti Wi-Fi rumah.",
   "linkDesktopPairRequestTitle": "Izinkan {name}?",
-  "linkDesktopPairRequestMessage": "{name} ingin dipasangkan dengan komputer ini. Izinkan hanya jika ponsel itu menampilkan kode {code}.",
+  "linkDesktopPairRequestMessage": "{name} di {address} ingin dipasangkan dengan komputer ini. Izinkan hanya jika itu ponselmu dan ponsel itu menampilkan kode {code}.",
+  "linkDesktopPairRequestReplaces": "{name} sudah dipasangkan dengan ID ini. Mengizinkan akan menggantikan pemasangannya; jika permintaan ini datang dari perangkat lain, {name} harus dipasangkan lagi.",
   "linkDesktopPairRequestAllow": "Izinkan",
   "linkDesktopPairRequestDeny": "Tolak",
   "linkDesktopPairRequestGone": "Permintaan ini sudah tidak menunggu lagi."

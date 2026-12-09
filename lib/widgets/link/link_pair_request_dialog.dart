@@ -13,17 +13,18 @@ import 'package:mornye/widgets/app_snack_bar.dart';
 
 final _log = AppLogger('MornyeLink');
 
-/// "Allow `phone`?": a phone asks to pair without a PIN. Shows this
-/// computer's security code, which the phone shows too, so the owner can
-/// tell it is the phone in their hand. Pops true for Allow, false for Deny,
-/// and null when the request ends first ([ended] reports its end, or its
-/// `expiresMs` passes).
+/// "Allow `phone`?": a phone asks to pair without a PIN. Shows the phone's
+/// address, which tells requests apart, and this computer's security code,
+/// which the phone shows too. Pops true for Allow, false for Deny, and null
+/// when the request ends first ([ended] reports its end, or its `expiresMs`
+/// passes).
 class LinkPairRequestAllowDialog extends StatefulWidget {
   const LinkPairRequestAllowDialog({
     super.key,
     required this.request,
     required this.code,
     required this.ended,
+    this.pairedAs,
   });
 
   final LinkPairRequestAsked request;
@@ -31,6 +32,10 @@ class LinkPairRequestAllowDialog extends StatefulWidget {
   /// This computer's short fingerprint.
   final String code;
   final Stream<LinkPairRequestEvent> ended;
+
+  /// The name of the paired device that has the request's device ID, which
+  /// allowing replaces; null for a new device.
+  final String? pairedAs;
 
   @override
   State<LinkPairRequestAllowDialog> createState() =>
@@ -80,10 +85,18 @@ class _LinkPairRequestAllowDialogState
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final name = linkPairRequestName(widget.request);
+    final message = l10n.linkDesktopPairRequestMessage(
+      name,
+      widget.request.address,
+      linkGroupedCode(widget.code),
+    );
+    final pairedAs = widget.pairedAs;
     return AppAlertDialog(
       title: Text(l10n.linkDesktopPairRequestTitle(name)),
       content: Text(
-        l10n.linkDesktopPairRequestMessage(name, linkGroupedCode(widget.code)),
+        pairedAs == null
+            ? message
+            : '$message\n\n${l10n.linkDesktopPairRequestReplaces(pairedAs)}',
       ),
       actions: [
         AppDialogAction(
@@ -151,7 +164,11 @@ Future<void> _ask(
   final context = AppNavigationService.rootNavigatorKey.currentContext;
   // With nowhere to ask, the request expires on the server.
   if (context == null || !context.mounted) return;
-  final code = ref.read(linkDesktopHostProvider).server?.shortFingerprint ?? '';
+  final hostState = ref.read(linkDesktopHostProvider);
+  final code = hostState.server?.shortFingerprint ?? '';
+  final paired = hostState.devices
+      .where((device) => device.deviceId == request.deviceId)
+      .firstOrNull;
   final allow = await showAppDialog<bool>(
     context: context,
     barrierDismissible: false,
@@ -159,6 +176,9 @@ Future<void> _ask(
       request: request,
       code: code,
       ended: host.pairRequests(),
+      pairedAs: paired == null
+          ? null
+          : (paired.name.isEmpty ? paired.deviceId : paired.name),
     ),
   );
   if (allow == null) return;
