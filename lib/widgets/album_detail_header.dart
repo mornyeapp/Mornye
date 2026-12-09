@@ -242,17 +242,20 @@ class AlbumDetailHeader extends StatelessWidget {
         fit: StackFit.expand,
         children: [
           background,
-          DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                stops: const [0, 0.48, 1],
-                colors: [
-                  Colors.black.withValues(alpha: 0.12),
-                  scheme.surface.withValues(alpha: 0),
-                  scheme.surface,
-                ],
+          // Taps reach the artwork, which may open the cover viewer.
+          IgnorePointer(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  stops: const [0, 0.48, 1],
+                  colors: [
+                    Colors.black.withValues(alpha: 0.12),
+                    scheme.surface.withValues(alpha: 0),
+                    scheme.surface,
+                  ],
+                ),
               ),
             ),
           ),

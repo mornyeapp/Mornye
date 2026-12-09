@@ -1,6 +1,8 @@
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mornye/models/settings.dart';
 import 'package:mornye/services/cover_download_service.dart';
 
 void main() {
@@ -43,6 +45,48 @@ void main() {
       extension: 'jpg',
       mimeType: 'image/jpeg',
     ));
+  });
+
+  test('saves a cover on this device beside downloaded covers', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    const channel = MethodChannel('com.zarz.mornye/backend');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(
+      channel,
+      (call) async => call.method == 'sanitizeFilename'
+          ? (call.arguments as Map)['filename']
+          : null,
+    );
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final directory = await Directory.systemTemp.createTemp('cover_local_');
+    addTearDown(() async {
+      if (await directory.exists()) await directory.delete(recursive: true);
+    });
+    final source = File(
+      '${directory.path}/embedded.image',
+    )..writeAsBytesSync(const [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    final output = Directory('${directory.path}/out');
+
+    final saved = await CoverDownloadService.saveCoverFile(
+      path: source.path,
+      baseName: 'Artist - Album',
+      settings: AppSettings(downloadDirectory: output.path),
+    );
+
+    expect(saved.fileName, 'Artist - Album_cover.png');
+    expect(
+      File('${output.path}/Artist - Album_cover.png').readAsBytesSync(),
+      source.readAsBytesSync(),
+    );
+    await expectLater(
+      CoverDownloadService.saveCoverFile(
+        path: '${directory.path}/missing.jpg',
+        baseName: 'Artist - Album',
+        settings: AppSettings(downloadDirectory: output.path),
+      ),
+      throwsA(isA<FileSystemException>()),
+    );
   });
 
   test('builds a collision-free file path', () async {

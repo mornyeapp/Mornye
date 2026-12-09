@@ -38,6 +38,7 @@ import 'package:mornye/controllers/local_track_batch_actions.dart';
 import 'package:mornye/controllers/selection_mode_mixin.dart';
 import 'package:mornye/screens/track_metadata_screen.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
+import 'package:mornye/widgets/cover_viewer.dart';
 import 'package:mornye/widgets/collection_scaffold.dart';
 import 'package:mornye/widgets/collection_suggestions_section.dart';
 import 'package:mornye/widgets/album_related_shelves.dart';
@@ -518,19 +519,25 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
       paletteSource: coverPath,
       blurAndScrimBackground: coverPath != null,
       coverBuilder: (context, coverSize) => coverPath != null
-          ? Image.file(
-              File(coverPath),
-              fit: BoxFit.cover,
-              width: coverSize,
-              height: coverSize,
-              cacheWidth: cacheWidth,
-              gaplessPlayback: true,
-              errorBuilder: (_, _, _) => Container(
-                color: colorScheme.surfaceContainerHighest,
-                child: Icon(
-                  Icons.album,
-                  size: 48,
-                  color: colorScheme.onSurfaceVariant,
+          ? CoverViewerTap(
+              cover: coverPath,
+              songFile: _sortedTracksCache.firstOrNull?.filePath,
+              title: widget.albumName,
+              artist: widget.artistName,
+              child: Image.file(
+                File(coverPath),
+                fit: BoxFit.cover,
+                width: coverSize,
+                height: coverSize,
+                cacheWidth: cacheWidth,
+                gaplessPlayback: true,
+                errorBuilder: (_, _, _) => Container(
+                  color: colorScheme.surfaceContainerHighest,
+                  child: Icon(
+                    Icons.album,
+                    size: 48,
+                    color: colorScheme.onSurfaceVariant,
+                  ),
                 ),
               ),
             )

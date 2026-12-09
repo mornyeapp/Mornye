@@ -24,6 +24,7 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_progress_indicator.dart';
+import 'package:mornye/widgets/cover_viewer.dart';
 import 'package:mornye/widgets/desktop/desktop_commands.dart';
 import 'package:mornye/widgets/desktop/desktop_downloads_button.dart';
 import 'package:mornye/widgets/desktop/desktop_inspector.dart';
@@ -532,6 +533,40 @@ void main() {
           await tester.pumpAndSettle();
           expect(find.text('Next song'), findsWidgets);
           expect(find.text(l10n.mornyeGetInfo), findsNothing);
+          expect(tester.takeException(), isNull);
+        });
+
+        testWidgets('the Now Playing menu opens the cover viewer', (
+          tester,
+        ) async {
+          final items = StreamController<MediaItem?>();
+          addTearDown(items.close);
+          await pumpShell(
+            tester,
+            1400,
+            nowPlaying: const DesktopNowPlaying(),
+            items: items.stream,
+          );
+          items.add(_track.copyWith(artUri: Uri.file('/no/such/cover.jpg')));
+          desktopNowPlayingOpen.value = true;
+          await tester.pumpAndSettle();
+          final now = tester.element(find.byType(DesktopNowPlaying));
+          await tester.tap(
+            findByTooltip(MaterialLocalizations.of(now).moreButtonTooltip),
+          );
+          await tester.pumpAndSettle();
+          await tester.tap(find.text(AppLocalizations.of(now).coverViewerOpen));
+          // The menu leaves, then the cover decodes for at most 250 ms.
+          for (var frame = 0; frame < 20; frame++) {
+            await tester.pump(const Duration(milliseconds: 50));
+          }
+          await tester.pumpAndSettle();
+          expect(find.byType(CoverViewer), findsOneWidget);
+          // Escape closes the viewer and leaves Now Playing open.
+          await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+          await tester.pumpAndSettle();
+          expect(find.byType(CoverViewer), findsNothing);
+          expect(find.byType(DesktopNowPlaying), findsOneWidget);
           expect(tester.takeException(), isNull);
         });
       }

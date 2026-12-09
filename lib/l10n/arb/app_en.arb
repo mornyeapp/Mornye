@@ -16024,5 +16024,17 @@
   "linkPairRequestCancelled": "The request was cancelled.",
   "@linkPairRequestCancelled": {
     "description": "Mornye Link pairing: the pairing request was stopped on this phone before the other device answered"
+  },
+  "coverViewerOpen": "View Cover",
+  "@coverViewerOpen": {
+    "description": "Menu item and accessibility label that opens a cover picture full screen, where it can be zoomed, saved and shared"
+  },
+  "coverViewerSave": "Save Image",
+  "@coverViewerSave": {
+    "description": "Cover viewer: button that saves the cover picture to the download folder"
+  },
+  "coverViewerShareFailed": "Could not share this cover",
+  "@coverViewerShareFailed": {
+    "description": "Cover viewer: message when the cover picture could not be handed to the share sheet"
   }
 }

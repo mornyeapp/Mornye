@@ -1,0 +1,861 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:math' as math;
+
+import 'package:audio_service/audio_service.dart' show MediaItem;
+import 'package:flutter/physics.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_3_expressive/material_3_expressive.dart'
+    show M3EMotion;
+import 'package:material_ui/material_ui.dart';
+import 'package:path/path.dart' as p;
+import 'package:share_plus/share_plus.dart';
+import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/services/cover_cache_manager.dart';
+import 'package:mornye/services/cover_download_service.dart';
+import 'package:mornye/services/full_size_cover.dart';
+import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/cover_palette.dart';
+import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/adaptive_layout.dart';
+import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/utils/image_cache_utils.dart';
+import 'package:mornye/widgets/album_detail_header.dart';
+import 'package:mornye/widgets/app_icon.dart';
+import 'package:mornye/widgets/app_snack_bar.dart';
+import 'package:mornye/widgets/cached_cover_image.dart';
+import 'package:mornye/widgets/cross_extension_share_sheet.dart'
+    show shareOriginOf;
+import 'package:mornye/widgets/desktop/desktop_commands.dart';
+import 'package:mornye/widgets/header_toolbar_actions.dart';
+
+/// The longest side a cover is decoded at: larger pictures cost memory
+/// without showing more on any screen the app runs on.
+const _maxDecodeSide = 4096;
+const _doubleTapScale = 2.5;
+const _maxScale = 8.0;
+bool _opening = false;
+
+/// Opens [cover] full screen, at the largest size the app can get (see
+/// [resolveFullSizeCover]); [songFile] is a song on this device whose own
+/// picture wins. [origin] is the tapped cover in the root overlay's space.
+Future<void> openCoverViewer(
+  BuildContext context, {
+  String? cover,
+  String? songFile,
+  required String title,
+  String? artist,
+  Rect? origin,
+}) async {
+  // A second tap while the cover decodes opens nothing more.
+  if (_opening) return;
+  final navigator = Navigator.of(context, rootNavigator: true);
+  final reduceMotion = MediaQuery.disableAnimationsOf(context);
+  const fade = AppMotionSpec(Duration(milliseconds: 150), Curves.linear);
+  final enter = reduceMotion ? fade : AppMotion.spatialSlow(context, fade);
+  final exit = reduceMotion ? fade : AppMotion.spatial(context, fade);
+  final label = context.l10n.coverViewerOpen;
+  // The cover the page shows, decoded before the viewer flies it.
+  final preview = coverImageProvider(
+    cover?.trim(),
+    cacheWidth: detailHeaderCoverCacheWidth(context),
+  );
+  if (preview != null) {
+    _opening = true;
+    try {
+      await precacheImage(
+        preview,
+        context,
+        onError: (_, _) {},
+      ).timeout(const Duration(milliseconds: 250), onTimeout: () {});
+    } finally {
+      _opening = false;
+    }
+  }
+  if (!navigator.mounted) return;
+  await navigator.push(
+    _CoverViewerRoute(
+      label: label,
+      enter: enter,
+      exit: exit,
+      builder: (_) => CoverViewer(
+        cover: cover,
+        songFile: songFile,
+        preview: preview,
+        title: title,
+        artist: artist,
+        origin: origin,
+        enter: enter,
+        exit: exit,
+      ),
+    ),
+  );
+}
+
+/// Opens the cover of [item], the song a player menu belongs to.
+Future<void> openPlayingCoverViewer(BuildContext context, MediaItem item) =>
+    openCoverViewer(
+      context,
+      cover: item.artUri?.toString(),
+      songFile: item.extras?['source']?.toString(),
+      title: item.title,
+      artist: item.artist,
+    );
+
+/// The rectangle of [context]'s box in the root overlay, where the viewer
+/// draws, so its flight starts on the tapped cover at any interface size.
+Rect? coverViewerOriginOf(BuildContext context) {
+  final box = context.findRenderObject();
+  final overlay = Navigator.maybeOf(
+    context,
+    rootNavigator: true,
+  )?.overlay?.context.findRenderObject();
+  if (box is! RenderBox || !box.hasSize || overlay is! RenderBox) return null;
+  return MatrixUtils.transformRect(
+    box.getTransformTo(overlay),
+    Offset.zero & box.size,
+  );
+}
+
+/// A header cover that opens the cover viewer on a tap or click.
+class CoverViewerTap extends StatelessWidget {
+  const CoverViewerTap({
+    super.key,
+    required this.cover,
+    this.songFile,
+    required this.title,
+    this.artist,
+    this.enabled = true,
+    required this.child,
+  });
+
+  final String? cover;
+  final String? songFile;
+  final String title;
+  final String? artist;
+  final bool enabled;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final hasCover =
+        (cover?.trim().isNotEmpty ?? false) ||
+        (songFile?.trim().isNotEmpty ?? false);
+    if (!enabled || !hasCover) return child;
+    void open() => unawaited(
+      openCoverViewer(
+        context,
+        cover: cover,
+        songFile: songFile,
+        title: title,
+        artist: artist,
+        origin: coverViewerOriginOf(context),
+      ),
+    );
+    return Semantics(
+      button: true,
+      label: context.l10n.coverViewerOpen,
+      onTap: open,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.zoomIn,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          excludeFromSemantics: true,
+          onTap: open,
+          child: child,
+        ),
+      ),
+    );
+  }
+}
+
+class _CoverViewerRoute extends PopupRoute<void> with SteadyStartRoute<void> {
+  _CoverViewerRoute({
+    required this.label,
+    required this.enter,
+    required this.exit,
+    required this.builder,
+  });
+
+  final String label;
+  final AppMotionSpec enter;
+  final AppMotionSpec exit;
+  final WidgetBuilder builder;
+
+  // The viewer draws its own backdrop, which fades as it is dragged away.
+  @override
+  Color? get barrierColor => null;
+
+  // Escape and the system's dismiss close it.
+  @override
+  bool get barrierDismissible => true;
+
+  @override
+  String? get barrierLabel => label;
+
+  @override
+  Duration get transitionDuration => enter.duration;
+
+  @override
+  Duration get reverseTransitionDuration => exit.duration;
+
+  @override
+  Widget buildPage(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+  ) => builder(context);
+
+  // The viewer moves its parts itself from [animation].
+  @override
+  Widget buildTransitions(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) => child;
+}
+
+/// A cover full screen over a dark backdrop: pinch, double tap or the
+/// mouse wheel zoom it, a drag pans it while zoomed, and a drag down
+/// closes it on phones. Save and Share act on the picture shown.
+class CoverViewer extends ConsumerStatefulWidget {
+  const CoverViewer({
+    super.key,
+    this.cover,
+    this.songFile,
+    this.preview,
+    required this.title,
+    this.artist,
+    this.origin,
+    this.enter = const AppMotionSpec(Duration.zero, Curves.linear),
+    this.exit = const AppMotionSpec(Duration.zero, Curves.linear),
+    this.resolve = resolveFullSizeCover,
+  });
+
+  final String? cover;
+  final String? songFile;
+
+  /// The cover as the page showed it, shown until the full picture is in.
+  final ImageProvider? preview;
+  final String title;
+  final String? artist;
+  final Rect? origin;
+  final AppMotionSpec enter;
+  final AppMotionSpec exit;
+  final Future<String?> Function({String? cover, String? songFile}) resolve;
+
+  @override
+  ConsumerState<CoverViewer> createState() => _CoverViewerState();
+}
+
+class _CoverViewerState extends ConsumerState<CoverViewer>
+    with TickerProviderStateMixin {
+  final _transform = TransformationController();
+  late final AnimationController _zoom = AnimationController(vsync: this);
+  late final AnimationController _settle = AnimationController.unbounded(
+    vsync: this,
+  );
+  final _drag = ValueNotifier<Offset>(Offset.zero);
+  final _shareButton = GlobalKey();
+  Animation<Matrix4>? _zoomTween;
+  Animation<double>? _progress;
+  Animation<double>? _route;
+  Offset _settleFrom = Offset.zero;
+  Offset? _doubleTapAt;
+  bool _dragging = false;
+  bool _zoomed = false;
+  bool _chrome = true;
+  bool _busy = false;
+  bool _flyBack = true;
+  String? _full;
+  ImageProvider? _fullImage;
+  double _aspect = 1;
+  Rect _imageRect = Rect.zero;
+  Size _viewport = Size.zero;
+  final _aspectStreams = <ImageStream, ImageStreamListener>{};
+
+  bool get _dragDismisses => !isDesktopPlatform;
+
+  @override
+  void initState() {
+    super.initState();
+    _transform.addListener(_onTransform);
+    _zoom.addListener(() {
+      final tween = _zoomTween;
+      if (tween != null) _transform.value = tween.value;
+    });
+    _settle.addListener(() {
+      _drag.value = _settleFrom * _settle.value;
+    });
+    unawaited(_resolve());
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final route = ModalRoute.of(context)?.animation;
+    if (route != null && !identical(route, _route)) {
+      _route = route;
+      _progress = CurvedAnimation(
+        parent: route,
+        curve: widget.enter.curve,
+        reverseCurve: widget.exit.leaving,
+      );
+    }
+    final preview = widget.preview;
+    if (preview != null && _fullImage == null) _watchAspect(preview);
+  }
+
+  Future<void> _resolve() async {
+    String? full;
+    try {
+      full = await widget.resolve(
+        cover: widget.cover,
+        songFile: widget.songFile,
+      );
+    } catch (_) {}
+    if (!mounted || full == null) return;
+    final image = coverImageProvider(full);
+    if (image == null) return;
+    final capped = ResizeImage(
+      image,
+      width: _maxDecodeSide,
+      height: _maxDecodeSide,
+      policy: ResizeImagePolicy.fit,
+    );
+    setState(() {
+      _full = full;
+      _fullImage = capped;
+    });
+    _watchAspect(capped);
+  }
+
+  void _watchAspect(ImageProvider image) {
+    final stream = image.resolve(createLocalImageConfiguration(context));
+    if (_aspectStreams.containsKey(stream)) return;
+    late final ImageStreamListener listener;
+    listener = ImageStreamListener((info, _) {
+      final ratio = info.image.width / math.max(1, info.image.height);
+      info.dispose();
+      if (mounted && ratio.isFinite && ratio > 0 && ratio != _aspect) {
+        setState(() => _aspect = ratio);
+      }
+    }, onError: (_, _) {});
+    _aspectStreams[stream] = listener;
+    stream.addListener(listener);
+  }
+
+  void _onTransform() {
+    final zoomed = _transform.value.getMaxScaleOnAxis() > 1.01;
+    if (zoomed != _zoomed) setState(() => _zoomed = zoomed);
+  }
+
+  @override
+  void dispose() {
+    for (final entry in _aspectStreams.entries) {
+      entry.key.removeListener(entry.value);
+    }
+    _transform.dispose();
+    _zoom.dispose();
+    _settle.dispose();
+    _drag.dispose();
+    super.dispose();
+  }
+
+  bool get _reduceMotion => MediaQuery.disableAnimationsOf(context);
+
+  void _close() => Navigator.of(context).maybePop();
+
+  // Double tap: zoom into the tapped point, or back out when zoomed.
+  void _toggleZoom() {
+    final at = _doubleTapAt ?? _imageRect.center;
+    final target = _zoomed
+        ? Matrix4.identity()
+        : (Matrix4.identity()
+            ..translateByDouble(
+              -at.dx * (_doubleTapScale - 1),
+              -at.dy * (_doubleTapScale - 1),
+              0,
+              1,
+            )
+            ..scaleByDouble(_doubleTapScale, _doubleTapScale, 1, 1));
+    final motion = AppMotion.spatial(
+      context,
+      const AppMotionSpec(Duration.zero, Curves.linear),
+    );
+    if (motion.duration == Duration.zero) {
+      _transform.value = target;
+      return;
+    }
+    _zoomTween = Matrix4Tween(
+      begin: _transform.value,
+      end: target,
+    ).chain(CurveTween(curve: motion.curve)).animate(_zoom);
+    _zoom
+      ..duration = motion.duration
+      ..forward(from: 0);
+  }
+
+  void _onTapUp(TapUpDetails details) {
+    final shown = MatrixUtils.transformRect(_transform.value, _imageRect);
+    // A computer closes on a click beside the picture; a phone shows or
+    // hides the buttons on any tap.
+    if (isDesktopPlatform) {
+      if (!shown.contains(details.localPosition)) _close();
+    } else {
+      setState(() => _chrome = !_chrome);
+    }
+  }
+
+  void _onInteractionStart(ScaleStartDetails details) {
+    _settle.stop();
+    _dragging = _dragDismisses && !_zoomed && details.pointerCount == 1;
+  }
+
+  void _onInteractionUpdate(ScaleUpdateDetails details) {
+    if (!_dragging) return;
+    if (details.pointerCount > 1 || _zoomed) {
+      _dragging = false;
+      _settleBack(Offset.zero);
+      return;
+    }
+    _drag.value += details.focalPointDelta;
+  }
+
+  void _onInteractionEnd(ScaleEndDetails details) {
+    if (!_dragging) return;
+    _dragging = false;
+    final offset = _drag.value;
+    final velocity = details.velocity.pixelsPerSecond;
+    final far = offset.dy.abs() > math.min(120.0, _viewport.height * 0.15);
+    final flung = velocity.dy.abs() > 700 && velocity.dy.sign == offset.dy.sign;
+    if (far || flung) {
+      HapticFeedback.lightImpact();
+      _close();
+    } else {
+      _settleBack(velocity);
+    }
+  }
+
+  // Back to rest from where the finger left it, at the finger's speed.
+  void _settleBack(Offset velocity) {
+    final from = _drag.value;
+    if (from == Offset.zero) return;
+    if (_reduceMotion) {
+      _drag.value = Offset.zero;
+      return;
+    }
+    _settleFrom = from;
+    // The finger's speed along the way back, in drags per second.
+    final distance = from.distance;
+    final speed =
+        (velocity.dx * from.dx + velocity.dy * from.dy) / (distance * distance);
+    _settle.animateWith(
+      SpringSimulation(
+        context.isMornye
+            ? MornyeMotion.standardSpring
+            : MotionPace.spring(
+                M3EMotion.expressiveSpatialDefault.toDescription(),
+              ),
+        1,
+        0,
+        speed.clamp(-20.0, 20.0),
+      ),
+    );
+  }
+
+  String get _baseName {
+    final artist = widget.artist?.trim() ?? '';
+    return artist.isEmpty ? widget.title : '$artist - ${widget.title}';
+  }
+
+  /// The full picture's file on this device, fetched for a web cover.
+  Future<File?> _fullFile() async {
+    final source = _full;
+    if (source == null) return null;
+    if (isHttpCoverUrl(source)) {
+      return CoverCacheManager.instance.getSingleFile(source);
+    }
+    final path = coverFilePath(source);
+    return path == null ? null : File(path);
+  }
+
+  Future<void> _save() async {
+    final source = _full;
+    if (_busy || source == null) return;
+    final l10n = context.l10n;
+    final settings = ref.read(settingsProvider);
+    setState(() => _busy = true);
+    try {
+      final SavedCoverResult saved;
+      if (isHttpCoverUrl(source)) {
+        saved = await CoverDownloadService.saveRemoteCover(
+          coverUrl: source,
+          baseName: _baseName,
+          settings: settings,
+        );
+      } else {
+        final file = await _fullFile();
+        if (file == null) throw StateError(l10n.trackCoverNoSource);
+        saved = await CoverDownloadService.saveCoverFile(
+          path: file.path,
+          baseName: _baseName,
+          settings: settings,
+        );
+      }
+      if (mounted) {
+        showAppSnackBar(
+          context,
+          content: Text(l10n.trackCoverSaved(saved.fileName)),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        showAppSnackBar(
+          context,
+          content: Text(l10n.trackSaveFailed(context.friendlyError(error))),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _share() async {
+    if (_busy || _full == null) return;
+    final l10n = context.l10n;
+    final origin = shareOriginOf(_shareButton.currentContext ?? context);
+    setState(() => _busy = true);
+    Directory? staging;
+    try {
+      final file = await _fullFile();
+      if (file == null || !await file.exists()) {
+        throw StateError(l10n.trackCoverNoSource);
+      }
+      // Shared under the song's name, not the cache's.
+      final format = await CoverDownloadService.detectCoverFileFormat(file);
+      final name = _baseName
+          .replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1f]'), '_')
+          .trim();
+      staging = await Directory.systemTemp.createTemp('share_cover_');
+      final copy = await file.copy(
+        p.join(
+          staging.path,
+          '${name.isEmpty ? 'cover' : name}.${format.extension}',
+        ),
+      );
+      await SharePlus.instance.share(
+        ShareParams(
+          files: [XFile(copy.path, mimeType: format.mimeType)],
+          text: _baseName,
+          sharePositionOrigin: origin,
+        ),
+      );
+    } catch (_) {
+      if (mounted) {
+        showAppSnackBar(context, content: Text(l10n.coverViewerShareFailed));
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+      try {
+        await staging?.delete(recursive: true);
+      } catch (_) {}
+    }
+  }
+
+  ThemeData _darkTheme(BuildContext context) {
+    if (context.isMornye) {
+      return MornyeTheme.fromContext(context, brightness: Brightness.dark);
+    }
+    final theme = Theme.of(context);
+    if (theme.brightness == Brightness.dark) return theme;
+    return theme.copyWith(
+      colorScheme: ColorScheme.fromSeed(
+        seedColor: theme.colorScheme.primary,
+        brightness: Brightness.dark,
+      ),
+    );
+  }
+
+  Rect _fit(Rect area) {
+    if (area.isEmpty) return area;
+    final width = math.min(area.width, area.height * _aspect);
+    final height = width / _aspect;
+    return Rect.fromCenter(center: area.center, width: width, height: height);
+  }
+
+  /// How far a drag has taken the picture toward closing, 0 to 1.
+  double get _dragFraction => _viewport.height <= 0
+      ? 0
+      : (_drag.value.dy.abs() / (_viewport.height * 0.5)).clamp(0.0, 1.0);
+
+  /// The picture's place between [widget.origin] and its rest at route
+  /// progress [t], as a transform of its resting box.
+  Matrix4 _flight(double t, bool closing) {
+    final rest = _imageRect;
+    if (rest.isEmpty) return Matrix4.identity();
+    final shrink = 1 - 0.25 * _dragFraction;
+    final resting = Rect.fromCenter(
+      center: rest.center + _drag.value,
+      width: rest.width * shrink,
+      height: rest.height * shrink,
+    );
+    final origin = widget.origin;
+    final Rect from;
+    if (_reduceMotion) {
+      from = resting;
+    } else if (origin != null && (!closing || _flyBack)) {
+      from = origin;
+    } else {
+      from = Rect.fromCenter(
+        center: resting.center,
+        width: resting.width * 0.92,
+        height: resting.height * 0.92,
+      );
+    }
+    final current = Rect.lerp(from, resting, t)!;
+    final sx = current.width / rest.width;
+    final sy = current.height / rest.height;
+    return Matrix4.identity()
+      ..translateByDouble(
+        current.left - rest.left * sx,
+        current.top - rest.top * sy,
+        0,
+        1,
+      )
+      ..scaleByDouble(sx, sy, 1, 1);
+  }
+
+  Widget _picture(ColorScheme scheme) {
+    final preview = widget.preview;
+    final full = _fullImage;
+    final fade = AppMotion.effects(
+      context,
+      const AppMotionSpec(Duration.zero, Curves.linear),
+    );
+    Widget placeholder() => ColoredBox(
+      color: scheme.surfaceContainerHighest,
+      child: Center(
+        child: AppIcon.adaptive(
+          Icons.music_note,
+          size: 64,
+          color: scheme.onSurfaceVariant,
+        ),
+      ),
+    );
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        if (preview != null)
+          Image(
+            image: preview,
+            fit: BoxFit.contain,
+            gaplessPlayback: true,
+            errorBuilder: (_, _, _) =>
+                full == null ? placeholder() : const SizedBox.shrink(),
+          )
+        else if (full == null && _full == null)
+          placeholder(),
+        if (full != null)
+          Image(
+            key: ValueKey(_full),
+            image: full,
+            fit: BoxFit.contain,
+            gaplessPlayback: true,
+            filterQuality: FilterQuality.medium,
+            frameBuilder: (_, child, frame, synchronous) => AnimatedOpacity(
+              opacity: frame == null ? 0 : 1,
+              duration: synchronous ? Duration.zero : fade.duration,
+              curve: fade.curve,
+              child: child,
+            ),
+            errorBuilder: (_, _, _) =>
+                preview == null ? placeholder() : const SizedBox.shrink(),
+          ),
+      ],
+    );
+  }
+
+  Widget _chromeBar(BuildContext context) {
+    final l10n = context.l10n;
+    final canAct = _full != null && !_busy;
+    final share = !Platform.isLinux;
+    final edge = detailHeaderEdgeInset(context);
+    return DecoratedBox(
+      // Keeps the buttons readable over a zoomed, bright picture.
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            Colors.black.withValues(alpha: 0.45),
+            Colors.black.withValues(alpha: 0),
+          ],
+        ),
+      ),
+      child: SafeArea(
+        bottom: false,
+        child: Padding(
+          padding: EdgeInsetsDirectional.fromSTEB(edge + 4, 8, edge + 4, 16),
+          child: Row(
+            children: [
+              HeaderCircleButton(
+                icon: Icons.close,
+                tooltip: desktopTooltip(
+                  context,
+                  MaterialLocalizations.of(context).closeButtonTooltip,
+                  DesktopCommand.dismiss,
+                ),
+                onPressed: _close,
+              ),
+              const Spacer(),
+              HeaderToolbarGroup(
+                children: [
+                  if (share)
+                    HeaderCircleButton(
+                      key: _shareButton,
+                      icon: Icons.share,
+                      tooltip: l10n.trackMetadataShare,
+                      onPressed: canAct ? _share : null,
+                    ),
+                  HeaderCircleButton(
+                    icon: Icons.save_alt,
+                    tooltip: l10n.coverViewerSave,
+                    onPressed: canAct ? _save : null,
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = _darkTheme(context);
+    final progress = _progress ?? kAlwaysCompleteAnimation;
+    final route = _route ?? kAlwaysCompleteAnimation;
+    return PopScope(
+      onPopInvokedWithResult: (didPop, _) {
+        // A zoomed picture would shrink as a cut-out: it fades instead.
+        if (didPop) _flyBack = !_zoomed;
+      },
+      child: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: SystemUiOverlayStyle.light,
+        child: Theme(
+          data: theme,
+          child: HeaderPalette(
+            scheme: theme.colorScheme,
+            child: Scaffold(
+              backgroundColor: Colors.transparent,
+              body: LayoutBuilder(
+                builder: (context, constraints) {
+                  _viewport = constraints.biggest;
+                  final padding = MediaQuery.paddingOf(context);
+                  // A computer leaves room around the picture to click.
+                  final area = isDesktopPlatform
+                      ? EdgeInsets.fromLTRB(
+                          48,
+                          padding.top + 80,
+                          48,
+                          padding.bottom + 48,
+                        ).deflateRect(Offset.zero & _viewport)
+                      : padding.deflateRect(Offset.zero & _viewport);
+                  _imageRect = _fit(area);
+                  final picture = GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onDoubleTapDown: (details) =>
+                        _doubleTapAt = details.localPosition,
+                    onDoubleTap: _toggleZoom,
+                    onTapUp: _onTapUp,
+                    child: InteractiveViewer(
+                      transformationController: _transform,
+                      minScale: 1,
+                      maxScale: _maxScale,
+                      clipBehavior: Clip.none,
+                      onInteractionStart: _onInteractionStart,
+                      onInteractionUpdate: _onInteractionUpdate,
+                      onInteractionEnd: _onInteractionEnd,
+                      child: SizedBox.fromSize(
+                        size: _viewport,
+                        child: Stack(
+                          children: [
+                            Positioned.fromRect(
+                              rect: _imageRect,
+                              child: Semantics(
+                                image: true,
+                                label: _baseName,
+                                child: _picture(theme.colorScheme),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
+                  return AnimatedBuilder(
+                    animation: Listenable.merge([progress, _drag]),
+                    builder: (context, _) {
+                      final t = progress.value;
+                      final shown = t.clamp(0.0, 1.0);
+                      final closing = route.status == AnimationStatus.reverse;
+                      final dragged = 1 - _dragFraction;
+                      final flies =
+                          !_reduceMotion &&
+                          widget.origin != null &&
+                          (!closing || _flyBack);
+                      return Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          ColoredBox(
+                            color: Colors.black.withValues(
+                              alpha: shown * dragged,
+                            ),
+                          ),
+                          Opacity(
+                            opacity: flies ? 1 : shown,
+                            child: Transform(
+                              transform: _flight(t, closing),
+                              child: picture,
+                            ),
+                          ),
+                          PositionedDirectional(
+                            top: 0,
+                            start: 0,
+                            end: 0,
+                            child: IgnorePointer(
+                              ignoring: !_chrome || closing,
+                              child: Opacity(
+                                opacity: shown * dragged,
+                                child: AnimatedOpacity(
+                                  opacity: _chrome ? 1 : 0,
+                                  duration: AppMotion.effectsFast(
+                                    context,
+                                    const AppMotionSpec(
+                                      Duration.zero,
+                                      Curves.linear,
+                                    ),
+                                  ).duration,
+                                  child: _chromeBar(context),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      );
+                    },
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

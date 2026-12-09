@@ -30,6 +30,7 @@ import 'package:mornye/widgets/playlist_picker_sheet.dart';
 import 'package:mornye/widgets/animation_utils.dart';
 import 'package:mornye/widgets/loaded_sliver_fade_in.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
+import 'package:mornye/widgets/cover_viewer.dart';
 import 'package:mornye/widgets/link/link_actions.dart';
 import 'package:mornye/widgets/motion_header_banner.dart';
 import 'package:mornye/widgets/track_card.dart';
@@ -376,21 +377,32 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
       showTitleListenable: showTitleNotifier,
       background: hasMotion
           ? MotionHeaderBanner(videoUrl: motionUrl, fallback: coverImage)
+          // A Mornye phone shows the cover across the top instead.
+          : context.isMornye && !isDesktopPlatform
+          ? CoverViewerTap(
+              cover: highResCoverUrl(_coverUrl) ?? _coverUrl,
+              title: _playlistName,
+              child: coverImage,
+            )
           : coverImage,
       paletteSource: _coverUrl,
       blurAndScrimBackground: !hasMotion && _coverUrl != null,
       coverBuilder: hasMotion
           ? null
           : (context, coverSize) => _coverUrl != null
-                ? DownloadableCover(
-                    coverUrl: highResCoverUrl(_coverUrl) ?? _coverUrl,
-                    baseName: _playlistName,
-                    child: CachedCoverImage(
-                      imageUrl: highResCoverUrl(_coverUrl) ?? _coverUrl!,
-                      fit: BoxFit.cover,
-                      memCacheWidth: cacheWidth,
-                      placeholder: (_, _) => playlistPlaceholder(),
-                      errorWidget: (_, _, _) => playlistPlaceholder(size: 48),
+                ? CoverViewerTap(
+                    cover: highResCoverUrl(_coverUrl) ?? _coverUrl,
+                    title: _playlistName,
+                    child: DownloadableCover(
+                      coverUrl: highResCoverUrl(_coverUrl) ?? _coverUrl,
+                      baseName: _playlistName,
+                      child: CachedCoverImage(
+                        imageUrl: highResCoverUrl(_coverUrl) ?? _coverUrl!,
+                        fit: BoxFit.cover,
+                        memCacheWidth: cacheWidth,
+                        placeholder: (_, _) => playlistPlaceholder(),
+                        errorWidget: (_, _, _) => playlistPlaceholder(size: 48),
+                      ),
                     ),
                   )
                 : playlistPlaceholder(size: 48),

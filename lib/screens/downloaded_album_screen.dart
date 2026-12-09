@@ -46,6 +46,7 @@ import 'package:mornye/widgets/desktop/library_track_menu.dart';
 import 'package:mornye/widgets/playlist_picker_sheet.dart';
 import 'package:mornye/widgets/desktop/track_table.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
+import 'package:mornye/widgets/cover_viewer.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/album_track_tile.dart';
 import 'package:mornye/widgets/animation_utils.dart';
@@ -473,12 +474,19 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
       paletteSource: embeddedCoverPath ?? widget.coverUrl,
       blurAndScrimBackground:
           embeddedCoverPath != null || widget.coverUrl != null,
-      coverBuilder: (context, coverSize) => _buildSquareCover(
-        context,
-        colorScheme,
-        embeddedCoverPath,
-        coverSize,
-        cacheWidth,
+      coverBuilder: (context, coverSize) => CoverViewerTap(
+        cover: embeddedCoverPath ?? widget.coverUrl,
+        songFile: tracks.firstOrNull?.filePath,
+        title: widget.albumName,
+        artist: widget.artistName,
+        enabled: embeddedCoverPath != null || widget.coverUrl != null,
+        child: _buildSquareCover(
+          context,
+          colorScheme,
+          embeddedCoverPath,
+          coverSize,
+          cacheWidth,
+        ),
       ),
       // Built inside the header, so desktop reads its artwork scheme.
       subtitle: Builder(

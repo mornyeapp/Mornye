@@ -57,6 +57,7 @@ import 'package:mornye/widgets/track_detail_actions.dart';
 import 'package:mornye/widgets/selection_action_button.dart';
 import 'package:mornye/widgets/collection_suggestions_section.dart';
 import 'package:mornye/widgets/album_related_shelves.dart';
+import 'package:mornye/widgets/cover_viewer.dart';
 import 'package:mornye/widgets/downloadable_cover.dart';
 import 'package:mornye/widgets/disc_separator_chip.dart';
 import 'package:mornye/widgets/mornye_artist_header.dart';
@@ -639,28 +640,35 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
           ? (context, coverSize) => context.isMornye && hasMotion
                 ? background
                 : coverThumbUrl != null
-                ? DownloadableCover(
-                    coverUrl: highResCoverUrl(coverThumbUrl) ?? coverThumbUrl,
-                    baseName: [
-                      if (artistName != null && artistName.isNotEmpty)
-                        artistName,
-                      widget.albumName,
-                    ].join(' - '),
-                    child: CachedNetworkImage(
-                      imageUrl: highResCoverUrl(coverThumbUrl) ?? coverThumbUrl,
-                      fit: BoxFit.cover,
-                      width: coverSize,
-                      height: coverSize,
-                      memCacheWidth: cacheWidth,
-                      cacheManager: CoverCacheManager.instance,
-                      placeholder: (_, _) =>
-                          Container(color: colorScheme.surfaceContainerHighest),
-                      errorWidget: (_, _, _) => Container(
-                        color: colorScheme.surfaceContainerHighest,
-                        child: Icon(
-                          Icons.album,
-                          size: 48,
-                          color: colorScheme.onSurfaceVariant,
+                ? CoverViewerTap(
+                    cover: highResCoverUrl(coverThumbUrl) ?? coverThumbUrl,
+                    title: widget.albumName,
+                    artist: artistName,
+                    child: DownloadableCover(
+                      coverUrl: highResCoverUrl(coverThumbUrl) ?? coverThumbUrl,
+                      baseName: [
+                        if (artistName != null && artistName.isNotEmpty)
+                          artistName,
+                        widget.albumName,
+                      ].join(' - '),
+                      child: CachedNetworkImage(
+                        imageUrl:
+                            highResCoverUrl(coverThumbUrl) ?? coverThumbUrl,
+                        fit: BoxFit.cover,
+                        width: coverSize,
+                        height: coverSize,
+                        memCacheWidth: cacheWidth,
+                        cacheManager: CoverCacheManager.instance,
+                        placeholder: (_, _) => Container(
+                          color: colorScheme.surfaceContainerHighest,
+                        ),
+                        errorWidget: (_, _, _) => Container(
+                          color: colorScheme.surfaceContainerHighest,
+                          child: Icon(
+                            Icons.album,
+                            size: 48,
+                            color: colorScheme.onSurfaceVariant,
+                          ),
                         ),
                       ),
                     ),

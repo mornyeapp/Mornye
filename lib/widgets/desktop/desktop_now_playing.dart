@@ -30,6 +30,7 @@ import 'package:mornye/theme/player_artwork_theme.dart';
 import 'package:mornye/utils/playback_seek_preview.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
+import 'package:mornye/widgets/cover_viewer.dart';
 import 'package:mornye/widgets/desktop/desktop_commands.dart';
 import 'package:mornye/widgets/desktop/desktop_inspector.dart';
 import 'package:mornye/widgets/desktop/desktop_player_bar.dart'
@@ -1042,6 +1043,8 @@ Future<void> showDesktopPlayerMoreMenu(
               ],
               [
                 row(menuContext, 'details', l10n.mornyeGetInfo),
+                if (mediaItem.artUri != null)
+                  row(menuContext, 'viewCover', l10n.coverViewerOpen),
                 row(
                   menuContext,
                   'favorite',
@@ -1133,6 +1136,8 @@ Future<void> showDesktopPlayerMoreMenu(
           mediaItem: mediaItem,
         ),
       );
+    case 'viewCover':
+      await openPlayingCoverViewer(context, mediaItem);
     case 'equalizer':
       // In the content pane, beside the sidebar, as the album page opens.
       pushViaPreferredNavigator(context, (_) => const EqualizerScreen());

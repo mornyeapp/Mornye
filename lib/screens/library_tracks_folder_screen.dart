@@ -30,6 +30,7 @@ import 'package:mornye/widgets/album_detail_header.dart';
 import 'package:mornye/widgets/header_toolbar_actions.dart';
 import 'package:mornye/widgets/song_share_sheet.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
+import 'package:mornye/widgets/cover_viewer.dart';
 import 'package:mornye/widgets/track_artwork_thumbnail.dart';
 import 'package:mornye/services/track_artwork_folder.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -1242,26 +1243,35 @@ class _LibraryTracksFolderScreenState
       blurAndScrimBackground: hasCustomCover || hasCoverUrl,
       coverBuilder: (context, coverSize) {
         if (hasCustomCover) {
-          return Image.file(
-            File(customCoverPath),
-            fit: BoxFit.cover,
-            width: coverSize,
-            height: coverSize,
-            cacheWidth: cacheWidth,
-            gaplessPlayback: true,
-            errorBuilder: (_, _, _) => squarePlaceholder(),
+          return CoverViewerTap(
+            cover: customCoverPath,
+            title: title,
+            child: Image.file(
+              File(customCoverPath),
+              fit: BoxFit.cover,
+              width: coverSize,
+              height: coverSize,
+              cacheWidth: cacheWidth,
+              gaplessPlayback: true,
+              errorBuilder: (_, _, _) => squarePlaceholder(),
+            ),
           );
         }
         if (hasCoverUrl) {
-          return LocalOrNetworkCoverImage(
-            url: coverUrl,
-            fit: BoxFit.cover,
-            width: coverSize,
-            height: coverSize,
-            localCacheWidth: cacheWidth,
-            networkCacheWidth: cacheWidth,
-            urlTransform: (u) => highResCoverUrl(u) ?? u,
-            placeholder: (_) => squarePlaceholder(),
+          // The first song's cover stands in for the playlist's.
+          return CoverViewerTap(
+            cover: highResCoverUrl(coverUrl) ?? coverUrl,
+            title: title,
+            child: LocalOrNetworkCoverImage(
+              url: coverUrl,
+              fit: BoxFit.cover,
+              width: coverSize,
+              height: coverSize,
+              localCacheWidth: cacheWidth,
+              networkCacheWidth: cacheWidth,
+              urlTransform: (u) => highResCoverUrl(u) ?? u,
+              placeholder: (_) => squarePlaceholder(),
+            ),
           );
         }
         return squarePlaceholder();

@@ -12513,5 +12513,8 @@
   "linkPairRequestPending": "Setujui permintaan di {name}. Perangkat itu menampilkan kode {code}; setujui hanya jika kodenya sama.",
   "linkPairRequestDenied": "Perangkat lain menolak permintaan ini.",
   "linkPairRequestExpired": "Waktu permintaan habis. Coba lagi.",
-  "linkPairRequestCancelled": "Permintaan dibatalkan."
+  "linkPairRequestCancelled": "Permintaan dibatalkan.",
+  "coverViewerOpen": "Lihat Cover",
+  "coverViewerSave": "Simpan Gambar",
+  "coverViewerShareFailed": "Gagal membagikan cover ini"
 }

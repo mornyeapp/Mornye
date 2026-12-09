@@ -118,6 +118,7 @@ import 'package:mornye/widgets/audio_quality_badges.dart' show ExplicitBadge;
 import 'package:mornye/widgets/hires_check_card.dart';
 import 'package:mornye/widgets/batch_convert_sheet.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
+import 'package:mornye/widgets/cover_viewer.dart';
 import 'package:mornye/widgets/open_on_platform_sheet.dart';
 import 'package:mornye/widgets/metadata_barcode.dart';
 import 'package:mornye/widgets/scroll_edge_fade.dart';

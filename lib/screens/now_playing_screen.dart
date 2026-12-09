@@ -37,6 +37,7 @@ import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/expressive_icon_button.dart';
 import 'package:mornye/widgets/audio_output_button.dart';
+import 'package:mornye/widgets/cover_viewer.dart';
 import 'package:mornye/widgets/desktop/desktop_commands.dart'
     show DesktopCommand, desktopTooltip;
 import 'package:mornye/widgets/desktop/desktop_inspector.dart';
@@ -1852,6 +1853,13 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
                           onTap: () =>
                               Navigator.of(sheetContext).pop('details'),
                         ),
+                        if (mediaItem.artUri != null)
+                          SettingsItem(
+                            icon: Icons.image_outlined,
+                            title: sheetContext.l10n.coverViewerOpen,
+                            onTap: () =>
+                                Navigator.of(sheetContext).pop('viewCover'),
+                          ),
                         SettingsItem(
                           icon: Icons.share_outlined,
                           title: sheetContext.l10n.trackMetadataShare,
@@ -2000,6 +2008,9 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
             mediaItem: ref.read(currentMediaItemProvider).value,
           ),
         );
+        break;
+      case 'viewCover':
+        await openPlayingCoverViewer(context, mediaItem);
         break;
       case 'sleepTimer':
         await _showSleepTimerSheet(context, controller, colorScheme);

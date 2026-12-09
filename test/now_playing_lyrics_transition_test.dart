@@ -42,6 +42,7 @@ import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/player_artwork_theme.dart';
 import 'package:mornye/utils/lyrics_parser.dart';
 import 'package:mornye/widgets/audio_output_button.dart';
+import 'package:mornye/widgets/cover_viewer.dart';
 import 'package:mornye/widgets/expressive_icon_button.dart';
 import 'package:mornye/widgets/expressive_playback_transport.dart';
 import 'package:mornye/widgets/expressive_seek_track.dart';
@@ -6978,6 +6979,42 @@ void main() {
     );
     expect(tester.takeException(), isNull);
   });
+
+  for (final mornye in [false, true]) {
+    testWidgets(
+      '${mornye ? 'Mornye' : 'Material'} player menu opens the cover viewer',
+      (tester) async {
+        await pumpNowPlaying(
+          tester,
+          theme: mornye ? MornyeTheme.build(Brightness.dark) : null,
+          size: const Size(393, 780),
+        );
+        mediaItems.add(
+          item('first').copyWith(artUri: Uri.file('/no/such/cover.jpg')),
+        );
+        await settlePlayer(tester);
+
+        await tester.tap(
+          findAppIcon(
+            mornye ? CupertinoIcons.ellipsis : Icons.more_vert,
+          ).hitTestable(),
+        );
+        await settlePlayer(tester);
+        final row = find.text('View Cover');
+        await tester.ensureVisible(row);
+        await tester.tap(row);
+        await tester.pump(const Duration(milliseconds: 300));
+        await settlePlayer(tester);
+        expect(find.byType(CoverViewer), findsOneWidget);
+        // The player's own cover gestures stay as they were.
+        expect(find.byType(NowPlayingScreen), findsOneWidget);
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await settlePlayer(tester);
+        expect(find.byType(CoverViewer), findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
 
   testWidgets('Now Playing menu hides and restores the volume', (tester) async {
     await pumpNowPlaying(tester);
