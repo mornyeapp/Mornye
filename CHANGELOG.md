@@ -11,6 +11,18 @@ first: the dialog stops at 2000 characters in versions before 5.4.5 and at
 Versions 4.9.7 to 5.4.0 have their notes on the
 [releases page](https://github.com/mornyeapp/Mornye/releases).
 
+## [Unreleased]
+
+### Added
+
+- **Download on your server**: A Mornye server at home, such as Mornye for Python on a NAS, can now do the downloading for your phone. Pair it in Mornye Link and choose *Download on* followed by its name in a song's menu, on an artist's discography, in the quality picker, or with songs selected; hold *Download all* to send a whole album or playlist there. Under *Downloads*, the new *Server* side shows each album or playlist with its progress and lets you pause, resume, cancel or retry it, or paste a link. With several computers paired, pick the one that downloads under *Server for downloads*. See [Downloads on a server](docs/server_downloads.md). Thanks @BartolomeoRusso9.
+- **Know when the server is done**: When a download on your server finishes, its songs appear in the Library and Mornye tells you. Turn this off with *Server download alerts* in Mornye Link. *Save offline* on a finished download copies its songs to your phone.
+- **Songs straight from the server that keeps them**: When your computer's Library is on a server, a song it sends can now come to your phone directly from that server, if the computer offers it. If that fails, it comes through the computer as before. Thanks @BartolomeoRusso9.
+
+### Improved
+
+- **Your computer's music on the iPhone's Lock Screen**: While your iPhone controls a paired computer, the Lock Screen, the Dynamic Island and your headphones' buttons now show and control that music as Mornye's own, with its cover, instead of as another device. Thanks @BartolomeoRusso9.
+
 ## [5.6.0] - 2026-12-24
 
 ### Added
