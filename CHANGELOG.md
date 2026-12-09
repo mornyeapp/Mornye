@@ -11,20 +11,39 @@ first: the dialog stops at 2000 characters in versions before 5.4.5 and at
 Versions 4.9.7 to 5.4.0 have their notes on the
 [releases page](https://github.com/mornyeapp/Mornye/releases).
 
-## [5.5.2] - Unreleased
+## [5.5.5] - Unreleased
 
 ### Added
 
-- **Albums play straight through with AutoMix**: When the next song is the next track of the same album, AutoMix leaves it unmixed and it follows the way the album was made, without a gap when *Gapless playback* is on. Other songs still mix. Turn off *Play albums straight through* in the AutoMix settings to mix albums too.
-- **Speed and pitch for each song**: Turn on *Remember for this song* in Speed and pitch and that song plays at its own speed and pitch every time it starts, while other songs keep the usual ones. A pin beside the speed in the player shows a song that has its own. Podcasts and audiobooks get the same switch for a whole show or book.
-- **A see-through player widget on Android**: The home screen widget's settings have a *Transparency* slider. The wallpaper shows through the widget's background while the cover, the text and the buttons stay solid, and a fine edge line keeps its shape. Hold the widget and choose its settings or edit button to set it; *Light* suits a bright wallpaper, *Dark* and *Artwork colors* a dark one. A small widget that its cover fills shows the wallpaper only while a song has no cover.
 - **Automatic backups to a folder you choose**: Turn on *Back up automatically* on the Backup page and pick a folder. Mornye saves a backup there daily or weekly when you open the app, keeps the newest 3 and leaves every other file in the folder alone. A folder outside the app keeps your backups when the app is removed or reinstalled. The page shows when the last backup was saved, or why it failed.
+- **Speed and pitch for each song**: Turn on *Remember for this song* in Speed and pitch and that song plays at its own speed and pitch every time it starts, while other songs keep the usual ones. A pin beside the speed in the player shows a song that has its own. Podcasts and audiobooks get the same switch for a whole show or book.
+- **Albums play straight through with AutoMix**: When the next song is the next track of the same album, AutoMix leaves it unmixed and it follows the way the album was made, without a gap when *Gapless playback* is on. Other songs still mix. Turn off *Play albums straight through* in the AutoMix settings to mix albums too.
 - **See a cover up close**: Tap the cover on an album, playlist or song page, or choose *View Cover* in the playing song's menu, to see the artwork full screen at the largest size Mornye can get. Pinch, double-tap or use the mouse wheel to zoom in, drag to look around, and save or share the picture. Swipe down on a phone, or press Esc or click beside the picture on a computer, to close it.
+- **Playlist files from your Library folders**: M3U and M3U8 playlists kept in a Library folder now show under Playlists and play like any other playlist. The playlist page counts the songs it names that the Library does not have.
+- **A see-through player widget on Android**: The home screen widget's settings have a *Transparency* slider. The wallpaper shows through the widget's background while the cover, the text and the buttons stay solid, and a fine edge line keeps its shape. Hold the widget and choose its settings or edit button to set it; *Light* suits a bright wallpaper, *Dark* and *Artwork colors* a dark one. A small widget that its cover fills shows the wallpaper only while a song has no cover.
+- **Fine player volume on phones**: Turn on *Fine player volume* in Playback settings to set Mornye's own volume in 1% steps. The phone's buttons still change the system volume, and Direct USB keeps using the DAC's volume.
 
 ### Improved
 
 - **Restoring keeps your download history**: When a backup holds download history, you can now merge it with the history already on the device instead of replacing it. Merge is the first choice: your downloads stay, and entries that are also in the backup take the backup's details. *Replace current history* works as before.
 - **Previous and next on smaller player widgets**: The Android widget showed only the play button unless it was about as wide as the screen. It now carries previous, play and next at 3 by 2 and 2 by 2 cells, and at 4 by 2 on launchers with five columns. Only a widget too narrow for three buttons keeps the play button alone.
+- **Audio info names the device that plays**: Audio info now shows the output in use and the volume and gain applied to the song, also when a computer sends the song to a device other than its default one.
+- **Podcast links through extensions**: A show link that an extension recognizes now opens the show in Podcasts, or its listening page when the extension only knows that page.
+- **Lighter glass on Mornye phones**: The tab bar and the mini player draw their glass together, which takes less work on every frame.
+
+### Fixed
+
+- **Songs keep playing while lyrics are saved on Android**: Saving online lyrics into the file of the playing song, in a folder you chose, could stop playback. The lyrics are now written without interrupting it, and a paused song gets them even after the app restarts.
+- **Downloads and playback on a computer**: Songs downloaded to a network share land in their album folder on the share, downloads to FAT and exFAT drives finish, and the folder picker opens even when the last folder can no longer be reached. A song on a share that cannot be reached is skipped and stays in the queue.
+- **Old MP3 tags in Cyrillic and Western European letters**: Tags saved in older text encodings now show the right letters instead of garbled ones.
+- **Background work on newer Android versions**: When Android ends the time it allows for background work, Mornye now stops that work at once instead of being closed by the system.
+- **Wired connections with Wi-Fi only downloads**: A computer connected by cable no longer holds downloads back while *Wi-Fi only* is on.
+- **Songs sent over Link**: A song received over Link is now named and placed by the receiving device's own folder and file name settings.
+- **AutoMix timing**: A mix no longer starts at the wrong moment when the playing position arrives late from the device.
+- **Linux with NVIDIA drivers**: The window no longer shows broken graphics with the NVIDIA 620 driver. Mornye draws with Mesa there unless you chose a renderer yourself.
+- **Covers in the Windows media controls**: The Windows media overlay now shows the cover of songs stored on the computer.
+- **Opening the player in the Material style**: The player's opening bounce is no longer cut short after you swipe it open.
+- **Songs in both your downloads and your Library**: Playback controls now act on the entry you picked when the same file is both a download and a scanned song.
 
 ## [5.5.1] - 2026-12-06
 

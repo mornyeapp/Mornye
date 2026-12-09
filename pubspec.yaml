@@ -1,7 +1,7 @@
 name: mornye
 description: Mornye, extension-driven music metadata and downloads for mobile devices
 publish_to: "none"
-version: 5.5.1+182
+version: 5.5.5+183
 
 environment:
   sdk: ^3.10.0
