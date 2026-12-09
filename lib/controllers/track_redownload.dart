@@ -15,8 +15,10 @@ import 'package:mornye/widgets/track_detail_actions.dart';
 final _log = AppLogger('TrackRedownload');
 
 /// The file behind [item] as a Library item that can be searched again, or
-/// null when it has none.
+/// null when it has none. Network songs are left to the song page, which knows
+/// whether the share can be written.
 LocalLibraryItem? redownloadSourceOf(UnifiedLibraryItem item) {
+  if (item.filePath.startsWith('network://')) return null;
   final local = item.localItem;
   if (local != null) return local;
   final track = item.historyItem;

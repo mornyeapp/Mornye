@@ -91,6 +91,10 @@ void main() {
     // A downloaded song can be re-downloaded too.
     expect(labels([downloaded]), contains(l10n.trackRedownload));
 
+    // A song on a network share is left to its song page.
+    final shared = _local('Shared', 'network://nas/music/shared.mp3');
+    expect(labels([shared]), isNot(contains(l10n.trackRedownload)));
+
     // A selection counts only its non-FLAC local songs, and Re-download stays
     // a one-song action.
     expect(labels([mp3, flac]), contains('${l10n.queueFlacAction} (1)'));
