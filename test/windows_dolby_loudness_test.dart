@@ -20,6 +20,38 @@ void main() {
     expect(AppSettings.fromJson(const {}).windowsDolbyLoudness, 'match');
   });
 
+  test('Windows tells for each format whether Mornye sets its level', () async {
+    const channel = MethodChannel('com.zarz.mornye/windows_media_player');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(
+      channel,
+      (call) async => {
+        'available': true,
+        'dolbyDigitalPlus': true,
+        'ac4': true,
+        'spatialSound': false,
+        'dolbyDigitalPlusLoudness': false,
+        'ac4Loudness': true,
+      },
+    );
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+    final support = (await windowsDolbySupport())!;
+    expect(support.levelled(DolbyCodec.eac3), isFalse);
+    expect(support.levelled(DolbyCodec.ac4), isTrue);
+    expect(support.loudness, isTrue);
+    expect(
+      const WindowsDolbySupport(
+        dolbyDigitalPlus: true,
+        ac4: false,
+        spatialSound: true,
+        ac4Loudness: true,
+      ).levelled(DolbyCodec.ac4),
+      isFalse,
+    );
+  });
+
   test('a Dolby loudness change reaches Windows', () async {
     const channel = MethodChannel('com.zarz.mornye/windows_media_player');
     final calls = <MethodCall>[];

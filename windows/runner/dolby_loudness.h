@@ -14,7 +14,7 @@
 // integrated loudness as in ITU-R BS.1770, in LUFS. [ac4] says which
 // decoder the song needs (AC-4, else E-AC-3).
 //
-// Empty when the song cannot be decoded, the decoder will not take that
+// Empty when the song cannot be decoded, the decoder does not play at that
 // level, the song is too short to measure, or [stop] is set. Decoding the
 // whole song takes a few seconds: call it off the platform thread, with COM
 // and Media Foundation started.

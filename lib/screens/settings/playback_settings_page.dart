@@ -27,6 +27,8 @@ import 'package:mornye/services/song_analysis.dart';
 import 'package:mornye/services/spatial_audio.dart';
 import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/services/track_artwork_folder.dart';
+import 'package:mornye/services/windows_media_playback_deck.dart'
+    show windowsDolbySupport;
 import 'package:mornye/utils/desktop_folders.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/services/suggestion_outcomes.dart';
@@ -205,6 +207,19 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
     WidgetsBinding.instance.addObserver(this);
     _refreshOutputStatus();
     unawaited(_songAnalysis.refreshProgress());
+    if (defaultTargetPlatform == TargetPlatform.windows) {
+      unawaited(_readDolbyLoudnessSupport());
+    }
+  }
+
+  /// Windows: Mornye sets the Dolby loudness of at least one format, so the
+  /// choice does something on this PC.
+  bool _dolbyLoudnessSupported = false;
+
+  Future<void> _readDolbyLoudnessSupport() async {
+    final support = await windowsDolbySupport();
+    if (!mounted || support?.loudness != true) return;
+    setState(() => _dolbyLoudnessSupported = true);
   }
 
   @override
@@ -999,7 +1014,8 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
                   if (defaultTargetPlatform == TargetPlatform.windows)
                     const WindowsDolbySettingItem(),
                   if (defaultTargetPlatform == TargetPlatform.windows &&
-                      settings.windowsDolbyEngine)
+                      settings.windowsDolbyEngine &&
+                      _dolbyLoudnessSupported)
                     _WindowsDolbyLoudnessChoice(
                       loudness: settings.windowsDolbyLoudness,
                       normalized: settings.playbackNormalization,

@@ -38,6 +38,9 @@ enum class Format { kDolbyDigitalPlus, kAc4 };
 
 std::atomic<int> g_loudness{static_cast<int>(DolbyLoudness::kMatchMusic)};
 std::atomic<uint32_t> g_levelled{0};
+// Which formats have a stand-in; set and read on the platform thread.
+bool g_dolby_digital_plus_registered = false;
+bool g_ac4_registered = false;
 
 std::vector<ComPtr<IClassFactory>>& Factories() {
   static std::vector<ComPtr<IClassFactory>> factories;
@@ -183,8 +186,9 @@ bool RegisterFor(const GUID& subtype, Format format) {
 
 int RegisterDolbyDecoderLevels() {
   if (Factories().empty()) {
-    RegisterFor(kDolbyDigitalPlus, Format::kDolbyDigitalPlus);
-    RegisterFor(kDolbyAc4, Format::kAc4);
+    g_dolby_digital_plus_registered =
+        RegisterFor(kDolbyDigitalPlus, Format::kDolbyDigitalPlus);
+    g_ac4_registered = RegisterFor(kDolbyAc4, Format::kAc4);
   }
   return static_cast<int>(Factories().size());
 }
@@ -194,6 +198,12 @@ void UnregisterDolbyDecoderLevels() {
     MFTUnregisterLocal(factory.Get());
   }
   Factories().clear();
+  g_dolby_digital_plus_registered = false;
+  g_ac4_registered = false;
+}
+
+bool DolbyDecoderLevelRegistered(bool ac4) {
+  return ac4 ? g_ac4_registered : g_dolby_digital_plus_registered;
 }
 
 void SetDolbyLoudness(DolbyLoudness loudness) {
@@ -202,7 +212,7 @@ void SetDolbyLoudness(DolbyLoudness loudness) {
 
 uint32_t DolbyDecodersLevelled() { return g_levelled.load(); }
 
-bool EnsureDolbyDecoderLevel(IMFTransform* decoder, bool ac4) {
+bool DolbyDecoderAtLevel(IMFTransform* decoder, bool ac4) {
   ComPtr<IMFAttributes> attributes;
   if (decoder == nullptr || FAILED(decoder->GetAttributes(&attributes)) ||
       !attributes) {
@@ -213,11 +223,8 @@ bool EnsureDolbyDecoderLevel(IMFTransform* decoder, bool ac4) {
   if (!ac4) {
     const UINT32 wanted = match ? kDdPortable14Mode : kDdLineMode;
     UINT32 mode = 0;
-    if (SUCCEEDED(attributes->GetUINT32(kDdOperationalMode, &mode)) &&
-        mode == wanted) {
-      return true;
-    }
-    return SUCCEEDED(attributes->SetUINT32(kDdOperationalMode, wanted));
+    return SUCCEEDED(attributes->GetUINT32(kDdOperationalMode, &mode)) &&
+           mode == wanted;
   }
   wchar_t level[16] = {};
   UINT32 length = 0;

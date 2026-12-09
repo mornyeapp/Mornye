@@ -219,7 +219,7 @@ std::optional<double> MeasureDolbyLoudness(const std::wstring& path, bool ac4,
   if (!is_float) return std::nullopt;
   // The reader creates its decoder through the stand-ins, so it should have
   // the level already; a measurement at another level would mislead.
-  if (!EnsureDolbyDecoderLevel(DecoderOf(reader.Get(), audio).Get(), ac4)) {
+  if (!DolbyDecoderAtLevel(DecoderOf(reader.Get(), audio).Get(), ac4)) {
     return std::nullopt;
   }
   ComPtr<IMFMediaType> type;

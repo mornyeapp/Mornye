@@ -70,9 +70,10 @@ class WindowsDolbyLoudness {
 
   /// The loudness, in LUFS, at which Windows will play [path]: as measured,
   /// or the decoders' level until Windows has measured it. Null for a song
-  /// that does not play through Windows' Dolby decoders: not a Dolby song,
-  /// the Windows engine off, or no decoder for its format on this PC. Null
-  /// at once for a file that cannot be Dolby.
+  /// that does not play through Windows' Dolby decoders at the Dolby
+  /// loudness level: not a Dolby song, the Windows engine off, or no decoder
+  /// for its format whose level Mornye sets. Null at once for a file that
+  /// cannot be Dolby.
   FutureOr<double?> playedLoudness(String path) {
     if (!playbackWindowsDolbyEngine.value ||
         !WindowsMediaPlaybackDeck.isAvailable ||
@@ -85,14 +86,10 @@ class WindowsDolbyLoudness {
   Future<double?> _playedLoudness(String path) async {
     final codec = await _codec(path);
     if (codec == null) return null;
+    // Without Mornye's level for its format the decoder plays at a level
+    // nothing here knows, so the song's tags decide, as before.
     final support = await (_supportAsked ??= _askSupport());
-    if (support != null &&
-        !switch (codec) {
-          DolbyCodec.eac3 => support.dolbyDigitalPlus,
-          DolbyCodec.ac4 => support.ac4,
-        }) {
-      return null;
-    }
+    if (support == null || !support.levelled(codec)) return null;
     final loudness = _loudness;
     final key = await _keyOf(path, loudness);
     if (key != null) {

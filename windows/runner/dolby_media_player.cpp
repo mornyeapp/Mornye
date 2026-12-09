@@ -617,7 +617,8 @@ void DolbyMediaPlayers::MeasureLoudness(
     result->Error("busy", "Another song is being measured");
     return;
   }
-  if (path.empty() || !media_foundation_ || window_ == nullptr) {
+  if (path.empty() || !media_foundation_ || window_ == nullptr ||
+      !DolbyDecoderLevelRegistered(ac4)) {
     result->Success();
     return;
   }
@@ -802,7 +803,11 @@ void DolbyMediaPlayers::HandleCall(
         EncodableValue(available && HasAudioDecoder(kDolbyDigitalPlus));
     reply[EncodableValue("ac4")] = EncodableValue(ac4);
     reply[EncodableValue("spatialSound")] = EncodableValue(SpatialSoundOn());
-    reply[EncodableValue("loudness")] = EncodableValue(level_decoders_ > 0);
+    // Per format: one without a stand-in plays at its decoder's own level.
+    reply[EncodableValue("dolbyDigitalPlusLoudness")] =
+        EncodableValue(available && DolbyDecoderLevelRegistered(false));
+    reply[EncodableValue("ac4Loudness")] =
+        EncodableValue(available && DolbyDecoderLevelRegistered(true));
     result->Success(EncodableValue(std::move(reply)));
     return;
   }

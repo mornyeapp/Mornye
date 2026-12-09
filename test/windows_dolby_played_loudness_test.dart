@@ -13,11 +13,13 @@ Future<DolbyCodec?> _codec(String path) async => path.endsWith('.m4a')
     ? DolbyCodec.ac4
     : null;
 
-/// A PC with Windows' E-AC-3 decoder and without an AC-4 one.
+/// A PC with Windows' E-AC-3 decoder, whose level Mornye sets, and without
+/// an AC-4 one.
 Future<WindowsDolbySupport?> _support() async => const WindowsDolbySupport(
   dolbyDigitalPlus: true,
   ac4: false,
   spatialSound: true,
+  dolbyDigitalPlusLoudness: true,
 );
 
 void main() {
@@ -84,6 +86,28 @@ void main() {
     playbackWindowsDolbyEngine.value = false;
     expect(await loudness.playedLoudness(song), isNull);
   });
+
+  test(
+    'a format whose level Mornye does not set leaves it to the tags',
+    () async {
+      for (final support in [
+        null,
+        const WindowsDolbySupport(
+          dolbyDigitalPlus: true,
+          ac4: true,
+          spatialSound: true,
+          ac4Loudness: true,
+        ),
+      ]) {
+        final loudness = WindowsDolbyLoudness(
+          measure: (_, _) async => fail('measured'),
+          codec: _codec,
+          support: () async => support,
+        );
+        expect(await loudness.playedLoudness(song), isNull);
+      }
+    },
+  );
 
   test('each Dolby loudness has its own measurement', () async {
     final loudness = WindowsDolbyLoudness(

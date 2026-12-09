@@ -44,7 +44,8 @@ class WindowsDolbySupport {
     required this.dolbyDigitalPlus,
     required this.ac4,
     required this.spatialSound,
-    this.loudness = false,
+    this.dolbyDigitalPlusLoudness = false,
+    this.ac4Loudness = false,
   });
 
   /// A Dolby Digital Plus (E-AC-3) decoder, which Windows includes.
@@ -57,8 +58,22 @@ class WindowsDolbySupport {
   /// rendered rather than only the channel mix.
   final bool spatialSound;
 
-  /// Windows lets Mornye set how loud its Dolby decoders play.
-  final bool loudness;
+  /// Mornye sets how loud the E-AC-3 decoder plays (Dolby loudness).
+  final bool dolbyDigitalPlusLoudness;
+
+  /// Mornye sets how loud the AC-4 decoder plays (Dolby loudness).
+  final bool ac4Loudness;
+
+  /// Dolby loudness applies to at least one format.
+  bool get loudness => dolbyDigitalPlusLoudness || ac4Loudness;
+
+  /// Whether songs in [codec] play at the Dolby loudness level: this PC has
+  /// the decoder and Mornye sets its level. Otherwise the decoder plays at
+  /// its own level.
+  bool levelled(DolbyCodec codec) => switch (codec) {
+    DolbyCodec.eac3 => dolbyDigitalPlus && dolbyDigitalPlusLoudness,
+    DolbyCodec.ac4 => ac4 && ac4Loudness,
+  };
 }
 
 /// Asks Windows which Dolby decoders it has and whether spatial sound is on.
@@ -73,7 +88,8 @@ Future<WindowsDolbySupport?> windowsDolbySupport() async {
       dolbyDigitalPlus: reply['dolbyDigitalPlus'] == true,
       ac4: reply['ac4'] == true,
       spatialSound: reply['spatialSound'] == true,
-      loudness: reply['loudness'] == true,
+      dolbyDigitalPlusLoudness: reply['dolbyDigitalPlusLoudness'] == true,
+      ac4Loudness: reply['ac4Loudness'] == true,
     );
   } on MissingPluginException {
     return null;
