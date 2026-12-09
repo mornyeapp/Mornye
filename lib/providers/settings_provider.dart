@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:mornye/models/settings.dart';
@@ -69,6 +70,12 @@ AppSettings _normalizeLoadedSettings(AppSettings loaded) {
     loaded.defaultSearchTab,
   );
   return loaded.copyWith(
+    downloadDirectory:
+        Platform.isWindows &&
+            loaded.storageMode == 'app' &&
+            p.windows.isAbsolute(loaded.downloadDirectory)
+        ? p.windows.normalize(loaded.downloadDirectory)
+        : loaded.downloadDirectory,
     useExtensionProviders: true,
     downloadFallbackExtensionIds: sanitizedDownloadFallbackExtensionIds,
     clearDownloadFallbackExtensionIds:

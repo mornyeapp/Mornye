@@ -512,14 +512,6 @@ class _DownloadRun {
       );
     }
 
-    if (!useSaf) {
-      await n._ensureDirExists(outputDir, label: 'Output folder');
-      if (!_directoryScopes.containsKey(outputDir)) {
-        _directoryScopes[outputDir] =
-            await PlatformBridge.acquireDownloadDirectory(outputDir);
-      }
-    }
-
     _log.d('Output dir: $outputDir');
 
     final payload = n._buildDownloadRequestPayload(
@@ -540,6 +532,18 @@ class _DownloadRun {
       stageSafForDeferredPublish: useSaf,
       qualityVariantCollisionOnly: qualityVariantCollisionOnly,
     );
+
+    if (!useSaf) {
+      await n._ensureDirExists(outputDir, label: 'Output folder');
+      final scope = isDesktopPlatform && payload.albumFolderTemplate.isNotEmpty
+          ? desktopAlbumDownloadScope(n.state.outputDir, outputDir)
+          : outputDir;
+      if (!_directoryScopes.containsKey(scope)) {
+        _directoryScopes[scope] = await PlatformBridge.acquireDownloadDirectory(
+          scope,
+        );
+      }
+    }
 
     return DownloadResult.fromMap(
       await PlatformBridge.downloadByStrategy(

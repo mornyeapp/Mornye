@@ -42,6 +42,8 @@ dependencies:
 
 # HTTP & Network
   http: ^1.6.0
+  shelf: ^1.4.3
+  shelf_static: ^1.1.3
   # 7.3.2 requires dbus 0.8, while desktop_drop 0.8.4 still requires 0.7.
   connectivity_plus: ^7.3.1
   crypto: ^3.0.8

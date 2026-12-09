@@ -2951,6 +2951,48 @@ void main() {
     },
   );
 
+  test(
+    'unavailable NAS tracks skip once per queue pass and stay queued',
+    () async {
+      const first = PlayableMedia(
+        id: 'nas-a',
+        source: 'network://nas/a.flac',
+        title: 'A',
+        artist: '',
+      );
+      const second = PlayableMedia(
+        id: 'nas-b',
+        source: 'network://nas/b.flac',
+        title: 'B',
+        artist: '',
+      );
+      final requests = <String>[];
+      final handler = await _runtime(
+        resolveNetworkSource: (source) async {
+          requests.add(source);
+          throw const SocketException('Offline');
+        },
+      ).initialize();
+      await handler.setQueueAndPlay([first, _track]);
+      await handler.playbackState
+          .firstWhere(
+            (s) =>
+                s.queueIndex == 1 &&
+                s.processingState == AudioProcessingState.ready,
+          )
+          .timeout(const Duration(seconds: 5));
+      expect(handler.queue.value.map((m) => m.id), [first.id, _track.id]);
+      requests.clear();
+      await handler.setRepeatMode(AudioServiceRepeatMode.all);
+      await handler.setQueueAndPlay([first, second]);
+      await handler.playbackState
+          .firstWhere((s) => s.processingState == AudioProcessingState.error)
+          .timeout(const Duration(seconds: 5));
+      expect(requests, [first.source, second.source]);
+      expect(handler.queue.value, hasLength(2));
+    },
+  );
+
   group('prefetched network copies', () {
     const source = 'network://nas/Album/song.flac';
     const song = PlayableMedia(
@@ -2958,6 +3000,32 @@ void main() {
       source: source,
       title: 'NAS song',
       artist: 'Artist',
+    );
+
+    test(
+      'a NAS stream that fails after opening advances to the local song',
+      () async {
+        final deck = _CastDeck();
+        final handler = await _runtime(
+          createDeck: (_) => deck,
+          resolveNetworkSource: (_) async => 'http://127.0.0.1:1/song.flac',
+          readNetworkMetadata: (_) async => {},
+        ).initialize();
+        await handler.setQueueAndPlay([song, _track]);
+        deck.states.addError(
+          const SocketException('NAS disconnected'),
+          StackTrace.current,
+        );
+        await handler.playbackState
+            .firstWhere(
+              (s) =>
+                  s.queueIndex == 1 &&
+                  s.processingState == AudioProcessingState.ready,
+            )
+            .timeout(const Duration(seconds: 5));
+        expect(handler.queue.value.map((m) => m.id), [song.id, _track.id]);
+        expect(deck.sources.last, _track.source);
+      },
     );
 
     Future<NetworkPlaybackCache> networkCache({Future<void>? release}) async {

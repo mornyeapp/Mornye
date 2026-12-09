@@ -123,6 +123,7 @@ fn source_catalog_can_download_as_a_fallback_and_failures_count_distinct_provide
                 if (!storage.get('available') || id !== 'source-track') {
                     return {success:false,error_message:'Track not found'};
                 }
+                path = path.replace(/\\/g, '/');
                 file.writeBytes(path,'SUQzZXhhbXBsZSBhdWRpbw==');
                 return {success:true,file_path:path,actual_extension:'.mp3'};
             }

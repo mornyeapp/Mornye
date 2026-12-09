@@ -126,7 +126,13 @@ fn exclusive_publication_preserves_racing_output_and_cleans_cancelled_stage() {
     stage.file.write_all(b"complete audio").unwrap();
     stage.publish_new(&|| Ok(())).unwrap();
     assert_eq!(std::fs::read(&path.absolute).unwrap(), b"complete audio");
-    assert_eq!(std::fs::read_dir(root.path()).unwrap().count(), 1);
+    let names: Vec<_> = std::fs::read_dir(root.path())
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name())
+        // macOS stores the published file's metadata in AppleDouble on exFAT.
+        .filter(|name| !(cfg!(target_os = "macos") && name == "._track.flac"))
+        .collect();
+    assert_eq!(names, ["track.flac"]);
 }
 
 #[test]

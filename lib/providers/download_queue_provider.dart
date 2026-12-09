@@ -606,11 +606,11 @@ class DownloadQueueNotifier extends Notifier<DownloadQueueState> {
       coverUrl: settings.embedMetadata ? (track.coverUrl ?? '') : '',
       coverMaxDimension: settings.embeddedCoverMaxDimension,
       outputDir: outputDir,
-      albumFolderTemplate: _unresolvedAlbumFolderTemplate(
-        track,
-        item,
-        settings,
-      ),
+      // A network download stages in a directory named for the queue item.
+      // Its album folder belongs on the share, outside this local request.
+      albumFolderTemplate: item.networkDownloadFolder.isNotEmpty
+          ? ''
+          : _unresolvedAlbumFolderTemplate(track, item, settings),
       filenameFormat: filenameFormat,
       quality: quality,
       embedMetadata: settings.embedMetadata,

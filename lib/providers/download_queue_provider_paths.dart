@@ -3,7 +3,7 @@ part of 'download_queue_provider.dart';
 
 extension DownloadQueuePaths on DownloadQueueNotifier {
   Directory _defaultDocumentsOutputDir(String documentsPath) {
-    return Directory('$documentsPath/$_defaultOutputFolderName');
+    return Directory(p.join(documentsPath, _defaultOutputFolderName));
   }
 
   Directory _defaultAndroidDownloadOutputDir(String storageRootPath) {

@@ -742,8 +742,18 @@ impl Backend {
             .tempdir_in(&directory)
             .map_err(|error| format!("failed to create directory: {error}"))?;
         let _grant = environment.grant_temporary_download_directory(temporary.path())?;
+        // JavaScript providers can use forward slashes in a Win32 path.
+        // Those separators have a different meaning inside a verbatim path.
+        #[cfg(windows)]
+        let provider_directory = dunce::simplified(temporary.path());
+        #[cfg(not(windows))]
+        let provider_directory = temporary.path();
+        #[cfg(windows)]
+        let _alias = (provider_directory != temporary.path())
+            .then(|| environment.grant_temporary_download_directory(provider_directory))
+            .transpose()?;
         let name = filename(request, &request.output_ext, &check)?;
-        let staging_path = temporary.path().join(name).to_string_lossy().into_owned();
+        let staging_path = provider_directory.join(name).to_string_lossy().into_owned();
         let mut prepared = availability["prepared_context"]
             .as_object()
             .cloned()
@@ -830,8 +840,10 @@ impl Backend {
             .to_owned();
         let input = files.resolve_legacy(&returned)?;
         input.native_display()?;
+        let returned_path = crate::files::clean(Path::new(&returned));
         if !already_exists
-            && !crate::files::clean(Path::new(&returned)).starts_with(temporary.path())
+            && !returned_path.starts_with(temporary.path())
+            && !returned_path.starts_with(provider_directory)
         {
             return Ok(DownloadOutcome::Retry(failure(
                 &manifest.name,

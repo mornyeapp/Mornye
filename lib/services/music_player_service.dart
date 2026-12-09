@@ -61,6 +61,7 @@ import 'package:mornye/services/music_haptics.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/int_utils.dart';
 import 'package:mornye/utils/playback_artwork.dart';
+import 'package:mornye/utils/windows_path_identity.dart';
 import 'package:mornye/services/track_artwork_folder.dart';
 import 'package:mornye/services/downloaded_embedded_cover_resolver.dart';
 import 'package:mornye/utils/logger.dart';
@@ -2932,6 +2933,7 @@ class MusicPlayerHandler extends BaseAudioHandler
     }
 
     _switchingGeneration = generation;
+    var openingSource = false;
     try {
       // Set before play() so the track never starts at the wrong loudness;
       // always set (1.0 when disabled/untagged) so a previous track's
@@ -2967,6 +2969,7 @@ class MusicPlayerHandler extends BaseAudioHandler
           : null;
       if (playbackLease != null) safPlayerLyrics.transfer(read, _player);
       try {
+        openingSource = true;
         resolved = await _startResolvedSource(
           resolved,
           generation,
@@ -3018,6 +3021,7 @@ class MusicPlayerHandler extends BaseAudioHandler
         );
         safPlayerLyrics.release(_player);
       }
+      openingSource = false;
       if (!_isCurrentPlayRequest(generation, media)) return;
       _sourceReady = true;
       _heldPaused = startPaused;
@@ -3059,6 +3063,7 @@ class MusicPlayerHandler extends BaseAudioHandler
         resolved,
         generation,
         startPaused: startPaused,
+        sourceFailed: openingSource && e is! UsbOutputUnavailable,
       )) {
         return;
       }
