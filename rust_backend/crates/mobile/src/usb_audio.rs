@@ -48,6 +48,8 @@ pub struct UsbHardwareVolume {
     pub min_db: f64,
     pub max_db: f64,
     pub current_db: f64,
+    /// Uniform, aligned resolution of every controlled channel, when known.
+    pub step_db: Option<f64>,
     /// Quietest channel before startup attenuation; restoring a previous UI
     /// setting must respect a DAC volume knob that was lowered externally.
     pub restore_limit_db: f64,

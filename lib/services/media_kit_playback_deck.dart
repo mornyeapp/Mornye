@@ -1355,6 +1355,7 @@ class MediaKitPlaybackDeck implements PlaybackDeck, QueuedPlaybackDeck {
       _setPitchFailed(pitchFailed);
       await _applyTempo(tempo);
       await _applyChainGain(chain);
+      reportAppliedEqualizer(playerId, settings);
       reportEqualizerError(playerId, _missingFeatures(settings));
     } catch (error) {
       _appliedSpec = null;
@@ -1371,6 +1372,7 @@ class MediaKitPlaybackDeck implements PlaybackDeck, QueuedPlaybackDeck {
   Future<void> dispose() async {
     if (_disposed) return;
     playbackEqualizer.removeListener(_equalizerChanged);
+    reportAppliedEqualizer(playerId, null);
     playbackSpeed.removeListener(_equalizerChanged);
     playbackPitch.removeListener(_equalizerChanged);
     playbackOutputVolume.removeListener(_outputVolumeChanged);

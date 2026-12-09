@@ -73,6 +73,7 @@ class DolbyMediaPlayers {
   Microsoft::WRL::ComPtr<IMMNotificationClient> output_watch_;
   // The default output as last told to Dart.
   std::string output_id_;
+  std::string output_name_;
   // The default output's volume control, and the state last told to Dart.
   Microsoft::WRL::ComPtr<IAudioEndpointVolume> output_volume_;
   Microsoft::WRL::ComPtr<IAudioEndpointVolumeCallback> volume_watch_;

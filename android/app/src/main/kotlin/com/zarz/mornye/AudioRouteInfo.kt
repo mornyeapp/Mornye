@@ -45,22 +45,18 @@ internal object AudioRouteInfo {
         )
     }
 
-    /** The device media is routed to; older releases fall back to priority. */
+    /** Older releases only enumerate connected devices. They cannot identify
+     * the active output when several are connected. */
     private fun activeDevice(manager: AudioManager): AudioDeviceInfo? {
         if (Build.VERSION.SDK_INT >= 33) {
             manager.getAudioDevicesForAttributes(media).firstOrNull()?.let { routed ->
                 return manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
                     .firstOrNull { it.type == routed.type && it.address == routed.address }
-                    ?: manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).firstOrNull { it.type == routed.type }
+                    ?: manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).singleOrNull { it.type == routed.type }
             }
         }
         val outputs = manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
-        val priority = listOf(
-            AudioDeviceInfo.TYPE_USB_DEVICE, AudioDeviceInfo.TYPE_USB_HEADSET,
-            AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
-            AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_BUILTIN_SPEAKER,
-        )
-        return priority.firstNotNullOfOrNull { type -> outputs.firstOrNull { it.type == type } }
+        return outputs.singleOrNull()
     }
 
     private fun describe(manager: AudioManager, device: AudioDeviceInfo): Map<String, Any?> {

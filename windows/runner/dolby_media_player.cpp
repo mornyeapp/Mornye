@@ -13,8 +13,11 @@
 // After the Media Foundation headers, which some SDKs expect first.
 #include <endpointvolume.h>
 #include <oleauto.h>
+#include <propsys.h>
 #include <spatialaudioclient.h>
 #include <wrl/client.h>
+#include <initguid.h>
+#include <functiondiscoverykeys_devpkey.h>
 
 #include <algorithm>
 #include <cmath>
@@ -209,6 +212,21 @@ std::string DeviceId(IMMDevice* device) {
   if (FAILED(device->GetId(&id))) return {};
   std::string result = Narrow(id);
   CoTaskMemFree(id);
+  return result;
+}
+
+std::string DeviceName(IMMDevice* device) {
+  ComPtr<IPropertyStore> properties;
+  if (!device || FAILED(device->OpenPropertyStore(STGM_READ, &properties))) {
+    return {};
+  }
+  PROPVARIANT name{};
+  std::string result;
+  if (SUCCEEDED(properties->GetValue(PKEY_Device_FriendlyName, &name)) &&
+      name.vt == VT_LPWSTR && name.pwszVal) {
+    result = Narrow(name.pwszVal);
+  }
+  PropVariantClear(&name);
   return result;
 }
 
@@ -455,6 +473,7 @@ void DolbyMediaPlayers::OnOutputChanged() {
   const std::string id = DeviceId(device.Get());
   if (id == output_id_) return;
   output_id_ = id;
+  output_name_ = DeviceName(device.Get());
   WatchOutputVolume(device.Get());
   volume_sent_ = OutputVolume();
   channel_->InvokeMethod(
@@ -483,6 +502,7 @@ void DolbyMediaPlayers::WatchOutputVolume(IMMDevice* device) {
 EncodableMap DolbyMediaPlayers::OutputVolume() {
   EncodableMap state;
   state[EncodableValue("deviceId")] = EncodableValue(output_id_);
+  state[EncodableValue("deviceName")] = EncodableValue(output_name_);
   if (!output_volume_) return state;
   float decibels = 0;
   float slider = 1;

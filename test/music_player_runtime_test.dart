@@ -1514,6 +1514,15 @@ void main() {
     expect(handler.androidPlaybackInfo.value, isA<LocalAndroidPlaybackInfo>());
     await handler.androidAdjustRemoteVolume(AndroidVolumeDirection.lower);
     expect(levels, hasLength(6));
+    usbHardwareVolume.value = UsbVolumeState({
+      ...dac,
+      'stepDb': 4,
+      'currentDb': -40.0,
+    });
+    expect(info().maxVolume, 20);
+    expect(info().volume, 10);
+    await handler.androidSetRemoteVolume(11);
+    expect(levels.last, -36.0);
   });
 
   test('a receiver without a volume level gets no remote volume', () async {

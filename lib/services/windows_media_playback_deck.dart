@@ -80,6 +80,7 @@ void watchWindowsOutputDevice() {
     final id = state['deviceId'];
     if (id is! String) return;
     _followOutputVolume(state);
+    playbackOutputDeviceName.value = state['deviceName'] as String? ?? '';
     playbackOutputDevice.value = id;
   }
 

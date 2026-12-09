@@ -48,6 +48,8 @@ import 'package:mornye/services/playback_deck.dart';
 import 'package:mornye/services/playback_equalizer.dart';
 import 'package:mornye/services/queue_dedup.dart';
 import 'package:mornye/services/switching_playback_deck.dart';
+import 'package:mornye/services/windows_media_playback_deck.dart'
+    show WindowsMediaPlaybackDeck;
 import 'package:mornye/services/automix_analysis.dart';
 import 'package:mornye/services/automix_phase_lock.dart';
 import 'package:mornye/services/autoplay_personalization.dart';
@@ -112,6 +114,9 @@ class PlaybackProcessing {
     required this.normalizationGain,
     required this.direct,
     required this.autoMixRate,
+    this.equalizerActive = false,
+    this.normalizationBypassed = false,
+    this.castDevice,
   });
 
   /// Linear volume from ReplayGain normalization; 1 when none applies.
@@ -123,6 +128,9 @@ class PlaybackProcessing {
 
   /// AutoMix tempo matching; 1 outside a transition.
   final double autoMixRate;
+  final bool equalizerActive;
+  final bool normalizationBypassed;
+  final String? castDevice;
 }
 
 /// Refreshes gain tags after a successful file update, including SAF copies.
@@ -1810,20 +1818,51 @@ class MusicPlayerHandler extends BaseAudioHandler
 
   /// What the active output path applies to the playing track, for the
   /// audio information sheet.
-  PlaybackProcessing get processing => PlaybackProcessing(
-    normalizationGain: _normalizationVolume,
-    direct: _player.isDirect,
-    autoMixRate: _autoMix.rate,
-  );
+  PlaybackProcessing get processing {
+    final player = _activeDeck;
+    final appliedGain = switch (player) {
+      AudioplayersPlaybackDeck() => min(
+        _normalizationVolume,
+        player.maximumAppliedGain,
+      ),
+      Media3PlaybackDeck() => min(
+        _normalizationVolume,
+        player.maximumAppliedGain,
+      ),
+      WindowsMediaPlaybackDeck() => min(_normalizationVolume, 1.0),
+      _ => _normalizationVolume,
+    };
+    return PlaybackProcessing(
+      normalizationGain: appliedGain,
+      direct: _player.isDirect,
+      autoMixRate: _autoMix.rate,
+      equalizerActive:
+          _sourceReady &&
+          switch (player) {
+            AudioplayersPlaybackDeck() => player.appliesEqualizer,
+            Media3PlaybackDeck() => equalizerApplied(player.playerId),
+            MediaKitPlaybackDeck() => equalizerApplied(player.playerId),
+            _ => false,
+          },
+      castDevice: _cast.active ? _cast.output?.deviceName ?? '' : null,
+      normalizationBypassed:
+          _cast.active ||
+          _player.isDirect ||
+          _settings.usbBitPerfect ||
+          _current?.isNetwork == true,
+    );
+  }
+
+  PlaybackDeck get _activeDeck => switch (_player) {
+    ClipPlaybackDeck(inner: SwitchingPlaybackDeck(:final activeDeck)) =>
+      activeDeck,
+    ClipPlaybackDeck(:final inner) => inner,
+    SwitchingPlaybackDeck(:final activeDeck) => activeDeck,
+    final deck => deck,
+  };
 
   Future<void> refreshOutputStatus() async {
-    final player = switch (_player) {
-      ClipPlaybackDeck(inner: SwitchingPlaybackDeck(:final activeDeck)) =>
-        activeDeck,
-      ClipPlaybackDeck(:final inner) => inner,
-      SwitchingPlaybackDeck(:final activeDeck) => activeDeck,
-      final deck => deck,
-    };
+    final player = _activeDeck;
     if (player is AudioplayersPlaybackDeck) await player.refreshNativeStatus();
   }
 
@@ -4168,14 +4207,15 @@ class MusicPlayerHandler extends BaseAudioHandler
         ? usbHardwareVolume.value
         : null;
     final level = cast != null && cast.hasVolume ? cast.volume : usb?.fraction;
+    final maxVolume = usb?.intervals ?? 100;
     final info = level == null
         ? LocalAndroidPlaybackInfo()
         : RemoteAndroidPlaybackInfo(
             volumeControlType: usb?.available == false
                 ? AndroidVolumeControlType.fixed
                 : AndroidVolumeControlType.absolute,
-            maxVolume: 100,
-            volume: (level.clamp(0.0, 1.0) * 100).round(),
+            maxVolume: maxVolume,
+            volume: (level.clamp(0.0, 1.0) * maxVolume).round(),
           );
     if (androidPlaybackInfo.valueOrNull != info) androidPlaybackInfo.add(info);
   }
@@ -4184,7 +4224,11 @@ class MusicPlayerHandler extends BaseAudioHandler
   Future<void> androidSetRemoteVolume(int volumeIndex) async {
     if (_disposed) return;
     if (_cast.active) return _cast.setVolume(volumeIndex);
-    if (_dependencies.isAndroid) await setUsbHardwareVolume(volumeIndex / 100);
+    if (_dependencies.isAndroid) {
+      await setUsbHardwareVolume(
+        volumeIndex / (usbHardwareVolume.value?.intervals ?? 100),
+      );
+    }
   }
 
   @override

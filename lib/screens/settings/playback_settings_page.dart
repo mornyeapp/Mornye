@@ -20,6 +20,7 @@ import 'package:mornye/services/alsa_output_devices.dart';
 import 'package:mornye/services/autoplay_ranker.dart';
 import 'package:mornye/services/music_playback_deck.dart';
 import 'package:mornye/services/playback_deck.dart';
+import 'package:mornye/services/playback_output_volume.dart';
 import 'package:mornye/services/music_player_service.dart'
     show resetAutoplayLearning;
 import 'package:mornye/services/song_analysis.dart';
@@ -412,6 +413,41 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
                         .setPlaybackNormalizationBoost(value),
                   ),
                 ],
+                if (fineVolumeAvailable)
+                  FutureBuilder<void>(
+                    future: FinePlayerVolume.instance.restore(),
+                    builder: (context, snapshot) =>
+                        ValueListenableBuilder<int?>(
+                          valueListenable: FinePlayerVolume.instance,
+                          builder: (context, percent, _) => SettingsSwitchItem(
+                            icon: Icons.tune_rounded,
+                            title: context.l10n.precisePlayerVolume,
+                            subtitle: context.l10n.precisePlayerVolumeHint,
+                            enabled:
+                                snapshot.connectionState ==
+                                ConnectionState.done,
+                            value: percent != null,
+                            onChanged: (enabled) async {
+                              if (!enabled &&
+                                  (percent ?? 100) < 100 &&
+                                  !await showAppConfirmDialog(
+                                    context,
+                                    title: context.l10n.confirmLoudVolumeTitle,
+                                    message:
+                                        context.l10n.precisePlayerVolumeReset,
+                                    confirmLabel:
+                                        context.l10n.confirmLoudVolumeContinue,
+                                    cancelIsDefault: true,
+                                  )) {
+                                return;
+                              }
+                              await FinePlayerVolume.instance.setPercent(
+                                enabled ? 100 : null,
+                              );
+                            },
+                          ),
+                        ),
+                  ),
                 SettingsSwitchItem(
                   icon: Icons.volume_up_outlined,
                   title: context.l10n.confirmLoudVolume,
@@ -1160,7 +1196,13 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
                                 volume == null
                                     ? context.l10n.usbBitPerfectPending
                                     : volume.available
-                                    ? '${volume.currentDb.toStringAsFixed(1)} dB'
+                                    ? [
+                                        '${volume.currentDb} dB',
+                                        if (volume.stepDb case final step?)
+                                          context.l10n.usbVolumeResolution(
+                                            step.toString(),
+                                          ),
+                                      ].join(' · ')
                                     : context.l10n.usbVolumeUnavailable,
                               ),
                               if (volume?.available == true)

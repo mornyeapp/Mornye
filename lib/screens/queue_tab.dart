@@ -53,6 +53,9 @@ import 'package:intl/intl.dart' show DateFormat;
 import 'package:mornye/providers/library_browse_provider.dart';
 import 'package:mornye/providers/library_genres_provider.dart';
 import 'package:mornye/providers/library_counts_provider.dart';
+import 'package:mornye/providers/folder_playlists_provider.dart';
+import 'package:mornye/services/folder_playlists.dart';
+import 'package:mornye/screens/folder_playlist_screen.dart';
 import 'package:mornye/providers/library_directory_provider.dart';
 import 'package:mornye/providers/library_search_provider.dart';
 import 'package:mornye/services/platform_bridge.dart';
@@ -1246,7 +1249,14 @@ class _QueueTabState extends ConsumerState<QueueTab> {
         (localLibraryEnabled && localLibraryTotalCount > 0);
     final hasActiveSearch =
         _searchQuery.isNotEmpty || _searchController.text.trim().isNotEmpty;
+    final folderCatalog =
+        (widget.librarySection == null || historyFilterMode == 'playlists') &&
+            localLibraryEnabled
+        ? ref.watch(folderPlaylistsProvider)
+        : const AsyncData(<FolderPlaylist>[]);
+    final folderPlaylists = folderCatalog.value ?? const <FolderPlaylist>[];
     final hasCollections =
+        folderPlaylists.isNotEmpty ||
         collectionState.playlistCount > 0 ||
         collectionState.wishlistCount > 0 ||
         collectionState.lovedCount > 0 ||
@@ -1425,8 +1435,9 @@ class _QueueTabState extends ConsumerState<QueueTab> {
                           (
                             context.l10n.searchPlaylists,
                             _getVisibleCollectionEntries(
-                              collectionState,
-                            ).length,
+                                  collectionState,
+                                ).length +
+                                folderPlaylists.length,
                           ),
                           (context.l10n.libraryFolders, null),
                         ],
@@ -1457,6 +1468,7 @@ class _QueueTabState extends ConsumerState<QueueTab> {
                       historyViewMode: 'list',
                       hasQueueItems: false,
                       filterData: getFilterData(historyFilterMode),
+                      folderPlaylists: folderPlaylists,
                       collectionState: collectionState,
                       hasMoreLibrary: hasMoreLibrary,
                       isPageLoading: isLibraryPageLoading,
@@ -1513,6 +1525,7 @@ class _QueueTabState extends ConsumerState<QueueTab> {
                             listeningStatisticsEnabled:
                                 listeningStatisticsEnabled,
                             filterData: filterData,
+                            folderPlaylists: folderPlaylists,
                             collectionState: collectionState,
                             hasMoreLibrary: filterMode == historyFilterMode
                                 ? hasMoreLibrary

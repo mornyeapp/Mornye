@@ -66,6 +66,7 @@ extension _QueueTabFilterWidgets on _QueueTabState {
     required List<String> notCompletedItemIds,
     required bool listeningStatisticsEnabled,
     required _FilterContentData filterData,
+    required List<FolderPlaylist> folderPlaylists,
     required LibraryCollectionsState collectionState,
     required bool hasMoreLibrary,
     required bool isPageLoading,
@@ -300,6 +301,17 @@ extension _QueueTabFilterWidgets on _QueueTabState {
 
     // A computer sets playlists in the album grid's columns and margin.
     final desktopPlaylistGrid = desktopSections;
+    final filePlaylists = filterMode == 'playlists' && !_isPlaylistSelectionMode
+        ? folderPlaylists
+              .where(
+                (file) => file.name.toLowerCase().contains(
+                  _searchQuery.trim().toLowerCase(),
+                ),
+              )
+              .toList()
+        : const <FolderPlaylist>[];
+    final playlistCount = playlistIndexes.length + filePlaylists.length;
+    final gridCount = specialEntries.length + playlistCount;
 
     // Wishlist, Loved and Favorite artists lead the playlists grid.
     Widget playlistGridCell(BuildContext context, int index) {
@@ -315,7 +327,23 @@ extension _QueueTabFilterWidgets on _QueueTabState {
           ),
         );
       }
-      final playlistIndex = playlistIndexes[index - specialEntries.length];
+      final listIndex = index - specialEntries.length;
+      if (listIndex >= playlistIndexes.length) {
+        final file = filePlaylists[listIndex - playlistIndexes.length];
+        return _buildCollectionGridItem(
+          context: context,
+          colorScheme: colorScheme,
+          icon: Icons.folder_outlined,
+          iconBgColor: colorScheme.primary,
+          title: file.name,
+          countLabel: '${file.source.displayName} / ${file.relativePath}',
+          onTap: () => pushPage<void>(
+            context,
+            (_) => FolderPlaylistScreen(playlist: file),
+          ),
+        );
+      }
+      final playlistIndex = playlistIndexes[listIndex];
       return KeyedSubtree(
         key: ValueKey('plgrid_${collectionState.playlists[playlistIndex].id}'),
         child: _buildAllTabGridCollectionItem(
@@ -619,9 +647,7 @@ extension _QueueTabFilterWidgets on _QueueTabState {
             ),
           ),
 
-        if (filterMode == 'playlists' &&
-            (playlistIndexes.isNotEmpty || specialEntries.isNotEmpty) &&
-            desktopPlaylistGrid)
+        if (filterMode == 'playlists' && gridCount > 0 && desktopPlaylistGrid)
           // Create playlist sits in the toolbar there, and no count leads.
           SliverPadding(
             padding: EdgeInsets.fromLTRB(
@@ -631,22 +657,19 @@ extension _QueueTabFilterWidgets on _QueueTabState {
               0,
             ),
             sliver: SliverDesktopAlbumGrid(
-              itemCount: specialEntries.length + playlistIndexes.length,
+              itemCount: gridCount,
               itemBuilder: playlistGridCell,
             ),
           )
-        else if (filterMode == 'playlists' &&
-            (playlistIndexes.isNotEmpty || specialEntries.isNotEmpty)) ...[
+        else if (filterMode == 'playlists' && gridCount > 0) ...[
           SliverToBoxAdapter(
             child: _countHeaderRow(
               context,
               // With Loved and Wishlist leading the grid, count every tile as
               // the tab does.
               specialEntries.isEmpty
-                  ? context.l10n.queuePlaylistCount(playlistIndexes.length)
-                  : context.l10n.itemCount(
-                      specialEntries.length + playlistIndexes.length,
-                    ),
+                  ? context.l10n.queuePlaylistCount(playlistCount)
+                  : context.l10n.itemCount(gridCount),
               [
                 // Hidden while selecting, but its room stays: the cards
                 // under the row do not jump up.
@@ -681,7 +704,7 @@ extension _QueueTabFilterWidgets on _QueueTabState {
               childAspectRatio: 0.72,
               delegate: SliverChildBuilderDelegate(
                 playlistGridCell,
-                childCount: specialEntries.length + playlistIndexes.length,
+                childCount: gridCount,
               ),
             ),
           ),
@@ -815,8 +838,7 @@ extension _QueueTabFilterWidgets on _QueueTabState {
             (filterMode != 'albums' ||
                 (filteredGroupedAlbums.isEmpty &&
                     filteredGroupedLocalAlbums.isEmpty)) &&
-            (filterMode != 'playlists' ||
-                (playlistIndexes.isEmpty && specialEntries.isEmpty)) &&
+            (filterMode != 'playlists' || gridCount == 0) &&
             !showFilteringIndicator &&
             !isPageLoading)
           SliverFillRemaining(

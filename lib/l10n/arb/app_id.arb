@@ -1,4 +1,12 @@
 {
+  "folderPlaylistMissing": "{count} tidak tersedia",
+  "folderPlaylistAmbiguous": "{count} punya beberapa kecocokan",
+  "folderPlaylistReadFailed": "Playlist ini tidak bisa dibaca dari folder Pustaka.",
+  "precisePlayerVolume": "Volume pemutar presisi",
+  "precisePlayerVolumeHint": "Atur volume aplikasi per 1%. Tombol ponsel tetap mengatur volume sistem. Direct USB memakai kontrol volume DAC.",
+  "precisePlayerVolumeReset": "Menonaktifkan fitur ini akan mengembalikan volume aplikasi ke 100%. Volume sistem tetap pada tingkat saat ini.",
+  "usbVolumeResolution": "{step} dB per langkah",
+  "audioInfoUnityGain": "Tanpa penyesuaian gain (0 dB)",
   "libraryLyricsSearchDescription": "Cari lirik yang tersimpan di lagu. Pencarian pertama bisa memerlukan waktu; ganti filter untuk menghentikannya.",
   "libraryLyricsIndexing": "Menyiapkan pencarian lirik: {count} lagu diperiksa",
   "@libraryLyricsIndexing": {"placeholders": {"count": {"type": "int"}}},

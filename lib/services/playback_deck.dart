@@ -32,9 +32,8 @@ PlaybackEngine get playbackEngine {
   };
 }
 
-/// In-app output gain from 0 to 1 for platforms where the app must not change
-/// the system volume (desktop). Every deck multiplies the gain it is given
-/// (normalization, AutoMix fades) by this value. Mobile keeps it at 1.
+/// In-app PCM gain on desktop and when fine player volume is enabled on mobile.
+/// Mixed decks multiply their own gain (normalization and fades) by this value.
 final playbackOutputVolume = ValueNotifier<double>(1);
 
 /// [playbackOutputVolume] as a stream: the current value, then each change.
@@ -145,6 +144,7 @@ final playbackExclusiveDevice = ValueNotifier<String>('');
 /// headphones connect or disconnect. Empty where the platform does not
 /// report it.
 final playbackOutputDevice = ValueNotifier<String>('');
+final playbackOutputDeviceName = ValueNotifier<String>('');
 
 /// Asks the platform for the default output device's id now, as
 /// [playbackOutputDevice] names it; null where it cannot tell. Windows sets

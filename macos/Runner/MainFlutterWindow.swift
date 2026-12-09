@@ -1,4 +1,5 @@
 import Cocoa
+import CoreAudio
 import FlutterMacOS
 import QuartzCore
 
@@ -25,6 +26,24 @@ class MainFlutterWindow: NSWindow {
   override var canBecomeKey: Bool { true }
   override var canBecomeMain: Bool { true }
 
+  private static func outputDeviceName() -> String? {
+    var address = AudioObjectPropertyAddress(
+      mSelector: kAudioHardwarePropertyDefaultOutputDevice,
+      mScope: kAudioObjectPropertyScopeGlobal,
+      mElement: kAudioObjectPropertyElementMain
+    )
+    var device = AudioDeviceID(0)
+    var size = UInt32(MemoryLayout.size(ofValue: device))
+    guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address,
+      0, nil, &size, &device) == noErr, device != kAudioObjectUnknown else { return nil }
+    address.mSelector = kAudioObjectPropertyName
+    var name: Unmanaged<CFString>?
+    size = UInt32(MemoryLayout.size(ofValue: name))
+    guard AudioObjectGetPropertyData(device, &address, 0, nil, &size, &name) == noErr
+      else { return nil }
+    return name?.takeRetainedValue() as String?
+  }
+
   /// The full window's frame and minimum size while the mini player shows.
   private var miniPlayerRestore: (frame: NSRect, minSize: NSSize)?
 
@@ -45,6 +64,17 @@ class MainFlutterWindow: NSWindow {
     self.titleVisibility = .hidden
 
     RegisterGeneratedPlugins(registry: flutterViewController)
+    FlutterMethodChannel(
+      name: "com.zarz.mornye/audio_route",
+      binaryMessenger: flutterViewController.engine.binaryMessenger
+    ).setMethodCallHandler { call, reply in
+      guard call.method == "read" else { return reply(FlutterMethodNotImplemented) }
+      var route: [String: Any] = ["platform": "macos"]
+      if let name = Self.outputDeviceName() {
+        route["device"] = ["type": "other", "name": name]
+      }
+      reply(route)
+    }
     registerWindowChannel(flutterViewController.engine.binaryMessenger)
     (NSApp.delegate as? AppDelegate)?.installAudioOpenChannel(flutterViewController.engine.binaryMessenger)
 

@@ -80,12 +80,14 @@ class _AudioInfoSheet extends StatefulWidget {
 class _AudioInfoSheetState extends State<_AudioInfoSheet>
     with WidgetsBindingObserver {
   AudioRouteInfo? _route;
+  AudioRouteStream? _stream;
+  bool _refreshingRoute = false;
   int? _fileSize;
   String? _loadedPath;
   int _loadGeneration = 0;
   bool _loading = false;
   Timer? _statusTimer;
-  (bool?, double?, double?) _processingSnapshot = (null, null, null);
+  (bool?, double?, double?, bool?, bool?, String?)? _processingSnapshot;
 
   /// Shows the copy confirmation on the button, as a page snackbar would be
   /// painted behind this sheet.
@@ -131,6 +133,9 @@ class _AudioInfoSheetState extends State<_AudioInfoSheet>
       processing?.direct,
       processing?.normalizationGain,
       processing?.autoMixRate,
+      processing?.equalizerActive,
+      processing?.normalizationBypassed,
+      processing?.castDevice,
     );
     if (snapshot != _processingSnapshot) {
       setState(() => _processingSnapshot = snapshot);
@@ -144,7 +149,21 @@ class _AudioInfoSheetState extends State<_AudioInfoSheet>
     }
     _statusTimer = Timer.periodic(const Duration(seconds: 2), (_) {
       _refreshStatus();
+      unawaited(_refreshRoute());
     });
+  }
+
+  Future<void> _refreshRoute() async {
+    if (_loading || _refreshingRoute) return;
+    _refreshingRoute = true;
+    final generation = _loadGeneration;
+    try {
+      final route = await readAudioRouteInfo();
+      if (!mounted || generation != _loadGeneration) return;
+      setState(() => _route = route);
+    } finally {
+      _refreshingRoute = false;
+    }
   }
 
   void _usbChanged() => unawaited(_load(force: true));
@@ -156,6 +175,7 @@ class _AudioInfoSheetState extends State<_AudioInfoSheet>
     _loadedPath = path;
     _loading = true;
     _route = null;
+    _stream = null;
     _fileSize = null;
     final results = await Future.wait<Object?>([
       readAudioRouteInfo(path: path),
@@ -165,6 +185,7 @@ class _AudioInfoSheetState extends State<_AudioInfoSheet>
     setState(() {
       _loading = false;
       _route = results[0] as AudioRouteInfo?;
+      _stream = _route?.stream;
       _fileSize = results[1] as int?;
     });
   }
@@ -193,6 +214,7 @@ class _AudioInfoSheetState extends State<_AudioInfoSheet>
     playbackExclusiveOutput,
     playbackOutputVolume,
     playbackSoftwareOutputGain,
+    playbackOutputDeviceName,
   ]);
 
   @override
@@ -216,6 +238,7 @@ class _AudioInfoSheetState extends State<_AudioInfoSheet>
         path: widget.metadata.filePath,
         fileSize: _fileSize,
         route: _route,
+        stream: _stream,
         usb: usbAudioStatus.value,
         equalizer: playbackEqualizer.value,
         processing: musicPlayerRuntime.handler?.processing,
@@ -623,6 +646,7 @@ class _AudioFacts {
     required this.path,
     required this.fileSize,
     required this.route,
+    required this.stream,
     required this.usb,
     required this.equalizer,
     required this.processing,
@@ -638,6 +662,7 @@ class _AudioFacts {
   final String? path;
   final int? fileSize;
   final AudioRouteInfo? route;
+  final AudioRouteStream? stream;
   final UsbAudioStatus usb;
   final EqualizerSettings equalizer;
   final PlaybackProcessing? processing;
@@ -651,16 +676,14 @@ class _AudioFacts {
   late final String format = (metadata['format'] ?? '').toString().trim();
   late final String codec = (metadata['audio_codec'] ?? '').toString().trim();
   late final int? sampleRate =
-      readPositiveInt(metadata['sample_rate']) ?? route?.stream?.sampleRate;
+      readPositiveInt(metadata['sample_rate']) ?? stream?.sampleRate;
   late final int? bitDepth =
-      readPositiveInt(metadata['bit_depth']) ?? route?.stream?.pcmBits;
+      readPositiveInt(metadata['bit_depth']) ?? stream?.pcmBits;
   late final int? channels =
-      route?.stream?.channels ?? readPositiveInt(metadata['channels']);
+      stream?.channels ?? readPositiveInt(metadata['channels']);
   late final int? bitrateKbps =
       readPositiveInt(metadata['bitrate']) ??
-      ((route?.stream?.bitrate ?? 0) > 0
-          ? route!.stream!.bitrate! ~/ 1000
-          : null);
+      ((stream?.bitrate ?? 0) > 0 ? stream!.bitrate! ~/ 1000 : null);
   late final int? durationSeconds = readPositiveInt(metadata['duration']);
   late final bool lossless =
       _losslessFormats.contains(format.toLowerCase()) ||
@@ -691,12 +714,12 @@ class _AudioFacts {
         emphasis: true,
       ),
       if (format.isNotEmpty) _Fact(l10n.audioInfoFormat, format.toUpperCase()),
-      if (codec.isNotEmpty || route?.stream?.mime != null)
+      if (codec.isNotEmpty || stream?.mime != null)
         _Fact(
           l10n.audioInfoCodec,
           [
             if (codec.isNotEmpty) codec.toUpperCase(),
-            ?route?.stream?.mime,
+            ?stream?.mime,
           ].join(' · '),
         ),
       if (sampleRate != null)
@@ -770,14 +793,18 @@ class _AudioFacts {
     final String normalization;
     if (!settings.playbackNormalization) {
       normalization = l10n.audioInfoOff;
-    } else if (direct || settings.usbBitPerfect) {
+    } else if (direct ||
+        settings.usbBitPerfect ||
+        processing?.normalizationBypassed == true) {
       normalization = l10n.audioInfoBypassed;
     } else if (gain > 0 && gain != 1) {
       normalization = l10n.audioInfoApplied(
         _db(20 * math.log(gain) / math.ln10),
       );
     } else {
-      normalization = l10n.audioInfoOn;
+      normalization = processing == null
+          ? l10n.audioInfoUnavailable
+          : l10n.audioInfoUnityGain;
     }
     return [
       if (facts.isEmpty)
@@ -791,9 +818,11 @@ class _AudioFacts {
   }
 
   List<_Fact> _processing() {
-    final route = this.route;
     final String signalPath;
-    if (direct && usb.driver == 'usb_direct') {
+    final cast = processing?.castDevice != null;
+    if (cast) {
+      signalPath = l10n.audioInfoDeviceType('cast');
+    } else if (direct && usb.driver == 'usb_direct') {
       signalPath = l10n.audioInfoPathDirect;
     } else if ((direct && usb.driver == 'aaudio_exclusive') || exclusive) {
       signalPath = l10n.audioInfoPathExclusive;
@@ -802,8 +831,10 @@ class _AudioFacts {
     }
     final eq = !equalizer.enabled
         ? l10n.audioInfoOff
-        : direct
+        : direct || cast
         ? l10n.audioInfoBypassed
+        : processing?.equalizerActive != true
+        ? l10n.audioInfoUnavailable
         : [
             l10n.audioInfoOn,
             equalizer.parametric
@@ -814,25 +845,26 @@ class _AudioFacts {
             if (equalizer.compressor) l10n.equalizerCompressor,
           ].join(' · ');
     final rate = processing?.autoMixRate ?? 1;
-    final decoder = route?.stream?.decoder;
+    final decoder = stream?.decoder;
     return [
       _Fact(l10n.audioInfoPlayer, l10n.audioInfoPlayerValue),
       _Fact(l10n.audioInfoSignalPath, signalPath),
-      if (settings.usbBitPerfect || usb.reason != 'idle')
+      if (!cast && (settings.usbBitPerfect || usb.reason != 'idle'))
         _Fact(l10n.usbBitPerfect, usbOutputStatusLabel(l10n, usb)),
-      if (!direct && decoder != null)
+      if (!cast && !direct && decoder != null)
         _Fact(
           l10n.audioInfoDecoder,
           [
             decoder,
-            if (route?.stream?.hardwareDecoder case final hardware?)
+            if (stream?.hardwareDecoder case final hardware?)
               hardware ? l10n.audioInfoHardware : l10n.audioInfoSoftware,
           ].join(' · '),
         ),
       _Fact(l10n.equalizerTitle, eq),
       _Fact(
         'AutoMix',
-        settings.autoMix &&
+        !cast &&
+                settings.autoMix &&
                 !settings.usbBitPerfect &&
                 !playbackExclusiveOutput.value
             ? l10n.audioInfoOn
@@ -840,20 +872,32 @@ class _AudioFacts {
       ),
       if ((rate - 1).abs() > 0.001)
         _Fact(l10n.audioInfoTempo, '${rate.toStringAsFixed(3)}×'),
-      if (_resampling case final value?) _Fact(l10n.audioInfoResampling, value),
-      _Fact(l10n.audioInfoBitPerfect, switch (_bitPerfect) {
-        AudioBitPerfectStatus.verified => l10n.audioInfoBitPerfectActive,
-        // iOS offers apps no direct or exclusive output, so no setting
-        // changes this there.
-        AudioBitPerfectStatus.systemMixed =>
-          route?.platform == 'ios'
-              ? l10n.audioInfoBitPerfectNoIos
-              : l10n.audioInfoBitPerfectNo,
-        AudioBitPerfectStatus.processed => l10n.audioInfoBitPerfectProcessed,
-        AudioBitPerfectStatus.unverified => l10n.audioInfoBitPerfectUnverified,
-        AudioBitPerfectStatus.lossySource => l10n.audioInfoBitPerfectLossy,
-        AudioBitPerfectStatus.resampled => l10n.audioInfoBitPerfectResampled,
-      }, emphasis: _bitPerfect == AudioBitPerfectStatus.verified),
+      if (!cast && _resampling != null)
+        _Fact(l10n.audioInfoResampling, _resampling!),
+      _Fact(
+        l10n.audioInfoBitPerfect,
+        cast
+            ? l10n.audioInfoBitPerfectUnverified
+            : switch (_bitPerfect) {
+                AudioBitPerfectStatus.verified =>
+                  l10n.audioInfoBitPerfectActive,
+                // iOS offers apps no direct or exclusive output, so no setting
+                // changes this there.
+                AudioBitPerfectStatus.systemMixed =>
+                  route?.platform == 'ios'
+                      ? l10n.audioInfoBitPerfectNoIos
+                      : l10n.audioInfoBitPerfectNo,
+                AudioBitPerfectStatus.processed =>
+                  l10n.audioInfoBitPerfectProcessed,
+                AudioBitPerfectStatus.unverified =>
+                  l10n.audioInfoBitPerfectUnverified,
+                AudioBitPerfectStatus.lossySource =>
+                  l10n.audioInfoBitPerfectLossy,
+                AudioBitPerfectStatus.resampled =>
+                  l10n.audioInfoBitPerfectResampled,
+              },
+        emphasis: _bitPerfect == AudioBitPerfectStatus.verified,
+      ),
     ];
   }
 
@@ -891,21 +935,38 @@ class _AudioFacts {
   }
 
   List<_Fact> _output() {
+    if (processing?.castDevice case final name?) {
+      return [
+        _Fact(
+          l10n.audioInfoDevice,
+          name.isEmpty ? l10n.audioInfoDeviceType('cast') : name,
+        ),
+      ];
+    }
     final route = this.route;
     final device = route?.device;
     final bufferMs = route?.bufferMs;
     final volume = route?.volume;
     return [
-      if (device != null)
+      if (direct && usb.device?.isNotEmpty == true)
+        _Fact(l10n.audioInfoDevice, usb.device!)
+      else if (device != null)
         _Fact(
           l10n.audioInfoDevice,
           [
-            l10n.audioInfoDeviceType(device.type),
-            if (direct && usb.device?.isNotEmpty == true)
-              usb.device!
-            else if (device.name.isNotEmpty)
-              device.name,
+            if (device.type != 'other' || device.name.isEmpty)
+              l10n.audioInfoDeviceType(device.type),
+            if (device.name.isNotEmpty) device.name,
           ].join(' · '),
+        )
+      else
+        _Fact(
+          l10n.audioInfoDevice,
+          playbackOutputDeviceName.value.isNotEmpty
+              ? playbackOutputDeviceName.value
+              : exclusive && playbackExclusiveDevice.value.isNotEmpty
+              ? playbackExclusiveDevice.value
+              : l10n.audioInfoUnavailable,
         ),
       if (_outputRate case final rate?)
         _Fact(l10n.audioInfoOutputRate, _khz(rate)),

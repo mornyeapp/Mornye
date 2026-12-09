@@ -788,6 +788,10 @@ class MusicPlayerRuntime {
       }
       // Desktop decks start at the in-app volume the listener left.
       if (isDesktopPlatform) await PlaybackOutputVolumeStore.ensureRestored();
+      if (!isDesktopPlatform &&
+          (dependencies.isAndroid || dependencies.isIOS)) {
+        await FinePlayerVolume.instance.restore();
+      }
       PlaybackDependencies._skipIntervals = (
         forward: Duration(seconds: _settings.skipForwardSeconds),
         back: Duration(seconds: _settings.skipBackSeconds),
