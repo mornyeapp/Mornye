@@ -14516,7 +14516,7 @@
   "@linkCompressUploadsTitle": {
     "description": "Switch title: lossless songs this phone sends to a paired computer are converted to AAC first"
   },
-  "linkCompressUploadsSubtitle": "FLAC, ALAC, WAV and AIFF songs go to the computer as AAC 256 kbps, which arrive sooner. Off sends them lossless",
+  "linkCompressUploadsSubtitle": "FLAC, ALAC, WAV and AIFF songs go to the computer as AAC 256 kbps copies: smaller files and less data, for a little sound quality. A song can take longer to start while this phone converts it",
   "@linkCompressUploadsSubtitle": {
     "description": "Switch subtitle for sending lossless songs to the computer as compressed AAC copies"
   },

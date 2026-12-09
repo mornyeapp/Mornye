@@ -289,8 +289,20 @@ void main() {
 
       // The choice is read at each upload.
       compress = true;
+      expect(files.compresses, isTrue);
       await files.upload(client, file);
       expect(client.uploads.last.name, '${file.fileId}.m4a');
+    });
+
+    test('a transfer sends lossless while copies are on', () async {
+      final fake = transcoder();
+      final files = LinkPhoneFiles(transcoder: fake, compress: () => true);
+      final file = await flac(files);
+      final client = FakeLinkClient();
+      await files.upload(client, file, compress: false);
+      expect(fake.converted, isEmpty);
+      expect(client.uploads.single.name, '${file.fileId}.flac');
+      expect(client.uploads.single.bytes, [1, 2, 3, 4, 5]);
     });
 
     test('a song the transcoder keeps goes as it is', () async {

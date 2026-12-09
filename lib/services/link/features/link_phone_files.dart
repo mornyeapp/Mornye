@@ -98,6 +98,9 @@ class LinkPhoneFiles {
   /// Whether [run] is still the queue being sent.
   bool isCurrent(int run) => run == _run;
 
+  /// Whether lossless songs go as smaller copies now.
+  bool get compresses => _transcoder != null && (_compress?.call() ?? false);
+
   /// The phone's file behind [item], or null when it streams or the desktop
   /// does not take its format.
   Future<LinkPhoneFile?> fileFor(MediaItem item) async {
@@ -125,16 +128,24 @@ class LinkPhoneFiles {
   /// file's size. A content URI is copied to a temporary file first. A
   /// compressed song is converted whole before its first byte goes, so
   /// [onStart] and [onProgress] tell of the copy: its extension, size and
-  /// whether it can start before it is whole.
+  /// whether it can start before it is whole. Without [compress] the song
+  /// goes as it is, as a transfer to keep on the computer needs.
   Future<void> upload(
     LinkClientApi client,
     LinkPhoneFile file, {
     void Function(LinkUploadStart start)? onStart,
     void Function(int sent, int total)? onProgress,
+    bool compress = true,
   }) async {
     final release = await _acquireTransfer?.call(client.server.name);
     try {
-      await _upload(client, file, onStart: onStart, onProgress: onProgress);
+      await _upload(
+        client,
+        file,
+        onStart: onStart,
+        onProgress: onProgress,
+        compress: compress,
+      );
     } finally {
       await release?.call();
     }
@@ -145,6 +156,7 @@ class LinkPhoneFiles {
     LinkPhoneFile file, {
     void Function(LinkUploadStart start)? onStart,
     void Function(int sent, int total)? onProgress,
+    required bool compress,
   }) async {
     if (file.extension case final extension?) {
       await _send(
@@ -154,6 +166,7 @@ class LinkPhoneFiles {
         File(file.source),
         onStart,
         onProgress,
+        compress: compress,
       );
       return;
     }
@@ -174,6 +187,7 @@ class LinkPhoneFiles {
         temporary,
         onStart,
         onProgress,
+        compress: compress,
       );
     } finally {
       await deleteFileQuietly(temporary);
@@ -186,9 +200,10 @@ class LinkPhoneFiles {
     String extension,
     File local,
     void Function(LinkUploadStart start)? onStart,
-    void Function(int sent, int total)? onProgress,
-  ) async {
-    final copy = await _copyOf(local, extension);
+    void Function(int sent, int total)? onProgress, {
+    required bool compress,
+  }) async {
+    final copy = compress ? await _copyOf(local, extension) : null;
     try {
       final outgoing = copy ?? (file: local, extension: extension);
       final total = await outgoing.file.length();
@@ -213,7 +228,7 @@ class LinkPhoneFiles {
   /// The smaller copy of [local] to send instead, or null to send it.
   Future<LinkUploadCopy?> _copyOf(File local, String extension) async {
     final transcoder = _transcoder;
-    if (transcoder == null || !(_compress?.call() ?? false)) return null;
+    if (transcoder == null || !compresses) return null;
     try {
       return await transcoder.convert(local, extension);
     } on Object catch (error) {

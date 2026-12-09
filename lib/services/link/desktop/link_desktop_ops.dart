@@ -80,8 +80,8 @@ PlayableMedia linkPlayableForUpload(
       : Duration(milliseconds: ref.durationMs!),
 );
 
-/// The uploaded song files in [dir] by [TrackRef.fileId]. Partial uploads
-/// and other files are left out; a missing [dir] has none.
+/// The uploaded song files in [dir] by [TrackRef.fileId], a song before its
+/// copy. Partial uploads and other files are left out; [dir] may be missing.
 Future<Map<String, String>> linkReceivedFiles(String dir) async {
   final files = <String, String>{};
   if (dir.isEmpty) return files;
@@ -92,8 +92,11 @@ Future<Map<String, String>> linkReceivedFiles(String dir) async {
       final dot = name.indexOf('.');
       if (dot < 0) continue;
       final fileId = name.substring(0, dot);
+      final extension = name.substring(dot + 1);
       if (isLinkFileId(fileId) &&
-          linkUploadExtensions.contains(name.substring(dot + 1))) {
+          linkUploadExtensions.contains(extension) &&
+          (extension != linkUploadCopyExtension ||
+              !files.containsKey(fileId))) {
         files[fileId] = entry.path;
       }
     }
@@ -368,7 +371,8 @@ class LinkDesktopOps {
   /// `handoff/play`: plays the songs of [args] the Library has or a phone
   /// uploaded, from the requested entry (or the next one it has) and
   /// position, and reports the entries it could not find. With `check` it
-  /// only reports them. A `handoffId` names the queue for `handoff/append`.
+  /// only reports them, and as `copies` those it has as a smaller copy. A
+  /// `handoffId` names the queue for `handoff/append`.
   Future<Map<String, dynamic>> playHandoff(Map<String, dynamic> args) async {
     final queue = args['queue'];
     if (queue is! List) throw _invalid('Missing queue');
@@ -399,7 +403,21 @@ class LinkDesktopOps {
       media.add(item);
     }
     if (args['check'] == true) {
-      return {'resolved': media.length, 'missing': missing};
+      // Entries it would play from a smaller copy, which the phone sends
+      // again as the song once copies are off.
+      final received = (await linkReceivedFiles(_receivedDir())).values;
+      final copies = [
+        for (var i = 0; i < resolved.length; i++)
+          if (resolved[i]?.source case final source?
+              when source.endsWith('.$linkUploadCopyExtension') &&
+                  received.contains(source))
+            i,
+      ];
+      return {
+        'resolved': media.length,
+        'missing': missing,
+        if (copies.isNotEmpty) 'copies': copies,
+      };
     }
     String? handoffId;
     if (media.isNotEmpty) {
@@ -508,7 +526,8 @@ class LinkDesktopOps {
       if (song != null) {
         return linkPlayableFor(song, cover: index.coverFor(song.id));
       }
-      final path = received[ref.fileId] ?? arriving[ref.fileId];
+      // What the phone sends now wins over a copy received before.
+      final path = arriving[ref.fileId] ?? received[ref.fileId];
       if (path != null) {
         return linkPlayableForUpload(ref, path, cover: covers[ref.fileId]);
       }

@@ -31,7 +31,7 @@ class LinkPhoneOptions {
   final bool followDesktop;
 
   /// Lossless songs this phone sends to a computer go as smaller AAC
-  /// copies, which arrive sooner. Off keeps them lossless.
+  /// copies, converted before they go. Off keeps them lossless.
   final bool compressUploads;
 
   LinkPhoneOptions copyWith({

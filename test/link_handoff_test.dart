@@ -388,6 +388,34 @@ void main() {
       expect(client.uploads.single.bytes, hasLength(copySize));
     });
 
+    test('a copy the desktop has goes again as the song once off', () async {
+      final a = await song('a', bytes: [1, 2, 3]);
+      FakeLinkClient holdsCopy() => FakeLinkClient(
+        onPost: (op, body) => switch (op) {
+          LinkOps.handoffPlay when body['check'] == true => {
+            'resolved': 1,
+            'missing': <int>[],
+            'copies': [0],
+          },
+          _ => {'resolved': 1},
+        },
+      );
+      var compress = false;
+      final transcoder = _CopyTranscoder(dir, 64);
+      files = LinkPhoneFiles(transcoder: transcoder, compress: () => compress);
+      final player = FakePhonePlayer();
+      final off = holdsCopy();
+      expect(await withFiles(off, player).addToDesktopQueue([a]), 1);
+      final fileId = linkFileIdFor(a.extras!['source'] as String, 3);
+      expect(off.uploads.single.name, '$fileId.flac');
+
+      // While copies are on, the desktop keeps playing the copy it has.
+      compress = true;
+      final on = holdsCopy();
+      expect(await withFiles(on, player).addToDesktopQueue([a]), 1);
+      expect(on.uploads, isEmpty);
+    });
+
     test('a song resumed deep in waits for the bytes up to there', () async {
       const size = 4 << 20;
       final a = await song(

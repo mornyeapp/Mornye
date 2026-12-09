@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:mornye/services/ffmpeg_models.dart';
 import 'package:mornye/services/ffmpeg_probe.dart';
 import 'package:mornye/services/ffmpeg_support.dart';
+import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/utils/file_access.dart';
 import 'package:mornye/utils/logger.dart';
 
@@ -21,18 +22,16 @@ abstract interface class LinkUploadTranscoder {
   Future<LinkUploadCopy?> convert(File source, String extension);
 }
 
-/// The format of the copies: AAC in MP4 with its index first, so the
-/// computer can start it before all of it arrives. Every computer player
-/// Mornye uses plays it, AVFoundation on macOS included, which does not
-/// play Opus in Ogg.
-const linkUploadCopyExtension = 'm4a';
+/// Copies are AAC in MP4 with the index first, which every computer player
+/// Mornye uses can start early (AVFoundation plays no Opus in Ogg).
 const linkUploadCopyBitrate = '256k';
 
 /// Formats always lossless.
 const _lossless = {'flac', 'wav', 'aif', 'aiff'};
 
-/// Containers that hold lossy or lossless audio, told apart by codec.
-const _mixed = {'m4a', 'mp4', 'ogg', 'oga'};
+/// Containers that hold lossy or lossless audio, told apart by codec. An
+/// `.mp4` song is left out: its copy would take its name.
+const _mixed = {'m4a', 'ogg', 'oga'};
 
 /// Whether a song with [extension] and [codec] is lossless, so worth
 /// converting: a lossy one would only lose more and shrink little.
@@ -104,6 +103,9 @@ class FFmpegLinkUploadTranscoder implements LinkUploadTranscoder {
 
   @override
   Future<LinkUploadCopy?> convert(File source, String extension) async {
+    if (!_lossless.contains(extension) && !_mixed.contains(extension)) {
+      return null;
+    }
     final probed = await _probe(source.path);
     if (!linkUploadIsLossless(extension, probed.codec)) return null;
     final directory = _temporary ?? Directory.systemTemp;

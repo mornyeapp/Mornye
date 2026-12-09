@@ -469,10 +469,22 @@ class LinkHandoff {
         'check': true,
       }, target ?? this.target),
     );
-    return {
+    bool sendable(int i) => i >= 0 && i < queue.length && phoneFiles[i] != null;
+    final missing = {
       for (final i in _indexes(check, 'missing'))
-        if (i >= 0 && i < queue.length && phoneFiles[i] != null) i,
+        if (sendable(i)) i,
     };
+    // While copies are off, a smaller copy the desktop holds goes again as
+    // the song itself, unless the song has the copies' extension.
+    if (!files!.compresses) {
+      for (final i in _indexes(check, 'copies')) {
+        if (sendable(i) &&
+            phoneFiles[i]!.extension != linkUploadCopyExtension) {
+          missing.add(i);
+        }
+      }
+    }
+    return missing;
   }
 
   Future<LinkHandoffResult> _sendQueue(

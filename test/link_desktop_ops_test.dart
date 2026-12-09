@@ -610,6 +610,63 @@ void main() {
       expect(player.playedQueue!.single.source, '/music/a.flac');
     });
 
+    test('a smaller copy plays only where the song itself is not', () async {
+      const copied = 'cccccccccccccccccccccccccccccccc';
+      final copy = '${dir.path}/$copied.$linkUploadCopyExtension';
+      await File(copy).writeAsBytes([1]);
+      await File(
+        '${dir.path}/$fileId.$linkUploadCopyExtension',
+      ).writeAsBytes([1]);
+      final files = await linkReceivedFiles(dir.path);
+      expect(files[fileId], '${dir.path}/$fileId.flac');
+      expect(files[copied], copy);
+
+      // The check names the entries it would play from a copy.
+      final result = await call(LinkOps.handoffPlay, {
+        'queue': [phoneSong('The song'), phoneSong('A copy', id: copied)],
+        'check': true,
+      });
+      expect(result, {
+        'resolved': 2,
+        'missing': <int>[],
+        'copies': [1],
+      });
+    });
+
+    test('the song on its way wins over a copy received before', () async {
+      final streams = <String, String>{};
+      final arriving = LinkArrivingFiles(
+        register: (path, {required url, required done}) => streams[path] = url,
+      );
+      addTearDown(arriving.close);
+      await File('${dir.path}/$fileId.flac').delete();
+      await File(
+        '${dir.path}/$fileId.$linkUploadCopyExtension',
+      ).writeAsBytes([1]);
+      LinkDesktopOps(
+        player: player,
+        downloads: downloads,
+        downloadItems: () => items,
+        openUrl: (url) async {},
+        index: () => index,
+        desktopName: () => 'Studio',
+        receivedDir: () => received,
+        arriving: arriving,
+      ).register(router);
+
+      await call(LinkOps.handoffPlay, {
+        'queue': [phoneSong('Sent again')],
+        'index': 0,
+        'arriving': [
+          {'name': '$fileId.flac', 'size': 4000000},
+        ],
+      });
+      expect(
+        player.playedQueue!.single.source,
+        '${dir.path}${Platform.pathSeparator}$fileId.flac',
+      );
+    });
+
     test('append queues more songs while that handoff plays', () async {
       final started = await call(LinkOps.handoffPlay, {
         'queue': [

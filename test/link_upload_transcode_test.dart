@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/services/ffmpeg_models.dart';
 import 'package:mornye/services/ffmpeg_probe.dart';
 import 'package:mornye/services/link/features/link_upload_transcode.dart';
+import 'package:mornye/services/link/link_protocol.dart';
 
 void main() {
   late Directory dir;
@@ -97,19 +98,40 @@ void main() {
       },
     );
 
-    test('converts a lossless song to a temporary M4A', () async {
+    test('converts a lossless song to a temporary MP4', () async {
       final runs = <List<String>>[];
       final copy = await transcoder(
         codec: 'flac',
         sampleRate: 96000,
         runs: runs,
       ).convert(await source('a.flac'), 'flac');
-      expect(copy!.extension, 'm4a');
+      expect(copy!.extension, linkUploadCopyExtension);
       expect(copy.file.path, startsWith(dir.path));
-      expect(copy.file.path, endsWith('.m4a'));
+      expect(copy.file.path, endsWith('.$linkUploadCopyExtension'));
       expect(await copy.file.readAsBytes(), [7]);
       expect(runs.single, contains('0:v?'));
       expect(runs.single[runs.single.indexOf('-ar') + 1], '48000');
+    });
+
+    test('an MP3 or an MP4 song is not even probed', () async {
+      final runs = <List<String>>[];
+      var probes = 0;
+      final transcoder = FFmpegLinkUploadTranscoder(
+        temporary: dir,
+        probe: (_) async {
+          probes++;
+          return const PrimaryAudioProperties(codec: 'alac');
+        },
+        run: (arguments) async {
+          runs.add(arguments);
+          return FFmpegResult(success: true, returnCode: 0, output: '');
+        },
+      );
+      // An ALAC song in .mp4 stays lossless: its copy would take its name.
+      expect(await transcoder.convert(await source('a.mp4'), 'mp4'), isNull);
+      expect(await transcoder.convert(await source('a.mp3'), 'mp3'), isNull);
+      expect(probes, 0);
+      expect(runs, isEmpty);
     });
 
     test('leaves a lossy song alone without running FFmpeg', () async {
