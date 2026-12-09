@@ -1,0 +1,208 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:mornye/providers/audiobook_provider.dart';
+import 'package:mornye/providers/extension_provider.dart';
+import 'package:mornye/providers/library_collections_provider.dart';
+import 'package:mornye/providers/podcast_provider.dart';
+import 'package:mornye/providers/radio_provider.dart';
+import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/providers/user_profile_provider.dart';
+import 'package:mornye/services/auto_backup.dart';
+import 'package:mornye/services/backup_service.dart';
+import 'package:mornye/services/history_database.dart';
+import 'package:mornye/services/learning_backup.dart';
+
+/// Reads a provider, as `WidgetRef.read` and `ProviderContainer.read` do.
+typedef BackupProviderReader = T Function<T>(ProviderListenable<T> provider);
+
+/// The live radio lists, followed shows and audiobook folders for a backup,
+/// each under its own key of the backup's data.
+Future<
+  ({
+    Map<String, dynamic> radio,
+    Map<String, dynamic> podcasts,
+    Map<String, dynamic> audiobooks,
+  })
+>
+exportListeningBackup(BackupProviderReader read) async {
+  final books = jsonDecode(
+    await read(audiobooksProvider.notifier).exportJson(),
+  );
+  return (
+    radio: await read(radioProvider.notifier).exportJson(),
+    podcasts: Map<String, dynamic>.from(
+      await read(podcastsProvider.notifier).exportJson(),
+    ),
+    audiobooks: books is Map
+        ? Map<String, dynamic>.from(books)
+        : <String, dynamic>{},
+  );
+}
+
+/// Puts back what [exportListeningBackup] saved; a backup without a part
+/// leaves that part as it is. Returns whether anything was restored.
+Future<bool> restoreListeningBackup(
+  BackupProviderReader read,
+  BackupBundle bundle,
+) async {
+  var restored = false;
+  if (bundle.radio.isNotEmpty) {
+    await read(radioProvider.notifier).restoreFromBackup(bundle.radio);
+    restored = true;
+  }
+  if (bundle.podcasts.isNotEmpty) {
+    await read(podcastsProvider.notifier).restoreFromBackup(bundle.podcasts);
+    restored = true;
+  }
+  if (bundle.audiobooks.isNotEmpty) {
+    await read(
+      audiobooksProvider.notifier,
+    ).restoreFromBackup(bundle.audiobooks);
+    restored = true;
+  }
+  return restored;
+}
+
+/// The categories a backup holds. The defaults are the manual backup's
+/// starting choice, which automatic backups also use.
+class BackupSelection {
+  const BackupSelection({
+    this.settings = true,
+    this.history = true,
+    this.collections = true,
+    this.extensions = true,
+    this.secrets = false,
+    this.listening = true,
+    this.learning = true,
+  });
+
+  /// Settings and the profile.
+  final bool settings;
+  final bool history;
+  final bool collections;
+  final bool extensions;
+
+  /// Extension credentials; only with [extensions].
+  final bool secrets;
+  final bool listening;
+  final bool learning;
+}
+
+/// Writes a backup of [selection] to [outputDirectory] (the app's backups
+/// folder when null) and returns the file.
+Future<File> writeAppBackup(
+  BackupProviderReader read,
+  BackupSelection selection, {
+  Directory? outputDirectory,
+}) async {
+  final settings = selection.settings ? read(settingsProvider).toJson() : null;
+  String? collectionsJson;
+  var covers = <String, Map<String, String>>{};
+  if (selection.collections) {
+    final notifier = read(libraryCollectionsProvider.notifier);
+    collectionsJson = await notifier.exportCollectionsJson();
+    covers = await notifier.exportPlaylistCoverFiles();
+  }
+  final extensions = selection.extensions
+      ? await read(
+          extensionProvider.notifier,
+        ).exportBackup(includeSecrets: selection.secrets)
+      : <String, dynamic>{};
+  final listening = selection.listening
+      ? await exportListeningBackup(read)
+      : null;
+
+  return BackupService.writeBackupArchive(
+    settings: settings,
+    profile: selection.settings ? await read(userProfileProvider.future) : null,
+    includeHistory: selection.history,
+    loadHistoryPage: (limit, offset) =>
+        HistoryDatabase.instance.getAll(limit: limit, offset: offset),
+    collections: const {},
+    collectionsJson: collectionsJson,
+    playlistCoverFiles: covers,
+    extensions: extensions,
+    radio: listening?.radio ?? const {},
+    podcasts: listening?.podcasts ?? const {},
+    audiobooks: listening?.audiobooks ?? const {},
+    writeLearning: selection.learning ? writeLearningBackup : null,
+    outputDirectory: outputDirectory,
+  );
+}
+
+const _lastSuccessKey = 'auto_backup_last_success';
+const _lastAttemptKey = 'auto_backup_last_attempt';
+const _errorKey = 'auto_backup_last_error';
+
+/// The last automatic backup's time or error, kept on this device only.
+class AutoBackupStatusNotifier extends Notifier<AutoBackupStatus> {
+  @override
+  AutoBackupStatus build() {
+    unawaited(load().then((_) {}, onError: (Object _) {}));
+    return const AutoBackupStatus();
+  }
+
+  /// Reads the stored status; a run in progress stays marked.
+  Future<AutoBackupStatus> load() async {
+    final prefs = await SharedPreferences.getInstance();
+    DateTime? time(String key) => DateTime.tryParse(prefs.getString(key) ?? '');
+    final loaded = AutoBackupStatus(
+      lastSuccess: time(_lastSuccessKey),
+      lastAttempt: time(_lastAttemptKey),
+      error: prefs.getString(_errorKey),
+      running: state.running,
+    );
+    state = loaded;
+    return loaded;
+  }
+
+  Future<void> save(AutoBackupStatus status) async {
+    state = status;
+    final prefs = await SharedPreferences.getInstance();
+    Future<void> put(String key, String? value) =>
+        value == null ? prefs.remove(key) : prefs.setString(key, value);
+    await put(_lastSuccessKey, status.lastSuccess?.toIso8601String());
+    await put(_lastAttemptKey, status.lastAttempt?.toIso8601String());
+    await put(_errorKey, status.error);
+  }
+}
+
+final autoBackupStatusProvider =
+    NotifierProvider<AutoBackupStatusNotifier, AutoBackupStatus>(
+      AutoBackupStatusNotifier.new,
+    );
+
+/// Saves automatic backups when due. The shell calls `check()` after
+/// startup and on returning to the foreground.
+final autoBackupRunnerProvider = Provider<AutoBackupRunner>((ref) {
+  final status = ref.read(autoBackupStatusProvider.notifier);
+  return AutoBackupRunner(
+    settings: () {
+      final settings = ref.read(settingsProvider);
+      return (
+        enabled: settings.autoBackupEnabled,
+        frequency: settings.autoBackupFrequency,
+        folder: settings.autoBackupFolder,
+        bookmark: settings.autoBackupFolderBookmark,
+      );
+    },
+    writeBackup: (output) async {
+      // Before startup finishes, an unready store would list no extensions.
+      try {
+        await ref.read(extensionProvider.notifier).ensureInitialized();
+      } catch (_) {}
+      return writeAppBackup(
+        ref.read,
+        const BackupSelection(),
+        outputDirectory: output,
+      );
+    },
+    loadStatus: status.load,
+    saveStatus: status.save,
+  );
+});

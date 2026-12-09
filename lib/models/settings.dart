@@ -307,6 +307,21 @@ class AppSettings {
 
   /// The name [podcastFolder] is shown by.
   final String podcastFolderLabel;
+
+  /// Save a backup to [autoBackupFolder] when one is due.
+  final bool autoBackupEnabled;
+
+  /// How often an automatic backup is due: `daily` or `weekly`.
+  final String autoBackupFrequency;
+
+  /// Where automatic backups go: a folder path or an Android storage tree.
+  final String autoBackupFolder;
+
+  /// The name [autoBackupFolder] is shown by.
+  final String autoBackupFolderLabel;
+
+  /// The iOS security-scoped bookmark of [autoBackupFolder].
+  final String autoBackupFolderBookmark;
   AutoMixOptions get autoMixOptions => AutoMixOptions(
     durationSeconds: autoMixDuration,
     effect: autoMixEffect,
@@ -744,6 +759,11 @@ class AppSettings {
     this.podcastRemovePlayedDownloads = true,
     this.podcastFolder = '',
     this.podcastFolderLabel = '',
+    this.autoBackupEnabled = false,
+    this.autoBackupFrequency = 'daily',
+    this.autoBackupFolder = '',
+    this.autoBackupFolderLabel = '',
+    this.autoBackupFolderBookmark = '',
     this.discordRichPresenceEnabled = false,
     this.usbBitPerfect = false,
     this.usbDirect = false,
@@ -992,6 +1012,11 @@ class AppSettings {
     bool? podcastRemovePlayedDownloads,
     String? podcastFolder,
     String? podcastFolderLabel,
+    bool? autoBackupEnabled,
+    String? autoBackupFrequency,
+    String? autoBackupFolder,
+    String? autoBackupFolderLabel,
+    String? autoBackupFolderBookmark,
     bool? discordRichPresenceEnabled,
     bool? usbBitPerfect,
     bool? usbDirect,
@@ -1208,6 +1233,13 @@ class AppSettings {
           podcastRemovePlayedDownloads ?? this.podcastRemovePlayedDownloads,
       podcastFolder: podcastFolder ?? this.podcastFolder,
       podcastFolderLabel: podcastFolderLabel ?? this.podcastFolderLabel,
+      autoBackupEnabled: autoBackupEnabled ?? this.autoBackupEnabled,
+      autoBackupFrequency: autoBackupFrequency ?? this.autoBackupFrequency,
+      autoBackupFolder: autoBackupFolder ?? this.autoBackupFolder,
+      autoBackupFolderLabel:
+          autoBackupFolderLabel ?? this.autoBackupFolderLabel,
+      autoBackupFolderBookmark:
+          autoBackupFolderBookmark ?? this.autoBackupFolderBookmark,
       discordRichPresenceEnabled:
           discordRichPresenceEnabled ?? this.discordRichPresenceEnabled,
       usbBitPerfect: usbBitPerfect ?? this.usbBitPerfect,

@@ -1446,6 +1446,12 @@ class SettingsSearchCatalog {
            subtitle: l10n.backupImportSectionDescription,
            keywords: const ['restore backup', 'load settings'],
          ),
+         SettingsSearchEntry(
+           icon: Icons.schedule,
+           title: l10n.backupAuto,
+           subtitle: l10n.backupAutoDescription,
+           keywords: const ['automatic backup', 'auto backup', 'reinstall'],
+         ),
        ],
        logs = [
          SettingsSearchEntry(

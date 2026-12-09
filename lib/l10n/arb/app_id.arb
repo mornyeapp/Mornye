@@ -5387,7 +5387,7 @@
   "@backupImportSectionTitle": {
     "description": "Section title for the import/restore card"
   },
-  "backupImportSectionDescription": "Pilih file cadangan untuk memulihkan data Anda. Ini akan mengubah setelan sekarang, histori, dan koleksi di perangkat ini.",
+  "backupImportSectionDescription": "Pilih file cadangan untuk memulihkan data kamu. Ini mengganti setelan dan koleksi sekarang di perangkat ini. Histori download bisa digabungkan atau diganti.",
   "@backupImportSectionDescription": {
     "description": "Description for the restore action"
   },
@@ -11655,6 +11655,26 @@
       }
     }
   },
+  "backupHistoryModeTitle": "Pulihkan histori download",
+  "backupHistoryMerge": "Gabungkan dengan histori sekarang",
+  "backupHistoryReplace": "Ganti histori sekarang",
+  "backupHistoryMergeDescription": "Download kamu tetap ada. Entri yang juga ada di cadangan memakai data dari cadangan.",
+  "backupHistoryReplaceDescription": "Histori download kamu dihapus lalu diganti dengan histori dari cadangan.",
+  "backupAutoSectionTitle": "Cadangan otomatis",
+  "backupAuto": "Cadangkan otomatis",
+  "backupAutoDescription": "Menyimpan cadangan ke folder pilihan kamu. Cadangan di folder di luar aplikasi tetap ada saat aplikasi dihapus atau dipasang ulang.",
+  "backupAutoFolder": "Folder cadangan",
+  "backupAutoFolderNotChosen": "Belum dipilih",
+  "backupAutoFrequency": "Seberapa sering",
+  "backupAutoFrequencyDescription": "3 cadangan otomatis terbaru disimpan dan yang lebih lama dihapus. File lain di folder itu tidak pernah disentuh.",
+  "backupAutoDaily": "Harian",
+  "backupAutoWeekly": "Mingguan",
+  "backupAutoStatus": "Cadangan otomatis terakhir",
+  "backupAutoNever": "Belum ada. Cadangan disimpan saat aplikasi dibuka dan sudah waktunya.",
+  "backupAutoRunning": "Sedang menyimpan cadangan",
+  "backupAutoFailed": "Percobaan terakhir gagal: {reason}",
+  "backupAutoFolderUnavailable": "Percobaan terakhir gagal: folder cadangan tidak bisa dijangkau. Pilih foldernya lagi.",
+  "backupAutoPreviousSuccess": "Cadangan sebelumnya: {time}",
   "libraryFolderCount": "{count, plural, =1{1 folder} other{{count} folder}}",
   "libraryFoldersEmptyTitle": "Belum ada folder",
   "libraryFoldersEmptyMessage": "Unduh lagu atau tambahkan folder musik di setelan Koleksi Lokal untuk menjelajahinya per folder.",

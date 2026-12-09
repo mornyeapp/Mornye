@@ -146,6 +146,10 @@ AppSettings resetInstallationBoundSettings(AppSettings settings) {
     downloadTreeUri: '',
     podcastFolder: '',
     podcastFolderLabel: '',
+    autoBackupEnabled: false,
+    autoBackupFolder: '',
+    autoBackupFolderLabel: '',
+    autoBackupFolderBookmark: '',
     isFirstLaunch: true,
     useAllFilesAccess: false,
     localLibraryEnabled: false,
@@ -503,6 +507,12 @@ class SettingsNotifier extends Notifier<AppSettings> {
       downloadTreeUri: current.downloadTreeUri,
       podcastFolder: current.podcastFolder,
       podcastFolderLabel: current.podcastFolderLabel,
+      // Automatic backups stay as set up on this device, folder grant included.
+      autoBackupEnabled: current.autoBackupEnabled,
+      autoBackupFrequency: current.autoBackupFrequency,
+      autoBackupFolder: current.autoBackupFolder,
+      autoBackupFolderLabel: current.autoBackupFolderLabel,
+      autoBackupFolderBookmark: current.autoBackupFolderBookmark,
       embeddedCoverMaxDimension: _normalizeEmbeddedCoverMaxDimension(
         restored.embeddedCoverMaxDimension,
       ),
@@ -809,6 +819,28 @@ class SettingsNotifier extends Notifier<AppSettings> {
     state.copyWith(
       podcastFolder: folder,
       podcastFolderLabel: folder.isEmpty ? '' : label,
+    ),
+  );
+
+  void setAutoBackupEnabled(bool enabled) =>
+      _commit(state.copyWith(autoBackupEnabled: enabled));
+
+  void setAutoBackupFrequency(String frequency) => _commit(
+    state.copyWith(
+      autoBackupFrequency: frequency == 'weekly' ? 'weekly' : 'daily',
+    ),
+  );
+
+  /// Saves automatic backups to [folder]; [bookmark] is its iOS grant.
+  void setAutoBackupFolder(
+    String folder, {
+    String label = '',
+    String bookmark = '',
+  }) => _commit(
+    state.copyWith(
+      autoBackupFolder: folder,
+      autoBackupFolderLabel: folder.isEmpty ? '' : label,
+      autoBackupFolderBookmark: folder.isEmpty ? '' : bookmark,
     ),
   );
 

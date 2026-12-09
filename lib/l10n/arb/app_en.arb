@@ -1048,6 +1048,96 @@
       }
     }
   },
+  "backupHistoryModeTitle": "Restore download history",
+  "@backupHistoryModeTitle": {
+    "description": "Title of the sheet, shown after confirming a restore, that asks whether to merge or replace the current download history"
+  },
+  "backupHistoryMerge": "Merge with current history",
+  "@backupHistoryMerge": {
+    "description": "Restore: the default choice, which adds the backup's download history to the current one"
+  },
+  "backupHistoryReplace": "Replace current history",
+  "@backupHistoryReplace": {
+    "description": "Restore: choice that clears the current download history and puts the backup's in its place"
+  },
+  "backupHistoryMergeDescription": "Your downloads stay. Entries that are also in the backup take the backup's details.",
+  "@backupHistoryMergeDescription": {
+    "description": "Restore: explanation under Merge with current history"
+  },
+  "backupHistoryReplaceDescription": "Your download history is cleared and the backup's takes its place.",
+  "@backupHistoryReplaceDescription": {
+    "description": "Restore: explanation under Replace current history"
+  },
+  "backupAutoSectionTitle": "Automatic backup",
+  "@backupAutoSectionTitle": {
+    "description": "Backup page: section title for automatic backups saved to a folder"
+  },
+  "backupAuto": "Back up automatically",
+  "@backupAuto": {
+    "description": "Backup page: switch that saves a backup to a chosen folder when one is due"
+  },
+  "backupAutoDescription": "Saves a backup to a folder you choose. Backups in a folder outside the app are kept when the app is removed or reinstalled.",
+  "@backupAutoDescription": {
+    "description": "Explanation under the automatic backup switch"
+  },
+  "backupAutoFolder": "Backup folder",
+  "@backupAutoFolder": {
+    "description": "Backup page: row that chooses the folder automatic backups are saved in; also the folder picker's title"
+  },
+  "backupAutoFolderNotChosen": "Not chosen",
+  "@backupAutoFolderNotChosen": {
+    "description": "Backup page: shown under Backup folder while no folder is chosen"
+  },
+  "backupAutoFrequency": "How often",
+  "@backupAutoFrequency": {
+    "description": "Backup page: title of the Daily and Weekly choice for automatic backups"
+  },
+  "backupAutoFrequencyDescription": "The newest 3 automatic backups are kept and older ones deleted. Other files in the folder are never touched.",
+  "@backupAutoFrequencyDescription": {
+    "description": "Backup page: explanation under the Daily and Weekly choice"
+  },
+  "backupAutoDaily": "Daily",
+  "@backupAutoDaily": {
+    "description": "Backup page: automatic backup once a day"
+  },
+  "backupAutoWeekly": "Weekly",
+  "@backupAutoWeekly": {
+    "description": "Backup page: automatic backup once a week"
+  },
+  "backupAutoStatus": "Last automatic backup",
+  "@backupAutoStatus": {
+    "description": "Backup page: row showing when the last automatic backup was saved, or why it failed"
+  },
+  "backupAutoNever": "None yet. A backup is saved when the app is opened and one is due.",
+  "@backupAutoNever": {
+    "description": "Backup page: shown under Last automatic backup before the first one"
+  },
+  "backupAutoRunning": "Saving a backup now",
+  "@backupAutoRunning": {
+    "description": "Backup page: shown under Last automatic backup while one is being saved"
+  },
+  "backupAutoFailed": "Last try failed: {reason}",
+  "@backupAutoFailed": {
+    "description": "Backup page: shown under Last automatic backup when the last try failed",
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "backupAutoFolderUnavailable": "Last try failed: the backup folder could not be reached. Choose it again.",
+  "@backupAutoFolderUnavailable": {
+    "description": "Backup page: shown under Last automatic backup when the folder was moved, deleted or its access lost"
+  },
+  "backupAutoPreviousSuccess": "Previous backup: {time}",
+  "@backupAutoPreviousSuccess": {
+    "description": "Backup page: second line under a failed try, with the date and time of the last saved automatic backup",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
   "libraryFolderCount": "{count, plural, =1{1 folder} other{{count} folders}}",
   "@libraryFolderCount": {
     "description": "Number of folders inside a Library folder",
@@ -6307,7 +6397,7 @@
   "@backupImportSectionTitle": {
     "description": "Section title for the import/restore card"
   },
-  "backupImportSectionDescription": "Pick a backup file to restore your data. This replaces the current settings, history and library on this device.",
+  "backupImportSectionDescription": "Pick a backup file to restore your data. This replaces the current settings and library on this device. Download history can be merged or replaced.",
   "@backupImportSectionDescription": {
     "description": "Description for the restore action"
   },

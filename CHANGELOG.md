@@ -18,9 +18,11 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Albums play straight through with AutoMix**: When the next song is the next track of the same album, AutoMix leaves it unmixed and it follows the way the album was made, without a gap when *Gapless playback* is on. Other songs still mix. Turn off *Play albums straight through* in the AutoMix settings to mix albums too.
 - **Speed and pitch for each song**: Turn on *Remember for this song* in Speed and pitch and that song plays at its own speed and pitch every time it starts, while other songs keep the usual ones. A pin beside the speed in the player shows a song that has its own. Podcasts and audiobooks get the same switch for a whole show or book.
 - **A see-through player widget on Android**: The home screen widget's settings have a *Transparency* slider. The wallpaper shows through the widget's background while the cover, the text and the buttons stay solid, and a fine edge line keeps its shape. Hold the widget and choose its settings or edit button to set it; *Light* suits a bright wallpaper, *Dark* and *Artwork colors* a dark one. A small widget that its cover fills shows the wallpaper only while a song has no cover.
+- **Automatic backups to a folder you choose**: Turn on *Back up automatically* on the Backup page and pick a folder. Mornye saves a backup there daily or weekly when you open the app, keeps the newest 3 and leaves every other file in the folder alone. A folder outside the app keeps your backups when the app is removed or reinstalled. The page shows when the last backup was saved, or why it failed.
 
 ### Improved
 
+- **Restoring keeps your download history**: When a backup holds download history, you can now merge it with the history already on the device instead of replacing it. Merge is the first choice: your downloads stay, and entries that are also in the backup take the backup's details. *Replace current history* works as before.
 - **Previous and next on smaller player widgets**: The Android widget showed only the play button unless it was about as wide as the screen. It now carries previous, play and next at 3 by 2 and 2 by 2 cells, and at 4 by 2 on launchers with five columns. Only a widget too narrow for three buttons keeps the play button alone.
 
 ## [5.5.1] - 2026-12-06

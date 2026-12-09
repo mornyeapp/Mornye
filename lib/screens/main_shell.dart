@@ -12,6 +12,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/services/saf_migration_prompt_store.dart';
+import 'package:mornye/providers/app_backup_provider.dart';
 import 'package:mornye/providers/download_queue_provider.dart';
 import 'package:mornye/providers/explore_provider.dart';
 import 'package:mornye/providers/extension_auto_update_provider.dart';
@@ -366,6 +367,7 @@ class _MainShellState extends ConsumerState<MainShell>
           await ref.read(podcastRefresherProvider).checkAfterStartup();
         }());
       }
+      unawaited(_autoBackupAfterStartup());
       // Library menus are built synchronously and offer an upload only once
       // the writable connections are known.
       ref.read(networkUploadConnectionsProvider);
@@ -404,6 +406,16 @@ class _MainShellState extends ConsumerState<MainShell>
     }
   }
 
+  /// Saves a due automatic backup once the settings are loaded, off the
+  /// startup path.
+  Future<void> _autoBackupAfterStartup() async {
+    try {
+      await ref.read(settingsProvider.notifier).ensureLoaded();
+    } catch (_) {}
+    if (!mounted) return;
+    await ref.read(autoBackupRunnerProvider).check();
+  }
+
   void _onUsbAudioStatusChanged() {
     if (usbAudioStatus.value.reason == 'active') {
       _usbVolumeWarningShown = false;
@@ -433,6 +445,7 @@ class _MainShellState extends ConsumerState<MainShell>
       if (ref.read(settingsProvider).usesBuiltInPlayer) {
         unawaited(ref.read(podcastRefresherProvider).checkOnResume());
       }
+      unawaited(ref.read(autoBackupRunnerProvider).check());
     } else if (state == AppLifecycleState.paused) {
       unawaited(
         ref.read(musicPlayerRuntimeProvider).handler?.persistCurrentSession(),
