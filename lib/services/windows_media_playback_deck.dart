@@ -234,6 +234,15 @@ class DolbyDecoderMissing implements Exception {
       'Only some PC makers install one with their Dolby software.';
 }
 
+/// libmpv still held the output in exclusive mode when the Windows engine
+/// was to take it, so the song plays through libmpv this time.
+class WindowsOutputBusy implements Exception {
+  const WindowsOutputBusy();
+
+  @override
+  String toString() => 'libmpv still holds the output device.';
+}
+
 /// A failure the Windows media engine reported after its source loaded.
 class WindowsMediaPlaybackException implements Exception {
   const WindowsMediaPlaybackException(this.message, {this.errorCode});
@@ -288,9 +297,14 @@ class WindowsMediaPlaybackDeck implements PlaybackDeck {
 
   final String playerId;
 
-  /// Runs before this deck takes the output. libmpv, which may have held the
-  /// device in exclusive mode, closes it only once idle after it stops.
-  final Future<void> Function()? beforeOutput;
+  /// Runs before this deck takes the output while exclusive output is on:
+  /// libmpv closes the device only once idle after it stops. False when it
+  /// still held it at the deadline.
+  final Future<bool> Function()? beforeOutput;
+
+  /// libmpv still held the device when [configureOutput] stopped waiting, so
+  /// the next source fails with [WindowsOutputBusy].
+  bool _outputBusy = false;
 
   final _states = StreamController<PlaybackDeckState>.broadcast();
   final _durations = StreamController<Duration>.broadcast();
@@ -449,12 +463,15 @@ class WindowsMediaPlaybackDeck implements PlaybackDeck {
   @override
   Future<void> configureOutput() async {
     if (_disposed) return;
+    _outputBusy = false;
     // Dolby songs play through the Windows mixer, never in exclusive mode.
     if (playbackExclusiveOutput.value) {
       playbackExclusiveStatus.value = ExclusiveOutputStatus.pending;
+      final closed = await beforeOutput?.call() ?? true;
+      if (_disposed) return;
+      _outputBusy = !closed;
+      if (_outputBusy) return;
     }
-    await beforeOutput?.call();
-    if (_disposed) return;
     await _ensureCreated();
   }
 
@@ -498,6 +515,10 @@ class WindowsMediaPlaybackDeck implements PlaybackDeck {
   }) => _load(path, isLocal: true);
 
   Future<void> _load(String uri, {required bool isLocal}) async {
+    if (_outputBusy) {
+      _outputBusy = false;
+      throw const WindowsOutputBusy();
+    }
     await stop();
     if (_disposed) return;
     final token = ++_token;
@@ -687,6 +708,10 @@ class WindowsDolbyEngineDeck extends SwitchingPlaybackDeck {
   /// The source loading now, for [alternateUnavailable].
   String? _loading;
 
+  /// The source loading now whose device libmpv still held: it plays
+  /// through libmpv this time and is offered to Windows again later.
+  String? _outputBusy;
+
   Future<_WindowsAudioRoute> _classify(
     String location, {
     required bool network,
@@ -756,10 +781,16 @@ class WindowsDolbyEngineDeck extends SwitchingPlaybackDeck {
   bool wantsAlternate(DeckSource? source) =>
       source != null &&
       _engineWanted &&
+      source.location != _outputBusy &&
       _routes[source.location] == _WindowsAudioRoute.windows;
 
   @override
   bool alternateUnavailable(Object error) {
+    if (error is WindowsOutputBusy) {
+      _outputBusy = _loading;
+      _log.w('libmpv still held the output; playing this song through it');
+      return true;
+    }
     if (error is MissingPluginException) {
       WindowsMediaPlaybackDeck.markUnavailable();
       return true;
@@ -794,6 +825,7 @@ class WindowsDolbyEngineDeck extends SwitchingPlaybackDeck {
   }) async {
     await _checkDecodable(path, network: false);
     _loading = path;
+    _outputBusy = null;
     return super.setFileSource(
       path,
       preferBitPerfect: preferBitPerfect,
@@ -811,6 +843,7 @@ class WindowsDolbyEngineDeck extends SwitchingPlaybackDeck {
   Future<void> setNetworkSource(String url, {bool arriving = false}) async {
     await _checkDecodable(url, network: true);
     _loading = url;
+    _outputBusy = null;
     return super.setNetworkSource(url, arriving: arriving);
   }
 
