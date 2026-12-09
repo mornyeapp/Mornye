@@ -37,6 +37,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Songs keep playing while lyrics are saved on Android**: Saving online lyrics into the file of the playing song, in a folder you chose, could stop playback. The lyrics are now written without interrupting it, and a paused song gets them even after the app restarts.
 - **Downloads and playback on a computer**: Songs downloaded to a network share land in their album folder on the share, downloads to FAT and exFAT drives finish, and the folder picker opens even when the last folder can no longer be reached. A song on a share that cannot be reached is skipped and stays in the queue.
 - **Old MP3 tags in Cyrillic and Western European letters**: Tags saved in older text encodings now show the right letters instead of garbled ones.
+- **Accents in song and album names**: Names whose files store an accent apart from its letter, as some taggers do, now show the accented letter instead of a loose mark beside it. Thanks @juanov1308-alt.
 - **Background work on newer Android versions**: When Android ends the time it allows for background work, Mornye now stops that work at once instead of being closed by the system.
 - **Wired connections with Wi-Fi only downloads**: A computer connected by cable no longer holds downloads back while *Wi-Fi only* is on.
 - **Songs sent over Link**: A song received over Link is now named and placed by the receiving device's own folder and file name settings.
