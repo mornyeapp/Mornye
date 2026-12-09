@@ -127,11 +127,12 @@ void main() {
       await server.close();
     });
 
-    Future<Uri> play() async {
+    Future<Uri> play({bool playback = true}) async {
       final song = SubsonicSong(server.song);
       final url = Uri.parse(
         await storage.resolve(
           NetworkStorageService.source('fixture', song.path),
+          playback: playback,
         ),
       );
       final http = HttpClient();
@@ -161,6 +162,17 @@ void main() {
       );
       expect(asked.queryParameters['format'], codec);
       expect(asked.queryParameters['maxBitRate'], '128');
+    });
+
+    test('reads other than playback get the original file', () async {
+      mobile = true;
+      final url = await play(playback: false);
+      expect(url.path, endsWith('.flac'));
+      final asked = server.requests.lastWhere(
+        (uri) => uri.path.contains('stream'),
+      );
+      expect(asked.queryParameters['format'], 'raw');
+      expect(asked.queryParameters, isNot(contains('maxBitRate')));
     });
   });
 }

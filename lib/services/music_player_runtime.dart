@@ -320,7 +320,7 @@ class PlaybackDependencies {
   static Future<Map<String, dynamic>> _readNetworkMetadata(String source) =>
       NetworkMetadataService.instance.read(source);
   static Future<String> _resolveNetworkSource(String source) =>
-      NetworkStorageService.instance.resolve(source);
+      NetworkStorageService.instance.resolve(source, playback: true);
   static Future<String?> _offlineCopy(String source) async {
     final row = await HistoryDatabase.instance.findOfflineCopy(source);
     final path = row?['filePath'] as String?;

@@ -728,7 +728,9 @@ class NetworkStorageService {
     }
   }
 
-  Future<String> resolve(String source) async {
+  /// A loopback URL for [source]. Only [playback] gets the connection's
+  /// stream quality; analysis, probes and external apps read the original.
+  Future<String> resolve(String source, {bool playback = false}) async {
     final (:host, :path) = _sourceParts(source);
     if (virtualFor(host) case final virtual?) {
       return virtual.resolve(host, path);
@@ -757,7 +759,9 @@ class NetworkStorageService {
     // A Subsonic song streams at the quality of the network it starts on;
     // its route keeps it, so a seek asks the same copy.
     var kbps = 0;
-    if (c.protocol == NetworkProtocol.subsonic &&
+    if (playback &&
+        c.protocol == NetworkProtocol.subsonic &&
+        (c.streamWifiKbps > 0 || c.streamMobileKbps > 0) &&
         path.startsWith('subsonic/song/')) {
       kbps = c.streamKbps(mobile: await _mobileData());
       suffix = networkStreamSuffix(kbps: kbps, suffix: suffix);
