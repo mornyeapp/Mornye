@@ -12262,7 +12262,7 @@
   "networkUploadNoSongs": "Tidak ada lagu yang tersimpan di perangkat ini dalam pilihan ini.",
   "windowsDolbyEngine": "Dolby Atmos lewat Windows",
   "windowsDolbyEngineDescription": "Putar lagu Dolby (E-AC-3 dan AC-4) lewat dekoder Dolby milik Windows, yang mempertahankan Dolby Atmos untuk format suara spasial yang dipilih di setelan suara Windows. Windows menyertakan dekoder E-AC-3; dekoder AC-4 hanya ada di PC yang dipasangi oleh pembuatnya. Equalizer, kecepatan, dan nada tidak berlaku untuk lagu tersebut. Berlaku mulai lagu berikutnya.",
-  "windowsDolbyEngineExclusive": "Output eksklusif sedang hidup, jadi lagu Dolby diputar lewat mesin aplikasi sendiri tanpa Atmos.",
+  "windowsDolbyEngineExclusive": "Output eksklusif sedang hidup: lagu lain diputar dalam mode eksklusif, dan Mornye melepas perangkat selama lagu Dolby diputar lewat Windows dengan Atmos.",
   "windowsDolbyEac3Supported": "E-AC-3: didukung di PC ini.",
   "windowsDolbyEac3Missing": "E-AC-3: tidak ada dekoder di PC ini. Windows edisi N membutuhkan Media Feature Pack.",
   "windowsDolbyAc4Supported": "AC-4: didukung di PC ini.",
