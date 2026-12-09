@@ -167,6 +167,94 @@ void main() {
     expect(_gaplessDecks, isEmpty);
   });
 
+  group('albums played straight through with AutoMix on', () {
+    PlayableMedia albumSong(String id, int track) => PlayableMedia(
+      id: id,
+      source: '/$id.flac',
+      title: id,
+      artist: 'Artist',
+      album: 'Album',
+      trackNumber: track,
+    );
+
+    Future<void> playNearTheEnd(List<PlayableMedia> songs) async {
+      await handler.setQueueAndPlay(songs);
+      await _until(() => handler.mediaItem.value?.duration != null);
+      await handler.seek(const Duration(seconds: 45));
+    }
+
+    setUp(() {
+      setGaplessEnabled(true);
+      setAutoMixEnabled(true);
+    });
+
+    test('the next track of the album plays gapless, unmixed', () async {
+      await playNearTheEnd([albumSong('a1', 1), albumSong('a2', 2)]);
+      await _until(() => _gaplessDecks.length == 1);
+      final next = _gaplessDecks.single;
+      await _until(() => native.sources[next] == '/a2.flac');
+      expect(analyzer.calls, isEmpty);
+
+      await native.complete('music-player');
+      await _until(() => handler.mediaItem.value?.id == 'a2');
+      expect(native.playing, {next});
+      expect(native.live, {next});
+      expect(analyzer.calls, isEmpty);
+    });
+
+    test('a song out of album order is left to AutoMix', () async {
+      await playNearTheEnd([albumSong('a1', 1), albumSong('a3', 3)]);
+      await _until(() => analyzer.calls.length >= 2);
+      expect(_gaplessDecks, isEmpty);
+    });
+
+    test('turned off, AutoMix mixes the album as before', () async {
+      setAutoMixAlbumsStraight(false);
+      await playNearTheEnd([albumSong('a1', 1), albumSong('a2', 2)]);
+      await _until(() => analyzer.calls.length >= 2);
+      expect(_gaplessDecks, isEmpty);
+    });
+
+    test('turning it on drops a prepared mix for gapless playback', () async {
+      setAutoMixAlbumsStraight(false);
+      await playNearTheEnd([albumSong('a1', 1), albumSong('a2', 2)]);
+      await _until(() => native.live.any((id) => id.startsWith('music-mix-')));
+
+      setAutoMixAlbumsStraight(true);
+      await _until(() => !native.live.any((id) => id.startsWith('music-mix-')));
+      await _until(() => _gaplessDecks.length == 1);
+      expect(native.playing, {'music-player'});
+      expect(handler.mediaItem.value?.id, 'a1');
+    });
+
+    test('the boundary after the album mixes again', () async {
+      await playNearTheEnd([
+        albumSong('a1', 1),
+        albumSong('a2', 2),
+        const PlayableMedia(
+          id: 'other',
+          source: '/other.flac',
+          title: 'Other',
+          artist: 'Someone',
+          album: 'Another',
+          trackNumber: 3,
+        ),
+      ]);
+      await _until(() => _gaplessDecks.length == 1);
+      await native.complete('music-player');
+      await _until(() => handler.mediaItem.value?.id == 'a2');
+      // A 60 s song is inside AutoMix's lead from its start.
+      await _until(() => analyzer.calls.length >= 2);
+      expect(analyzer.calls.take(2), ['/a2.flac', '/other.flac']);
+      // The playing deck and the mix standby; no gapless deck is prepared.
+      expect(native.live, hasLength(2));
+      expect(
+        native.live.where((id) => !native.playing.contains(id)).single,
+        startsWith('music-mix-'),
+      );
+    });
+  });
+
   test('a song far from its end does not load the next one', () async {
     setGaplessEnabled(true);
     await handler.setQueueAndPlay(_tracks);

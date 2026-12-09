@@ -305,6 +305,8 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
     final accessibleNavigation = MediaQuery.accessibleNavigationOf(context);
     final autoMixActive =
         settings.autoMix && !(isDesktopPlatform && settings.exclusiveOutput);
+    // With AutoMix on, gapless joins only an album's songs played straight.
+    final gaplessApplies = !autoMixActive || settings.autoMixAlbumsStraight;
     // Linux opens a chosen ALSA device; the other desktops use the default.
     final linuxDevice =
         settings.exclusiveOutput &&
@@ -487,13 +489,15 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
                     context.l10n.gaplessPlaybackDescription,
                     if (settings.usbBitPerfect)
                       context.l10n.playbackOffWhileBitPerfect
+                    else if (autoMixActive && settings.autoMixAlbumsStraight)
+                      context.l10n.gaplessPlaybackAutoMixAlbums
                     else if (autoMixActive)
                       context.l10n.skipSilenceAutoMix,
                   ].join('\n\n'),
-                  value: settings.gaplessPlayback && !autoMixActive,
+                  value: settings.gaplessPlayback && gaplessApplies,
                   enabled:
                       settings.playerMode == 'internal' &&
-                      !autoMixActive &&
+                      gaplessApplies &&
                       !settings.usbBitPerfect,
                   onChanged: (value) => ref
                       .read(settingsProvider.notifier)

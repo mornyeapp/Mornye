@@ -13213,6 +13213,18 @@
   "autoMixMatchingMoreHint": "Also songs with a less clear beat",
   "autoMixMatchingMost": "Most often",
   "autoMixMatchingMostHint": "As many songs as possible. A mix can sometimes sound off.",
+  "autoMixAlbumsStraight": "Play albums straight through",
+  "@autoMixAlbumsStraight": {
+    "description": "AutoMix setting switch: the next song of the same album, in track order, follows without a mix"
+  },
+  "autoMixAlbumsStraightDescription": "The next song of the same album follows without a mix, as on the album.",
+  "@autoMixAlbumsStraightDescription": {
+    "description": "Subtitle of the Play albums straight through switch"
+  },
+  "gaplessPlaybackAutoMixAlbums": "While AutoMix is on, used between the songs of an album that plays straight through.",
+  "@gaplessPlaybackAutoMixAlbums": {
+    "description": "Added to the Gapless playback subtitle while AutoMix is on and albums play straight through, the only time gapless then applies"
+  },
   "autoMixMixing": "Mixing",
   "autoMixCrossfading": "Crossfade",
   "playbackAutomation": "Automatic playback",

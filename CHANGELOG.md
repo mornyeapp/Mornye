@@ -11,6 +11,12 @@ first: the dialog stops at 2000 characters in versions before 5.4.5 and at
 Versions 4.9.7 to 5.4.0 have their notes on the
 [releases page](https://github.com/mornyeapp/Mornye/releases).
 
+## [5.5.2] - Unreleased
+
+### Added
+
+- **Albums play straight through with AutoMix**: When the next song is the next track of the same album, AutoMix leaves it unmixed and it follows the way the album was made, without a gap when *Gapless playback* is on. Other songs still mix. Turn off *Play albums straight through* in the AutoMix settings to mix albums too.
+
 ## [5.5.1] - 2026-12-06
 
 ### Added

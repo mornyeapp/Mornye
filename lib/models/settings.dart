@@ -257,6 +257,10 @@ class AppSettings {
   @JsonKey(unknownEnumValue: AutoMixMatching.standard)
   final AutoMixMatching autoMixMatching;
 
+  /// The next track of the same album follows without a mix, gapless when
+  /// [gaplessPlayback] is on.
+  final bool autoMixAlbumsStraight;
+
   /// Playback speed for every song, from [minPlaybackSpeed] to
   /// [maxPlaybackSpeed]; 1 is normal.
   @JsonKey(fromJson: playbackSpeedFromJson)
@@ -726,6 +730,7 @@ class AppSettings {
     this.autoMixEcho = false,
     this.autoMixLowPass = false,
     this.autoMixMatching = AutoMixMatching.standard,
+    this.autoMixAlbumsStraight = true,
     this.playbackSpeed = 1,
     this.playbackKeepPitch = true,
     this.playbackPitch = 0,
@@ -973,6 +978,7 @@ class AppSettings {
     bool? autoMixEcho,
     bool? autoMixLowPass,
     AutoMixMatching? autoMixMatching,
+    bool? autoMixAlbumsStraight,
     double? playbackSpeed,
     bool? playbackKeepPitch,
     double? playbackPitch,
@@ -1185,6 +1191,8 @@ class AppSettings {
       autoMixEcho: autoMixEcho ?? this.autoMixEcho,
       autoMixLowPass: autoMixLowPass ?? this.autoMixLowPass,
       autoMixMatching: autoMixMatching ?? this.autoMixMatching,
+      autoMixAlbumsStraight:
+          autoMixAlbumsStraight ?? this.autoMixAlbumsStraight,
       playbackSpeed: playbackSpeed ?? this.playbackSpeed,
       playbackKeepPitch: playbackKeepPitch ?? this.playbackKeepPitch,
       playbackPitch: playbackPitch ?? this.playbackPitch,

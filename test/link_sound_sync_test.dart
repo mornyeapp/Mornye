@@ -637,8 +637,8 @@ void main() {
             .setEnabled(true);
         await _eventually(() => phone.access.presets.containsKey('Desk'));
         expect(desk.access.presets.keys, unorderedEquals(['Phone', 'Desk']));
-        // One preset and the nine settings.
-        expect(client.posts.single['items'], hasLength(10));
+        // One preset and the ten settings.
+        expect(client.posts.single['items'], hasLength(11));
         expect(desk.container.read(_notified), greaterThan(0));
 
         // A desktop edit arrives after its notice.
@@ -780,6 +780,7 @@ void main() {
         setting(LinkSoundSettingKeys.autoMixDuration, 12),
         setting(LinkSoundSettingKeys.autoMixLowPass, true),
         setting(LinkSoundSettingKeys.autoMixMatching, 'more'),
+        setting(LinkSoundSettingKeys.autoMixAlbumsStraight, false),
       ]);
       final presets = container.read(equalizerProvider).presets;
       expect(presets.map((preset) => preset.name), ['Second', 'Third']);
@@ -793,6 +794,7 @@ void main() {
       expect(settings.autoMixDuration, 12);
       expect(settings.autoMixLowPass, isTrue);
       expect(settings.autoMixMatching, AutoMixMatching.more);
+      expect(settings.autoMixAlbumsStraight, isFalse);
       // The curve playing now is not touched.
       expect(container.read(equalizerProvider).settings.gains, everyElement(0));
 

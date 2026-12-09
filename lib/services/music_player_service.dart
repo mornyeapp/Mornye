@@ -401,9 +401,15 @@ class MusicPlayerHandler extends BaseAudioHandler
         previous.exclusiveOutput != settings.exclusiveOutput ||
         engineChanged) {
       unawaited(_autoMix.cancel());
+    } else if (previous.autoMixAlbumsStraight !=
+            settings.autoMixAlbumsStraight &&
+        !_autoMix.crossfading) {
+      // A mix under way finishes; the next boundary follows the new choice.
+      unawaited(_autoMix.cancel());
     }
     if (previous.gaplessPlayback != settings.gaplessPlayback ||
         previous.autoMix != settings.autoMix ||
+        previous.autoMixAlbumsStraight != settings.autoMixAlbumsStraight ||
         previous.usbBitPerfect != settings.usbBitPerfect ||
         previous.exclusiveOutput != settings.exclusiveOutput ||
         engineChanged) {

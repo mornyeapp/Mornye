@@ -324,6 +324,10 @@ void setAutoMixOptions(AutoMixOptions options) => musicPlayerRuntime.configure(
   ),
 );
 
+void setAutoMixAlbumsStraight(bool enabled) => musicPlayerRuntime.configure(
+  musicPlayerRuntime.settings.copyWith(autoMixAlbumsStraight: enabled),
+);
+
 void setGaplessEnabled(bool enabled) => musicPlayerRuntime.configure(
   musicPlayerRuntime.settings.copyWith(gaplessPlayback: enabled),
 );
@@ -365,6 +369,7 @@ void _setUpPlayer() {
   );
   setAutoMixEnabled(false);
   setAutoMixOptions(const AutoMixOptions());
+  setAutoMixAlbumsStraight(true);
   // Gapless tests opt in; others keep the ordinary transition.
   setGaplessEnabled(false);
   setUsbBitPerfectEnabled(false);

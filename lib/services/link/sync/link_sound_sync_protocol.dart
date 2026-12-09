@@ -212,6 +212,7 @@ abstract final class LinkSoundSettingKeys {
   static const autoMixEcho = 'autoMixEcho';
   static const autoMixLowPass = 'autoMixLowPass';
   static const autoMixMatching = 'autoMixMatching';
+  static const autoMixAlbumsStraight = 'autoMixAlbumsStraight';
 
   static const all = {
     normalizationPreamp,
@@ -223,6 +224,7 @@ abstract final class LinkSoundSettingKeys {
     autoMixEcho,
     autoMixLowPass,
     autoMixMatching,
+    autoMixAlbumsStraight,
   };
 }
 
@@ -248,6 +250,7 @@ Map<String, Object> linkSoundSettingValues(AppSettings settings) => {
   LinkSoundSettingKeys.autoMixEcho: settings.autoMixEcho,
   LinkSoundSettingKeys.autoMixLowPass: settings.autoMixLowPass,
   LinkSoundSettingKeys.autoMixMatching: settings.autoMixMatching.name,
+  LinkSoundSettingKeys.autoMixAlbumsStraight: settings.autoMixAlbumsStraight,
 };
 
 /// [value] for setting [key] as this app stores it, or null when it is not
@@ -268,7 +271,8 @@ Object? linkSoundSettingValue(String key, Object? value) => switch (key) {
     value,
   ),
   LinkSoundSettingKeys.autoMixEcho ||
-  LinkSoundSettingKeys.autoMixLowPass when value is bool => value,
+  LinkSoundSettingKeys.autoMixLowPass ||
+  LinkSoundSettingKeys.autoMixAlbumsStraight when value is bool => value,
   LinkSoundSettingKeys.autoMixMatching when value is String =>
     AutoMixMatching.values.any((level) => level.name == value) ? value : null,
   _ => null,

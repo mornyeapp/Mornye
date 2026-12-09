@@ -758,6 +758,8 @@ class SettingsSearchCatalog {
                'echo',
                'filter',
                'speed',
+               'album',
+               'straight',
              ],
            ),
            if (androidAudio) ...[

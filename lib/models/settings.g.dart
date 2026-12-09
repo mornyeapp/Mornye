@@ -77,6 +77,7 @@ AppSettings _$AppSettingsFromJson(Map<String, dynamic> json) => AppSettings(
         unknownValue: AutoMixMatching.standard,
       ) ??
       AutoMixMatching.standard,
+  autoMixAlbumsStraight: json['autoMixAlbumsStraight'] as bool? ?? true,
   playbackSpeed: json['playbackSpeed'] == null
       ? 1
       : playbackSpeedFromJson(json['playbackSpeed']),
@@ -366,6 +367,7 @@ Map<String, dynamic> _$AppSettingsToJson(
   'autoMixEcho': instance.autoMixEcho,
   'autoMixLowPass': instance.autoMixLowPass,
   'autoMixMatching': _$AutoMixMatchingEnumMap[instance.autoMixMatching]!,
+  'autoMixAlbumsStraight': instance.autoMixAlbumsStraight,
   'playbackSpeed': instance.playbackSpeed,
   'playbackKeepPitch': instance.playbackKeepPitch,
   'playbackPitch': instance.playbackPitch,

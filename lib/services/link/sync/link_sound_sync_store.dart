@@ -474,6 +474,10 @@ class LinkSoundProviderAccess implements LinkSoundSettingsAccess {
         if (level.name == name) notifier.setAutoMixMatching(level);
       }
     }
+    if (value<bool>(LinkSoundSettingKeys.autoMixAlbumsStraight)
+        case final straight?) {
+      notifier.setAutoMixAlbumsStraight(straight);
+    }
   }
 }
 

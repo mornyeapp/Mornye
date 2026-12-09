@@ -6,6 +6,7 @@ import 'package:mornye/services/cover_store.dart';
 import 'package:mornye/services/media_kind.dart';
 import 'package:mornye/services/music_player_runtime.dart';
 import 'package:mornye/services/playback_metadata.dart';
+import 'package:mornye/services/sqlite_helpers.dart' show libraryAlbumKey;
 import 'package:mornye/utils/file_access.dart' show isContentUri;
 import 'package:mornye/utils/int_utils.dart';
 import 'package:mornye/utils/ios_container_paths.dart';
@@ -18,6 +19,13 @@ class PlayableMedia {
   final String title;
   final String artist;
   final String album;
+
+  /// The album's credit when its tags name one; [artist] otherwise.
+  final String? albumArtist;
+
+  /// Position on its album, from the tags; null or 0 when unknown.
+  final int? trackNumber;
+  final int? discNumber;
   final String? artUri;
   final String? networkArtworkSource;
   final Duration? duration;
@@ -43,6 +51,9 @@ class PlayableMedia {
     required this.title,
     required this.artist,
     this.album = '',
+    this.albumArtist,
+    this.trackNumber,
+    this.discNumber,
     this.artUri,
     this.networkArtworkSource,
     this.duration,
@@ -69,6 +80,9 @@ class PlayableMedia {
           title: title,
           artist: artist,
           album: album,
+          albumArtist: albumArtist,
+          trackNumber: trackNumber,
+          discNumber: discNumber,
           artUri: artUri,
           networkArtworkSource: networkArtworkSource,
           duration: duration,
@@ -100,6 +114,10 @@ class PlayableMedia {
     'title': title,
     'artist': artist,
     'album': album,
+    if (albumArtist != null && albumArtist!.isNotEmpty)
+      'albumArtist': albumArtist,
+    if (trackNumber != null && trackNumber! > 0) 'trackNumber': trackNumber,
+    if (discNumber != null && discNumber! > 0) 'discNumber': discNumber,
     if (artUri != null && artUri!.isNotEmpty && networkArtworkSource == null)
       'artUri': artUri,
     if (networkArtworkSource != null)
@@ -147,6 +165,9 @@ class PlayableMedia {
       title: json['title'] as String? ?? '',
       artist: json['artist'] as String? ?? '',
       album: json['album'] as String? ?? '',
+      albumArtist: json['albumArtist'] as String?,
+      trackNumber: readPositiveInt(json['trackNumber']),
+      discNumber: readPositiveInt(json['discNumber']),
       artUri: artwork,
       networkArtworkSource: json['networkArtworkSource'] as String?,
       duration: (durationMs != null && durationMs > 0)
@@ -252,6 +273,9 @@ PlayableMedia playableFromTrack(Track track, String path) {
     title: track.name,
     artist: track.artistName,
     album: track.albumName,
+    albumArtist: track.albumArtist,
+    trackNumber: track.trackNumber,
+    discNumber: track.discNumber,
     artUri: !CoverStore.fetches(cover)
         ? normalizeArtUri(cover)
         : path.startsWith('network://')
@@ -271,6 +295,9 @@ PlayableMedia playableFromHistory(DownloadHistoryItem item) {
     title: item.trackName,
     artist: item.artistName,
     album: item.albumName,
+    albumArtist: item.albumArtist,
+    trackNumber: item.trackNumber,
+    discNumber: item.discNumber,
     artUri: (item.coverUrl != null && item.coverUrl!.trim().isNotEmpty)
         ? item.coverUrl
         : null,
@@ -293,6 +320,9 @@ PlayableMedia playableFromLocal(LocalLibraryItem item) {
     title: item.trackName,
     artist: item.artistName,
     album: item.albumName,
+    albumArtist: item.albumArtist,
+    trackNumber: item.trackNumber,
+    discNumber: item.discNumber,
     artUri: normalizeArtUri(item.coverPath ?? ''),
     duration: (item.duration != null && item.duration! > 0)
         ? Duration(seconds: item.duration!)
@@ -304,4 +334,25 @@ PlayableMedia playableFromLocal(LocalLibraryItem item) {
     explicit: item.explicit,
     genre: item.genre,
   );
+}
+
+/// Whether [next] is the song after [current] on one album: the Library's
+/// album identity, then the next track of the disc or the first of the next.
+/// A song without a track number or album name never continues one.
+bool continuesAlbum(PlayableMedia current, PlayableMedia next) {
+  if (!current.kind.isSong || !next.kind.isSong) return false;
+  final track = current.trackNumber ?? 0;
+  final nextTrack = next.trackNumber ?? 0;
+  if (track <= 0 || nextTrack <= 0 || current.album.trim().isEmpty) {
+    return false;
+  }
+  if (libraryAlbumKey(current.album, current.albumArtist, current.artist) !=
+      libraryAlbumKey(next.album, next.albumArtist, next.artist)) {
+    return false;
+  }
+  // An untagged disc is the first.
+  final disc = (current.discNumber ?? 0) > 0 ? current.discNumber! : 1;
+  final nextDisc = (next.discNumber ?? 0) > 0 ? next.discNumber! : 1;
+  if (nextDisc == disc) return nextTrack == track + 1;
+  return nextDisc == disc + 1 && nextTrack == 1;
 }

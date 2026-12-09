@@ -4,7 +4,8 @@ part of 'music_player_service.dart';
 /// on a second deck shortly before the current one ends and starts it the
 /// moment the current one completes,
 /// chained natively where the engine can (see [PlaybackDeck.setNextDeck]).
-/// AutoMix replaces it while on. Repeat one and USB output
+/// AutoMix replaces it while on, except before the next track of the same
+/// album ([_MusicAutoMix.playsAlbumStraight]). Repeat one and USB output
 /// keep the ordinary transition, which loads the next song after the end.
 class _MusicGapless {
   _MusicGapless(this.handler);
@@ -38,7 +39,10 @@ class _MusicGapless {
     final cue = handler._playsCueTrack;
     return settings.gaplessPlayback &&
         !handler._cast.active &&
-        (!settings.autoMix || playbackExclusiveOutput.value || cue) &&
+        (!settings.autoMix ||
+            playbackExclusiveOutput.value ||
+            cue ||
+            _albumStraight) &&
         !settings.usbBitPerfect &&
         // Exclusive devices must be fed by their existing output instance.
         (!playbackExclusiveOutput.value || _canQueue || cue) &&
@@ -49,6 +53,11 @@ class _MusicGapless {
         !handler._sleepAtEndOfSong &&
         handler._repeatMode != AudioServiceRepeatMode.one;
   }
+
+  /// AutoMix skips the next track of the same album; it joins here once a
+  /// mix under way has finished.
+  bool get _albumStraight =>
+      !handler._autoMix.crossfading && handler._autoMix.playsAlbumStraight;
 
   bool get _canQueue =>
       handler._player is QueuedPlaybackDeck &&

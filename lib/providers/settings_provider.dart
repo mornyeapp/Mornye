@@ -765,6 +765,9 @@ class SettingsNotifier extends Notifier<AppSettings> {
   void setAutoMixMatching(AutoMixMatching matching) =>
       _commit(state.copyWith(autoMixMatching: matching));
 
+  void setAutoMixAlbumsStraight(bool enabled) =>
+      _commit(state.copyWith(autoMixAlbumsStraight: enabled));
+
   void setPlaybackSpeed(double speed) =>
       _commit(state.copyWith(playbackSpeed: playbackSpeedFromJson(speed)));
 
