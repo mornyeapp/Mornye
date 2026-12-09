@@ -230,7 +230,9 @@ void main() {
       await tester.tap(find.text('Subsonic').last);
       await tester.pumpAndSettle();
       expect(find.text('Encrypt connection (SMB3)'), findsNothing);
-      expect(find.byType(SettingsFormPopUp), findsNWidgets(2));
+      // Protocol, sign-in, and the Wi-Fi and mobile data stream qualities.
+      expect(find.byType(SettingsFormPopUp), findsNWidgets(4));
+      expect(find.text('On mobile data'), findsOneWidget);
 
       // Required fields still validate, and Cancel leaves without edits.
       await tester.tap(save);
@@ -275,6 +277,52 @@ void main() {
     expect(find.byType(NetworkDesktopRow), findsNothing);
     expect(find.byType(NetworkDesktopHeader), findsNothing);
     expect(find.byType(SettingsGroup), findsWidgets);
+  });
+
+  testWidgets('a Mornye Link computer has its streaming quality edited', (
+    tester,
+  ) async {
+    final service = _NetworkFixture();
+    await service.save(
+      const NetworkConnection(
+        id: 'nas',
+        name: 'NAS',
+        protocol: NetworkProtocol.subsonic,
+        address: 'https://nas.test:8443',
+        streamWifiKbps: 320,
+      ),
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          linkSourceNamesProvider.overrideWithValue(const {'nas': 'NAS'}),
+        ],
+        child: MaterialApp(
+          theme: MornyeTheme.build(Brightness.dark),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: NetworkStorageScreen(service: service),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Mornye Link · nas.test'), findsOneWidget);
+
+    // The pencil opens the quality alone: Link manages the address.
+    await tester.tap(find.byIcon(CupertinoIcons.pencil));
+    await tester.pumpAndSettle();
+    expect(find.text('Streaming quality'), findsOneWidget);
+    expect(find.text('On mobile data'), findsOneWidget);
+    expect(find.byType(TextFormField), findsNothing);
+
+    // Each choice is saved at once; the other one is kept.
+    await _reveal(tester, find.text('128 kbps').last);
+    await tester.tap(find.text('128 kbps').last);
+    await tester.pumpAndSettle();
+    final saved = await service.connection('nas');
+    expect(saved.streamMobileKbps, 128);
+    expect(saved.streamWifiKbps, 320);
+    expect(saved.address, 'https://nas.test:8443');
   });
 
   testWidgets('network browser honors external player mode', (tester) async {

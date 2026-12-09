@@ -95,18 +95,9 @@ class LinkNetworkLibraryBridge implements LinkLibraryBridge {
       return;
     }
     await _storage.save(
-      NetworkConnection(
-        id: current.id,
-        name: current.name,
-        protocol: current.protocol,
+      current.copyWith(
         address: address,
-        username: current.username,
-        password: current.password,
-        domain: current.domain,
-        smbEncrypt: current.smbEncrypt,
-        trustedCertificateSha256: nextPin,
-        subsonicAuth: current.subsonicAuth,
-        apiKey: current.apiKey,
+        trustedCertificateSha256: () => nextPin,
       ),
     );
   }
