@@ -15097,6 +15097,339 @@
   "@playlistImportFileSubtitle": {
     "description": "Subtitle of the import playlist file option"
   },
+  "smartPlaylistCreate": "Smart playlist",
+  "@smartPlaylistCreate": {
+    "description": "Create playlist option that fills the playlist from rules"
+  },
+  "smartPlaylistCreateSubtitle": "Songs that match your rules, kept up to date",
+  "@smartPlaylistCreateSubtitle": {
+    "description": "Subtitle of the smart playlist option"
+  },
+  "smartPlaylistNewTitle": "New smart playlist",
+  "@smartPlaylistNewTitle": {
+    "description": "Title of the smart playlist editor for a new playlist"
+  },
+  "smartPlaylistEditTitle": "Edit smart playlist",
+  "@smartPlaylistEditTitle": {
+    "description": "Title of the smart playlist editor for a saved playlist"
+  },
+  "smartPlaylistRules": "Rules",
+  "@smartPlaylistRules": {
+    "description": "Section header above the rules of a smart playlist"
+  },
+  "smartPlaylistMatchLabel": "Songs must match",
+  "@smartPlaylistMatchLabel": {
+    "description": "Accessibility label of the choice between all rules and any rule"
+  },
+  "smartPlaylistMatchAll": "All rules",
+  "@smartPlaylistMatchAll": {
+    "description": "Smart playlist choice: a song must match every rule"
+  },
+  "smartPlaylistMatchAny": "Any rule",
+  "@smartPlaylistMatchAny": {
+    "description": "Smart playlist choice: a song must match at least one rule"
+  },
+  "smartPlaylistAddRule": "Add rule",
+  "@smartPlaylistAddRule": {
+    "description": "Row that adds a rule to a smart playlist"
+  },
+  "smartPlaylistRemoveRule": "Remove rule",
+  "@smartPlaylistRemoveRule": {
+    "description": "Tooltip of the button that removes one rule from a smart playlist"
+  },
+  "smartPlaylistRuleTitle": "Rule",
+  "@smartPlaylistRuleTitle": {
+    "description": "Title of the sheet that sets one smart playlist rule"
+  },
+  "smartPlaylistRuleField": "Field",
+  "@smartPlaylistRuleField": {
+    "description": "Label of the song property a smart playlist rule tests"
+  },
+  "smartPlaylistRuleCondition": "Condition",
+  "@smartPlaylistRuleCondition": {
+    "description": "Label of the comparison a smart playlist rule makes"
+  },
+  "smartPlaylistRuleValue": "Value",
+  "@smartPlaylistRuleValue": {
+    "description": "Label of the value a smart playlist rule compares with"
+  },
+  "smartPlaylistRuleFrom": "From",
+  "@smartPlaylistRuleFrom": {
+    "description": "Label of the first value of a range in a smart playlist rule"
+  },
+  "smartPlaylistRuleTo": "To",
+  "@smartPlaylistRuleTo": {
+    "description": "Label of the last value of a range in a smart playlist rule"
+  },
+  "smartPlaylistRuleDays": "Days",
+  "@smartPlaylistRuleDays": {
+    "description": "Label of the number of days in a smart playlist rule"
+  },
+  "smartPlaylistDaysCount": "{days, plural, =1{1 day} other{{days} days}}",
+  "@smartPlaylistDaysCount": {
+    "description": "Quick choice of a number of days in a smart playlist rule",
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "smartPlaylistFieldYear": "Year",
+  "@smartPlaylistFieldYear": {
+    "description": "Smart playlist field: a song's release year"
+  },
+  "smartPlaylistFieldDateAdded": "Date added",
+  "@smartPlaylistFieldDateAdded": {
+    "description": "Smart playlist field: when a song came into the Library"
+  },
+  "smartPlaylistFieldLastPlayed": "Last played",
+  "@smartPlaylistFieldLastPlayed": {
+    "description": "Smart playlist field: when a song was last played"
+  },
+  "smartPlaylistOpIs": "is",
+  "@smartPlaylistOpIs": {
+    "description": "Smart playlist condition, lowercase: the field equals the value"
+  },
+  "smartPlaylistOpIsNot": "is not",
+  "@smartPlaylistOpIsNot": {
+    "description": "Smart playlist condition, lowercase: the field differs from the value"
+  },
+  "smartPlaylistOpContains": "contains",
+  "@smartPlaylistOpContains": {
+    "description": "Smart playlist condition, lowercase: the field holds the text"
+  },
+  "smartPlaylistOpNotContains": "does not contain",
+  "@smartPlaylistOpNotContains": {
+    "description": "Smart playlist condition, lowercase: the field does not hold the text"
+  },
+  "smartPlaylistOpBefore": "before",
+  "@smartPlaylistOpBefore": {
+    "description": "Smart playlist condition, lowercase: the year is earlier than the value"
+  },
+  "smartPlaylistOpAfter": "after",
+  "@smartPlaylistOpAfter": {
+    "description": "Smart playlist condition, lowercase: the year is later than the value"
+  },
+  "smartPlaylistOpBetween": "between",
+  "@smartPlaylistOpBetween": {
+    "description": "Smart playlist condition, lowercase: the year lies in a range"
+  },
+  "smartPlaylistOpInLast": "in the last",
+  "@smartPlaylistOpInLast": {
+    "description": "Smart playlist condition, lowercase: the date falls within a number of days before today"
+  },
+  "smartPlaylistOpNotInLast": "not in the last",
+  "@smartPlaylistOpNotInLast": {
+    "description": "Smart playlist condition, lowercase: the date is older than a number of days"
+  },
+  "smartPlaylistOpYes": "yes",
+  "@smartPlaylistOpYes": {
+    "description": "Smart playlist condition, lowercase: the song has the property, such as being loved"
+  },
+  "smartPlaylistOpNo": "no",
+  "@smartPlaylistOpNo": {
+    "description": "Smart playlist condition, lowercase: the song lacks the property"
+  },
+  "smartPlaylistOpNever": "never",
+  "@smartPlaylistOpNever": {
+    "description": "Smart playlist condition, lowercase: the song has no such date, as a song never played"
+  },
+  "smartPlaylistRuleIs": "{field} is {value}",
+  "@smartPlaylistRuleIs": {
+    "description": "A smart playlist rule as one line, for example: Genre is Rock",
+    "placeholders": {
+      "field": {
+        "type": "String"
+      },
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "smartPlaylistRuleIsNot": "{field} is not {value}",
+  "@smartPlaylistRuleIsNot": {
+    "description": "A smart playlist rule as one line, for example: Genre is not Rock",
+    "placeholders": {
+      "field": {
+        "type": "String"
+      },
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "smartPlaylistRuleContains": "{field} contains {value}",
+  "@smartPlaylistRuleContains": {
+    "description": "A smart playlist rule as one line, for example: Genre contains rock",
+    "placeholders": {
+      "field": {
+        "type": "String"
+      },
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "smartPlaylistRuleNotContains": "{field} does not contain {value}",
+  "@smartPlaylistRuleNotContains": {
+    "description": "A smart playlist rule as one line, for example: Genre does not contain live",
+    "placeholders": {
+      "field": {
+        "type": "String"
+      },
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "smartPlaylistRuleBefore": "{field} before {value}",
+  "@smartPlaylistRuleBefore": {
+    "description": "A smart playlist rule as one line, for example: Year before 2000",
+    "placeholders": {
+      "field": {
+        "type": "String"
+      },
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "smartPlaylistRuleAfter": "{field} after {value}",
+  "@smartPlaylistRuleAfter": {
+    "description": "A smart playlist rule as one line, for example: Year after 2000",
+    "placeholders": {
+      "field": {
+        "type": "String"
+      },
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "smartPlaylistRuleBetween": "{field} from {from} to {to}",
+  "@smartPlaylistRuleBetween": {
+    "description": "A smart playlist rule as one line, for example: Year from 1990 to 1999",
+    "placeholders": {
+      "field": {
+        "type": "String"
+      },
+      "from": {
+        "type": "String"
+      },
+      "to": {
+        "type": "String"
+      }
+    }
+  },
+  "smartPlaylistRuleInLast": "{field} in the last {days, plural, =1{day} other{{days} days}}",
+  "@smartPlaylistRuleInLast": {
+    "description": "A smart playlist rule as one line, for example: Date added in the last 30 days",
+    "placeholders": {
+      "field": {
+        "type": "String"
+      },
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "smartPlaylistRuleNotInLast": "{field} not in the last {days, plural, =1{day} other{{days} days}}",
+  "@smartPlaylistRuleNotInLast": {
+    "description": "A smart playlist rule as one line, for example: Last played not in the last 90 days",
+    "placeholders": {
+      "field": {
+        "type": "String"
+      },
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "smartPlaylistRuleYes": "{field}: yes",
+  "@smartPlaylistRuleYes": {
+    "description": "A smart playlist rule as one line, for example: Loved: yes",
+    "placeholders": {
+      "field": {
+        "type": "String"
+      }
+    }
+  },
+  "smartPlaylistRuleNo": "{field}: no",
+  "@smartPlaylistRuleNo": {
+    "description": "A smart playlist rule as one line, for example: Loved: no",
+    "placeholders": {
+      "field": {
+        "type": "String"
+      }
+    }
+  },
+  "smartPlaylistRuleNever": "{field}: never",
+  "@smartPlaylistRuleNever": {
+    "description": "A smart playlist rule as one line, for example: Last played: never",
+    "placeholders": {
+      "field": {
+        "type": "String"
+      }
+    }
+  },
+  "smartPlaylistIssueValueMissing": "Needs a value",
+  "@smartPlaylistIssueValueMissing": {
+    "description": "Under a smart playlist rule whose value is empty"
+  },
+  "smartPlaylistIssueValueInvalid": "This value can't be used",
+  "@smartPlaylistIssueValueInvalid": {
+    "description": "Under a smart playlist rule whose value the Library cannot read"
+  },
+  "smartPlaylistIssueRangeReversed": "The first value must come before the second",
+  "@smartPlaylistIssueRangeReversed": {
+    "description": "Under a smart playlist rule whose range ends before it starts"
+  },
+  "smartPlaylistIssueOther": "This rule can't be used",
+  "@smartPlaylistIssueOther": {
+    "description": "Under a smart playlist rule the Library turns down for another reason"
+  },
+  "smartPlaylistMatches": "{count, plural, =0{No songs match yet} =1{1 song matches} other{{count} songs match}}",
+  "@smartPlaylistMatches": {
+    "description": "How many Library songs the rules of a smart playlist match",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "smartPlaylistCounting": "Counting songs…",
+  "@smartPlaylistCounting": {
+    "description": "Shown while the songs matching a smart playlist's rules are counted"
+  },
+  "smartPlaylistPreviewIssues": "Fix the marked rules to see what matches",
+  "@smartPlaylistPreviewIssues": {
+    "description": "Shown in place of the song count while a smart playlist rule cannot run"
+  },
+  "smartPlaylistPreviewFailed": "Couldn't count the matching songs",
+  "@smartPlaylistPreviewFailed": {
+    "description": "Shown when counting the songs of a smart playlist failed"
+  },
+  "smartPlaylistNoRules": "Add a rule to choose the songs",
+  "@smartPlaylistNoRules": {
+    "description": "Shown in place of the song count while a smart playlist has no rules"
+  },
+  "smartPlaylistFieldsFailed": "Couldn't load the rules",
+  "@smartPlaylistFieldsFailed": {
+    "description": "Shown when the fields a smart playlist can test could not be read"
+  },
+  "smartPlaylistSaveFailed": "Couldn't save the smart playlist",
+  "@smartPlaylistSaveFailed": {
+    "description": "Snackbar when saving a smart playlist failed"
+  },
+  "smartPlaylistSaved": "Saved {name}",
+  "@smartPlaylistSaved": {
+    "description": "Snackbar after a smart playlist was saved",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "playlistFolderPickerTitle": "Choose a folder",
   "@playlistFolderPickerTitle": {
     "description": "Title of the sheet listing Library folders to turn into a playlist"
