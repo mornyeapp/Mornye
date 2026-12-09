@@ -473,6 +473,21 @@ void main() {
           expect(find.text(_l10n.linkHideDisconnectedNeedsSongs), findsNothing);
           expect(find.text(_l10n.linkHideDisconnectedSubtitle), findsOneWidget);
 
+          // Lossless unless the listener asks for smaller copies.
+          final compress = find.text(_l10n.linkCompressUploadsTitle);
+          await tester.ensureVisible(compress);
+          await tester.pump();
+          expect(
+            prefs.getBool(LinkPhoneOptionsNotifier.compressUploadsKey),
+            isNull,
+          );
+          await tester.tap(compress);
+          await _settle(tester);
+          expect(
+            prefs.getBool(LinkPhoneOptionsNotifier.compressUploadsKey),
+            isTrue,
+          );
+
           final follow = find.text(_l10n.linkFollowDesktopTitle);
           await tester.ensureVisible(follow);
           await tester.pump();

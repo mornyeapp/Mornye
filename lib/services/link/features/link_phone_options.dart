@@ -15,6 +15,7 @@ class LinkPhoneOptions {
     this.shareSongs = true,
     this.showComputerSongs = true,
     this.followDesktop = true,
+    this.compressUploads = false,
   });
 
   /// The saved choices were read.
@@ -29,15 +30,21 @@ class LinkPhoneOptions {
   /// The player screens follow the computer when it starts playing.
   final bool followDesktop;
 
+  /// Lossless songs this phone sends to a computer go as smaller AAC
+  /// copies, which arrive sooner. Off keeps them lossless.
+  final bool compressUploads;
+
   LinkPhoneOptions copyWith({
     bool? shareSongs,
     bool? showComputerSongs,
     bool? followDesktop,
+    bool? compressUploads,
   }) => LinkPhoneOptions(
     loaded: true,
     shareSongs: shareSongs ?? this.shareSongs,
     showComputerSongs: showComputerSongs ?? this.showComputerSongs,
     followDesktop: followDesktop ?? this.followDesktop,
+    compressUploads: compressUploads ?? this.compressUploads,
   );
 }
 
@@ -49,6 +56,7 @@ class LinkPhoneOptionsNotifier extends Notifier<LinkPhoneOptions> {
   static const shareSongsKey = 'link_phone_share_songs';
   static const showComputerSongsKey = 'link_phone_show_computer_songs';
   static const followDesktopKey = 'link_phone_follow_desktop';
+  static const compressUploadsKey = 'link_phone_compress_uploads';
 
   final LinkPhoneOptions? initial;
   Future<void>? _loading;
@@ -71,6 +79,7 @@ class LinkPhoneOptionsNotifier extends Notifier<LinkPhoneOptions> {
         shareSongs: prefs.getBool(shareSongsKey) ?? true,
         showComputerSongs: prefs.getBool(showComputerSongsKey) ?? true,
         followDesktop: prefs.getBool(followDesktopKey) ?? true,
+        compressUploads: prefs.getBool(compressUploadsKey) ?? false,
       );
     } on Object catch (error) {
       _log.w('Could not read the Mornye Link choices: $error');
@@ -92,6 +101,11 @@ class LinkPhoneOptionsNotifier extends Notifier<LinkPhoneOptions> {
   void setFollowDesktop(bool follow) {
     state = state.copyWith(followDesktop: follow);
     unawaited(_persist((prefs) => prefs.setBool(followDesktopKey, follow)));
+  }
+
+  void setCompressUploads(bool compress) {
+    state = state.copyWith(compressUploads: compress);
+    unawaited(_persist((prefs) => prefs.setBool(compressUploadsKey, compress)));
   }
 
   Future<void> _persist(Future<void> Function(SharedPreferences) write) async {

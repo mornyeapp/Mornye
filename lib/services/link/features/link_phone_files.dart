@@ -1,10 +1,14 @@
 import 'dart:io';
 
 import 'package:audio_service/audio_service.dart' show MediaItem;
+import 'package:mornye/services/link/features/link_upload_transcode.dart';
 import 'package:mornye/services/link/link_client_api.dart';
 import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/utils/file_access.dart';
+import 'package:mornye/utils/logger.dart';
+
+final _log = AppLogger('LinkPhoneFiles');
 
 /// A song file on the phone that the desktop can receive.
 class LinkPhoneFile {
@@ -68,17 +72,24 @@ String? linkUploadExtensionOf(String path) {
 }
 
 /// Sends the phone's own song files to the paired desktop, so it can play
-/// songs only the phone has.
+/// songs only the phone has. While [compress] says so, a lossless song goes
+/// as the smaller copy [transcoder] makes; the rest go as they are.
 class LinkPhoneFiles {
   LinkPhoneFiles({
     Future<String?> Function(String uri)? copyContentUri,
     Future<Future<void> Function()> Function(String desktopName)?
     acquireTransfer,
+    LinkUploadTranscoder? transcoder,
+    bool Function()? compress,
   }) : _copyContentUri = copyContentUri ?? PlatformBridge.copyContentUriToTemp,
-       _acquireTransfer = acquireTransfer;
+       _acquireTransfer = acquireTransfer,
+       _transcoder = transcoder,
+       _compress = compress;
 
   final Future<String?> Function(String uri) _copyContentUri;
   final Future<Future<void> Function()> Function(String)? _acquireTransfer;
+  final LinkUploadTranscoder? _transcoder;
+  final bool Function()? _compress;
   int _run = 0;
 
   /// Starts sending another queue; the uploads of the one before stop.
@@ -111,7 +122,10 @@ class LinkPhoneFiles {
 
   /// Uploads [file] through [client]. [onStart] learns its name and size
   /// before the first byte goes; [onProgress] gets the bytes sent and the
-  /// file's size. A content URI is copied to a temporary file first.
+  /// file's size. A content URI is copied to a temporary file first. A
+  /// compressed song is converted whole before its first byte goes, so
+  /// [onStart] and [onProgress] tell of the copy: its extension, size and
+  /// whether it can start before it is whole.
   Future<void> upload(
     LinkClientApi client,
     LinkPhoneFile file, {
@@ -174,17 +188,37 @@ class LinkPhoneFiles {
     void Function(LinkUploadStart start)? onStart,
     void Function(int sent, int total)? onProgress,
   ) async {
-    final total = await local.length();
-    final name = '$fileId.$extension';
-    onStart?.call((
-      name: name,
-      size: total,
-      streamable: await _startsBeforeWhole(local, extension),
-    ));
-    await client.upload(
-      name,
-      local,
-      onProgress: onProgress == null ? null : (sent) => onProgress(sent, total),
-    );
+    final copy = await _copyOf(local, extension);
+    try {
+      final outgoing = copy ?? (file: local, extension: extension);
+      final total = await outgoing.file.length();
+      final name = '$fileId.${outgoing.extension}';
+      onStart?.call((
+        name: name,
+        size: total,
+        streamable: await _startsBeforeWhole(outgoing.file, outgoing.extension),
+      ));
+      await client.upload(
+        name,
+        outgoing.file,
+        onProgress: onProgress == null
+            ? null
+            : (sent) => onProgress(sent, total),
+      );
+    } finally {
+      if (copy != null) await deleteFileQuietly(copy.file);
+    }
+  }
+
+  /// The smaller copy of [local] to send instead, or null to send it.
+  Future<LinkUploadCopy?> _copyOf(File local, String extension) async {
+    final transcoder = _transcoder;
+    if (transcoder == null || !(_compress?.call() ?? false)) return null;
+    try {
+      return await transcoder.convert(local, extension);
+    } on Object catch (error) {
+      _log.w('Sending a song uncompressed, it could not be converted: $error');
+      return null;
+    }
   }
 }

@@ -11759,6 +11759,8 @@
   "linkPhoneSection": "Ponsel ini",
   "linkShareSongsTitle": "Tampilkan lagu di perangkat lain",
   "linkShareSongsSubtitle": "Lagu di ponsel ini muncul di Library perangkat lain dan bisa diputar di sana selama ponsel ini terhubung",
+  "linkCompressUploadsTitle": "Kirim salinan lebih kecil untuk lagu lossless",
+  "linkCompressUploadsSubtitle": "Lagu FLAC, ALAC, WAV, dan AIFF dikirim ke komputer sebagai AAC 256 kbps, jadi lebih cepat sampai. Jika mati, lagu dikirim lossless",
   "linkShowComputerSongsTitle": "Tampilkan lagu dari perangkat terpasang",
   "linkShowComputerSongsSubtitle": "Sembunyikan lagu dari perangkat terpasang tanpa memutus Mornye Link. Lagu yang disimpan di ponsel ini tetap ada di Library.",
   "linkFollowDesktopTitle": "Ikuti pemutaran perangkat lain",
