@@ -36,7 +36,7 @@ pub use types::{Device, Host, HostError, LinkConfig, Shared};
 use crate::server::{State, TimedHost};
 use serde_json::{Value, json};
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, PoisonError, RwLock};
 use std::time::Duration;
 use tokio_util::sync::CancellationToken;
@@ -117,7 +117,6 @@ impl LinkServer {
             store,
             pairing: pairing::Pairing::new(tuning.pairing_ttl, tuning.pair_interval),
             pair_requests: pair_requests::PairRequests::new(tuning.pair_request_ttl),
-            trust_network: AtomicBool::new(false),
             clients: ws::Clients::default(),
             fingerprint: identity.fingerprint,
             local,
@@ -251,10 +250,12 @@ impl LinkServer {
         }
     }
 
-    /// Whether phones on the local network (private or link-local addresses)
-    /// pair through `pair/request` without asking.
-    pub fn set_trust_network(&self, trust: bool) {
-        self.state.trust_network.store(trust, Ordering::Relaxed);
+    /// "Trust this network": new phones in these subnets (`192.168.1.0/24`)
+    /// pair through `pair/request` without asking; empty turns it off.
+    /// Loopback, link-local and public subnets are skipped.
+    pub fn set_trusted_networks(&self, subnets: &[String]) {
+        let subnets = pair_requests::parse_subnets(subnets.iter().map(String::as_str));
+        self.state.pair_requests.set_trusted(subnets);
     }
 
     /// Allows or denies the `linkPairRequest` `request_id`:

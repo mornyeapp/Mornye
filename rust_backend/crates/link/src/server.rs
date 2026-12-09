@@ -18,7 +18,7 @@ use std::convert::Infallible;
 use std::io;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::AtomicU64;
 use std::time::Duration;
 use tokio::net::TcpListener;
 use tokio_rustls::TlsAcceptor;
@@ -79,9 +79,6 @@ pub(crate) struct State {
     pub(crate) store: Store,
     pub(crate) pairing: Pairing,
     pub(crate) pair_requests: PairRequests,
-    /// Phones on the local network pair without asking ("Trust this
-    /// network").
-    pub(crate) trust_network: AtomicBool,
     pub(crate) clients: Clients,
     pub(crate) fingerprint: String,
     /// The bound listener address.
@@ -106,10 +103,6 @@ impl State {
         self.shared
             .host
             .event("linkClients", json!({"clients": self.clients.list()}));
-    }
-
-    pub(crate) fn trusts_network(&self) -> bool {
-        self.trust_network.load(Ordering::Relaxed)
     }
 
     /// Whether this host announces, and so answers, `pair/request`.

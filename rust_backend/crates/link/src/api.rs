@@ -11,7 +11,7 @@
 //!   the app as `linkRequest` with `_method` added to the arguments.
 
 use crate::files::{self, ReceiveError};
-use crate::pair_requests::{RequestError, Status, is_local_address};
+use crate::pair_requests::{RequestError, Status};
 use crate::pairing::{PAIRED, PairError};
 use crate::server::{MAX_BODY, State};
 use crate::store::DeviceRecord;
@@ -194,8 +194,9 @@ async fn pair(state: &Arc<State>, peer: IpAddr, request: http::Request<Incoming>
 }
 
 /// `POST /mornye/v1/pair/request` `{"deviceId","name","platform"}`: pairing
-/// without a PIN. Approved at once (200, with the fields of `pair`) when this
-/// computer trusts its local network and the phone is on it; otherwise 202
+/// without a PIN. Approved at once (200, with the fields of `pair`) for a
+/// new phone on a trusted network, within the limits of
+/// [`crate::pair_requests::PairRequests::take_automatic`]; otherwise 202
 /// `{"status":"pending","requestId","expiresMs"}` and the app asks a person
 /// (`linkPairRequest`). The same device asking again from the same address
 /// gets the same request; 429 when another waits from that address or
@@ -228,14 +229,18 @@ async fn pair_request(
     let platform = Some(text("platform", MAX_PLATFORM))
         .filter(|platform| !platform.is_empty())
         .unwrap_or_else(|| "unknown".to_owned());
-    if state.trusts_network() && is_local_address(peer) {
-        return match state.store.upsert(&device_id, &name, &platform, true) {
-            Ok(record) => {
+    // A phone already paired is always asked about: pairing replaces its key.
+    if !state.store.contains(&device_id) && state.pair_requests.take_automatic(peer) {
+        match state.store.insert_new(&device_id, &name, &platform) {
+            Ok(Some(record)) => {
                 state.emit_paired(&record);
-                paired(state, &record)
+                return paired(state, &record);
             }
-            Err(message) => json(500, &object!({"error": "internal", "message": message})),
-        };
+            Ok(None) => {}
+            Err(message) => {
+                return json(500, &object!({"error": "internal", "message": message}));
+            }
+        }
     }
     let opened = match state.pair_requests.open(&device_id, &name, &platform, peer) {
         Ok(opened) => opened,

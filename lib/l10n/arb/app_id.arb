@@ -12580,7 +12580,7 @@
   "coverViewerSave": "Simpan Gambar",
   "coverViewerShareFailed": "Gagal membagikan cover ini",
   "linkDesktopTrustNetworkTitle": "Percayai jaringan ini",
-  "linkDesktopTrustNetworkSubtitle": "Ponsel di jaringan lokal ini dipasangkan tanpa PIN dan tanpa ditanya. Nyalakan hanya di jaringan yang kamu percaya, seperti Wi-Fi rumah.",
+  "linkDesktopTrustNetworkSubtitle": "Ponsel baru di jaringan ini dipasangkan tanpa PIN dan tanpa ditanya. Hanya jaringan yang dipakai komputer ini saat kamu menyalakannya yang dipercaya; di jaringan lain kamu akan ditanya. Matikan lalu nyalakan lagi untuk memercayai jaringan lain.",
   "linkDesktopPairRequestTitle": "Izinkan {name}?",
   "linkDesktopPairRequestMessage": "{name} di {address} ingin dipasangkan dengan komputer ini. Izinkan hanya jika itu ponselmu dan ponsel itu menampilkan kode {code}.",
   "linkDesktopPairRequestReplaces": "{name} sudah dipasangkan dengan ID ini. Mengizinkan akan menggantikan pemasangannya; jika permintaan ini datang dari perangkat lain, {name} harus dipasangkan lagi.",

@@ -249,8 +249,19 @@ class ChannelLinkHostBackend implements LinkDesktopBackend {
   }
 
   @override
-  Future<void> setTrustNetwork(bool trust) =>
-      _call('linkSetTrustNetwork', {'trust': trust});
+  Future<List<String>> setTrustNetwork(
+    bool trust, {
+    List<String>? subnets,
+  }) async {
+    final trusted = _object(
+      await _call('linkSetTrustNetwork', {'trust': trust, 'subnets': ?subnets}),
+    )['subnets'];
+    return [
+      if (trusted is List)
+        for (final subnet in trusted)
+          if (subnet is String) subnet,
+    ];
+  }
 
   @override
   Future<bool> answerPairRequest(

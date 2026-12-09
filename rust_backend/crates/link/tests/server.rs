@@ -894,25 +894,50 @@ fn pair_requests_expire() {
 }
 
 #[test]
-fn a_trusted_network_pairs_at_once() {
+fn loopback_is_never_a_trusted_network() {
     let fixture = pair_request_fixture(test_tuning());
-    fixture.server().set_trust_network(true);
-    // Loopback is part of the local network.
-    let paired = ask(&fixture, "phone-1");
-    assert_eq!(paired.status, 200, "{}", paired.text());
-    let paired = paired.json();
-    assert_eq!(paired["status"], "approved");
-    assert_eq!(paired["fingerprint"], fixture.server().fingerprint());
-    let key = paired["apiKey"].as_str().unwrap();
-    assert_eq!(fixture.get("/mornye/v1/state", Some(key)).status, 200);
+    // A local proxy or tunnel would make outside requests come from here.
+    fixture
+        .server()
+        .set_trusted_networks(&["127.0.0.0/8".to_owned(), "::1/128".to_owned()]);
+    let asked = ask(&fixture, "phone-1");
+    assert_eq!(asked.status, 202, "{}", asked.text());
     assert_eq!(
-        fixture.host.wait_event("linkPaired", 1)["deviceId"],
+        fixture.host.wait_event("linkPairRequest", 1)["deviceId"],
         "phone-1"
     );
-    assert!(fixture.host.events("linkPairRequest").is_empty());
+    assert!(fixture.device("phone-1").is_none());
+    assert!(fixture.host.events("linkPaired").is_empty());
+}
 
-    fixture.server().set_trust_network(false);
-    assert_eq!(ask(&fixture, "phone-2").status, 202);
+#[test]
+fn a_paired_phone_asking_again_keeps_its_key_until_allowed() {
+    let fixture = pair_request_fixture(test_tuning());
+    let request_id = ask(&fixture, "phone-1").json()["requestId"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    fixture
+        .server()
+        .answer_pair_request(&request_id, true)
+        .unwrap();
+    let key = wait_for(&fixture, &request_id, "phone-1").json()["apiKey"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    // Someone else sends the same deviceId: the owner is asked again and the
+    // paired phone keeps working meanwhile.
+    let again = fixture.post_json(
+        "/mornye/v1/pair/request",
+        None,
+        &json!({"deviceId": "phone-1", "name": "Not Pixel", "platform": "android"}),
+    );
+    assert_eq!(again.status, 202, "{}", again.text());
+    assert_eq!(
+        fixture.host.wait_event("linkPairRequest", 2)["name"],
+        "Not Pixel"
+    );
+    assert_eq!(fixture.get("/mornye/v1/state", Some(&key)).status, 200);
 }
 
 #[test]

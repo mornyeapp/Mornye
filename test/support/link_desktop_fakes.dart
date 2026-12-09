@@ -66,6 +66,10 @@ class FakeLinkBackend implements LinkDesktopBackend {
   /// The last "Trust this network" the host sent, or null.
   bool? trustNetwork;
 
+  /// The subnets now trusted, and those turning it on takes.
+  List<String> trustedSubnets = const [];
+  List<String> hostSubnets = const ['192.168.1.0/24'];
+
   /// Answers given to pair requests, and what [answerPairRequest] returns.
   final pairAnswers = <({String requestId, bool allow})>[];
   bool pairAnswered = true;
@@ -215,8 +219,13 @@ class FakeLinkBackend implements LinkDesktopBackend {
   Stream<List<LinkClientInfo>> get clients => _clients.stream;
 
   @override
-  Future<void> setTrustNetwork(bool trust) async {
+  Future<List<String>> setTrustNetwork(
+    bool trust, {
+    List<String>? subnets,
+  }) async {
     trustNetwork = trust;
+    trustedSubnets = trust ? subnets ?? hostSubnets : const [];
+    return trustedSubnets;
   }
 
   @override

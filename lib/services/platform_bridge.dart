@@ -437,9 +437,25 @@ class PlatformBridge {
     ];
   }
 
-  /// Whether phones on the local network pair without asking.
-  static Future<void> linkSetTrustNetwork(bool trust) =>
-      _invokeVoid('linkSetTrustNetwork', {'trust': trust});
+  /// "Trust this network" on or off; [subnets] restores saved networks.
+  /// Returns the subnets now trusted.
+  static Future<List<String>> linkSetTrustNetwork(
+    bool trust, {
+    List<String>? subnets,
+  }) async {
+    final result = _linkMap(
+      await _channel.invokeMethod('linkSetTrustNetwork', {
+        'trust': trust,
+        'subnets': ?subnets,
+      }),
+    );
+    final trusted = result['subnets'];
+    return [
+      if (trusted is List)
+        for (final subnet in trusted)
+          if (subnet is String) subnet,
+    ];
+  }
 
   /// Allows or denies a `linkPairRequest`; false when it already expired or
   /// was answered.

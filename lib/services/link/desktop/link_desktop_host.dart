@@ -57,8 +57,12 @@ const linkDesktopEnabledKey = 'link_desktop_enabled';
 /// The name phones see; defaults to the computer's host name.
 const linkDesktopNameKey = 'link_desktop_name';
 
-/// Whether phones on the local network pair without asking (default off).
+/// Whether new phones on the trusted network pair without asking (default
+/// off).
 const linkDesktopTrustNetworkKey = 'link_desktop_trust_network';
+
+/// The subnets this computer was on when "Trust this network" was turned on.
+const linkDesktopTrustedSubnetsKey = 'link_desktop_trusted_subnets';
 
 /// Whether the owner shares this phone with other phones (default off).
 /// Apart from the desktop's key, so a settings backup from a computer does
@@ -141,8 +145,8 @@ class LinkDesktopHostState {
   final bool enabled;
   final String name;
 
-  /// "Trust this network": phones on the local network pair without a PIN
-  /// and without asking.
+  /// "Trust this network": new phones on the network this computer was on
+  /// when it was turned on pair without a PIN and without asking.
   final bool trustNetwork;
   final LinkHostPhase phase;
 
@@ -240,6 +244,9 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
   late LinkDesktopBackend _backend;
   final _pairingEvents = StreamController<LinkPairingEvent>.broadcast();
   final _pairRequests = StreamController<LinkPairRequestEvent>.broadcast();
+
+  /// The subnets "Trust this network" remembered; empty when off.
+  var _trustedSubnets = const <String>[];
   final _backendSubscriptions = <StreamSubscription<Object?>>[];
   final _appSubscriptions = <ProviderSubscription<Object?>>[];
   StreamSubscription<void>? _playerSubscription;
@@ -499,7 +506,12 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
       enabled = prefs.getBool(_enabledKey) ?? false;
       name = _cleanName(prefs.getString(_nameKey));
       if (!_phone) {
-        trustNetwork = prefs.getBool(linkDesktopTrustNetworkKey) ?? false;
+        final subnets = prefs.getStringList(linkDesktopTrustedSubnetsKey);
+        // Without its remembered network the switch stays off.
+        trustNetwork =
+            subnets != null &&
+            (prefs.getBool(linkDesktopTrustNetworkKey) ?? false);
+        _trustedSubnets = trustNetwork ? subnets : const [];
       }
     } on Object catch (error) {
       _log.w('Could not read the Mornye Link settings: $error');
@@ -573,18 +585,37 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
     });
   }
 
-  /// Turns "Trust this network" on or off and remembers the choice. A
-  /// computer only: a phone host does not pair without a PIN.
+  /// Turns "Trust this network" on or off and remembers the choice. Turning
+  /// it on remembers the networks this computer is on now. A computer only:
+  /// a phone host does not pair without a PIN.
   Future<void> setTrustNetwork(bool trust) async {
     if (_phone) return;
     state = state.copyWith(trustNetwork: trust);
-    await _persist((prefs) => prefs.setBool(linkDesktopTrustNetworkKey, trust));
-    await _applyTrustNetwork();
+    final List<String> subnets;
+    try {
+      subnets = await _backend.setTrustNetwork(trust);
+    } on Object catch (error) {
+      _log.w('Could not apply "Trust this network": $error');
+      if (ref.mounted) state = state.copyWith(trustNetwork: !trust);
+      return;
+    }
+    _trustedSubnets = subnets;
+    await _persist((prefs) async {
+      await prefs.setBool(linkDesktopTrustNetworkKey, trust);
+      if (trust) {
+        await prefs.setStringList(linkDesktopTrustedSubnetsKey, subnets);
+      } else {
+        await prefs.remove(linkDesktopTrustedSubnetsKey);
+      }
+    });
   }
 
   Future<void> _applyTrustNetwork() async {
     try {
-      await _backend.setTrustNetwork(state.trustNetwork);
+      await _backend.setTrustNetwork(
+        state.trustNetwork,
+        subnets: _trustedSubnets,
+      );
     } on Object catch (error) {
       _log.w('Could not apply "Trust this network": $error');
     }

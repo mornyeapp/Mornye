@@ -1,12 +1,13 @@
 //! Pairing without a PIN (`POST /mornye/v1/pair/request` and `pair/wait`).
 //! A phone asks; a person allows or denies it on this computer, or the
-//! computer allows it at once when it trusts its local network and the phone
-//! is on it. As with `pair`, the phone pins the certificate before it sends
-//! anything, so a relaying attacker cannot ask in its place.
+//! computer allows a new phone at once when the phone is on a network the
+//! owner trusts. As with `pair`, the phone pins the certificate before it
+//! sends anything, so a relaying attacker cannot ask in its place.
 
 use crate::store::{DeviceRecord, now_ms, random_bytes};
-use std::collections::HashMap;
-use std::net::IpAddr;
+use std::collections::{HashMap, VecDeque};
+use std::fmt;
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::sync::Mutex;
 use std::time::Duration;
 use tokio::sync::watch;
@@ -16,6 +17,11 @@ use tokio::time::Instant;
 pub(crate) const MAX_PENDING: usize = 5;
 /// An answered or expired request stays this long for the phone's last wait.
 const KEEP_ANSWERED: Duration = Duration::from_secs(60);
+/// One address pairs without asking at most once in this time.
+const AUTOMATIC_INTERVAL: Duration = Duration::from_secs(60);
+/// At most [`AUTOMATIC_MAX`] phones pair without asking in this time.
+const AUTOMATIC_WINDOW: Duration = Duration::from_secs(10 * 60);
+const AUTOMATIC_MAX: usize = 5;
 
 /// Where a request stands.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -94,6 +100,11 @@ impl Request {
 pub(crate) struct PairRequests {
     requests: Mutex<HashMap<String, Request>>,
     ttl: Duration,
+    /// "Trust this network": the subnets a new phone pairs from without
+    /// asking. Empty when off.
+    trusted: Mutex<Vec<Subnet>>,
+    /// Addresses that paired without asking, oldest first.
+    automatic: Mutex<VecDeque<(IpAddr, Instant)>>,
 }
 
 impl PairRequests {
@@ -101,11 +112,65 @@ impl PairRequests {
         Self {
             requests: Mutex::default(),
             ttl,
+            trusted: Mutex::default(),
+            automatic: Mutex::default(),
         }
     }
 
     pub(crate) fn ttl(&self) -> Duration {
         self.ttl
+    }
+
+    pub(crate) fn set_trusted(&self, subnets: Vec<Subnet>) {
+        *self.trusted.lock().expect("link trusted networks") = subnets;
+    }
+
+    /// Whether `address` is on a trusted network: a private, unique local or
+    /// link-local address inside one of the trusted subnets. Never loopback.
+    pub(crate) fn trusts(&self, address: IpAddr) -> bool {
+        let address = address.to_canonical();
+        is_local_address(address)
+            && self
+                .trusted
+                .lock()
+                .expect("link trusted networks")
+                .iter()
+                .any(|subnet| subnet.contains(address))
+    }
+
+    /// Whether a new phone at `address` may pair without asking now, and if
+    /// so counts it. False off a trusted network, while `address` has a
+    /// request waiting, or past the limits; the phone is then asked about.
+    pub(crate) fn take_automatic(&self, address: IpAddr) -> bool {
+        if !self.trusts(address) {
+            return false;
+        }
+        {
+            let mut requests = self.requests.lock().expect("link pair requests");
+            expire(&mut requests);
+            if requests
+                .values()
+                .any(|request| request.is_pending() && request.address == address)
+            {
+                return false;
+            }
+        }
+        let now = Instant::now();
+        let mut automatic = self.automatic.lock().expect("link automatic pairs");
+        while automatic
+            .front()
+            .is_some_and(|(_, at)| now.duration_since(*at) >= AUTOMATIC_WINDOW)
+        {
+            automatic.pop_front();
+        }
+        let recent = automatic
+            .iter()
+            .any(|(from, at)| *from == address && now.duration_since(*at) < AUTOMATIC_INTERVAL);
+        if recent || automatic.len() >= AUTOMATIC_MAX {
+            return false;
+        }
+        automatic.push_back((address, now));
+        true
     }
 
     /// Opens a request from `address`, or returns the one the same device
@@ -252,19 +317,94 @@ fn expire(requests: &mut HashMap<String, Request>) {
     requests.retain(|_, request| now < request.expires_at + KEEP_ANSWERED);
 }
 
-/// A private, loopback or link-local address: the local network.
+/// A private or link-local IPv4 address, or a unique local or link-local
+/// IPv6 one. Loopback is not: a local proxy or tunnel makes outside
+/// requests arrive from it.
 pub(crate) fn is_local_address(address: IpAddr) -> bool {
     match address.to_canonical() {
-        IpAddr::V4(ip) => ip.is_private() || ip.is_loopback() || ip.is_link_local(),
-        IpAddr::V6(ip) => {
-            let first = ip.segments()[0];
-            ip.is_loopback()
-                // fc00::/7, unique local.
-                || (first & 0xfe00) == 0xfc00
-                // fe80::/10, link-local.
-                || (first & 0xffc0) == 0xfe80
+        IpAddr::V4(ip) => ip.is_private() || ip.is_link_local(),
+        IpAddr::V6(ip) => ip.is_unique_local() || ip.is_unicast_link_local(),
+    }
+}
+
+/// An address range such as `192.168.1.0/24`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Subnet {
+    network: IpAddr,
+    prefix: u8,
+}
+
+impl Subnet {
+    /// The subnet of `address` with `prefix` bits, or `None` for a prefix
+    /// out of range.
+    pub(crate) fn new(address: IpAddr, prefix: u8) -> Option<Self> {
+        let network = match address.to_canonical() {
+            IpAddr::V4(ip) if prefix <= 32 => {
+                let mask = u32::MAX.checked_shl(32 - u32::from(prefix)).unwrap_or(0);
+                IpAddr::V4(Ipv4Addr::from(u32::from(ip) & mask))
+            }
+            IpAddr::V6(ip) if prefix <= 128 => {
+                let mask = u128::MAX.checked_shl(128 - u32::from(prefix)).unwrap_or(0);
+                IpAddr::V6(Ipv6Addr::from(u128::from(ip) & mask))
+            }
+            _ => return None,
+        };
+        Some(Self { network, prefix })
+    }
+
+    /// Parses `address/prefix`.
+    pub(crate) fn parse(text: &str) -> Option<Self> {
+        let (address, prefix) = text.trim().split_once('/')?;
+        Self::new(address.parse().ok()?, prefix.parse().ok()?)
+    }
+
+    pub(crate) fn contains(&self, address: IpAddr) -> bool {
+        Self::new(address, self.prefix).is_some_and(|other| other.network == self.network)
+    }
+
+    /// Whether this subnet can be trusted: a private IPv4 range of /8 or
+    /// narrower, or a unique local IPv6 range of /48 or narrower. Link-local
+    /// ranges are the same on every network, so they are not.
+    pub(crate) fn is_trustable(&self) -> bool {
+        match self.network {
+            IpAddr::V4(ip) => ip.is_private() && self.prefix >= 8,
+            IpAddr::V6(ip) => ip.is_unique_local() && self.prefix >= 48,
         }
     }
+}
+
+impl fmt::Display for Subnet {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}/{}", self.network, self.prefix)
+    }
+}
+
+/// The trustable subnets this computer is on now (its network for "Trust
+/// this network").
+pub(crate) fn host_subnets() -> Vec<Subnet> {
+    let mut subnets: Vec<Subnet> = if_addrs::get_if_addrs()
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|interface| match interface.addr {
+            if_addrs::IfAddr::V4(addr) => Subnet::new(IpAddr::V4(addr.ip), addr.prefixlen),
+            if_addrs::IfAddr::V6(addr) => Subnet::new(IpAddr::V6(addr.ip), addr.prefixlen),
+        })
+        .filter(Subnet::is_trustable)
+        .collect();
+    subnets.sort_by_key(|subnet| (subnet.network.is_ipv6(), subnet.network, subnet.prefix));
+    subnets.dedup();
+    subnets
+}
+
+/// The trustable subnets among `texts`, in order, without repeats.
+pub(crate) fn parse_subnets<'a>(texts: impl IntoIterator<Item = &'a str>) -> Vec<Subnet> {
+    let mut subnets = Vec::new();
+    for subnet in texts.into_iter().filter_map(Subnet::parse) {
+        if subnet.is_trustable() && !subnets.contains(&subnet) {
+            subnets.push(subnet);
+        }
+    }
+    subnets
 }
 
 #[cfg(test)]
@@ -412,18 +552,96 @@ mod tests {
             "10.0.0.2",
             "172.16.5.1",
             "192.168.1.20",
-            "127.0.0.1",
             "169.254.3.4",
-            "::1",
             "fd12:3456::1",
             "fe80::1",
             "::ffff:192.168.1.20",
         ] {
             assert!(is_local_address(local.parse().unwrap()), "{local}");
         }
-        for public in ["8.8.8.8", "100.64.0.1", "2001:db8::1", "::ffff:8.8.8.8"] {
-            assert!(!is_local_address(public.parse().unwrap()), "{public}");
+        for other in [
+            "8.8.8.8",
+            "100.64.0.1",
+            "2001:db8::1",
+            "::ffff:8.8.8.8",
+            "127.0.0.1",
+            "::1",
+            "::ffff:127.0.0.1",
+        ] {
+            assert!(!is_local_address(other.parse().unwrap()), "{other}");
         }
         assert!(!is_local_address(IpAddr::V6(Ipv6Addr::UNSPECIFIED)));
+    }
+
+    #[test]
+    fn subnets() {
+        let home = Subnet::parse("192.168.1.77/24").unwrap();
+        assert_eq!(home.to_string(), "192.168.1.0/24");
+        assert!(home.contains(PHONE));
+        assert!(home.contains("::ffff:192.168.1.5".parse().unwrap()));
+        assert!(!home.contains("192.168.2.20".parse().unwrap()));
+        let ula = Subnet::parse("fd12:3456:789a:1::9/64").unwrap();
+        assert_eq!(ula.to_string(), "fd12:3456:789a:1::/64");
+        assert!(ula.contains("fd12:3456:789a:1::42".parse().unwrap()));
+        assert!(!ula.contains("fd12:3456:789a:2::42".parse().unwrap()));
+        assert!(!ula.contains(PHONE));
+        for bad in ["192.168.1.0", "192.168.1.0/33", "x/24", "fd00::/129"] {
+            assert_eq!(Subnet::parse(bad), None, "{bad}");
+        }
+        assert_eq!(
+            parse_subnets([
+                "192.168.1.9/24",
+                "192.168.1.0/24",
+                "127.0.0.0/8",
+                "169.254.0.0/16",
+                "fe80::/64",
+                "8.8.8.0/24",
+                "10.0.0.0/7",
+                "fd00::/8",
+                "10.1.0.0/16",
+            ]),
+            vec![home, Subnet::parse("10.1.0.0/16").unwrap()]
+        );
+        assert!(host_subnets().iter().all(Subnet::is_trustable));
+    }
+
+    #[test]
+    fn trusts_only_its_networks() {
+        let requests = PairRequests::new(Duration::from_secs(120));
+        assert!(!requests.trusts(PHONE));
+        requests.set_trusted(parse_subnets(["192.168.1.0/24", "127.0.0.0/8"]));
+        assert!(requests.trusts(PHONE));
+        assert!(requests.trusts("::ffff:192.168.1.20".parse().unwrap()));
+        // Another network, and loopback even when listed.
+        assert!(!requests.trusts("192.168.0.20".parse().unwrap()));
+        assert!(!requests.trusts("127.0.0.1".parse().unwrap()));
+        requests.set_trusted(vec![Subnet::parse("127.0.0.0/8").unwrap()]);
+        assert!(!requests.trusts("127.0.0.1".parse().unwrap()));
+        requests.set_trusted(Vec::new());
+        assert!(!requests.trusts(PHONE));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn automatic_pairing_is_limited() {
+        let requests = PairRequests::new(Duration::from_secs(120));
+        assert!(!requests.take_automatic(PHONE));
+        requests.set_trusted(parse_subnets(["192.168.1.0/24"]));
+        assert!(requests.take_automatic(PHONE));
+        // Once a minute per address.
+        assert!(!requests.take_automatic(PHONE));
+        tokio::time::advance(AUTOMATIC_INTERVAL).await;
+        assert!(requests.take_automatic(PHONE));
+        // Five in ten minutes overall.
+        for last in 1..AUTOMATIC_MAX as u8 - 1 {
+            assert!(requests.take_automatic(address(last)));
+        }
+        assert!(!requests.take_automatic(address(99)));
+        tokio::time::advance(AUTOMATIC_WINDOW).await;
+        assert!(requests.take_automatic(address(99)));
+        // Not while the address has a request waiting.
+        requests
+            .open("phone", "Pixel", "android", address(50))
+            .unwrap();
+        assert!(!requests.take_automatic(address(50)));
     }
 }

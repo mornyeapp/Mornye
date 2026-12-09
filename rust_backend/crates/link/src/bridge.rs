@@ -14,7 +14,7 @@ use futures_util::future::BoxFuture;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use tokio::sync::oneshot;
 
@@ -120,8 +120,9 @@ pub struct AppBridge {
     /// Shared so a slow call (catalog loading) does not hold the lock; the
     /// server stops when the last holder lets go.
     server: Mutex<Option<Arc<LinkServer>>>,
-    /// "Trust this network", kept across restarts of the server.
-    trust_network: AtomicBool,
+    /// The subnets of "Trust this network", kept across restarts of the
+    /// server; empty when off.
+    trusted_networks: Mutex<Vec<String>>,
 }
 
 impl AppBridge {
@@ -133,7 +134,7 @@ impl AppBridge {
                 next_id: AtomicU64::new(0),
             }),
             server: Mutex::new(None),
-            trust_network: AtomicBool::new(false),
+            trusted_networks: Mutex::default(),
         }
     }
 
@@ -179,11 +180,9 @@ impl AppBridge {
             .ok_or_else(|| BridgeError::Failure("Mornye Link is not running".to_owned()))
     }
 
-    /// `linkStart {"name", "port"?, "platform"?, "features"?, "advertise"?,
-    /// "trustNetwork"?}`. Restarts a running server. `advertise: false`
-    /// leaves mDNS to the app; `trustNetwork` is as for
-    /// [`AppBridge::set_trust_network`], and without it the last setting
-    /// stays.
+    /// `linkStart {"name", "port"?, "platform"?, "features"?, "advertise"?}`.
+    /// Restarts a running server. `advertise: false` leaves mDNS to the app.
+    /// The last [`AppBridge::set_trust_network`] stays.
     pub fn start(&self, paths: &BridgePaths, args: &Value) -> Result<Started, BridgeError> {
         let port = match number(args, "port") {
             None => 0,
@@ -223,10 +222,7 @@ impl AppBridge {
         let host: Arc<dyn Host> = self.host.clone();
         let server =
             LinkServer::start_with(link_config, host, tuning).map_err(BridgeError::Failure)?;
-        if let Some(trust) = args.get("trustNetwork").and_then(Value::as_bool) {
-            self.trust_network.store(trust, Ordering::Relaxed);
-        }
-        server.set_trust_network(self.trust_network.load(Ordering::Relaxed));
+        server.set_trusted_networks(&self.trusted_networks.lock().expect("link trust"));
         let started = Started {
             summary: server.summary(),
             discovery_error: server.discovery_error().map(str::to_owned),
@@ -356,19 +352,32 @@ impl AppBridge {
         Ok(json!({"pictures": pictures}))
     }
 
-    /// `linkSetTrustNetwork {"trust": bool}`: whether phones on the local
-    /// network pair through `pair/request` without asking. Works while
-    /// stopped; the next start keeps it.
+    /// `linkSetTrustNetwork {"trust": bool, "subnets"?: [string]}`:
+    /// `{"subnets"}`, the networks whose new phones now pair through
+    /// `pair/request` without asking. `trust` without `subnets` takes the
+    /// private networks this computer is on now; `subnets` restores saved
+    /// ones. Works while stopped; the next start keeps it.
     pub fn set_trust_network(&self, args: &Value) -> BridgeResult {
         let trust = args
             .get("trust")
             .and_then(Value::as_bool)
             .ok_or_else(|| BridgeError::Invalid("trust must be true or false".to_owned()))?;
-        self.trust_network.store(trust, Ordering::Relaxed);
+        let subnets = match args.get("subnets").filter(|value| !value.is_null()) {
+            _ if !trust => Vec::new(),
+            None => crate::pair_requests::host_subnets(),
+            Some(value) => {
+                let texts = strings(value).ok_or_else(|| {
+                    BridgeError::Invalid("subnets must be a list of strings".to_owned())
+                })?;
+                crate::pair_requests::parse_subnets(texts.iter().map(String::as_str))
+            }
+        };
+        let subnets: Vec<String> = subnets.iter().map(ToString::to_string).collect();
         if let Some(server) = self.current() {
-            server.set_trust_network(trust);
+            server.set_trusted_networks(&subnets);
         }
-        Ok(Value::Null)
+        *self.trusted_networks.lock().expect("link trust") = subnets.clone();
+        Ok(json!({"subnets": subnets}))
     }
 
     /// `linkAnswerPairRequest {"requestId", "allow": bool}`: allows or denies
@@ -569,13 +578,45 @@ mod tests {
             json!({"delivered": 0})
         );
         assert!(invalid(bridge.call(&paths, "linkElsewhere", &json!({}))));
+        // Saved subnets come back without loopback, link-local or public ones.
         assert_eq!(
             bridge
-                .call(&paths, "linkSetTrustNetwork", &json!({"trust": true}))
+                .call(
+                    &paths,
+                    "linkSetTrustNetwork",
+                    &json!({
+                        "trust": true,
+                        "subnets": ["192.168.1.7/24", "127.0.0.0/8", "fe80::/64", "8.8.8.0/24"],
+                    }),
+                )
                 .unwrap(),
-            Value::Null
+            json!({"subnets": ["192.168.1.0/24"]})
         );
-        assert!(bridge.trust_network.load(Ordering::Relaxed));
+        assert_eq!(
+            *bridge.trusted_networks.lock().unwrap(),
+            vec!["192.168.1.0/24".to_owned()]
+        );
+        // Without saved subnets, the ones this computer is on now.
+        let taken = bridge
+            .call(&paths, "linkSetTrustNetwork", &json!({"trust": true}))
+            .unwrap();
+        assert!(taken["subnets"].is_array());
+        assert_eq!(
+            bridge
+                .call(
+                    &paths,
+                    "linkSetTrustNetwork",
+                    &json!({"trust": false, "subnets": ["192.168.1.0/24"]}),
+                )
+                .unwrap(),
+            json!({"subnets": []})
+        );
+        assert!(bridge.trusted_networks.lock().unwrap().is_empty());
+        assert!(invalid(bridge.call(
+            &paths,
+            "linkSetTrustNetwork",
+            &json!({"trust": true, "subnets": "192.168.1.0/24"})
+        )));
         assert!(invalid(bridge.call(
             &paths,
             "linkSetTrustNetwork",

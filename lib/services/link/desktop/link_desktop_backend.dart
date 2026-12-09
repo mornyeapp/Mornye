@@ -261,9 +261,11 @@ abstract interface class LinkDesktopBackend {
   /// serve; null for one that is not a readable file.
   Future<List<bool?>> embeddedPictures(List<String> paths);
 
-  /// Whether phones on the local network pair without asking ("Trust this
-  /// network"). Works while stopped; the next start keeps it.
-  Future<void> setTrustNetwork(bool trust);
+  /// "Trust this network": new phones on the trusted subnets pair without
+  /// asking. Turning it on without [subnets] takes the private networks this
+  /// computer is on now; [subnets] restores saved ones. Returns the subnets
+  /// now trusted. Works while stopped; the next start keeps it.
+  Future<List<String>> setTrustNetwork(bool trust, {List<String>? subnets});
 
   /// Allows or denies a [LinkPairRequestAsked]. False when it expired or
   /// was answered already.
@@ -399,8 +401,8 @@ class PlatformLinkDesktopBackend implements LinkDesktopBackend {
       PlatformBridge.linkEmbeddedPictures(paths);
 
   @override
-  Future<void> setTrustNetwork(bool trust) =>
-      PlatformBridge.linkSetTrustNetwork(trust);
+  Future<List<String>> setTrustNetwork(bool trust, {List<String>? subnets}) =>
+      PlatformBridge.linkSetTrustNetwork(trust, subnets: subnets);
 
   @override
   Future<bool> answerPairRequest(String requestId, {required bool allow}) =>

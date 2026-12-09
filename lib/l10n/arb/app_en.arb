@@ -16402,11 +16402,11 @@
   },
   "linkDesktopTrustNetworkTitle": "Trust this network",
   "@linkDesktopTrustNetworkTitle": {
-    "description": "Mornye Link desktop settings: switch that lets phones on the local network pair without a PIN and without asking"
+    "description": "Mornye Link desktop settings: switch that lets new phones on the network the computer was on when it was turned on pair without a PIN and without asking"
   },
-  "linkDesktopTrustNetworkSubtitle": "Phones on this local network pair without a PIN or a question. Turn it on only on a network you trust, such as your home Wi-Fi.",
+  "linkDesktopTrustNetworkSubtitle": "New phones on this network pair without a PIN or a question. Only the network this computer is on when you turn this on is trusted; on any other network you are asked. Turn it off and on again to trust another network.",
   "@linkDesktopTrustNetworkSubtitle": {
-    "description": "Mornye Link desktop settings: explains the Trust this network switch"
+    "description": "Mornye Link desktop settings: explains the Trust this network switch, which remembers the network the computer is on at the moment it is turned on"
   },
   "linkDesktopPairRequestTitle": "Allow {name}?",
   "@linkDesktopPairRequestTitle": {

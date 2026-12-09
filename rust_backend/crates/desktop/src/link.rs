@@ -32,8 +32,8 @@ impl Link {
         }
     }
 
-    /// `linkStart {"name", "port"?, "platform"?, "features"?,
-    /// "trustNetwork"?}`. Restarts a running server.
+    /// `linkStart {"name", "port"?, "platform"?, "features"?}`. Restarts a
+    /// running server.
     pub(crate) fn start(&self, config: &Config, args: &Args) -> CallResult {
         let started = self
             .bridge
@@ -96,7 +96,8 @@ impl Link {
         reply(self.bridge.embedded_pictures(args.value()))
     }
 
-    /// `linkSetTrustNetwork {"trust": bool}`; works while stopped.
+    /// `linkSetTrustNetwork {"trust": bool, "subnets"?}`: `{"subnets"}`;
+    /// works while stopped.
     pub(crate) fn set_trust_network(&self, args: &Args) -> CallResult {
         reply(self.bridge.set_trust_network(args.value()))
     }
