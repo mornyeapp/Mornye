@@ -226,12 +226,10 @@ void main() {
         final folding = lenses();
         final foldingKeys = keys(folding);
         expect(foldingKeys, hasLength(withPlayer ? 3 : 2));
-        // The search capsule crosses the tabs, so it samples on its own.
-        expect(foldingKeys.toSet(), hasLength(2));
-        expect(
-          foldingKeys.where(expanded.contains),
-          hasLength(folding.length - 1),
-        );
+        // The search capsule and mini-player can cross the tab bar. Each
+        // needs its own backdrop until the three shapes come to rest.
+        expect(foldingKeys.toSet(), hasLength(withPlayer ? 3 : 2));
+        expect(foldingKeys.where(expanded.contains), hasLength(1));
 
         await tester.pumpAndSettle();
         final resting = lenses();
@@ -244,7 +242,7 @@ void main() {
         chrome.expand();
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 190));
-        expect(keys(lenses()).toSet(), hasLength(2));
+        expect(keys(lenses()).toSet(), hasLength(withPlayer ? 3 : 2));
         await tester.pumpAndSettle();
         expect(keys(lenses()), expanded);
         expect(tester.takeException(), isNull);

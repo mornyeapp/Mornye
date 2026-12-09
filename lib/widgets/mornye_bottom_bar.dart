@@ -119,11 +119,34 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
   final _frostedBackdropKey = BackdropKey();
   Widget? _player;
   bool? _playerCompact;
+  bool _playerGlassLifted = false;
   String? _cachedLabelText;
   TextStyle? _cachedLabelStyle;
   TextDirection? _cachedLabelDirection;
   TextScaler? _cachedLabelScaler;
   double _cachedLabelHeight = 0;
+
+  Widget _groupChrome({
+    required bool canShareShaderBackdrop,
+    required bool canHoist,
+    required Widget child,
+  }) {
+    if (canHoist) {
+      // The page is already painted below the bar. Put the settled
+      // capsules' blur before their shaders so they share both reads.
+      return GlassBackdropGroup.hoisted(
+        backdrop: const SizedBox.shrink(),
+        overlay: child,
+      );
+    }
+    return GlassBackdropGroup(
+      // Keep the chrome under the same Stack when the frost slot leaves
+      // during folds or when the hold menu takes over the player surface.
+      child: canShareShaderBackdrop
+          ? Stack(clipBehavior: Clip.none, children: [child])
+          : child,
+    );
+  }
 
   double _measureLabelHeight(
     String text,
@@ -222,6 +245,10 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
       ),
     );
     final tabGap = glassTabs ? 0.0 : 8.0;
+    final shareGlassPasses =
+        glassTabs &&
+        MornyeGlass.shaderFiltersSupported &&
+        MornyeTheme.glassClarityOf(context) > 0.2;
     // These contents do not depend on animation progress. Retain their widget
     // instances so folding only updates geometry and foreground opacity. A
     // backdrop inside a fading layer loses access to the page behind the bar.
@@ -244,7 +271,15 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
     if (_player == null || _playerCompact != collapsed) {
       _playerCompact = collapsed;
       _player = RepaintBoundary(
-        child: MiniPlayer(compact: collapsed, bottomPadding: 0),
+        child: MiniPlayer(
+          compact: collapsed,
+          bottomPadding: 0,
+          onGlassLiftChanged: (lifted) {
+            if (mounted && _playerGlassLifted != lifted) {
+              setState(() => _playerGlassLifted = lifted);
+            }
+          },
+        ),
       );
     }
     final player = _player!;
@@ -412,8 +447,13 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
 
             // Keep the player's and tabs' blur group stable through the fold.
             // The side capsules join once they sit clear of the player.
-            return GlassBackdropGroup(
+            final settled =
+                fold == _target && !(hasPlayer && _playerGlassLifted);
+            return _groupChrome(
+              canShareShaderBackdrop: shareGlassPasses,
+              canHoist: shareGlassPasses && settled,
               child: Stack(
+                key: const ValueKey('mornye-chrome-surfaces'),
                 clipBehavior: Clip.none,
                 children: [
                   BackdropGroup(
@@ -460,7 +500,14 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
                                     width: 60 * amount,
                                     height: hasPlayer ? 48 + 4 * amount : 52,
                                   ),
-                                  Expanded(child: player),
+                                  Expanded(
+                                    child: GlassBackdropGroup(
+                                      // The player passes in front of the
+                                      // folding bar and must sample it.
+                                      joinEnclosing: settled,
+                                      child: player,
+                                    ),
+                                  ),
                                   SizedBox(
                                     width: 60 * amount,
                                     height: hasPlayer ? 48 + 4 * amount : 52,

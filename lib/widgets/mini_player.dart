@@ -8,6 +8,8 @@ import 'package:flutter/semantics.dart' show SemanticsRole;
 import 'package:material_ui/material_ui.dart';
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart'
+    show GlassBackdropGroup;
 import 'package:material_3_expressive/components/progress_indicators/components/m3e_linear_progress_painter.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:mornye/l10n/l10n.dart';
@@ -51,7 +53,16 @@ import 'package:mornye/widgets/mornye_player_background.dart'
     show mornyePlayerGradient;
 
 class MiniPlayer extends ConsumerStatefulWidget {
-  const MiniPlayer({super.key, this.compact = false, this.bottomPadding = 8});
+  const MiniPlayer({
+    super.key,
+    this.compact = false,
+    this.bottomPadding = 8,
+    this.onGlassLiftChanged,
+  });
+
+  /// The bottom bar uses this to stop sharing the lift's backdrop while the
+  /// menu shows its own copy of the player.
+  final ValueChanged<bool>? onGlassLiftChanged;
 
   final bool compact;
   final double bottomPadding;
@@ -140,6 +151,7 @@ class _MiniPlayerState extends ConsumerState<MiniPlayer> {
     final body = _MiniPlayerBody(
       compact: widget.compact,
       bottomPadding: widget.bottomPadding,
+      onGlassLiftChanged: widget.onGlassLiftChanged,
     );
     if (context.isMornye) return body;
     // Material takes the track's artwork scheme, like the full player.
@@ -156,10 +168,15 @@ class _MiniPlayerState extends ConsumerState<MiniPlayer> {
 }
 
 class _MiniPlayerBody extends ConsumerStatefulWidget {
-  const _MiniPlayerBody({required this.compact, required this.bottomPadding});
+  const _MiniPlayerBody({
+    required this.compact,
+    required this.bottomPadding,
+    required this.onGlassLiftChanged,
+  });
 
   final bool compact;
   final double bottomPadding;
+  final ValueChanged<bool>? onGlassLiftChanged;
 
   @override
   ConsumerState<_MiniPlayerBody> createState() => _MiniPlayerBodyState();
@@ -917,7 +934,9 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
                     bounds: surface == null ? null : mornyeMenuAnchor(surface),
                     onOpenPlayer: _openNowPlaying,
                     onLift: (lifted) {
-                      if (mounted) _lifted.value = lifted;
+                      if (!mounted) return;
+                      _lifted.value = lifted;
+                      widget.onGlassLiftChanged?.call(lifted);
                     },
                   );
                 }
@@ -1139,16 +1158,36 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
                   valueListenable: NowPlayingRoute.landingDip,
                   builder: (context, dip, child) {
                     _drawnDip = dip;
-                    return Transform.translate(
+                    final bar = Transform.translate(
                       offset: Offset(0, dip),
                       child: child,
+                    );
+                    if (widget.onGlassLiftChanged == null) return bar;
+                    // The landing player can dip into the tabs below it.
+                    return GlassBackdropGroup(
+                      joinEnclosing: dip == 0,
+                      child: bar,
                     );
                   },
                   // A held bar is up as its menu's card until that lands.
                   child: ValueListenableBuilder<bool>(
                     valueListenable: _lifted,
-                    builder: (context, lifted, child) =>
-                        Opacity(opacity: lifted ? 0 : 1, child: child),
+                    builder: (context, lifted, child) {
+                      if (widget.onGlassLiftChanged == null) {
+                        return Opacity(opacity: lifted ? 0 : 1, child: child);
+                      }
+                      // Opacity opens its own render pass at intermediate
+                      // values, so the glass renderer never groups it. This
+                      // player only switches between shown and hidden.
+                      return Visibility(
+                        visible: !lifted,
+                        maintainState: true,
+                        maintainAnimation: true,
+                        maintainSize: true,
+                        maintainInteractivity: true,
+                        child: child!,
+                      );
+                    },
                     child: MornyeGlassPress(
                       key: _barKey,
                       radius: 32,
