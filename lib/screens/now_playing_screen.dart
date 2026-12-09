@@ -1785,6 +1785,7 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
             context.l10n,
             settings,
             support: playbackTempoSupport.value,
+            own: ref.read(playerSongTempoProvider),
           );
     final linkClient = ref.read(linkPhoneClientProvider);
     // Only songs move between paired devices.

@@ -16,6 +16,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 ### Added
 
 - **Albums play straight through with AutoMix**: When the next song is the next track of the same album, AutoMix leaves it unmixed and it follows the way the album was made, without a gap when *Gapless playback* is on. Other songs still mix. Turn off *Play albums straight through* in the AutoMix settings to mix albums too.
+- **Speed and pitch for each song**: Turn on *Remember for this song* in Speed and pitch and that song plays at its own speed and pitch every time it starts, while other songs keep the usual ones. A pin beside the speed in the player shows a song that has its own. Podcasts and audiobooks get the same switch for a whole show or book.
 
 ## [5.5.1] - 2026-12-06
 

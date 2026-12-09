@@ -312,6 +312,12 @@
   "playbackTempoReset": "Reset",
   "playbackTempoUnavailable": "Audio tidak melewati aplikasi di output ini, misalnya saat casting atau dengan output USB langsung, jadi kecepatan dan nada tidak bisa diubah.",
   "playbackTempoSpeedOnly": "Di output ini hanya kecepatan yang bisa diubah; nada tetap seperti aslinya.",
+  "playbackTempoRememberSong": "Ingat untuk lagu ini",
+  "playbackTempoRememberSongDescription": "Jika mati, semua lagu memakai kecepatan dan nada yang sama",
+  "playbackTempoRememberShow": "Ingat untuk acara ini",
+  "playbackTempoRememberBook": "Ingat untuk buku ini",
+  "playbackTempoRememberSpokenDescription": "Jika mati, diputar dengan kecepatan aplikasi ({speed})",
+  "playbackTempoRemembered": "Diingat untuk lagu ini",
   "sectionPlaybackQueue": "Antrean",
   "queueNoDuplicates": "Tanpa duplikat di antrean",
   "queueNoDuplicatesDescription": "Menambahkan lagu yang sudah ada di antrean berikutnya akan memindahkannya, bukan menambah salinan kedua. Lagu yang sedang diputar dan yang sudah diputar tetap di tempatnya.",
@@ -8795,16 +8801,6 @@
   "playerSpeedForBook": "Kecepatan untuk buku ini",
   "@playerSpeedForBook": {
     "description": "Title of the speed slider while an audiobook plays: the speed is kept for the book"
-  },
-  "playerUseAppSpeed": "Pakai kecepatan aplikasi ({speed})",
-  "@playerUseAppSpeed": {
-    "description": "Button that drops the speed kept for a show or book and returns to the app's speed",
-    "placeholders": {
-      "speed": {
-        "type": "String",
-        "example": "1x"
-      }
-    }
   },
   "playerSleepEndOfEpisode": "Akhir episode",
   "@playerSleepEndOfEpisode": {

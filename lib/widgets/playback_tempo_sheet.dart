@@ -81,17 +81,20 @@ String? playbackTempoSummary(
   return parts.isEmpty ? null : parts.join(', ');
 }
 
-/// [playbackTempoSummary] of [settings], for menu rows, limited to what an
-/// output with [support] applies.
+/// [playbackTempoSummary] of [settings], or of the [own] tempo the playing
+/// song keeps, for menu rows, limited to what an output with [support]
+/// applies.
 String? playbackTempoSettingsSummary(
   AppLocalizations l10n,
   AppSettings settings, {
   PlaybackTempoSupport support = PlaybackTempoSupport.full,
+  SongTempo? own,
 }) {
+  final tempo = own ?? SongTempo.of(settings);
   final (speed, keepPitch, pitch) = _appliedTempo((
-    settings.playbackSpeed,
-    settings.playbackKeepPitch,
-    settings.playbackPitch,
+    tempo.speed,
+    tempo.keepPitch,
+    tempo.pitch,
   ), support);
   return playbackTempoSummary(
     l10n,
@@ -130,6 +133,14 @@ bool _spokenTempo(WidgetRef ref) =>
     ref.watch(playerMediaKindProvider).isSpoken &&
     ref.watch(activeRemotePlaybackProvider) == null;
 
+/// True while a song plays here, which can keep its own speed and pitch.
+bool _songTempoScope(WidgetRef ref) =>
+    ref.watch(
+      currentMediaItemProvider.select((state) => state.value != null),
+    ) &&
+    ref.watch(playerMediaKindProvider).isSong &&
+    ref.watch(activeRemotePlaybackProvider) == null;
+
 /// Opens the Speed and pitch controls: a sheet on phones, a compact dialog
 /// on desktop. An episode or book has only a speed, so the title says Speed.
 Future<void> showPlaybackTempoSheet(BuildContext context) =>
@@ -157,9 +168,10 @@ Future<void> showPlaybackTempoSheet(BuildContext context) =>
       ),
     );
 
-/// Speed, Keep pitch and pitch for every song. The sliders preview on the
-/// shared [playbackSpeed] and [playbackPitch] while dragging and save on
-/// release; [playbackTempoSupport] disables what the output can't do.
+/// Speed, Keep pitch and pitch for every song, or for the playing song
+/// while it keeps its own (Remember for this song). The sliders preview on
+/// the shared [playbackSpeed] and [playbackPitch] while dragging and save
+/// on release; [playbackTempoSupport] disables what the output can't do.
 class PlaybackTempoControls extends ConsumerStatefulWidget {
   const PlaybackTempoControls({super.key});
 
@@ -187,7 +199,7 @@ class _PlaybackTempoControlsState extends ConsumerState<PlaybackTempoControls> {
   }
 
   Widget _build(BuildContext context, PlaybackTempoSupport support) {
-    final (appSpeed, keepPitch, savedPitch) = ref.watch(_tempoSettings);
+    final (appSpeed, appKeepPitch, appPitch) = ref.watch(_tempoSettings);
     final notifier = ref.read(settingsProvider.notifier);
     // An episode or book keeps its own speed, which the player stores for
     // its show or book; the app's speed stays for everything else.
@@ -195,9 +207,19 @@ class _PlaybackTempoControlsState extends ConsumerState<PlaybackTempoControls> {
     final collectionSpeed = spoken
         ? ref.watch(playerCollectionSpeedProvider)
         : null;
-    final savedSpeed = collectionSpeed ?? appSpeed;
+    // A song may keep its own speed and pitch, which these controls edit.
+    final songScope = !spoken && _songTempoScope(ref);
+    final own = songScope ? ref.watch(playerSongTempoProvider) : null;
+    final savedSpeed = own?.speed ?? collectionSpeed ?? appSpeed;
+    final keepPitch = own?.keepPitch ?? appKeepPitch;
+    final savedPitch = own?.pitch ?? appPitch;
     final controller = ref.read(musicPlayerControllerProvider);
     void saveSpeed(double value) {
+      if (own != null) {
+        controller.setSongTempo(own.copyWith(speed: value));
+        setState(() => _speedDraft = null);
+        return;
+      }
       if (!spoken) {
         notifier.setPlaybackSpeed(value);
         setState(() => _speedDraft = null);
@@ -242,13 +264,43 @@ class _PlaybackTempoControlsState extends ConsumerState<PlaybackTempoControls> {
     }
 
     void savePitch(double value) {
-      notifier.setPlaybackPitch(_snapPitch(value));
+      final snapped = _snapPitch(value);
+      if (own != null) {
+        controller.setSongTempo(own.copyWith(pitch: snapped));
+      } else {
+        notifier.setPlaybackPitch(snapped);
+      }
       setState(() => _pitchDraft = null);
     }
 
-    void useAppSpeed() {
-      setState(() => _speedDraft = null);
-      controller.setCollectionSpeed(null);
+    void setKeepPitch(bool value) {
+      if (own != null) {
+        controller.setSongTempo(own.copyWith(keepPitch: value));
+      } else {
+        notifier.setPlaybackKeepPitch(value);
+      }
+    }
+
+    // On keeps the values shown for the song, show or book; off forgets
+    // them, so it plays at the app's again.
+    void remember(bool value) {
+      setState(() {
+        _speedDraft = null;
+        _pitchDraft = null;
+      });
+      if (spoken) {
+        controller.setCollectionSpeed(value ? savedSpeed : null);
+        return;
+      }
+      controller.setSongTempo(
+        value
+            ? SongTempo(
+                speed: savedSpeed,
+                keepPitch: keepPitch,
+                pitch: savedPitch,
+              )
+            : null,
+      );
     }
 
     void reset() {
@@ -256,14 +308,31 @@ class _PlaybackTempoControlsState extends ConsumerState<PlaybackTempoControls> {
         _speedDraft = null;
         _pitchDraft = null;
       });
-      notifier.resetPlaybackTempo();
+      if (own != null) {
+        controller.setSongTempo(const SongTempo());
+      } else {
+        notifier.resetPlaybackTempo();
+      }
     }
 
+    final kind = ref.watch(playerMediaKindProvider);
     final speedTitle = !spoken
         ? l10n.playbackTempoSpeed
-        : ref.watch(playerMediaKindProvider) == MediaKind.book
+        : kind == MediaKind.book
         ? l10n.playerSpeedForBook
         : l10n.playerSpeedForShow;
+    final canRemember = spoken || songScope;
+    final remembered = spoken ? collectionSpeed != null : own != null;
+    final rememberTitle = !spoken
+        ? l10n.playbackTempoRememberSong
+        : kind == MediaKind.book
+        ? l10n.playbackTempoRememberBook
+        : l10n.playbackTempoRememberShow;
+    final rememberNote = spoken
+        ? l10n.playbackTempoRememberSpokenDescription(
+            playbackSpeedLabel(l10n, appSpeed),
+          )
+        : l10n.playbackTempoRememberSongDescription;
     final canReset = speedEnabled && !_isDefaultTempo(speed, keepPitch, pitch);
     if (context.isMornye && isDesktopPlatform) {
       // A small panel: thin sliders, a compact segmented control, a
@@ -285,6 +354,18 @@ class _PlaybackTempoControlsState extends ConsumerState<PlaybackTempoControls> {
                 ),
               ),
               const SizedBox(height: 10),
+            ],
+            if (canRemember) ...[
+              DesktopCheckRow(
+                key: const ValueKey('playback-tempo-remember'),
+                title: rememberTitle,
+                note: rememberNote,
+                value: remembered,
+                onChanged: speedEnabled ? remember : null,
+              ),
+              const SizedBox(height: 14),
+              const DesktopHairline(),
+              const SizedBox(height: 14),
             ],
             DesktopValueLabel(
               title: speedTitle,
@@ -319,19 +400,6 @@ class _PlaybackTempoControlsState extends ConsumerState<PlaybackTempoControls> {
                 ],
               ),
             ),
-            if (collectionSpeed != null) ...[
-              const SizedBox(height: 8),
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: DesktopTextAction(
-                  key: const ValueKey('playback-speed-use-app'),
-                  label: l10n.playerUseAppSpeed(
-                    playbackSpeedLabel(l10n, appSpeed),
-                  ),
-                  onPressed: speedEnabled ? useAppSpeed : null,
-                ),
-              ),
-            ],
             // An episode or book plays voices at their own pitch.
             if (!spoken) ...[
               const SizedBox(height: 14),
@@ -342,7 +410,7 @@ class _PlaybackTempoControlsState extends ConsumerState<PlaybackTempoControls> {
                 title: l10n.playbackTempoKeepPitch,
                 note: l10n.playbackTempoKeepPitchDescription,
                 value: keepPitch,
-                onChanged: pitchEnabled ? notifier.setPlaybackKeepPitch : null,
+                onChanged: pitchEnabled ? setKeepPitch : null,
               ),
               const SizedBox(height: 14),
               DesktopValueLabel(
@@ -424,6 +492,22 @@ class _PlaybackTempoControlsState extends ConsumerState<PlaybackTempoControls> {
               ],
             ),
           ),
+        if (canRemember) ...[
+          SettingsGroup(
+            connected: true,
+            children: [
+              SettingsSwitchItem(
+                key: const ValueKey('playback-tempo-remember'),
+                title: rememberTitle,
+                subtitle: rememberNote,
+                value: remembered,
+                enabled: speedEnabled,
+                onChanged: remember,
+              ),
+            ],
+          ),
+          SizedBox(height: tokens.gapSm),
+        ],
         SettingsGroup(
           connected: true,
           children: [
@@ -433,11 +517,7 @@ class _PlaybackTempoControlsState extends ConsumerState<PlaybackTempoControls> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   SliderValueHeader(
-                    title: !spoken
-                        ? l10n.playbackTempoSpeed
-                        : ref.watch(playerMediaKindProvider) == MediaKind.book
-                        ? l10n.playerSpeedForBook
-                        : l10n.playerSpeedForShow,
+                    title: speedTitle,
                     value: speedLabel,
                     enabled: speedEnabled,
                   ),
@@ -451,40 +531,13 @@ class _PlaybackTempoControlsState extends ConsumerState<PlaybackTempoControls> {
                     semanticLabel: l10n.playbackTempoSpeed,
                     semanticFormatterCallback: (value) =>
                         playbackSpeedLabel(l10n, _snapSpeed(value)),
-                    onChanged: speedEnabled
-                        ? (value) {
-                            final snapped = _snapSpeed(value);
-                            playbackSpeed.value = snapped;
-                            setState(() => _speedDraft = snapped);
-                          }
-                        : null,
+                    onChanged: speedEnabled ? previewSpeed : null,
                     onChangeEnd: speedEnabled
                         ? (value) => saveSpeed(_snapSpeed(value))
                         : null,
                   ),
                   SizedBox(height: tokens.gapSm),
                   quickChoices,
-                  if (collectionSpeed != null) ...[
-                    SizedBox(height: tokens.gapSm),
-                    Align(
-                      alignment: AlignmentDirectional.centerStart,
-                      child: ExpressiveButton(
-                        key: const ValueKey('playback-speed-use-app'),
-                        text: true,
-                        onPressed: speedEnabled
-                            ? () {
-                                setState(() => _speedDraft = null);
-                                controller.setCollectionSpeed(null);
-                              }
-                            : null,
-                        child: Text(
-                          l10n.playerUseAppSpeed(
-                            playbackSpeedLabel(l10n, appSpeed),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
                 ],
               ),
             ),
@@ -501,7 +554,7 @@ class _PlaybackTempoControlsState extends ConsumerState<PlaybackTempoControls> {
                 subtitle: l10n.playbackTempoKeepPitchDescription,
                 value: keepPitch,
                 enabled: pitchEnabled,
-                onChanged: notifier.setPlaybackKeepPitch,
+                onChanged: setKeepPitch,
               ),
               Padding(
                 padding: rowPadding,
@@ -524,22 +577,8 @@ class _PlaybackTempoControlsState extends ConsumerState<PlaybackTempoControls> {
                       semanticLabel: l10n.playbackTempoPitch,
                       semanticFormatterCallback: (value) =>
                           playbackPitchLabel(l10n, _snapPitch(value)),
-                      onChanged: pitchEnabled
-                          ? (value) {
-                              final snapped = _snapPitch(value);
-                              playbackPitch.value = PlaybackPitch(
-                                semitones: snapped,
-                                followsRate: !keepPitch,
-                              );
-                              setState(() => _pitchDraft = snapped);
-                            }
-                          : null,
-                      onChangeEnd: pitchEnabled
-                          ? (value) {
-                              notifier.setPlaybackPitch(_snapPitch(value));
-                              setState(() => _pitchDraft = null);
-                            }
-                          : null,
+                      onChanged: pitchEnabled ? previewPitch : null,
+                      onChangeEnd: pitchEnabled ? savePitch : null,
                     ),
                   ],
                 ),
@@ -558,16 +597,7 @@ class _PlaybackTempoControlsState extends ConsumerState<PlaybackTempoControls> {
               child: ExpressiveButton(
                 text: true,
                 icon: const AppIcon(Icons.restart_alt),
-                onPressed:
-                    !speedEnabled || _isDefaultTempo(speed, keepPitch, pitch)
-                    ? null
-                    : () {
-                        setState(() {
-                          _speedDraft = null;
-                          _pitchDraft = null;
-                        });
-                        notifier.resetPlaybackTempo();
-                      },
+                onPressed: canReset ? reset : null,
                 child: Text(l10n.playbackTempoReset),
               ),
             ),
@@ -578,9 +608,9 @@ class _PlaybackTempoControlsState extends ConsumerState<PlaybackTempoControls> {
   }
 }
 
-/// The speed and pitch in Now Playing while either differs from normal,
-/// beside the audio format and in Material's compact player; a tap opens
-/// [showPlaybackTempoSheet].
+/// The speed and pitch in Now Playing while either differs from normal, or
+/// the song keeps its own (marked with a pin), beside the audio format and
+/// in Material's compact player; a tap opens [showPlaybackTempoSheet].
 class PlaybackTempoBadge extends ConsumerWidget {
   const PlaybackTempoBadge({super.key, required this.colorScheme});
 
@@ -588,25 +618,39 @@ class PlaybackTempoBadge extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final tempo = ref.watch(_tempoSettings);
+    final own = ref.watch(playerSongTempoProvider);
+    final tempo = own == null
+        ? ref.watch(_tempoSettings)
+        : (own.speed, own.keepPitch, own.pitch);
     // Shows only what the current output applies (none while casting).
     return ValueListenableBuilder(
       valueListenable: playbackTempoSupport,
-      builder: (context, support, _) =>
-          _build(context, _appliedTempo(tempo, support)),
+      builder: (context, support, _) => _build(
+        context,
+        _appliedTempo(tempo, support),
+        remembered: own != null && support != PlaybackTempoSupport.none,
+      ),
     );
   }
 
-  Widget _build(BuildContext context, (double, bool, double) tempo) {
+  Widget _build(
+    BuildContext context,
+    (double, bool, double) tempo, {
+    required bool remembered,
+  }) {
     final (speed, keepPitch, pitch) = tempo;
-    if (speed == 1 && pitch == 0) return const SizedBox.shrink();
+    if (speed == 1 && pitch == 0 && !remembered) {
+      return const SizedBox.shrink();
+    }
     final l10n = context.l10n;
     final text = [
-      if (speed != 1) playbackSpeedLabel(l10n, speed),
+      // A song kept at normal speed still names its speed.
+      if (speed != 1 || pitch == 0) playbackSpeedLabel(l10n, speed),
       if (pitch != 0) playbackPitchLabel(l10n, pitch),
     ].join(' · ');
     final label = [
       l10n.playbackTempoTitle,
+      if (remembered) l10n.playbackTempoRemembered,
       ?playbackTempoSummary(
         l10n,
         speed: speed,
@@ -649,6 +693,15 @@ class PlaybackTempoBadge extends ConsumerWidget {
               ),
             ),
           ),
+          if (remembered) ...[
+            SizedBox(width: mornye ? 4 : 5),
+            AppIcon.adaptive(
+              Icons.push_pin_outlined,
+              key: const ValueKey('playback-tempo-remembered'),
+              size: mornye ? 11 : 13,
+              color: colorScheme.onSurfaceVariant,
+            ),
+          ],
         ],
       ),
     );

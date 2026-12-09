@@ -629,6 +629,12 @@ class MusicPlayerController {
   Future<void> setCollectionSpeed(double? speed) async =>
       _handler?.setCollectionSpeed(speed);
 
+  /// Plays the current song at [tempo] and keeps it for that song; null
+  /// returns it to the app's speed and pitch.
+  Future<void> setSongTempo(SongTempo? tempo) async {
+    if (remote == null) await _handler?.setSongTempo(tempo);
+  }
+
   void cancelSleepTimer() => _handler?.cancelSleepTimer();
 
   Future<void> togglePlayPause(bool isPlaying) async {

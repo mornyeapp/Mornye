@@ -128,6 +128,9 @@ class _MusicGapless {
     try {
       if (index < 0 || nextIndex < 0 || nextIndex == index) return;
       final next = handler._media[nextIndex];
+      // A prepared song plays at the current one's speed and pitch; one
+      // keeping others loads after the ordinary transition, at its own.
+      if (!handler._sameTempo(handler._media[index], next)) return;
       final nextCue = await handler._cue.resolve(next.source);
       if (!_current(generation)) return;
       // A sheet that cannot be read is reported by the ordinary transition.

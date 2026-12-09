@@ -518,6 +518,36 @@
   "@playbackTempoSpeedOnly": {
     "description": "Note in the Speed and pitch sheet while Keep pitch and the pitch slider are disabled because the current output cannot shift pitch"
   },
+  "playbackTempoRememberSong": "Remember for this song",
+  "@playbackTempoRememberSong": {
+    "description": "Switch in the Speed and pitch sheet: on keeps the speed and pitch for the playing song and applies them whenever it plays"
+  },
+  "playbackTempoRememberSongDescription": "Off uses the same speed and pitch for every song",
+  "@playbackTempoRememberSongDescription": {
+    "description": "Explanation under the Remember for this song switch"
+  },
+  "playbackTempoRememberShow": "Remember for this show",
+  "@playbackTempoRememberShow": {
+    "description": "Switch in the Speed sheet while a podcast episode plays: on keeps the speed for every episode of the show"
+  },
+  "playbackTempoRememberBook": "Remember for this book",
+  "@playbackTempoRememberBook": {
+    "description": "Switch in the Speed sheet while an audiobook plays: on keeps the speed for the whole book"
+  },
+  "playbackTempoRememberSpokenDescription": "Off plays it at the app's speed ({speed})",
+  "@playbackTempoRememberSpokenDescription": {
+    "description": "Explanation under the Remember for this show or book switch",
+    "placeholders": {
+      "speed": {
+        "type": "String",
+        "example": "1x"
+      }
+    }
+  },
+  "playbackTempoRemembered": "Remembered for this song",
+  "@playbackTempoRemembered": {
+    "description": "Spoken and tooltip label of the speed and pitch label in the player while the playing song keeps its own speed and pitch"
+  },
   "sectionPlaybackQueue": "Queue",
   "@sectionPlaybackQueue": {
     "description": "Playback settings section for how the play queue behaves"
@@ -9746,16 +9776,6 @@
   "playerSpeedForBook": "Speed for this book",
   "@playerSpeedForBook": {
     "description": "Title of the speed slider while an audiobook plays: the speed is kept for the book"
-  },
-  "playerUseAppSpeed": "Use the app's speed ({speed})",
-  "@playerUseAppSpeed": {
-    "description": "Button that drops the speed kept for a show or book and returns to the app's speed",
-    "placeholders": {
-      "speed": {
-        "type": "String",
-        "example": "1x"
-      }
-    }
   },
   "playerSleepEndOfEpisode": "End of episode",
   "@playerSleepEndOfEpisode": {

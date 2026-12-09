@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -11,6 +13,7 @@ import 'package:mornye/services/media_kind.dart';
 import 'package:mornye/services/media_progress.dart';
 import 'package:mornye/services/music_player_service.dart';
 import 'package:mornye/services/playback_deck.dart';
+import 'package:mornye/services/song_tempo_store.dart';
 import 'package:mornye/services/stream_gateway.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -164,6 +167,7 @@ void main() {
   late Database database;
   late MediaProgressStore progress;
   late MediaChapters chapters;
+  late SongTempoStore songTempos;
   late MusicPlayerRuntime runtime;
   late MusicPlayerHandler handler;
   late FakeAutoMixAnalyzer analyzer;
@@ -183,6 +187,7 @@ void main() {
     learning = _Learning();
     recorder = _Recorder();
     chapters = MediaChapters();
+    songTempos = SongTempoStore(read: () async => null, write: (_) async {});
     analyzer = FakeAutoMixAnalyzer();
     autoplayLoads = 0;
     time.zone.run(() {
@@ -201,6 +206,7 @@ void main() {
         dependencies: PlaybackDependencies(
           streamGateway: gateway,
           progressStore: progress,
+          songTempoStore: songTempos,
           chapters: chapters,
           sessionDatabase: sessions,
           recorder: recorder,
@@ -541,6 +547,135 @@ void main() {
       await handler.setQueueAndPlay([_song], initialPosition: _minute);
       await until(() => position() == _minute.inMilliseconds);
     });
+
+    kindTest(
+      'plays at its own speed and pitch, the next at the app\'s',
+      () async {
+        const other = PlayableMedia(
+          id: 'other',
+          source: '/music/other.flac',
+          title: 'Other',
+          artist: 'Artist',
+        );
+        const own = SongTempo(speed: 1.5, keepPitch: false, pitch: 2);
+        await songTempos.save(SongTempoStore.keyFor(_song), own);
+        await progress.setSpeed(_book, 1.75);
+        await handler.setQueueAndPlay([_song, other, _bookPart(0), _episode]);
+        await until(() => native.playing.contains('music-player'));
+        expect(handler.songTempo.value, own);
+        expect(playbackSpeed.value, 1.5);
+        expect(
+          playbackPitch.value,
+          const PlaybackPitch(semitones: 2, followsRate: true),
+        );
+
+        // A song without its own values plays at the settings.
+        await handler.skipToNext();
+        await until(() => source() == other.source);
+        expect(handler.songTempo.value, isNull);
+        expect(playbackSpeed.value, 1.25);
+        expect(playbackPitch.value, PlaybackPitch.none);
+
+        // Remembering applies at once, and changes follow.
+        await handler.setSongTempo(const SongTempo(speed: 0.75));
+        expect(playbackSpeed.value, 0.75);
+        expect(songTempos.tempoFor(SongTempoStore.keyFor(other))?.speed, 0.75);
+        await handler.setSongTempo(const SongTempo(speed: 0.75, pitch: -1));
+        expect(playbackPitch.value, const PlaybackPitch(semitones: -1));
+        // Forgetting returns to the settings.
+        await handler.setSongTempo(null);
+        expect(songTempos.tempoFor(SongTempoStore.keyFor(other)), isNull);
+        expect(playbackSpeed.value, 1.25);
+        expect(playbackPitch.value, PlaybackPitch.none);
+
+        // A book keeps its own speed and voices their pitch; a song's values
+        // never reach it, and the song API leaves it alone.
+        await handler.skipToQueueItem(2);
+        await until(() => source() == _bookPart(0).source);
+        await until(
+          () => playbackSpeed.value == 1.75,
+          reason: 'the book speed',
+        );
+        expect(handler.songTempo.value, isNull);
+        expect(playbackPitch.value, PlaybackPitch.none);
+        await handler.setSongTempo(const SongTempo(speed: 0.5));
+        expect(playbackSpeed.value, 1.75);
+
+        // A show without a speed of its own plays at the app's speed.
+        await handler.skipToQueueItem(3);
+        await until(() => source() == _episode.source);
+        await until(() => playbackSpeed.value == 1.25, reason: 'the app speed');
+        expect(handler.songTempo.value, isNull);
+
+        // Back to the remembered song, which starts at its own values.
+        await handler.skipToQueueItem(0);
+        await until(() => source() == _song.source);
+        expect(playbackSpeed.value, 1.5);
+        expect(
+          playbackPitch.value,
+          const PlaybackPitch(semitones: 2, followsRate: true),
+        );
+      },
+    );
+
+    kindTest('Play together sets its values aside until it ends', () async {
+      const own = SongTempo(speed: 1.5, pitch: 2);
+      await songTempos.save(SongTempoStore.keyFor(_song), own);
+      await handler.setQueueAndPlay([_song]);
+      await until(() => native.playing.contains('music-player'));
+      expect(playbackSpeed.value, 1.5);
+
+      runtime.overrideSettings((s) => s.copyWith(playbackSpeed: 1));
+      expect(playbackSpeed.value, 1);
+      expect(playbackPitch.value, PlaybackPitch.none);
+      runtime.overrideSettings(null);
+      expect(playbackSpeed.value, 1.5);
+      expect(playbackPitch.value, const PlaybackPitch(semitones: 2));
+    });
+
+    kindTest(
+      'values that finish loading late reach the playing song',
+      () async {
+        final stored = Completer<String?>();
+        await handler.dispose();
+        await runtime.dispose();
+        songTempos = SongTempoStore(
+          read: () => stored.future,
+          write: (_) async {},
+        );
+        time.zone.run(() {
+          runtime = MusicPlayerRuntime(
+            settings: runtime.settings,
+            dependencies: PlaybackDependencies(
+              streamGateway: gateway,
+              progressStore: progress,
+              songTempoStore: songTempos,
+              chapters: chapters,
+              sessionDatabase: sessions,
+              recorder: recorder,
+              createPersonalization: _Learning.new,
+            ),
+          );
+          runtime.configure(runtime.settings);
+          handler = MusicPlayerHandler(
+            runtime: runtime,
+            autoMixAnalyzer: analyzer,
+            autoplayHistory: AutoplayHistory(
+              read: () async => null,
+              write: (_) async {},
+            ),
+          );
+        });
+        await handler.setQueueAndPlay([_song]);
+        await until(() => native.playing.contains('music-player'));
+        expect(playbackSpeed.value, 1.25);
+        stored.complete(
+          '{"${SongTempoStore.keyFor(_song)}":{"s":0.5,"k":true,"p":0}}',
+        );
+        await until(() => playbackSpeed.value == 0.5, reason: 'the late speed');
+        expect(handler.songTempo.value, const SongTempo(speed: 0.5));
+      },
+    );
   });
 
   group('music features', () {

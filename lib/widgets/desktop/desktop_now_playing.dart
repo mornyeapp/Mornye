@@ -307,15 +307,19 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
                               key: const ValueKey('desktop-now-playing-tempo'),
                               tooltip: context.l10n.playbackTempoTitle,
                               icon: Icons.speed,
+                              // Also while the song keeps its own values.
                               selected: kind.isSpoken
                                   ? ref.watch(playerSpokenSpeedProvider) != 1
-                                  : ref.watch(
-                                      settingsProvider.select(
-                                        (settings) =>
-                                            settings.playbackSpeed != 1 ||
-                                            settings.playbackPitch != 0,
-                                      ),
-                                    ),
+                                  : ref.watch(playerSongTempoProvider) !=
+                                            null ||
+                                        ref.watch(
+                                          playerSongEffectiveTempoProvider
+                                              .select(
+                                                (tempo) =>
+                                                    tempo.speed != 1 ||
+                                                    tempo.pitch != 0,
+                                              ),
+                                        ),
                               onPressed: () => showPlaybackTempoSheet(context),
                             ),
                             const SizedBox(width: 4),
@@ -1053,6 +1057,7 @@ Future<void> showDesktopPlayerMoreMenu(
                     l10n,
                     ref.read(settingsProvider),
                     support: playbackTempoSupport.value,
+                    own: ref.read(playerSongTempoProvider),
                   ),
                 ),
                 sleepRow(menuContext),

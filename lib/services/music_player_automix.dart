@@ -245,6 +245,9 @@ class _MusicAutoMix {
       // Only songs mix: a station has no end, and an episode or audiobook
       // file is heard to its last word.
       if (!current.kind.isSong || !next.kind.isSong) return;
+      // Both decks play at one speed and pitch; a song keeping another
+      // starts on its own after the ordinary transition.
+      if (!handler._sameTempo(current, next)) return;
       final currentPath = await handler._formats.resolve(current);
       if (currentPath == null || !_current(generation)) return;
       pins.add(currentPath);

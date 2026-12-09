@@ -71,12 +71,14 @@ import 'package:mornye/services/playable_media.dart';
 import 'package:mornye/utils/file_access.dart'
     show fileExists, isCueVirtualPath;
 import 'package:mornye/services/playback_clip.dart';
+import 'package:mornye/services/song_tempo_store.dart';
 
 export 'autoplay_signal.dart';
 export 'music_player_runtime.dart';
 export 'playable_media.dart';
 export 'playback_metadata.dart';
 export 'playback_session_restore.dart';
+export 'song_tempo_store.dart' show SongTempo;
 
 part 'music_player_automix.dart';
 part 'music_player_autoplay.dart';
@@ -293,6 +295,7 @@ class MusicPlayerHandler extends BaseAudioHandler
   final _currentChapters = ValueNotifier<List<MediaChapter>>(const []);
   int _chapterGeneration = 0;
   final _collectionSpeed = ValueNotifier<double?>(null);
+  final _songTempo = ValueNotifier<SongTempo?>(null);
   String? _speedCollection;
   int _speedGeneration = 0;
   Future<void> _progressWrite = Future<void>.value();
@@ -359,6 +362,10 @@ class MusicPlayerHandler extends BaseAudioHandler
   /// [playbackSpeed] holds the speed in effect.
   ValueListenable<double?> get collectionSpeed => _collectionSpeed;
 
+  /// The speed and pitch the current song keeps for itself; null while it
+  /// follows the settings, or the item is no song.
+  ValueListenable<SongTempo?> get songTempo => _songTempo;
+
   /// The current queue item, or null.
   PlayableMedia? get _current =>
       _index >= 0 && _index < _media.length ? _media[_index] : null;
@@ -414,6 +421,11 @@ class MusicPlayerHandler extends BaseAudioHandler
         previous.exclusiveOutput != settings.exclusiveOutput ||
         engineChanged) {
       unawaited(_gapless.cancel());
+    }
+    if (previous.playbackSpeed != settings.playbackSpeed ||
+        previous.playbackKeepPitch != settings.playbackKeepPitch ||
+        previous.playbackPitch != settings.playbackPitch) {
+      _dropMismatchedTransitions();
     }
     // Turning the Direct USB driver on asks for USB access again after the
     // user declined it.
@@ -647,6 +659,8 @@ class MusicPlayerHandler extends BaseAudioHandler
     _refreshPlaybackAutomation();
     playbackSpeed.addListener(_tempoChanged);
     playbackTempoSupportRevision.addListener(_tempoChanged);
+    _dependencies.songTempoStore.addListener(_songTemposChanged);
+    unawaited(_dependencies.songTempoStore.load());
     usbAudioStatus.addListener(refreshPlaybackOutput);
     playbackExclusiveStatus.addListener(refreshPlaybackOutput);
     _watchGateway(_dependencies.streamGateway);
@@ -2255,10 +2269,14 @@ class MusicPlayerHandler extends BaseAudioHandler
     _applyItemSpeed(media);
   }
 
-  /// A song follows the app's speed, a station plays at 1, and an episode
-  /// or book file at its show's or book's own speed when it keeps one.
+  /// A song plays at its own speed and pitch when it keeps them, else the
+  /// app's; a station plays at 1, and an episode or book file at its
+  /// show's or book's own speed when it keeps one.
   void _applyItemSpeed(PlayableMedia media) {
     _runtime.naturalPitch = !media.kind.isSong;
+    final own = _ownTempo(media);
+    _songTempo.value = own;
+    _runtime.songTempo = own;
     final collection = media.kind.isSpoken ? media.collectionId : null;
     if (collection != null && collection == _speedCollection) return;
     _speedCollection = collection;
@@ -2291,6 +2309,66 @@ class MusicPlayerHandler extends BaseAudioHandler
     _collectionSpeed.value = speed;
     _runtime.itemSpeed = speed;
     await _dependencies.progressStore.setSpeed(collection, speed);
+  }
+
+  /// The tempo [media] keeps for itself; null for any item but a song.
+  SongTempo? _ownTempo(PlayableMedia media) => media.kind.isSong
+      ? _dependencies.songTempoStore.tempoFor(SongTempoStore.keyFor(media))
+      : null;
+
+  /// Whether songs [a] and [b] play at the same speed and pitch, so one
+  /// can follow the other on a prepared deck.
+  bool _sameTempo(PlayableMedia a, PlayableMedia b) =>
+      !a.kind.isSong ||
+      !b.kind.isSong ||
+      _runtime.songTempoFor(_ownTempo(a)) ==
+          _runtime.songTempoFor(_ownTempo(b));
+
+  /// Plays the current song at [tempo] from now on, and whenever it plays
+  /// again; null returns it to the app's speed and pitch. Nothing happens
+  /// for a station, an episode or a book file.
+  Future<void> setSongTempo(SongTempo? tempo) async {
+    final media = _current;
+    if (media == null || !media.kind.isSong) return;
+    final store = _dependencies.songTempoStore;
+    final key = SongTempoStore.keyFor(media);
+    if (tempo == null) {
+      await store.remove(key);
+    } else {
+      await store.save(key, tempo);
+    }
+  }
+
+  /// A song's own tempo changed or finished loading: the current song takes
+  /// it, and a next song prepared at another tempo prepares again.
+  void _songTemposChanged() {
+    if (_disposed) return;
+    final media = _current;
+    if (media != null && media.kind.isSong) {
+      final own = _ownTempo(media);
+      _songTempo.value = own;
+      _runtime.songTempo = own;
+    }
+    _dropMismatchedTransitions();
+  }
+
+  /// Drops a prepared AutoMix or gapless song whose tempo no longer matches
+  /// the current song's: every deck plays at one speed and pitch, so it
+  /// takes the ordinary transition and starts at its own.
+  void _dropMismatchedTransitions() {
+    final current = _current;
+    if (current == null) return;
+    final mixed = _autoMix._next;
+    if (mixed != null &&
+        !_autoMix._starting &&
+        !_autoMix.crossfading &&
+        !_sameTempo(current, mixed)) {
+      unawaited(_autoMix.cancel());
+    }
+    final gapless = _gapless._next;
+    if (gapless != null && !_sameTempo(current, gapless)) {
+      unawaited(_gapless.cancel());
+    }
   }
 
   /// Ends the gateway streams of every item but [keep].
@@ -3774,7 +3852,9 @@ class MusicPlayerHandler extends BaseAudioHandler
     _speedGeneration++;
     _speedCollection = null;
     _collectionSpeed.value = null;
+    _songTempo.value = null;
     _runtime.itemSpeed = null;
+    _runtime.songTempo = null;
     _runtime.naturalPitch = false;
     await _sessionWriter.clear(resumeMedia: resumeMedia);
     if (generation != _playRequestGeneration || _disposed) return;
@@ -4253,6 +4333,7 @@ class MusicPlayerHandler extends BaseAudioHandler
     _disposed = true;
     playbackSpeed.removeListener(_tempoChanged);
     playbackTempoSupportRevision.removeListener(_tempoChanged);
+    _dependencies.songTempoStore.removeListener(_songTemposChanged);
     usbAudioStatus.removeListener(refreshPlaybackOutput);
     if (_dependencies.isAndroid) {
       usbHardwareVolume.removeListener(_updateAndroidVolume);
@@ -4264,6 +4345,7 @@ class MusicPlayerHandler extends BaseAudioHandler
     _liveRetryTimer = null;
     _releaseStreams();
     _runtime.itemSpeed = null;
+    _runtime.songTempo = null;
     _runtime.naturalPitch = false;
     await _autoplay.history.flush();
     await _cast.dispose();
