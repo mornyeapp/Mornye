@@ -11805,6 +11805,31 @@
       }
     }
   },
+  "linkDownloadHostTitle": "Server for downloads",
+  "@linkDownloadHostTitle": {
+    "description": "Mornye Link settings row: picks which paired computer runs the downloads sent from this phone"
+  },
+  "linkDownloadHostAutomatic": "Automatic ({name})",
+  "@linkDownloadHostAutomatic": {
+    "description": "Mornye Link settings: the download server is picked automatically; name is the computer picked now",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "linkDownloadHostAutomaticOption": "Automatic",
+  "@linkDownloadHostAutomaticOption": {
+    "description": "Mornye Link download server sheet: let the app pick the computer that downloads"
+  },
+  "linkDownloadHostAutomaticHint": "The computer that plays, when it can download",
+  "@linkDownloadHostAutomaticHint": {
+    "description": "Mornye Link download server sheet: how the automatic choice works"
+  },
+  "linkDownloadHostSheetSubtitle": "Tracks, albums and links you download on a computer go to this one, whichever computer plays.",
+  "@linkDownloadHostSheetSubtitle": {
+    "description": "Mornye Link download server sheet subtitle"
+  },
   "linkDownloadQueuedOnDesktop": "{count, plural, =1{Queued 1 track on {name}} other{Queued {count} tracks on {name}}}",
   "@linkDownloadQueuedOnDesktop": {
     "description": "Mornye Link: the paired desktop queued downloads",

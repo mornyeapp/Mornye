@@ -154,6 +154,11 @@ abstract final class LinkOps {
   static const handoffCurrent = 'handoff/current';
   static const queueAdd = 'queue/add';
   static const downloads = 'downloads';
+
+  /// `POST downloads/<job>/<action>` with a [LinkDownloadJobActions] value;
+  /// the reply is the job after the change.
+  static String downloadJob(String jobId, String action) =>
+      'downloads/${Uri.encodeComponent(jobId)}/$action';
   static const open = 'open';
   static const resolve = 'resolve';
 
@@ -195,6 +200,12 @@ abstract final class LinkMessageTypes {
   static const downloadsChanged = 'downloads.changed';
   static const downloadsSubscribe = 'downloads.subscribe';
   static const downloadsDelta = 'downloads.delta';
+
+  /// The host's whole download jobs, after `downloads.subscribe` with
+  /// `jobs: 1` ([LinkHostFeatures.downloadsJobs]): `{"jobs":[...]}` first,
+  /// then deltas `{"jobs","removed","order"?}` as for [downloadsDelta].
+  static const downloadsJobsChanged = 'downloads.jobs.changed';
+  static const downloadsJobsDelta = 'downloads.jobs.delta';
   static const collectionsChanged = 'collections.changed';
   static const catalogChanged = 'catalog.changed';
   static const lyricsTranslation = 'lyrics.translation';
@@ -1114,6 +1125,12 @@ abstract final class LinkHostFeatures {
   /// The host downloads what a phone asks for ([LinkOps.downloads]).
   static const downloads = 'downloads';
 
+  /// The host lists its downloads as whole jobs with their progress
+  /// (`GET downloads` with `jobs=1`) and pauses, resumes, cancels or retries
+  /// them ([LinkOps.downloadJob]). Opt-in like [connectDevices]: a missing
+  /// feature list does not mean support.
+  static const downloadsJobs = 'downloads.jobs';
+
   /// The host opens a link a phone shares ([LinkOps.open]).
   static const open = 'open';
 
@@ -1189,6 +1206,14 @@ abstract final class LinkDeviceWhy {
 
   /// This host does not let the device play (section 17).
   static const offHere = 'off_here';
+}
+
+/// The actions of [LinkOps.downloadJob].
+abstract final class LinkDownloadJobActions {
+  static const pause = 'pause';
+  static const resume = 'resume';
+  static const cancel = 'cancel';
+  static const retry = 'retry';
 }
 
 /// `GET /mornye/v1/info`.

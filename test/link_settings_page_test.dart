@@ -17,6 +17,7 @@ import 'package:mornye/services/link/client/link_client_pairing.dart';
 import 'package:mornye/services/link/client/link_client_store.dart';
 import 'package:mornye/services/link/desktop/link_desktop_backend.dart';
 import 'package:mornye/services/link/features/link_computer_permissions.dart';
+import 'package:mornye/services/link/features/link_download_host.dart';
 import 'package:mornye/services/link/features/link_metadata_update.dart';
 import 'package:mornye/services/link/features/link_phone_features.dart';
 import 'package:mornye/services/link/features/link_phone_options.dart';
@@ -1314,6 +1315,109 @@ void main() {
       await tester.pumpWidget(const SizedBox());
       await tester.pump();
     });
+
+    for (final mornye in [false, true]) {
+      testWidgets(
+        '${mornye ? 'Mornye' : 'Material'}: picks the server for downloads',
+        (tester) async {
+          tester.view.physicalSize = const Size(800, 2400);
+          tester.view.devicePixelRatio = 1;
+          addTearDown(tester.view.reset);
+          final harness = await pumpPage(tester, mornye: mornye);
+          final container = ProviderScope.containerOf(
+            tester.element(find.byType(LinkSettingsPage)),
+          );
+          final controller = container.read(
+            linkClientControllerProvider.notifier,
+          );
+          const downloads = [LinkHostFeatures.downloads];
+          final row = find.byKey(const ValueKey('link-download-host'));
+
+          // One computer that downloads needs no choice.
+          await controller.pair(
+            linkTestTarget('a', features: downloads),
+            '123456',
+          );
+          await controller.pair(
+            linkTestTarget('b', host: '10.0.0.3', features: const []),
+            '654321',
+          );
+          await _settle(tester);
+          expect(row, findsNothing);
+
+          await controller.pair(
+            linkTestTarget('c', host: '10.0.0.4', features: downloads),
+            '987654',
+          );
+          await _settle(tester);
+          for (final session in harness.sessions) {
+            session.emit(LinkConnectionState.connected);
+          }
+          // Connecting picks the computer that plays a moment later.
+          for (var i = 0; i < 5; i++) {
+            await _settle(tester);
+          }
+          final playing = container
+              .read(linkClientControllerProvider)
+              .activeServerId;
+          final active = container.read(linkDownloadHostIdProvider)!;
+          final other = active == 'a' ? 'c' : 'a';
+          expect(row, findsOneWidget);
+          expect(
+            find.descendant(
+              of: row,
+              matching: find.text(
+                _l10n.linkDownloadHostAutomatic('Desktop $active'),
+              ),
+            ),
+            findsOneWidget,
+          );
+
+          await tester.tap(row);
+          await _settle(tester);
+          expect(
+            find.text(_l10n.linkDownloadHostSheetSubtitle),
+            findsOneWidget,
+          );
+          // Only the computers that download are offered.
+          expect(
+            find.byKey(const ValueKey('link-download-host-b')),
+            findsNothing,
+          );
+          await tester.tap(find.byKey(ValueKey('link-download-host-$other')));
+          await _settle(tester);
+          // The downloads leave the computer that plays.
+          expect(
+            container.read(linkClientControllerProvider).activeServerId,
+            playing,
+          );
+          expect(container.read(linkDownloadHostIdProvider), other);
+          expect(
+            find.descendant(of: row, matching: find.text('Desktop $other')),
+            findsOneWidget,
+          );
+          final preferences = await SharedPreferences.getInstance();
+          expect(
+            preferences.getString(LinkDownloadHostChoice.preferenceKey),
+            other,
+          );
+
+          await tester.tap(row);
+          await _settle(tester);
+          await tester.tap(
+            find.byKey(const ValueKey('link-download-host-auto')),
+          );
+          await _settle(tester);
+          expect(container.read(linkDownloadHostIdProvider), active);
+          expect(
+            preferences.getString(LinkDownloadHostChoice.preferenceKey),
+            isNull,
+          );
+          await tester.pumpWidget(const SizedBox());
+          await tester.pump();
+        },
+      );
+    }
 
     testWidgets('a paired computer needs no activation in Link settings', (
       tester,

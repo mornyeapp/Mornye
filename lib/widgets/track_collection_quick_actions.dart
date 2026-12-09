@@ -11,7 +11,6 @@ import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/services/cover_cache_manager.dart';
-import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/services/suggestion_outcomes.dart' show SuggestionAction;
 import 'package:mornye/controllers/clickable_metadata.dart';
 import 'package:mornye/controllers/local_playback.dart';
@@ -368,13 +367,8 @@ class _TrackOptionsSheet extends ConsumerWidget {
       allowQualityVariants: allowQualityVariants,
       hasLocalPlaybackCandidate: hasLocalPlaybackCandidate,
     );
-    final pairedClient = ref.watch(linkPhoneClientProvider);
-    // A phone host downloads nothing for other phones.
-    final linkClient =
-        pairedClient != null &&
-            pairedClient.server.supports(LinkHostFeatures.downloads)
-        ? pairedClient
-        : null;
+    // The host that runs downloads, which need not be the one that plays.
+    final linkClient = ref.watch(linkDownloadHostProvider);
 
     if (context.isMornye) {
       final l10n = context.l10n;

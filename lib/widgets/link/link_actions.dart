@@ -13,6 +13,7 @@ import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/services/app_navigation_service.dart';
 import 'package:mornye/services/link/client/link_client_controller.dart';
 import 'package:mornye/services/link/features/link_connect_devices.dart';
+import 'package:mornye/services/link/features/link_download_host.dart';
 import 'package:mornye/services/link/features/link_downloads.dart';
 import 'package:mornye/services/link/features/link_library_lookup.dart';
 import 'package:mornye/services/link/features/link_phone_features.dart';
@@ -38,6 +39,8 @@ import 'package:mornye/widgets/settings_group.dart'
 
 export 'package:mornye/services/link/features/link_phone_client.dart'
     show linkDesktopName, linkPhoneClientProvider, linkServerName;
+export 'package:mornye/services/link/features/link_download_host.dart'
+    show linkDownloadHostProvider;
 
 final _log = AppLogger('LinkActions');
 
@@ -300,15 +303,17 @@ Future<void> linkSelectDesktop(
       );
 }
 
-/// Sends a `POST downloads` [body] and reports how many tracks the desktop
-/// queued. [onReply] runs once the desktop answers, before the report.
+/// Sends a `POST downloads` [body] to the host that runs the phone's
+/// downloads ([linkDownloadHostProvider]), which need not be the one that
+/// plays, and reports how many tracks it queued. [onReply] runs once the
+/// host answers, before the report.
 Future<void> linkDownloadOnDesktop(
   BuildContext context,
   WidgetRef ref,
   Map<String, dynamic> body, {
   VoidCallback? onReply,
 }) async {
-  final client = ref.read(linkPhoneClientProvider);
+  final client = ref.read(linkDownloadHostProvider);
   if (client == null) {
     onReply?.call();
     return;
@@ -375,21 +380,41 @@ Future<void> linkOpenUrlOnDesktop(
   }
 }
 
-/// Whether the host of [client] can take a shared link at all: a phone host
-/// neither opens nor downloads one.
-bool linkTakesSharedUrls(LinkClientApi client) =>
-    client.server.supports(LinkHostFeatures.open) ||
-    client.server.supports(LinkHostFeatures.downloads);
+/// The hosts a shared link can go to: the one that plays opens it, the one
+/// that runs downloads ([linkDownloadHostProvider]) downloads it.
+({LinkClientApi? open, LinkClientApi? download}) _sharedUrlHosts(
+  WidgetRef ref,
+) {
+  final active = ref.read(linkPhoneClientProvider);
+  return (
+    open: active != null && active.server.supports(LinkHostFeatures.open)
+        ? active
+        : null,
+    download: ref.read(linkDownloadHostProvider),
+  );
+}
+
+/// The name for "Send to (name)" on a link shared to the app, or null when
+/// no paired host takes one.
+String? linkSharedUrlHostName(WidgetRef ref) {
+  final hosts = _sharedUrlHosts(ref);
+  final client = hosts.open ?? hosts.download;
+  return client == null ? null : linkDesktopName(client);
+}
 
 /// The choices for a link shared to the app while a desktop is paired:
-/// open it in the desktop app, or let the desktop download it.
+/// open it in the desktop app that plays, or let the host that runs
+/// downloads download it.
 Future<void> showLinkSharedUrlSheet(
   BuildContext context,
   WidgetRef ref,
   String url,
 ) async {
-  final client = ref.read(linkPhoneClientProvider);
-  if (client == null || !linkTakesSharedUrls(client)) return;
+  final hosts = _sharedUrlHosts(ref);
+  final open = hosts.open;
+  final download = hosts.download;
+  final client = open ?? download;
+  if (client == null) return;
   final name = linkDesktopName(client);
   final root = Navigator.of(context, rootNavigator: true).context;
   await showAppBottomSheet<void>(
@@ -398,8 +423,8 @@ Future<void> showLinkSharedUrlSheet(
     title: context.l10n.linkSendToDesktop(name),
     subtitle: url,
     builder: (sheetContext) => _LinkSharedUrlOptions(
-      server: client.server,
-      name: name,
+      openName: open == null ? null : name,
+      downloadName: download == null ? null : linkDesktopName(download),
       onOpen: (onReply) =>
           linkOpenUrlOnDesktop(root, ref, url, onReply: onReply),
       onDownload: (onReply) => linkDownloadOnDesktop(
@@ -416,14 +441,17 @@ Future<void> showLinkSharedUrlSheet(
 /// row spins until the desktop answers, then the sheet closes.
 class _LinkSharedUrlOptions extends StatefulWidget {
   const _LinkSharedUrlOptions({
-    required this.server,
-    required this.name,
+    required this.openName,
+    required this.downloadName,
     required this.onOpen,
     required this.onDownload,
   });
 
-  final LinkServerRecord server;
-  final String name;
+  /// The host that opens the link, or null when none does.
+  final String? openName;
+
+  /// The host that downloads it, or null when none does.
+  final String? downloadName;
   final Future<void> Function(VoidCallback onReply) onOpen;
   final Future<void> Function(VoidCallback onReply) onDownload;
 
@@ -476,16 +504,16 @@ class _LinkSharedUrlOptionsState extends State<_LinkSharedUrlOptions> {
     children: [
       AppSheetOptions(
         children: [
-          if (widget.server.supports(LinkHostFeatures.open))
+          if (widget.openName case final name?)
             _option(
               Icons.open_in_new,
-              context.l10n.linkOpenOnDesktop(widget.name),
+              context.l10n.linkOpenOnDesktop(name),
               widget.onOpen,
             ),
-          if (widget.server.supports(LinkHostFeatures.downloads))
+          if (widget.downloadName case final name?)
             _option(
               Icons.download,
-              context.l10n.linkDownloadOnDesktop(widget.name),
+              context.l10n.linkDownloadOnDesktop(name),
               widget.onDownload,
             ),
         ],
@@ -590,8 +618,9 @@ final linkTransferOfferNoticesProvider = Provider<void>((ref) {
 });
 
 /// The app bar action of an album or playlist that queues its [tracks] on
-/// the paired desktop, disabled without tracks. Null while no desktop is
-/// paired. Call it in a build: it watches the pairing.
+/// the host that runs the phone's downloads, disabled without tracks. Null
+/// while no paired host downloads. Call it in a build: it watches the
+/// pairing.
 ContextMenuAction? linkDownloadOnDesktopAction(
   BuildContext context,
   WidgetRef ref,
@@ -599,10 +628,8 @@ ContextMenuAction? linkDownloadOnDesktopAction(
   String? service,
   String? playlistName,
 }) {
-  final client = ref.watch(linkPhoneClientProvider);
-  if (client == null || !client.server.supports(LinkHostFeatures.downloads)) {
-    return null;
-  }
+  final client = ref.watch(linkDownloadHostProvider);
+  if (client == null) return null;
   return ContextMenuAction(
     icon: Icons.computer,
     label: context.l10n.linkDownloadOnDesktop(linkDesktopName(client)),

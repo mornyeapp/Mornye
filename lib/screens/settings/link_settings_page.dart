@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io' show Platform;
 
 import 'package:cupertino_ui/cupertino_ui.dart';
@@ -17,6 +18,7 @@ import 'package:mornye/services/link/client/link_client_pairing.dart';
 import 'package:mornye/services/link/client/link_client_session.dart';
 import 'package:mornye/services/link/desktop/link_desktop_host.dart';
 import 'package:mornye/services/link/features/link_auto_keep.dart';
+import 'package:mornye/services/link/features/link_download_host.dart';
 import 'package:mornye/services/link/features/link_phone_client.dart';
 import 'package:mornye/services/link/features/link_phone_options.dart';
 import 'package:mornye/services/link/link_client_api.dart';
@@ -30,6 +32,8 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/widgets/app_action_button.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
+import 'package:mornye/widgets/app_bottom_sheet.dart';
+import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/app_progress_indicator.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
@@ -446,6 +450,76 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
         cupertinoIcon: CupertinoIcons.minus_circle,
         onPressed: _busy ? null : () => _forget(record),
       ),
+    );
+  }
+
+  /// "Server for downloads": which paired computer runs the downloads this
+  /// phone sends, whichever one plays. Only with two computers that
+  /// download, as one needs no choice.
+  Widget? _downloadHostRow(LinkClientState state) {
+    final hosts = linkDownloadHosts(state.servers);
+    if (hosts.length < 2) return null;
+    final l10n = context.l10n;
+    final saved = ref.watch(linkDownloadHostChoiceProvider);
+    final pickedId = ref.watch(linkDownloadHostIdProvider);
+    final picked = hosts.where((s) => s.serverId == pickedId).firstOrNull;
+    final chosen = saved != null && hosts.any((s) => s.serverId == saved);
+    final name = picked == null ? '' : linkServerName(picked);
+    return SettingsItem(
+      key: const ValueKey('link-download-host'),
+      icon: Icons.download_outlined,
+      showIconInMornye: true,
+      title: l10n.linkDownloadHostTitle,
+      subtitle: chosen ? name : l10n.linkDownloadHostAutomatic(name),
+      onTap: _busy
+          ? null
+          : () => _pickDownloadHost(hosts, chosen ? saved : null),
+    );
+  }
+
+  Future<void> _pickDownloadHost(
+    List<LinkServerRecord> hosts,
+    String? saved,
+  ) async {
+    final choice = ref.read(linkDownloadHostChoiceProvider.notifier);
+    final l10n = context.l10n;
+    await showAppBottomSheet<void>(
+      context: context,
+      useRootNavigator: true,
+      title: l10n.linkDownloadHostTitle,
+      subtitle: l10n.linkDownloadHostSheetSubtitle,
+      builder: (sheetContext) {
+        void pick(String? serverId) {
+          Navigator.pop(sheetContext);
+          unawaited(choice.set(serverId));
+        }
+
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            AppSheetOptions(
+              children: [
+                AppSheetOption.choice(
+                  key: const ValueKey('link-download-host-auto'),
+                  title: Text(l10n.linkDownloadHostAutomaticOption),
+                  subtitle: Text(l10n.linkDownloadHostAutomaticHint),
+                  selected: saved == null,
+                  onTap: () => pick(null),
+                ),
+                for (final host in hosts)
+                  AppSheetOption.choice(
+                    key: ValueKey('link-download-host-${host.serverId}'),
+                    leading: const AppIcon.adaptive(Icons.computer),
+                    title: Text(linkServerName(host)),
+                    selected: saved == host.serverId,
+                    onTap: () => pick(host.serverId),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 8),
+          ],
+        );
+      },
     );
   }
 
@@ -880,6 +954,7 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
                     if (!record.isPhone || record.publicAddress != null)
                       _publicAddressRow(record),
                   ],
+                  ?_downloadHostRow(state),
                   if (metadataUpdate) const LinkMetadataUpdateSettingsItem(),
                   const LinkTransfersSettingsItem(),
                 ],
