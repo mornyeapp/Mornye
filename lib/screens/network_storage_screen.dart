@@ -2425,16 +2425,14 @@ class _LinkStreamQualityPageState extends State<_LinkStreamQualityPage> {
     child: Scaffold(
       body: CustomScrollView(
         slivers: [
-          AppSliverHeader.page(title: widget.connection.name),
+          // The page title names the setting, so On Wi-Fi is the first header.
+          AppSliverHeader.page(title: context.l10n.networkStreamQuality),
           SliverPadding(
             padding: EdgeInsets.symmetric(horizontal: wideListInset(context)),
             sliver: SliverToBoxAdapter(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  SettingsSectionHeader(
-                    title: context.l10n.networkStreamQuality,
-                  ),
                   ..._streamQualityChipList(
                     context,
                     wifiKbps: _wifiKbps,
