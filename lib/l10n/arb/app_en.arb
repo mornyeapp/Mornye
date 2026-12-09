@@ -18720,5 +18720,142 @@
   "liveActivityWaiting": "Open Mornye to go on",
   "@liveActivityWaiting": {
     "description": "Live Activity on the iPhone's Lock Screen: iOS put the app to sleep, so downloads, an action on many songs or a transfer wait until the app is opened"
+  },
+  "serverDownloadsThisDevice": "This device",
+  "@serverDownloadsThisDevice": {
+    "description": "Downloads page: segment that shows the downloads running on this device"
+  },
+  "serverDownloadsServer": "Server",
+  "@serverDownloadsServer": {
+    "description": "Downloads page: segment that shows the downloads running on a paired Mornye server"
+  },
+  "serverDownloadsSegments": "Where downloads run",
+  "@serverDownloadsSegments": {
+    "description": "Downloads page: accessibility label of the This device / Server choice"
+  },
+  "serverDownloadsReconnecting": "Reconnecting",
+  "@serverDownloadsReconnecting": {
+    "description": "Server downloads: the download server's connection is being restored"
+  },
+  "serverDownloadsOffline": "Offline",
+  "@serverDownloadsOffline": {
+    "description": "Server downloads: the download server cannot be reached"
+  },
+  "serverDownloadsChangeHost": "Change server",
+  "@serverDownloadsChangeHost": {
+    "description": "Server downloads: picks another paired server to download on"
+  },
+  "serverDownloadsNoHost": "No download server",
+  "@serverDownloadsNoHost": {
+    "description": "Server downloads: no paired computer or server can download"
+  },
+  "serverDownloadsNoHostBody": "Pair Mornye on a computer or a NAS to start downloads there and follow them from here.",
+  "@serverDownloadsNoHostBody": {
+    "description": "Server downloads: explains how to get a download server"
+  },
+  "serverDownloadsPair": "Pair a server",
+  "@serverDownloadsPair": {
+    "description": "Server downloads: opens Mornye Link pairing"
+  },
+  "serverDownloadsPasteLink": "Paste link",
+  "@serverDownloadsPasteLink": {
+    "description": "Server downloads: asks for a link that the server downloads"
+  },
+  "serverDownloadsPasteLinkTitle": "Download on {name}",
+  "@serverDownloadsPasteLinkTitle": {
+    "description": "Server downloads: title of the paste link dialog",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "serverDownloadsLinkLabel": "Album, playlist or track link",
+  "@serverDownloadsLinkLabel": {
+    "description": "Server downloads: label of the link field"
+  },
+  "serverDownloadsDownload": "Download",
+  "@serverDownloadsDownload": {
+    "description": "Server downloads: confirms the pasted link"
+  },
+  "serverDownloadsSearch": "Search to download",
+  "@serverDownloadsSearch": {
+    "description": "Server downloads: opens Search to find something to download"
+  },
+  "serverDownloadsEmpty": "Nothing is downloading on {name}",
+  "@serverDownloadsEmpty": {
+    "description": "Server downloads: the server's queue is empty",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "serverDownloadsProgress": "{done} of {total, plural, =1{1 track} other{{total} tracks}}",
+  "@serverDownloadsProgress": {
+    "description": "Server downloads: how many tracks of a job are done",
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "serverDownloadsCurrent": "Now: {title}",
+  "@serverDownloadsCurrent": {
+    "description": "Server downloads: the track a job downloads now",
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "serverDownloadsStatusPaused": "Paused",
+  "@serverDownloadsStatusPaused": {
+    "description": "Server downloads: a paused job"
+  },
+  "serverDownloadsStatusCancelled": "Cancelled",
+  "@serverDownloadsStatusCancelled": {
+    "description": "Server downloads: a cancelled job"
+  },
+  "serverDownloadsFailedCount": "{count, plural, =1{1 not found} other{{count} not found}}",
+  "@serverDownloadsFailedCount": {
+    "description": "Server downloads: tracks of a job the server could not find",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "serverDownloadsRemoveCompleted": "Remove completed",
+  "@serverDownloadsRemoveCompleted": {
+    "description": "Server downloads: hides finished jobs in this app only"
+  },
+  "serverDownloadsJobActions": "Job actions",
+  "@serverDownloadsJobActions": {
+    "description": "Server downloads: tooltip of a job's actions menu"
+  },
+  "serverDownloadsOldHost": "Update Mornye on {name} to pause, resume and retry downloads.",
+  "@serverDownloadsOldHost": {
+    "description": "Server downloads: the server is too old for job actions",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "serverDownloadsTrackSkipped": "Already there",
+  "@serverDownloadsTrackSkipped": {
+    "description": "Server downloads: a track the server already had"
+  },
+  "serverDownloadsNoTracks": "No tracks to show",
+  "@serverDownloadsNoTracks": {
+    "description": "Server downloads: a job's track list is empty"
+  },
+  "serverDownloadsShowAll": "Show all",
+  "@serverDownloadsShowAll": {
+    "description": "Devices sheet: opens the Server downloads section"
   }
 }
