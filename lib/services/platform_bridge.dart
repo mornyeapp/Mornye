@@ -1862,19 +1862,21 @@ class PlatformBridge {
     return started ?? false;
   }
 
-  /// Updates the Android work notification; [progress] is a percentage, or
-  /// negative while indeterminate.
-  static Future<void> updateBackgroundWork(
+  /// Returns whether the Android work notification still owns this progress.
+  /// [progress] is a percentage, or negative while indeterminate.
+  static Future<bool> updateBackgroundWork(
     String kind, {
     required String title,
     String text = '',
     int progress = -1,
-  }) => _invokeVoid('updateBackgroundWork', {
-    'kind': kind,
-    'title': title,
-    'text': text,
-    'progress': progress,
-  });
+  }) async =>
+      await _channel.invokeMethod<bool>('updateBackgroundWork', {
+        'kind': kind,
+        'title': title,
+        'text': text,
+        'progress': progress,
+      }) ??
+      false;
 
   static Future<void> stopBackgroundWork(String kind) =>
       _invokeVoid('stopBackgroundWork', {'kind': kind});

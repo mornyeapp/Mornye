@@ -131,13 +131,12 @@ class NotificationService {
   }) async {
     if (!_serviceNotificationKinds.contains(kind)) return false;
     try {
-      await PlatformBridge.updateBackgroundWork(
+      return await PlatformBridge.updateBackgroundWork(
         kind,
         title: title,
         text: body,
         progress: progress,
       );
-      return true;
     } catch (e) {
       debugPrint('Background work $kind notification failed: $e');
       return false;
