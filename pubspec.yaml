@@ -21,7 +21,7 @@ dependencies:
   flutter_riverpod: ^3.5.0
 
   # Navigation
-  go_router: ^18.1.3
+  go_router: ^18.2.0
 
 # Storage & Persistence
   shared_preferences: ^2.5.6
@@ -43,7 +43,7 @@ dependencies:
 # HTTP & Network
   http: ^1.6.0
   shelf: ^1.4.3
-  shelf_static: ^1.1.3
+  shelf_static: ^1.2.1
   # 7.3.2 requires dbus 0.8, while desktop_drop 0.8.4 still requires 0.7.
   connectivity_plus: ^7.3.1
   crypto: ^3.0.8
@@ -54,9 +54,9 @@ dependencies:
   archive: ^4.6.0
 
   # UI Components
-  cached_network_image: ^4.0.6
-  flutter_cache_manager: ^3.5.0
-  liquid_glass_widgets: 1.23.0
+  cached_network_image: ^4.1.1
+  flutter_cache_manager: ^3.6.0
+  liquid_glass_widgets: 1.27.0
   cupertino_icons: ^2.0.0
   mornye_symbols:
     path: third_party/mornye_symbols
@@ -64,18 +64,18 @@ dependencies:
 
   # Material Expressive 3 / Dynamic Color
   dynamic_color: ^2.1.0
-  material_ui: ^1.11.0
-  cupertino_ui: ^1.1.6
-  material_3_expressive: ^1.2.0
+  material_ui: ^1.13.0
+  cupertino_ui: ^1.1.8
+  material_3_expressive: ^1.2.4
   material_color_utilities: 0.13.0
 
   # Permissions
-  permission_handler: ^13.0.2
+  permission_handler: ^13.1.1
   # Microphone PCM stream for song recognition on all five platforms.
   record: ^7.1.2
 
   # File Picker
-  file_picker: ^13.3.2
+  file_picker: ^13.6.1
   # Desktop: drop music files and folders onto the window to add them.
   # 0.9 needs cross_file 0.4; file_picker and share_plus still require 0.3.
   desktop_drop: 0.8.4
@@ -96,8 +96,8 @@ dependencies:
 
   video_player: ^2.14.1
 
-  xml: ^7.1.0
-  html: ^0.15.7
+  xml: ^7.2.0
+  html: ^0.15.8
   dart_smb2: 0.5.2
 
   # Notifications
