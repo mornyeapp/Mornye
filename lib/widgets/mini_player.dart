@@ -837,7 +837,7 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
   }) {
     final colorScheme = Theme.of(context).colorScheme;
     final mornye = context.isMornye;
-    return Column(
+    final titles = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -845,6 +845,7 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
           resetKey: (mediaItem.id, mediaItem.title),
           maxCycles: marqueeCycles,
           playing: playing,
+          revealOverflowOnly: mornye,
           child: ExplicitTrackTitle(
             title: mediaItem.title,
             explicit: parseExplicitFlag(mediaItem.extras?['explicit']) == true,
@@ -869,6 +870,7 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
             resetKey: (mediaItem.id, mediaItem.artist),
             maxCycles: marqueeCycles,
             playing: playing,
+            revealOverflowOnly: mornye,
             // A station's line is what is on air.
             child: Text(
               playerSubtitle(context, ref, mediaItem),
@@ -887,6 +889,8 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
           ),
       ],
     );
+    // A scrolling title only repaints the two text lines.
+    return mornye ? RepaintBoundary(child: titles) : titles;
   }
 
   @override

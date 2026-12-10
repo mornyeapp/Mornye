@@ -126,28 +126,6 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
   TextScaler? _cachedLabelScaler;
   double _cachedLabelHeight = 0;
 
-  Widget _groupChrome({
-    required bool canShareShaderBackdrop,
-    required bool canHoist,
-    required Widget child,
-  }) {
-    if (canHoist) {
-      // The page is already painted below the bar. Put the settled
-      // capsules' blur before their shaders so they share both reads.
-      return GlassBackdropGroup.hoisted(
-        backdrop: const SizedBox.shrink(),
-        overlay: child,
-      );
-    }
-    return GlassBackdropGroup(
-      // Keep the chrome under the same Stack when the frost slot leaves
-      // during folds or when the hold menu takes over the player surface.
-      child: canShareShaderBackdrop
-          ? Stack(clipBehavior: Clip.none, children: [child])
-          : child,
-    );
-  }
-
   double _measureLabelHeight(
     String text,
     TextStyle style,
@@ -339,7 +317,7 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
       );
     }
 
-    return LayoutBuilder(
+    final chrome = LayoutBuilder(
       builder: (context, constraints) {
         // Match the tab's actual label height, including accessibility scaling.
         // Both icons stay mounted above the fading capsule for the whole trip.
@@ -449,11 +427,13 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
             // The side capsules join once they sit clear of the player.
             final settled =
                 fold == _target && !(hasPlayer && _playerGlassLifted);
-            return _groupChrome(
-              canShareShaderBackdrop: shareGlassPasses,
-              canHoist: shareGlassPasses && settled,
-              child: Stack(
-                key: const ValueKey('mornye-chrome-surfaces'),
+            // The page is painted below the bar. Keep the hoist slot through
+            // folds so an overlapping capsule only leaves and rejoins its
+            // group, without tearing down the shared blur layer.
+            return GlassBackdropGroup.hoisted(
+              enabled: shareGlassPasses,
+              backdrop: const SizedBox.shrink(),
+              overlay: Stack(
                 clipBehavior: Clip.none,
                 children: [
                   BackdropGroup(
@@ -528,5 +508,8 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
         );
       },
     );
+    // Keep the hoist slot in local paint coordinates as the shell moves the
+    // bar. Only the enclosing layer changes offset when the bar resizes.
+    return RepaintBoundary(child: chrome);
   }
 }
