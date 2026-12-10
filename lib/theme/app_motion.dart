@@ -175,6 +175,9 @@ class SteadyStartTicks implements TickerProvider {
 mixin SteadyStartRoute<T> on TransitionRoute<T> {
   int _holds = 0;
 
+  /// The real transition, even during the offstage layout used by Hero.
+  Animation<double>? get entranceAnimation => controller?.view;
+
   /// Keeps the entrance at its start until [ready] completes, for a page
   /// that needs a moment before it can show whole. Bounded by
   /// [SteadyStartTicks.holdLimit]; an entrance already moving is left alone.

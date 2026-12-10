@@ -534,10 +534,30 @@ void main() {
     try {
       final keys = <Object>[];
       for (final scenario in [
-        (bound: 64.0, fit: BoxFit.cover, expected: const Size(256, 128)),
-        (bound: 64.0, fit: BoxFit.cover, expected: const Size(256, 128)),
-        (bound: 96.0, fit: BoxFit.cover, expected: const Size(384, 192)),
-        (bound: 64.0, fit: BoxFit.contain, expected: const Size(128, 64)),
+        (
+          bound: 64.0,
+          extent: null,
+          fit: BoxFit.cover,
+          expected: const Size(256, 128),
+        ),
+        (
+          bound: 64.0,
+          extent: 128,
+          fit: BoxFit.cover,
+          expected: const Size(256, 128),
+        ),
+        (
+          bound: 96.0,
+          extent: null,
+          fit: BoxFit.cover,
+          expected: const Size(384, 192),
+        ),
+        (
+          bound: 64.0,
+          extent: null,
+          fit: BoxFit.contain,
+          expected: const Size(128, 64),
+        ),
       ]) {
         final decoded = await tester.runAsync(() async {
           await tester.pumpWidget(
@@ -550,6 +570,8 @@ void main() {
                     child: LocalOrNetworkCoverImage(
                       url: '${directory!.path}/cover.png',
                       fit: scenario.fit,
+                      localCacheWidth: scenario.extent,
+                      localCacheHeight: scenario.extent,
                       placeholder: (_) => const SizedBox(),
                     ),
                   ),

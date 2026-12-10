@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:audio_service/audio_service.dart' show MediaItem;
 import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:material_ui/material_ui.dart';
+import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/cover_palette.dart';
@@ -106,6 +107,10 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
   bool _loadingTracks = false;
   Object? _loadError;
   int _loadGeneration = 0;
+  Animation<double>? _entrance;
+  bool _entranceFinished = false;
+  List<UnifiedLibraryItem>? _albumItemsCache;
+  List<Track>? _albumTracksCache;
 
   /// Songs deleted from this page; the songs it was given still hold them.
   final Set<String> _deletedIds = {};
@@ -137,6 +142,39 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
     super.initState();
     _rebuildTrackCaches();
     _loadTracks();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_entranceFinished) return;
+    final Object? route = context.isMornye && !isDesktopPlatform
+        ? ModalRoute.of(context)
+        : null;
+    final animation = route is SteadyStartRoute<dynamic>
+        ? route.entranceAnimation
+        : null;
+    if (animation == null || animation.isCompleted) {
+      _entrance?.removeStatusListener(_onEntranceStatus);
+      _entrance = null;
+      _entranceFinished = true;
+    } else if (!identical(_entrance, animation)) {
+      _entrance?.removeStatusListener(_onEntranceStatus);
+      _entrance = animation..addStatusListener(_onEntranceStatus);
+    }
+  }
+
+  void _onEntranceStatus(AnimationStatus status) {
+    if (status != AnimationStatus.completed) return;
+    _entrance?.removeStatusListener(_onEntranceStatus);
+    _entrance = null;
+    setState(() => _entranceFinished = true);
+  }
+
+  @override
+  void dispose() {
+    _entrance?.removeStatusListener(_onEntranceStatus);
+    super.dispose();
   }
 
   Future<void> _loadTracks() async {
@@ -182,6 +220,8 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
       trackName: (track) => track.trackName,
       ranks: _trackRanks,
     );
+    _albumItemsCache = null;
+    _albumTracksCache = null;
     _commonQualityCache = null;
     _commonQualityModeCache = null;
   }
@@ -354,6 +394,10 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
 
     slideSelectIds = [for (final track in tracks) track.id];
     pruneSelection(slideSelectIds.toSet());
+    // Recommendations and related albums can do database and network work.
+    // Keep it out of the entrance, including when the songs arrive quickly.
+    final showRelated =
+        !_loadingTracks && !showsSelectionBar && _entranceFinished;
 
     final scaffold = CollectionScaffold(
       scrollController: scrollController,
@@ -398,10 +442,13 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
                 : _buildTrackList(context, colorScheme, tracks),
           ),
           if (!_loadingTracks && context.isMornye)
-            buildTrackListFooter(context, colorScheme, [
-              for (final item in _albumItems()) item.toTrack(),
-            ], albumLayout: true),
-          if (!_loadingTracks && !showsSelectionBar)
+            buildTrackListFooter(
+              context,
+              colorScheme,
+              _albumTracks,
+              albumLayout: true,
+            ),
+          if (showRelated)
             CollectionSuggestionsSliver(
               albumLayout: true,
               collectionKey:
@@ -418,11 +465,11 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
                   ),
               ],
             ),
-          if (!_loadingTracks && !showsSelectionBar)
+          if (showRelated)
             LibraryAlbumRelatedShelves(
               albumName: widget.albumName,
               artistName: widget.artistName,
-              tracks: [for (final item in _albumItems()) item.toTrack()],
+              tracks: _albumTracks,
               genres: [for (final item in tracks) item.genre],
             ),
         ],
@@ -652,7 +699,7 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
             onAddToPlaylist: () => showAddTracksToPlaylistSheet(
               Navigator.of(context, rootNavigator: true).context,
               ref,
-              [for (final item in _albumItems()) item.toTrack()],
+              _albumTracks,
               playlistNamePrefill: albumPlaylistName(
                 album: widget.albumName,
                 artist: widget.artistName,
@@ -797,10 +844,13 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
       (album: widget.albumName, artist: widget.artistName);
 
   /// Every song of the album, for the header's album-wide actions.
-  List<UnifiedLibraryItem> _albumItems() => [
+  List<UnifiedLibraryItem> _albumItems() => _albumItemsCache ??= [
     for (final track in _sortedTracksCache)
       UnifiedLibraryItem.fromLocalLibrary(track),
   ];
+
+  List<Track> get _albumTracks =>
+      _albumTracksCache ??= [for (final item in _albumItems()) item.toTrack()];
 
   Widget _buildLocalHeaderMeta(BuildContext context, String qualityLabelMode) {
     final tracks = _sortedTracksCache;

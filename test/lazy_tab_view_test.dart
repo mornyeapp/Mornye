@@ -350,7 +350,7 @@ void main() {
     },
   );
 
-  testWidgets('a fade cross-fades the tab left and the tab shown', (
+  testWidgets('a tab fade uses one opacity layer in either direction', (
     tester,
   ) async {
     final selected = ValueNotifier(0);
@@ -389,7 +389,7 @@ void main() {
     selected.value = 1;
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 75));
-    expect(opacity('home'), closeTo(0.5, 0.01));
+    expect(opacity('home'), 1);
     expect(opacity('library'), closeTo(0.5, 0.01));
     // Only the tab shown takes touches while the other fades.
     await tester.tapAt(tester.getCenter(find.byType(LazyTabView)));
@@ -407,14 +407,23 @@ void main() {
     expect((shown('home'), shown('library')), (false, true));
     expect(opacity('library'), 1);
 
+    selected.value = 0;
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 75));
+    expect(opacity('home'), closeTo(0.5, 0.01));
+    expect(opacity('library'), 1);
+    await tester.tapAt(tester.getCenter(find.byType(LazyTabView)));
+    expect(taps, ['library', 'home']);
+    await tester.pumpAndSettle();
+
     // Without a fade the tabs swap in one frame.
     await tester.pumpWidget(
       MaterialApp(
-        home: LazyTabView(index: 0, children: [tab('home'), tab('library')]),
+        home: LazyTabView(index: 1, children: [tab('home'), tab('library')]),
       ),
     );
-    expect((shown('home'), shown('library')), (true, false));
-    expect(opacity('home'), 1);
+    expect((shown('home'), shown('library')), (false, true));
+    expect(opacity('library'), 1);
     expect(tester.takeException(), isNull);
   });
 }

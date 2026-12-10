@@ -396,16 +396,18 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
           );
         case LibrarySearchKind.albums:
           if (hit.source == 'local') {
-            final rows = await LibraryDatabase.instance
-                .getQueueLocalAlbumTracksByKey(hit.id);
-            if (!mounted) return;
             await pushPage<void>(
               context,
               (_) => LocalAlbumScreen(
                 albumName: hit.title,
                 artistName: hit.artist,
                 coverPath: hit.cover,
-                tracks: rows.map(LocalLibraryItem.fromJson).toList(),
+                loadTracks: () async => [
+                  for (final row
+                      in await LibraryDatabase.instance
+                          .getQueueLocalAlbumTracksByKey(hit.id))
+                    LocalLibraryItem.fromJson(row),
+                ],
               ),
             );
           } else {

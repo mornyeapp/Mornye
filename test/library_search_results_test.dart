@@ -16,6 +16,7 @@ import 'package:mornye/providers/library_search_provider.dart';
 import 'package:mornye/providers/library_lyrics_search_provider.dart';
 import 'package:mornye/providers/playback_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/screens/local_album_screen.dart';
 import 'package:mornye/screens/track_metadata_screen.dart';
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/services/library_search.dart';
@@ -25,6 +26,7 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_choice_chip.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
+import 'package:mornye/widgets/animation_utils.dart';
 import 'package:mornye/widgets/desktop/desktop_media_row.dart';
 import 'package:mornye/widgets/desktop/desktop_push_button.dart';
 import 'package:mornye/widgets/library_search_results.dart';
@@ -64,6 +66,60 @@ LibrarySearchHit _hit(
 );
 
 void main() {
+  testWidgets('a local album opens while its tracks are still loading', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    const paths = MethodChannel('plugins.flutter.io/path_provider');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final databaseDirectory = Completer<String>();
+    messenger.setMockMethodCallHandler(paths, (_) => databaseDirectory.future);
+    addTearDown(() => messenger.setMockMethodCallHandler(paths, null));
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          ...emptyLibraryLyrics,
+          librarySearchProvider.overrideWith(
+            (_, request) async => request.kind == LibrarySearchKind.albums
+                ? const [
+                    LibrarySearchHit(
+                      kind: LibrarySearchKind.albums,
+                      id: 'local-album',
+                      title: 'Example album',
+                      artist: 'Example artist',
+                      source: 'local',
+                    ),
+                  ]
+                : [],
+          ),
+        ],
+        child: MaterialApp(
+          theme: MornyeTheme.build(Brightness.dark),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: CustomScrollView(
+              slivers: [
+                LibrarySearchResults(query: 'Example', onOpenArtist: (_) {}),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Example album'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(find.byType(LocalAlbumScreen), findsOneWidget);
+    expect(find.byType(AlbumTrackListSkeleton), findsOneWidget);
+    // The album shows its own retry action if the pending read fails.
+    databaseDirectory.completeError(PlatformException(code: 'unavailable'));
+    await tester.pumpAndSettle();
+    expect(find.text('Retry'), findsOneWidget);
+  });
+
   testWidgets('typo fallback waits for all visible literal results', (
     tester,
   ) async {

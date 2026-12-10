@@ -37,9 +37,8 @@ class _LazyTabViewState extends State<LazyTabView>
     });
   Curve? _curve;
   late Animation<double> _fadeIn = _fade;
-  late Animation<double> _fadeOut = ReverseAnimation(_fade);
 
-  /// The tab fading out while [_fade] runs.
+  /// The tab kept underneath while the new tab fades in.
   Key? _leaving;
 
   Key _tabKey(int index) => widget.children[index].key ?? ValueKey(index);
@@ -77,7 +76,6 @@ class _LazyTabViewState extends State<LazyTabView>
         if (fade.curve != _curve) {
           _curve = fade.curve;
           _fadeIn = _fade.drive(CurveTween(curve: fade.curve));
-          _fadeOut = ReverseAnimation(_fadeIn);
         }
         _fade.duration = fade.duration;
         _fade.forward(from: 0);
@@ -124,49 +122,51 @@ class _LazyTabViewState extends State<LazyTabView>
 
   @override
   Widget build(BuildContext context) {
-    final fading = _leaving != null;
     return Stack(
       fit: StackFit.expand,
       children: [
         for (var index = 0; index < widget.children.length; index++)
-          _tab(
-            index,
-            leaving: fading && _tabKey(index) == _leaving,
-            opacity: !fading
-                ? kAlwaysCompleteAnimation
-                : index == widget.index
-                ? _fadeIn
-                : _fadeOut,
-          ),
+          if (index != widget.index) _tab(index),
+        // Compositing the new page over the old one needs one full-page
+        // opacity layer. Keep the selected page above the old one both ways.
+        _tab(widget.index),
       ],
     );
   }
 
-  Widget _tab(
-    int index, {
-    required bool leaving,
-    required Animation<double> opacity,
-  }) {
+  Widget _tab(int index) {
     final key = _tabKey(index);
+    final shown = index == widget.index;
+    final leaving = key == _leaving;
+    final fadingIn = shown && _leaving != null;
     return Visibility(
       key: key,
-      visible: index == widget.index || leaving,
+      visible: shown || leaving,
       maintainState: true,
       maintainAnimation: true,
       maintainSize: true,
       child: IgnorePointer(
         ignoring: leaving,
         child: FadeTransition(
-          opacity: opacity,
-          child: ExcludeFocus(
-            excluding: index != widget.index,
-            child: TickerMode(
-              enabled: index == widget.index,
-              child: HiddenTabMediaQuery(
-                hidden: index != widget.index,
-                child: _mountedTabs.contains(key)
-                    ? widget.children[index]
-                    : const SizedBox.shrink(),
+          opacity: fadingIn ? _fadeIn : kAlwaysCompleteAnimation,
+          child: DecoratedBox(
+            // A tab may rely on the shell for its background. During the
+            // fade include that background so the tab below fades out too.
+            decoration: BoxDecoration(
+              color: fadingIn
+                  ? Theme.of(context).scaffoldBackgroundColor
+                  : null,
+            ),
+            child: ExcludeFocus(
+              excluding: !shown,
+              child: TickerMode(
+                enabled: shown,
+                child: HiddenTabMediaQuery(
+                  hidden: !shown,
+                  child: _mountedTabs.contains(key)
+                      ? widget.children[index]
+                      : const SizedBox.shrink(),
+                ),
               ),
             ),
           ),

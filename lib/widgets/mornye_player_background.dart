@@ -140,14 +140,12 @@ class MornyePlayerBackground extends StatelessWidget {
                   // the full-bleed layout.
                   if (immersion < 1 &&
                       (artwork != null || gradient.begin != background.begin))
-                    Opacity(
-                      opacity: 1 - immersion,
-                      child: CustomPaint(
-                        painter: _ArtworkFade(
-                          gradient,
-                          artworkHeight * fadeStart,
-                          artworkHeight,
-                        ),
+                    CustomPaint(
+                      painter: _ArtworkFade(
+                        gradient,
+                        artworkHeight * fadeStart,
+                        artworkHeight,
+                        1 - immersion,
                       ),
                     ),
                 ],
@@ -279,11 +277,12 @@ class _GradientTween extends Tween<LinearGradient> {
 /// with the inverse of the fade as alpha. This composites the same pixels as
 /// masking the artwork, without an offscreen pass on every raster frame.
 class _ArtworkFade extends CustomPainter {
-  const _ArtworkFade(this.background, this.top, this.bottom);
+  const _ArtworkFade(this.background, this.top, this.bottom, this.opacity);
 
   final LinearGradient background;
   final double top;
   final double bottom;
+  final double opacity;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -308,14 +307,17 @@ class _ArtworkFade extends CustomPainter {
             for (final stop in stops)
               _backgroundAt(
                 (top + stop * (bottom - top)) / size.height,
-              ).withValues(alpha: stop),
+              ).withValues(alpha: stop * opacity),
           ], stops),
       );
       return;
     }
     // The page transition tilts the gradient, so no single vertical overlay
     // matches it; mask a copy of the background for those frames instead.
-    canvas.saveLayer(rect, Paint());
+    canvas.saveLayer(
+      rect,
+      Paint()..color = Colors.white.withValues(alpha: opacity),
+    );
     canvas.drawRect(
       rect,
       paint..shader = background.createShader(Offset.zero & size),
@@ -356,5 +358,6 @@ class _ArtworkFade extends CustomPainter {
   bool shouldRepaint(_ArtworkFade oldDelegate) =>
       background != oldDelegate.background ||
       top != oldDelegate.top ||
-      bottom != oldDelegate.bottom;
+      bottom != oldDelegate.bottom ||
+      opacity != oldDelegate.opacity;
 }

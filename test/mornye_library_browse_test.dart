@@ -681,6 +681,9 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    final covers = find.byType(LibraryBrowseArtwork);
+    final cover = tester.widget<LibraryBrowseArtwork>(covers.first);
+    expect(cover.localCacheExtent, tester.getSize(covers.first).width.ceil());
     final scroll = tester.widget<CustomScrollView>(
       find.byType(CustomScrollView),
     );

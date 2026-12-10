@@ -529,7 +529,12 @@ class _ZoomTransitionState extends State<_ZoomTransition> {
                   child: ClipRRect(
                     clipBehavior: pose.radius > 0 ? Clip.antiAlias : Clip.none,
                     borderRadius: BorderRadius.circular(pose.radius / scale),
-                    child: Opacity(opacity: pose.opacity, child: widget.child),
+                    child: Opacity(
+                      opacity: pose.opacity,
+                      // The page remains live, but moving its clip and scale
+                      // need not repaint the album's contents.
+                      child: RepaintBoundary(child: widget.child),
+                    ),
                   ),
                 ),
               ],

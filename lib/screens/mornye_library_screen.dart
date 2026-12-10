@@ -1085,6 +1085,11 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
         final columns = (crossAxisExtent / 160).floor().clamp(2, 8);
         final width = (crossAxisExtent - spacing * (columns - 1)) / columns;
         final scaler = MediaQuery.textScalerOf(context);
+        // Every phone/tablet tile has the same square cover. Resolve its
+        // decode size once here instead of laying out each image to find it.
+        final coverExtent = isDesktopPlatform || width <= 0
+            ? null
+            : (width * MediaQuery.devicePixelRatioOf(context)).ceil();
         return SliverGrid.builder(
           gridDelegate: isDesktopPlatform
               ? DesktopAlbumGrid.delegate(context, crossAxisExtent)
@@ -1100,7 +1105,7 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
             return DesktopContextMenuRegion(
               touch: true,
               onContextMenu: (position) => _showAlbumMenu(entry, position),
-              child: _buildAlbumTile(entry, colors),
+              child: _buildAlbumTile(entry, colors, coverExtent: coverExtent),
             );
           },
         );
@@ -1946,7 +1951,11 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
     );
   }
 
-  Widget _buildAlbumTile(LibraryBrowseEntry entry, ColorScheme colors) {
+  Widget _buildAlbumTile(
+    LibraryBrowseEntry entry,
+    ColorScheme colors, {
+    int? coverExtent,
+  }) {
     // On desktop a click opens the album with no ring; a press held past
     // the long-press time rings the cover on release instead.
     Future<void> open() async {
@@ -1987,7 +1996,10 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
                   children: [
                     ClipRRect(
                       borderRadius: BorderRadius.circular(8),
-                      child: LibraryBrowseArtwork(entry: entry),
+                      child: LibraryBrowseArtwork(
+                        entry: entry,
+                        localCacheExtent: coverExtent,
+                      ),
                     ),
                     if (entry.completeness != null)
                       PositionedDirectional(
@@ -2022,11 +2034,19 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
 /// A Library album's cover: a scanned album's stored or embedded picture,
 /// or a download's stored cover with its embedded one as fallback.
 class LibraryBrowseArtwork extends StatefulWidget {
-  const LibraryBrowseArtwork({super.key, required this.entry, this.cacheWidth});
+  const LibraryBrowseArtwork({
+    super.key,
+    required this.entry,
+    this.cacheWidth,
+    this.localCacheExtent,
+  });
   final LibraryBrowseEntry entry;
 
-  /// The decode width in pixels; null decodes at the image's own size.
+  /// The known decode width in pixels, or null to let the cover size itself.
   final int? cacheWidth;
+
+  /// The side in pixels of a square local cover crop in the phone grid.
+  final int? localCacheExtent;
 
   @override
   State<LibraryBrowseArtwork> createState() => _LibraryBrowseArtworkState();
@@ -2054,6 +2074,7 @@ class _LibraryBrowseArtworkState extends State<LibraryBrowseArtwork> {
   @override
   Widget build(BuildContext context) {
     final entry = widget.entry;
+    final localCacheWidth = widget.localCacheExtent ?? widget.cacheWidth;
     Widget fallback(BuildContext context) => ColoredBox(
       color: Theme.of(context).colorScheme.surfaceContainerHighest,
       child: Center(
@@ -2073,7 +2094,8 @@ class _LibraryBrowseArtworkState extends State<LibraryBrowseArtwork> {
             : LocalOrNetworkCoverImage(
                 url: cover,
                 placeholder: fallback,
-                localCacheWidth: widget.cacheWidth,
+                localCacheWidth: localCacheWidth,
+                localCacheHeight: widget.localCacheExtent,
                 networkCacheWidth: widget.cacheWidth,
               ),
       );
@@ -2092,7 +2114,8 @@ class _LibraryBrowseArtworkState extends State<LibraryBrowseArtwork> {
             url: cover,
             placeholder: fallback,
             songFile: stored ? entry.samplePath : null,
-            localCacheWidth: widget.cacheWidth,
+            localCacheWidth: localCacheWidth,
+            localCacheHeight: widget.localCacheExtent,
             networkCacheWidth: widget.cacheWidth,
           );
   }

@@ -20,6 +20,7 @@ Future<void> _pumpApp(
   WidgetTester tester, {
   ThemeData? theme,
   bool reducedMotion = false,
+  Widget page = const Text('page'),
 }) async {
   tester.view.physicalSize = _screen;
   tester.view.devicePixelRatio = 1;
@@ -29,8 +30,8 @@ Future<void> _pumpApp(
       key: key,
       onTap: () => pushCardPage<void>(
         context,
-        (_) => const Scaffold(
-          body: SizedBox.expand(key: _pageKey, child: Text('page')),
+        (_) => Scaffold(
+          body: SizedBox.expand(key: _pageKey, child: page),
         ),
       ),
       child: const ColoredBox(color: Color(0xFF2050C0)),
@@ -100,6 +101,22 @@ void _expectRect(Rect actual, Rect expected, {double epsilon = 0.5}) {
   expect(actual.height, moreOrLessEquals(expected.height, epsilon: epsilon));
 }
 
+class _PagePainter extends CustomPainter {
+  _PagePainter(this.color, this.onPaint) : super(repaint: color);
+
+  final ValueNotifier<Color> color;
+  final VoidCallback onPaint;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    onPaint();
+    canvas.drawRect(Offset.zero & size, Paint()..color = color.value);
+  }
+
+  @override
+  bool shouldRepaint(_PagePainter oldDelegate) => false;
+}
+
 void main() {
   testWidgets('a tapped card opens its page as a zoom from the card', (
     tester,
@@ -137,6 +154,33 @@ void main() {
     await tester.pumpAndSettle();
     _expectRect(_page(tester), Offset.zero & _screen, epsilon: 0);
     expect(route.animation!.value, 1);
+  });
+
+  testWidgets('zoom reuses the page paint until the page changes', (
+    tester,
+  ) async {
+    var paints = 0;
+    final color = ValueNotifier<Color>(Colors.blue);
+    addTearDown(color.dispose);
+    await _pumpApp(
+      tester,
+      page: CustomPaint(painter: _PagePainter(color, () => paints++)),
+    );
+    await tester.tap(find.byKey(_cardKey));
+    await tester.pump();
+    await _frames(tester, 5);
+    final beforeMove = _page(tester);
+    final beforePaints = paints;
+    expect(beforePaints, greaterThan(0));
+
+    await _frames(tester, 3);
+    expect(_page(tester).width, greaterThan(beforeMove.width));
+    expect(paints, beforePaints);
+
+    color.value = Colors.green;
+    await _frames(tester, 1);
+    expect(paints, beforePaints + 1);
+    await tester.pumpAndSettle();
   });
 
   testWidgets('closing shrinks the page back onto its card', (tester) async {
