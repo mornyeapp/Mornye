@@ -132,6 +132,63 @@ void main() {
     expect(await _songIds('Nobody'), isEmpty);
   });
 
+  test('a song by two artists is on both artist pages, and the artist list '
+      'names each artist once', () async {
+    final library = LibraryDatabase.instance;
+    await HistoryDatabase.instance.upsertBatch([
+      _download('pair', 'Eva & Finn'),
+      _download('group', 'Simon & Garfunkel'),
+    ]);
+    final db = await library.database;
+    await _addScanned(db, 'pair2', 'Finn, Eva', albumArtist: 'Finn / Eva');
+    await _addScanned(db, 'eva', 'Eva');
+
+    expect(await _songIds('Eva'), {'dl_pair', 'local_pair2', 'local_eva'});
+    expect(await _songIds('Finn'), {'dl_pair', 'local_pair2'});
+    expect(await _songIds('Simon & Garfunkel'), {'dl_group'});
+    expect(await _songIds('Simon'), isEmpty);
+
+    final artists = await library.getQueueArtistPage(
+      const QueueLibraryDbQuery(limit: 500),
+    );
+    final keys = [for (final artist in artists) artist['artist_key']];
+    expect(keys.toSet(), hasLength(keys.length));
+    expect(keys, containsAll(['eva', 'finn', 'simon & garfunkel']));
+    expect(keys, isNot(contains('eva & finn')));
+    expect(keys, isNot(contains('finn / eva')));
+    int count(String key) =>
+        artists.singleWhere((a) => a['artist_key'] == key)['track_count']
+            as int;
+    expect(count('eva'), 3);
+    expect(count('finn'), 2);
+    expect(
+      artists.singleWhere((a) => a['artist_key'] == 'finn')['artist_name'],
+      'Finn',
+    );
+
+    final page = await library.getQueueArtistPage(
+      const QueueLibraryDbQuery(searchQuery: 'FIN', limit: 1),
+    );
+    expect(page.single['artist_key'], 'finn');
+
+    final albums = await library.getQueueAlbumPage(
+      const QueueLibraryDbQuery(
+        albumArtist: 'Finn',
+        includeSingleTrackAlbums: true,
+      ),
+    );
+    expect(
+      albums.map((a) => a['album_name']),
+      unorderedEquals(['Album pair', 'Album pair2']),
+    );
+    // The song tag stays as written.
+    final song = (await readLibrarySongs(
+      includeLocal: true,
+      creditedArtist: 'Finn',
+    )).singleWhere((song) => song.id == 'dl_pair');
+    expect(song.artistName, 'Eva & Finn');
+  });
+
   test(
     'a name that only contains the artist\'s name is not their song',
     () async {
@@ -210,10 +267,15 @@ void main() {
           (a) => a['artist_key'] == 'café nova',
         );
         expect(entry['artist_name'], name);
-        expect(entry['track_count'], 2);
+        // Its own song, the album it is the album artist of, and the duo.
+        expect(entry['track_count'], 3);
         expect(
           artists.map((a) => a['artist_key']),
-          containsAll(['cafe nova', 'café-nova', 'café nova & sol']),
+          containsAll(['cafe nova', 'café-nova', 'sol']),
+        );
+        expect(
+          artists.map((a) => a['artist_key']),
+          isNot(contains('café nova & sol')),
         );
         final page = await library.getQueueArtistPage(
           const QueueLibraryDbQuery(searchQuery: lookup, limit: 1),
@@ -243,7 +305,7 @@ void main() {
         );
         expect(
           albums.map((a) => a['album_name']),
-          unorderedEquals(['Album single', 'Album solo']),
+          unorderedEquals(['Album single', 'Album solo', 'Album duo']),
         );
         expect(await _songIds(lookup), {
           'dl_single',

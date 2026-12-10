@@ -5,6 +5,7 @@ import 'package:mornye/services/library_schema.dart';
 import 'package:mornye/services/library_file_sizes.dart';
 import 'package:mornye/services/sqlite_helpers.dart' as sqlite;
 import 'package:mornye/utils/library_format_filters.dart';
+import 'package:mornye/utils/artist_utils.dart';
 import 'package:mornye/utils/library_artist_name.dart';
 
 String confirmedMissingLyricsSqlPredicate({
@@ -14,6 +15,24 @@ String confirmedMissingLyricsSqlPredicate({
 
 String missingReplayGainSqlPredicate({required String hasReplayGainExpr}) =>
     'COALESCE($hasReplayGainExpr, 0) = 0';
+
+/// For a query with an album artist, the album-artist keys that credit that
+/// artist ("a & b" for "a"), read by [LibraryQueueStore] at the start of each
+/// page or count read, before it builds the query's filters.
+final _albumArtistOwnerKeys = Expando<List<String>>('albumArtistOwnerKeys');
+
+/// Each Library artist an album-artist key credits, by key: "a & b" credits
+/// "a" and "b". A key that names one artist credits only itself.
+Set<String> libraryCreditedArtistKeys(String? ownerKey) {
+  final key = libraryArtistKey(ownerKey);
+  if (key.isEmpty) return const {};
+  final names = splitArtistNames(key);
+  if (names.length <= 1) return {key};
+  return {
+    for (final name in names)
+      if (libraryArtistKey(name) case final part when part.isNotEmpty) part,
+  };
+}
 
 bool _isReleaseSort(String mode) =>
     mode == 'release-newest' || mode == 'release-oldest';
@@ -107,6 +126,7 @@ class LibraryQueueStore {
     unionSql,
     Map<String, dynamic> Function(Map<String, dynamic> row) mapRow,
   ) async {
+    await _resolveAlbumArtistOwners(request);
     final args = <Object?>[];
     final usesCursor =
         request.cursor != null &&
@@ -215,6 +235,7 @@ class LibraryQueueStore {
   }
 
   Future<QueueLibraryCounts> counts(QueueLibraryDbQuery request) async {
+    await _resolveAlbumArtistOwners(request);
     if (_combinesAlbums(request)) {
       final args = <Object?>[];
       final history = <String>[];
@@ -371,6 +392,8 @@ class LibraryQueueStore {
 
   /// Album artists across downloaded and scanned music, without loading tracks
   /// into Dart. Scanned paths already represented by downloads are excluded.
+  /// An album artist that credits several artists ("A & B", "A feat. B")
+  /// counts toward each of them, so every artist is listed once.
   Future<List<Map<String, dynamic>>> artistPage(
     QueueLibraryDbQuery request,
   ) async {
@@ -390,32 +413,61 @@ class LibraryQueueStore {
           WHERE ${_notShadowedByHistory('l')}
         ''',
     ];
-    final search = libraryArtistKey(request.searchQuery);
-    final rows = await _db.rawQuery(
-      '''
+    final owners = await _db.rawQuery('''
       SELECT artist_key, MIN(artist_name) AS artist_name,
         MAX(NULLIF(cover_url, '')) AS cover_url,
         MAX(NULLIF(cover_path, '')) AS cover_path,
         MAX(sample_file_path) AS sample_file_path,
         COUNT(*) AS track_count
       FROM (${parts.join(' UNION ALL ')})
-      WHERE artist_key != '' ${search.isEmpty ? '' : "AND artist_key LIKE ? ESCAPE '\\'"}
+      WHERE artist_key != ''
       GROUP BY artist_key
-      ORDER BY artist_key
-      LIMIT ? OFFSET ?
-    ''',
-      [
-        if (search.isNotEmpty) '%${_escapeLikePattern(search)}%',
-        request.limit,
-        request.offset,
-      ],
-    );
+    ''');
+    final artists = <String, Map<String, dynamic>>{};
+    for (final owner in owners) {
+      final label = libraryArtistName(owner['artist_name'] as String?);
+      final names = splitArtistNames(label);
+      final credited = <String, String>{
+        if (names.length <= 1)
+          owner['artist_key']! as String: label
+        else
+          for (final name in names)
+            if (libraryArtistKey(name) case final key when key.isNotEmpty)
+              key: libraryArtistName(name),
+      };
+      for (final MapEntry(:key, value: name) in credited.entries) {
+        final artist = artists[key];
+        if (artist == null) {
+          artists[key] = {...owner, 'artist_key': key, 'artist_name': name};
+          continue;
+        }
+        artist['track_count'] =
+            (artist['track_count'] as int) + (owner['track_count'] as int);
+        if (name.compareTo(artist['artist_name'] as String) < 0) {
+          artist['artist_name'] = name;
+        }
+        for (final column in const [
+          'cover_url',
+          'cover_path',
+          'sample_file_path',
+        ]) {
+          final value = owner[column] as String?;
+          final current = artist[column] as String?;
+          if (value != null &&
+              (current == null || value.compareTo(current) > 0)) {
+            artist[column] = value;
+          }
+        }
+      }
+    }
+    final search = libraryArtistKey(request.searchQuery);
+    final keys = [
+      for (final key in artists.keys)
+        if (search.isEmpty || key.contains(search)) key,
+    ]..sort();
     return [
-      for (final row in rows)
-        {
-          ...row,
-          'artist_name': libraryArtistName(row['artist_name'] as String?),
-        },
+      for (final key in keys.skip(request.offset).take(request.limit))
+        artists[key]!,
     ];
   }
 
@@ -532,6 +584,56 @@ class LibraryQueueStore {
       );
     }
     return rows;
+  }
+
+  /// Reads the album-artist keys that credit [QueueLibraryDbQuery.albumArtist]
+  /// once per query, so an artist's albums include the albums credited to
+  /// them with others ("A & B"). Only the album-artist indexes are read; the
+  /// page query still applies source visibility.
+  Future<void> _resolveAlbumArtistOwners(QueueLibraryDbQuery request) async {
+    final artist = libraryArtistKey(request.albumArtist);
+    // Read on every call: a const query object is shared between reads.
+    if (artist.isEmpty) return;
+    final rows = await _db.rawQuery(
+      '''
+      SELECT DISTINCT sort_album_artist AS owner FROM history_db.history
+      WHERE sort_album_artist LIKE ? ESCAPE '\\'
+      ${request.includeLocal ? '''
+      UNION
+      SELECT DISTINCT album_artist_norm AS owner FROM library
+      WHERE album_artist_norm LIKE ? ESCAPE '\\'
+      ''' : ''}
+    ''',
+      [
+        '%${_escapeLikePattern(artist)}%',
+        if (request.includeLocal) '%${_escapeLikePattern(artist)}%',
+      ],
+    );
+    _albumArtistOwnerKeys[request] = [
+      artist,
+      for (final row in rows)
+        if (row['owner'] case final String owner
+            when owner != artist &&
+                libraryCreditedArtistKeys(owner).contains(artist))
+          owner,
+    ];
+  }
+
+  void _appendAlbumArtistFilter(
+    List<String> where,
+    List<Object?> args,
+    QueueLibraryDbQuery request,
+    String column,
+  ) {
+    final owners =
+        _albumArtistOwnerKeys[request] ??
+        [libraryArtistKey(request.albumArtist)];
+    if (owners.length == 1) {
+      where.add('$column = ?');
+    } else {
+      where.add('$column IN (${List.filled(owners.length, '?').join(', ')})');
+    }
+    args.addAll(owners);
   }
 
   String _escapeLikePattern(String value) {
@@ -1035,8 +1137,7 @@ class LibraryQueueStore {
       );
     }
     if (request.albumArtist != null) {
-      where.add('h.sort_album_artist = ?');
-      args.add(libraryArtistKey(request.albumArtist));
+      _appendAlbumArtistFilter(where, args, request, 'h.sort_album_artist');
     }
     if (request.genreTags case final tags?) {
       where.add(
@@ -1047,11 +1148,13 @@ class LibraryQueueStore {
     if (request.creditedArtist case final artist?) {
       final key = libraryArtistKey(artist);
       where.add(
-        "(h.sort_album_artist = ? OR h.sort_artist LIKE ? ESCAPE '\\')",
+        "(h.sort_album_artist LIKE ? ESCAPE '\\' "
+        "OR h.sort_artist LIKE ? ESCAPE '\\')",
       );
+      final like = '%${_escapeLikePattern(key)}%';
       args
-        ..add(key)
-        ..add('%${_escapeLikePattern(key)}%');
+        ..add(like)
+        ..add(like);
     }
     final query = sqlite.normalizeLookupText(request.searchQuery);
     if (query.isNotEmpty) {
@@ -1116,8 +1219,7 @@ class LibraryQueueStore {
       );
     }
     if (request.albumArtist != null) {
-      where.add('l.album_artist_norm = ?');
-      args.add(libraryArtistKey(request.albumArtist));
+      _appendAlbumArtistFilter(where, args, request, 'l.album_artist_norm');
     }
     if (request.genreTags case final tags?) {
       where.add(
@@ -1128,11 +1230,13 @@ class LibraryQueueStore {
     if (request.creditedArtist case final artist?) {
       final key = libraryArtistKey(artist);
       where.add(
-        "(l.album_artist_norm = ? OR l.artist_name_norm LIKE ? ESCAPE '\\')",
+        "(l.album_artist_norm LIKE ? ESCAPE '\\' "
+        "OR l.artist_name_norm LIKE ? ESCAPE '\\')",
       );
+      final like = '%${_escapeLikePattern(key)}%';
       args
-        ..add(key)
-        ..add('%${_escapeLikePattern(key)}%');
+        ..add(like)
+        ..add(like);
     }
     final query = sqlite.normalizeLookupText(request.searchQuery);
     if (query.isNotEmpty) {
