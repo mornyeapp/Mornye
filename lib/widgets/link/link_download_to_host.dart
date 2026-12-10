@@ -7,17 +7,14 @@ import 'package:mornye/models/track.dart';
 import 'package:mornye/services/link/features/link_download_host.dart';
 import 'package:mornye/services/link/features/link_downloads.dart';
 import 'package:mornye/services/link/link_client_api.dart';
-import 'package:mornye/utils/logger.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/link/link_actions.dart'
-    show linkDesktopName, linkReportFailure;
+    show linkDesktopName, linkReportDownloadFailure;
 import 'package:mornye/widgets/link/server_downloads/link_server_downloads_view.dart'
     show openServerDownloadsSection;
 import 'package:mornye/widgets/selection_action_button.dart';
-
-final _log = AppLogger('LinkDownloadToHost');
 
 /// The most tracks one `POST downloads` carries; the host refuses more.
 const linkDownloadTracksPerRequest = 500;
@@ -75,10 +72,9 @@ Future<void> linkDownloadTracksToHost(
       );
     }
   } on Object catch (error) {
-    _log.w('Download on ${client.server.serverId} failed: $error');
     // Batches already sent stay queued: say so before the failure.
     if (queued > 0 && root.mounted) _showQueued(root, client, queued);
-    if (root.mounted) linkReportFailure(root, client, error);
+    if (root.mounted) linkReportDownloadFailure(root, client, error);
     return;
   }
   if (root.mounted) _showQueued(root, client, queued);
@@ -101,8 +97,7 @@ Future<void> linkDownloadUrlToHost(
     );
     if (root.mounted) _showQueued(root, client, queued);
   } on Object catch (error) {
-    _log.w('Download on ${client.server.serverId} failed: $error');
-    if (root.mounted) linkReportFailure(root, client, error);
+    if (root.mounted) linkReportDownloadFailure(root, client, error);
   }
 }
 

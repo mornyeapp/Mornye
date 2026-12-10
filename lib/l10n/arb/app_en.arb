@@ -18878,5 +18878,44 @@
   "selectionButtonLinkDownload": "Download on your server",
   "@selectionButtonLinkDownload": {
     "description": "Selection buttons settings: the action that downloads the selected songs on the paired computer or server that runs downloads (Mornye Link)"
+  },
+  "linkDownloadTurnedOff": "Downloads are turned off on {name}",
+  "@linkDownloadTurnedOff": {
+    "description": "Mornye Link: a download sent to a paired server failed because the server turned off downloads from phones",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "linkDownloadNoQueue": "{name} cannot run downloads",
+  "@linkDownloadNoQueue": {
+    "description": "Mornye Link: a download sent to a paired server failed because the computer has no download queue",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "linkDownloadLinkUnresolved": "{name} could not open this link. Check that it has an extension for this service",
+  "@linkDownloadLinkUnresolved": {
+    "description": "Mornye Link: a download sent to a paired server failed because the server could not resolve the link",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "linkDownloadRefused": "{name} refused the download: {message}",
+  "@linkDownloadRefused": {
+    "description": "Mornye Link: a download sent to a paired server failed because the server refused it; message is the server's own reason, in English",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "message": {
+        "type": "String"
+      }
+    }
   }
 }

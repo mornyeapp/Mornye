@@ -126,6 +126,43 @@ String linkTargetName(
   return linkDesktopName(client);
 }
 
+/// The snackbar text for a failed `POST downloads` to [client]: the host's
+/// own reason when it answered, "Could not reach" only when it did not.
+String linkDownloadFailureText(
+  BuildContext context,
+  LinkClientApi client,
+  Object error,
+) {
+  final l10n = context.l10n;
+  final name = linkDesktopName(client);
+  final refused = linkRefusedText(l10n, name, error);
+  if (refused != null) return refused;
+  return switch (linkDownloadFailure(error)) {
+    LinkDownloadFailure.unreachable => l10n.linkRequestFailed(name),
+    LinkDownloadFailure.turnedOff => l10n.linkDownloadTurnedOff(name),
+    LinkDownloadFailure.noQueue => l10n.linkDownloadNoQueue(name),
+    LinkDownloadFailure.linkUnresolved => l10n.linkDownloadLinkUnresolved(name),
+    LinkDownloadFailure.refused => l10n.linkDownloadRefused(
+      name,
+      error is LinkException && error.message.isNotEmpty
+          ? error.message
+          : (error is LinkException ? error.code : '$error'),
+    ),
+  };
+}
+
+/// Reports a failed `POST downloads` to [client]; see
+/// [linkDownloadFailureText].
+void linkReportDownloadFailure(
+  BuildContext context,
+  LinkClientApi client,
+  Object error,
+) {
+  _log.w('Download on ${linkDesktopName(client)} failed: $error');
+  if (!context.mounted) return;
+  _notify(context, linkDownloadFailureText(context, client, error));
+}
+
 /// "Play on (desktop)": moves this phone's queue to the desktop, which then
 /// plays in the phone's place. With [target], another device the host
 /// lists plays it; this phone shows the host's player only when that is
@@ -328,7 +365,7 @@ Future<void> linkDownloadOnDesktop(
     );
   } on Object catch (error) {
     onReply?.call();
-    if (context.mounted) _failed(context, client, error);
+    if (context.mounted) linkReportDownloadFailure(context, client, error);
   }
 }
 

@@ -329,6 +329,59 @@ void main() {
     });
   });
 
+  group('a failed download says why', () {
+    Future<void> send(WidgetTester tester, Object failure) async {
+      final host = FakeLinkClient(server: _nas, onPost: (op, body) => failure);
+      await tester.pumpWidget(
+        _app(
+          Consumer(
+            builder: (context, ref, _) => TextButton(
+              onPressed: () =>
+                  linkDownloadUrlToHost(context, ref, 'https://example.com/a'),
+              child: const Text('send'),
+            ),
+          ),
+          host: host,
+        ),
+      );
+      await tester.tap(find.text('send'));
+      await tester.pump();
+    }
+
+    for (final (label, failure, text) in [
+      (
+        'unreachable',
+        const LinkException('unavailable', 'The computer could not be reached'),
+        'Could not reach NAS',
+      ),
+      ('not a Link error', Exception('socket'), 'Could not reach NAS'),
+      (
+        'turned off',
+        const LinkException(
+          'not_found',
+          'Downloads are turned off on this computer',
+        ),
+        'Downloads are turned off on NAS',
+      ),
+      (
+        'link not resolved',
+        const LinkException('not_found', 'Could not resolve that link'),
+        'NAS could not open this link. '
+            'Check that it has an extension for this service',
+      ),
+      (
+        'refused',
+        const LinkException('invalid', 'Too many tracks in one request'),
+        'NAS refused the download: Too many tracks in one request',
+      ),
+    ]) {
+      testWidgets(label, (tester) async {
+        await send(tester, failure);
+        expect(find.text(text), findsOneWidget);
+      });
+    }
+  });
+
   testWidgets('View opens Downloads on its Server segment', (tester) async {
     final links = <String>[];
     final owner = Object();
