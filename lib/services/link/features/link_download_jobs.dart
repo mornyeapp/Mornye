@@ -255,6 +255,28 @@ LinkDownloadJob _groupedJob(String id, List<LinkDesktopDownload> tracks) {
   );
 }
 
+/// [jobs] as the Devices sheet lists downloads, one row per job, for a host
+/// with [LinkHostFeatures.downloadsJobs]. Such a host sends a phone either
+/// jobs or the flat track list, never both, so the sheet reads jobs there
+/// too. The row's second line names the track downloading.
+List<LinkDesktopDownload> linkDownloadsFromJobs(List<LinkDownloadJob> jobs) => [
+  for (final job in jobs)
+    LinkDesktopDownload(
+      id: job.id,
+      title: job.title,
+      artist: job.downloading ? job.current : '',
+      status: job.status == 'completed'
+          ? 'completed'
+          : job.hasFailed || job.cancelled
+          ? 'failed'
+          : job.downloading
+          ? 'downloading'
+          // Paused shows as queued, as the flat list says it.
+          : 'queued',
+      progress: job.finished ? null : job.progress,
+    ),
+];
+
 /// The download jobs of one paired host.
 class LinkDownloadJobsState {
   const LinkDownloadJobsState({
@@ -365,11 +387,9 @@ class LinkDownloadJobs extends Notifier<LinkDownloadJobsState> {
       _generation++;
       unawaited(messages.cancel());
       unawaited(connections.cancel());
-      // The host sends this phone one download stream: once nothing reads
-      // whole jobs, the flat list goes back to the Devices sheet.
-      if (controls && client.connectionState == LinkConnectionState.connected) {
-        client.send({'type': LinkMessageTypes.downloadsSubscribe, 'deltas': 1});
-      }
+      // The subscription stays: the host sends this phone one download
+      // stream, and on this host the Devices sheet reads jobs as well
+      // (linkDownloadsFromJobs).
     });
     unawaited(_loadHidden());
     if (client.connectionState == LinkConnectionState.connected) {

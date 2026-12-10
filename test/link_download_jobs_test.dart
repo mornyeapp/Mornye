@@ -461,17 +461,38 @@ void main() {
       ]);
     });
 
-    test('gives the flat stream back when it stops', () async {
+    test('keeps the jobs stream when it stops', () async {
       await start(
         const [LinkHostFeatures.downloads, LinkHostFeatures.downloadsJobs],
         reply: {'jobs': <Object>[]},
       );
       client.sent.clear();
       container.dispose();
-      expect(client.sent, [
-        {'type': LinkMessageTypes.downloadsSubscribe, 'deltas': 1},
-      ]);
+      // A flat subscribe would cut the Devices sheet off the jobs it reads.
+      expect(client.sent, isEmpty);
       container = ProviderContainer();
+    });
+
+    test('lists jobs as the Devices sheet rows', () {
+      final rows = linkDownloadsFromJobs(
+        linkParseDownloadJobs({
+          'jobs': [
+            _job('run', completed: 3, current: 'Song four'),
+            _job('wait', status: 'paused'),
+            _job('done', status: 'completed', completed: 12),
+            _job('stop', status: 'cancelled'),
+          ],
+        }),
+      );
+      expect(rows.map((row) => (row.id, row.title, row.artist, row.status)), [
+        ('run', 'Album run', 'Song four', 'downloading'),
+        ('wait', 'Album wait', '', 'queued'),
+        ('done', 'Album done', '', 'completed'),
+        ('stop', 'Album stop', '', 'failed'),
+      ]);
+      expect(rows.first.progress, closeTo(0.25, 1e-9));
+      expect(rows[2].finished && rows[3].failed, isTrue);
+      expect(rows[2].progress, isNull);
     });
   });
 }
