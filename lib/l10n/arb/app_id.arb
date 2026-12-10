@@ -403,6 +403,8 @@
   "appearanceAccentPurple": "Ungu",
   "appearanceAccentPink": "Merah muda",
   "appearanceGlassClarity": "Kebeningan kaca",
+  "appearanceFullLiquidGlass": "Liquid Glass penuh",
+  "appearanceFullLiquidGlassSubtitle": "Biaskan latar navbar dan mini-player jika renderer perangkat mendukungnya.",
   "appearanceGlassOutlines": "Garis tepi kaca",
   "appearanceGlassOutlinesSubtitle": "Tampilkan garis dekoratif di tepi kaca Mornye. Mematikannya tetap mempertahankan blur dan pembiasan.",
   "appearanceGlassClaritySubtitle": "Atur kebeningan kaca menu dan navigasi Mornye. Kontras teks tetap terjaga.",

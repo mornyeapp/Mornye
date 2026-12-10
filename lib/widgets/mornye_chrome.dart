@@ -11,6 +11,7 @@ import 'package:mornye/widgets/desktop/desktop_push_button.dart'
 import 'package:mornye/widgets/mornye_glass_press.dart';
 import 'package:mornye/widgets/mornye_selection_pill.dart';
 import 'package:mornye/widgets/mornye_liquid_backdrop.dart';
+import 'package:mornye/widgets/mornye_motion_glass.dart';
 import 'package:mornye/widgets/mornye_squircle_border.dart';
 import 'package:mornye/widgets/animation_utils.dart';
 import 'package:mornye/widgets/settings_form.dart';
@@ -198,6 +199,32 @@ class MornyeGlassPanel extends ConsumerWidget {
   }
 }
 
+/// Keeps glass controls mounted while Android chrome chooses its backdrop.
+class MornyeMovingGlass extends InheritedWidget {
+  const MornyeMovingGlass({
+    required this.moving,
+    this.alwaysAdaptiveBlur = false,
+    this.glassLevel,
+    required super.child,
+    super.key,
+  });
+
+  final bool moving;
+  final bool alwaysAdaptiveBlur;
+
+  /// An explicit level supplies the blur policy for the phone bar.
+  final MornyeGlassLevel? glassLevel;
+
+  static MornyeMovingGlass? _of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<MornyeMovingGlass>();
+
+  @override
+  bool updateShouldNotify(MornyeMovingGlass oldWidget) =>
+      moving != oldWidget.moving ||
+      alwaysAdaptiveBlur != oldWidget.alwaysAdaptiveBlur ||
+      glassLevel != oldWidget.glassLevel;
+}
+
 /// Bounded glass: Impeller lenses refract a blurred backdrop, while frosted
 /// surfaces share ordinary blur passes. Foreground content stays above glass.
 class MornyeGlass extends ConsumerWidget {
@@ -255,6 +282,14 @@ class MornyeGlass extends ConsumerWidget {
   static bool get shaderFiltersSupported =>
       debugShaderFilterSupport ?? ImageFilter.isShaderFilterSupported;
 
+  /// The phone bar uses blur independently of the effects budget of its page.
+  static MornyeGlassLevel? get phoneChromeLevel {
+    if (!usesMornyePhoneGlassSettings) return null;
+    return shaderFiltersSupported
+        ? MornyeGlassLevel.liquid
+        : MornyeGlassLevel.frosted;
+  }
+
   final Widget child;
   final bool blurEnabled;
   final double radius;
@@ -284,11 +319,12 @@ class MornyeGlass extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final scheme = Theme.of(context).colorScheme;
     final clarity = MornyeTheme.glassClarityOf(context);
-    final level = ref.watch(mornyeGlassLevelProvider);
+    final motion = MornyeMovingGlass._of(context);
+    final level = motion?.glassLevel ?? ref.watch(mornyeGlassLevelProvider);
     final reveal = glassProgress.clamp(0.0, 1.0);
     final translucent =
         reveal > 0 &&
-        blurEnabled &&
+        (motion?.glassLevel != null || blurEnabled) &&
         level != MornyeGlassLevel.flat &&
         clarity > 0 &&
         !ref.watch(
@@ -353,19 +389,26 @@ class MornyeGlass extends ConsumerWidget {
         samplesBackdrop &&
         !insideGlass &&
         clarity > blurThreshold;
-    final useLens =
+    final moving = motion?.moving ?? false;
+    final lensAvailable =
         refracts &&
         sampleBackdrop &&
         firstInGroup &&
         lastInGroup &&
         level == MornyeGlassLevel.liquid &&
         shaderFiltersSupported;
+    final ownMaterial = lensAvailable && !strongTint && !_isColored(tintColor);
+    final useAdaptiveBlur =
+        ownMaterial && (moving || (motion?.alwaysAdaptiveBlur ?? false));
+    final useLens = lensAvailable && !moving && !useAdaptiveBlur;
     // Clear glass softens the backdrop less. Keep the mid-range fallback at
     // its small blur budget, and reuse these filters in the lens renderer too.
     final filterIndex = level == MornyeGlassLevel.frosted
         ? 1
         : clarity >= 0.9
         ? 0
+        : moving || useAdaptiveBlur
+        ? 1
         : clarity >= 0.6
         ? 2
         : 3;
@@ -375,21 +418,33 @@ class MornyeGlass extends ConsumerWidget {
     const rest = kDefaultMornyeGlassClarity;
     final tinted = ((rest - clarity) / (rest - 0.2)).clamp(0.0, 1.0);
     final thinned = ((clarity - rest) / (1 - rest)).clamp(0.0, 1.0);
-    final ownMaterial = useLens && !strongTint && !_isColored(tintColor);
     final cleared = ownMaterial ? thinned : 0.0;
-    final fill = Color.lerp(
+    final veil = lerpDouble(1, _clearVeil, cleared)!;
+    final materialTint = useAdaptiveBlur && cleared > 0
+        ? material.glassColor.withValues(alpha: material.glassColor.a * veil)
+        : material.glassColor;
+    Color fillWith(Color glassColor) => Color.lerp(
       scheme.surfaceContainerHigh,
-      ownMaterial ? Color.lerp(material.glassColor, tint, tinted) : tint,
+      ownMaterial ? Color.lerp(glassColor, tint, tinted) : tint,
       reveal,
     )!;
+    // While the adaptive shader warms up, keep bright backdrops dim
+    // enough for white controls using a single paint.
+    final fill = fillWith(
+      useAdaptiveBlur && dark
+          ? Color.alphaBlend(const Color(0x73000000), materialTint)
+          : materialTint,
+    );
     final squircle = smoothCorners && firstInGroup && lastInGroup;
     // Child controls paint on this surface; never re-blur their parent.
     final content = _GlassBackdropScope(child: child);
+    // Keep controls mounted while their background switches rendering paths.
+    final backdropChild = motion == null ? content : const SizedBox.expand();
     final surface = DecoratedBox(
       decoration: squircle
           ? ShapeDecoration(color: fill, shape: MornyeSquircleBorder(radius))
           : BoxDecoration(color: fill, borderRadius: shape),
-      child: content,
+      child: backdropChild,
     );
     final ownShadows = [
       BoxShadow(
@@ -402,7 +457,7 @@ class MornyeGlass extends ConsumerWidget {
     // The lens takes its material's shadow, which the dark material lacks.
     final shadows = !firstInGroup || !lastInGroup
         ? null
-        : !useLens
+        : !lensAvailable
         ? ownShadows
         : BoxShadow.lerpList(ownShadows, [
             for (final shadow in material.shadow ?? const <BoxShadow>[])
@@ -423,21 +478,31 @@ class MornyeGlass extends ConsumerWidget {
                 ? lerpDouble(material.blur, _tintedLensBlur, tinted)
                 : lerpDouble(material.blur, _clearLensBlur, cleared),
             density: 1 - cleared,
-            veil: lerpDouble(1, _clearVeil, cleared)!,
+            veil: veil,
             refractionDepth: refractionDepth * reveal,
             smoothCorners: squircle,
             highlightIntensity: highlightIntensity * reveal,
-            child: content,
+            child: backdropChild,
           )
         : null;
+    final frosted = sampleBackdrop
+        ? BackdropFilter.grouped(filter: _blurs[filterIndex], child: surface)
+        : surface;
     final backdrop =
         lens ??
-        (sampleBackdrop
-            ? BackdropFilter.grouped(
-                filter: _blurs[filterIndex],
-                child: surface,
+        (useAdaptiveBlur
+            ? MornyeMotionGlass(
+                sigma: _blurSigmas[filterIndex],
+                tint: fillWith(materialTint),
+                saturation: material.saturation,
+                bodyShade: material.bodyShade,
+                fallback: frosted,
               )
-            : surface);
+            : frosted);
+    Widget clip(Widget child) => squircle
+        ? ClipPath.shape(shape: MornyeSquircleBorder(radius), child: child)
+        : ClipRRect(borderRadius: shape, child: child);
+
     return DecoratedBox(
       decoration: squircle
           ? ShapeDecoration(
@@ -460,14 +525,17 @@ class MornyeGlass extends ConsumerWidget {
                 highlightIntensity: highlightIntensity * reveal,
               )
             : null,
-        child: lens != null
-            ? backdrop
-            : squircle
-            ? ClipPath.shape(
-                shape: MornyeSquircleBorder(radius),
-                child: backdrop,
-              )
-            : ClipRRect(borderRadius: shape, child: backdrop),
+        child: motion == null
+            ? lens ?? clip(backdrop)
+            : clip(
+                Stack(
+                  fit: StackFit.passthrough,
+                  children: [
+                    Positioned.fill(child: backdrop),
+                    content,
+                  ],
+                ),
+              ),
       ),
     );
   }
@@ -748,7 +816,9 @@ class MornyeTabBar extends ConsumerWidget {
             : null,
         maskItemForeground: false,
         liquidInteraction:
-            floating && MornyeTheme.glassClarityOf(context) > 0.2,
+            floating &&
+            MornyeTheme.glassClarityOf(context) > 0.2 &&
+            !(MornyeMovingGlass._of(context)?.moving ?? false),
         labels: [for (final destination in destinations) destination.label],
         selectedIndex: selectedIndex,
         onChanged: onSelected,

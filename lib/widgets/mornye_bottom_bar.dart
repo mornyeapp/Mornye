@@ -8,6 +8,7 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart'
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/runtime_profile_provider.dart';
+import 'package:mornye/providers/theme_provider.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/mini_player.dart';
@@ -117,6 +118,8 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
   final _leadingSurfaceKey = GlobalKey();
   final _searchSurfaceKey = GlobalKey();
   final _frostedBackdropKey = BackdropKey();
+  final _movingPlayerBackdropKey = BackdropKey();
+  final _movingSearchBackdropKey = BackdropKey();
   Widget? _player;
   bool? _playerCompact;
   bool _playerGlassLifted = false;
@@ -212,7 +215,10 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
         ref.watch(
           currentMediaItemProvider.select((item) => item.value != null),
         );
-    final liquidGlass = ref.watch(mornyeLiquidGlassProvider);
+    final shaderFiltersSupported = MornyeGlass.shaderFiltersSupported;
+    final phoneGlassLevel = MornyeGlass.phoneChromeLevel;
+    final glassLevel = phoneGlassLevel ?? ref.watch(mornyeGlassLevelProvider);
+    final liquidGlass = glassLevel == MornyeGlassLevel.liquid;
     // Animated glass tabs already reserve 8px above their visible capsule.
     final glassTabs = MornyeTabBar.usesLiquidGlass(
       context,
@@ -225,8 +231,14 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
     final tabGap = glassTabs ? 0.0 : 8.0;
     final shareGlassPasses =
         glassTabs &&
-        MornyeGlass.shaderFiltersSupported &&
+        shaderFiltersSupported &&
         MornyeTheme.glassClarityOf(context) > 0.2;
+    final useAdaptiveBlur =
+        blurEnabled &&
+        phoneGlassLevel == MornyeGlassLevel.liquid &&
+        !ref.watch(
+          themeProvider.select((settings) => settings.mornyeFullLiquidGlass),
+        );
     // These contents do not depend on animation progress. Retain their widget
     // instances so folding only updates geometry and foreground opacity. A
     // backdrop inside a fading layer loses access to the page behind the bar.
@@ -402,9 +414,11 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
                                 transformHitTests: false,
                                 // While folding, a capsule crosses the tab bar
                                 // and needs a backdrop sample of its own.
-                                child: amount == 1
+                                child: amount == 1 || useAdaptiveBlur
                                     ? BackdropGroup(
-                                        backdropKey: _frostedBackdropKey,
+                                        backdropKey: amount == 1
+                                            ? _frostedBackdropKey
+                                            : _movingSearchBackdropKey,
                                         child: surface,
                                       )
                                     : GlassBackdropGroup(child: surface),
@@ -423,15 +437,18 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
               );
             }
 
-            // Keep the player's and tabs' blur group stable through the fold.
-            // The side capsules join once they sit clear of the player.
-            final settled =
-                fold == _target && !(hasPlayer && _playerGlassLifted);
+            // Split the player from the tabs where they overlap. The backdrop
+            // groups follow geometry so changing motion state at either end
+            // keeps the same material and the same backdrop sample.
+            final moving = _controller.isAnimating || fold != _target;
+            final splitPlayerBackdrop =
+                useAdaptiveBlur && amount > 0 && amount < 1;
+            final settled = !moving && !(hasPlayer && _playerGlassLifted);
             // The page is painted below the bar. Keep the hoist slot through
             // folds so an overlapping capsule only leaves and rejoins its
             // group, without tearing down the shared blur layer.
-            return GlassBackdropGroup.hoisted(
-              enabled: shareGlassPasses,
+            final glass = GlassBackdropGroup.hoisted(
+              enabled: shareGlassPasses && !useAdaptiveBlur,
               backdrop: const SizedBox.shrink(),
               overlay: Stack(
                 clipBehavior: Clip.none,
@@ -481,11 +498,16 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
                                     height: hasPlayer ? 48 + 4 * amount : 52,
                                   ),
                                   Expanded(
-                                    child: GlassBackdropGroup(
-                                      // The player passes in front of the
-                                      // folding bar and must sample it.
-                                      joinEnclosing: settled,
-                                      child: player,
+                                    child: BackdropGroup(
+                                      backdropKey: splitPlayerBackdrop
+                                          ? _movingPlayerBackdropKey
+                                          : _frostedBackdropKey,
+                                      child: GlassBackdropGroup(
+                                        // The player passes in front of the
+                                        // folding bar and must sample it.
+                                        joinEnclosing: settled,
+                                        child: player,
+                                      ),
                                     ),
                                   ),
                                   SizedBox(
@@ -504,6 +526,16 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
                 ],
               ),
             );
+            return phoneGlassLevel != null
+                ? MornyeMovingGlass(
+                    moving: useAdaptiveBlur && moving,
+                    alwaysAdaptiveBlur: useAdaptiveBlur,
+                    glassLevel: blurEnabled
+                        ? glassLevel
+                        : MornyeGlassLevel.flat,
+                    child: glass,
+                  )
+                : glass;
           },
         );
       },

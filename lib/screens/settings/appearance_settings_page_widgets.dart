@@ -251,7 +251,24 @@ class _MornyeGlassClaritySlider extends ConsumerWidget {
     final contrastBlocked = ref.watch(
       mornyeGlassContrastBlockedProvider(MediaQuery.highContrastOf(context)),
     );
-    final adjustable = !contrastBlocked && ref.watch(mornyeBlurEnabledProvider);
+    final phoneGlassLevel = MornyeGlass.phoneChromeLevel;
+    final adjustable =
+        !contrastBlocked &&
+        (phoneGlassLevel != null || ref.watch(mornyeBlurEnabledProvider));
+    final sample = MornyeGlassPanel(
+      radius: 22,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+        child: Row(
+          children: [
+            const AppIcon.adaptive(Icons.music_note_rounded),
+            const SizedBox(width: 12),
+            Expanded(child: Text('Mornye', style: theme.textTheme.titleMedium)),
+            const AppIcon.adaptive(Icons.play_arrow_rounded),
+          ],
+        ),
+      ),
+    );
     return Padding(
       padding: settingsRowPadding(
         context,
@@ -305,28 +322,18 @@ class _MornyeGlassClaritySlider extends ConsumerWidget {
                 ),
                 child: Padding(
                   padding: const EdgeInsets.all(18),
-                  child: MornyeGlassPanel(
-                    radius: 22,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 18,
-                        vertical: 14,
-                      ),
-                      child: Row(
-                        children: [
-                          const AppIcon.adaptive(Icons.music_note_rounded),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Text(
-                              'Mornye',
-                              style: theme.textTheme.titleMedium,
+                  child: phoneGlassLevel == null
+                      ? sample
+                      : MornyeMovingGlass(
+                          moving: false,
+                          glassLevel: phoneGlassLevel,
+                          alwaysAdaptiveBlur: !ref.watch(
+                            themeProvider.select(
+                              (settings) => settings.mornyeFullLiquidGlass,
                             ),
                           ),
-                          const AppIcon.adaptive(Icons.play_arrow_rounded),
-                        ],
-                      ),
-                    ),
-                  ),
+                          child: sample,
+                        ),
                 ),
               ),
             ),

@@ -109,6 +109,7 @@ ThemeSettings loadBootstrapThemeSettings(SharedPreferences prefs) {
       prefs.getDouble(kMornyeGlassClarityKey),
     ),
     mornyeGlassOutlines: prefs.getBool(kMornyeGlassOutlinesKey) ?? true,
+    mornyeFullLiquidGlass: prefs.getBool(kMornyeFullLiquidGlassKey) ?? false,
   );
 }
 
@@ -226,6 +227,15 @@ class ThemeNotifier extends Notifier<ThemeSettings> {
           prefs.setBool(kMornyeGlassOutlinesKey, snapshot.mornyeGlassOutlines),
         );
       }
+      if (previous == null ||
+          previous.mornyeFullLiquidGlass != snapshot.mornyeFullLiquidGlass) {
+        writes.add(
+          prefs.setBool(
+            kMornyeFullLiquidGlassKey,
+            snapshot.mornyeFullLiquidGlass,
+          ),
+        );
+      }
       if (writes.isNotEmpty) {
         await Future.wait(writes);
         _persistedSnapshot = snapshot;
@@ -302,6 +312,11 @@ class ThemeNotifier extends Notifier<ThemeSettings> {
 
   Future<void> setMornyeGlassOutlines(bool value) async {
     _editState((current) => current.copyWith(mornyeGlassOutlines: value));
+    await _saveToStorage();
+  }
+
+  Future<void> setMornyeFullLiquidGlass(bool value) async {
+    _editState((current) => current.copyWith(mornyeFullLiquidGlass: value));
     await _saveToStorage();
   }
 }

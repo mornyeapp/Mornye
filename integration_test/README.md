@@ -79,6 +79,8 @@ MORNYE_PERFORMANCE_REPORT=build/perf/mornye.json \
 | `GLASS_PREVIEW` | `mornye_liquid_glass_test.dart` | Holds the Home screen for 25 s for manual viewing |
 | `MORNYE_GLASS_FOCUS` | `mornye_rendering_performance_test.dart` | Measures the default 75% and 100% clarity |
 | `MORNYE_GLASS_FLAT_BACKDROP` | `mornye_glass_visual_test.dart` | Flat surfaces instead of the generated stripes and grid |
+| `MORNYE_GLASS_FOLD_VISUAL_ONLY` | `mornye_glass_visual_test.dart` | Capture the adaptive blur default and full glass preference in both themes, including matching adaptive positions in motion and at rest |
+| `MORNYE_GLASS_ANDROID_TIER` | `mornye_glass_visual_test.dart` | Use `high`, `standard`, or `low` to check both materials across Android profiles |
 | `DOWNLOAD_GLASS_LEVEL` | `mornye_download_picker_test.dart` | Forces `flat`, `frosted` or `liquid` |
 | `DOWNLOAD_BRIGHTNESS` | `mornye_download_picker_test.dart` | Runs only `light` or `dark` |
 | `DOWNLOAD_QUALITY_COUNT` | `mornye_download_picker_test.dart` | Number of fixture quality options (default 16) |

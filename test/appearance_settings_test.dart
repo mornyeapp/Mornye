@@ -21,6 +21,16 @@ import 'support/app_icon_finder.dart';
 import 'support/tooltip_finder.dart';
 
 void main() {
+  test('full liquid glass defaults to off and round-trips', () {
+    const enabled = ThemeSettings(mornyeFullLiquidGlass: true);
+    expect(ThemeSettings.fromJson({}).mornyeFullLiquidGlass, isFalse);
+    expect(ThemeSettings.fromJson(enabled.toJson()), enabled);
+    expect(
+      enabled.copyWith(mornyeFullLiquidGlass: false),
+      const ThemeSettings(),
+    );
+  });
+
   test(
     'old themes retain outlines and new themes serialize the preference',
     () {
@@ -163,6 +173,35 @@ void main() {
     await openSettings(tester, await SharedPreferences.getInstance());
     expect(find.text('AMOLED Dark'), findsNothing);
   });
+
+  testWidgets('full liquid glass can be saved on a low-end phone', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({kThemeStyleKey: 'mornye'});
+    final prefs = await SharedPreferences.getInstance();
+    await openSettings(tester, prefs, lowEnd: true);
+    final toggle = find.byKey(const ValueKey('mornye-full-liquid-glass'));
+    await tester.ensureVisible(toggle);
+    await tester.pumpAndSettle();
+    expect(tester.widget<SettingsSwitchItem>(toggle).value, isFalse);
+    expect(
+      tester
+          .widget<AppSlider>(find.byKey(const ValueKey('mornye-glass-clarity')))
+          .onChanged,
+      isNotNull,
+    );
+    await tester.tap(find.text('Full Liquid Glass'));
+    await tester.pumpAndSettle();
+    expect(prefs.getBool(kMornyeFullLiquidGlassKey), isTrue);
+    await tester.pumpWidget(const SizedBox());
+    await openSettings(tester, prefs, lowEnd: true);
+    expect(tester.widget<SettingsSwitchItem>(toggle).value, isTrue);
+    await tester.ensureVisible(toggle);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Full Liquid Glass'));
+    await tester.pumpAndSettle();
+    expect(prefs.getBool(kMornyeFullLiquidGlassKey), isFalse);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
   testWidgets('switching theme style updates the app in place', (tester) async {
     SharedPreferences.setMockInitialValues({});
@@ -315,9 +354,11 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('glass clarity waits for blur on flat devices ($mode)', (
+    testWidgets('glass clarity waits for blur outside the phone UI ($mode)', (
       tester,
     ) async {
+      debugDesktopPlatformOverride = true;
+      addTearDown(() => debugDesktopPlatformOverride = null);
       SharedPreferences.setMockInitialValues({
         kThemeStyleKey: 'mornye',
         kThemeModeKey: mode.name,

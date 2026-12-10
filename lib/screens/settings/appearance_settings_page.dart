@@ -101,6 +101,16 @@ class AppearanceSettingsPage extends ConsumerWidget {
                     onChanged: ref.read(themeProvider.notifier).setMornyeAccent,
                   ),
                   const _MornyeGlassClaritySlider(),
+                  if (usesMornyePhoneGlassSettings)
+                    SettingsSwitchItem(
+                      key: const ValueKey('mornye-full-liquid-glass'),
+                      title: context.l10n.appearanceFullLiquidGlass,
+                      subtitle: context.l10n.appearanceFullLiquidGlassSubtitle,
+                      value: themeSettings.mornyeFullLiquidGlass,
+                      onChanged: ref
+                          .read(themeProvider.notifier)
+                          .setMornyeFullLiquidGlass,
+                    ),
                   SettingsSwitchItem(
                     key: const ValueKey('mornye-glass-outlines'),
                     icon: Icons.rounded_corner,

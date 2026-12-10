@@ -22,6 +22,7 @@ import 'package:mornye/widgets/mini_player.dart';
 import 'package:mornye/widgets/mornye_bottom_bar.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/mornye_liquid_backdrop.dart';
+import 'package:mornye/widgets/mornye_motion_glass.dart';
 
 import 'performance_probe.dart';
 
@@ -44,6 +45,9 @@ void main() {
       await tester.pumpWidget(fixture.app(clarity));
       await tester.runAsync(() async {
         await LiquidGlassWidgets.initialize(enablePerformanceMonitor: false);
+        if (ui.ImageFilter.isShaderFilterSupported) {
+          await MornyeMotionGlass.prepare();
+        }
         await ui.FragmentProgram.fromAsset(
           'assets/shaders/mornye_selection_mask.frag',
         );

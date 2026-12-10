@@ -1651,7 +1651,9 @@ class _MainShellState extends ConsumerState<MainShell>
                                     onSelected: _onNavTap,
                                     onHome: () => _onNavTap(0),
                                     onSearch: _openSearchFromBar,
-                                    blurEnabled: mornyeBlurEnabled,
+                                    blurEnabled:
+                                        usesMornyePhoneGlassSettings ||
+                                        mornyeBlurEnabled,
                                   ),
                             ),
                           ),
