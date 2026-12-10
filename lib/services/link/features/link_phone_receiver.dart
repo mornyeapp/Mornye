@@ -216,6 +216,21 @@ class LinkPhoneReceiver {
     return _queue(client, saver, _newId(), songs, onFinished: onFinished);
   }
 
+  /// Queues "Save to this phone" for [songs] of the paired host [client],
+  /// saved with [saver], when that host is not the one this receiver
+  /// follows, such as the server that downloads while a Mac plays. The
+  /// transfer runs in the same queue and shows on the same Transfers page.
+  /// Null when there is nothing to save.
+  LinkTransfer? saveFrom(
+    LinkClientApi client,
+    LinkOfflineSaver saver,
+    List<LinkOfflineSong> songs, {
+    void Function(LinkTransferStatus status)? onFinished,
+  }) {
+    if (_disposed || songs.isEmpty) return null;
+    return _queue(client, saver, _newId(), songs, onFinished: onFinished);
+  }
+
   /// Stops [transferId]: a waiting transfer at once, the running one once
   /// it has discarded the song in flight.
   void cancel(String transferId) {

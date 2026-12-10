@@ -18926,5 +18926,58 @@
         "type": "String"
       }
     }
+  },
+  "linkServerDownloadDone": "{count, plural, =1{1 song downloaded on {name}} other{{count} songs downloaded on {name}}}",
+  "@linkServerDownloadDone": {
+    "description": "Mornye Link: notice when a download job on a paired server (such as a NAS) finished; count is the number of songs it downloaded, name is the server's name",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "linkServerDownloadPartial": "Download on {name} finished: {count} downloaded, {failed} not found",
+  "@linkServerDownloadPartial": {
+    "description": "Mornye Link: notice when a download job on a paired server finished with some songs downloaded and some not found",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "name": {
+        "type": "String"
+      },
+      "failed": {
+        "type": "int"
+      }
+    }
+  },
+  "linkServerDownloadFailed": "Download failed on {name}",
+  "@linkServerDownloadFailed": {
+    "description": "Mornye Link: notice when a download job on a paired server finished without downloading any song",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "linkServerDownloadSaveNothing": "These songs are not in {name}'s library on this phone yet",
+  "@linkServerDownloadSaveNothing": {
+    "description": "Mornye Link: snackbar after Save offline on a finished server download whose songs the phone's Library does not list yet; name is the server's name",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "linkServerDownloadNoticesTitle": "Server download alerts",
+  "@linkServerDownloadNoticesTitle": {
+    "description": "Mornye Link settings: switch title for the notices of finished downloads on a paired server"
+  },
+  "linkServerDownloadNoticesSubtitle": "Tell me when a download on a paired server finishes",
+  "@linkServerDownloadNoticesSubtitle": {
+    "description": "Mornye Link settings: switch subtitle for the notices of finished downloads on a paired server"
   }
 }

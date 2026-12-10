@@ -10855,5 +10855,58 @@
         "type": "String"
       }
     }
+  },
+  "linkServerDownloadDone": "{count, plural, =1{1 brano scaricato su {name}} other{{count} brani scaricati su {name}}}",
+  "@linkServerDownloadDone": {
+    "description": "Mornye Link: notice when a download job on a paired server (such as a NAS) finished; count is the number of songs it downloaded, name is the server's name",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "linkServerDownloadPartial": "Download su {name} finito: scaricati {count}, non trovati {failed}",
+  "@linkServerDownloadPartial": {
+    "description": "Mornye Link: notice when a download job on a paired server finished with some songs downloaded and some not found",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "name": {
+        "type": "String"
+      },
+      "failed": {
+        "type": "int"
+      }
+    }
+  },
+  "linkServerDownloadFailed": "Download non riuscito su {name}",
+  "@linkServerDownloadFailed": {
+    "description": "Mornye Link: notice when a download job on a paired server finished without downloading any song",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "linkServerDownloadSaveNothing": "Questi brani non sono ancora nella libreria di {name} su questo telefono",
+  "@linkServerDownloadSaveNothing": {
+    "description": "Mornye Link: snackbar after Save offline on a finished server download whose songs the phone's Library does not list yet; name is the server's name",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "linkServerDownloadNoticesTitle": "Avvisi dei download sul server",
+  "@linkServerDownloadNoticesTitle": {
+    "description": "Mornye Link settings: switch title for the notices of finished downloads on a paired server"
+  },
+  "linkServerDownloadNoticesSubtitle": "Avvisa quando finisce un download su un server accoppiato",
+  "@linkServerDownloadNoticesSubtitle": {
+    "description": "Mornye Link settings: switch subtitle for the notices of finished downloads on a paired server"
   }
 }

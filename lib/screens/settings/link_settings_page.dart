@@ -18,6 +18,7 @@ import 'package:mornye/services/link/client/link_client_pairing.dart';
 import 'package:mornye/services/link/client/link_client_session.dart';
 import 'package:mornye/services/link/desktop/link_desktop_host.dart';
 import 'package:mornye/services/link/features/link_auto_keep.dart';
+import 'package:mornye/services/link/features/link_download_completion.dart';
 import 'package:mornye/services/link/features/link_download_host.dart';
 import 'package:mornye/services/link/features/link_phone_client.dart';
 import 'package:mornye/services/link/features/link_phone_options.dart';
@@ -662,6 +663,25 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
     );
   }
 
+  /// Whether a notice says that a download on the server finished. Only
+  /// hosts that list whole jobs say when one does.
+  Widget? _downloadNoticesRow(LinkClientState state) {
+    if (!state.servers.any(
+      (server) =>
+          linkHostsDownloads(server) &&
+          (server.features?.contains(LinkHostFeatures.downloadsJobs) ?? false),
+    )) {
+      return null;
+    }
+    return SettingsSwitchItem(
+      icon: Icons.download_done_outlined,
+      title: context.l10n.linkServerDownloadNoticesTitle,
+      subtitle: context.l10n.linkServerDownloadNoticesSubtitle,
+      value: ref.watch(linkDownloadNoticesOptionProvider),
+      onChanged: ref.read(linkDownloadNoticesOptionProvider.notifier).setEnabled,
+    );
+  }
+
   Widget _followRow({bool showDivider = true}) {
     final options = ref.watch(linkPhoneOptionsProvider);
     return SettingsSwitchItem(
@@ -795,6 +815,8 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
                 if (!record.isPhone)
                   LinkComputerPermissionsItem(server: record),
               ],
+              ?_downloadHostRow(state),
+              ?_downloadNoticesRow(state),
               SettingsReveal(
                 visible: metadataUpdate,
                 child: const LinkMetadataUpdateSettingsItem(),
@@ -975,6 +997,7 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
                   _syncSoundRow(),
                   _syncProfileRow(),
                   _syncSettingsRow(),
+                  ?_downloadNoticesRow(state),
                   _followRow(showDivider: false),
                 ],
               ),

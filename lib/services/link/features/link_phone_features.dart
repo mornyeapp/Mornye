@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:mornye/l10n/app_localizations.dart';
 import 'package:mornye/l10n/supported_locales.dart';
+import 'package:mornye/models/settings.dart';
 import 'package:mornye/providers/deleted_library_files.dart';
 import 'package:mornye/providers/download_history_provider.dart';
 import 'package:mornye/providers/local_library_provider.dart';
@@ -163,27 +164,41 @@ final _linkSessionUptimeProvider = Provider<LinkSessionUptime?>((ref) {
 final linkOfflineSaverProvider = Provider<LinkOfflineSaver?>((ref) {
   final client = ref.watch(linkPhoneClientProvider);
   if (client == null) return null;
-  final connectionId = client.server.connectionId;
   // Captured rather than read through `ref` later: a run outlives a rebuild
   // of this provider.
-  final history = ref.watch(downloadHistoryProvider.notifier);
-  final session = ref.watch(_linkSessionUptimeProvider);
+  return linkOfflineSaverFor(
+    client.server,
+    settings: ref.watch(settingsProvider),
+    history: ref.watch(downloadHistoryProvider.notifier),
+    session: ref.watch(_linkSessionUptimeProvider),
+  );
+});
+
+/// Saves the songs of the paired host [server] to this phone with the
+/// folder [settings] of now, as [linkOfflineSaverProvider] does for the
+/// host that plays. [session] tells how long the session to it is up.
+LinkOfflineSaver linkOfflineSaverFor(
+  LinkServerRecord server, {
+  required AppSettings settings,
+  required DownloadHistoryNotifier history,
+  LinkSessionUptime? session,
+}) {
   return LinkOfflineSaver(
-    serverId: client.server.serverId,
+    serverId: server.serverId,
     openTransport: () => LinkSubsonicTransport(
-      connectionId: connectionId,
-      serverId: client.server.serverId,
+      connectionId: server.connectionId,
+      serverId: server.serverId,
       session: session,
       // Only a desktop that versions its downloads has a part go on.
       partials:
           linkHostHasTransferFeature(
-            client.server.features,
+            server.features,
             LinkTransferFeatures.downloadResume,
           )
           ? _linkDownloadPartials
           : null,
     ),
-    destination: LinkDownloadFolderDestination(ref.watch(settingsProvider)),
+    destination: LinkDownloadFolderDestination(settings),
     record: history.saveOfflineCopy,
     existsOrigin: (origin) async {
       final row = await HistoryDatabase.instance.findOfflineCopy(origin);
@@ -192,7 +207,7 @@ final linkOfflineSaverProvider = Provider<LinkOfflineSaver?>((ref) {
     temporaryDirectory: getTemporaryDirectory,
     exists: linkHistoryFileExists,
   );
-});
+}
 
 /// Brings the connected host's tags to the copies saved from it, or null
 /// when no host is connected.

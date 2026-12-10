@@ -243,6 +243,55 @@ void main() {
     expect(work, ['hold ${id(1)}', 'release ${id(1)}']);
   });
 
+  test('saves from another paired host with its own saver', () async {
+    const nas = LinkServerRecord(
+      serverId: 'nas',
+      name: 'Home NAS',
+      connectionId: 'conn-nas',
+      address: 'https://192.0.2.20:8443',
+      fingerprint: 'ef:01',
+    );
+    final nasClient = FakeLinkClient(server: nas);
+    final nasTransport = _Transport();
+    final nasRecords = <DownloadHistoryItem>[];
+    final nasSaver = LinkOfflineSaver(
+      serverId: nas.serverId,
+      openTransport: () => nasTransport,
+      destination: destination,
+      record: (item) async => nasRecords.add(item),
+      temporaryDirectory: () async => temp,
+    );
+    final songs = linkOfflineSongs([
+      LocalLibraryItem(
+        id: 'network_n1',
+        trackName: 'Song n1',
+        artistName: 'Artist',
+        albumName: 'Album',
+        filePath: linkDesktopSongSource(nas, 'n1', format: 'flac'),
+        scannedAt: DateTime(2026),
+        format: 'flac',
+      ),
+    ], nas);
+
+    final transfer = receiver.saveFrom(nasClient, nasSaver, songs)!;
+    expect(transfer.peerId, 'nas');
+    expect(transfer.peerName, 'Home NAS');
+    await until(() => !stored(transfer.id).active);
+
+    expect(nasTransport.requested, ['n1']);
+    expect(transport.requested, isEmpty);
+    expect(nasRecords.single.id, nasSaver.historyId('n1'));
+    // The status goes to the host the songs come from.
+    expect(statuses(), isEmpty);
+    expect(
+      nasClient.sent.where(
+        (message) => message['type'] == LinkMessageTypes.transfersStatus,
+      ),
+      isNotEmpty,
+    );
+    expect(receiver.saveFrom(nasClient, nasSaver, const []), isNull);
+  });
+
   test('transfers run one at a time, in arrival order', () async {
     final gate = transport.gates['1'] = Completer<void>();
     final first = receiver.save(_songs(['1']))!;

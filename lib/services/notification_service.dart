@@ -1000,6 +1000,37 @@ class NotificationService {
     await _notifications.cancel(id: updateDownloadId);
   }
 
+  /// The first id of the notices of finished downloads on a Mornye Link
+  /// server; each job gets one of [linkServerDownloadIds] after it.
+  static const int linkServerDownloadIdBase = 6000;
+  static const int linkServerDownloadIds = 1000;
+
+  /// The id of the notice of [key], one per job, stable across runs.
+  @visibleForTesting
+  static int linkServerDownloadId(String key) {
+    var hash = 0;
+    for (final unit in key.codeUnits) {
+      hash = (hash * 31 + unit) & 0x7fffffff;
+    }
+    return linkServerDownloadIdBase + hash % linkServerDownloadIds;
+  }
+
+  /// Says a download on a paired Mornye Link server finished; [key] names
+  /// the job, so a later job does not replace the notice of another.
+  Future<void> showLinkServerDownload({
+    required String key,
+    required String title,
+    String? body,
+  }) async {
+    if (!_isInitialized) await initialize();
+    await _showSafely(
+      id: linkServerDownloadId(key),
+      title: title,
+      body: body ?? '',
+      details: _details(presentBadge: true),
+    );
+  }
+
   /// Tells that followed shows have new [episodes]. One episode names its
   /// show and title; several collapse into one notice with their count.
   /// [feedUrl] is the show they belong to, when it is only one.
