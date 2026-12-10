@@ -50,6 +50,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Background work on newer Android versions**: When Android ends the time it allows for background work, Mornye now stops that work at once instead of being closed by the system.
 - **Wired connections with Wi-Fi only downloads**: A computer connected by cable no longer holds downloads back while *Wi-Fi only* is on.
 - **Songs sent over Link**: A song received over Link is now named and placed by the receiving device's own folder and file name settings.
+- **Downloads queued on a server over Link**: Sending songs to a paired server with *Download on* no longer fails as "Malformed track" when a song has no ISRC, genre or copyright. Thanks @BartolomeoRusso9.
 - **AutoMix timing**: A mix no longer starts at the wrong moment when the playing position arrives late from the device.
 - **Linux with NVIDIA drivers**: The window no longer shows broken graphics with the NVIDIA 620 driver. Mornye draws with Mesa there unless you chose a renderer yourself.
 - **Covers in the Windows media controls**: The Windows media overlay now shows the cover of songs stored on the computer.
