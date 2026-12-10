@@ -43,6 +43,7 @@ import 'package:mornye/widgets/song_row_tap.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
 
+import 'support/empty_library_lyrics.dart';
 import 'support/page_back.dart';
 import 'support/tooltip_finder.dart';
 
@@ -782,6 +783,7 @@ void main() {
         listeningStatisticsEnabled: false,
       ),
       overrides: [
+        ...emptyLibraryLyrics,
         librarySearchProvider.overrideWith((ref, request) async => []),
         libraryTypoSearchProvider.overrideWith((ref, request) async => []),
       ],
@@ -1208,6 +1210,7 @@ void main() {
         mornye: mornye,
         overrides: [
           playbackProvider.overrideWith(() => player),
+          ...emptyLibraryLyrics,
           librarySearchProvider.overrideWith(
             (ref, request) async => request.kind == LibrarySearchKind.songs
                 ? [
@@ -1702,6 +1705,7 @@ void main() {
           ],
         ),
         overrides: [
+          ...emptyLibraryLyrics,
           librarySearchProvider.overrideWith((ref, request) async {
             searches.add(request);
             return [];

@@ -27,8 +27,7 @@ class LibraryLyricsIndexProgress {
   final int revision;
 }
 
-/// A disposable, persistent search cache. Audio is read only while the Lyrics
-/// filter is open; normal Library search never starts an indexing pass.
+/// A persistent cache of the lyrics used by Library song searches.
 class LibraryLyricsSearchStore {
   LibraryLyricsSearchStore(
     this.db, {
@@ -102,7 +101,7 @@ class LibraryLyricsSearchStore {
   ''';
 
   /// One reader lane also bounds overlapping passes when a source changes or
-  /// the user leaves and reopens the Lyrics filter during a native read.
+  /// the user leaves and reopens Library search during a native read.
   Future<
     ({
       Object? source,

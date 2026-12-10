@@ -31,6 +31,7 @@ import 'package:mornye/widgets/library_search_results.dart';
 import 'package:mornye/widgets/song_row_tap.dart';
 import 'package:mornye/widgets/track_card.dart';
 
+import 'support/empty_library_lyrics.dart';
 import 'support/app_icon_finder.dart';
 import 'support/fixed_settings.dart';
 import 'support/tooltip_finder.dart';
@@ -71,6 +72,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          ...emptyLibraryLyrics,
           librarySearchProvider.overrideWith(
             (ref, request) async => request.kind == LibrarySearchKind.playlists
                 ? lastSection.future
@@ -120,6 +122,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          ...emptyLibraryLyrics,
           librarySearchProvider.overrideWith((ref, request) {
             final results = Completer<List<LibrarySearchHit>>();
             pending[request.kind] = results;
@@ -165,10 +168,97 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets(
+    'Songs paginates overlapping title and lyric matches within the selected source',
+    (tester) async {
+      LibrarySearchHit song(String id, String title, String source) =>
+          LibrarySearchHit(
+            kind: LibrarySearchKind.songs,
+            id: id,
+            title: title,
+            source: source,
+          );
+      final titleHit = song('shared', 'Title match', 'local');
+      final lyricHits = [
+        titleHit,
+        song('shared', 'Downloaded lyric match', 'downloaded'),
+        for (var i = 1; i <= 42; i++) song('lyric-$i', 'Lyric $i', 'local'),
+      ];
+      final lyricsRequests = <LibrarySearchRequest>[];
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            librarySearchProvider.overrideWith(
+              (ref, request) async =>
+                  request.kind == LibrarySearchKind.songs ? [titleHit] : [],
+            ),
+            libraryLyricsIndexProvider.overrideWith(
+              (ref) => Stream.value(
+                const LibraryLyricsIndexProgress(complete: true),
+              ),
+            ),
+            libraryLyricsSearchProvider.overrideWithBuild((
+              ref,
+              notifier,
+            ) async {
+              final request = notifier.request;
+              lyricsRequests.add(request);
+              return lyricHits
+                  .skip(request.offset)
+                  .take(request.limit)
+                  .toList();
+            }),
+          ],
+          child: MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(
+              body: CustomScrollView(
+                slivers: [
+                  LibrarySearchResults(
+                    query: 'chorus',
+                    source: 'on-device',
+                    onOpenArtist: (_) {},
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Title match'), findsOneWidget);
+      expect(find.text('Downloaded lyric match'), findsOneWidget);
+      await tester.tap(find.widgetWithText(AppChoiceChip, 'Songs'));
+      await tester.pumpAndSettle();
+      final scrollable = find.byType(Scrollable).first;
+      await tester.scrollUntilVisible(
+        findByTooltip('Show more'),
+        500,
+        scrollable: scrollable,
+      );
+      expect(find.text('Lyric 38'), findsOneWidget);
+      expect(find.text('Lyric 39'), findsNothing);
+      await tester.tap(findByTooltip('Show more'));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Lyric 42'),
+        200,
+        scrollable: scrollable,
+      );
+      for (var i = 39; i <= 42; i++) {
+        expect(find.text('Lyric $i'), findsOneWidget);
+      }
+      expect(findByTooltip('Show more'), findsNothing);
+      expect(lyricsRequests.every((r) => r.source == 'on-device'), isTrue);
+      expect(lyricsRequests.any((r) => r.offset == 41), isTrue);
+    },
+  );
+
   for (final desktop in [false, true]) {
     for (final mornye in [false, true]) {
       testWidgets(
-        'Lyrics filter is explicit, reuses indexing while typing, and cancels on exit ($desktop/$mornye)',
+        'All includes saved lyrics, reuses indexing while typing, and cancels on exit ($desktop/$mornye)',
         (tester) async {
           debugDesktopPlatformOverride = desktop;
           addTearDown(() => debugDesktopPlatformOverride = null);
@@ -182,11 +272,18 @@ void main() {
           var stopped = 0;
           final progress = StreamController<LibraryLyricsIndexProgress>();
           addTearDown(progress.close);
+          final firstLyrics = Completer<void>();
           final queries = <String>[];
           await tester.pumpWidget(
             ProviderScope(
               overrides: [
-                librarySearchProvider.overrideWith((ref, request) async => []),
+                librarySearchProvider.overrideWith(
+                  (ref, request) async =>
+                      request.kind == LibrarySearchKind.songs &&
+                          request.query == 'moonlight'
+                      ? [_hit(request.kind, 0, query: 'Title')]
+                      : [],
+                ),
                 libraryTypoSearchProvider.overrideWith(
                   (ref, request) async => [],
                 ),
@@ -200,7 +297,14 @@ void main() {
                   notifier,
                 ) async {
                   queries.add(notifier.request.query);
-                  return [_hit(LibrarySearchKind.songs, 0, query: 'Matching')];
+                  if (notifier.request.query == 'moonlight') {
+                    await firstLyrics.future;
+                  }
+                  return [
+                    if (notifier.request.query == 'moonlight')
+                      _hit(LibrarySearchKind.songs, 0, query: 'Duplicate'),
+                    _hit(LibrarySearchKind.songs, 1, query: 'Matching'),
+                  ];
                 }),
               ],
               child: MaterialApp(
@@ -226,21 +330,20 @@ void main() {
               ),
             ),
           );
-          await tester.pumpAndSettle();
-          expect(started, 0);
-          expect(queries, isEmpty);
-          final lyrics = find.widgetWithText(AppChoiceChip, 'Lyrics');
-          await tester.ensureVisible(lyrics);
-          await tester.pumpAndSettle();
-          await tester.tap(lyrics);
           await tester.pump();
           await tester.pump();
+          expect(find.text('Title songs 0'), findsOneWidget);
+          expect(find.text('Matching songs 1'), findsNothing);
+          firstLyrics.complete();
           progress.add(const LibraryLyricsIndexProgress(checked: 8));
           await tester.pump();
           await tester.pump();
           expect(started, 1);
           expect(find.textContaining('8 songs checked'), findsOneWidget);
-          expect(find.text('Matching songs 0'), findsOneWidget);
+          expect(find.widgetWithText(AppChoiceChip, 'Lyrics'), findsNothing);
+          expect(find.text('Title songs 0'), findsOneWidget);
+          expect(find.text('Duplicate songs 0'), findsNothing);
+          expect(find.text('Matching songs 1'), findsOneWidget);
           // A Mornye computer draws its own list row.
           final rowType = desktop && mornye ? DesktopMediaRow : TrackCard;
           expect(find.byType(rowType), findsWidgets);
@@ -261,11 +364,10 @@ void main() {
           await tester.pump();
           await tester.pump();
           expect(queries, ['moonlight', 'dancing']);
+          expect(find.text('Title songs 0'), findsNothing);
+          expect(find.text('Matching songs 1'), findsOneWidget);
           expect(started, 1);
-          final all = find.widgetWithText(AppChoiceChip, 'All');
-          await tester.ensureVisible(all);
-          await tester.pump(const Duration(milliseconds: 300));
-          await tester.tap(all);
+          await tester.pumpWidget(const SizedBox.shrink());
           await tester.pumpAndSettle();
           expect(stopped, 1);
           expect(find.textContaining('songs checked'), findsNothing);
@@ -343,6 +445,7 @@ void main() {
                     ),
                   ),
                 ),
+                ...emptyLibraryLyrics,
                 librarySearchProvider.overrideWith(
                   (ref, request) async =>
                       request.kind == LibrarySearchKind.songs
@@ -458,6 +561,7 @@ void main() {
             overrides: [
               librarySongTapPlaysProvider.overrideWithValue(true),
               playbackProvider.overrideWith(() => player),
+              ...emptyLibraryLyrics,
               librarySearchProvider.overrideWith(
                 (ref, request) async => request.kind == LibrarySearchKind.songs
                     ? [
@@ -547,6 +651,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            ...emptyLibraryLyrics,
             librarySearchProvider.overrideWith((ref, request) async {
               requests.add(request);
               return List.generate(
@@ -604,6 +709,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          ...emptyLibraryLyrics,
           librarySearchProvider.overrideWith(
             (ref, request) async => List.generate(
               request.limit,
@@ -671,6 +777,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          ...emptyLibraryLyrics,
           librarySearchProvider.overrideWith((ref, request) {
             if (request.kind != LibrarySearchKind.songs) {
               return Future.value([]);
@@ -737,6 +844,7 @@ void main() {
             overrides: [
               librarySongTapPlaysProvider.overrideWithValue(true),
               playbackProvider.overrideWith(() => player),
+              ...emptyLibraryLyrics,
               librarySearchProvider.overrideWith(
                 (ref, request) async => switch (request.kind) {
                   LibrarySearchKind.songs => [
@@ -829,6 +937,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            ...emptyLibraryLyrics,
             librarySearchProvider.overrideWith((ref, request) async {
               requests.add(request);
               return List.generate(request.limit, (i) {
@@ -934,6 +1043,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          ...emptyLibraryLyrics,
           librarySearchProvider.overrideWith(
             (ref, request) async => List.generate(
               request.limit,
@@ -989,6 +1099,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          ...emptyLibraryLyrics,
           librarySearchProvider.overrideWith((ref, request) async {
             requests.add(request);
             return List.generate(
@@ -1038,6 +1149,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            ...emptyLibraryLyrics,
             librarySearchProvider.overrideWith((ref, request) async => []),
             libraryTypoSearchProvider.overrideWith((ref, request) async {
               fallback.add(request.kind);
@@ -1083,6 +1195,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            ...emptyLibraryLyrics,
             librarySearchProvider.overrideWith((ref, request) async {
               requests.add(request);
               return [for (var i = 0; i < 3; i++) _hit(request.kind, i)];
@@ -1142,6 +1255,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            ...emptyLibraryLyrics,
             librarySearchProvider.overrideWith((ref, request) async {
               if (request.kind == LibrarySearchKind.songs) {
                 calls++;

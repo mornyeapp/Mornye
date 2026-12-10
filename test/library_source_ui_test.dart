@@ -18,6 +18,7 @@ import 'package:mornye/utils/library_source_options.dart';
 import 'package:mornye/widgets/library_source_note.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'support/empty_library_lyrics.dart';
 import 'support/tooltip_finder.dart';
 
 class _Settings extends SettingsNotifier {
@@ -106,6 +107,7 @@ void main() {
             ),
           ]);
         }),
+        ...emptyLibraryLyrics,
         librarySearchProvider.overrideWith((ref, request) async {
           onSearch?.call(request);
           return [];

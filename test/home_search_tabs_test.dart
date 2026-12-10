@@ -35,6 +35,7 @@ import 'package:mornye/widgets/lazy_tab_view.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/mornye_context_menu.dart';
 
+import 'support/empty_library_lyrics.dart';
 import 'support/tooltip_finder.dart';
 
 void main() {
@@ -1322,6 +1323,7 @@ void main() {
           downloadHistoryProvider.overrideWith(_History.new),
           recentAccessProvider.overrideWith(() => _Recent(itemCount: 6)),
           trackProvider.overrideWith(_Search.new),
+          ...emptyLibraryLyrics,
           librarySearchProvider.overrideWith((ref, request) async {
             libraryQueries.add(request.query);
             return switch (request.kind) {

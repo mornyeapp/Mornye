@@ -17,6 +17,7 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/library_search_results.dart';
 import 'package:mornye/widgets/selection_bottom_bar.dart';
 
+import 'support/empty_library_lyrics.dart';
 import 'support/re_enrich_settings.dart';
 
 class _Library extends LocalLibraryNotifier {
@@ -78,6 +79,7 @@ void main() {
               overrides: [
                 settingsProvider.overrideWith(ReEnrichTestSettings.new),
                 localLibraryProvider.overrideWith(_Library.new),
+                ...emptyLibraryLyrics,
                 librarySearchProvider.overrideWith(
                   (ref, request) async =>
                       request.kind == LibrarySearchKind.songs

@@ -36,8 +36,8 @@ libraryLyricsSearchStoreProvider = FutureProvider<LibraryLyricsSearchStore>((
   return store;
 });
 
-/// Query changes reuse this pass. Removing the Lyrics filter cancels it after
-/// the current native read, so typing never starts concurrent Library scans.
+/// Song queries share this pass. Leaving song search cancels it after the
+/// current native read, so typing never starts concurrent Library scans.
 final libraryLyricsIndexProvider =
     StreamProvider.autoDispose<LibraryLyricsIndexProgress>((ref) async* {
       var cancelled = false;
