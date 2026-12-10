@@ -21,13 +21,34 @@ void main() {
       service: 'example-service',
       playlistName: 'Road Trip',
     );
-    expect(body['tracks'], [track.toJson()]);
+    expect(body['tracks'], [linkDownloadTrackJson(track)]);
     expect(body['service'], 'example-service');
     expect(body['playlistName'], 'Road Trip');
     expect(body.containsKey('quality'), isFalse);
 
     final bare = linkDownloadTracksBody([track], service: '', quality: null);
     expect(bare.keys, ['tracks']);
+  });
+
+  test('a track leaves out the fields it does not know', () {
+    // Mornye-Python refuses a null `isrc`, `genre`, `composer`, `copyright`
+    // or `upc` as "Malformed track".
+    const bare = Track(
+      id: 'provider:2',
+      name: 'Song',
+      artistName: 'Artist',
+      albumName: 'Album',
+      duration: 200,
+    );
+    final json = linkDownloadTrackJson(bare);
+    expect(json.values, everyElement(isNotNull));
+    for (final key in ['isrc', 'genre', 'composer', 'copyright', 'upc']) {
+      expect(json.containsKey(key), isFalse, reason: key);
+    }
+    expect(json, containsPair('id', 'provider:2'));
+    expect(json, containsPair('name', 'Song'));
+    expect(json, containsPair('artistName', 'Artist'));
+    expect(linkDownloadTrackJson(track), containsPair('isrc', 'USABC2400001'));
   });
 
   test('a link body carries the trimmed URL', () {
