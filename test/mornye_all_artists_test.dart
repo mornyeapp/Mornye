@@ -205,6 +205,32 @@ void main() {
     );
   });
 
+  test('a song credited to two album artists shows under each, once', () {
+    final groups = artistAlbumGroups([
+      _song('Pair', artist: 'Ana & Cleo', album: 'Pairs', track: 1),
+      _song(
+        'Guest',
+        artist: 'Ana feat. Dan',
+        album: 'Guests',
+        track: 1,
+        albumArtist: 'Ana, Cleo',
+      ),
+      _song('Solo', artist: 'Cleo', album: 'Solo', track: 1),
+      _song('Group', artist: 'Simon & Garfunkel', album: 'Hits', track: 1),
+    ], sort: 'a-z');
+    expect(
+      {
+        for (final group in groups)
+          group.name: [for (final song in group.items) song.trackName],
+      },
+      {
+        'Ana': ['Guest', 'Pair'],
+        'Cleo': ['Guest', 'Pair', 'Solo'],
+        'Simon & Garfunkel': ['Group'],
+      },
+    );
+  });
+
   testWidgets('each artist stacks a smaller name, a hairline and albums', (
     tester,
   ) async {

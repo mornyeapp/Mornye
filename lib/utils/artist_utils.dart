@@ -1,7 +1,81 @@
-final RegExp _artistNameSplitPattern = RegExp(
-  r'\s*(?:,|;|&)\s*|\s+x\s+|\s+\b(?:feat(?:uring|ured|ure)?|ft|with)\.?(?=\s|$)\s*',
+/// Separators between credited artists in one artist string. Commas,
+/// semicolons and NUL (several tag values read as one) need no spaces; "&",
+/// "/", "x" and "×" need a space on both sides, so "AC/DC", "R&B" and
+/// "Malcolm X" stay whole.
+const _artistNameSeparatorSource =
+    r'\s*[,;\u0000]\s*|\s+[&/x×]\s+|'
+    r'\s+\b(?:feat(?:uring|ured|ure)?|ft|with)\.?(?=\s|$)\s*';
+
+/// Group names that contain a separator. Written as one artist, they stay
+/// one artist; tags with several values and the provider's separate artist
+/// credits are still the reliable way to list a group next to others.
+/// Compared case-insensitively, as whole names, with any spacing.
+const knownArtistNamesWithSeparators = [
+  'Above & Beyond',
+  'Belle & Sebastian',
+  'Blood, Sweat & Tears',
+  'Brooks & Dunn',
+  'Chase & Status',
+  'Crosby, Stills & Nash',
+  'Crosby, Stills, Nash & Young',
+  'Daryl Hall & John Oates',
+  'Earth, Wind & Fire',
+  'Echo & the Bunnymen',
+  'Emerson, Lake & Palmer',
+  'Florence + the Machine',
+  'Hall & Oates',
+  'Iron & Wine',
+  'Kool & the Gang',
+  'Mumford & Sons',
+  'Peter, Paul and Mary',
+  'Peter, Paul & Mary',
+  'Sam & Dave',
+  'Simon & Garfunkel',
+  'Sly & the Family Stone',
+  'Tyler, the Creator',
+];
+
+final RegExp _knownArtistNamePattern = RegExp(
+  '(?<![\\p{L}\\p{N}])(?:${knownArtistNamesWithSeparators.map((name) => RegExp.escape(name).replaceAll(' ', r'\s+')).join('|')})(?![\\p{L}\\p{N}])',
   caseSensitive: false,
+  unicode: true,
 );
+final RegExp _protectedNamePlaceholder = RegExp('(\\d+)');
+
+RegExp _artistNameSplitPattern = _buildArtistNameSplitPattern(const []);
+List<String> _extraArtistSeparators = const [];
+
+RegExp _buildArtistNameSplitPattern(List<String> extra) {
+  final custom = [
+    for (final separator in extra)
+      if (separator.trim() case final trimmed when trimmed.isNotEmpty)
+        trimmed.contains(RegExp(r'[\p{L}\p{N}]', unicode: true))
+            ? '\\s+${RegExp.escape(trimmed)}\\s+'
+            : '\\s*${RegExp.escape(trimmed)}\\s*',
+  ];
+  return RegExp(
+    [_artistNameSeparatorSource, ...custom].join('|'),
+    caseSensitive: false,
+    unicode: true,
+  );
+}
+
+/// Also split artist strings on [separators]: the artist and album-artist
+/// separators chosen in the metadata settings, which downloads write into
+/// tags. Empty values are ignored.
+void configureArtistSeparators(Iterable<String> separators) {
+  final next = {
+    for (final separator in separators)
+      if (separator.trim().isNotEmpty) separator,
+  }.toList(growable: false);
+  if (next.length == _extraArtistSeparators.length &&
+      next.every(_extraArtistSeparators.contains)) {
+    return;
+  }
+  _extraArtistSeparators = next;
+  _artistNameSplitPattern = _buildArtistNameSplitPattern(next);
+  _splitArtistCache.clear();
+}
 
 const artistTagModeJoined = 'joined';
 const artistTagModeSplitVorbis = 'split_vorbis';
@@ -25,6 +99,12 @@ final RegExp _artistAndSeparator = RegExp(r'\s+and\s+', caseSensitive: false);
 final _splitArtistCache = <(String, int?), List<String>>{};
 const _maxSplitArtistCacheEntries = 512;
 
+/// The artists an artist string credits, in order: "A, B", "A & B",
+/// "A feat. B", "A / B", "A x B" and several tag values each list two. Known
+/// group names that hold a separator ([knownArtistNamesWithSeparators]) stay
+/// whole. This is the one splitter for artist identity: Library artists,
+/// artist pages, statistics and "Go to artist" all use it, while the string
+/// itself is still what a song shows.
 List<String> splitArtistNames(String rawArtists, {int? creditedArtistCount}) {
   final raw = rawArtists.trim();
   if (raw.isEmpty) return const [];
@@ -32,9 +112,21 @@ List<String> splitArtistNames(String rawArtists, {int? creditedArtistCount}) {
   final cached = _splitArtistCache[cacheKey];
   if (cached != null) return cached;
 
-  final names = raw
+  final protected = <String>[];
+  final masked = raw.replaceAllMapped(_knownArtistNamePattern, (match) {
+    protected.add(match[0]!);
+    return '${protected.length - 1}';
+  });
+  final names = masked
       .split(_artistNameSplitPattern)
-      .map((part) => part.trim())
+      .map(
+        (part) => part
+            .replaceAllMapped(
+              _protectedNamePlaceholder,
+              (match) => protected[int.parse(match[1]!)],
+            )
+            .trim(),
+      )
       .where((part) => part.isNotEmpty)
       .toList(growable: false);
   // "and" can be part of a band's name. Only treat it as a separator when

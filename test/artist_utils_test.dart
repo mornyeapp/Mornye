@@ -50,4 +50,76 @@ void main() {
       'Actual Artist',
     );
   });
+
+  group('splitArtistNames', () {
+    tearDown(() => configureArtistSeparators(const []));
+
+    test('splits the common separators', () {
+      for (final credit in [
+        'Ana, Ben',
+        'Ana; Ben',
+        'Ana & Ben',
+        'Ana / Ben',
+        'Ana feat. Ben',
+        'Ana ft. Ben',
+        'Ana featuring Ben',
+        'Ana x Ben',
+        'Ana × Ben',
+        'Ana\u0000Ben',
+      ]) {
+        expect(splitArtistNames(credit), ['Ana', 'Ben'], reason: credit);
+      }
+      expect(splitArtistNames('Ana feat. Ben & Cleo'), ['Ana', 'Ben', 'Cleo']);
+    });
+
+    test('keeps names whose separators have no spaces around them', () {
+      expect(splitArtistNames('AC/DC'), ['AC/DC']);
+      expect(splitArtistNames('R&B Collective'), ['R&B Collective']);
+      expect(splitArtistNames('Malcolm X'), ['Malcolm X']);
+      expect(splitArtistNames('Ana xBen'), ['Ana xBen']);
+    });
+
+    test('keeps known group names whole, also beside other artists', () {
+      expect(splitArtistNames('Simon & Garfunkel'), ['Simon & Garfunkel']);
+      expect(splitArtistNames('Earth, Wind & Fire'), ['Earth, Wind & Fire']);
+      expect(splitArtistNames('earth,  wind & fire feat. Ana'), [
+        'earth,  wind & fire',
+        'Ana',
+      ]);
+      expect(splitArtistNames('Simon & Garfunkel, Paul Simon'), [
+        'Simon & Garfunkel',
+        'Paul Simon',
+      ]);
+      expect(splitArtistNames('Tyler, The Creator & Kali Uchis'), [
+        'Tyler, The Creator',
+        'Kali Uchis',
+      ]);
+      // Only a whole name is protected.
+      expect(splitArtistNames('Simon & Garfunkelish'), [
+        'Simon',
+        'Garfunkelish',
+      ]);
+    });
+
+    test('tag values read as one string split back into the values', () {
+      // Several ARTIST values (Vorbis) or a NUL-separated ID3 frame read as
+      // one comma-joined string.
+      expect(splitArtistTagValues('Simon & Garfunkel, Paul Simon'), [
+        'Simon & Garfunkel',
+        'Paul Simon',
+      ]);
+      expect(splitArtistTagValues('Ana\u0000Ben\u0000ana'), ['Ana', 'Ben']);
+    });
+
+    test('splits on the separators chosen in the metadata settings', () {
+      expect(splitArtistNames('Ana | Ben'), ['Ana | Ben']);
+      configureArtistSeparators([' | ', '']);
+      expect(splitArtistNames('Ana | Ben'), ['Ana', 'Ben']);
+      configureArtistSeparators(['and']);
+      expect(splitArtistNames('Ana and Ben'), ['Ana', 'Ben']);
+      expect(splitArtistNames('Sandy'), ['Sandy']);
+      configureArtistSeparators(const []);
+      expect(splitArtistNames('Ana | Ben'), ['Ana | Ben']);
+    });
+  });
 }

@@ -40,7 +40,9 @@ pub(super) fn parse(
     parse_raw(data, max_comment).map(|(key, value)| (utf8(key), utf8(value)))
 }
 
-fn joined<'a>(items: impl Iterator<Item = &'a str>) -> String {
+/// Distinct non-empty values, in order, joined with ", ": several tag
+/// values for one field, as the Library reads them.
+pub(super) fn joined<'a>(items: impl Iterator<Item = &'a str>) -> String {
     let mut seen = std::collections::BTreeSet::new();
     items
         .map(str::trim)
