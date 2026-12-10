@@ -385,8 +385,9 @@ fn apply(
     };
     match id {
         b"TIT2" => metadata.title = value.into(),
-        b"TPE1" => metadata.artist = value.into(),
-        b"TPE2" => metadata.album_artist = value.into(),
+        // ID3v2.4 lists several artists as NUL-separated values.
+        b"TPE1" => metadata.artist = super::comments::joined(text.split('\0')),
+        b"TPE2" => metadata.album_artist = super::comments::joined(text.split('\0')),
         b"TALB" => metadata.album = value.into(),
         b"TYER" | b"TDRC" => {
             metadata.year = value.into();

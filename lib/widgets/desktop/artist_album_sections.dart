@@ -6,6 +6,7 @@ import 'package:mornye/screens/mornye_library_screen.dart'
     show LibraryBrowseArtwork;
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/widgets/app_icon.dart';
+import 'package:mornye/utils/artist_utils.dart';
 import 'package:mornye/utils/library_artist_name.dart';
 import 'package:mornye/widgets/desktop/track_table.dart'
     show TrackTableLayout, albumCompactSeparatorSide;
@@ -49,8 +50,8 @@ class ArtistAlbumGroup {
 }
 
 /// [songs] by album artist (the artist tag when a song has none), A to Z,
-/// each artist's albums ordered by the album [sort] mode. A song shows
-/// once, under the artist its album credits.
+/// each artist's albums ordered by the album [sort] mode. A song shows under
+/// each artist its album credits: "A & B" under A and under B.
 List<ArtistAlbumGroup> artistAlbumGroups(
   List<UnifiedLibraryItem> songs, {
   required String sort,
@@ -60,15 +61,21 @@ List<ArtistAlbumGroup> artistAlbumGroups(
   for (final song in songs) {
     final albumArtist =
         song.historyItem?.albumArtist ?? song.localItem?.albumArtist;
-    final key = libraryAlbumArtistKey(albumArtist, song.artistName);
-    if (key.isEmpty) continue;
-    byArtist.putIfAbsent(key, () => []).add(song);
-    names.putIfAbsent(
-      key,
-      () => libraryArtistName(
-        (albumArtist ?? '').trim().isEmpty ? song.artistName : albumArtist,
-      ),
+    final label = libraryArtistName(
+      (albumArtist ?? '').trim().isEmpty ? song.artistName : albumArtist,
     );
+    final credited = splitArtistNames(label);
+    final artists = credited.length <= 1
+        ? {libraryAlbumArtistKey(albumArtist, song.artistName): label}
+        : {
+            for (final name in credited)
+              libraryArtistKey(name): libraryArtistName(name),
+          };
+    for (final MapEntry(:key, value: name) in artists.entries) {
+      if (key.isEmpty) continue;
+      byArtist.putIfAbsent(key, () => []).add(song);
+      names.putIfAbsent(key, () => name);
+    }
   }
   final keys = byArtist.keys.toList()..sort();
   return [
