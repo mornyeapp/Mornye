@@ -6,8 +6,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:mornye/controllers/player_metadata_controller.dart';
-import 'package:mornye/models/theme_settings.dart';
+import 'package:mornye/providers/lyrics_output_offset_provider.dart';
 import 'package:mornye/providers/song_lyrics_offset_provider.dart';
+import 'package:mornye/services/lyrics_output.dart';
 import 'package:mornye/utils/logger.dart';
 import 'package:mornye/utils/lyrics_parser.dart';
 import 'package:mornye/utils/lyrics_timeline.dart';
@@ -334,12 +335,16 @@ Stream<bool> _inBackground() {
   return states.stream.distinct();
 }
 
-/// The stored app-wide offset plus [item]'s own, as the player times it.
+/// The stored offset of the playing output (or the app-wide one) plus
+/// [item]'s own, as the player times it.
 Future<Duration> _storedLyricsOffset(MediaItemMessage item) async {
   final prefs = await SharedPreferences.getInstance();
   return Duration(
     milliseconds:
-        normalizeLyricsOffsetMs(prefs.getInt(kLyricsOffsetKey)) +
+        storedLyricsOutputOffsetMs(
+          prefs,
+          LyricsOutputWatcher.instance.current.value,
+        ) +
         storedSongLyricsOffsetMs(
           prefs,
           songLyricsOffsetKey(item.title, item.artist),
@@ -371,6 +376,7 @@ class LockScreenLyrics extends AudioServicePlatform {
     Stream<bool> Function()? screenOn,
     PlayerMetadataController Function()? metadata,
     Future<Duration> Function(MediaItemMessage item)? lyricsOffset,
+    Listenable? outputChanges,
     ValueNotifier<PlacedLyricLine?>? widgetLine,
     this.restatePosition = false,
     DateTime Function()? now,
@@ -379,7 +385,10 @@ class LockScreenLyrics extends AudioServicePlatform {
        _createMetadata = metadata ?? PlayerMetadataController.new,
        _lyricsOffset = lyricsOffset ?? _storedLyricsOffset,
        widgetLine = widgetLine ?? widgetLyricLine,
-       _now = now ?? DateTime.now;
+       _now = now ?? DateTime.now {
+    // Each output may keep its own timing.
+    outputChanges?.addListener(_outputChanged);
+  }
 
   /// The system's end of the session.
   final AudioServicePlatform platform;
@@ -540,6 +549,11 @@ class LockScreenLyrics extends AudioServicePlatform {
         _lyricsChanged();
       }, onError: (Object error) => _log.w('No lyrics offset: $error')),
     );
+  }
+
+  void _outputChanged() {
+    final item = _item?.mediaItem;
+    if (_active && item != null) _loadOffset(item);
   }
 
   /// Reads the current item's lyrics. A controller already reading the
@@ -824,6 +838,7 @@ void installLockScreenLyrics() {
   if (!ios && defaultTargetPlatform != TargetPlatform.android) return;
   final installed = _installed = LockScreenLyrics(
     AudioServicePlatform.instance,
+    outputChanges: LyricsOutputWatcher.instance.current,
     restatePosition: ios,
   );
   AudioServicePlatform.instance = installed;

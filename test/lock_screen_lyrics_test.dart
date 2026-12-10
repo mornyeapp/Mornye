@@ -6,8 +6,10 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/controllers/player_metadata_controller.dart';
 import 'package:mornye/models/theme_settings.dart';
+import 'package:mornye/providers/lyrics_output_offset_provider.dart';
 import 'package:mornye/providers/song_lyrics_offset_provider.dart';
 import 'package:mornye/services/lock_screen_lyrics.dart';
+import 'package:mornye/services/lyrics_output.dart';
 import 'package:mornye/utils/lyrics_parser.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -82,13 +84,21 @@ SetStateRequest _state(DateTime at, {bool playing = true, num position = 0}) =>
 
 /// A session over [os] with lyrics for [_lyrics], at the test's fake time.
 class _Harness {
-  _Harness(this.tester, {this.restatePosition = false, this.storedOffsets});
+  _Harness(
+    this.tester, {
+    this.restatePosition = false,
+    this.storedOffsets,
+    this.outputChanges,
+  });
 
   final WidgetTester tester;
   final bool restatePosition;
 
   /// True reads the offsets the app stores; otherwise lyrics are in sync.
   final bool? storedOffsets;
+
+  /// Tells the session the audio output changed.
+  final Listenable? outputChanges;
   final os = _Os();
   final _lockScreen = StreamController<bool>.broadcast(sync: true);
   final _screenOn = StreamController<bool>.broadcast(sync: true);
@@ -106,6 +116,7 @@ class _Harness {
       parseLyrics: (raw) async => LyricsParser.parse(raw),
     ),
     lyricsOffset: storedOffsets == true ? null : (_) async => Duration.zero,
+    outputChanges: outputChanges,
     restatePosition: restatePosition,
     now: () => now,
   );
@@ -503,6 +514,38 @@ void main() {
       expect(h.os.titles.last, 'Other');
       await h.elapse(0.4);
       expect(h.os.titles.last, 'Another song');
+      await h.close();
+    });
+
+    testWidgets('times the lines for the output playing now and follows a '
+        'change of output', (tester) async {
+      SharedPreferences.setMockInitialValues({
+        kLyricsOutputOffsetsKey: jsonEncode({
+          lyricsOutputKey('bluetooth', 'Car Audio'): [
+            1000,
+            'bluetooth',
+            'Car Audio',
+          ],
+        }),
+      });
+      final output = LyricsOutputWatcher.instance.current;
+      output.value = const LyricsOutput('bluetooth', 'Car Audio');
+      addTearDown(() => output.value = null);
+      final h = _Harness(tester, storedOffsets: true, outputChanges: output)
+        ..session.enabled = true;
+      await h.play('a', 'Song');
+      await h.lock(true);
+      // The car's own second: the line at 1 s shows at 2 s.
+      await h.elapse(1.5);
+      expect(h.os.titles.last, 'Song');
+      await h.elapse(0.6);
+      expect(h.os.titles.last, 'First line');
+
+      // On the speaker, which has none, the line at 4 s shows at 4 s.
+      output.value = const LyricsOutput('speaker', 'Example Phone');
+      await h.flush();
+      await h.elapse(2);
+      expect(h.os.titles.last, 'Second line');
       await h.close();
     });
 

@@ -11280,6 +11280,10 @@
   "lyricsOffsetThisSong": "Lagu ini",
   "lyricsOffsetAllSongs": "Semua lagu",
   "lyricsOffsetOptions": "Opsi lirik",
+  "lyricsOffsetOutput": "Di {output}",
+  "lyricsOffsetOutputSubtitle": "Tampilkan lirik tersinkron lebih lambat atau lebih cepat di {output}. Setiap output audio, seperti mobil atau speaker Bluetooth, menyimpan waktunya sendiri",
+  "lyricsOffsetOutputs": "Waktu lirik per output",
+  "lyricsOffsetOtherOutputs": "Output lain",
   "appCrashTitle": "Aplikasi sebelumnya mengalami crash",
   "appAnrTitle": "Aplikasi sebelumnya berhenti merespons",
   "@appAnrTitle": {

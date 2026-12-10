@@ -13997,6 +13997,34 @@
   "@lyricsOffsetOptions": {
     "description": "Tooltip for the player lyrics menu button when it offers lyrics timing (and editing) but no language options"
   },
+  "lyricsOffsetOutput": "On {output}",
+  "@lyricsOffsetOutput": {
+    "description": "Player lyrics timing sheet: line under All songs naming the audio output playing now (a car, a Bluetooth speaker, the phone speaker), which keeps its own timing",
+    "placeholders": {
+      "output": {
+        "type": "String",
+        "example": "Car Audio"
+      }
+    }
+  },
+  "lyricsOffsetOutputSubtitle": "Show synced lyrics later or earlier on {output}. Each audio output, such as a car or a Bluetooth speaker, keeps its own timing",
+  "@lyricsOffsetOutputSubtitle": {
+    "description": "Lyrics settings on a phone: description of the Lyrics timing slider, naming the audio output playing now",
+    "placeholders": {
+      "output": {
+        "type": "String",
+        "example": "Car Audio"
+      }
+    }
+  },
+  "lyricsOffsetOutputs": "Lyrics timing per output",
+  "@lyricsOffsetOutputs": {
+    "description": "Lyrics settings: heading of the list of audio outputs that keep their own lyrics timing"
+  },
+  "lyricsOffsetOtherOutputs": "Other outputs",
+  "@lyricsOffsetOtherOutputs": {
+    "description": "Lyrics settings, timing per output list: the row for every output without its own timing"
+  },
   "appCrashTitle": "The app previously crashed",
   "appAnrTitle": "The app previously stopped responding",
   "@appAnrTitle": {

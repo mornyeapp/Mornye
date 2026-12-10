@@ -28,6 +28,7 @@ import 'package:mornye/services/listening_statistics.dart';
 import 'package:mornye/services/lastfm/lastfm_service.dart';
 import 'package:mornye/services/listenbrainz/listenbrainz_service.dart';
 import 'package:mornye/services/lock_screen_lyrics.dart';
+import 'package:mornye/services/lyrics_output.dart';
 import 'package:mornye/services/media3_playback_deck.dart';
 import 'package:mornye/services/media_chapters.dart';
 import 'package:mornye/services/media_kind.dart';
@@ -372,6 +373,8 @@ class PlaybackDependencies {
     // Under the filter, so lyrics replace the title for the system alone.
     installLockScreenLyrics();
     installMediaSessionFilter();
+    // Lyrics timing follows the output music plays on (Android and iOS).
+    LyricsOutputWatcher.instance.start();
     late final MusicPlayerHandler handler;
     final skips = _skipIntervals;
     final session = await AudioService.init(

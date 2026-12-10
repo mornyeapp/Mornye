@@ -5,9 +5,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/controllers/clickable_metadata.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/extension_provider.dart';
+import 'package:mornye/providers/lyrics_output_offset_provider.dart';
 import 'package:mornye/providers/lyrics_translation_provider.dart';
 import 'package:mornye/providers/runtime_profile_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/providers/theme_provider.dart';
 import 'package:mornye/screens/settings/lyrics_ai_translation_page.dart';
 import 'package:mornye/screens/settings/lyrics_provider_priority_page.dart';
 import 'package:mornye/services/lyrics_ai_client.dart';
@@ -29,6 +31,7 @@ class LyricsSettingsPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(settingsProvider);
+    final outputOffsets = ref.watch(lyricsOutputOffsetsProvider);
     final extensionProviderNames = <String, String>{
       for (final extension in ref.watch(extensionProvider).extensions)
         'extension:${extension.id.toLowerCase()}': extension.displayName,
@@ -247,6 +250,22 @@ class LyricsSettingsPage extends ConsumerWidget {
                 ],
               ],
             ),
+
+            // The outputs that keep their own lyrics timing, newest first.
+            if (settings.usesBuiltInPlayer && outputOffsets.isNotEmpty)
+              ...settingsSectionSlivers(
+                title: context.l10n.lyricsOffsetOutputs,
+                connected: true,
+                children: [
+                  for (final entry in outputOffsets.values.toList().reversed)
+                    LyricsOutputOffsetItem(entry: entry),
+                  if (ref.watch(
+                        themeProvider.select((theme) => theme.lyricsOffsetMs),
+                      ) !=
+                      0)
+                    const LyricsOtherOutputsItem(),
+                ],
+              ),
 
             if (settings.embedMetadata && settings.embedLyrics)
               ...settingsSectionSlivers(
