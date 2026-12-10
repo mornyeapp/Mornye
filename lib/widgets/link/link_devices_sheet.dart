@@ -431,12 +431,7 @@ class LinkDevicesSheet extends ConsumerWidget {
                       key: const ValueKey('link-downloads-show-all'),
                       icon: Icons.download,
                       title: l10n.serverDownloadsShowAll,
-                      onTap: () {
-                        final segment = ref.read(
-                          linkDownloadsShowServerProvider.notifier,
-                        );
-                        choose((root) => openServerDownloads(root, segment));
-                      },
+                      onTap: () => choose(openServerDownloadsSection),
                       showDivider: false,
                     ),
                 ],

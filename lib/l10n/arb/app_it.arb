@@ -1514,7 +1514,7 @@
   "@setupLanguageSystemDefault": {
     "description": "Option to use the system language"
   },
-  "dialogCancel": "Cancella",
+  "dialogCancel": "Annulla",
   "@dialogCancel": {
     "description": "Dialog button - cancel action"
   },
@@ -1894,7 +1894,7 @@
   "@actionResume": {
     "description": "Action button - resume download"
   },
-  "actionCancel": "Cancella",
+  "actionCancel": "Annulla",
   "@actionCancel": {
     "description": "Action button - cancel operation"
   },
@@ -10788,5 +10788,6 @@
   "serverDownloadsOldHost": "Aggiorna Mornye su {name} per mettere in pausa, riprendere e riprovare i download.",
   "serverDownloadsTrackSkipped": "Già presente",
   "serverDownloadsNoTracks": "Nessun brano da mostrare",
-  "serverDownloadsShowAll": "Mostra tutti"
+  "serverDownloadsShowAll": "Mostra tutti",
+  "offlineSave": "Salva offline"
 }

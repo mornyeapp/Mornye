@@ -19,6 +19,22 @@ final linkServerDownloadJobTracksProvider = FutureProvider.autoDispose
           .tracksOf(key.jobId),
     );
 
+/// Builds extra actions for a finished job's page, such as "Save offline":
+/// the [job] of host [serverId] and its [tracks] (empty until they load).
+typedef LinkServerDownloadJobActionsBuilder =
+    List<Widget> Function(
+      BuildContext context,
+      String serverId,
+      LinkDownloadJob job,
+      List<LinkDesktopDownload> tracks,
+    );
+
+/// The extra actions every finished job's page shows; none by default. A
+/// feature such as "Save offline" fills this in rather than changing the
+/// page.
+final linkServerDownloadJobExtraActionsProvider =
+    Provider<LinkServerDownloadJobActionsBuilder?>((ref) => null);
+
 /// A job's tracks, each with what became of it and whether the Library
 /// already has it.
 class LinkServerDownloadJobPage extends ConsumerWidget {
@@ -26,10 +42,15 @@ class LinkServerDownloadJobPage extends ConsumerWidget {
     super.key,
     required this.serverId,
     required this.job,
+    this.extraActions,
   });
 
   final String serverId;
   final LinkDownloadJob job;
+
+  /// Actions under the summary once the job finished; defaults to
+  /// [linkServerDownloadJobExtraActionsProvider].
+  final LinkServerDownloadJobActionsBuilder? extraActions;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -56,6 +77,26 @@ class LinkServerDownloadJobPage extends ConsumerWidget {
                 ),
               ),
             ),
+            if (job.finished)
+              if ((extraActions ??
+                      ref.watch(linkServerDownloadJobExtraActionsProvider))
+                  case final builder?)
+                SliverToBoxAdapter(
+                  child: Padding(
+                    key: const ValueKey('server-download-job-extra-actions'),
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                    child: Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: builder(
+                        context,
+                        serverId,
+                        job,
+                        tracks.value ?? const [],
+                      ),
+                    ),
+                  ),
+                ),
             switch (tracks) {
               AsyncData(value: final tracks) when tracks.isNotEmpty =>
                 SliverToBoxAdapter(

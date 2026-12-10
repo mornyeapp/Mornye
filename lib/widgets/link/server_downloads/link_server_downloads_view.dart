@@ -86,13 +86,15 @@ class LinkDownloadsSegment extends ConsumerWidget {
   }
 }
 
-/// Opens the Downloads page on its Server [segment], read before a sheet
-/// that calls this closes.
-void openServerDownloads(
-  BuildContext context,
-  LinkDownloadsShowServer segment,
-) {
-  segment.set(true);
+/// Opens the Downloads page on its Server segment: the shell's Downloads
+/// page where it has one, else a pushed one. Only [context] is needed, so it
+/// works from a snack bar action or a sheet that has just closed, as long as
+/// [context] is still mounted (the root navigator's, say).
+void openServerDownloadsSection(BuildContext context) {
+  ProviderScope.containerOf(
+    context,
+    listen: false,
+  ).read(linkDownloadsShowServerProvider.notifier).set(true);
   if (ShellNavigationService.requestLibraryLink('downloads')) return;
   unawaited(
     pushPage<void>(

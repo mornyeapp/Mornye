@@ -8,9 +8,11 @@ import 'package:mornye/services/link/client/link_client_controller.dart';
 import 'package:mornye/services/link/features/link_downloads.dart';
 import 'package:mornye/services/link/link_client_api.dart';
 import 'package:mornye/services/link/link_protocol.dart';
+import 'package:mornye/services/shell_navigation_service.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/in_library_badge.dart';
+import 'package:mornye/widgets/link/server_downloads/link_server_download_job_page.dart';
 import 'package:mornye/widgets/link/server_downloads/link_server_downloads_source.dart';
 import 'package:mornye/widgets/link/server_downloads/link_server_downloads_view.dart';
 
@@ -478,4 +480,71 @@ void main() {
       });
     });
   }
+
+  testWidgets('a finished job offers the extra actions it is given', (
+    tester,
+  ) async {
+    final seen = <String>[];
+    Widget page(LinkDownloadJob job) => ProviderScope(
+      overrides: [
+        linkServerDownloadActionsProvider.overrideWith(
+          (ref, _) => _Actions(
+            tracks: {
+              job.id: [_item('${job.id}:0', 'Song', 'completed')],
+            },
+          ),
+        ),
+        linkServerDownloadJobExtraActionsProvider.overrideWithValue(
+          (context, serverId, job, tracks) => [
+            TextButton(
+              key: const ValueKey('save-offline'),
+              onPressed: () => seen.add('$serverId ${job.id} ${tracks.length}'),
+              child: const Text('Save offline'),
+            ),
+          ],
+        ),
+        localLibraryProvider.overrideWith(() => _Library(const {})),
+      ],
+      child: MaterialApp(
+        theme: AppTheme.light(),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: LinkServerDownloadJobPage(serverId: 'nas', job: job),
+      ),
+    );
+
+    await tester.pumpWidget(page(_running));
+    await settle(tester);
+    expect(key('save-offline'), findsNothing);
+
+    await tester.pumpWidget(page(_done));
+    await settle(tester);
+    await tester.tap(key('save-offline'));
+    expect(seen, ['nas j4 1']);
+  });
+
+  testWidgets('openServerDownloadsSection opens Downloads on Server', (
+    tester,
+  ) async {
+    final links = <String>[];
+    final owner = Object();
+    ShellNavigationService.registerTabSelectionHandler(
+      owner: owner,
+      handler: (_) {},
+      libraryLinkHandler: (id) {
+        links.add(id);
+        return true;
+      },
+    );
+    addTearDown(
+      () => ShellNavigationService.unregisterTabSelectionHandler(owner),
+    );
+    await tester.pumpWidget(host(theme: AppTheme.light()));
+    await settle(tester);
+    expect(container(tester).read(linkDownloadsShowServerProvider), isFalse);
+
+    openServerDownloadsSection(tester.element(find.byType(Scaffold).first));
+    expect(links, ['downloads']);
+    expect(container(tester).read(linkDownloadsShowServerProvider), isTrue);
+  });
 }
