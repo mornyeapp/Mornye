@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:fake_async/fake_async.dart';
 import 'package:mornye/l10n/app_localizations.dart';
 import 'package:mornye/models/library_database_models.dart';
+import 'package:mornye/services/link/features/link_desktop_remote.dart';
 import 'package:mornye/services/link/features/link_download_completion.dart';
 import 'package:mornye/services/link/features/link_download_host.dart';
 import 'package:mornye/services/link/features/link_download_jobs.dart';
@@ -455,6 +456,71 @@ void main() {
         isFalse,
       );
     });
+  });
+
+  test('the Devices sheet keeps updating while the observer follows the '
+      'same host', () async {
+    SharedPreferences.setMockInitialValues({
+      // Not the first look, so the finish below counts.
+      'link_download_handled_jobs.nas': <String>[],
+    });
+    final nas = FakeLinkClient(
+      server: _nas,
+      onGet: (op, query) => switch (op) {
+        LinkOps.downloads when query['jobs'] == '1' => {
+          'jobs': [_jobJson('a')],
+        },
+        LinkOps.downloads => {'items': <Object>[]},
+        _ => null,
+      },
+    );
+    final notices = _Notices();
+    final rescans = <String>[];
+    final container = ProviderContainer(
+      overrides: [
+        // The NAS plays and downloads.
+        linkPhoneClientProvider.overrideWithValue(nas),
+        linkDownloadHostIdProvider.overrideWithValue('nas'),
+        linkDownloadClientProvider('nas').overrideWithValue(nas),
+        linkDownloadRescanProvider.overrideWithValue(
+          (serverId) async => rescans.add(serverId),
+        ),
+        linkDownloadNoticesProvider.overrideWithValue(notices),
+        linkDownloadCatalogGraceProvider.overrideWithValue(Duration.zero),
+      ],
+    );
+    addTearDown(container.dispose);
+    container.listen(linkDownloadCompletionProvider, (_, _) {});
+    container.listen(linkDesktopRemoteProvider, (_, _) {});
+    await pumpEventQueue();
+
+    // Both subscribe for whole jobs: neither takes the stream away.
+    final subscribes = [
+      for (final message in nas.sent)
+        if (message['type'] == LinkMessageTypes.downloadsSubscribe) message,
+    ];
+    expect(subscribes, isNotEmpty);
+    expect(subscribes.every((message) => message['jobs'] == 1), isTrue);
+
+    // The host answers a subscription with the whole list, then updates.
+    nas.push({
+      'type': LinkMessageTypes.downloadsJobsChanged,
+      'jobs': [_jobJson('a')],
+    });
+    nas.push({
+      'type': LinkMessageTypes.downloadsJobsDelta,
+      'jobs': [
+        _jobJson('a', status: 'completed', completed: 12, finishedAt: 7),
+      ],
+      'removed': <String>[],
+    });
+    await pumpEventQueue();
+
+    final row = container.read(linkDesktopRemoteProvider).downloads.single;
+    expect(row.id, 'a');
+    expect(row.finished, isTrue);
+    expect(rescans, ['nas']);
+    expect(notices.notifications, hasLength(1));
   });
 
   group('LinkDownloadJobOfflineSaver', () {

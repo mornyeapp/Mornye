@@ -6,6 +6,7 @@ import 'package:mornye/services/link/features/link_downloads.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_progress_indicator.dart';
 import 'package:mornye/widgets/in_library_badge.dart';
+import 'package:mornye/widgets/link/server_downloads/link_save_job_offline_action.dart';
 import 'package:mornye/widgets/link/server_downloads/link_server_downloads_source.dart';
 import 'package:mornye/widgets/link/server_downloads/link_server_downloads_view.dart'
     show linkDownloadJobStatus;
@@ -29,11 +30,12 @@ typedef LinkServerDownloadJobActionsBuilder =
       List<LinkDesktopDownload> tracks,
     );
 
-/// The extra actions every finished job's page shows; none by default. A
-/// feature such as "Save offline" fills this in rather than changing the
-/// page.
+/// The extra actions every finished job's page shows: "Save offline"
+/// ([linkSaveJobOfflineActions]). Tests override it.
 final linkServerDownloadJobExtraActionsProvider =
-    Provider<LinkServerDownloadJobActionsBuilder?>((ref) => null);
+    Provider<LinkServerDownloadJobActionsBuilder?>(
+      (ref) => linkSaveJobOfflineActions,
+    );
 
 /// A job's tracks, each with what became of it and whether the Library
 /// already has it.

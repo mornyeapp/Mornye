@@ -521,14 +521,16 @@ class LinkDownloadJobSave {
 }
 
 /// The songs a job downloaded, as the host's flat queue lists them
-/// (`GET downloads`: ids `<job>:<index>`). The host lists its newest 200
+/// (`GET downloads`: ids `<job>:<index>`, or the job's own id for one
+/// track). The host lists its newest 200
 /// songs there, so an old, large job may come back in part.
 List<LinkDesktopDownload> linkDownloadJobTracks(
   String jobId,
   List<LinkDesktopDownload> queue,
 ) => [
   for (final item in queue)
-    if (item.id.startsWith('$jobId:') && !item.failed) item,
+    if ((item.id.startsWith('$jobId:') || item.id == jobId) && !item.failed)
+      item,
 ];
 
 /// Saves the songs of a finished download job to this phone with the saver
@@ -556,22 +558,27 @@ class LinkDownloadJobOfflineSaver {
   )
   queue;
 
+  /// [tracks] are the job's tracks when the caller has them already, as
+  /// the job's page does; else they are read from the host.
   Future<LinkDownloadJobSave> save(
     LinkDownloadJob job, {
     required String serverId,
+    List<LinkDesktopDownload>? tracks,
   }) async {
     final client = this.client(serverId);
     if (client == null ||
         client.connectionState != LinkConnectionState.connected) {
       return const LinkDownloadJobSave(LinkDownloadJobSaveStatus.unavailable);
     }
-    final tracks = linkDownloadJobTracks(
+    final jobTracks = linkDownloadJobTracks(
       job.id,
-      linkParseDownloads(await client.get(LinkOps.downloads)),
+      tracks == null || tracks.isEmpty
+          ? linkParseDownloads(await client.get(LinkOps.downloads))
+          : tracks,
     );
     final seen = <String>{};
     final songs = <LinkOfflineSong>[];
-    for (final track in tracks) {
+    for (final track in jobTracks) {
       if (track.title.trim().isEmpty) continue;
       final found = linkOfflineSongs(
         await findSongs(track.title, track.artist),
@@ -629,11 +636,13 @@ final linkDownloadJobOfflineSaverProvider =
 /// "Save offline" on a finished job of the download host: copies the songs
 /// it downloaded from the host's Library to this phone, as one transfer on
 /// the Transfers page. [serverId] is the host that ran [job], the download
-/// host by default. Tell the result with [linkDownloadJobSaveMessage].
+/// host by default; [tracks] are the job's tracks when already loaded.
+/// Tell the result with [linkDownloadJobSaveMessage].
 Future<LinkDownloadJobSave> linkSaveDownloadJobOffline(
   WidgetRef ref,
   LinkDownloadJob job, {
   String? serverId,
+  List<LinkDesktopDownload>? tracks,
 }) async {
   final host = serverId ?? ref.read(linkDownloadHostIdProvider);
   if (host == null) {
@@ -642,7 +651,7 @@ Future<LinkDownloadJobSave> linkSaveDownloadJobOffline(
   try {
     return await ref
         .read(linkDownloadJobOfflineSaverProvider)
-        .save(job, serverId: host);
+        .save(job, serverId: host, tracks: tracks);
   } on Object catch (error) {
     _log.w('Could not save the download offline: $error');
     return const LinkDownloadJobSave(LinkDownloadJobSaveStatus.unavailable);
