@@ -62,7 +62,10 @@ internal fun hasKnownImpellerRasterCrash(sdk: Int, manufacturer: String, model: 
         (sdk == 36 && manufacturer.equals("samsung", ignoreCase = true) &&
             model.equals("SM-S711B", ignoreCase = true)) ||
         (sdk == 33 && manufacturer.equals("sony", ignoreCase = true) &&
-            model.equals("SOG04", ignoreCase = true))
+            model.equals("SOG04", ignoreCase = true)) ||
+        // Mornye #1106: Mali aborted while signaling a destroyed fence.
+        (sdk == 37 && manufacturer.equals("google", ignoreCase = true) &&
+            model.equals("Pixel 9a", ignoreCase = true))
 
 // Mornye 5.5.1 reported an ANR in FlutterJNI.nativeSurfaceDestroyed when
 // Android hid the window on this device.

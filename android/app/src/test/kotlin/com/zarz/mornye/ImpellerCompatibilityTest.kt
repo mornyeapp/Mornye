@@ -26,6 +26,16 @@ class ImpellerCompatibilityTest {
     }
 
     @Test
+    fun pixelMaliFenceCrashUsesFallbackOnlyOnTheReportedDeviceAndAndroidVersion() {
+        assertTrue(hasKnownImpellerRasterCrash(37, "Google", "Pixel 9a"))
+        assertTrue(hasKnownImpellerRasterCrash(37, "GOOGLE", "pixel 9a"))
+        assertFalse(hasKnownImpellerRasterCrash(36, "Google", "Pixel 9a"))
+        assertFalse(hasKnownImpellerRasterCrash(38, "Google", "Pixel 9a"))
+        assertFalse(hasKnownImpellerRasterCrash(37, "Google", "Pixel 9"))
+        assertFalse(hasKnownImpellerRasterCrash(37, "Other", "Pixel 9a"))
+    }
+
+    @Test
     fun surfaceTeardownAnrUsesFallbackOnlyOnTheReportedDeviceAndAndroidVersion() {
         assertTrue(hasReportedImpellerSurfaceAnr(34, "Xiaomi", "22071219CG"))
         assertTrue(hasReportedImpellerSurfaceAnr(34, "XIAOMI", "22071219cg"))
