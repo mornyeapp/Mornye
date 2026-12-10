@@ -26,6 +26,16 @@ class ImpellerCompatibilityTest {
     }
 
     @Test
+    fun surfaceTeardownAnrUsesFallbackOnlyOnTheReportedDeviceAndAndroidVersion() {
+        assertTrue(hasReportedImpellerSurfaceAnr(34, "Xiaomi", "22071219CG"))
+        assertTrue(hasReportedImpellerSurfaceAnr(34, "XIAOMI", "22071219cg"))
+        assertFalse(hasReportedImpellerSurfaceAnr(33, "Xiaomi", "22071219CG"))
+        assertFalse(hasReportedImpellerSurfaceAnr(35, "Xiaomi", "22071219CG"))
+        assertFalse(hasReportedImpellerSurfaceAnr(34, "Xiaomi", "22071219CI"))
+        assertFalse(hasReportedImpellerSurfaceAnr(34, "Other", "22071219CG"))
+    }
+
+    @Test
     fun sonyFallbackDoesNotIncludeOtherDevicesOrAndroidVersions() {
         assertFalse(hasKnownImpellerRasterCrash(32, "Sony", "SOG04"))
         assertFalse(hasKnownImpellerRasterCrash(34, "Sony", "SOG04"))

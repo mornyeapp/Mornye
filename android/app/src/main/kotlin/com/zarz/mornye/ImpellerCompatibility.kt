@@ -64,6 +64,12 @@ internal fun hasKnownImpellerRasterCrash(sdk: Int, manufacturer: String, model: 
         (sdk == 33 && manufacturer.equals("sony", ignoreCase = true) &&
             model.equals("SOG04", ignoreCase = true))
 
+// Mornye 5.5.1 reported an ANR in FlutterJNI.nativeSurfaceDestroyed when
+// Android hid the window on this device.
+internal fun hasReportedImpellerSurfaceAnr(sdk: Int, manufacturer: String, model: String): Boolean =
+    sdk == 34 && manufacturer.equals("xiaomi", ignoreCase = true) &&
+        model.equals("22071219CG", ignoreCase = true)
+
 internal fun flutterRendererShellArgs(): Array<String> =
     if (shouldDisableImpeller()) arrayOf("--enable-impeller=false") else emptyArray()
 
@@ -74,10 +80,11 @@ internal fun shouldDisableImpeller(): Boolean {
     val device = Build.DEVICE.lowercase(Locale.ROOT)
     val manufacturer = Build.MANUFACTURER.lowercase(Locale.ROOT)
 
-    // Reported Impeller crashes in SaveLayer, Vulkan submission and GLES snapshots.
-    // Keep these workarounds scoped to the reported device and Android version.
-    if (hasKnownImpellerRasterCrash(Build.VERSION.SDK_INT, manufacturer, model)) {
-        android.util.Log.i("Mornye", "Using Skia for a known Impeller raster crash on $model")
+    // Keep renderer workarounds scoped to the reported device and Android version.
+    if (hasKnownImpellerRasterCrash(Build.VERSION.SDK_INT, manufacturer, model) ||
+        hasReportedImpellerSurfaceAnr(Build.VERSION.SDK_INT, manufacturer, model)
+    ) {
+        android.util.Log.i("Mornye", "Using Skia for a reported renderer issue on $model")
         return true
     }
 
