@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One column, at any height: a square cover under a see-through play button. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/player_widget_root" android:layout_width="match_parent" android:layout_height="match_parent">
+    <ImageView android:id="@+id/player_widget_background" android:layout_width="match_parent" android:layout_height="match_parent"
+        android:scaleType="fitXY" android:src="@drawable/widget_shape_container" android:visibility="gone" android:importantForAccessibility="no" />
+    <ImageView android:id="@+id/player_widget_rim" android:layout_width="match_parent" android:layout_height="match_parent"
+        android:scaleType="fitXY" android:src="@drawable/widget_shape_rim" android:visibility="gone" android:importantForAccessibility="no" />
+    <ImageView android:id="@+id/player_widget_art" android:layout_width="match_parent" android:layout_height="match_parent"
+        android:scaleType="fitCenter" android:importantForAccessibility="no" />
+    <TextView android:id="@+id/player_widget_title" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:visibility="gone" />
+    <TextView android:id="@+id/player_widget_artist" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:visibility="gone" />
+    <FrameLayout android:id="@+id/player_widget_play" android:layout_width="40dp" android:layout_height="40dp"
+        android:layout_gravity="center" android:contentDescription="@string/player_widget_play">
+        <ImageView android:id="@+id/player_widget_play_shape" android:layout_width="match_parent" android:layout_height="match_parent"
+            android:scaleType="fitXY" android:src="@drawable/widget_shape_pill" android:tint="#000000" android:importantForAccessibility="no" />
+        <ImageView android:id="@+id/player_widget_play_icon" android:layout_width="22dp" android:layout_height="22dp" android:layout_gravity="center"
+            android:src="@drawable/ic_widget_play" android:tint="#FFFFFF" android:importantForAccessibility="no" />
+    </FrameLayout>
+</FrameLayout>

@@ -846,7 +846,10 @@ class MusicPlayerRuntime {
       _initializing = false;
       _handlers.add(handler);
       if (dependencies.isAndroid || dependencies.isIOS) {
-        PlayerWidgetService.instance.bind(handler);
+        PlayerWidgetService.instance.bind(
+          handler,
+          isLoved: (item) => _notification.isLoved(item),
+        );
       }
       // Desktop presence goes through the Rust IPC client instead of the SDK.
       if (dependencies.isAndroid || dependencies.isIOS || isDesktopPlatform) {

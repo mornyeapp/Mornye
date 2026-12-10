@@ -19,6 +19,12 @@
             <TextView android:id="@+id/player_widget_artist" android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:layout_marginTop="2dp" android:ellipsize="end" android:fontFamily="sans-serif-medium" android:singleLine="true"
                 android:text="@string/player_widget_empty" android:textColor="@color/widgetTextSecondary" android:textSize="13sp" />
+            <LinearLayout android:id="@+id/player_widget_progress_row" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="8dp" android:orientation="horizontal" android:visibility="gone">
+                <ProgressBar android:id="@+id/player_widget_progress" style="?android:attr/progressBarStyleHorizontal"
+                    android:layout_width="0dp" android:layout_height="3dp" android:layout_weight="1" android:max="1000"
+                    android:maxHeight="3dp" android:minHeight="3dp" android:progressDrawable="@drawable/widget_player_progress" android:importantForAccessibility="no" />
+            </LinearLayout>
             <LinearLayout android:layout_width="match_parent" android:layout_height="40dp" android:layout_marginTop="8dp"
                 android:gravity="center_vertical" android:orientation="horizontal">
                 <FrameLayout android:id="@+id/player_widget_previous" android:layout_width="40dp" android:layout_height="40dp"
