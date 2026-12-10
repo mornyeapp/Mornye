@@ -119,16 +119,33 @@ Map<String, dynamic> linkDownloadTracksBody(
 /// The `POST downloads` body that lets the desktop resolve a whole link.
 Map<String, dynamic> linkDownloadUrlBody(String url) => {'url': url.trim()};
 
+/// What a `POST downloads` reply says: how many tracks the host queued, and
+/// the job they became on a host with [LinkHostFeatures.downloadsJobs].
+typedef LinkQueuedDownloads = ({int queued, String? job});
+
+/// Reads a `POST downloads` [reply].
+LinkQueuedDownloads linkParseQueuedDownloads(Object? reply) {
+  final queued = reply is Map ? reply['queued'] : null;
+  final job = reply is Map ? reply['job'] : null;
+  return (
+    queued: queued is num ? queued.toInt() : 0,
+    job: job is String && job.isNotEmpty ? job : null,
+  );
+}
+
+/// Sends a `POST downloads` [body]; returns how many tracks the host queued
+/// and, from a host with [LinkHostFeatures.downloadsJobs], their job.
+Future<LinkQueuedDownloads> linkQueueDownloads(
+  LinkClientApi client,
+  Map<String, dynamic> body,
+) async => linkParseQueuedDownloads(await client.post(LinkOps.downloads, body));
+
 /// Sends a `POST downloads` [body]; returns how many tracks the desktop
 /// queued.
 Future<int> linkQueueDesktopDownloads(
   LinkClientApi client,
   Map<String, dynamic> body,
-) async {
-  final reply = await client.post(LinkOps.downloads, body);
-  final queued = reply is Map ? reply['queued'] : null;
-  return queued is num ? queued.toInt() : 0;
-}
+) async => (await linkQueueDownloads(client, body)).queued;
 
 /// Opens [url] in the desktop app (`POST open`).
 Future<void> linkOpenOnDesktop(LinkClientApi client, String url) async {

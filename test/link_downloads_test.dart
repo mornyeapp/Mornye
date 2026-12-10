@@ -73,6 +73,23 @@ void main() {
     );
   });
 
+  test('queueing names the job on a host with downloads.jobs', () async {
+    expect(linkParseQueuedDownloads({'queued': 3, 'job': 'j1'}), (
+      queued: 3,
+      job: 'j1',
+    ));
+    expect(linkParseQueuedDownloads({'queued': 2}), (queued: 2, job: null));
+    expect(linkParseQueuedDownloads({'queued': 1, 'job': ''}).job, isNull);
+    expect(linkParseQueuedDownloads(null), (queued: 0, job: null));
+    final client = FakeLinkClient(onPost: (_, _) => {'queued': 4, 'job': 'j9'});
+    expect(await linkQueueDownloads(client, {'url': 'u'}), (
+      queued: 4,
+      job: 'j9',
+    ));
+    expect(await linkQueueDesktopDownloads(client, {'url': 'u'}), 4);
+    await client.close();
+  });
+
   test('opening a link posts it to the desktop', () async {
     final client = FakeLinkClient();
     await linkOpenOnDesktop(client, ' https://music.example.com/t/2');
