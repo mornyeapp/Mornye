@@ -18917,5 +18917,9 @@
         "type": "String"
       }
     }
+  },
+  "linkDownloadPickerHostNote": "The server uses its own extensions and Settings (format, ALAC…); the quality and service chosen here apply only to this download.",
+  "@linkDownloadPickerHostNote": {
+    "description": "Mornye Link: note under the This device / host switch of the download quality picker; the host keeps its own extensions and settings, the choice applies to this download only"
   }
 }

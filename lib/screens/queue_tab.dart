@@ -79,6 +79,8 @@ import 'package:mornye/providers/library_source_provider.dart';
 import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/widgets/app_shape.dart';
 import 'package:mornye/widgets/library_fast_scroller.dart';
+import 'package:mornye/widgets/link/link_download_to_host.dart'
+    show linkDownloadTracksToHost;
 import 'package:mornye/widgets/link/server_downloads/link_server_downloads_view.dart';
 import 'package:mornye/widgets/player_artwork.dart';
 import 'package:mornye/l10n/l10n.dart';

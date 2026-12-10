@@ -283,6 +283,17 @@ extension _HomeTabCsvImport on _HomeTabState {
                 );
               }
             },
+            // The host skips what it already has, by its own history.
+            onSelectOnHost: (quality, service) {
+              if (!mounted) return;
+              linkDownloadTracksToHost(
+                this.context,
+                ref,
+                tracks,
+                service: service,
+                quality: quality,
+              );
+            },
           );
         } else {
           final extensionState = ref.read(extensionProvider);

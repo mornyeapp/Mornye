@@ -26,6 +26,14 @@ void main() {
     expect(body['playlistName'], 'Road Trip');
     expect(body.containsKey('quality'), isFalse);
 
+    final chosen = linkDownloadTracksBody(
+      [track],
+      service: 'example-service',
+      quality: 'HI_RES_LOSSLESS',
+    );
+    expect(chosen['quality'], 'HI_RES_LOSSLESS');
+    expect(chosen['service'], 'example-service');
+
     final bare = linkDownloadTracksBody([track], service: '', quality: null);
     expect(bare.keys, ['tracks']);
   });

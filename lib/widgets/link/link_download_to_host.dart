@@ -48,17 +48,44 @@ List<List<Track>> linkDownloadTrackBatches(List<Track> tracks) => [
 
 /// "Download on (host)" for [tracks]: queues them on the host that runs the
 /// downloads, [linkDownloadTracksPerRequest] at a time, and reports how
-/// many it queued.
+/// many it queued. [service] and [quality], when given, apply to this
+/// download only; the host falls back to its own when it lacks [service].
 Future<void> linkDownloadTracksToHost(
   BuildContext context,
   WidgetRef ref,
   List<Track> tracks, {
   String? service,
+  String? quality,
   String? playlistName,
 }) async {
   final client = readLinkDownloadHost(ref);
   if (client == null || tracks.isEmpty) return;
-  final root = Navigator.of(context, rootNavigator: true).context;
+  await linkSendTracksToHost(
+    Navigator.of(context, rootNavigator: true).context,
+    client,
+    tracks,
+    service: service,
+    quality: quality,
+    playlistName: playlistName,
+  );
+}
+
+/// [readLinkDownloadHost] from a [container], for a callback that may
+/// outlive the widget that started it (a closed context menu, say).
+LinkClientApi? readLinkDownloadHostIn(ProviderContainer container) =>
+    _downloading(container.read(linkDownloadHostProvider));
+
+/// [linkDownloadTracksToHost] once [client] is known; [root] is a context
+/// that outlives sheets and menus, the root navigator's.
+Future<void> linkSendTracksToHost(
+  BuildContext root,
+  LinkClientApi client,
+  List<Track> tracks, {
+  String? service,
+  String? quality,
+  String? playlistName,
+}) async {
+  if (tracks.isEmpty) return;
   var queued = 0;
   try {
     for (final batch in linkDownloadTrackBatches(tracks)) {
@@ -67,6 +94,7 @@ Future<void> linkDownloadTracksToHost(
         linkDownloadTracksBody(
           batch,
           service: service,
+          quality: quality,
           playlistName: playlistName,
         ),
       );
