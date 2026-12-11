@@ -107,6 +107,16 @@ class FakeLinkSession implements LinkSession, LinkPublicOriginClient {
   @override
   void reconnectNow() => calls.add('reconnect');
 
+  /// What [networkChanged] was told, in order.
+  final localNetworks = <bool>[];
+
+  @override
+  void networkChanged({required bool localNetwork}) {
+    localNetworks.add(localNetwork);
+    // Only changes after [start] reconnect; the first tells the network.
+    if (calls.isNotEmpty) calls.add('network');
+  }
+
   @override
   void updateServer(LinkServerRecord server) {
     this.server = server;

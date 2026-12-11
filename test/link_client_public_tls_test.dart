@@ -167,6 +167,10 @@ void main() {
           connectSocket: (uri, headers, client) async {
             socketUris.add(uri);
             socketHeaders.add(headers);
+            // Away from home: the LAN address does not answer.
+            if (uri.host == '192.0.2.10') {
+              throw const SocketException('No route to host');
+            }
             return _Socket('server-1');
           },
         );
@@ -178,17 +182,18 @@ void main() {
         );
         expect(paths, ['$linkApiPath/info']);
         expect(authorization, [null]);
-        expect(
-          socketUris.single.toString(),
+        expect(socketUris.map((uri) => uri.toString()), [
+          'wss://192.0.2.10:47710$linkSocketPath',
           'wss://127.0.0.1:${server.port}$linkSocketPath',
-        );
+        ]);
         expect(
-          socketHeaders.single[HttpHeaders.authorizationHeader],
+          socketHeaders.last[HttpHeaders.authorizationHeader],
           'Bearer secret-key',
         );
         expect(publicClients, hasLength(1));
-        expect(pinnedClients, isEmpty);
-        expect(accesses, isEmpty);
+        // The LAN was tried first, over the pinned client.
+        expect(pinnedClients, hasLength(1));
+        expect(accesses, [Uri.parse(_record().address)]);
         expect(session.server.fingerprint, _serverFingerprint);
         expect(session.server.address, publicAddress);
         expect(session.activeOriginUsesSystemTrust, isTrue);
@@ -314,6 +319,12 @@ void main() {
           await session.connectionStates.firstWhere(
             (state) => state == LinkConnectionState.connected,
           );
+          // The LAN answers first; the public check reports after it.
+          while (session.issue == null) {
+            await session.connectionStates.first.timeout(
+              const Duration(seconds: 5),
+            );
+          }
 
           expect(session.issue, LinkSessionIssue.identityMismatch);
           expect(session.server.publicAddressInvalid, isTrue);
@@ -323,6 +334,58 @@ void main() {
           expect(paths, ['$linkApiPath/info']);
           expect(authorization, [null]);
         }
+      },
+    );
+
+    test(
+      'a TLS passthrough showing the paired certificate is trusted by its pin',
+      () async {
+        // Tailscale Funnel and port forwards hand TLS to the host, so the
+        // public origin presents the host's own certificate, which no CA
+        // signed and whose name does not match.
+        final pairedFingerprint = _fixtureCertificateFingerprint();
+        final paths = <String>[];
+        final authorization = <String?>[];
+        final server = await _secureHost(
+          fingerprint: pairedFingerprint,
+          paths: paths,
+          authorization: authorization,
+        );
+        addTearDown(() => server.close(force: true));
+        final publicAddress = 'https://127.0.0.1:${server.port}';
+        final socketUris = <Uri>[];
+        final session = LinkClientSession(
+          server: _record(
+            publicAddress: publicAddress,
+            fingerprint: pairedFingerprint,
+          ),
+          apiKey: 'secret-key',
+          device: _device,
+          // The default public client: system trust, then the pairing pin.
+          httpClient: (_) => HttpClient(),
+          ensureAccess: (_) async {},
+          connectSocket: (uri, _, _) async {
+            socketUris.add(uri);
+            if (uri.host == '192.0.2.10') {
+              throw const SocketException('No route to host');
+            }
+            return _Socket('server-1');
+          },
+        );
+        addTearDown(session.dispose);
+
+        session.start();
+        await session.connectionStates.firstWhere(
+          (state) => state == LinkConnectionState.connected,
+        );
+
+        expect(paths, ['$linkApiPath/info']);
+        expect(authorization, [null]);
+        expect(session.activeOrigin, Uri.parse(publicAddress));
+        // Streams to it keep the pin rather than system trust.
+        expect(session.activeOriginUsesSystemTrust, isFalse);
+        expect(await session.get('state'), {'playing': true});
+        expect(authorization.last, 'Bearer secret-key');
       },
     );
 

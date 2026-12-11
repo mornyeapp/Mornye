@@ -1,0 +1,367 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+// ignore: depend_on_referenced_packages
+import 'package:fake_async/fake_async.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mornye/services/link/client/link_client_pairing.dart';
+import 'package:mornye/services/link/client/link_client_session.dart';
+import 'package:mornye/services/link/link_client_api.dart';
+import 'package:mornye/services/link/link_protocol.dart';
+
+const _lan = 'https://192.168.1.3:47710';
+const _public = 'https://nas.example.ts.net:8443';
+const _lanHost = '192.168.1.3';
+const _publicHost = 'nas.example.ts.net';
+const _fingerprint =
+    'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+
+const _device = LinkDeviceIdentity(
+  deviceId: 'phone-1',
+  name: 'Test phone',
+  platform: 'ios',
+  appVersion: '5.5.1',
+);
+
+LinkServerRecord _record({String? publicAddress, String? suggested}) =>
+    LinkServerRecord(
+      serverId: 'server-1',
+      name: 'NAS',
+      connectionId: 'connection-1',
+      address: _lan,
+      fingerprint: _fingerprint,
+      publicAddress: publicAddress,
+      suggestedPublicAddress: suggested,
+    );
+
+const _info = LinkServerInfo(
+  serverId: 'server-1',
+  name: 'NAS',
+  protocol: linkProtocolVersion,
+  appVersion: '5.5.1',
+  fingerprint: _fingerprint,
+  pairing: false,
+);
+
+class _Socket implements LinkSocket {
+  final incoming = StreamController<dynamic>();
+  bool closed = false;
+  int? _closeCode;
+
+  @override
+  Stream<dynamic> get stream => incoming.stream;
+
+  @override
+  int? get closeCode => _closeCode;
+
+  @override
+  void add(String data) {
+    final message = jsonDecode(data) as Map<String, dynamic>;
+    if (message['type'] != 'hello') return;
+    scheduleMicrotask(
+      () => incoming.add(
+        jsonEncode({
+          'type': 'welcome',
+          'serverId': 'server-1',
+          'name': 'NAS',
+          'protocol': linkProtocolVersion,
+        }),
+      ),
+    );
+  }
+
+  /// The host or the network went away under the socket.
+  void drop() {
+    _closeCode = 1006;
+    unawaited(incoming.close());
+  }
+
+  @override
+  Future<void> close([int? code, String? reason]) async {
+    closed = true;
+    _closeCode ??= code;
+    if (!incoming.isClosed) unawaited(incoming.close());
+  }
+}
+
+/// The network the phone is on: which hosts answer, and how.
+class _Network {
+  /// Hosts whose socket opens and welcomes, and whose `info` answers.
+  final answering = <String>{};
+
+  /// Hosts that refuse at once (no route); the rest hang until timed out.
+  final refusing = <String>{};
+
+  final connects = <String>[];
+  final probes = <String>[];
+  final sockets = <_Socket>[];
+
+  Future<LinkSocket> connect(
+    Uri uri,
+    Map<String, dynamic> headers,
+    HttpClient client,
+  ) {
+    connects.add(uri.host);
+    if (answering.contains(uri.host)) {
+      final socket = _Socket();
+      sockets.add(socket);
+      return Future.value(socket);
+    }
+    if (refusing.contains(uri.host)) {
+      return Future.error(const SocketException('No route to host'));
+    }
+    return Completer<LinkSocket>().future;
+  }
+
+  Future<LinkProbedInfo> probe(
+    Uri origin,
+    HttpClient client,
+    Duration timeout,
+  ) {
+    probes.add(origin.host);
+    if (answering.contains(origin.host)) {
+      return Future.value(const LinkProbedInfo(_info));
+    }
+    if (refusing.contains(origin.host)) {
+      return Future.error(const SocketException('No route to host'));
+    }
+    return Completer<LinkProbedInfo>().future.timeout(timeout);
+  }
+}
+
+LinkClientSession _session(_Network network, LinkServerRecord record) =>
+    LinkClientSession(
+      server: record,
+      apiKey: 'key-1',
+      device: _device,
+      httpClient: (_) => HttpClient(),
+      publicHttpClient: (_) => HttpClient(),
+      ensureAccess: (_) async {},
+      connectSocket: network.connect,
+      probeInfo: network.probe,
+    );
+
+/// Runs [body] on a fake clock and disposes the session it returns.
+void _fake(LinkClientSession Function(FakeAsync async) body) {
+  fakeAsync((async) {
+    final session = body(async);
+    unawaited(session.dispose());
+    async.flushMicrotasks();
+  });
+}
+
+void main() {
+  group('LAN and public address selection', () {
+    test('an unanswering LAN falls back to the public origin in seconds', () {
+      _fake((async) {
+        final network = _Network()..answering.add(_publicHost);
+        final session = _session(network, _record(publicAddress: _public))
+          ..start();
+        async.flushMicrotasks();
+        expect(session.connectionState, LinkConnectionState.connecting);
+
+        async.elapse(LinkClientSession.defaultLanTimeout);
+        expect(session.connectionState, LinkConnectionState.connected);
+        expect(session.activeOrigin, Uri.parse(_public));
+        expect(session.activeOriginUsesSystemTrust, isTrue);
+        expect(network.connects, [_lanHost, _publicHost]);
+        return session;
+      });
+    });
+
+    test('a refused LAN goes public without waiting', () {
+      _fake((async) {
+        final network = _Network()
+          ..answering.add(_publicHost)
+          ..refusing.add(_lanHost);
+        final session = _session(network, _record(publicAddress: _public))
+          ..start();
+        async.flushMicrotasks();
+        expect(session.connectionState, LinkConnectionState.connected);
+        expect(session.activeOrigin, Uri.parse(_public));
+        return session;
+      });
+    });
+
+    test('the origin the host announced is used when none is saved', () {
+      _fake((async) {
+        final network = _Network()
+          ..answering.add(_publicHost)
+          ..refusing.add(_lanHost);
+        final session = _session(network, _record(suggested: _public))..start();
+        async.flushMicrotasks();
+        expect(session.connectionState, LinkConnectionState.connected);
+        expect(session.activeOrigin, Uri.parse(_public));
+        return session;
+      });
+    });
+
+    test('off Wi-Fi the LAN is not tried at all', () {
+      _fake((async) {
+        final network = _Network()..answering.add(_publicHost);
+        final session = _session(network, _record(publicAddress: _public))
+          ..networkChanged(localNetwork: false)
+          ..start();
+        async.flushMicrotasks();
+        expect(session.connectionState, LinkConnectionState.connected);
+        expect(network.connects, [_publicHost]);
+        return session;
+      });
+    });
+
+    test('at home the LAN wins and the public socket is never opened', () {
+      _fake((async) {
+        final network = _Network()..answering.addAll([_lanHost, _publicHost]);
+        final session = _session(network, _record(publicAddress: _public))
+          ..start();
+        async.flushMicrotasks();
+        expect(session.connectionState, LinkConnectionState.connected);
+        expect(session.activeOrigin, Uri.parse(_lan));
+        expect(session.activeOriginUsesSystemTrust, isFalse);
+        expect(network.connects, [_lanHost]);
+        return session;
+      });
+    });
+
+    test('the public route is remembered on this network', () {
+      _fake((async) {
+        final network = _Network()
+          ..answering.add(_publicHost)
+          ..refusing.add(_lanHost);
+        final session = _session(network, _record(publicAddress: _public))
+          ..start();
+        async.flushMicrotasks();
+        expect(network.connects, [_lanHost, _publicHost]);
+
+        network.sockets.last.drop();
+        async.flushMicrotasks();
+        async.elapse(LinkClientSession.minBackoff);
+        expect(session.connectionState, LinkConnectionState.connected);
+        // Straight to the public origin, without the LAN detour.
+        expect(network.connects, [_lanHost, _publicHost, _publicHost]);
+        return session;
+      });
+    });
+
+    test('a network change reconnects at once, without the backoff', () {
+      _fake((async) {
+        final network = _Network()..refusing.addAll([_lanHost, _publicHost]);
+        final session = _session(network, _record(publicAddress: _public))
+          ..start();
+        async.flushMicrotasks();
+        // Failures grow the backoff to 8 s.
+        async.elapse(const Duration(seconds: 1 + 2 + 4));
+        expect(session.connectionState, LinkConnectionState.disconnected);
+        final tries = network.connects.length;
+
+        // Mobile data comes up, where the public origin answers.
+        network.refusing.remove(_publicHost);
+        network.answering.add(_publicHost);
+        session.networkChanged(localNetwork: false);
+        async.flushMicrotasks();
+        expect(session.connectionState, LinkConnectionState.connected);
+        expect(session.activeOrigin, Uri.parse(_public));
+        expect(network.connects.sublist(tries), [_publicHost]);
+        return session;
+      });
+    });
+
+    test('leaving Wi-Fi moves a LAN link to the public origin at once', () {
+      _fake((async) {
+        final network = _Network()..answering.addAll([_lanHost, _publicHost]);
+        final session = _session(network, _record(publicAddress: _public))
+          ..start();
+        async.flushMicrotasks();
+        expect(session.activeOrigin, Uri.parse(_lan));
+        final lanSocket = network.sockets.single;
+
+        // The LAN socket still looks alive, but the phone is on mobile data.
+        network.answering.remove(_lanHost);
+        session.networkChanged(localNetwork: false);
+        async.flushMicrotasks();
+        expect(lanSocket.closed, isTrue);
+        expect(session.connectionState, LinkConnectionState.connected);
+        expect(session.activeOrigin, Uri.parse(_public));
+        return session;
+      });
+    });
+
+    test('a connect stuck on the previous network starts over', () {
+      _fake((async) {
+        // No public origin: the LAN would get the full handshake time.
+        final network = _Network();
+        final session = _session(network, _record())..start();
+        async.flushMicrotasks();
+        expect(session.connectionState, LinkConnectionState.connecting);
+
+        network.answering.add(_lanHost);
+        session.networkChanged(localNetwork: true);
+        async.flushMicrotasks();
+        expect(session.connectionState, LinkConnectionState.connected);
+        expect(network.connects, [_lanHost, _lanHost]);
+        return session;
+      });
+    });
+
+    test('coming home moves a public link back to the LAN', () {
+      _fake((async) {
+        final network = _Network()..answering.add(_publicHost);
+        final session = _session(network, _record(publicAddress: _public))
+          ..networkChanged(localNetwork: false)
+          ..start();
+        async.flushMicrotasks();
+        expect(session.activeOrigin, Uri.parse(_public));
+        final publicSocket = network.sockets.single;
+
+        network.answering.add(_lanHost);
+        session.networkChanged(localNetwork: true);
+        async.flushMicrotasks();
+        expect(network.probes, contains(_lanHost));
+        expect(publicSocket.closed, isTrue);
+        expect(session.connectionState, LinkConnectionState.connected);
+        expect(session.activeOrigin, Uri.parse(_lan));
+        expect(session.activeOriginUsesSystemTrust, isFalse);
+        // A short hop, never reported as a failure.
+        expect(session.issue, isNull);
+        return session;
+      });
+    });
+
+    test('a public link stays when the new Wi-Fi has no LAN host', () {
+      _fake((async) {
+        final network = _Network()..answering.add(_publicHost);
+        final session = _session(network, _record(publicAddress: _public))
+          ..networkChanged(localNetwork: false)
+          ..start();
+        async.flushMicrotasks();
+        final publicSocket = network.sockets.single;
+
+        // Another Wi-Fi, where the LAN address does not answer.
+        session.networkChanged(localNetwork: true);
+        async.elapse(LinkClientSession.defaultLanTimeout * 3);
+        expect(publicSocket.closed, isFalse);
+        expect(session.connectionState, LinkConnectionState.connected);
+        expect(session.activeOrigin, Uri.parse(_public));
+        return session;
+      });
+    });
+
+    test('a public link on Wi-Fi finds the LAN again on its own', () {
+      _fake((async) {
+        final network = _Network()..answering.add(_publicHost);
+        final session = _session(network, _record(publicAddress: _public))
+          ..start();
+        async.elapse(LinkClientSession.defaultLanTimeout);
+        expect(session.activeOrigin, Uri.parse(_public));
+
+        // The LAN comes back without any connectivity event.
+        network.answering.add(_lanHost);
+        async.elapse(LinkClientSession.defaultLanRecheckInterval);
+        expect(session.connectionState, LinkConnectionState.connected);
+        expect(session.activeOrigin, Uri.parse(_lan));
+        return session;
+      });
+    });
+  });
+}
