@@ -76,16 +76,27 @@ typedef LinkSocketConnector =
 
 typedef LinkTimerFactory = Timer Function(Duration delay, void Function() run);
 
+/// What a host's `info` said, and the certificate it was served with.
+class LinkProbedInfo {
+  const LinkProbedInfo(this.info, {this.certificateFingerprint});
+
+  /// Null when the body was not a readable `info`.
+  final LinkServerInfo? info;
+
+  /// Lowercase hex SHA-256 of the presented certificate; null over HTTP.
+  final String? certificateFingerprint;
+}
+
 /// Reads a host's unauthenticated `info` at [origin] within [timeout].
 typedef LinkInfoProbe =
-    Future<LinkServerInfo?> Function(
+    Future<LinkProbedInfo> Function(
       Uri origin,
       HttpClient client,
       Duration timeout,
     );
 
 /// GETs `info` at [origin]; throws when the host does not answer with it.
-Future<LinkServerInfo?> linkProbeInfo(
+Future<LinkProbedInfo> linkProbeInfo(
   Uri origin,
   HttpClient client,
   Duration timeout,
@@ -102,16 +113,28 @@ Future<LinkServerInfo?> linkProbeInfo(
       'The computer answered ${response.statusCode}',
     );
   }
-  return LinkServerInfo.fromJson(response.body);
+  return LinkProbedInfo(
+    LinkServerInfo.fromJson(response.body),
+    certificateFingerprint: response.certificateFingerprint?.toLowerCase(),
+  );
 }
 
 /// A public origin whose `info` matched the pairing, ready for the socket.
 class _PublicRoute {
-  const _PublicRoute(this.origin, this.client, this.suggested);
+  const _PublicRoute(
+    this.origin,
+    this.client,
+    this.suggested, {
+    required this.pinned,
+  });
 
   final Uri origin;
   final HttpClient client;
   final String? suggested;
+
+  /// The origin presented the certificate saved at pairing (a TLS
+  /// passthrough), so streams there keep the pin instead of system trust.
+  final bool pinned;
 }
 
 class _WebSocketLinkSocket implements LinkSocket {
@@ -192,8 +215,7 @@ class LinkClientSession implements LinkSession, LinkPublicOriginClient {
        _device = device,
        _createHttpClient =
            httpClient ?? ((server) => linkPinnedHttpClient(server.fingerprint)),
-       _createPublicHttpClient =
-           publicHttpClient ?? ((_) => linkPublicTlsHttpClient()),
+       _createPublicHttpClient = publicHttpClient,
        _connectSocket = connectSocket ?? linkConnectWebSocket,
        _ensureAccess = ensureAccess ?? LocalNetworkAccess.instance.ensureAccess,
        _timer = timer ?? Timer.new,
@@ -218,7 +240,7 @@ class LinkClientSession implements LinkSession, LinkPublicOriginClient {
   final String _apiKey;
   final LinkDeviceIdentity _device;
   final HttpClient Function(LinkServerRecord server) _createHttpClient;
-  final HttpClient Function(Uri origin) _createPublicHttpClient;
+  final HttpClient Function(Uri origin)? _createPublicHttpClient;
   final LinkSocketConnector _connectSocket;
   final Future<void> Function(Uri) _ensureAccess;
   final LinkTimerFactory _timer;
@@ -233,6 +255,9 @@ class LinkClientSession implements LinkSession, LinkPublicOriginClient {
   HttpClient? _http;
   Uri? _activeOrigin;
   var _activePublic = false;
+
+  /// The public origin in use presented the paired certificate.
+  var _activePinned = false;
   LinkSocket? _socket;
   StreamSubscription<dynamic>? _subscription;
   Timer? _retry;
@@ -281,7 +306,7 @@ class LinkClientSession implements LinkSession, LinkPublicOriginClient {
   Uri get activeOrigin => _origin;
 
   @override
-  bool get activeOriginUsesSystemTrust => _activePublic;
+  bool get activeOriginUsesSystemTrust => _activePublic && !_activePinned;
 
   HttpClient get _client {
     _ensureOpen();
@@ -453,7 +478,7 @@ class LinkClientSession implements LinkSession, LinkPublicOriginClient {
 
   Future<bool> _answers(Uri origin, HttpClient client, Duration timeout) async {
     try {
-      final info = await _probeInfo(origin, client, timeout);
+      final info = (await _probeInfo(origin, client, timeout)).info;
       return info == null ||
           (info.serverId == _server.serverId &&
               info.fingerprint.toLowerCase() ==
@@ -509,6 +534,7 @@ class LinkClientSession implements LinkSession, LinkPublicOriginClient {
     }
     _activeOrigin = null;
     _activePublic = false;
+    _activePinned = false;
     _setState(LinkConnectionState.disconnected);
   }
 
@@ -523,9 +549,15 @@ class LinkClientSession implements LinkSession, LinkPublicOriginClient {
   /// Checks that [origin] answers as the paired host before any key is sent
   /// there. Closes the client and throws otherwise.
   Future<_PublicRoute> _preparePublic(Uri origin) async {
-    final client = _createPublicHttpClient(origin);
+    final client =
+        _createPublicHttpClient?.call(origin) ??
+        linkPublicTlsHttpClient(
+          pairedFingerprint: _server.fingerprint,
+          origin: origin,
+        );
     try {
-      final info = await _probeInfo(origin, client, _requestTimeout);
+      final probed = await _probeInfo(origin, client, _requestTimeout);
+      final info = probed.info;
       if (info != null &&
           (info.serverId != _server.serverId ||
               info.fingerprint.toLowerCase() !=
@@ -535,7 +567,13 @@ class LinkClientSession implements LinkSession, LinkPublicOriginClient {
       if (info != null && info.protocol != linkProtocolVersion) {
         throw const LinkException('incompatible');
       }
-      return _PublicRoute(origin, client, info?.publicEndpoint?.url);
+      return _PublicRoute(
+        origin,
+        client,
+        info?.publicEndpoint?.url,
+        pinned:
+            probed.certificateFingerprint == _server.fingerprint.toLowerCase(),
+      );
     } catch (_) {
       client.close(force: true);
       rethrow;
@@ -721,6 +759,7 @@ class LinkClientSession implements LinkSession, LinkPublicOriginClient {
         if (!identical(previous, route.client)) previous?.close();
         _activeOrigin = route.origin;
         _activePublic = true;
+        _activePinned = route.pinned;
         try {
           reply = await openSocketAt(
             route.origin,
