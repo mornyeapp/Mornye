@@ -114,17 +114,19 @@ class _Network {
     return Completer<LinkSocket>().future;
   }
 
-  Future<LinkServerInfo?> probe(
+  Future<LinkProbedInfo> probe(
     Uri origin,
     HttpClient client,
     Duration timeout,
   ) {
     probes.add(origin.host);
-    if (answering.contains(origin.host)) return Future.value(_info);
+    if (answering.contains(origin.host)) {
+      return Future.value(const LinkProbedInfo(_info));
+    }
     if (refusing.contains(origin.host)) {
       return Future.error(const SocketException('No route to host'));
     }
-    return Completer<LinkServerInfo?>().future.timeout(timeout);
+    return Completer<LinkProbedInfo>().future.timeout(timeout);
   }
 }
 

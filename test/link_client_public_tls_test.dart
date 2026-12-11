@@ -338,6 +338,58 @@ void main() {
     );
 
     test(
+      'a TLS passthrough showing the paired certificate is trusted by its pin',
+      () async {
+        // Tailscale Funnel and port forwards hand TLS to the host, so the
+        // public origin presents the host's own certificate, which no CA
+        // signed and whose name does not match.
+        final pairedFingerprint = _fixtureCertificateFingerprint();
+        final paths = <String>[];
+        final authorization = <String?>[];
+        final server = await _secureHost(
+          fingerprint: pairedFingerprint,
+          paths: paths,
+          authorization: authorization,
+        );
+        addTearDown(() => server.close(force: true));
+        final publicAddress = 'https://127.0.0.1:${server.port}';
+        final socketUris = <Uri>[];
+        final session = LinkClientSession(
+          server: _record(
+            publicAddress: publicAddress,
+            fingerprint: pairedFingerprint,
+          ),
+          apiKey: 'secret-key',
+          device: _device,
+          // The default public client: system trust, then the pairing pin.
+          httpClient: (_) => HttpClient(),
+          ensureAccess: (_) async {},
+          connectSocket: (uri, _, _) async {
+            socketUris.add(uri);
+            if (uri.host == '192.0.2.10') {
+              throw const SocketException('No route to host');
+            }
+            return _Socket('server-1');
+          },
+        );
+        addTearDown(session.dispose);
+
+        session.start();
+        await session.connectionStates.firstWhere(
+          (state) => state == LinkConnectionState.connected,
+        );
+
+        expect(paths, ['$linkApiPath/info']);
+        expect(authorization, [null]);
+        expect(session.activeOrigin, Uri.parse(publicAddress));
+        // Streams to it keep the pin rather than system trust.
+        expect(session.activeOriginUsesSystemTrust, isFalse);
+        expect(await session.get('state'), {'playing': true});
+        expect(authorization.last, 'Bearer secret-key');
+      },
+    );
+
+    test(
       'a socket drop on the LAN keeps the pinned HTTP client and its requests',
       () async {
         final pinnedClients = <HttpClient>[];

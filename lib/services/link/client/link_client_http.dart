@@ -63,11 +63,27 @@ HttpClient linkPinnedHttpClient(String fingerprint) {
         linkCertificateFingerprint(certificate) == pin;
 }
 
-/// A separate HTTPS client that uses the platform's standard CA roots and
-/// hostname validation. Do not add a certificate callback here.
-HttpClient linkPublicTlsHttpClient() => HttpClient()
-  ..connectionTimeout = linkRequestTimeout
-  ..idleTimeout = const Duration(seconds: 15);
+/// A separate HTTPS client for a host's public origin. It uses the
+/// platform's standard CA roots and hostname validation.
+///
+/// With [pairedFingerprint] and [origin], a certificate the platform refuses
+/// is still accepted when it is exactly the one saved at pairing and comes
+/// from [origin]'s host and port: a TLS passthrough (Tailscale Funnel, a TCP
+/// port forward) shows the host's own certificate, and matching it is the
+/// same check the LAN address gets. Nothing else gets past the callback.
+HttpClient linkPublicTlsHttpClient({String? pairedFingerprint, Uri? origin}) {
+  final client = HttpClient()
+    ..connectionTimeout = linkRequestTimeout
+    ..idleTimeout = const Duration(seconds: 15);
+  final pin = pairedFingerprint?.toLowerCase();
+  if (pin != null && pin.isNotEmpty && origin != null) {
+    client.badCertificateCallback = (certificate, host, port) =>
+        host == origin.host &&
+        port == origin.port &&
+        linkCertificateFingerprint(certificate) == pin;
+  }
+  return client;
+}
 
 /// An [HttpClient] for first contact with an unpaired desktop. It accepts the
 /// certificate presented by [target]'s host and port, and no other host, so
