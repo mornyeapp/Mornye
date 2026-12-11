@@ -167,6 +167,10 @@ void main() {
           connectSocket: (uri, headers, client) async {
             socketUris.add(uri);
             socketHeaders.add(headers);
+            // Away from home: the LAN address does not answer.
+            if (uri.host == '192.0.2.10') {
+              throw const SocketException('No route to host');
+            }
             return _Socket('server-1');
           },
         );
@@ -178,17 +182,18 @@ void main() {
         );
         expect(paths, ['$linkApiPath/info']);
         expect(authorization, [null]);
-        expect(
-          socketUris.single.toString(),
+        expect(socketUris.map((uri) => uri.toString()), [
+          'wss://192.0.2.10:47710$linkSocketPath',
           'wss://127.0.0.1:${server.port}$linkSocketPath',
-        );
+        ]);
         expect(
-          socketHeaders.single[HttpHeaders.authorizationHeader],
+          socketHeaders.last[HttpHeaders.authorizationHeader],
           'Bearer secret-key',
         );
         expect(publicClients, hasLength(1));
-        expect(pinnedClients, isEmpty);
-        expect(accesses, isEmpty);
+        // The LAN was tried first, over the pinned client.
+        expect(pinnedClients, hasLength(1));
+        expect(accesses, [Uri.parse(_record().address)]);
         expect(session.server.fingerprint, _serverFingerprint);
         expect(session.server.address, publicAddress);
         expect(session.activeOriginUsesSystemTrust, isTrue);
@@ -314,6 +319,12 @@ void main() {
           await session.connectionStates.firstWhere(
             (state) => state == LinkConnectionState.connected,
           );
+          // The LAN answers first; the public check reports after it.
+          while (session.issue == null) {
+            await session.connectionStates.first.timeout(
+              const Duration(seconds: 5),
+            );
+          }
 
           expect(session.issue, LinkSessionIssue.identityMismatch);
           expect(session.server.publicAddressInvalid, isTrue);
