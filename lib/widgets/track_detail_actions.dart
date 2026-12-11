@@ -67,17 +67,10 @@ void downloadSingleTrack(
             );
         notifyQueued();
       },
-      onSelectOnHost: (quality, service) {
+      onSelectOnHost: () {
         final host = readLinkDownloadHostIn(container);
         if (host == null) return;
-        linkSendTracksToHost(
-          root,
-          host,
-          [track],
-          service: service,
-          quality: quality,
-          playlistName: playlistName,
-        );
+        linkSendTracksToHost(root, host, [track], playlistName: playlistName);
       },
     );
   } else {
@@ -315,18 +308,11 @@ Future<void> queueTracksSkippingDownloaded(
       },
       // The host skips what it already has: its own history decides, so
       // it gets every song, also those this device already has.
-      onSelectOnHost: (quality, service) {
+      onSelectOnHost: () {
         final host = readLinkDownloadHostIn(container);
         if (host == null) return;
         onQueued?.call();
-        linkSendTracksToHost(
-          root,
-          host,
-          tracks,
-          service: service,
-          quality: quality,
-          playlistName: playlistName,
-        );
+        linkSendTracksToHost(root, host, tracks, playlistName: playlistName);
       },
     );
     return;

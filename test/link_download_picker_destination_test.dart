@@ -35,8 +35,8 @@ const _track = Track(
 );
 
 const _note =
-    'The server uses its own extensions and Settings (format, ALAC…); the '
-    'quality and service chosen here apply only to this download.';
+    'NAS downloads with its own extensions and Settings (format, quality, '
+    'ALAC).';
 
 class _Extensions extends ExtensionNotifier {
   @override
@@ -99,13 +99,7 @@ Widget _app({
             trackName: _track.name,
             onSelect: (quality, service) => onDevice.add((quality, service)),
             onSelectOnHost: onHost
-                ? (quality, service) => linkDownloadTracksToHost(
-                    context,
-                    ref,
-                    [_track],
-                    service: service,
-                    quality: quality,
-                  )
+                ? () => linkDownloadTracksToHost(context, ref, [_track])
                 : null,
           ),
           child: const Text('Open'),
@@ -151,7 +145,7 @@ void main() {
   });
 
   for (final mornye in [false, true]) {
-    testWidgets('the server gets the chosen quality and service '
+    testWidgets('the server downloads with its own Settings '
         '(Mornye: $mornye)', (tester) async {
       final host = _host();
       final onDevice = <(String, String)>[];
@@ -161,20 +155,34 @@ void main() {
       await _open(tester);
       expect(destination, findsOneWidget);
       expect(find.text('This device'), findsOneWidget);
-      expect(find.text(_note), findsOneWidget);
+      expect(find.text(_note), findsNothing);
+      expect(find.text('Example'), findsOneWidget);
 
       await tester.tap(find.text('NAS'));
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('High'));
+      // This device's services and qualities do not apply to the host.
+      expect(find.text(_note), findsOneWidget);
+      expect(find.text('Download From'), findsNothing);
+      expect(find.text('Select Quality'), findsNothing);
+      expect(find.text('Example'), findsNothing);
+      expect(find.text('High'), findsNothing);
+      expect(find.text('Low'), findsNothing);
+
+      final button = find.byKey(const ValueKey('download-picker-on-host'));
+      expect(
+        find.descendant(of: button, matching: find.text('Download on NAS')),
+        findsOneWidget,
+      );
+      await tester.ensureVisible(button);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('High'));
+      await tester.tap(button);
       await tester.pumpAndSettle();
 
       expect(onDevice, isEmpty);
       final post = host.posts.single;
       expect(post.op, LinkOps.downloads);
-      expect(post.body['quality'], 'HIGH');
-      expect(post.body['service'], 'example');
+      expect(post.body.containsKey('quality'), isFalse);
+      expect(post.body.containsKey('service'), isFalse);
       expect(
         [for (final t in post.body['tracks'] as List) (t as Map)['id']],
         ['a'],

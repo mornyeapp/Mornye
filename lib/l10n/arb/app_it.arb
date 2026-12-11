@@ -10847,8 +10847,13 @@
       }
     }
   },
-  "linkDownloadPickerHostNote": "Il server usa le sue estensioni e le sue Impostazioni (formato, ALAC…); qualità e servizio scelti qui valgono solo per questo download.",
+  "linkDownloadPickerHostNote": "{name} scarica con le sue estensioni e le sue Impostazioni (formato, qualità, ALAC).",
   "@linkDownloadPickerHostNote": {
-    "description": "Mornye Link: note under the This device / host switch of the download quality picker; the host keeps its own extensions and settings, the choice applies to this download only"
+    "description": "Mornye Link: note under the This device / host switch of the download quality picker, with the host chosen; the host downloads with its own extensions and settings",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
   }
 }

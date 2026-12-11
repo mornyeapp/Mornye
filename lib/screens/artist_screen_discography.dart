@@ -169,8 +169,8 @@ extension _ArtistScreenDiscography on _ArtistScreenState {
         onSelect: (quality, service) {
           _fetchAndQueueAlbums(albums, service, quality);
         },
-        onSelectOnHost: (quality, service) {
-          _fetchAndQueueAlbums(albums, service, quality, toHost: true);
+        onSelectOnHost: () {
+          _fetchAndQueueAlbums(albums, '', null, toHost: true);
         },
       );
     } else {
