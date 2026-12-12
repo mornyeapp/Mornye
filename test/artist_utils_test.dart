@@ -2,6 +2,32 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/utils/artist_utils.dart';
 
 void main() {
+  test('keeps group names inside artist lists and primary tags', () {
+    expect(splitArtistNames('Above & Beyond'), ['Above & Beyond']);
+    expect(splitArtistNames('Above & Beyond, Zoë Johnston'), [
+      'Above & Beyond',
+      'Zoë Johnston',
+    ]);
+    expect(splitArtistTagValues('A & ABOVE & BEYOND feat. B'), [
+      'A',
+      'ABOVE & BEYOND',
+      'B',
+    ]);
+    expect(primaryArtistTagValue('Above & Beyond & Guest'), 'Above & Beyond');
+    expect(splitArtistNames('R&B'), ['R&B']);
+    expect(splitArtistNames('New & Group', creditedArtistCount: 1), [
+      'New & Group',
+    ]);
+    expect(splitArtistNames('New & Group, Guest', creditedArtistCount: 2), [
+      'New & Group',
+      'Guest',
+    ]);
+    expect(splitArtistNames('One & Two', creditedArtistCount: 2), [
+      'One',
+      'Two',
+    ]);
+  });
+
   test('artist credits deduplicate names without dropping a final X', () {
     expect(splitArtistTagValues('One, Two; one & Three feat. TWO'), [
       'One',

@@ -22,6 +22,23 @@ Track albumTrack({
 }
 
 void main() {
+  test('shared album credit keeps the band when each song has a guest', () {
+    final tracks = [
+      for (final guest in ['One', 'Two'])
+        albumTrack(
+          id: guest,
+          artist: 'Above & Beyond, $guest',
+          albumArtist: 'Above & Beyond, $guest',
+        ),
+    ];
+    final queue = normalizeBatchAlbumArtists(tracks);
+    expect(
+      queue.map((track) => track.albumArtist),
+      everyElement('Above & Beyond'),
+    );
+    expect(queue.first.artistName, 'Above & Beyond, One');
+  });
+
   test('uses the shared album artist across collaboration tracks', () {
     final tracks = <Track>[
       albumTrack(

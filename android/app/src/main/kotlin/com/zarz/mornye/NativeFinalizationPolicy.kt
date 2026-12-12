@@ -469,12 +469,13 @@ internal object NativeFinalizationPolicy {
     // object initializes, so Unicode spaces are listed explicitly instead.
     private const val PRIMARY_ARTIST_SPACE = "[\\s\\p{Z}]"
     private val primaryArtistSeparator = Regex(
-        "$PRIMARY_ARTIST_SPACE*[,;&]$PRIMARY_ARTIST_SPACE*" +
+        "$PRIMARY_ARTIST_SPACE*[,;]$PRIMARY_ARTIST_SPACE*" +
             "|$PRIMARY_ARTIST_SPACE+x$PRIMARY_ARTIST_SPACE+" +
             "|$PRIMARY_ARTIST_SPACE+(?:feat(?:uring|ured|ure)?|ft|with)\\.?" +
             "(?:$PRIMARY_ARTIST_SPACE+|$)",
         RegexOption.IGNORE_CASE,
     )
+    private val artistAmpersand = Regex("$PRIMARY_ARTIST_SPACE+&$PRIMARY_ARTIST_SPACE+")
 
     /**
      * Artist tag value for [mode]. Only "primary" changes the value: the first
@@ -484,10 +485,17 @@ internal object NativeFinalizationPolicy {
     fun artistTagValue(value: String, mode: String?): String {
         if (!mode.orEmpty().trim().equals("primary", ignoreCase = true)) return value
         val trimmed = value.trim()
-        return trimmed.split(primaryArtistSeparator)
+        val credit = trimmed.split(primaryArtistSeparator)
             .map(String::trim)
             .firstOrNull(String::isNotEmpty)
-            ?: trimmed
+            ?: return trimmed
+        val parts = credit.split(artistAmpersand, limit = 3)
+        if (parts.size > 1) {
+            val group = "${parts[0]} & ${parts[1]}"
+            if (group.equals("Above & Beyond", ignoreCase = true) ||
+                group.equals("Simon & Garfunkel", ignoreCase = true)) return group
+        }
+        return parts.first()
     }
 
     private val metadataListSeparator = Regex("\\s*[,;]\\s*")

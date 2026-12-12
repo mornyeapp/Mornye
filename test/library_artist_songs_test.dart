@@ -145,6 +145,25 @@ void main() {
     },
   );
 
+  test(
+    'a group and its guest each find the song under their full name',
+    () async {
+      await HistoryDatabase.instance.upsertBatch([
+        _download(
+          'band',
+          'Above & Beyond, Zoë Johnston',
+          albumArtist: 'Compilation',
+        ),
+      ]);
+      final db = await LibraryDatabase.instance.database;
+      await _addScanned(db, 'band', 'Above & Beyond');
+      expect(await _songIds('Above & Beyond'), {'dl_band', 'local_band'});
+      expect(await _songIds('Zoë Johnston'), {'dl_band'});
+      expect(await _songIds('Above'), isEmpty);
+      expect(await _songIds('Beyond'), isEmpty);
+    },
+  );
+
   test('scanned songs stay out while the scanned Library is off', () async {
     expect(await _songIds('Ana', includeLocal: false), {
       'dl_d1',
@@ -260,7 +279,8 @@ void main() {
         expect(original, {
           'artist_name': tagged,
           'album_artist': '\u00a0',
-          'album_key': 'album solo|',
+          // A blank album artist uses the track credit in the album key.
+          'album_key': 'album solo|cafe\u0301\u00a0  nova',
         });
       },
     );

@@ -26,6 +26,12 @@ impl Seek for CountingReader {
 #[test]
 fn split_artist_credits_recognize_variants_without_splitting_band_words() {
     assert_eq!(
+        split_artists("One & ABOVE & BEYOND feat. Guest"),
+        vec!["One", "ABOVE & BEYOND", "Guest"]
+    );
+    assert_eq!(split_artists("R&B, Malcolm X"), vec!["R&B", "Malcolm X"]);
+    assert_eq!(split_artists("One & Two"), vec!["One", "Two"]);
+    assert_eq!(
         split_artists("One Featured Two; Three"),
         vec!["One", "Two", "Three"]
     );
@@ -43,6 +49,9 @@ fn split_artist_credits_recognize_variants_without_splitting_band_words() {
 #[test]
 fn primary_artist_uses_the_shared_separator_set() {
     for (input, expected) in [
+        ("Above & Beyond & Guest", "Above & Beyond"),
+        ("Simon & Garfunkel", "Simon & Garfunkel"),
+        ("R&B", "R&B"),
         ("Calle 24, Chino Pacas", "Calle 24"),
         ("Calle 24 & Chino Pacas", "Calle 24"),
         ("Artist A; Artist B", "Artist A"),

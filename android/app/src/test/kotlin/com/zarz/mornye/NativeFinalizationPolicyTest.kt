@@ -33,6 +33,9 @@ class NativeFinalizationPolicyTest {
     @Test
     fun primaryArtistModeKeepsTheFirstCreditedArtist() {
         for ((input, expected) in listOf(
+            "Above & Beyond & Guest" to "Above & Beyond",
+            "Simon & Garfunkel" to "Simon & Garfunkel",
+            "R&B" to "R&B",
             "Calle 24, Chino Pacas" to "Calle 24",
             "Calle 24 & Chino Pacas" to "Calle 24",
             "Artist A; Artist B" to "Artist A",
