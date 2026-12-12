@@ -51,7 +51,7 @@ class MainFlutterWindow: NSWindow {
   private static let miniPlayerOriginKey = "MornyeMiniPlayerTopLeft"
 
   override func awakeFromNib() {
-    let flutterViewController = FlutterViewController()
+    let flutterViewController = MornyeFlutterViewController()
     self.contentViewController = flutterViewController
     self.setContentSize(NSSize(width: 1280, height: 800))
     self.contentMinSize = NSSize(width: 800, height: 600)

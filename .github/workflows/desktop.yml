@@ -124,6 +124,17 @@ jobs:
             --dart-define="LASTFM_API_SECRET=$LASTFM_API_SECRET" \
             --dart-define="GIT_COMMIT=$(git rev-parse --short=8 HEAD)"
 
+      - name: Test macOS semantics updates with the release framework
+        run: |
+          products="$PWD/build/macos/Build/Products/Release"
+          frameworks="$products/Mornye.app/Contents/Frameworks"
+          xcrun clang++ -std=c++14 -fobjc-arc -Wall -Wextra -Werror \
+            -I"$FLUTTER_ROOT/engine/src/flutter/shell/platform/embedder" \
+            -Imacos/Runner -F"$products" -Wl,-rpath,"$frameworks" \
+            macos/Runner/MornyeFlutterViewController.mm macos/RunnerTests/MornyeSemanticsTest.mm \
+            -framework Cocoa -framework FlutterMacOS -o build/macos/mornye-semantics-test
+          build/macos/mornye-semantics-test
+
       - name: Verify and package macOS app
         run: |
           app="build/macos/Build/Products/Release/Mornye.app"
