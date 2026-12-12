@@ -46,6 +46,17 @@ class ImpellerCompatibilityTest {
     }
 
     @Test
+    fun pixelSurfaceAnrUsesFallbackOnlyOnPixel10ProWithAndroid17() {
+        assertTrue(hasReportedImpellerSurfaceAnr(37, "Google", "Pixel 10 Pro"))
+        assertTrue(hasReportedImpellerSurfaceAnr(37, "GOOGLE", "pixel 10 pro"))
+        assertFalse(hasReportedImpellerSurfaceAnr(36, "Google", "Pixel 10 Pro"))
+        assertFalse(hasReportedImpellerSurfaceAnr(38, "Google", "Pixel 10 Pro"))
+        assertFalse(hasReportedImpellerSurfaceAnr(37, "Google", "Pixel 10"))
+        assertFalse(hasReportedImpellerSurfaceAnr(37, "Google", "Pixel 10 Pro XL"))
+        assertFalse(hasReportedImpellerSurfaceAnr(37, "Other", "Pixel 10 Pro"))
+    }
+
+    @Test
     fun sonyFallbackDoesNotIncludeOtherDevicesOrAndroidVersions() {
         assertFalse(hasKnownImpellerRasterCrash(32, "Sony", "SOG04"))
         assertFalse(hasKnownImpellerRasterCrash(34, "Sony", "SOG04"))

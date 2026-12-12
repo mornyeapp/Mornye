@@ -67,11 +67,14 @@ internal fun hasKnownImpellerRasterCrash(sdk: Int, manufacturer: String, model: 
         (sdk == 37 && manufacturer.equals("google", ignoreCase = true) &&
             model.equals("Pixel 9a", ignoreCase = true))
 
-// Mornye 5.5.1 reported an ANR in FlutterJNI.nativeSurfaceDestroyed when
-// Android hid the window on this device.
+// Mornye 5.5.1 reported ANRs in FlutterJNI.nativeSurfaceDestroyed when
+// Android hid the window on these devices.
 internal fun hasReportedImpellerSurfaceAnr(sdk: Int, manufacturer: String, model: String): Boolean =
-    sdk == 34 && manufacturer.equals("xiaomi", ignoreCase = true) &&
-        model.equals("22071219CG", ignoreCase = true)
+    (sdk == 34 && manufacturer.equals("xiaomi", ignoreCase = true) &&
+        model.equals("22071219CG", ignoreCase = true)) ||
+        // Mornye #1122: AudioService timed out while the main thread was in surface teardown.
+        (sdk == 37 && manufacturer.equals("google", ignoreCase = true) &&
+            model.equals("Pixel 10 Pro", ignoreCase = true))
 
 internal fun flutterRendererShellArgs(): Array<String> =
     if (shouldDisableImpeller()) arrayOf("--enable-impeller=false") else emptyArray()
