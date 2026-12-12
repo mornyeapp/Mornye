@@ -174,15 +174,31 @@ class SongLeftovers {
   /// A network song whose server connection was removed cannot be reached
   /// to delete. It counts as gone, so the caller removes it from the
   /// Library instead of keeping a song nothing can delete.
-  Future<bool> delete(String? source) async {
+  Future<bool> delete(String? source) => _delete(source, _deleteSong);
+
+  /// Resolve the parent folders before the final survivor check. An offline
+  /// server or a refused document delete must leave both indexes intact.
+  Future<bool> deleteDuplicate(String source, Future<bool> Function() verify) =>
+      _delete(
+        source,
+        (path) => deleteFile(path, beforeDelete: verify),
+        duplicate: true,
+      );
+
+  Future<bool> _delete(
+    String? source,
+    Future<bool> Function(String?) remove, {
+    bool duplicate = false,
+  }) async {
     if (source != null &&
         source.startsWith('network://') &&
         await _orphanedNetworkSong(source)) {
+      if (duplicate) return false;
       _log.i('Removing a song of a removed network server from the Library');
       return true;
     }
     final place = await _placeOf(source);
-    if (!await _deleteSong(source)) return false;
+    if (!await remove(source)) return false;
     if (place == null || _disposed) return true;
     try {
       await _deleteLyricsFiles(place);

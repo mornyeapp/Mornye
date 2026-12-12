@@ -1570,6 +1570,10 @@
       }
     }
   },
+  "duplicatesKeep": "Simpan",
+  "duplicatesVerificationNote": "File akan dihapus secara permanen. Mornye melewati salinan jika tidak dapat memastikan kedua file berisi lagu yang sama dan audio yang disimpan bisa diputar.",
+  "duplicatesVerificationFailed": "Sebagian file tetap disimpan karena Mornye tidak bisa memastikan kecocokan lagu atau membaca audio yang akan disimpan. Periksa akses folder dan coba fitur Cari Download yang Dipindah.",
+  "duplicatesChecking": "Memeriksa audio lagu {current} dari {total}…",
   "duplicatesEmpty": "Tidak menemukan lagu duplikat.",
   "@duplicatesEmpty": {
     "description": "Shown when the duplicate review sheet finds nothing"
@@ -1582,7 +1586,7 @@
   "@duplicatesKeepBestAll": {
     "description": "Button that keeps the highest-quality copy in every duplicate group and deletes the rest"
   },
-  "duplicatesKeepBestAllMessage": "Simpan kualitas terbaik dari {groupCount} {groupCount, plural, =1{lagu} other{lagu}} dan hapus {count} kualitas terendah dari {count, plural, =1{lagu} other{lagu}}?\n\nFile terhapus akan dihapus dari penyimpanan.",
+  "duplicatesKeepBestAllMessage": "Simpan satu salinan untuk tiap lagu dari {groupCount} lagu dan hapus hingga {count} salinan lainnya?",
   "@duplicatesKeepBestAllMessage": {
     "description": "Confirmation message for keeping the best copy across every duplicate group",
     "placeholders": {
@@ -1594,7 +1598,7 @@
       }
     }
   },
-  "duplicatesKeepBestMessage": "Hapus {count} salinan kualitas rendah lagu \"{trackName}\"?",
+  "duplicatesKeepBestMessage": "Hapus hingga {count} salinan lain dari lagu \"{trackName}\"?",
   "@duplicatesKeepBestMessage": {
     "description": "Confirmation message for the keep-best action",
     "placeholders": {

@@ -42,6 +42,33 @@ fn store_checksum(path: &Path, samples: &[i32], bits: u32, channels: u32) {
 }
 
 #[test]
+fn duplicate_survivor_needs_all_flac_samples_and_a_matching_checksum_when_present() {
+    let dir = TempDir::new("duplicate-survivor");
+    let path = dir.file("song.flac");
+    let valid = || verify_flac_audio(File::open(&path).unwrap(), &|| Ok(())).unwrap();
+    let samples = quantize(&full_band_noise(40_000, 3), 24);
+    write_flac(&path, &samples, RATE, 24, 2);
+    assert!(valid());
+    let mut bytes = std::fs::read(&path).unwrap();
+    // A complete last block alone cannot establish the declared duration.
+    bytes[25] ^= 1;
+    std::fs::write(&path, &bytes).unwrap();
+    assert!(!valid());
+    bytes[25] ^= 1;
+    std::fs::write(&path, &bytes).unwrap();
+    store_checksum(&path, &samples, 24, 2);
+    assert!(valid());
+    let mut bytes = std::fs::read(&path).unwrap();
+    bytes[30] ^= 1;
+    std::fs::write(&path, &bytes).unwrap();
+    assert!(!valid());
+    bytes[30] ^= 1;
+    bytes.truncate(bytes.len() - 5_000);
+    std::fs::write(&path, &bytes).unwrap();
+    assert!(!valid());
+}
+
+#[test]
 fn the_audio_is_checked_against_the_checksum_its_stream_carries() {
     let dir = TempDir::new("inspect-checksum");
     let path = dir.file("audio.flac");

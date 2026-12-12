@@ -137,27 +137,75 @@ class _DuplicateReviewSheetState extends ConsumerState<DuplicateReviewSheet> {
     }
   }
 
-  Future<bool> _confirmDelete(String message) async {
+  Future<bool> _confirmDelete(String message, DuplicateCleanupPlan plan) async {
+    final l10n = context.l10n;
     final confirmed = await showAppConfirmDialog(
       context,
-      title: context.l10n.dialogDeleteSelectedTitle,
-      message: message,
-      confirmLabel: context.l10n.dialogDelete,
+      title: l10n.dialogDeleteSelectedTitle,
+      content: SizedBox(
+        width: 400,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.sizeOf(context).height * 0.45,
+          ),
+          child: ListView.builder(
+            shrinkWrap: true,
+            primary: false,
+            padding: EdgeInsets.zero,
+            itemCount: plan.groupCount + 1,
+            itemBuilder: (context, index) {
+              if (index == 0) {
+                return Text('$message\n\n${l10n.duplicatesVerificationNote}');
+              }
+              final group = plan.groups[index - 1];
+              return Padding(
+                padding: const EdgeInsets.only(top: 16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      group.retainedEntries.first.trackName,
+                      style: Theme.of(context).textTheme.titleSmall,
+                    ),
+                    Text(l10n.duplicatesKeep),
+                    for (final entry in group.retainedEntries)
+                      Text(_displayPath(entry.filePath)),
+                    const SizedBox(height: 8),
+                    Text(
+                      l10n.dialogDelete,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                    ),
+                    for (final entry in group.entriesToDelete)
+                      Text(_displayPath(entry.filePath)),
+                  ],
+                ),
+              );
+            },
+          ),
+        ),
+      ),
+      confirmLabel: l10n.dialogDelete,
       destructive: true,
       errorConfirm: true,
     );
     return confirmed && mounted;
   }
 
-  Future<void> _deleteEntries(
-    List<IsrcDuplicateEntry> entries, {
-    required List<IsrcDuplicateEntry> retainedEntries,
-  }) async {
+  Future<void> _deleteEntries(DuplicateCleanupPlan plan) async {
     final historyNotifier = ref.read(downloadHistoryProvider.notifier);
-    final deleted = await deleteReviewedDuplicateCopies(
-      entries: entries,
-      retainedEntries: retainedEntries,
-      deleteFile: ref.read(songLeftoversProvider).delete,
+    final route = ModalRoute.of(context);
+    final (:deleted, :skipped) = await deleteReviewedDuplicateCopies(
+      plan: plan,
+      cancelled: () => !mounted || route?.isActive == false,
+      onProgress: (current, total) {
+        setState(() {
+          _noticeIsError = false;
+          _notice = context.l10n.duplicatesChecking(current, total);
+        });
+      },
+      deleteFile: ref.read(songLeftoversProvider).deleteDuplicate,
       removePhysicalFile: (path) async {
         // A download may also be indexed by a scan. Clear both references so
         // playlist resolution by ISRC finds the surviving file, not a ghost.
@@ -174,11 +222,12 @@ class _DuplicateReviewSheetState extends ConsumerState<DuplicateReviewSheet> {
       },
     );
     if (!mounted) return;
-    final failed = entries.length - deleted;
+    final failed = plan.entriesToDelete.length - deleted;
     _notice = [
       if (deleted > 0 || failed == 0)
         context.l10n.snackbarDeletedTracks(deleted),
       if (failed > 0) context.l10n.duplicatesCopiesNotDeleted(failed),
+      if (skipped > 0) context.l10n.duplicatesVerificationFailed,
     ].join('\n');
     _noticeIsError = failed > 0;
     _reload();
@@ -186,15 +235,14 @@ class _DuplicateReviewSheetState extends ConsumerState<DuplicateReviewSheet> {
 
   Future<void> _confirmAndDelete({
     required String message,
-    required List<IsrcDuplicateEntry> entries,
-    required List<IsrcDuplicateEntry> retainedEntries,
+    required DuplicateCleanupPlan plan,
   }) async {
-    if (_deleteActionInProgress || entries.isEmpty) return;
+    if (_deleteActionInProgress || plan.groups.isEmpty) return;
     setState(() => _deleteActionInProgress = true);
     try {
-      final confirmed = await _confirmDelete(message);
+      final confirmed = await _confirmDelete(message, plan);
       if (confirmed) {
-        await _deleteEntries(entries, retainedEntries: retainedEntries);
+        await _deleteEntries(plan);
       }
     } catch (error) {
       if (mounted) {
@@ -210,14 +258,13 @@ class _DuplicateReviewSheetState extends ConsumerState<DuplicateReviewSheet> {
   }
 
   Future<void> _keepBest(IsrcDuplicateGroup group) async {
-    final toDelete = group.entries.sublist(1);
+    final plan = buildKeepBestAllDuplicatePlan([group]);
     await _confirmAndDelete(
       message: context.l10n.duplicatesKeepBestMessage(
-        toDelete.length,
+        plan.entriesToDelete.length,
         group.entries.first.trackName,
       ),
-      entries: toDelete,
-      retainedEntries: [group.entries.first],
+      plan: plan,
     );
   }
 
@@ -228,8 +275,7 @@ class _DuplicateReviewSheetState extends ConsumerState<DuplicateReviewSheet> {
         plan.entriesToDelete.length,
         plan.groupCount,
       ),
-      entries: plan.entriesToDelete,
-      retainedEntries: plan.retainedEntries,
+      plan: plan,
     );
   }
 
@@ -239,13 +285,7 @@ class _DuplicateReviewSheetState extends ConsumerState<DuplicateReviewSheet> {
   ) async {
     await _confirmAndDelete(
       message: context.l10n.duplicatesDeleteCopyMessage(entry.trackName),
-      entries: [entry],
-      retainedEntries: group.entries
-          .where(
-            (candidate) =>
-                candidate.source != entry.source || candidate.id != entry.id,
-          )
-          .toList(growable: false),
+      plan: buildDeleteCopyPlan(group, entry),
     );
   }
 

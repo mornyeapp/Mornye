@@ -2311,6 +2311,26 @@
       }
     }
   },
+  "duplicatesKeep": "Keep",
+  "@duplicatesKeep": {
+    "description": "Label above the file paths the duplicate review will keep"
+  },
+  "duplicatesVerificationNote": "Deletion is permanent. Mornye skips a copy if it can’t confirm the match and play the audio in a remaining file.",
+  "@duplicatesVerificationNote": {
+    "description": "Safety notice above the list of files to keep and delete"
+  },
+  "duplicatesVerificationFailed": "Some files were left in place because Mornye couldn’t verify the match or read the remaining audio. Check folder access and try Find Moved Downloads.",
+  "@duplicatesVerificationFailed": {
+    "description": "Shown when the duplicate check cannot establish a safe remaining copy"
+  },
+  "duplicatesChecking": "Checking audio for track {current} of {total}…",
+  "@duplicatesChecking": {
+    "description": "Progress while verifying duplicate tracks",
+    "placeholders": {
+      "current": { "type": "int" },
+      "total": { "type": "int" }
+    }
+  },
   "duplicatesEmpty": "No duplicate tracks found.",
   "@duplicatesEmpty": {
     "description": "Shown when the duplicate review sheet finds nothing"
@@ -2323,7 +2343,7 @@
   "@duplicatesKeepBestAll": {
     "description": "Button that keeps the highest-quality copy in every duplicate group and deletes the rest"
   },
-  "duplicatesKeepBestAllMessage": "Keep the best copy of {groupCount} {groupCount, plural, =1{track} other{tracks}} and delete {count} lower-quality {count, plural, =1{copy} other{copies}}?\n\nThe deleted files will be removed from storage.",
+  "duplicatesKeepBestAllMessage": "Keep one copy of {groupCount} {groupCount, plural, =1{track} other{tracks}} and delete up to {count} other {count, plural, =1{copy} other{copies}}?",
   "@duplicatesKeepBestAllMessage": {
     "description": "Confirmation message for keeping the best copy across every duplicate group",
     "placeholders": {
@@ -2335,7 +2355,7 @@
       }
     }
   },
-  "duplicatesKeepBestMessage": "Delete {count} lower-quality copies of \"{trackName}\"?",
+  "duplicatesKeepBestMessage": "Delete up to {count} other {count, plural, =1{copy} other{copies}} of \"{trackName}\"?",
   "@duplicatesKeepBestMessage": {
     "description": "Confirmation message for the keep-best action",
     "placeholders": {
