@@ -119,6 +119,10 @@ fn read_metadata(
     if let Ok(quality) = quality {
         result.insert("sample_rate".into(), quality.sample_rate.into());
         result.insert("duration".into(), quality.duration.into());
+        // A bitrate extrapolation can be far off for variable bitrate audio.
+        if format == "aac" || (format == "mp3" && quality.total_samples == 0) {
+            result.insert("duration_estimated".into(), true.into());
+        }
         if format != "opus" {
             result.insert("bit_depth".into(), quality.bit_depth.into());
         }

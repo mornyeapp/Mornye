@@ -53,9 +53,12 @@ void main() {
     messenger.setMockMethodCallHandler(channel, (call) async {
       return switch (call.method) {
         'safStat' => jsonEncode({'exists': true, 'size': 100}),
-        'readAudioMetadata' ||
-        'readFileMetadata' ||
-        'getSafFileModTimes' => '{}',
+        'readAudioMetadata' => jsonEncode({
+          'duration': 190,
+          if ((call.arguments as Map)['file_path'].toString().endsWith('.opus'))
+            'duration_estimated': true,
+        }),
+        'readFileMetadata' || 'getSafFileModTimes' => '{}',
         'extractCoverToFile' => jsonEncode({'error': 'No cover'}),
         _ => null,
       };
@@ -151,7 +154,10 @@ void main() {
             expect(media.title, 'Song');
             expect(media.artist, 'Artist');
             expect(media.album, 'Album');
-            expect(media.duration, const Duration(seconds: 210));
+            expect(
+              media.duration,
+              Duration(seconds: format == 'flac' ? 190 : 210),
+            );
             expect(media.bitDepth, bitDepth);
             expect(media.sampleRate, sampleRate);
             expect(media.bitrate, bitrate);

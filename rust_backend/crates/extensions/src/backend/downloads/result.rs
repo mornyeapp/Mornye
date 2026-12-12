@@ -64,7 +64,12 @@ pub(super) fn success(
             result.get(key).cloned().unwrap_or(json!(0))
         };
     }
-    for key in ["lyrics_lrc", "decryption_key", "decryption"] {
+    for key in [
+        "actual_duration",
+        "lyrics_lrc",
+        "decryption_key",
+        "decryption",
+    ] {
         if let Some(value) = result.get(key) {
             response[key] = value.clone();
         }

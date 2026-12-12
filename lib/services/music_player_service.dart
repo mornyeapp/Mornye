@@ -3346,23 +3346,30 @@ class MusicPlayerHandler extends BaseAudioHandler
     }
   }
 
-  /// Resolves the real track duration when the initial metadata had none and
-  /// the duration-changed event did not fire, so the seek bar and total time
-  /// do not get stuck at 0:00.
+  /// A local file can differ from its catalog entry. The engine may have
+  /// reported its length during preparation, before source events were safe.
   Future<void> _ensureDurationKnown(PlayableMedia media, int generation) async {
     if (media.kind.isLive) return;
+    final verifyFile =
+        media.kind.isSong &&
+        !media.isNetwork &&
+        !isCueVirtualPath(media.source);
     for (var attempt = 0; attempt < 15; attempt++) {
       if (!_isCurrentPlayRequest(generation, media)) return;
       final current = mediaItem.value;
       final existing = current?.duration;
-      if (existing != null && existing > Duration.zero) return;
+      if (existing != null &&
+          existing > Duration.zero &&
+          (!verifyFile || existing != media.duration)) {
+        return;
+      }
 
       try {
         final d = await _player.getDuration();
         if (!_isCurrentPlayRequest(generation, media)) return;
         if (d != null && d > Duration.zero) {
           final item = mediaItem.value;
-          if (item != null) {
+          if (item != null && item.duration != d) {
             mediaItem.add(item.copyWith(duration: d));
           }
           return;

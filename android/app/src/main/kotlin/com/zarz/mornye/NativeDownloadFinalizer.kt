@@ -151,9 +151,11 @@ object NativeDownloadFinalizer {
                     finalizeMetadata(context, effectiveInput, state)
                 }
                 checkCancelled(shouldCancel)
+                val beforeHooks = state.filePath
                 timedStage("extension post-processing") {
                     runPostProcessing(context, effectiveInput, state, shouldCancel)
                 }
+                val redirectedByHook = beforeHooks != state.filePath && !isDeferredSafPublish(effectiveInput)
                 checkCancelled(shouldCancel)
                 try {
                     timedStage("automatic conversion") {
@@ -199,6 +201,20 @@ object NativeDownloadFinalizer {
                     android.util.Log.w(TAG, "Quality metadata refresh failed (non-fatal): ${e.message}")
                 }
                 qualityMetadataRefreshed = true
+                val expected = requestedDurationMs(effectiveInput) / 1000
+                val actual = result.optInt("actual_duration", 0)
+                if (NativeFinalizationPolicy.durationMismatch(expected, actual)) {
+                    // Only discard a new output we own. A hook may point at a
+                    // different file, and an existing download never enters here.
+                    val removed = !redirectedByHook && deleteFinalizerOwnedOutput(context, state.filePath)
+                    if (!removed) result.remove("duration_retry_exclude")
+                    result.put("success", false)
+                    result.put("error_type", "duration_mismatch")
+                    result.put("error", "Audio duration mismatch: expected ${expected}s, received ${actual}s")
+                    result.put("native_finalizer_cleaned_output", removed)
+                    result.remove("replaygain")
+                    return result
+                }
                 try {
                     finalizeQualityVariantFilename(context, effectiveInput, state)
                 } catch (e: Exception) {

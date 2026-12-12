@@ -151,6 +151,9 @@ internal fun NativeDownloadFinalizer.refreshFinalAudioQualityMetadata(context: C
     try {
         val metadata = parseObject(createCoreBackend(context).readFileMetadata(probePath, state.fileName))
         if (metadata.has("error")) return
+        if (!metadata.optBoolean("duration_estimated") && !metadata.optBoolean("isVideo")) {
+            optPositiveInt(metadata, "duration")?.let { result.put("actual_duration", it) }
+        }
 
         if (!metadata.optBoolean("metadataFromFilename", false) &&
             (metadata.has("audio_codec") || metadata.has("format") ||
@@ -224,20 +227,8 @@ private fun NativeDownloadFinalizer.supportsAudioMetadataProbe(filePath: String,
     val lowerPath = filePath.trim().lowercase(Locale.ROOT)
     val lowerName = fileName.trim().lowercase(Locale.ROOT)
     if (lowerPath.startsWith("content://")) return true
-    return lowerPath.endsWith(".flac") ||
-        lowerPath.endsWith(".m4a") ||
-        lowerPath.endsWith(".mp4") ||
-        lowerPath.endsWith(".aac") ||
-        lowerPath.endsWith(".mp3") ||
-        lowerPath.endsWith(".opus") ||
-        lowerPath.endsWith(".ogg") ||
-        lowerName.endsWith(".flac") ||
-        lowerName.endsWith(".m4a") ||
-        lowerName.endsWith(".mp4") ||
-        lowerName.endsWith(".aac") ||
-        lowerName.endsWith(".mp3") ||
-        lowerName.endsWith(".opus") ||
-        lowerName.endsWith(".ogg")
+    return listOf(".flac", ".m4a", ".mp4", ".aac", ".mp3", ".opus", ".ogg", ".wav", ".aif", ".aiff", ".aifc")
+        .any { lowerPath.endsWith(it) || lowerName.endsWith(it) }
 }
 
 internal fun NativeDownloadFinalizer.albumKey(input: NativeDownloadFinalizer.FinalizeInput): String {

@@ -44,7 +44,9 @@ internal fun NativeDownloadFinalizer.buildHistoryRow(input: NativeDownloadFinali
     values.put("total_tracks", positiveOrNull(result.optInt("total_tracks", 0), trackInt(input, "totalTracks", input.request.optInt("total_tracks", 0))))
     values.put("disc_number", positiveOrNull(result.optInt("disc_number", 0), trackInt(input, "discNumber", input.request.optInt("disc_number", 0))))
     values.put("total_discs", positiveOrNull(result.optInt("total_discs", 0), trackInt(input, "totalDiscs", input.request.optInt("total_discs", 0))))
-    values.put("duration", trackInt(input, "duration", input.request.optInt("duration_ms", 0) / 1000))
+    val duration = optPositiveInt(result, "actual_duration")
+        ?: trackInt(input, "duration", input.request.optInt("duration_ms", 0) / 1000)
+    values.put("duration", duration)
     values.put("release_date", normalizeOptional(resultString(input, "release_date").ifBlank { resultString(input, "date").ifBlank { trackString(input, "releaseDate", requestString(input, "release_date")) } }))
     values.put("quality", state.quality)
     state.bitDepth?.let { values.put("bit_depth", it) }

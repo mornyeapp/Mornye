@@ -1062,10 +1062,12 @@ class PlatformBridge {
     required DownloadRequestPayload payload,
     bool? useExtensions,
     bool? useFallback,
+    List<String>? durationRetryExclude,
   }) async {
     final routedPayload = payload.withStrategy(
       useExtensions: useExtensions,
       useFallback: useFallback,
+      durationRetryExclude: durationRetryExclude,
     );
     final response = await _invokeDownloadMethod(
       'downloadByStrategy',

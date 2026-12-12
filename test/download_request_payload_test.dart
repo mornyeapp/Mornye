@@ -148,11 +148,13 @@ void main() {
         autoConvertSmartDitherHighPass: true,
         useExtensions: false,
         useFallback: true,
+        durationRetryExclude: ['first-provider'],
       );
 
       final updated = payload.withStrategy(useExtensions: true);
 
       expect(updated.useExtensions, isTrue);
+      expect(updated.toJson()['duration_retry_exclude'], ['first-provider']);
       expect(updated.useFallback, isTrue);
       expect(updated.trackName, payload.trackName);
       expect(updated.albumFolderTemplate, payload.albumFolderTemplate);

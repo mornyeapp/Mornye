@@ -8,6 +8,16 @@ import org.junit.Test
 
 class NativeFinalizationPolicyTest {
     @Test
+    fun measuredDurationAllowsSmallDifferencesAndUnknownLengths() {
+        assertTrue(NativeFinalizationPolicy.durationMismatch(229, 190))
+        assertTrue(NativeFinalizationPolicy.durationMismatch(190, 229))
+        assertFalse(NativeFinalizationPolicy.durationMismatch(291, 288))
+        assertFalse(NativeFinalizationPolicy.durationMismatch(229, 219))
+        assertFalse(NativeFinalizationPolicy.durationMismatch(229, 0))
+        assertFalse(NativeFinalizationPolicy.durationMismatch(0, 229))
+    }
+
+    @Test
     fun metadataCoverUsesEnrichedResultBeforeTheOriginalThumbnail() {
         val fullSize = "https://example.test/cover/3000.jpg"
         val thumbnail = "https://example.test/cover/300.jpg"

@@ -11,6 +11,10 @@ import kotlin.math.roundToInt
  * finalizer's I/O-heavy orchestration.
  */
 internal object NativeFinalizationPolicy {
+    fun durationMismatch(expectedSeconds: Long, actualSeconds: Int): Boolean =
+        expectedSeconds > 0 && actualSeconds > 0 &&
+            kotlin.math.abs(expectedSeconds - actualSeconds) > 10
+
     fun durationMilliseconds(requestMilliseconds: Long, trackSeconds: Long): Long {
         if (requestMilliseconds > 0) return requestMilliseconds
         return trackSeconds.coerceIn(0, Long.MAX_VALUE / 1000) * 1000

@@ -514,7 +514,8 @@ class _TrackMetadataScreenState extends ConsumerState<TrackMetadataScreen>
       final needsDuration =
           resolvedDuration != null &&
           resolvedDuration > 0 &&
-          (duration == null || duration == 0);
+          resolvedDuration != duration &&
+          (metadata['duration_estimated'] != true || (duration ?? 0) == 0);
 
       // Resolve label/copyright from file when the model doesn't carry them
       // (e.g. local library items, or download history items without these fields).

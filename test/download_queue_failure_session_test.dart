@@ -118,6 +118,8 @@ void main() {
       final summaries = <String>[];
       final attempts = <String>[];
       final resetIds = <String>[];
+      final shortAudio = File('${directory.path}/short.flac');
+      final excluded = <Object?>[];
       messenger.setMockMethodCallHandler(paths, (_) async => directory.path);
       messenger.setMockMethodCallHandler(connectivity, (_) async => null);
       messenger.setMockMethodCallHandler(progress, (_) async => null);
@@ -151,6 +153,9 @@ void main() {
         return null;
       });
       messenger.setMockMethodCallHandler(backend, (call) async {
+        if (call.method == 'readFileMetadata') {
+          return {'duration': 142, 'audio_codec': 'flac'};
+        }
         if (call.method == 'resetDownloadCancel') {
           resetIds.add((call.arguments as Map)['item_id'] as String);
         }
@@ -158,6 +163,20 @@ void main() {
         final request = jsonDecode(call.arguments as String) as Map;
         final id = request['item_id'] as String;
         attempts.add(id);
+        // On manual retry the first provider's file can only be measured
+        // during finalization. The fallback must stay in this same job.
+        if (id == 'backend-failure' && resetIds.isNotEmpty) {
+          excluded.add(request['duration_retry_exclude']);
+          if (excluded.length == 1) {
+            await shortAudio.writeAsString('fixture');
+            return {
+              'success': true,
+              'service': 'example-provider',
+              'file_path': shortAudio.path,
+              'duration_retry_exclude': ['example-provider'],
+            };
+          }
+        }
         if (id == 'exception') {
           throw PlatformException(
             code: 'fixture',
@@ -252,10 +271,16 @@ void main() {
       await queue.retryItem('backend-failure');
       await finished.future.timeout(const Duration(seconds: 10));
       expect(resetIds, ['backend-failure']);
+      expect(excluded, [
+        null,
+        ['example-provider'],
+      ]);
+      expect(await shortAudio.exists(), isFalse);
       expect(attempts, [
         'backend-failure',
         'exception',
         'cancelled',
+        'backend-failure',
         'backend-failure',
       ]);
       expect(container.read(downloadQueueProvider).lookup.failedCount, 4);

@@ -25,7 +25,7 @@ use mornye_core::tags::{embed_flac_metadata, extract_cover};
 use mornye_providers::resolver::Check;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::collections::{BTreeMap, VecDeque};
 use std::io::{Read, Write};
 use std::path::Path;
 use std::sync::{Arc, mpsc};
@@ -184,7 +184,12 @@ impl Backend {
             request.service.trim()
         }
         .to_owned();
-        let preflight = self.preflight_download(&session_provider, lease.clone());
+        let excluded = request.duration_retry_exclude.clone().unwrap_or_default();
+        let preflight = if excluded.contains(&session_provider) {
+            Ok(false)
+        } else {
+            self.preflight_download(&session_provider, lease.clone())
+        };
         check()?;
         match preflight {
             Ok(true) => {
@@ -236,8 +241,9 @@ impl Backend {
         }
 
         if prepared == Some(false)
+            && excluded.is_empty()
             && let Some(response) =
-                self.download_verified_retry(&request, &selected, lease.clone())?
+                self.download_verified_retry(&request, &selected, &priority, lease.clone())?
         {
             return Ok(response);
         }
@@ -245,6 +251,7 @@ impl Backend {
         // A source catalog can explicitly prohibit replacing its recording.
         let mut source_availability = None;
         if !request.source.is_empty()
+            && !excluded.contains(&request.source)
             && selected != request.source
             && let Ok(manifest) = self.download_manifest(&request.source)
             && manifest.has_type("download_provider")
@@ -263,7 +270,7 @@ impl Backend {
         }
 
         let mut last = None;
-        let mut tried = BTreeSet::new();
+        let mut tried = excluded.clone();
         let mut attempts = VecDeque::new();
         if !request.source.is_empty() && selected == request.source {
             attempts.push_back((request.source.clone(), true));
@@ -287,6 +294,7 @@ impl Backend {
             };
             check()?;
             if id.is_empty()
+                || excluded.contains(&id)
                 || (!direct
                     && id != selected
                     && !self
@@ -372,7 +380,23 @@ impl Backend {
                 self.download_resolved(&attempt, &manifest, &availability, lease.clone())?;
             check()?;
             let response = match outcome {
-                DownloadOutcome::Final(response) => return Ok(response),
+                DownloadOutcome::Final(mut response) => {
+                    // A platform may only learn the duration after decoding.
+                    // Resume with the same fallback policy and no repeated attempts.
+                    if response["success"] == true
+                        && response["already_exists"] != true
+                        && request.use_fallback
+                        && !stop
+                        && !(direct && manifest.stops_provider_fallback())
+                        && (attempts.iter().any(|(id, _)| !tried.contains(id))
+                            || fallback
+                                .as_ref()
+                                .is_some_and(|ids| ids.iter().any(|id| !tried.contains(id))))
+                    {
+                        response["duration_retry_exclude"] = json!(tried);
+                    }
+                    return Ok(response);
+                }
                 DownloadOutcome::Retry(response) => response,
             };
             let message = text(&response, "error");
@@ -445,6 +469,7 @@ impl Backend {
         &self,
         request: &DownloadRequest,
         selected: &str,
+        priority: &[String],
         lease: Arc<RequestLease>,
     ) -> Result<Option<Value>, String> {
         if selected.is_empty()
@@ -492,7 +517,19 @@ impl Backend {
         let outcome = self.download_resolved(&attempt, &manifest, &availability, lease.clone())?;
         lease.check_active().map_err(|error| error.to_string())?;
         let response = match outcome {
-            DownloadOutcome::Final(response) => return Ok(Some(response)),
+            DownloadOutcome::Final(mut response) => {
+                if response["success"] == true
+                    && response["already_exists"] != true
+                    && request.use_fallback
+                    && availability["skip_fallback"] != true
+                    && !(direct && manifest.stops_provider_fallback())
+                    && priority.iter().any(|id| id != selected)
+                    && matches!(self.account_download_enabled(selected), Ok(false))
+                {
+                    response["duration_retry_exclude"] = json!([selected]);
+                }
+                return Ok(Some(response));
+            }
             DownloadOutcome::Retry(response) => response,
         };
         let message = text(&response, "error");
@@ -879,6 +916,18 @@ impl Backend {
         if already_exists {
             return success(request, &result, &returned, true, manifest, &check)
                 .map(DownloadOutcome::Final);
+        }
+        let expected = request.duration_ms / 1000;
+        if expected > 0
+            && let Some(actual) = result["actual_duration"].as_i64()
+            && expected.abs_diff(actual) > 10
+        {
+            return Ok(DownloadOutcome::Retry(failure(
+                &manifest.name,
+                &format!("Audio duration mismatch: expected {expected}s, received {actual}s"),
+                "not_found",
+                0,
+            )));
         }
         let mut response = success(request, &result, &path, false, manifest, &check)?;
         if text(&response, "actual_extension") == ".flac" && container != "flac" {

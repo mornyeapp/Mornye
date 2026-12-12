@@ -153,6 +153,7 @@ fn untagged_adts_aac_is_read_from_its_frames() {
     assert_eq!(metadata["format"], "aac");
     assert_eq!(metadata["sampleRate"], 44_100);
     assert_eq!(metadata["duration"], 10);
+    assert_eq!(metadata["duration_estimated"], true);
     assert_eq!(metadata["bitrate"], 127);
 }
 
@@ -307,6 +308,19 @@ fn mp3_bitrate_leaves_out_tags_after_the_frames() {
     assert_eq!(metadata["bitrate"], expected);
     let details = read_file_metadata(&mut Cursor::new(&data), "song.mp3", "", &|| Ok(())).unwrap();
     assert_eq!(details["bitrate"], expected);
+    assert_eq!(details["duration"], 10);
+    assert!(details.get("duration_estimated").is_none());
+    assert!(metadata.get("duration_estimated").is_none());
+}
+
+#[test]
+fn mp3_without_frame_counts_reports_an_estimate() {
+    let mut data = vec![0; 160_000];
+    data[..4].copy_from_slice(&[0xff, 0xfb, 0x90, 0x00]);
+    let metadata = scan(&data, "song.mp3");
+    let details = read_file_metadata(&mut Cursor::new(&data), "song.mp3", "", &|| Ok(())).unwrap();
+    assert_eq!(metadata["duration_estimated"], true);
+    assert_eq!(details["duration_estimated"], true);
 }
 
 #[test]

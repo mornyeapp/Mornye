@@ -3,6 +3,36 @@ import 'package:mornye/utils/audio_format_utils.dart';
 import 'package:mornye/utils/file_access.dart';
 import 'package:mornye/utils/int_utils.dart';
 
+/// Only trust lengths from the container or frame counts. A bitrate estimate
+/// for variable-rate audio can differ substantially from the actual runtime.
+int? measuredAudioDuration(Map<String, dynamic>? metadata) {
+  if (metadata == null ||
+      metadata['error'] != null ||
+      metadata['duration_estimated'] == true ||
+      metadata['isVideo'] == true) {
+    return null;
+  }
+  return readPositiveInt(metadata['duration']);
+}
+
+class DownloadDurationMismatch implements Exception {
+  const DownloadDurationMismatch(this.expected, this.actual);
+
+  final int expected;
+  final int actual;
+
+  @override
+  String toString() =>
+      'Audio duration mismatch: expected ${expected}s, received ${actual}s';
+}
+
+void checkDownloadDuration(int expected, Map<String, dynamic>? metadata) {
+  final measured = measuredAudioDuration(metadata);
+  if (expected > 0 && measured != null && (expected - measured).abs() > 10) {
+    throw DownloadDurationMismatch(expected, measured);
+  }
+}
+
 typedef DownloadCompletionAudio = ({
   String quality,
   int? bitDepth,
@@ -40,6 +70,10 @@ Future<DownloadCompletionAudio> resolveDownloadCompletionAudio({
         '.mp3',
         '.opus',
         '.ogg',
+        '.wav',
+        '.aif',
+        '.aiff',
+        '.aifc',
       ].any(lowerPath.endsWith)) {
     try {
       final probed = metadata != null && metadata['error'] == null

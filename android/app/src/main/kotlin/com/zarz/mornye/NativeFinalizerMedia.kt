@@ -207,7 +207,7 @@ internal fun NativeDownloadFinalizer.resolveLyricsLrc(context: Context, input: N
                 trackName,
                 artistName,
                 "",
-                lyricsDurationMs(input),
+                requestedDurationMs(input),
             )
         }
         if (fetched.isNotEmpty()) {
@@ -220,7 +220,7 @@ internal fun NativeDownloadFinalizer.resolveLyricsLrc(context: Context, input: N
     }
 }
 
-internal fun NativeDownloadFinalizer.lyricsDurationMs(input: NativeDownloadFinalizer.FinalizeInput): Long {
+internal fun NativeDownloadFinalizer.requestedDurationMs(input: NativeDownloadFinalizer.FinalizeInput): Long {
     val requestDuration = input.request.optLong("duration_ms", 0L)
     val trackDuration = trackInt(input, "duration", 0).toLong()
     return NativeFinalizationPolicy.durationMilliseconds(requestDuration, trackDuration)

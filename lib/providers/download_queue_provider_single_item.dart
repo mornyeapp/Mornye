@@ -116,9 +116,11 @@ class _DownloadRun {
   String? copyright;
 
   late DownloadResult result;
+  List<String> durationRetryExclude = const [];
 
   String? filePath;
   bool wasExisting = false;
+  bool redirectedByHook = false;
   String actualQuality = '';
   String? resultOutputExt;
   bool shouldPreserveNativeM4a = false;
@@ -254,27 +256,54 @@ class _DownloadRun {
         copyright = extendedMetadata.copyright;
       }
 
-      final resultFilePath = result.filePath;
-      final resultFileToCleanup = (resultFilePath != null && result.success)
-          ? resultFilePath
-          : null;
-      if (await _shouldAbort(
-        'after result',
-        deleteFileOnAbort: resultFileToCleanup,
-      )) {
-        return;
-      }
-
-      if (result.success) {
+      final requestedTrack = trackToDownload;
+      final requestedDirectory = effectiveOutputDir;
+      while (result.success) {
+        if (await _shouldAbort(
+          'after result',
+          deleteFileOnAbort: result.alreadyExists ? null : result.filePath,
+        )) {
+          return;
+        }
         final resolvedDirectory = result.resolvedSafDirectory;
         if (effectiveSafMode && resolvedDirectory != null) {
           effectiveOutputDir = n._sanitizeSafRelativeDir(resolvedDirectory);
           _log.d('Resolved output dir: $effectiveOutputDir');
         }
-        if (!await _handleDownloadSuccess()) return;
-      } else {
-        if (!await _handleBackendFailure()) return;
+        try {
+          if (!await _handleDownloadSuccess()) return;
+          break;
+        } on DownloadDurationMismatch catch (error) {
+          n._purgeAlbumRgEntry(trackToDownload);
+          _log.w('${result.service}: $error');
+          final excluded = result['duration_retry_exclude'];
+          if (wasExisting || redirectedByHook || !await deleteFile(filePath)) {
+            rethrow;
+          }
+          if (!n.state.autoFallback ||
+              excluded is! List ||
+              excluded.length <= durationRetryExclude.length ||
+              !excluded.contains(result.service)) {
+            n._recordFailedDownload(
+              item.id,
+              error: error.toString(),
+              errorType: DownloadErrorType.notFound,
+              service: result.service,
+            );
+            return;
+          }
+          if (await _shouldAbort('before duration fallback')) return;
+          durationRetryExclude = excluded.cast<String>();
+          trackToDownload = requestedTrack;
+          effectiveOutputDir = requestedDirectory;
+          finalSafFileName = null;
+          probedFinalMetadata = null;
+          fakeHiResChecked = false;
+          n.updateItemStatus(item.id, DownloadStatus.downloading, progress: 0);
+          if (!await _downloadAndMaybeFallback()) return;
+        }
       }
+      if (!result.success && !await _handleBackendFailure()) return;
 
       n._downloadCount++;
       // The HTTP pool expires idle connections itself. Keep warm connections
@@ -550,6 +579,7 @@ class _DownloadRun {
         payload: payload,
         useExtensions: shouldUseExtensions,
         useFallback: shouldUseFallback,
+        durationRetryExclude: durationRetryExclude,
       ),
     );
   }
@@ -633,6 +663,7 @@ class _DownloadRun {
     }
 
     wasExisting = result.alreadyExists;
+    redirectedByHook = false;
     _log.i('Download completed (existing=$wasExisting)');
 
     final actualBitDepth = result.actualBitDepth;
@@ -699,7 +730,7 @@ class _DownloadRun {
 
     if (await _shouldAbort(
       'during finalization',
-      deleteFileOnAbort: filePath,
+      deleteFileOnAbort: wasExisting ? null : filePath,
     )) {
       return false;
     }
@@ -735,6 +766,9 @@ class _DownloadRun {
         item.id,
       );
       if (postProcessedPath != null && postProcessedPath.isNotEmpty) {
+        probedFinalMetadata = null;
+        redirectedByHook =
+            !deferredSafPublish && postProcessedPath != hookInput;
         if (deferredSafPublish && postProcessedPath != hookInput) {
           final output = File(postProcessedPath);
           if (!await output.exists() || await output.length() <= 0) {
@@ -792,6 +826,21 @@ class _DownloadRun {
     stageCompleted('automatic conversion');
 
     final variantInput = filePath;
+    // Encrypted downloads may only become measurable after conversion.
+    // Reuse this probe for naming, SAF publication and the history row.
+    if (variantInput != null && !wasExisting) {
+      final audio = await resolveDownloadCompletionAudio(
+        result: result,
+        filePath: variantInput,
+        fileName: finalSafFileName ?? result.fileName,
+        quality: actualQuality,
+        metadata: probedFinalMetadata,
+        readMetadata: PlatformBridge.readFileMetadata,
+        debug: _log.d,
+      );
+      probedFinalMetadata = audio.metadata;
+      checkDownloadDuration(requestTrack.duration, probedFinalMetadata);
+    }
     if (variantInput != null && item.preserveQualityVariant) {
       final variantOutcome = await n._finalizeQualityVariantFilename(
         item: item,
@@ -801,6 +850,7 @@ class _DownloadRun {
         downloadTreeUri: settings.downloadTreeUri,
         safRelativeDir: effectiveOutputDir,
         fileName: finalSafFileName ?? safFileName,
+        metadata: probedFinalMetadata,
         collisionOnly: qualityVariantCollisionOnly,
       );
       filePath = variantOutcome.filePath;
@@ -1157,6 +1207,9 @@ class _DownloadRun {
     result['file_name'] = publishedName;
     result['saf_deferred_published'] = true;
     if (alreadyExists) {
+      // The winning document may differ from the discarded staging file.
+      probedFinalMetadata = null;
+      result.remove('actual_duration');
       result['already_exists'] = true;
       result['message'] = 'File already exists';
     }
@@ -1607,6 +1660,8 @@ class _DownloadRun {
       );
       actualQuality = audio.quality;
       probedFinalMetadata = audio.metadata;
+      final duration = measuredAudioDuration(audio.metadata);
+      if (duration != null) result['actual_duration'] = duration;
       final backendGenre = result['genre'] as String?;
       final backendLabel = result['label'] as String?;
       final backendCopyright = result['copyright'] as String?;

@@ -6493,6 +6493,24 @@ void main() {
     );
   });
 
+  test(
+    'a local file replaces a stale catalog duration after preparation',
+    () async {
+      final handler = await _runtime().initialize();
+      await handler.setQueueAndPlay([
+        const PlayableMedia(
+          id: 'one',
+          source: '/one.flac',
+          title: 'One',
+          artist: 'Artist',
+          duration: Duration(seconds: 98),
+        ),
+      ]);
+      await _settle();
+      expect(handler.mediaItem.value?.duration, const Duration(seconds: 60));
+    },
+  );
+
   test('a duration the song already has publishes nothing again', () async {
     final deck = _DurationDeck();
     var created = 0;
