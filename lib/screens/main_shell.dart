@@ -20,6 +20,7 @@ import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/network_upload_provider.dart';
 import 'package:mornye/providers/media_kinds_wiring.dart' show podcastFeedLink;
 import 'package:mornye/providers/podcast_provider.dart';
+import 'package:mornye/providers/playlist_sync_provider.dart';
 import 'package:mornye/screens/podcasts/podcast_show_screen.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/playback_notification_provider.dart';
@@ -356,6 +357,7 @@ class _MainShellState extends ConsumerState<MainShell>
       unawaited(
         ref.read(extensionAutoUpdateProvider.notifier).checkAfterStartup(),
       );
+      unawaited(ref.read(playlistSyncProvider.notifier).checkAfterStartup());
       if (ref.read(settingsProvider).usesBuiltInPlayer) {
         unawaited(() async {
           // Feeds wait behind the extensions, and refresh without them too.
@@ -430,6 +432,7 @@ class _MainShellState extends ConsumerState<MainShell>
     if (state == AppLifecycleState.resumed && _initialSafRepairComplete) {
       unawaited(_repairSafAccessIfNeeded());
       unawaited(ref.read(extensionAutoUpdateProvider.notifier).checkOnResume());
+      unawaited(ref.read(playlistSyncProvider.notifier).checkOnResume());
       if (ref.read(settingsProvider).usesBuiltInPlayer) {
         unawaited(ref.read(podcastRefresherProvider).checkOnResume());
       }

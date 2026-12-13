@@ -1,0 +1,429 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:mornye/models/external_playlist.dart';
+import 'package:mornye/models/track.dart';
+import 'package:mornye/providers/extension_provider.dart';
+import 'package:mornye/providers/library_collections_provider.dart';
+import 'package:mornye/providers/playlist_sync_provider.dart';
+import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/services/external_playlist_store.dart';
+import 'package:mornye/services/library_collections_database.dart';
+
+import 'support/fixed_settings.dart';
+import 'support/link_sync_support.dart';
+
+const _catalog = Extension(
+  id: 'catalog',
+  name: 'catalog',
+  displayName: 'Catalog',
+  version: '1',
+  description: '',
+  enabled: true,
+  status: 'loaded',
+  hasMetadataProvider: true,
+);
+
+class _Extensions extends ExtensionNotifier {
+  Completer<void>? _gate;
+  int _starts = 0;
+  @override
+  ExtensionState build() => const ExtensionState(extensions: [_catalog]);
+  @override
+  Future<void> ensureInitialized() async {
+    _starts++;
+    await _gate?.future;
+    state = state.copyWith(isInitialized: true);
+  }
+}
+
+Track _song(String id, {String? isrc, String source = 'catalog'}) => Track(
+  id: id,
+  name: 'Song $id',
+  source: source,
+  artistName: 'Band',
+  albumName: 'Record',
+  duration: 180,
+  isrc: isrc,
+);
+
+ExternalPlaylist _remote(List<Track> tracks, {String id = 'mix'}) =>
+    ExternalPlaylist(
+      providerId: 'catalog',
+      providerName: 'Catalog',
+      remoteId: id,
+      name: 'Road trip',
+      tracks: tracks,
+    );
+
+void main() {
+  final messenger =
+      TestWidgetsFlutterBinding.ensureInitialized().defaultBinaryMessenger;
+  const channel = MethodChannel('com.zarz.mornye/backend');
+  late Database db;
+  late ProviderContainer container;
+  late LibraryCollectionsNotifier collections;
+  late PlaylistSyncNotifier sync;
+  late _Extensions extensions;
+  late String local;
+  late DateTime clock;
+  late List<String> remote;
+  late int fetches;
+  late String path;
+  Completer<void>? started;
+  Completer<void>? release;
+  Object? failure;
+
+  Future<void> open() async {
+    db = await LibraryCollectionsDatabase.openWithFactory(
+      databaseFactoryFfi,
+      path,
+    );
+    extensions = _Extensions();
+    container = ProviderContainer(
+      overrides: [
+        libraryCollectionsDatabaseProvider.overrideWithValue(
+          LibraryCollectionsDatabase.withDatabase(db),
+        ),
+        extensionProvider.overrideWith(() => extensions),
+        settingsProvider.overrideWith(FixedSettingsNotifier.new),
+        playlistSyncProvider.overrideWith(
+          () => PlaylistSyncNotifier(clock: () => clock),
+        ),
+      ],
+    );
+    sync = container.read(playlistSyncProvider.notifier);
+    collections = container.read(libraryCollectionsProvider.notifier);
+    await collections.ensureLoaded();
+  }
+
+  Future<void> close() async {
+    container.dispose();
+    await db.close();
+  }
+
+  Future<ExternalPlaylistLink> link() async =>
+      (await readExternalPlaylistLinks(db))[local]!;
+  UserPlaylistCollection playlist() =>
+      container.read(libraryCollectionsProvider).playlistById(local)!;
+  List<String> ids() => playlist().tracks.map((e) => e.track.id).toList();
+  Future<int> refresh() async => sync.sync(await link());
+  void hold() {
+    started = Completer<void>();
+    release = Completer<void>();
+  }
+
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({});
+    sqfliteFfiInit();
+    clock = DateTime(2026);
+    remote = ['a', 'b', 'c'];
+    fetches = 0;
+    started = null;
+    release = null;
+    failure = null;
+    path = '${(await linkSyncTempDirectory()).path}/library_collections.db';
+    await open();
+    addTearDown(close);
+    local = await collections.createPlaylist('My mix');
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'findURLHandler') return 'catalog';
+      if (call.method == 'handleURLWithExtension') {
+        return {
+          'type': 'playlist',
+          'extension_id': 'catalog',
+          'name': 'Road trip',
+        };
+      }
+      if (call.method != 'getProviderMetadata') return null;
+      fetches++;
+      if (started != null && !started!.isCompleted) started!.complete();
+      await release?.future;
+      if (failure case final error?) throw error;
+      return {
+        'playlist_info': {
+          'id': (call.arguments as Map)['resource_id'],
+          'provider_id': 'catalog',
+          'name': 'Road trip',
+          'tracks_complete': true,
+        },
+        'track_list': [
+          for (final id in remote) {'id': id, 'name': 'Song $id'},
+        ],
+      };
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+  });
+
+  test(
+    'preview, link, restart, append and respect local and remote removals',
+    () async {
+      final preview = await sync.preview(
+        'https://example.org/playlist/mix?si=private',
+      );
+      expect(await readExternalPlaylistLinks(db), isEmpty);
+      expect(await sync.link(local, preview), 3);
+      expect(ids(), ['a', 'b', 'c']);
+      expect((await link()).remoteId, 'mix');
+      expect(
+        (await db.query('external_playlist_links')).toString(),
+        isNot(contains('private')),
+      );
+      expect(await refresh(), 0);
+      await collections.removeTracksFromPlaylist(local, ['catalog:b']);
+      await close();
+      await open();
+      expect(playlist().tracksLoaded, isFalse);
+      remote.add('d');
+      await sync.checkAfterStartup();
+      expect(playlist().tracksLoaded, isFalse);
+      expect(playlist().trackCount, 3);
+      await collections.ensurePlaylistLoaded(local);
+      expect(ids(), ['a', 'c', 'd']);
+      remote = ['d'];
+      expect(await refresh(), 0);
+      remote = ['b', 'a', 'd', 'e'];
+      expect(await refresh(), 1);
+      expect(ids(), ['a', 'c', 'd', 'e']);
+      await collections.unlinkExternalPlaylist(await link());
+      expect(await readExternalPlaylistLinks(db), isEmpty);
+      expect(ids(), ['a', 'c', 'd', 'e']);
+      // Explicit relinking starts a new history.
+      expect(
+        await collections.applyExternalPlaylist(local, _remote([_song('b')])),
+        1,
+      );
+      await collections.deletePlaylists([local]);
+      expect(await readExternalPlaylistLinks(db), isEmpty);
+      expect(await db.query('playlist_tracks'), isEmpty);
+    },
+  );
+
+  test(
+    'overlap, cross-provider ISRC and repeated occurrences survive reorder',
+    () async {
+      await collections.addTracksToPlaylist(local, [
+        _song('local', isrc: ' AB12 ', source: 'device'),
+        _song('other'),
+      ]);
+      final a = _song('a', isrc: 'ab12');
+      final b = _song('b');
+      final tracks = [a, b, a, b];
+      expect(
+        await collections.applyExternalPlaylist(local, _remote(tracks)),
+        3,
+      );
+      expect(ids(), ['local', 'other', 'b', 'a', 'b']);
+      expect(
+        playlist().trackKeys,
+        containsAll([
+          'isrc:AB12',
+          'occurrence:2:isrc:AB12',
+          'occurrence:2:catalog:b',
+        ]),
+      );
+      await collections.removeTracksFromPlaylist(local, [
+        'occurrence:2:catalog:b',
+      ]);
+      await collections.reorderPlaylistTracks(
+        local,
+        playlist().tracks.reversed.map((e) => e.key).toList(),
+      );
+      expect(
+        await collections.applyExternalPlaylist(
+          local,
+          _remote([...tracks, b]),
+          previous: await link(),
+        ),
+        1,
+      );
+      expect(ids(), ['a', 'b', 'other', 'local', 'b']);
+      expect(playlist().tracks.last.key, 'occurrence:3:catalog:b');
+      expect(
+        await collections.applyExternalPlaylist(
+          local,
+          _remote([_song('a'), b, b, b]),
+          previous: await link(),
+        ),
+        0,
+      );
+    },
+  );
+
+  test('empty link, failed append and retry are atomic', () async {
+    expect(await collections.applyExternalPlaylist(local, _remote([])), 0);
+    final initial = await link();
+    await db.execute(
+      "CREATE TRIGGER fail BEFORE INSERT ON playlist_tracks WHEN new.track_key='catalog:b' BEGIN SELECT RAISE(ABORT,'disk full'); END",
+    );
+    await expectLater(refresh(), throwsA(PlaylistSyncFailure.storage));
+    expect((await link()).revision, initial.revision);
+    expect(ids(), isEmpty);
+    expect(await db.query('playlist_tracks'), isEmpty);
+    await db.execute('DROP TRIGGER fail');
+    failure = PlatformException(code: '429');
+    await expectLater(refresh(), throwsA(PlaylistSyncFailure.rateLimited));
+    expect((await link()).revision, initial.revision);
+    failure = null;
+    expect(await refresh(), 3);
+    expect((await link()).revision, isNot(initial.revision));
+    expect(ids(), remote);
+  });
+
+  test(
+    'startup waits for extensions, shares work and throttles only automatic checks',
+    () async {
+      await collections.applyExternalPlaylist(local, _remote([]));
+      final current = await link();
+      extensions._gate = Completer<void>();
+      final first = sync.checkAfterStartup();
+      expect(sync.checkAfterStartup(), same(first));
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(fetches, 0);
+      hold();
+      extensions._gate!.complete();
+      await started!.future;
+      final manual = sync.sync(current);
+      expect(sync.sync(current), same(manual));
+      // The pending network request never occupies the collection mutation queue.
+      await collections.renamePlaylist(local, 'Renamed');
+      await collections.addTrackToPlaylist(local, _song('manual'));
+      release!.complete();
+      expect(await manual, 3);
+      await first;
+      expect(fetches, 1);
+      expect(ids(), ['manual', ...remote]);
+      expect(playlist().name, 'Renamed');
+      await sync.checkOnResume();
+      expect(fetches, 1);
+      expect(await refresh(), 0);
+      clock = clock.add(PlaylistSyncNotifier.cooldown);
+      await Future.wait([sync.checkOnResume(), sync.checkOnResume()]);
+      expect(fetches, 3);
+    },
+  );
+
+  test(
+    'no links need no extension initialization and a cold launch ignores prior cooldown',
+    () async {
+      await sync.checkAfterStartup();
+      expect(extensions._starts, 0);
+      await collections.applyExternalPlaylist(local, _remote([]));
+      await close();
+      await open();
+      await sync.checkAfterStartup();
+      expect(fetches, 1);
+      await close();
+      await open();
+      await sync.checkAfterStartup();
+      expect(fetches, 2);
+    },
+  );
+
+  for (final operation in ['unlink', 'relink', 'delete']) {
+    test('a late response is discarded after $operation', () async {
+      await collections.applyExternalPlaylist(local, _remote([]));
+      hold();
+      final pending = refresh();
+      await started!.future;
+      if (operation == 'delete') {
+        await collections.deletePlaylists([local]);
+      } else {
+        await collections.unlinkExternalPlaylist(await link());
+        if (operation == 'relink') {
+          await collections.applyExternalPlaylist(
+            local,
+            _remote([_song('other')]),
+          );
+        }
+      }
+      release!.complete();
+      await expectLater(pending, throwsA(PlaylistSyncFailure.changed));
+      if (operation == 'relink') {
+        expect(ids(), ['other']);
+      } else {
+        expect(await readExternalPlaylistLinks(db), isEmpty);
+        expect(await db.query('playlist_tracks'), isEmpty);
+      }
+    });
+  }
+
+  test(
+    'a failed provider cannot block later playlists or open authentication on startup',
+    () async {
+      await collections.applyExternalPlaylist(local, _remote([]));
+      final second = await collections.createPlaylist('Second');
+      await collections.applyExternalPlaylist(
+        second,
+        _remote([], id: 'another'),
+      );
+      failure = PlatformException(code: 'VERIFY_REQUIRED');
+      hold();
+      final pending = sync.checkAfterStartup();
+      await started!.future;
+      expect(fetches, 1);
+      release!.complete();
+      await pending;
+      expect(fetches, 2);
+      expect(
+        container.read(playlistSyncProvider).values.map((e) => e.error),
+        everyElement(PlaylistSyncFailure.verification),
+      );
+      expect(ids(), isEmpty);
+      failure = null;
+      expect(await refresh(), 3);
+    },
+  );
+
+  test(
+    'large imports stay lazy after restart and survive as ordinary backup entries',
+    () async {
+      remote = List.generate(2200, (i) => 'song-$i');
+      await collections.applyExternalPlaylist(local, _remote([_song('first')]));
+      await close();
+      await open();
+      expect(await refresh(), 2200);
+      expect(playlist().tracksLoaded, isFalse);
+      expect(playlist().trackCount, 2201);
+      expect(await refresh(), 0);
+      await collections.ensurePlaylistLoaded(local);
+      expect(ids(), ['first', ...remote]);
+      final backup = await collections.exportCollectionsJson();
+      expect(backup, isNot(contains('Road trip')));
+      expect(backup, isNot(contains((await link()).revision)));
+      await LibraryCollectionsDatabase.replaceDatabaseFromBackup(
+        db,
+        jsonDecode(backup) as Map<String, dynamic>,
+      );
+      expect(await readExternalPlaylistLinks(db), isEmpty);
+      expect(
+        await db.query('playlist_tracks', columns: ['track_key']),
+        hasLength(2201),
+      );
+    },
+  );
+
+  test(
+    'a v3 database upgrades with playlist, cover and track intact',
+    () async {
+      await collections.addTrackToPlaylist(local, _song('kept'));
+      await db.update('playlists', {'cover_image_path': 'cover.jpg'});
+      await db.execute('DROP TABLE external_playlist_links');
+      await db.execute('PRAGMA user_version = 3');
+      await close();
+      await open();
+      expect(await db.getVersion(), 4);
+      expect(await readExternalPlaylistLinks(db), isEmpty);
+      await collections.applyExternalPlaylist(local, _remote([_song('new')]));
+      await collections.ensurePlaylistLoaded(local);
+      expect(ids(), ['kept', 'new']);
+      expect(playlist().coverImagePath, 'cover.jpg');
+      expect(await db.rawQuery('PRAGMA foreign_key_check'), isEmpty);
+    },
+  );
+}
