@@ -24,6 +24,7 @@ class PreparedCollectionTrackBatch {
     required this.rows,
     this.rowsPath,
     this.inputDirectory,
+    this.observed,
   });
 
   final List<CollectionTrackEntry> entries;
@@ -31,6 +32,7 @@ class PreparedCollectionTrackBatch {
   final List<Map<String, String>> rows;
   final String? rowsPath;
   final String? inputDirectory;
+  final String? observed;
 
   Future<void> dispose() async {
     final directory = inputDirectory;
@@ -45,6 +47,7 @@ Future<PreparedCollectionTrackBatch> prepareCollectionTrackBatch({
   required Set<String> existingKeys,
   required DateTime addedAt,
   bool preserveOccurrences = false,
+  String? previousObservations,
   bool? useNative,
   Directory? temporaryDirectory,
 }) async {
@@ -58,13 +61,15 @@ Future<PreparedCollectionTrackBatch> prepareCollectionTrackBatch({
         )).path;
   }
   try {
-    if (snapshot.length < _workerThreshold) {
+    if (snapshot.length < _workerThreshold &&
+        (previousObservations?.length ?? 0) < 64 * 1024) {
       return _prepare(
         snapshot,
         existingKeys,
         addedAt,
         inputDirectory,
         preserveOccurrences,
+        previousObservations,
       );
     }
     return await Isolate.run(
@@ -74,6 +79,7 @@ Future<PreparedCollectionTrackBatch> prepareCollectionTrackBatch({
         addedAt,
         inputDirectory,
         preserveOccurrences,
+        previousObservations,
       ),
     );
   } catch (_) {
@@ -88,16 +94,47 @@ PreparedCollectionTrackBatch _prepare(
   DateTime addedAt,
   String? inputDirectory,
   bool preserveOccurrences,
+  String? previousObservations,
 ) {
+  // Keep the high-water mark of each remote occurrence, including those
+  // already present locally. A removal (even followed by a remote re-add)
+  // never resurrects that occurrence. Unlinking resets this history.
+  final observed = previousObservations == null
+      ? null
+      : (jsonDecode(previousObservations) as List).cast<String>().toSet();
+  final previousCount = observed?.length;
+  final sourceCounts = <String, int>{};
   final keys = <String>{};
   final entries = <CollectionTrackEntry>[];
   var duplicates = 0;
-  final importKeys = preserveOccurrences
+  final importKeys = preserveOccurrences || observed != null
       ? playlistImportKeys(tracks).iterator
       : null;
   for (final track in tracks) {
     importKeys?.moveNext();
     final key = importKeys?.current ?? trackCollectionKey(track);
+    if (observed != null) {
+      // An extension can gain or lose ISRC data across releases. Remember
+      // the provider identity too, using its own occurrence count.
+      final sourceKey = libraryTrackCollectionKey(
+        id: track.id,
+        source: track.source,
+      );
+      final count = sourceCounts.update(
+        sourceKey,
+        (n) => n + 1,
+        ifAbsent: () => 1,
+      );
+      final alias = count == 1 ? sourceKey : 'occurrence:$count:$sourceKey';
+      final seen = observed.contains(key) || observed.contains(alias);
+      observed
+        ..add(key)
+        ..add(alias);
+      if (seen || existingKeys.contains(alias)) {
+        duplicates++;
+        continue;
+      }
+    }
     if (existingKeys.contains(key) || !keys.add(key)) {
       duplicates++;
     } else {
@@ -142,6 +179,9 @@ PreparedCollectionTrackBatch _prepare(
     rows: rows,
     rowsPath: rowsPath,
     inputDirectory: inputDirectory,
+    observed: observed == null || observed.length == previousCount
+        ? previousObservations
+        : jsonEncode(observed.toList()),
   );
 }
 
@@ -153,11 +193,13 @@ Future<void> publishPlaylistBatch({
   required String updatedAt,
   required String rowsPath,
   required int expectedCount,
+  Future<void> Function(Transaction)? beforeWrite,
   Future<Map<String, dynamic>> Function(Map<String, dynamic>)? nativeJobRunner,
   Directory? temporaryDirectory,
 }) => _publishTrackBatch(
   database: database,
   playlistId: playlistId,
+  beforeWrite: beforeWrite,
   updatedAt: updatedAt,
   rowsPath: rowsPath,
   expectedCount: expectedCount,
@@ -188,6 +230,7 @@ Future<void> _publishTrackBatch({
   required String updatedAt,
   required String rowsPath,
   required int expectedCount,
+  Future<void> Function(Transaction)? beforeWrite,
   required Future<Map<String, dynamic>> Function(Map<String, dynamic>)?
   nativeJobRunner,
   required Directory? temporaryDirectory,
@@ -217,6 +260,7 @@ Future<void> _publishTrackBatch({
     var committed = false;
     try {
       await sqlite.transactionWithBusyRetry(database, (txn) async {
+        await beforeWrite?.call(txn);
         if (playlistId == null) {
           await txn.execute(
             'INSERT OR REPLACE INTO main.loved_tracks '
@@ -227,8 +271,10 @@ Future<void> _publishTrackBatch({
           );
           return;
         }
+        // Sync must roll back on a conflicting external writer.
+        final insert = beforeWrite == null ? 'INSERT OR REPLACE' : 'INSERT';
         await txn.execute(
-          'INSERT OR REPLACE INTO main.playlist_tracks '
+          '$insert INTO main.playlist_tracks '
           '(playlist_id,track_key,track_json,added_at) '
           'SELECT ?,track_key,track_json,? FROM $alias.playlist_additions '
           'ORDER BY position',

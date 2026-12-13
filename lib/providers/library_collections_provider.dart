@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
+import 'package:sqflite/sqflite.dart' show Transaction;
+import 'package:mornye/models/external_playlist.dart';
 import 'package:mornye/models/library_collections.dart';
 import 'package:mornye/models/track.dart';
 import 'package:mornye/providers/music_player_provider.dart'
@@ -9,6 +11,7 @@ import 'package:mornye/providers/music_player_provider.dart'
 import 'package:mornye/services/autoplay_personalization.dart'
     show AutoplayFeedbackKind, AutoplayLearningTrack;
 import 'package:mornye/services/library_collections_database.dart';
+import 'package:mornye/services/external_playlist_store.dart';
 import 'package:mornye/services/library_collections_hydration.dart';
 import 'package:mornye/services/collection_track_batch.dart';
 import 'package:mornye/services/playlist_cover_store.dart';
@@ -16,13 +19,17 @@ import 'package:mornye/utils/logger.dart';
 
 export 'package:mornye/models/library_collections.dart';
 
+part 'library_collections_external.dart';
+
 final _log = AppLogger('LibraryCollections');
 
 class LibraryCollectionsNotifier extends Notifier<LibraryCollectionsState> {
   LibraryCollectionsNotifier({LibraryCollectionsDatabase? database})
-    : _db = database ?? LibraryCollectionsDatabase.instance;
+    : _databaseOverride = database;
 
-  final LibraryCollectionsDatabase _db;
+  final LibraryCollectionsDatabase? _databaseOverride;
+  late final LibraryCollectionsDatabase _db =
+      _databaseOverride ?? ref.read(libraryCollectionsDatabaseProvider);
   final PlaylistCoverStore _coverStore = const PlaylistCoverStore();
   Future<void>? _loadFuture;
   final Map<String, Future<void>> _playlistLoadFutures = {};
@@ -478,6 +485,7 @@ class LibraryCollectionsNotifier extends Notifier<LibraryCollectionsState> {
       if (ids.isEmpty) return 0;
       await _db.deletePlaylists(ids.toList(growable: false));
       if (ref.mounted) {
+        ref.invalidate(externalPlaylistLinksProvider);
         state = state.copyWith(
           playlists: state.playlists
               .where((playlist) => !ids.contains(playlist.id))
@@ -537,7 +545,50 @@ class LibraryCollectionsNotifier extends Notifier<LibraryCollectionsState> {
     String playlistId,
     Iterable<Track> tracks, {
     bool preserveOccurrences = false,
+  }) => _mutate(
+    () => _appendTracks(
+      playlistId,
+      tracks,
+      preserveOccurrences: preserveOccurrences,
+    ),
+  );
+
+  Future<void> unlinkExternalPlaylist(ExternalPlaylistLink link) =>
+      _mutate(() async {
+        await deleteExternalPlaylistLink(await _db.database, link);
+        if (ref.mounted) ref.invalidate(externalPlaylistLinksProvider);
+      });
+
+  Future<void> ensureLoaded() => _ensureLoaded();
+
+  /// Only the final comparison, persistence and publication use the queue.
+  Future<int> applyExternalPlaylist(
+    String playlistId,
+    ExternalPlaylist remote, {
+    ExternalPlaylistLink? previous,
   }) => _mutate(() async {
+    if (state.playlistById(playlistId) == null ||
+        (previous != null && previous.playlistId != playlistId)) {
+      throw PlaylistSyncFailure.changed;
+    }
+    final result = await _appendTracks(
+      playlistId,
+      remote.tracks,
+      preserveOccurrences: true,
+      remote: remote,
+      previous: previous,
+    );
+    if (ref.mounted) ref.invalidate(externalPlaylistLinksProvider);
+    return result.addedCount;
+  });
+
+  Future<PlaylistAddBatchResult> _appendTracks(
+    String playlistId,
+    Iterable<Track> tracks, {
+    required bool preserveOccurrences,
+    ExternalPlaylist? remote,
+    ExternalPlaylistLink? previous,
+  }) async {
     final playlist = state.playlistById(playlistId);
     if (playlist == null) {
       return const PlaylistAddBatchResult(
@@ -552,23 +603,40 @@ class LibraryCollectionsNotifier extends Notifier<LibraryCollectionsState> {
       existingKeys: playlist.trackKeys,
       addedAt: now,
       preserveOccurrences: preserveOccurrences,
+      previousObservations: remote == null
+          ? null
+          : previous == null
+          ? '[]'
+          : await readExternalPlaylistHistory(await _db.database, previous),
     );
     try {
-      if (!ref.mounted || prepared.entries.isEmpty) {
+      if (!ref.mounted) {
+        throw StateError('Library collections provider was disposed');
+      }
+      if (remote != null) {
+        await _commitExternalPlaylist(
+          playlistId,
+          remote,
+          previous,
+          prepared,
+          now,
+        );
+      }
+      if (prepared.entries.isEmpty) {
         return PlaylistAddBatchResult(
           addedCount: 0,
           alreadyInPlaylistCount: prepared.duplicates,
         );
       }
       final rowsPath = prepared.rowsPath;
-      if (rowsPath != null) {
+      if (remote == null && rowsPath != null) {
         await _db.upsertPlaylistTracksFile(
           playlistId: playlistId,
           playlistUpdatedAt: now.toIso8601String(),
           rowsPath: rowsPath,
           expectedCount: prepared.entries.length,
         );
-      } else {
+      } else if (remote == null) {
         await _db.upsertPlaylistTracksBatch(
           playlistId: playlistId,
           playlistUpdatedAt: now.toIso8601String(),
@@ -608,9 +676,11 @@ class LibraryCollectionsNotifier extends Notifier<LibraryCollectionsState> {
       }, allPlaylistTrackKeys: nextAllKeys);
       if (changed) {
         _invalidatePlaylistPickerSummaries();
-        _endorse([
-          for (final entry in prepared.entries) entry.track,
-        ], AutoplayFeedbackKind.playlisted);
+        if (remote == null) {
+          _endorse([
+            for (final entry in prepared.entries) entry.track,
+          ], AutoplayFeedbackKind.playlisted);
+        }
       }
       return PlaylistAddBatchResult(
         addedCount: changed ? prepared.entries.length : 0,
@@ -619,7 +689,7 @@ class LibraryCollectionsNotifier extends Notifier<LibraryCollectionsState> {
     } finally {
       await prepared.dispose();
     }
-  });
+  }
 
   Future<int> removeTracksFromPlaylist(
     String playlistId,
@@ -926,6 +996,7 @@ class LibraryCollectionsNotifier extends Notifier<LibraryCollectionsState> {
     }
 
     await _db.replaceAllFromBackup(normalized);
+    if (ref.mounted) ref.invalidate(externalPlaylistLinksProvider);
     await _load();
     _invalidatePlaylistPickerSummaries();
   });
@@ -933,6 +1004,7 @@ class LibraryCollectionsNotifier extends Notifier<LibraryCollectionsState> {
   /// Reloads every collection after another writer (Mornye Link sync)
   /// changed the database. Queued behind pending mutations.
   Future<void> reloadFromDatabase() => _mutate(() async {
+    ref.invalidate(externalPlaylistLinksProvider);
     await _load();
     _invalidatePlaylistPickerSummaries();
   });

@@ -9,6 +9,7 @@ import 'package:sqflite/sqflite.dart';
 import 'package:mornye/models/library_collections.dart';
 import 'package:mornye/models/track.dart';
 import 'package:mornye/services/collection_restore_codec.dart';
+import 'package:mornye/services/external_playlist_store.dart';
 import 'package:mornye/services/link/sync/link_collection_sync_schema.dart';
 import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/services/collection_track_batch.dart';
@@ -20,9 +21,8 @@ final _log = AppLogger('LibraryCollectionsDb');
 
 const _dbFileName = 'library_collections.db';
 
-/// v3 adds Mornye Link change tracking (tables and triggers) beside the
-/// unchanged collection tables.
-const _dbVersion = 3;
+/// v4 adds device-local external playlist links beside v3 Link tracking.
+const _dbVersion = 4;
 
 /// Native jobs read and write private copies holding only the collection
 /// tables, whose schema is still the one they validate as v2.
@@ -196,6 +196,7 @@ class LibraryCollectionsDatabase {
     _log.i('Creating collections database schema v$version');
     await _createCollectionTables(db);
     await createLinkCollectionSyncSchema(db);
+    await createExternalPlaylistSchema(db);
   }
 
   /// The collection tables alone, as native jobs expect them (v2).
@@ -272,6 +273,9 @@ class LibraryCollectionsDatabase {
     }
     if (oldVersion < 3) {
       await createLinkCollectionSyncSchema(db);
+    }
+    if (oldVersion < 4) {
+      await createExternalPlaylistSchema(db);
     }
   }
 
@@ -1045,18 +1049,27 @@ class LibraryCollectionsDatabase {
     required String playlistId,
     required String playlistUpdatedAt,
     required List<Map<String, String>> tracks,
+    Future<void> Function(Transaction)? beforeWrite,
   }) async {
-    if (tracks.isEmpty) return;
+    if (tracks.isEmpty && beforeWrite == null) return;
     await sqlite.transactionWithBusyRetry(db, (txn) async {
+      await beforeWrite?.call(txn);
+      if (tracks.isEmpty) return;
       var batch = txn.batch();
       var pending = 0;
       for (final track in tracks) {
-        batch.insert(_tablePlaylistTracks, {
-          'playlist_id': playlistId,
-          'track_key': track['track_key'],
-          'track_json': track['track_json'],
-          'added_at': track['added_at'],
-        }, conflictAlgorithm: ConflictAlgorithm.replace);
+        batch.insert(
+          _tablePlaylistTracks,
+          {
+            'playlist_id': playlistId,
+            'track_key': track['track_key'],
+            'track_json': track['track_json'],
+            'added_at': track['added_at'],
+          },
+          conflictAlgorithm: beforeWrite == null
+              ? ConflictAlgorithm.replace
+              : null,
+        );
         if (++pending == 128) {
           await batch.commit(noResult: true);
           batch = txn.batch();
