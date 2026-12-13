@@ -5754,6 +5754,112 @@
   "@collectionNoPlaylistsYet": {
     "description": "Empty state title when user has no playlists"
   },
+  "playlistSyncLink": "Link external playlist",
+  "@playlistSyncLink": {
+    "description": "Action on an existing local playlist"
+  },
+  "playlistSyncManage": "Linked playlist",
+  "@playlistSyncManage": {
+    "description": "Manage the external source of a local playlist"
+  },
+  "playlistSyncDescription": "Paste a Spotify or other supported playlist link. When you open Mornye, new tracks are added in order. Your tracks stay in place and no audio is downloaded.",
+  "@playlistSyncDescription": {
+    "description": "Explains one-way playlist sync"
+  },
+  "playlistSyncUrl": "Playlist URL",
+  "@playlistSyncUrl": {
+    "description": "Input for a public playlist link"
+  },
+  "playlistSyncPreview": "Preview",
+  "@playlistSyncPreview": {
+    "description": "Check the external playlist before linking"
+  },
+  "playlistSyncConfirm": "Link playlist",
+  "@playlistSyncConfirm": {
+    "description": "Confirm the preview and import missing tracks"
+  },
+  "playlistSyncChecking": "Checking playlist…",
+  "@playlistSyncChecking": {
+    "description": "Loading playlist metadata"
+  },
+  "playlistSyncSyncing": "Syncing…",
+  "@playlistSyncSyncing": {
+    "description": "Waiting for new tracks"
+  },
+  "playlistSyncNow": "Sync now",
+  "@playlistSyncNow": {
+    "description": "Refresh a linked playlist manually"
+  },
+  "playlistSyncLast": "Last synced {time}",
+  "@playlistSyncLast": {
+    "description": "Most recent successful playlist check",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "playlistSyncAdded": "{count, plural, =1{Added 1 track} other{Added {count} tracks}}",
+  "@playlistSyncAdded": {
+    "description": "Manual or initial synchronization result",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "playlistSyncCurrent": "Already up to date",
+  "@playlistSyncCurrent": {
+    "description": "A successful sync added no new tracks"
+  },
+  "playlistSyncUnlink": "Unlink playlist",
+  "@playlistSyncUnlink": {
+    "description": "Stop checking the external playlist"
+  },
+  "playlistSyncUnlinkMessage": "Stop syncing this playlist on this device? All local tracks will stay in the playlist.",
+  "@playlistSyncUnlinkMessage": {
+    "description": "Confirm unlinking without deleting tracks"
+  },
+  "playlistSyncInvalid": "Enter a valid playlist URL.",
+  "@playlistSyncInvalid": {
+    "description": "Malformed or unsafe link"
+  },
+  "playlistSyncUnsupported": "Use a full playlist link and enable its metadata extension in Settings.",
+  "@playlistSyncUnsupported": {
+    "description": "No suitable extension or stable playlist ID"
+  },
+  "playlistSyncWrongType": "This link doesn’t open a playlist.",
+  "@playlistSyncWrongType": {
+    "description": "URL resolved to another type of music"
+  },
+  "playlistSyncIncomplete": "The provider returned an incomplete playlist. Nothing was changed. Try again later.",
+  "@playlistSyncIncomplete": {
+    "description": "Unreliable or partial playlist metadata"
+  },
+  "playlistSyncUnavailable": "Couldn’t sync this playlist. Check your connection and playlist access, then try again.",
+  "@playlistSyncUnavailable": {
+    "description": "Extension or network error"
+  },
+  "playlistSyncChanged": "The playlist or its link changed. Open it again to continue.",
+  "@playlistSyncChanged": {
+    "description": "An old request was discarded"
+  },
+  "playlistSyncVerification": "Your provider needs verification. Try again manually to continue.",
+  "@playlistSyncVerification": {
+    "description": "Automatic refresh requires interaction"
+  },
+  "playlistSyncRateLimited": "Too many requests. Try syncing again later.",
+  "@playlistSyncRateLimited": {
+    "description": "Provider rate limit"
+  },
+  "playlistSyncStorage": "Couldn’t save the playlist link. Try again.",
+  "@playlistSyncStorage": {
+    "description": "Database operation failed"
+  },
+  "playlistSyncReadFailed": "Couldn’t load the playlist link.",
+  "@playlistSyncReadFailed": {
+    "description": "Database read failed"
+  },
   "collectionPlaylistTracks": "{count, plural, =1{1 track} other{{count} tracks}}",
   "@collectionPlaylistTracks": {
     "description": "Track count label for custom playlists",
