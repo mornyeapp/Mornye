@@ -5,6 +5,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 const ID: &str = "example.metadata";
 const SOURCE: &str = r#"
 function collection(id) {
+    if (id === "missing") return {id, name: "Missing"};
+    if (id === "partial") return {id, tracks: [], total_tracks: 1};
+    if (id === "page") return {id, tracks: [{id: "a"}], next: "more"};
+    if (id === "gap") return {id, tracks: [null]};
     if (id === "null") return null;
     if (id === "bad") return {id: "bad", tracks: {}};
     if (id === "scalar") return {id: "scalar", tracks: "not an array"};
@@ -310,6 +314,23 @@ fn artist_concerts_survive_metadata_and_url_routes_without_provider_special_case
     .unwrap();
     assert_eq!(malformed["artist_info"]["concerts"], json!([]));
     assert_eq!(malformed["artist_info"]["name"], "Example Artist");
+    backend.shutdown();
+}
+
+#[test]
+fn playlist_sync_distinguishes_empty_from_incomplete_metadata() {
+    let (_root, backend) = fixture();
+    for id in ["missing", "partial", "page", "gap", "scalar", "0", "2"] {
+        let result = backend
+            .get_provider_metadata_json(ID, "playlist", id, &|| Ok(()))
+            .unwrap();
+        let value: Value = serde_json::from_str(&result).unwrap();
+        assert_eq!(
+            value["playlist_info"]["tracks_complete"],
+            matches!(id, "0" | "2"),
+            "{id}"
+        );
+    }
     backend.shutdown();
 }
 

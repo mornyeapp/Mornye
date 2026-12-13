@@ -469,6 +469,10 @@ fn response(kind: &str, value: &Value, check: &Check<'_>) -> Result<Value, Resol
             );
             info.insert("images".into(), json!(cover));
             info.insert(
+                "tracks_complete".into(),
+                json!(value["tracks_complete"] == true),
+            );
+            info.insert(
                 "owner".into(),
                 json!({"name":text(value,"artists"),"images":cover}),
             );

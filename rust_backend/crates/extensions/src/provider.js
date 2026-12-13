@@ -153,8 +153,9 @@
         ["audio_quality","s","audioQuality"],["audio_modes","s","audioModes"]
     ];
     const track = value => fields(value, trackSchema, ["id","name","artists","album_name","duration_ms","provider_id"]);
-    function album(value) {
-        const tracks = array(first(object(value), ["tracks"]), track);
+    function album(value, playlist = false) {
+        const raw = first(object(value), ["tracks"]);
+        const tracks = array(raw, track);
         const result = fields(value, [
             ["id","s"],["name","s"],["artists","s"],["artist_id","s","artistId"],
             ["cover_url","s","coverUrl","images"],["header_image","s","headerImage"],
@@ -164,6 +165,25 @@
             ["editorial_notes","M","editorialNotes"],["description","s"]
         ], ["id","name","artists","total_tracks","provider_id"]);
         result.tracks = tracks;
+        if (playlist) {
+            // Normal browsing accepts array-like objects, missing lists and
+            // partial pages. A sync needs to distinguish those from [] before
+            // normalization drops null entries and pagination information.
+            result.tracks_complete = false;
+            try {
+                const total = first(value, ["total_tracks", "totalTracks", "total"]);
+                const more = page => page.has_more || page.hasMore || page.next ||
+                    page.next_page || page.nextPage || page.next_cursor || page.nextCursor || page.offset;
+                result.tracks_complete = isArray(raw) && raw.length === tracks.length &&
+                    (empty(total) || Number(total) === tracks.length) &&
+                    (empty(value.type) || value.type === "playlist") &&
+                    value.success !== false && !value.error && !value.partial &&
+                    value.complete !== false && !more(value) && !more(value.pagination || {}) &&
+                    typeof globalThis.extension.getPlaylist === "function";
+            } catch (_) {
+                // Optional fields with throwing getters must not break browsing.
+            }
+        }
         if (!trim(result.artists)) {
             const explicit = tracks.find(item => trim(item.album_artist || ""));
             if (explicit) result.artists = trim(explicit.album_artist);
@@ -285,7 +305,7 @@
         return serialize(value);
     }
     const parsers = {
-        getTrack: track, enrichTrack: track, getAlbum: album, getPlaylist: album, getArtist: artist,
+        getTrack: track, enrichTrack: track, getAlbum: album, getPlaylist: value => album(value, true), getArtist: artist,
         getConcert: concertDetail,
         searchTracks: search, customSearch: value => array(value, track), handleUrl: url,
         getRelatedTracks: value => array(value, track),

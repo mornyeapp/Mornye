@@ -2046,27 +2046,32 @@ class PlatformBridge {
   static Future<Map<String, dynamic>> getProviderMetadata(
     String providerId,
     String resourceType,
-    String resourceId,
-  ) {
+    String resourceId, {
+    bool fresh = false,
+  }) {
+    Future<Map<String, dynamic>> fetch() async {
+      final result = await _channel.invokeMethod('getProviderMetadata', {
+        'provider_id': providerId,
+        'resource_type': resourceType,
+        'resource_id': resourceId,
+      });
+      if (result == null) {
+        throw Exception(
+          'getProviderMetadata returned null for $providerId:$resourceType:$resourceId',
+        );
+      }
+      return _decodeRequiredMapResultAsync(result, 'getProviderMetadata');
+    }
+
+    // Sync must not read, join or populate browsing's persistent cache.
+    if (fresh) return fetch();
     return _cachedInvoke(
       _providerMetadataCacheKey(providerId, resourceType, resourceId),
       _metadataCache,
       _metadataInFlight,
       _metadataCacheTtl,
       _metadataPersistentCacheKey,
-      () async {
-        final result = await _channel.invokeMethod('getProviderMetadata', {
-          'provider_id': providerId,
-          'resource_type': resourceType,
-          'resource_id': resourceId,
-        });
-        if (result == null) {
-          throw Exception(
-            'getProviderMetadata returned null for $providerId:$resourceType:$resourceId',
-          );
-        }
-        return _decodeRequiredMapResultAsync(result, 'getProviderMetadata');
-      },
+      fetch,
     );
   }
 
@@ -2456,10 +2461,17 @@ class PlatformBridge {
   }
 
   static Future<Map<String, dynamic>?> handleURLWithExtension(
-    String url,
-  ) async {
+    String url, {
+    bool fresh = false,
+  }) async {
     final cacheKey = url.trim();
     if (cacheKey.isEmpty) return null;
+    if (fresh) {
+      return _decodeNullableMapResultAsync(
+        await _channel.invokeMethod('handleURLWithExtension', {'url': url}),
+        'handleURLWithExtension',
+      );
+    }
 
     final cached = _getCachedMap(_urlHandleCache, cacheKey);
     if (cached != null) return cached;
