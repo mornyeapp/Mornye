@@ -136,13 +136,17 @@ class NetworkEditFixture {
         files[path] = transformUpload?.call(bytes) ?? bytes;
         request.response.statusCode = 201;
       case 'MOVE':
-        final to = Uri.decodeComponent(
-          Uri.parse(request.headers.value('destination')!).path,
-        ).substring('/music/'.length);
-        if (request.headers.value('overwrite') != 'F') {
+        final destination = request.headers.value('destination')!;
+        // IIS rejects these raw characters before decoding the destination.
+        if (destination.contains("'") ||
+            destination.contains(',') ||
+            request.headers.value('overwrite') != 'F') {
           request.response.statusCode = 400;
           break;
         }
+        final to = Uri.decodeComponent(
+          Uri.parse(destination).path,
+        ).substring('/music/'.length);
         try {
           move(path, to);
           request.response.statusCode = 201;

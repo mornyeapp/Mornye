@@ -66,6 +66,7 @@ void main() {
       });
 
       Future<MetadataSaveResult> save({
+        String source = NetworkEditFixture.source,
         bool failEdit = false,
         bool lyricsOnly = false,
         void Function()? duringEdit,
@@ -93,7 +94,7 @@ void main() {
             },
           ).save(
             MetadataSaveRequest(
-              filePath: NetworkEditFixture.source,
+              filePath: source,
               artistTagMode: artistTagModeJoined,
               preserveUnspecifiedTags: lyricsOnly,
               metadata: {
@@ -140,6 +141,35 @@ void main() {
       });
 
       if (protocol == NetworkProtocol.webdav) {
+        test('IIS accepts the final rename after a WebDAV edit', () async {
+          const name = "Wasg'ood, Ariis.flac";
+          nas.files[name] = nas.files.remove('song.flac')!;
+          final source = NetworkStorageService.source('edit-nas', name);
+          final result = await save(source: source);
+          expect(result.failure, isNull, reason: '${result.error}');
+          expect(nas.files.keys, [name]);
+          final tags = jsonDecode(utf8.decode(nas.files[name]!)) as Map;
+          expect(tags['title'], 'New title');
+          expect(changes, [source]);
+        });
+
+        test('IIS can restore the original name after a failed edit', () async {
+          const name = "Artist's Track, Part 2.flac";
+          nas.files[name] = nas.files.remove('song.flac')!;
+          final source = NetworkStorageService.source('edit-nas', name);
+          var interrupted = false;
+          nas.beforeMove = (from, to) {
+            if (from.startsWith('mornye-edit-') && to == name) {
+              interrupted = true;
+              throw const SocketException('offline');
+            }
+          };
+          expect((await save(source: source)).failure, isNotNull);
+          expect(interrupted, isTrue);
+          expect(nas.files, {name: originalBytes()});
+          expect(changes, isEmpty);
+        });
+
         for (final listing in ['stale', 'missing', 'hidden']) {
           test(
             'verifies WebDAV content when upload listing is $listing',
