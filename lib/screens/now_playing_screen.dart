@@ -29,6 +29,7 @@ import 'package:mornye/utils/file_access.dart';
 import 'package:mornye/utils/logger.dart';
 import 'package:mornye/utils/lyrics_parser.dart';
 import 'package:mornye/utils/playback_seek_preview.dart';
+import 'package:mornye/utils/raster_snapshots.dart';
 import 'package:mornye/utils/synced_lyrics_scroll.dart';
 import 'package:mornye/utils/view_display.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
@@ -317,13 +318,14 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
     );
     // The next song's colours are ready when it starts, so they move with
     // its cover instead of rebuilding the player again a moment later.
+    RasterSnapshots.readiness.addListener(_warmNextColours);
     _nextColoursSub = ref.listenManual<String?>(
       nextQueueArtUriProvider,
-      (_, next) => _warmColours(next),
+      (_, _) => _warmNextColours(),
     );
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      _warmColours(ref.read(nextQueueArtUriProvider));
+      _warmNextColours();
       unawaited(
         _loadMetadata(
           ref.read(currentMediaItemProvider).value,
@@ -360,8 +362,10 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
     if (mounted) setState(() {});
   }
 
-  void _warmColours(String? artUri) {
-    if (!mounted || artUri == null) return;
+  void _warmNextColours() {
+    if (!mounted || !RasterSnapshots.ready) return;
+    final artUri = ref.read(nextQueueArtUriProvider);
+    if (artUri == null) return;
     if (context.isMornye) {
       unawaited(CoverPalette.resolveSourceColor(artUri));
     } else {
@@ -406,6 +410,7 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
 
   @override
   void dispose() {
+    RasterSnapshots.readiness.removeListener(_warmNextColours);
     if (widget.embedded) {
       desktopInspectorPanel.removeListener(_onInspectorChanged);
     }

@@ -82,6 +82,7 @@ import 'package:mornye/widgets/player_artwork.dart';
 import 'package:mornye/widgets/settings_group.dart';
 
 import 'support/app_icon_finder.dart';
+import 'support/player_surface.dart';
 import 'support/tooltip_finder.dart';
 
 void main() {
@@ -848,6 +849,7 @@ void main() {
   testWidgets('the open Material player readies the next song\'s colours', (
     tester,
   ) async {
+    await startPlayerSurface(displayed: true);
     final palette = _RecordingPalette();
     PlayerArtworkTheme.debugPalette = palette;
     addTearDown(() => PlayerArtworkTheme.debugPalette = null);
@@ -867,7 +869,11 @@ void main() {
     expect(asked('second.png'), isTrue);
     expect(asked('third.png'), isFalse);
 
+    await displayPlayerSurface(false);
     mediaItems.add(queue[1]);
+    await tester.pump();
+    expect(asked('third.png'), isFalse);
+    await displayPlayerSurface(true);
     await settlePlayer(tester);
     expect(asked('third.png'), isTrue);
     expect(tester.takeException(), isNull);

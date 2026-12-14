@@ -11,6 +11,7 @@ import 'package:material_color_utilities/quantize/quantizer_celebi.dart';
 import 'package:material_color_utilities/score/score.dart';
 import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/raster_snapshots.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
 
 Future<List<List<int>>> _quantizePaletteInIsolate(Uint8List bytes) async {
@@ -346,6 +347,21 @@ class CoverPalette {
     required bool premultiplied,
   }) {
     final result = Completer<(Uint8List?, Uint8List?)>();
+    // A decode can finish after Android has hidden the surface. Release the
+    // image and resolve it again on return, without caching a failed colour.
+    bool deferIfHidden() {
+      if (RasterSnapshots.ready) return false;
+      void resume() {
+        if (!RasterSnapshots.ready) return;
+        RasterSnapshots.readiness.removeListener(resume);
+        result.complete(_readSample(sample, premultiplied: premultiplied));
+      }
+
+      RasterSnapshots.readiness.addListener(resume);
+      return true;
+    }
+
+    if (deferIfHidden()) return result.future;
     final stream = sample.resolve(
       const ImageConfiguration(size: Size(112, 112)),
     );
@@ -356,6 +372,7 @@ class CoverPalette {
         loadFailureTimeout.cancel();
         stream.removeListener(listener);
         try {
+          if (deferIfHidden()) return;
           final source = info.image;
           Uint8List? straight;
           try {
@@ -369,6 +386,7 @@ class CoverPalette {
           } catch (_) {
             // The scheme does not depend on the source colour.
           }
+          if (straight == null && deferIfHidden()) return;
           if (!premultiplied) {
             result.complete((null, straight));
             return;

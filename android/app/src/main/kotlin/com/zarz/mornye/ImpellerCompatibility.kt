@@ -63,6 +63,9 @@ internal fun hasKnownImpellerRasterCrash(sdk: Int, manufacturer: String, model: 
             model.equals("SM-S711B", ignoreCase = true)) ||
         (sdk == 33 && manufacturer.equals("sony", ignoreCase = true) &&
             model.equals("SOG04", ignoreCase = true)) ||
+        // Mornye #1131: Mali crashed during a Vulkan image readback.
+        (sdk == 36 && manufacturer.equals("infinix", ignoreCase = true) &&
+            model.equals("Infinix X6876", ignoreCase = true)) ||
         // Mornye #1106: Mali aborted while signaling a destroyed fence.
         (sdk == 37 && manufacturer.equals("google", ignoreCase = true) &&
             model.equals("Pixel 9a", ignoreCase = true))
@@ -72,6 +75,9 @@ internal fun hasKnownImpellerRasterCrash(sdk: Int, manufacturer: String, model: 
 internal fun hasReportedImpellerSurfaceAnr(sdk: Int, manufacturer: String, model: String): Boolean =
     (sdk == 34 && manufacturer.equals("xiaomi", ignoreCase = true) &&
         model.equals("22071219CG", ignoreCase = true)) ||
+        // Mornye #1131: surface teardown waited for a Mali GLES snapshot.
+        (sdk == 31 && manufacturer.equals("infinix", ignoreCase = true) &&
+            model.equals("Infinix X676C", ignoreCase = true)) ||
         // Mornye #1122: AudioService timed out while the main thread was in surface teardown.
         (sdk == 37 && manufacturer.equals("google", ignoreCase = true) &&
             model.equals("Pixel 10 Pro", ignoreCase = true))

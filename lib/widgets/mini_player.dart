@@ -30,6 +30,7 @@ import 'package:mornye/theme/player_artwork_theme.dart';
 import 'package:mornye/screens/now_playing_screen.dart';
 import 'package:mornye/services/link/features/link_phone_client.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/utils/raster_snapshots.dart';
 import 'package:mornye/utils/string_utils.dart';
 import 'package:mornye/widgets/audio_quality_badges.dart';
 import 'package:mornye/widgets/expressive_playback_transport.dart';
@@ -78,27 +79,37 @@ class _MiniPlayerState extends ConsumerState<MiniPlayer> {
   @override
   void initState() {
     super.initState();
+    RasterSnapshots.readiness.addListener(_warmCurrentArtwork);
     ref.listenManual(
       currentMediaItemProvider.select((item) => item.value?.artUri),
-      (_, artUri) {
-        _warmCoverColour(artUri);
-        _warmFullScreenArtwork(artUri);
-        _warmMiniCover(artUri);
-      },
+      (_, _) => _warmCurrentArtwork(),
     );
     ref.listenManual(
       settingsProvider.select((settings) => settings.playerCoverStyle),
-      (_, _) => _warmFullScreenArtwork(
-        ref.read(currentMediaItemProvider).value?.artUri,
-      ),
+      (_, _) => _warmCurrentArtwork(includeMini: false),
     );
+  }
+
+  @override
+  void dispose() {
+    RasterSnapshots.readiness.removeListener(_warmCurrentArtwork);
+    super.dispose();
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _warmCoverColour(ref.read(currentMediaItemProvider).value?.artUri);
-    _warmFullScreenArtwork(ref.read(currentMediaItemProvider).value?.artUri);
+    _warmCurrentArtwork(includeMini: false);
+  }
+
+  // Playback can advance many tracks with the screen off. Only prepare the
+  // current one when Android has a surface again.
+  void _warmCurrentArtwork({bool includeMini = true}) {
+    if (!RasterSnapshots.ready) return;
+    final artUri = ref.read(currentMediaItemProvider).value?.artUri;
+    _warmCoverColour(artUri);
+    _warmFullScreenArtwork(artUri);
+    if (includeMini) _warmMiniCover(artUri);
   }
 
   // This listener runs under the full player too, so a song changed there
