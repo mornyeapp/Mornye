@@ -208,6 +208,7 @@ class AppSettings {
   final String downloadTreeUri; // SAF persistable tree URI
   final bool autoFallback;
   final bool embedMetadata;
+  final List<String> excludedDownloadTags;
 
   /// Maximum width or height of remotely fetched artwork before embedding.
   /// Zero preserves the provider's original image.
@@ -728,6 +729,7 @@ class AppSettings {
     this.downloadTreeUri = '',
     this.autoFallback = true,
     this.embedMetadata = true,
+    this.excludedDownloadTags = const [],
     this.embeddedCoverMaxDimension = 0,
     this.artistTagMode = artistTagModeJoined,
     this.metadataSeparators = const MetadataSeparators(),
@@ -982,6 +984,7 @@ class AppSettings {
     String? downloadTreeUri,
     bool? autoFallback,
     bool? embedMetadata,
+    List<String>? excludedDownloadTags,
     int? embeddedCoverMaxDimension,
     String? artistTagMode,
     MetadataSeparators? metadataSeparators,
@@ -1194,6 +1197,7 @@ class AppSettings {
       downloadTreeUri: downloadTreeUri ?? this.downloadTreeUri,
       autoFallback: autoFallback ?? this.autoFallback,
       embedMetadata: embedMetadata ?? this.embedMetadata,
+      excludedDownloadTags: excludedDownloadTags ?? this.excludedDownloadTags,
       embeddedCoverMaxDimension:
           embeddedCoverMaxDimension ?? this.embeddedCoverMaxDimension,
       artistTagMode: artistTagMode ?? this.artistTagMode,

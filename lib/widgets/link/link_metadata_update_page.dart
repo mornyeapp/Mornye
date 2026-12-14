@@ -63,6 +63,7 @@ String _fieldLabel(BuildContext context, LinkMetadataField field) {
     LinkMetadataField.trackNumber => l10n.trackTrackNumber,
     LinkMetadataField.discNumber => l10n.trackDiscNumber,
     LinkMetadataField.isrc => l10n.editMetadataFieldIsrc,
+    LinkMetadataField.lyrics => l10n.trackLyrics,
   };
 }
 
@@ -122,6 +123,7 @@ class _LinkMetadataUpdatePageState
   final _selection = _Selection();
   List<LinkMetadataCandidate>? _candidates;
   var _failed = false;
+  var _includeLyrics = false;
   ({int done, int total})? _progress;
 
   @override
@@ -158,9 +160,11 @@ class _LinkMetadataUpdatePageState
       return;
     }
     try {
-      final found = await updater.collector.collect(cancelled: () => !mounted);
+      final found = await updater.collector.collect(
+        cancelled: () => !mounted,
+        includeLyrics: _includeLyrics,
+      );
       if (!mounted) return;
-      _selection.selectAll();
       setState(() => _candidates = found);
     } on Object catch (error) {
       _log.w('Comparing with the host failed: $error');
@@ -444,6 +448,25 @@ class _LinkMetadataUpdatePageState
           title: context.l10n.linkMetadataUpdateTitle,
           actions: [?action],
         ),
+        if (_updater != null)
+          SliverToBoxAdapter(
+            child: SettingsGroup(
+              children: [
+                SettingsSwitchItem(
+                  title: context.l10n.linkCompareLyrics,
+                  icon: Icons.lyrics_outlined,
+                  value: _includeLyrics,
+                  showDivider: false,
+                  onChanged: _candidates == null && !_failed
+                      ? null
+                      : (enabled) {
+                          _includeLyrics = enabled;
+                          _retry();
+                        },
+                ),
+              ],
+            ),
+          ),
         ..._body(context),
         // The footer keeps clear of the bar itself.
         if (footer == null)
@@ -488,6 +511,11 @@ class _LinkMetadataSongPage extends StatelessWidget {
     final l10n = context.l10n;
     final theme = Theme.of(context);
     final differences = candidate.differences;
+    String preview(String value) {
+      if (value.length <= 160) return value;
+      return '${String.fromCharCodes(value.runes.take(160))}…';
+    }
+
     final artist = candidate.copy.artistName.trim();
     return Scaffold(
       body: ListenableBuilder(
@@ -517,11 +545,11 @@ class _LinkMetadataSongPage extends StatelessWidget {
                         l10n.linkMetadataUpdateOnPhone(
                           difference.phone.isEmpty
                               ? l10n.linkMetadataUpdateEmpty
-                              : difference.phone,
+                              : preview(difference.phone),
                         ),
                         l10n.linkMetadataUpdateOnHost(
                           hostName,
-                          difference.computer,
+                          preview(difference.computer),
                         ),
                       ].join('\n'),
                       value: selection.isOn(candidate, difference.field),

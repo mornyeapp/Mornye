@@ -132,6 +132,13 @@ void main() {
     });
   }
 
+  testWidgets('comment finds the download tag settings', (tester) async {
+    await pumpSettings(tester);
+    await tester.enterText(find.byType(TextField), 'comment');
+    await tester.pump();
+    expect(find.text('Tags to include in new downloads'), findsOneWidget);
+  });
+
   testWidgets('finds controls nested inside a settings page', (tester) async {
     await pumpSettings(tester);
 

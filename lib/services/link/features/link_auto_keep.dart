@@ -7,9 +7,12 @@ import 'package:mornye/models/track.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/services/history_database.dart';
+import 'package:mornye/services/link/desktop/link_catalog_index.dart';
 import 'package:mornye/services/link/features/link_library_lookup.dart';
+import 'package:mornye/services/link/features/link_metadata_update.dart';
 import 'package:mornye/services/link/features/link_phone_features.dart';
 import 'package:mornye/services/link/features/link_save_offline.dart';
+import 'package:mornye/services/link/features/link_track_refs.dart';
 import 'package:mornye/services/link/link_client_api.dart';
 import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/utils/file_access.dart';
@@ -19,6 +22,20 @@ final _log = AppLogger('LinkAutoKeep');
 
 /// The kept collection id of Loved.
 const linkKeptLoved = 'loved';
+
+/// Only this computer's downloads, never a second paired computer's.
+String linkKeptDownloads(String serverId) => 'downloads:$serverId';
+
+Future<List<LinkOfflineSong>> _missingDownloads(LinkServerRecord server) async {
+  final downloads = <LinkOfflineSong>[];
+  await for (final item in linkComputerCatalog(server)) {
+    final id = linkDesktopSongId(item.filePath, server);
+    if (id != null && id == linkDownloadSongId(linkRecordIdOf(id))) {
+      downloads.add(LinkOfflineSong(item: item, songId: id));
+    }
+  }
+  return linkSongsNotOnThisPhone(downloads);
+}
 
 /// The kept collection id of the playlist [playlistId].
 String linkKeptPlaylist(String playlistId) => 'playlist:$playlistId';
@@ -89,6 +106,7 @@ class LinkAutoKeeper {
     required this.kept,
     required this.tracksOf,
     required this.desktopSongsOf,
+    this.missingDownloads = _missingDownloads,
     required this.saver,
     required this.queue,
     this.debounce = const Duration(seconds: 5),
@@ -106,6 +124,8 @@ class LinkAutoKeeper {
     LinkServerRecord server,
   )
   desktopSongsOf;
+  final Future<List<LinkOfflineSong>> Function(LinkServerRecord server)
+  missingDownloads;
 
   /// Saves the paired computer's songs, or null while none is paired.
   final LinkOfflineSaver? Function() saver;
@@ -203,17 +223,34 @@ class LinkAutoKeeper {
     try {
       final songs = <LinkOfflineSong>[];
       final seen = <String>{};
+      final downloads = linkKeptDownloads(client.server.serverId);
       for (final collection in await kept()) {
-        final tracks = await tracksOf(collection);
-        if (tracks == null || tracks.isEmpty) continue;
-        for (final song in await desktopSongsOf(tracks, client.server)) {
+        final List<LinkOfflineSong> candidates;
+        if (collection == downloads && !client.server.isPhone) {
+          candidates = await missingDownloads(client.server);
+          if (_disposed ||
+              !identical(client, _client) ||
+              !(await kept()).contains(collection)) {
+            return;
+          }
+        } else {
+          final tracks = await tracksOf(collection);
+          if (tracks == null || tracks.isEmpty) continue;
+          candidates = await desktopSongsOf(tracks, client.server);
+        }
+        for (final song in candidates) {
           if (_failed.contains(song.songId) || !seen.add(song.songId)) {
             continue;
           }
           if (!await saver.has(song)) songs.add(song);
         }
       }
-      if (songs.isEmpty || _disposed || !identical(client, _client)) return;
+      if (songs.isEmpty ||
+          _disposed ||
+          !identical(client, _client) ||
+          client.connectionState != LinkConnectionState.connected) {
+        return;
+      }
       _log.i('Keeping ${songs.length} songs on this phone');
       final status = await queue(songs);
       if (status == null) return;

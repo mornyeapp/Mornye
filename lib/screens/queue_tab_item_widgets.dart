@@ -649,6 +649,7 @@ extension _QueueTabItemWidgets on _QueueTabState {
     BuildContext context,
     DownloadItem item, {
     Offset? position,
+    DownloadHistoryItem? completed,
   }) {
     final notifier = ref.read(downloadQueueProvider.notifier);
     final track = item.track;
@@ -660,10 +661,20 @@ extension _QueueTabItemWidgets on _QueueTabState {
     final canMove = isQueued && waiting.skip(1).isNotEmpty;
     final isNext = waiting.firstOrNull?.id == item.id;
     if (position != null && isDesktopPlatform) {
+      final history = item.status == DownloadStatus.completed
+          ? completed ??
+                ref
+                    .read(downloadHistoryProvider)
+                    .getByFilePath(item.filePath ?? '')
+          : null;
       return showContextMenu(
         context,
         position: position,
         groups: [
+          if (history != null)
+            desktopLinkTransferActions(context, ref, [
+              UnifiedLibraryItem.fromDownloadHistory(history),
+            ]),
           if (canMove)
             [
               if (!isNext)

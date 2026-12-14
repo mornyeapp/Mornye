@@ -14,6 +14,19 @@ const RECORDING: &str = r#"{"recordings":[{"tags":[{"name":"rock","count":1}],"r
 const CATALOG: &str = r#"{"id":7,"album":{"id":9},"genres":{"data":[{"name":"Jazz"}]},"label":"Label","copyright":"Copyright"}"#;
 
 #[test]
+fn excluded_download_tags_override_provider_and_request_fields() {
+    let request = DownloadRequest::parse(r#"{"track_name":"Song","genre":"Rock","comment":"old","excluded_download_tags":["genre","comment","title"]}"#).unwrap();
+    let tags = download_metadata_fields(
+        &request,
+        &json!({"genre":"Jazz","comment":"new","composer":"Writer"}),
+    );
+    assert_eq!(tags["GENRE"], "");
+    assert_eq!(tags["COMMENT"], "");
+    assert_eq!(tags["TITLE"], "Song");
+    assert_eq!(tags["COMPOSER"], "Writer");
+}
+
+#[test]
 fn contributor_annotations_allow_verified_cross_catalog_durations() {
     let request = DownloadRequest {
         track_name: "Signal (with Guest Artist)".into(),

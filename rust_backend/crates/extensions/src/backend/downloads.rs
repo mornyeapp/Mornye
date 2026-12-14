@@ -21,7 +21,7 @@ use cap_std::fs::OpenOptions;
 use mornye_core::cancellation::RequestLease;
 use mornye_core::downloads::DownloadRequest;
 use mornye_core::metadata::reenrich::text;
-use mornye_core::tags::{embed_flac_metadata, extract_cover};
+use mornye_core::tags::{embed_flac_download, extract_cover};
 use mornye_providers::resolver::Check;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -1020,7 +1020,7 @@ impl Backend {
         .map_err(|error| format!("failed to create file: {error}"))?;
         if embed {
             let cover = cover.as_deref().filter(|bytes| !bytes.is_empty());
-            embed_flac_metadata(
+            embed_flac_download(
                 &mut source,
                 &mut staged.file,
                 &download_metadata_fields(request, &response),
@@ -1103,8 +1103,9 @@ impl Backend {
             return Ok(());
         }
         let needs_artist = request.album_artist.trim().is_empty();
-        let needs_tags =
-            request.genre.is_empty() || request.label.is_empty() || request.copyright.is_empty();
+        let needs_tags = (request.genre.is_empty() && !request.excludes_tag("genre"))
+            || (request.label.is_empty() && !request.excludes_tag("label"))
+            || (request.copyright.is_empty() && !request.excludes_tag("copyright"));
         let artist = || {
             self.fetch_music_brainz_album_artist_by_isrc(&request.isrc, &request.album_name, check)
         };
@@ -1156,7 +1157,7 @@ impl Backend {
                     }
                 }
             }
-            if request.genre.is_empty() {
+            if request.genre.is_empty() && !request.excludes_tag("genre") {
                 let genre = self.fetch_music_brainz_genre_by_isrc(request.isrc.trim(), check);
                 check()?;
                 if let Ok(genre) = genre {

@@ -30,6 +30,8 @@ pub struct DownloadRequest {
     pub filename_format: String,
     pub quality: String,
     pub embed_metadata: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub excluded_download_tags: Option<std::collections::BTreeSet<String>>,
     pub artist_tag_mode: String,
     pub metadata_separators: Option<std::collections::BTreeMap<String, String>>,
     pub embed_lyrics: bool,
@@ -78,6 +80,7 @@ crate::json::lenient_deserialize!(DownloadRequest {
     "output_fd" => output_fd, "output_ext" => output_ext, "filename_format" => filename_format,
     "quality" => quality, "embed_metadata" => embed_metadata, "artist_tag_mode" => artist_tag_mode,
     "metadata_separators" => metadata_separators,
+    "excluded_download_tags" => excluded_download_tags,
     "embed_lyrics" => embed_lyrics, "embed_replaygain" => embed_replaygain,
     "post_processing_enabled" => post_processing_enabled, "track_number" => track_number,
     "playlist_position" => playlist_position, "disc_number" => disc_number,
@@ -94,6 +97,12 @@ crate::json::lenient_deserialize!(DownloadRequest {
 });
 
 impl DownloadRequest {
+    pub fn excludes_tag(&self, field: &str) -> bool {
+        self.excluded_download_tags
+            .as_ref()
+            .is_some_and(|tags| tags.contains(field))
+    }
+
     pub fn parse(raw: &str) -> Result<Self, serde_json::Error> {
         serde_json::from_str(&crate::text::json_surrogates(raw))
     }

@@ -157,14 +157,12 @@ Future<void> _createFromFolder(BuildContext context, WidgetRef ref) async {
   final result = await _guardCreate(context, () async {
     final tracks = await libraryFolderTreeTracks(folder, library);
     final id = await notifier.createPlaylist(name);
-    return notifier.addTracksToPlaylist(id, tracks);
+    return notifier.linkPlaylistFolder(id, folder, tracks);
   });
   if (result == null || !context.mounted) return;
   showAppSnackBar(
     context,
-    content: Text(
-      context.l10n.playlistCreatedWithTracks(name, result.addedCount),
-    ),
+    content: Text(context.l10n.playlistCreatedWithTracks(name, result)),
   );
 }
 

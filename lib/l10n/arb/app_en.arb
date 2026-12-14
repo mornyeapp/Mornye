@@ -15201,7 +15201,11 @@
   "@playlistCreateFromFolder": {
     "description": "Create playlist option that uses the tracks of one Library folder"
   },
-  "playlistCreateFromFolderSubtitle": "Every track in one folder of your Library",
+  "downloadMetadataTags": "Tags to include in new downloads",
+  "@downloadMetadataTags": {
+    "description": "Heading for optional metadata written to downloaded files"
+  },
+  "playlistCreateFromFolderSubtitle": "Keep tracks in sync with a folder when your Library is scanned",
   "@playlistCreateFromFolderSubtitle": {
     "description": "Subtitle of the create playlist from folder option"
   },
@@ -16163,7 +16167,13 @@
   "lyricsEditReadOnly": "Lyrics can't be saved to this song's file",
   "linkMetadataUpdateTitle": "Update metadata",
   "@linkMetadataUpdateTitle": {"description": "Mornye Link settings row and page title: brings tag changes made on a connected device to the songs this phone saved from it"},
-  "linkMetadataUpdateSubtitle": "Bring tag changes on {name} to the songs saved from it",
+  "linkKeepComputerDownloads": "Save downloads from {name}",
+  "@linkKeepComputerDownloads": {"description": "Opt in to automatic copies from one paired computer", "placeholders": {"name": {"type": "String"}}},
+  "linkKeepComputerDownloadsSubtitle": "Copy all missing downloads to this phone now and each time you connect. This can use a lot of storage. Turning it off keeps saved songs.",
+  "@linkKeepComputerDownloadsSubtitle": {"description": "What happens when automatic download transfers are enabled or disabled"},
+  "linkCompareLyrics": "Compare embedded lyrics too",
+  "@linkCompareLyrics": {"description": "Include lyrics when reviewing tag changes for saved songs"},
+  "linkMetadataUpdateSubtitle": "Bring tag and lyric changes from {name} to the songs saved from it",
   "@linkMetadataUpdateSubtitle": {"description": "Subtitle of the Update metadata row on the Mornye Link page; name is the connected device", "placeholders": {"name": {"type": "String"}}},
   "linkMetadataUpdateDescription": "Songs saved on this phone whose details are different on {name}. Choose what to bring over. Nothing changes until you update.",
   "@linkMetadataUpdateDescription": {"description": "Text under the title of the Update metadata page", "placeholders": {"name": {"type": "String"}}},

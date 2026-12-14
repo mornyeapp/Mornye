@@ -68,6 +68,14 @@ pub(super) fn download_metadata_fields(
         ("COMMENT", "comment", &request.comment),
         ("BARCODE", "upc", &request.upc),
     ] {
+        if matches!(
+            field,
+            "genre" | "comment" | "composer" | "label" | "copyright" | "isrc" | "upc"
+        ) && request.excludes_tag(field)
+        {
+            fields.insert(tag.into(), String::new());
+            continue;
+        }
         let value = [text(response, field), fallback.as_str()]
             .into_iter()
             .map(str::trim)

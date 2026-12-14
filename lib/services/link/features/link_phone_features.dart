@@ -180,6 +180,7 @@ final linkMetadataUpdaterProvider = Provider<LinkMetadataUpdater?>((ref) {
         discNumber: item.discNumber,
         releaseDate: item.releaseDate,
         genre: item.genre,
+        hasLyrics: item.hasLyrics ? true : null,
       ),
     ),
   );

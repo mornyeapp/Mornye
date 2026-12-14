@@ -200,6 +200,46 @@ fn read_flac(data: &[u8]) -> crate::tags::AudioMetadata {
 }
 
 #[test]
+fn flac_downloads_clear_excluded_provider_tags_only() {
+    let input = flac_with_comments(&[
+        "TITLE=Example",
+        "GENRE=Jazz",
+        "COMMENT=Source",
+        "PUBLISHER=Original",
+        "UPC=100",
+        "CUSTOM=Keep",
+    ]);
+    let fields = Fields::from([
+        ("GENRE".into(), String::new()),
+        ("COMMENT".into(), String::new()),
+        ("ORGANIZATION".into(), String::new()),
+        ("BARCODE".into(), String::new()),
+    ]);
+    let mut output = Vec::new();
+    embed_flac_metadata(
+        &mut Cursor::new(&input),
+        &mut output,
+        &fields,
+        "",
+        None,
+        &|| Ok(()),
+    )
+    .unwrap();
+    assert_eq!(flac_comment_list(&output), flac_comment_list(&input));
+    output.clear();
+    embed_flac_download(
+        &mut Cursor::new(&input),
+        &mut output,
+        &fields,
+        "",
+        None,
+        &|| Ok(()),
+    )
+    .unwrap();
+    assert_eq!(flac_comment_list(&output), ["CUSTOM=Keep", "TITLE=Example"]);
+}
+
+#[test]
 fn flac_downloads_write_totals_in_their_own_comments() {
     let input = flac_with_comments(&["TITLE=Example", "TRACKTOTAL=99"]);
     let fields = Fields::from([

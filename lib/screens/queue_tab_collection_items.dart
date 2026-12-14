@@ -231,9 +231,16 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
               );
             },
           );
+    void openMenu(Offset position) => _showDownloadItemMenu(
+      context,
+      item,
+      position: position,
+      completed: historyItem,
+    );
     if (!grid) {
       return TrackCard(
         onTap: onTap,
+        onContextMenu: openMenu,
         leading: Hero(
           tag: heroTag,
           transitionOnUserGestures: heroFollowsBackSwipe(context),
@@ -272,6 +279,7 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
     return TrackGridCard(
       semanticLabel: context.l10n.a11yTrackByArtist(trackName, artistName),
       onTap: onTap,
+      onContextMenu: openMenu,
       cover: Hero(
         tag: heroTag,
         transitionOnUserGestures: heroFollowsBackSwipe(context),

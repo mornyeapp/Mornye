@@ -19,6 +19,7 @@ class LibraryFolder {
     required this.name,
     required this.path,
     required this.ids,
+    this.sourceId,
   });
 
   final String name;
@@ -26,6 +27,10 @@ class LibraryFolder {
   /// The folder as the user knows it: relative to its storage tree for SAF
   /// documents, otherwise the stored path. Empty for a tree's root.
   final String path;
+
+  /// A picked Library folder belongs to one source. A directory browsed
+  /// above several Library roots may span more than one.
+  final String? sourceId;
 
   /// Library row ids of the folder's tracks.
   final List<String> ids;
@@ -80,6 +85,7 @@ List<LibraryFolder> groupLibraryFolders(
   final folders = [
     for (final group in groups.values)
       LibraryFolder(
+        sourceId: group.sourceId,
         name: group.path.isEmpty
             ? sourceNames[group.sourceId] ?? group.sourceId
             : p.basename(group.path),
@@ -192,6 +198,7 @@ List<LibraryFolder> groupLibraryFolderTree(
   final folders = [
     for (final group in totals.values)
       LibraryFolder(
+        sourceId: group.sourceId,
         name: group.path.isEmpty
             ? sourceNames[group.sourceId] ?? group.sourceId
             : p.basename(group.path),
@@ -264,16 +271,31 @@ LibraryFolder _folderTree(
 ) => folderTreeOfRows(request.root, request.rows);
 
 /// The [rows] inside [root] and all of its subfolders, as one folder.
-LibraryFolder folderTreeOfRows(String root, List<LibraryFilePathRow> rows) {
-  final base = p.normalize(_visiblePath(root) ?? root);
+LibraryFolder folderTreeOfRows(
+  String root,
+  List<LibraryFilePathRow> rows, {
+  String? sourceId,
+}) {
+  final paths = _folderContext(root, !p.isAbsolute(root));
+  final base = root.isEmpty ? '' : paths.normalize(_visiblePath(root) ?? root);
   final ids = <String>[];
+  final sources = <String>{};
   for (final row in rows) {
+    if (sourceId != null && row.sourceId != sourceId) continue;
     final folder = libraryFolderPath(row.filePath);
     if (folder == null) continue;
-    final dir = p.normalize(folder);
-    if (dir == base || p.isWithin(base, dir)) ids.add(row.id);
+    final dir = paths.normalize(folder);
+    if (base.isEmpty || paths.equals(dir, base) || paths.isWithin(base, dir)) {
+      ids.add(row.id);
+      sources.add(row.sourceId);
+    }
   }
-  return LibraryFolder(name: p.basename(base), path: base, ids: ids);
+  return LibraryFolder(
+    name: paths.basename(base),
+    path: root.startsWith('network://') ? root : base,
+    ids: ids,
+    sourceId: sourceId ?? (sources.length == 1 ? sources.single : null),
+  );
 }
 
 /// The tracks of [folder] and its subfolders: subfolders in path order, each

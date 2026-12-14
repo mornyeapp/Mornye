@@ -2748,9 +2748,11 @@ class PlatformBridge {
     required String error,
     required String stack,
     required String logs,
+    bool handled = false,
   }) async {
     if (isDesktopPlatform) {
       return (await DesktopDiagnostics.ready)?.recordRuntimeError(
+        handled: handled,
         error: error,
         stack: stack,
         logs: logs,

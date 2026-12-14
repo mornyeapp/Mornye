@@ -10,6 +10,7 @@ import 'package:mornye/services/link/client/link_client_discovery.dart';
 import 'package:mornye/services/link/client/link_client_pairing.dart';
 import 'package:mornye/services/link/client/link_client_session.dart';
 import 'package:mornye/services/link/desktop/link_desktop_host.dart';
+import 'package:mornye/services/link/features/link_auto_keep.dart';
 import 'package:mornye/services/link/features/link_phone_client.dart';
 import 'package:mornye/services/link/features/link_phone_options.dart';
 import 'package:mornye/services/link/link_client_api.dart';
@@ -406,6 +407,7 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
     final state = ref.watch(linkClientControllerProvider);
     final options = ref.watch(linkPhoneOptionsProvider);
     final optionsNotifier = ref.read(linkPhoneOptionsProvider.notifier);
+    final kept = ref.watch(linkKeptCollectionsProvider).value;
     final hideDisconnected = ref.watch(
       settingsProvider.select((s) => s.linkHideDisconnectedSongs),
     );
@@ -464,6 +466,26 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
               ...settingsSectionSlivers(
                 title: l10n.linkPhoneSection,
                 children: [
+                  for (final server in state.servers)
+                    if (!server.isPhone)
+                      SettingsSwitchItem(
+                        icon: Icons.download_for_offline_outlined,
+                        title: l10n.linkKeepComputerDownloads(server.name),
+                        subtitle: l10n.linkKeepComputerDownloadsSubtitle,
+                        value:
+                            kept?.contains(
+                              linkKeptDownloads(server.serverId),
+                            ) ??
+                            false,
+                        onChanged: kept == null
+                            ? null
+                            : (value) => ref
+                                  .read(linkKeptCollectionsProvider.notifier)
+                                  .setKept(
+                                    linkKeptDownloads(server.serverId),
+                                    value,
+                                  ),
+                      ),
                   SettingsSwitchItem(
                     icon: Icons.devices_other_outlined,
                     title: l10n.linkShowComputerSongsTitle,

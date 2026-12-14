@@ -93,6 +93,7 @@ import 'package:mornye/widgets/album_detail_header.dart'
         HeaderFilledButton;
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/desktop/desktop_info_section.dart';
+import 'package:mornye/widgets/desktop/desktop_link_transfer_actions.dart';
 import 'package:mornye/widgets/desktop/desktop_page_controls.dart'
     show DesktopHairline;
 import 'package:mornye/widgets/desktop/desktop_push_button.dart';

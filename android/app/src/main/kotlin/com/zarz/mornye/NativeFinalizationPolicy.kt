@@ -459,6 +459,23 @@ internal object NativeFinalizationPolicy {
             ?: ""
     }
 
+    class DownloadTagSelection(requestedExclusions: List<String>) {
+        val excluded = requestedExclusions.intersect(
+            setOf("genre", "comment", "composer", "label", "copyright", "isrc", "upc"),
+        )
+
+        fun ffmpegFields(fields: List<Pair<String, String>>): List<Pair<String, String>> {
+            // FFmpeg copies the input tags. Explicitly clear provider values,
+            // including alternate names used by different containers.
+            val clear = excluded.toMutableSet()
+            if ("label" in excluded) clear.addAll(listOf("organization", "publisher"))
+            if ("upc" in excluded) clear.add("barcode")
+            return fields.filter { (key, value) ->
+                key.lowercase() !in clear && value.isNotBlank() && value != "0"
+            } + clear.map { it to "" }
+        }
+    }
+
     fun metadataCoverUrl(resultValue: String?, requestValue: String?, trackValue: String?): String {
         // The backend result preserves the selected metadata cover, including
         // full-size artwork returned by source enrichment.

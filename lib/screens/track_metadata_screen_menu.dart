@@ -99,6 +99,13 @@ extension _TrackMetadataMenu on _TrackMetadataScreenState {
           label: l10n.linkSendToDesktop(linkDesktopName(linkClient)),
           onTap: () => linkSendSongsToDesktop(screenContext, ref, phoneSongs),
         ),
+      for (final action in desktopLinkTransferActions(
+        screenContext,
+        ref,
+        uploadItems,
+      ))
+        if (action.onSelected case final send?)
+          _MetadataOption(icon: action.icon, label: action.label, onTap: send),
       if (networkUploadOffered(
         ref.read(networkUploadConnectionsProvider).value,
         uploadItems,

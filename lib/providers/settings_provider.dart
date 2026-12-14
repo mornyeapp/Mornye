@@ -959,6 +959,16 @@ class SettingsNotifier extends Notifier<AppSettings> {
   void setEmbedMetadata(bool enabled) =>
       _commit(state.copyWith(embedMetadata: enabled));
 
+  void setDownloadTag(String tag, bool enabled) {
+    final excluded = state.excludedDownloadTags.toSet();
+    if (enabled) {
+      excluded.remove(tag);
+    } else {
+      excluded.add(tag);
+    }
+    _commit(state.copyWith(excludedDownloadTags: excluded.toList()));
+  }
+
   void setEmbeddedCoverMaxDimension(int maxDimension) => _commit(
     state.copyWith(
       embeddedCoverMaxDimension: _normalizeEmbeddedCoverMaxDimension(

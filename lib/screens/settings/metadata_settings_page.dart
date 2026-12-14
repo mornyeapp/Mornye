@@ -109,6 +109,51 @@ class MetadataSettingsPage extends ConsumerWidget {
               ],
             ),
 
+            if (settings.embedMetadata)
+              ...settingsSectionSlivers(
+                title: context.l10n.downloadMetadataTags,
+                children: [
+                  for (final (key, title, icon) in [
+                    (
+                      'comment',
+                      context.l10n.editMetadataFieldComment,
+                      Icons.comment_outlined,
+                    ),
+                    (
+                      'genre',
+                      context.l10n.editMetadataFieldGenre,
+                      Icons.category_outlined,
+                    ),
+                    (
+                      'composer',
+                      context.l10n.editMetadataFieldComposer,
+                      Icons.person_outline,
+                    ),
+                    (
+                      'label',
+                      context.l10n.editMetadataFieldLabel,
+                      Icons.label_outline,
+                    ),
+                    (
+                      'copyright',
+                      context.l10n.editMetadataFieldCopyright,
+                      Icons.copyright,
+                    ),
+                    ('isrc', context.l10n.editMetadataFieldIsrc, Icons.tag),
+                    ('upc', context.l10n.editMetadataFieldUpc, Icons.qr_code),
+                  ])
+                    SettingsSwitchItem(
+                      icon: icon,
+                      title: title,
+                      value: !settings.excludedDownloadTags.contains(key),
+                      onChanged: (enabled) => ref
+                          .read(settingsProvider.notifier)
+                          .setDownloadTag(key, enabled),
+                      showDivider: key != 'upc',
+                    ),
+                ],
+              ),
+
             ...settingsSectionSlivers(
               title: context.l10n.sectionMetadataProviders,
               children: [

@@ -208,7 +208,11 @@ void main() {
           '${firstStackFrames(details.stack)}',
         );
         unawaited(
-          AppCrashService.recordRuntimeError(details.exception, details.stack),
+          AppCrashService.recordRuntimeError(
+            details.exception,
+            details.stack,
+            handled: true,
+          ),
         );
       };
       WidgetsBinding.instance.platformDispatcher.onError = (error, stack) {

@@ -611,6 +611,7 @@ class DownloadQueueNotifier extends Notifier<DownloadQueueState> {
       filenameFormat: filenameFormat,
       quality: quality,
       embedMetadata: settings.embedMetadata,
+      excludedDownloadTags: settings.excludedDownloadTags,
       artistTagMode: settings.artistTagMode,
       metadataSeparators: settings.metadataSeparators,
       embedLyrics:
