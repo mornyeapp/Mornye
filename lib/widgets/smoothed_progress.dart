@@ -23,12 +23,19 @@ class SmoothedProgressScope extends StatefulWidget {
     this.curve = Curves.linear,
   });
 
-  static ValueListenable<double> of(BuildContext context) {
+  static _SmoothedProgressScopeState _stateOf(BuildContext context) {
     final scope = context
         .dependOnInheritedWidgetOfExactType<_SmoothedProgressScopeData>();
     assert(scope != null, 'No SmoothedProgressScope found in context');
-    return scope!.progress;
+    return scope!.state;
   }
+
+  static ValueListenable<double> of(BuildContext context) =>
+      _stateOf(context)._displayedProgress;
+
+  /// Whole percentages for labels that stay still between rounding steps.
+  static ValueListenable<int> percentOf(BuildContext context) =>
+      _stateOf(context)._percent;
 
   @override
   State<SmoothedProgressScope> createState() => _SmoothedProgressScopeState();
@@ -38,7 +45,17 @@ class _SmoothedProgressScopeState extends State<SmoothedProgressScope>
     with SingleTickerProviderStateMixin {
   AnimationController? _controller;
   late final ValueNotifier<double> _displayedProgress;
+  ValueNotifier<int>? _displayedPercent;
   Animation<double>? _animation;
+
+  ValueListenable<int> get _percent => _displayedPercent ??= ValueNotifier(
+    (_displayedProgress.value * 100).round(),
+  );
+
+  void _display(double progress) {
+    _displayedProgress.value = progress;
+    _displayedPercent?.value = (progress * 100).round();
+  }
 
   double _normalized(double value) => value.clamp(0.0, 1.0).toDouble();
 
@@ -58,25 +75,32 @@ class _SmoothedProgressScopeState extends State<SmoothedProgressScope>
   @override
   void didUpdateWidget(covariant SmoothedProgressScope oldWidget) {
     super.didUpdateWidget(oldWidget);
-    _controller?.duration = widget.duration;
-
+    final previous = _normalized(oldWidget.value);
     final target = _normalized(widget.value);
-    final current = _displayedProgress.value;
-    if ((target - current).abs() < 0.0001) {
+    // Other queue rows can rebuild this scope mid-flight. Keep the original
+    // deadline until this download or its animation settings actually change.
+    if (target == previous &&
+        widget.animate == oldWidget.animate &&
+        widget.duration == oldWidget.duration &&
+        widget.curve == oldWidget.curve) {
       return;
     }
 
+    _controller?.duration = widget.duration;
+    final current = _displayedProgress.value;
+    // A reset can land exactly on the current frame. Stop the old tween even
+    // then, or it will carry the indicator past the new target.
     final shouldSnap =
         !widget.animate ||
-        target < _normalized(oldWidget.value) ||
-        target <= current ||
+        target < previous ||
+        target - current < 0.0001 ||
         target <= 0 ||
         target >= 1 ||
         widget.duration == Duration.zero;
     if (shouldSnap) {
       _controller?.stop();
       _animation = null;
-      _displayedProgress.value = target;
+      _display(target);
       return;
     }
 
@@ -91,7 +115,7 @@ class _SmoothedProgressScopeState extends State<SmoothedProgressScope>
   void _updateDisplayedProgress() {
     final animation = _animation;
     if (animation != null) {
-      _displayedProgress.value = animation.value;
+      _display(animation.value);
     }
   }
 
@@ -101,29 +125,24 @@ class _SmoothedProgressScopeState extends State<SmoothedProgressScope>
       ?..removeListener(_updateDisplayedProgress)
       ..dispose();
     _displayedProgress.dispose();
+    _displayedPercent?.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    return _SmoothedProgressScopeData(
-      progress: _displayedProgress,
-      child: widget.child,
-    );
+    return _SmoothedProgressScopeData(state: this, child: widget.child);
   }
 }
 
 class _SmoothedProgressScopeData extends InheritedWidget {
-  final ValueListenable<double> progress;
+  final _SmoothedProgressScopeState state;
 
-  const _SmoothedProgressScopeData({
-    required this.progress,
-    required super.child,
-  });
+  const _SmoothedProgressScopeData({required this.state, required super.child});
 
   @override
   bool updateShouldNotify(_SmoothedProgressScopeData oldWidget) =>
-      progress != oldWidget.progress;
+      state != oldWidget.state;
 }
 
 /// Rebuilds only the visual fragment that consumes smoothed progress.
