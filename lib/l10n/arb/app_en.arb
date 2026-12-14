@@ -6419,7 +6419,7 @@
   "backupSettingsOnly": "Settings only",
   "backupSelectHistory": "Download history",
   "backupSelectCollections": "Library collections",
-  "backupSelectCollectionsDescription": "Liked tracks, wishlist, favorite artists, playlists and playlist covers.",
+  "backupSelectCollectionsDescription": "Liked tracks, wishlist, favorite artists, playlists, covers and external playlist links.",
   "backupSelectExtensions": "Extensions and their settings",
   "backupSelectedExportDescription": "Save the selected categories to a backup file. Audio files are not included.",
   "backupSelectAtLeastOne": "Select at least one category to create a backup.",

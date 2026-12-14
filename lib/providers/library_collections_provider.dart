@@ -910,9 +910,14 @@ class LibraryCollectionsNotifier extends Notifier<LibraryCollectionsState> {
   });
 
   Future<String> exportCollectionsJson() async {
-    await _ensureLoaded();
-    await ensurePlaylistsLoaded(state.playlists.map((playlist) => playlist.id));
-    return exportLibraryCollectionsJson(state);
+    // Capture membership and links between writes. Release the queue before
+    // the worker serializes the snapshot.
+    final (snapshot, links) = await _mutate(() async {
+      await ensurePlaylistsLoaded(state.playlists.map((p) => p.id));
+      final links = await readExternalPlaylistLinks(await _db.database);
+      return (state, links);
+    });
+    return exportLibraryCollectionsJson(snapshot, links: links);
   }
 
   /// Returns cover file references for the streaming ZIP backup format. The

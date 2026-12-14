@@ -16,7 +16,6 @@ class ExternalPlaylistSource {
 
   final List<Extension> Function() extensions;
   static const _timeout = Duration(seconds: 40);
-  static final _resourceId = RegExp(r'^[a-zA-Z0-9._~-]{1,256}$');
 
   Extension provider(String? id) {
     final result = extensions()
@@ -48,7 +47,7 @@ class ExternalPlaylistSource {
     final selectors = {
       for (final entry in uri.queryParameters.entries)
         if (const {'list', 'id', 'playlist_id'}.contains(entry.key) &&
-            _resourceId.hasMatch(entry.value))
+            externalPlaylistResourceId.hasMatch(entry.value))
           entry.key: entry.value,
     };
     final base = Uri.parse(uri.removeFragment().toString().split('?').first);
@@ -85,7 +84,9 @@ class ExternalPlaylistSource {
           id = parts.last;
         }
       }
-      if (!_resourceId.hasMatch(id)) throw PlaylistSyncFailure.unsupported;
+      if (!externalPlaylistResourceId.hasMatch(id)) {
+        throw PlaylistSyncFailure.unsupported;
+      }
       return _load(handler, id);
     });
   }

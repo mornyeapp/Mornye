@@ -1,6 +1,9 @@
 import 'package:mornye/models/track.dart';
 
-/// Device-local link metadata. Track membership lives in the playlist itself.
+/// Stable resource IDs accepted both from extensions and collection backups.
+final externalPlaylistResourceId = RegExp(r'^[a-zA-Z0-9._~-]{1,256}$');
+
+/// Track membership lives in the playlist itself.
 class ExternalPlaylistLink {
   const ExternalPlaylistLink({
     required this.playlistId,
@@ -21,6 +24,16 @@ class ExternalPlaylistLink {
 
   /// Changes on each commit, including reconnecting the same URL.
   final String revision;
+
+  /// The containing playlist supplies the local ID. A restore gets a fresh
+  /// revision so requests started before the restore cannot publish to it.
+  Map<String, String> toBackupJson() => {
+    'providerId': providerId,
+    'providerName': providerName,
+    'remoteId': remoteId,
+    'name': name,
+    'lastSync': lastSync.toUtc().toIso8601String(),
+  };
 }
 
 /// A verified, complete result. The pasted URL never enters collection storage.

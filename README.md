@@ -303,8 +303,10 @@ adds it back. Removing a track from the source never deletes it locally.
 To keep a track out of your local playlist, unlink before removing it.
 Unlinking keeps all local tracks.
 
-The link belongs to this device. Backups and Mornye Link carry playlist
-tracks only. After restoring your collections, link the playlist again.
+**Library collections** backups include playlist links and the last successful
+sync time. Enable the matching metadata extension to resume syncing after
+restore. Older backups restore playlists without links. Mornye Link transfers
+playlist tracks but leaves external links on each device.
 
 </details>
 

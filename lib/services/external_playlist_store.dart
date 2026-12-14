@@ -3,9 +3,8 @@ import 'package:mornye/models/external_playlist.dart';
 
 const _table = 'external_playlist_links';
 
-/// Lives only in the owning database. Collection backups and Mornye Link
-/// transfer ordinary playlist entries, never this table. A replacement restore
-/// deletes the old parent rows, cascading even if it reuses playlist IDs.
+/// Only the live database owns this table. Backups carry optional link
+/// metadata on each playlist. Mornye Link and native snapshots omit it.
 Future<void> createExternalPlaylistSchema(Database db) => db.execute('''
   CREATE TABLE $_table (
     playlist_id TEXT PRIMARY KEY NOT NULL REFERENCES playlists(id) ON DELETE CASCADE,
@@ -45,6 +44,51 @@ Future<Map<String, ExternalPlaylistLink>> readExternalPlaylistLinks(
         revision: row['revision'] as String,
       ),
   };
+}
+
+/// Called after replacing the parent rows in the same transaction. Old
+/// backups have no links. Ignore malformed optional metadata without
+/// dropping a valid playlist or requiring the extension to be installed.
+Future<void> restoreExternalPlaylistLinks(
+  Transaction txn,
+  Map<String, dynamic> collections,
+) async {
+  final playlists = collections['playlists'];
+  if (playlists is! List) return;
+  final batch = txn.batch();
+  var pending = false;
+  for (final playlist in playlists) {
+    if (playlist case {
+      'id': String id,
+      'externalPlaylistLink': {
+        'providerId': String providerId,
+        'providerName': String providerName,
+        'remoteId': String remoteId,
+        'name': String name,
+        'lastSync': String timestamp,
+      },
+    }) {
+      final lastSync = DateTime.tryParse(timestamp);
+      if (id.isEmpty ||
+          providerId.trim().isEmpty ||
+          providerName.trim().isEmpty ||
+          !externalPlaylistResourceId.hasMatch(remoteId) ||
+          name.trim().isEmpty ||
+          lastSync == null) {
+        continue;
+      }
+      batch.insert(_table, {
+        'playlist_id': id,
+        'provider_id': providerId,
+        'provider_name': providerName,
+        'remote_id': remoteId,
+        'name': name,
+        'last_sync': lastSync.toUtc().toIso8601String(),
+      });
+      pending = true;
+    }
+  }
+  if (pending) await batch.commit(noResult: true);
 }
 
 Future<bool> isCurrentExternalPlaylist(

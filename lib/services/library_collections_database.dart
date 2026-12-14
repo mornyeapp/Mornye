@@ -1318,6 +1318,7 @@ class LibraryCollectionsDatabase {
                 'SELECT $columns FROM $alias.$table ORDER BY rowid',
               );
             }
+            await restoreExternalPlaylistLinks(txn, collectionsJson);
           });
           committed = true;
         } finally {
@@ -1384,6 +1385,7 @@ class LibraryCollectionsDatabase {
         }
       }
       if (pending > 0) await batch.commit(noResult: true);
+      await restoreExternalPlaylistLinks(txn, collectionsJson);
     });
 
     _log.i('Restored collections from backup');
