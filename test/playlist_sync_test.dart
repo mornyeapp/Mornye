@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:mornye/models/external_playlist.dart';
 import 'package:mornye/models/track.dart';
+import 'package:mornye/providers/extension_auto_update_provider.dart';
 import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/playlist_sync_provider.dart';
@@ -30,6 +31,18 @@ const _catalog = Extension(
   status: 'loaded',
   hasMetadataProvider: true,
 );
+
+class _Updates extends ExtensionAutoUpdateNotifier {
+  Completer<void>? installation;
+  final waiting = Completer<void>();
+
+  @override
+  Future<void>? latestInstallation(String id) {
+    if (id != 'catalog' || installation == null) return null;
+    if (!waiting.isCompleted) waiting.complete();
+    return installation!.future;
+  }
+}
 
 class _Extensions extends ExtensionNotifier {
   Completer<void>? _gate;
@@ -72,6 +85,7 @@ void main() {
   late LibraryCollectionsNotifier collections;
   late PlaylistSyncNotifier sync;
   late _Extensions extensions;
+  late _Updates updates;
   late String local;
   late DateTime clock;
   late List<String> remote;
@@ -87,12 +101,14 @@ void main() {
       path,
     );
     extensions = _Extensions();
+    updates = _Updates();
     container = ProviderContainer(
       overrides: [
         libraryCollectionsDatabaseProvider.overrideWithValue(
           LibraryCollectionsDatabase.withDatabase(db),
         ),
         extensionProvider.overrideWith(() => extensions),
+        extensionAutoUpdateProvider.overrideWith(() => updates),
         settingsProvider.overrideWith(FixedSettingsNotifier.new),
         playlistSyncProvider.overrideWith(
           () => PlaylistSyncNotifier(clock: () => clock),
@@ -408,6 +424,41 @@ void main() {
     expect((await link()).revision, isNot(initial.revision));
     expect(ids(), remote);
   });
+
+  test(
+    'startup waits for a provider installation already in progress',
+    () async {
+      await collections.applyExternalPlaylist(local, _remote([]));
+      updates.installation = Completer<void>();
+      final scan = sync.checkAfterStartup();
+      await updates.waiting.future;
+      expect(fetches, 0);
+      updates.installation!.complete();
+      await scan;
+      expect(fetches, 1);
+      expect(ids(), remote);
+    },
+  );
+
+  for (final code in ['unavailable', '429']) {
+    test('provider replacement during a request with error $code', () async {
+      await collections.applyExternalPlaylist(local, _remote([]));
+      hold();
+      final scan = sync.checkAfterStartup();
+      await started!.future;
+      updates.installation = Completer<void>();
+      failure = PlatformException(code: code);
+      release!.complete();
+      if (code == 'unavailable') {
+        await updates.waiting.future;
+        failure = null;
+      }
+      updates.installation!.complete();
+      await scan;
+      expect(fetches, code == 'unavailable' ? 2 : 1);
+      expect(ids(), code == 'unavailable' ? remote : isEmpty);
+    });
+  }
 
   test(
     'startup waits for extensions, shares work and throttles only automatic checks',

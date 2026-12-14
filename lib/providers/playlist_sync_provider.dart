@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/models/external_playlist.dart';
+import 'package:mornye/providers/extension_auto_update_provider.dart';
 import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
@@ -66,13 +67,31 @@ class PlaylistSyncNotifier extends Notifier<Map<String, AsyncValue<int>>> {
         final collections = ref.read(libraryCollectionsProvider);
         if (collections.playlistById(link.playlistId) == null) continue;
         try {
-          await sync(link);
+          await _automaticSync(link);
         } catch (_) {
           // A provider failure is visible in management, never a startup dialog.
         }
       }
     } catch (error) {
       _log.w('Could not read linked playlists (${error.runtimeType})');
+    }
+  }
+
+  Future<void> _automaticSync(ExternalPlaylistLink link) async {
+    const limit = Duration(seconds: 30);
+    final updates = ref.read(extensionAutoUpdateProvider.notifier);
+    final before = updates.latestInstallation(link.providerId);
+    if (before != null) await before.timeout(limit);
+    if (!ref.mounted) return;
+    try {
+      await sync(link);
+    } on PlaylistSyncFailure catch (failure) {
+      // Retry once only if this provider was replaced during the request.
+      if (!ref.mounted || failure != PlaylistSyncFailure.unavailable) rethrow;
+      final after = updates.latestInstallation(link.providerId);
+      if (after == null || identical(before, after)) rethrow;
+      await after.timeout(limit);
+      if (ref.mounted) await sync(link);
     }
   }
 
