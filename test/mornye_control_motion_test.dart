@@ -212,7 +212,7 @@ void main() {
         expect(lift, 0);
       });
 
-      testWidgets('sliding a fully lifted lens reuses its glass', (
+      testWidgets('sliding a fully lifted lens only repaints its slots', (
         tester,
       ) async {
         await pumpLens(tester, masked: true);
@@ -226,10 +226,26 @@ void main() {
         );
         final glass = tester.widget<MornyeLiquidBackdrop>(lens);
         final before = tester.getCenter(lens);
+        final slots = find
+            .descendant(
+              of: find.byType(FractionallySizedBox),
+              matching: find.byWidgetPredicate((_) => true),
+            )
+            .evaluate()
+            .toSet();
+        expect(slots, contains(tester.element(lens)));
+        final previous = debugOnRebuildDirtyWidget;
+        final rebuilt = <Widget>[];
+        debugOnRebuildDirtyWidget = (element, builtOnce) {
+          previous?.call(element, builtOnce);
+          if (slots.contains(element)) rebuilt.add(element.widget);
+        };
+        addTearDown(() => debugOnRebuildDirtyWidget = previous);
         await gesture.moveBy(const Offset(100, 0));
         await tester.pump();
         expect(tester.getCenter(lens).dx, closeTo(before.dx + 100, 0.01));
         expect(tester.widget<MornyeLiquidBackdrop>(lens), same(glass));
+        expect(rebuilt, isEmpty);
         await gesture.up();
         await tester.pumpAndSettle();
       });
@@ -281,7 +297,12 @@ void main() {
   group('switch', () {
     late bool value;
 
-    Future<void> pumpSwitch(WidgetTester tester, {bool reduced = false}) async {
+    Future<void> pumpSwitch(
+      WidgetTester tester, {
+      bool reduced = false,
+      TextDirection direction = TextDirection.ltr,
+      double? width,
+    }) async {
       value = false;
       await tester.pumpWidget(
         ProviderScope(
@@ -291,10 +312,16 @@ void main() {
               data: MediaQueryData(disableAnimations: reduced),
               child: Scaffold(
                 body: Center(
-                  child: StatefulBuilder(
-                    builder: (context, setState) => AppSwitch(
-                      value: value,
-                      onChanged: (next) => setState(() => value = next),
+                  child: Directionality(
+                    textDirection: direction,
+                    child: SizedBox(
+                      width: width,
+                      child: StatefulBuilder(
+                        builder: (context, setState) => AppSwitch(
+                          value: value,
+                          onChanged: (next) => setState(() => value = next),
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -306,21 +333,56 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    /// The thumb's directional alignment: -1 off, 1 on.
+    /// The painted thumb's alignment: -1 off, 1 on.
     double thumb(WidgetTester tester) {
-      final align = tester.widget<Align>(
-        find
-            .descendant(
-              of: find.byType(AppSwitch),
-              matching: find.byWidgetPredicate(
-                (widget) =>
-                    widget is Align && widget.alignment is AlignmentDirectional,
-              ),
-            )
-            .first,
+      final control = find.byType(AppSwitch);
+      final knob = find.descendant(
+        of: control,
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is Container &&
+              widget.decoration is BoxDecoration &&
+              (widget.decoration! as BoxDecoration).color == Colors.white,
+        ),
       );
-      return (align.alignment as AlignmentDirectional).start;
+      return (tester.getCenter(knob).dx - tester.getCenter(control).dx) / 11;
     }
+
+    testWidgets('the thumb slides without rebuilding its position', (
+      tester,
+    ) async {
+      await pumpSwitch(tester);
+      final control = find.byType(AppSwitch);
+      await tester.tap(control);
+      await tester.pump();
+      final before = thumb(tester);
+      final builders = find
+          .descendant(of: control, matching: find.byType(AnimatedBuilder))
+          .evaluate()
+          .toSet();
+      final previous = debugOnRebuildDirtyWidget;
+      var rebuilds = 0;
+      debugOnRebuildDirtyWidget = (element, builtOnce) {
+        previous?.call(element, builtOnce);
+        if (builders.contains(element)) rebuilds++;
+      };
+      addTearDown(() => debugOnRebuildDirtyWidget = previous);
+      await tester.pump(const Duration(milliseconds: 48));
+      expect(thumb(tester), inExclusiveRange(before, 1.0));
+      expect(rebuilds, 0);
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('the thumb stays inside a narrow right-to-left track', (
+      tester,
+    ) async {
+      await pumpSwitch(tester, direction: TextDirection.rtl, width: 53);
+      // Two points of padding on each side leave 12 points of travel.
+      expect(thumb(tester), closeTo(6 / 11, 0.001));
+      await tester.tap(find.byType(AppSwitch));
+      await tester.pumpAndSettle();
+      expect(thumb(tester), closeTo(-6 / 11, 0.001));
+    });
 
     testWidgets('a second tap mid-move goes on from the thumb velocity', (
       tester,

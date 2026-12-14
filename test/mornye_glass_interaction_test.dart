@@ -36,15 +36,20 @@ void _maskCullingTests() {
                         maskItemForeground: false,
                         padding: EdgeInsets.zero,
                         onChanged: (_) {},
-                        itemBuilder: (_, _, _) => const Center(
-                          child: MornyeSelectionForeground(
-                            child: SizedBox(
-                              width: 16,
-                              height: 40,
-                              child: ColoredBox(color: Colors.white),
+                        itemBuilder: (_, index, _) {
+                          const item = Center(
+                            child: MornyeSelectionForeground(
+                              child: SizedBox(
+                                width: 16,
+                                height: 40,
+                                child: ColoredBox(color: Colors.white),
+                              ),
                             ),
-                          ),
-                        ),
+                          );
+                          return index == 4
+                              ? Transform.scale(scale: 0.8, child: item)
+                              : item;
+                        },
                       );
                     },
                   ),

@@ -94,25 +94,40 @@ class _OverflowMarqueeState extends State<OverflowMarquee>
     _queueRestart();
   }
 
-  void _queueRestart({bool resetCycles = true}) {
+  bool get _restingAtStart =>
+      _scroll.offset == 0 && !_scroll.position.isScrollingNotifier.value;
+
+  void _queueRestart({bool resetCycles = true, bool resized = false}) {
     _pause?.cancel();
     _generation++;
     if (resetCycles) _cycles = 0;
     _passInFlight = false;
     if (_restartQueued) return;
+    // A single line already knows its travel when the viewport reports a
+    // resize. Let the folding bar drive the frames while the line is idle.
+    if (resized &&
+        widget.revealOverflowOnly &&
+        _scroll.hasClients &&
+        _restingAtStart) {
+      _prepareReveal();
+      return;
+    }
     _restartQueued = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _restartQueued = false;
       if (!mounted || !_scroll.hasClients) return;
+      if (widget.revealOverflowOnly) {
+        if (!_restingAtStart) _scroll.jumpTo(0);
+        _prepareReveal();
+        return;
+      }
       // Also cancels an in-flight animation after a track/width change.
       _scroll.jumpTo(0);
       final content = _contentKey.currentContext?.findRenderObject();
       if (content is! RenderBox || !content.hasSize) return;
       final overflowing =
           content.size.width > _scroll.position.viewportDimension + 0.5;
-      _travel = widget.revealOverflowOnly
-          ? _scroll.position.maxScrollExtent
-          : content.size.width + _gap;
+      _travel = content.size.width + _gap;
       if (_looping != overflowing) {
         setState(() => _looping = overflowing);
         _queueRestart(resetCycles: false);
@@ -123,6 +138,17 @@ class _OverflowMarqueeState extends State<OverflowMarquee>
       }
     });
     WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  // A reveal never inserts a second copy, so changing overflow does not
+  // change the widget tree or require another layout pass.
+  void _prepareReveal() {
+    final position = _scroll.position;
+    _viewport = position.viewportDimension;
+    _travel = position.maxScrollExtent;
+    _extent = _travel;
+    _looping = _travel > 0.5;
+    if (_looping && _motionEnabled && _appActive) _scheduleCycle(_generation);
   }
 
   bool _canScroll(int generation) =>
@@ -188,7 +214,7 @@ class _OverflowMarqueeState extends State<OverflowMarquee>
           _viewport = metrics.viewportDimension;
           _extent = metrics.maxScrollExtent;
           // A new width starts a fresh count, as [maxCycles] says.
-          _queueRestart();
+          _queueRestart(resized: true);
         }
         return true;
       },

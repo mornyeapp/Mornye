@@ -793,6 +793,29 @@ class MornyeTabBar extends ConsumerWidget {
       !MediaQuery.disableAnimationsOf(context) &&
       !contrastBlocked;
 
+  Widget _capsule(double progress) => LayoutBuilder(
+    builder: (context, constraints) => AnimatedBuilder(
+      animation: fold,
+      builder: (context, _) {
+        final amount = fold.value;
+        return Align(
+          alignment: AlignmentDirectional.bottomStart,
+          child: SizedBox(
+            width: lerpDouble(constraints.maxWidth, foldedSize, amount),
+            height: lerpDouble(constraints.maxHeight, foldedSize, amount),
+            child: MornyeGlass.navigation(
+              blurEnabled: blurEnabled,
+              tintOpacity: MornyeTheme.navigationOpacity(context),
+              refractionDepth: 0.45 + 0.15 * progress,
+              radius: lerpDouble(32, foldedSize / 2, amount)!,
+              child: const SizedBox.expand(),
+            ),
+          ),
+        );
+      },
+    ),
+  );
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final scheme = Theme.of(context).colorScheme;
@@ -805,6 +828,12 @@ class MornyeTabBar extends ConsumerWidget {
       liquidGlass: liquidGlass,
       contrastBlocked: contrastBlocked,
     );
+    final motion = MornyeMovingGlass._of(context);
+    // Adaptive blur scales on press but has no refraction depth to animate.
+    // The same capsule still follows the fold and changes in constraints.
+    final adaptive = motion?.alwaysAdaptiveBlur == true
+        ? RepaintBoundary(child: _capsule(0))
+        : null;
     return Padding(
       padding: EdgeInsets.symmetric(vertical: floating ? 8 : 0),
       child: MornyeSelectionPill(
@@ -818,7 +847,7 @@ class MornyeTabBar extends ConsumerWidget {
         liquidInteraction:
             floating &&
             MornyeTheme.glassClarityOf(context) > 0.2 &&
-            !(MornyeMovingGlass._of(context)?.moving ?? false),
+            !(motion?.moving ?? false),
         labels: [for (final destination in destinations) destination.label],
         selectedIndex: selectedIndex,
         onChanged: onSelected,
@@ -835,36 +864,7 @@ class MornyeTabBar extends ConsumerWidget {
               child: Transform.scale(
                 scaleX: 1 + 0.025 * progress,
                 scaleY: 1 + 0.06 * progress,
-                child: LayoutBuilder(
-                  builder: (context, constraints) => AnimatedBuilder(
-                    animation: fold,
-                    builder: (context, _) {
-                      final amount = fold.value;
-                      return Align(
-                        alignment: AlignmentDirectional.bottomStart,
-                        child: SizedBox(
-                          width: lerpDouble(
-                            constraints.maxWidth,
-                            foldedSize,
-                            amount,
-                          ),
-                          height: lerpDouble(
-                            constraints.maxHeight,
-                            foldedSize,
-                            amount,
-                          ),
-                          child: MornyeGlass.navigation(
-                            blurEnabled: blurEnabled,
-                            tintOpacity: MornyeTheme.navigationOpacity(context),
-                            refractionDepth: 0.45 + 0.15 * progress,
-                            radius: lerpDouble(32, foldedSize / 2, amount)!,
-                            child: const SizedBox.expand(),
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                ),
+                child: adaptive ?? _capsule(progress),
               ),
             ),
             // The selection lens can swell beyond the capsule's clip.

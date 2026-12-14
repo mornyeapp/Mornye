@@ -163,6 +163,14 @@ void main() {
       closeTo(MornyeSlider.thumbLength * (1 + MornyeSlider.heldGrowth), 2),
     );
 
+    await tester.pumpAndSettle();
+    final held = tester.widget<MornyeLiquidBackdrop>(_lens);
+    final before = tester.getCenter(_lens);
+    await gesture.moveBy(const Offset(45, 0));
+    await tester.pump();
+    expect(tester.getCenter(_lens).dx, closeTo(before.dx + 45, 0.1));
+    expect(tester.widget<MornyeLiquidBackdrop>(_lens), same(held));
+
     await gesture.up();
     await tester.pumpAndSettle();
     expect(ended, value);
@@ -306,6 +314,65 @@ void main() {
       owner.performAction(node.id, SemanticsAction.increase);
       await tester.pumpAndSettle();
     }
+  });
+
+  testWidgets('value changes repaint the existing track and thumb', (
+    tester,
+  ) async {
+    var value = 0.25;
+    var direction = TextDirection.ltr;
+    late StateSetter update;
+    await tester.pumpWidget(
+      _harness(
+        StatefulBuilder(
+          builder: (_, setState) {
+            update = setState;
+            return Directionality(
+              textDirection: direction,
+              child: MornyeSlider(value: value, onChanged: (_) {}),
+            );
+          },
+        ),
+      ),
+    );
+    final slider = find.byType(MornyeSlider);
+    final track = find
+        .descendant(of: slider, matching: find.byType(CustomPaint))
+        .last;
+    final paint = tester.widget<CustomPaint>(track);
+    final thumb = tester.widget(_restingThumb);
+    final box = tester.getRect(slider);
+    final initial = tester.getCenter(_restingThumb);
+    update(() => value = 0.75);
+    await tester.pump();
+    expect(tester.widget(track), same(paint));
+    expect(tester.widget(_restingThumb), same(thumb));
+    final x = tester.getCenter(_restingThumb).dx - box.left;
+    expect(x, closeTo(18.5 + (box.width - 37) * value, 0.01));
+    expect(
+      tester.renderObject(track),
+      paints
+        ..rrect()
+        ..rrect(rrect: RRect.fromLTRBR(0, 21, x, 27, const Radius.circular(3))),
+    );
+    // Changing the direction must replace the cached geometry and repaint.
+    update(() => direction = TextDirection.rtl);
+    await tester.pump();
+    expect(tester.getCenter(_restingThumb), initial);
+    expect(
+      tester.renderObject(track),
+      paints
+        ..rrect()
+        ..rrect(
+          rrect: RRect.fromLTRBR(
+            box.width - x,
+            21,
+            box.width,
+            27,
+            const Radius.circular(3),
+          ),
+        ),
+    );
   });
 
   testWidgets('right to left puts the minimum on the right', (tester) async {
