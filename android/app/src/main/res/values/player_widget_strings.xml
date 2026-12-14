@@ -16,6 +16,7 @@
     <string name="player_widget_layout">Player layout</string>
     <string name="player_widget_standard">Standard</string>
     <string name="player_widget_cd">CD player</string>
+    <string name="player_widget_vinyl">Vinyl</string>
     <string name="player_widget_opacity">Background opacity</string>
     <string name="player_widget_show_queue">Show playback queue</string>
     <string name="player_widget_up_next">UP NEXT</string>
