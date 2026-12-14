@@ -113,6 +113,36 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
   });
 
+  testWidgets('scrolling moves the same drag control and its hit target', (
+    tester,
+  ) async {
+    final controller = ScrollController();
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(host(controller: controller));
+    controller.jumpTo(100);
+    await tester.pumpAndSettle();
+    final control = tester.widget<GestureDetector>(thumb());
+    final start = tester.getCenter(thumb());
+
+    for (final fraction in [0.25, 0.5, 0.75]) {
+      controller.jumpTo(controller.position.maxScrollExtent * fraction);
+      await tester.pump();
+      expect(tester.widget<GestureDetector>(thumb()), same(control));
+    }
+    final moved = tester.getCenter(thumb());
+    expect(moved.dy, greaterThan(start.dy + 100));
+    final before = controller.offset;
+    final gesture = await tester.startGesture(moved);
+    await gesture.moveBy(const Offset(0, 20));
+    await tester.pump();
+    await gesture.moveBy(const Offset(0, 50));
+    await tester.pump();
+    expect(controller.offset, greaterThan(before));
+    expect(find.byKey(const ValueKey('library-scroll-bubble')), findsOneWidget);
+    await gesture.up();
+    await tester.pump(const Duration(seconds: 2));
+  });
+
   testWidgets('small drags stay precise with ten thousand songs', (
     tester,
   ) async {
@@ -150,6 +180,53 @@ void main() {
     expect(controller.offset, controller.position.maxScrollExtent);
     await gesture.up();
     await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('a held RTL thumb moves the bubble until its label changes', (
+    tester,
+  ) async {
+    final controller = ScrollController();
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: MornyeTheme.build(Brightness.dark),
+        home: Directionality(
+          textDirection: TextDirection.rtl,
+          child: LibraryFastScroller(
+            labelAt: (fraction) => fraction < 0.5 ? 'A' : 'B',
+            child: ListView.builder(
+              controller: controller,
+              itemExtent: 56,
+              itemCount: 400,
+              itemBuilder: (_, index) => Text('Row $index'),
+            ),
+          ),
+        ),
+      ),
+    );
+    final extent = controller.position.maxScrollExtent;
+    controller.jumpTo(extent * 0.2);
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(thumb()).dx, 0);
+    final gesture = await tester.startGesture(tester.getCenter(thumb()));
+    await gesture.moveBy(const Offset(0, 24));
+    await tester.pumpAndSettle();
+    final bubble = find.byKey(const ValueKey('library-scroll-bubble'));
+    final label = tester.widget(bubble);
+    final first = tester.getRect(bubble);
+    expect(find.text('A'), findsOneWidget);
+    expect(first.left, greaterThan(tester.getTopRight(thumb()).dx));
+
+    controller.jumpTo(extent * 0.4);
+    await tester.pump();
+    expect(tester.getRect(bubble).top, greaterThan(first.top));
+    expect(tester.widget(bubble), same(label));
+    controller.jumpTo(extent * 0.6);
+    await tester.pump();
+    expect(find.text('B'), findsOneWidget);
+    await gesture.up();
+    await tester.pump(const Duration(seconds: 2));
+    expect(bubble, findsNothing);
   });
 
   testWidgets('new pages update the thumb without moving a held list', (

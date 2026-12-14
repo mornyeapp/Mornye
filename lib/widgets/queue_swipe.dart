@@ -185,8 +185,10 @@ class _QueueSwipeState extends State<QueueSwipe>
     ratio: 1,
   );
 
-  late final _offset = AnimationController.unbounded(vsync: this);
-  final _haptic = SwipeProgressHaptic();
+  // A vertical scroll mounts many rows without ever swiping them. Only a
+  // winning horizontal drag needs a ticker and a haptic clock.
+  AnimationController? _offset;
+  late final _haptic = SwipeProgressHaptic();
   double _drag = 0;
   double _width = 0;
   bool? _insidePager;
@@ -205,12 +207,12 @@ class _QueueSwipeState extends State<QueueSwipe>
   @override
   void didUpdateWidget(QueueSwipe oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!_active && (_drag != 0 || _offset.value != 0)) _reset();
+    if (!_active && (_drag != 0 || (_offset?.value ?? 0) != 0)) _reset();
   }
 
   @override
   void dispose() {
-    _offset.dispose();
+    _offset?.dispose();
     super.dispose();
   }
 
@@ -276,9 +278,12 @@ class _QueueSwipeState extends State<QueueSwipe>
   }
 
   void _onStart(DragStartDetails details) {
-    _offset.stop();
+    if (_offset == null) {
+      setState(() => _offset = AnimationController.unbounded(vsync: this));
+    }
+    final controller = _offset!..stop();
     _width = context.size?.width ?? 0;
-    _drag = _offset.value;
+    _drag = controller.value;
   }
 
   void _onUpdate(DragUpdateDetails details) {
@@ -286,7 +291,7 @@ class _QueueSwipeState extends State<QueueSwipe>
     // Dragging back past the start stops there rather than turning into
     // a swipe the row does not offer.
     if (_drag != 0 && !_offers(_drag)) _drag = 0;
-    _offset.value = _visualOffset(_drag);
+    _offset!.value = _visualOffset(_drag);
     _haptic.update(_drag / _threshold);
   }
 
@@ -315,24 +320,28 @@ class _QueueSwipeState extends State<QueueSwipe>
   /// go, in pixels a second. A flick back toward rest is capped where the
   /// critically damped spring would carry the row past it.
   void _settle([double velocity = 0]) {
+    // Losing the gesture arena to the list also calls onCancel. Leave a
+    // previous swipe's return spring alone when that happens.
+    final controller = _offset;
+    if (controller == null || controller.isAnimating || !mounted) return;
     _haptic.reset();
     _drag = 0;
-    if (!mounted) return;
+    final offset = controller.value;
+    if (offset == 0 && velocity == 0) return;
     if (MediaQuery.disableAnimationsOf(context)) {
-      _offset.value = 0;
+      controller.value = 0;
       return;
     }
     final spring = context.isMornye
         ? MornyeMotion.standardSpring
         : MotionPace.spring(_returnSpring);
-    final offset = _offset.value;
     final limit = math.sqrt(spring.stiffness / spring.mass) * offset.abs();
     final start = velocity.sign == offset.sign || offset == 0
         ? velocity
         : velocity.clamp(-limit, limit);
     // The spring stops within half a pixel; land exactly on rest unless a
     // new drag took the row over.
-    _offset
+    controller
         .animateWith(
           SpringSimulation(
             spring,
@@ -343,15 +352,14 @@ class _QueueSwipeState extends State<QueueSwipe>
           ),
         )
         .then((_) {
-          if (mounted && _drag == 0) _offset.value = 0;
+          if (mounted && _drag == 0) controller.value = 0;
         });
   }
 
   void _reset() {
     _haptic.reset();
     _drag = 0;
-    _offset.stop();
-    _offset.value = 0;
+    _offset?.value = 0;
   }
 
   Future<void> _run({required bool playNext}) async {
@@ -396,10 +404,10 @@ class _QueueSwipeState extends State<QueueSwipe>
               }
             : const {},
         child: AnimatedBuilder(
-          animation: _offset,
+          animation: _offset ?? kAlwaysDismissedAnimation,
           child: widget.child,
           builder: (context, child) {
-            final offset = _offset.value;
+            final offset = _offset?.value ?? 0.0;
             return Stack(
               children: [
                 if (offset != 0)
@@ -620,10 +628,16 @@ class _QueueSwipeRecognizer extends HorizontalDragGestureRecognizer {
       if (_origins[event.pointer] case final origin?) {
         _travel = event.position - origin;
       }
-    } else if (event is PointerUpEvent || event is PointerCancelEvent) {
-      _origins.remove(event.pointer);
     }
     super.handleEvent(event);
+  }
+
+  @override
+  void stopTrackingPointer(int pointer) {
+    // When a vertical scroll wins, the row stops receiving pointer events
+    // before the finger lifts.
+    _origins.remove(pointer);
+    super.stopTrackingPointer(pointer);
   }
 
   @override

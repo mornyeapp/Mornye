@@ -1,6 +1,20 @@
+import 'dart:collection';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/widgets/pinned_section_sliver_list.dart';
+
+class _CountingHeaders extends UnmodifiableListView<int> {
+  _CountingHeaders(super.source);
+
+  int reads = 0;
+
+  @override
+  int operator [](int index) {
+    reads++;
+    return super[index];
+  }
+}
 
 void main() {
   Widget list(
@@ -78,6 +92,41 @@ void main() {
     expect(find.textContaining('Track ').evaluate().length, lessThan(15));
     expect(find.text('Section 119'), findsNothing);
     expect(find.textContaining('Section ').evaluate().length, lessThan(4));
+  });
+
+  testWidgets('one section lookup covers every visible row in a long run', (
+    tester,
+  ) async {
+    final controller = ScrollController();
+    addTearDown(controller.dispose);
+    final headers = _CountingHeaders(List.generate(128, (i) => 4 + i * 100));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: CustomScrollView(
+          controller: controller,
+          slivers: [
+            PinnedSectionSliverList(
+              headerIndexes: headers,
+              delegate: SliverChildBuilderDelegate(
+                (_, index) => SizedBox(height: 32, child: Text('Row $index')),
+                childCount: 12804,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    // The first four rows have no heading. Move into the first section,
+    // beyond the cache, then scroll by one logical pixel.
+    expect(tester.getTopLeft(find.text('Row 4')).dy, 128);
+    controller.jumpTo(800);
+    await tester.pump();
+    headers.reads = 0;
+    controller.jumpTo(801);
+    await tester.pump();
+    // Eight binary search probes at most, plus the two adjacent indexes.
+    expect(headers.reads, lessThanOrEqualTo(10));
+    expect(tester.getTopLeft(find.text('Row 4', skipOffstage: false)).dy, 0);
   });
 
   testWidgets('pins variable-height sections and restores a reverse header', (

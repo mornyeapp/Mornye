@@ -48,7 +48,9 @@ class _RenderPinnedSectionList extends RenderSliverList
     markNeedsLayout();
   }
 
-  int? _sectionAt(int childIndex) {
+  // Return the slot in the sorted header list, so one search gives us
+  // both the pinned header and the next one that can push it away.
+  int _sectionAt(int childIndex) {
     var low = 0;
     var high = _headerIndexes.length;
     while (low < high) {
@@ -59,7 +61,20 @@ class _RenderPinnedSectionList extends RenderSliverList
         high = middle;
       }
     }
-    return low == 0 ? null : _headerIndexes[low - 1];
+    return low - 1;
+  }
+
+  RenderBox? _visibleOrCachedChild(int index) {
+    final first = firstChild;
+    if (first == null ||
+        index < indexOf(first) ||
+        index > indexOf(lastChild!)) {
+      return null;
+    }
+    for (RenderBox? child = first; child != null; child = childAfter(child)) {
+      if (indexOf(child) == index) return child;
+    }
+    return null;
   }
 
   @override
@@ -79,22 +94,15 @@ class _RenderPinnedSectionList extends RenderSliverList
         break;
       }
     }
-    final headerIndex = firstVisible == null
-        ? null
+    final section = firstVisible == null
+        ? -1
         : _sectionAt(indexOf(firstVisible));
     RenderBox? header;
-    if (headerIndex != null) {
-      for (var child = firstChild; child != null; child = childAfter(child)) {
-        if (indexOf(child) == headerIndex) {
-          header = child;
-          break;
-        }
-      }
-      if (header == null &&
-          oldHeader != null &&
-          indexOf(oldHeader) == headerIndex) {
-        header = oldHeader;
-      }
+    if (section >= 0) {
+      final headerIndex = _headerIndexes[section];
+      header = oldHeader != null && indexOf(oldHeader) == headerIndex
+          ? oldHeader
+          : _visibleOrCachedChild(headerIndex);
       if (header == null) {
         // Reverse scrolling can enter a section whose header was discarded.
         // Materialize only that header, then move it to the keep-alive bucket
@@ -115,8 +123,11 @@ class _RenderPinnedSectionList extends RenderSliverList
       }
     }
     if (oldHeader != null && oldHeader != header) {
-      (oldHeader.parentData! as SliverMultiBoxAdaptorParentData).keepAlive =
-          false;
+      final data = oldHeader.parentData! as SliverMultiBoxAdaptorParentData;
+      data.keepAlive = false;
+      // The list already collected its ordinary children in performLayout.
+      // Only a header released from the keep-alive bucket needs another pass.
+      if (data.keptAlive) super.collectGarbage(0, 0);
     }
     _header = header;
     if (header != null) {
@@ -135,23 +146,20 @@ class _RenderPinnedSectionList extends RenderSliverList
               constraints.scrollOffset -
               header!.size.height,
         );
-        for (var child = firstChild; child != null; child = childAfter(child)) {
-          if (indexOf(child) > headerIndex! &&
-              _sectionAt(indexOf(child)) == indexOf(child)) {
+        if (section + 1 < _headerIndexes.length) {
+          final next = _visibleOrCachedChild(_headerIndexes[section + 1]);
+          if (next != null) {
             offset = math.min(
               offset,
-              childScrollOffset(child)! -
+              childScrollOffset(next)! -
                   constraints.scrollOffset -
                   header!.size.height,
             );
-            break;
           }
         }
         _pinnedOffset = offset;
       }
     }
-    // Release the previous retained header, including after sorting/filtering.
-    super.collectGarbage(0, 0);
   }
 
   @override
@@ -179,16 +187,15 @@ class _RenderPinnedSectionList extends RenderSliverList
   double _revealObstruction(RenderObject target) {
     final child = _directChild(target);
     if (child == null) return 0;
-    final headerIndex = _sectionAt(indexOf(child));
-    if (headerIndex == null || headerIndex == indexOf(child)) return 0;
+    final section = _sectionAt(indexOf(child));
+    if (section < 0) return 0;
+    final headerIndex = _headerIndexes[section];
+    if (headerIndex == indexOf(child)) return 0;
     final header = _header;
     if (header != null && indexOf(header) == headerIndex) {
       return header.size.height;
     }
-    for (var item = firstChild; item != null; item = childAfter(item)) {
-      if (indexOf(item) == headerIndex) return item.size.height;
-    }
-    return 0;
+    return _visibleOrCachedChild(headerIndex)?.size.height ?? 0;
   }
 
   @override
