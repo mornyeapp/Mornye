@@ -8,11 +8,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/services/app_state_database.dart';
 import 'package:mornye/services/file_access_check.dart';
-import 'package:mornye/services/library_database.dart';
 import 'package:mornye/services/music_player_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/music_player_automix_harness.dart';
+import 'support/playback_library_rows.dart';
 
 class _SessionStore implements AppStateDatabase {
   List<Map<String, dynamic>> songs = [];
@@ -61,11 +61,9 @@ class _SessionStore implements AppStateDatabase {
 
 /// A Library without songs, so play with nothing queued has nothing to
 /// shuffle.
-class _EmptyLibrary implements LibraryDatabase {
+class _EmptyLibrary with PlaybackLibraryRows {
   @override
-  Future<QueueLibraryDbPage> getQueueTrackPageResult(
-    QueueLibraryDbQuery request,
-  ) async => const QueueLibraryDbPage(rows: [], nextCursor: null);
+  List<Map<String, dynamic>> get songs => const [];
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);

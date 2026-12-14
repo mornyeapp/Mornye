@@ -68,6 +68,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart'
 import 'support/fixed_settings.dart';
 import 'support/animated_cover.dart';
 import 'support/link_fakes.dart';
+import 'support/playback_library_rows.dart';
 import 'support/virtual_time.dart';
 
 /// A NAS download of a three-byte song, held until [release] completes.
@@ -632,24 +633,11 @@ class _Recorder extends ListeningRecorder {
   }
 }
 
-/// Serves Library songs by offset, as the queue query does for rows that
-/// have no seek cursor.
-class _QueueLibrary implements LibraryDatabase {
-  _QueueLibrary(this.rows);
-
-  final List<Map<String, dynamic>> rows;
-  final requests = <QueueLibraryDbQuery>[];
+class _QueueLibrary with PlaybackLibraryRows {
+  _QueueLibrary(this.songs);
 
   @override
-  Future<QueueLibraryDbPage> getQueueTrackPageResult(
-    QueueLibraryDbQuery request,
-  ) async {
-    requests.add(request);
-    return QueueLibraryDbPage(
-      rows: rows.skip(request.offset).take(request.limit).toList(),
-      nextCursor: null,
-    );
-  }
+  final List<Map<String, dynamic>> songs;
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -657,7 +645,7 @@ class _QueueLibrary implements LibraryDatabase {
 
 /// One scanned album and the songs a search finds, as a media browser such
 /// as Android Auto reads them.
-class _BrowsedLibrary implements LibraryDatabase {
+class _BrowsedLibrary with PlaybackLibraryRows {
   static Map<String, dynamic> song(String id, int number) => {
     'id': id,
     'trackName': 'Song $id',
@@ -671,15 +659,9 @@ class _BrowsedLibrary implements LibraryDatabase {
   final album = [song('c', 3), song('a', 1), song('b', 2)];
 
   @override
-  Future<QueueLibraryDbPage> getQueueTrackPageResult(
-    QueueLibraryDbQuery request,
-  ) async => QueueLibraryDbPage(
-    rows: [
-      if (request.offset == 0)
-        for (final row in album) {'source': 'local', 'item': row},
-    ],
-    nextCursor: null,
-  );
+  List<Map<String, dynamic>> get songs => [
+    for (final row in album) {'source': 'local', 'item': row},
+  ];
 
   @override
   Future<QueueLibraryDbPage> getQueueAlbumPageResult(
@@ -5280,7 +5262,7 @@ void main() {
           if (i.isOdd) 'scannedAt': added,
         },
       };
-      // More than one page of 1,000 songs.
+      // A full queue reaches beyond the browser's display limit.
       final library = _QueueLibrary([for (var i = 0; i < 1001; i++) row(i)]);
       final runtime = _runtime(
         settings: const AppSettings(
@@ -5296,8 +5278,7 @@ void main() {
       final controller = container.read(musicPlayerControllerProvider);
 
       expect(await controller.shuffleLibrary(), isTrue);
-      expect(library.requests.map((request) => request.offset), [0, 1000]);
-      expect(library.requests.every((request) => request.includeLocal), true);
+      expect(library.playbackRequests.single.includeLocal, isTrue);
       final handler = runtime.handler!;
       final libraryOrder = [
         for (var i = 0; i < 1001; i++)
@@ -5411,6 +5392,10 @@ void main() {
 
   test('play with nothing queued shuffles the Library', () async {
     final runtime = _runtime(
+      settings: const AppSettings(
+        pauseOnMute: false,
+        localLibraryEnabled: true,
+      ),
       libraryDatabase: _BrowsedLibrary(),
       historyDatabase: _NoHistory(),
     );
@@ -5445,6 +5430,7 @@ void main() {
     final runtime = _runtime(
       settings: const AppSettings(
         pauseOnMute: false,
+        localLibraryEnabled: true,
         shuffleLibraryWhenEmpty: false,
       ),
       libraryDatabase: _BrowsedLibrary(),
@@ -5465,6 +5451,7 @@ void main() {
       final runtime = _runtime(
         settings: const AppSettings(
           pauseOnMute: false,
+          localLibraryEnabled: true,
           shuffleLibraryWhenEmpty: false,
         ),
         libraryDatabase: _BrowsedLibrary(),
