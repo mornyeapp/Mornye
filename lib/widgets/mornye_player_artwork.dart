@@ -6,6 +6,7 @@ import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/widgets/motion_header_banner.dart';
 import 'package:mornye/widgets/player_artwork.dart';
+import 'package:mornye/widgets/vinyl_player_artwork.dart';
 
 class MornyePlayerArtwork extends ConsumerStatefulWidget {
   const MornyePlayerArtwork({
@@ -17,6 +18,8 @@ class MornyePlayerArtwork extends ConsumerStatefulWidget {
     this.resolvingVideo = false,
     this.squareWhileLoading = true,
     this.crossfade,
+    this.vinyl = false,
+    this.playing = false,
   });
 
   final MediaItem mediaItem;
@@ -33,6 +36,8 @@ class MornyePlayerArtwork extends ConsumerStatefulWidget {
   /// Fades the still cover of the next track in over this one, as
   /// [PlayerArtwork.crossfade] does. Null swaps it at once.
   final AppMotionSpec? crossfade;
+  final bool vinyl;
+  final bool playing;
 
   @override
   ConsumerState<MornyePlayerArtwork> createState() =>
@@ -44,6 +49,14 @@ class _MornyePlayerArtworkState extends ConsumerState<MornyePlayerArtwork> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.vinyl) {
+      _shown.clear();
+      return VinylPlayerArtwork(
+        artUri: widget.mediaItem.artUri?.toString(),
+        colorScheme: Theme.of(context).colorScheme,
+        playing: widget.playing,
+      );
+    }
     final cover = PlayerArtwork(
       artUri: widget.mediaItem.artUri?.toString(),
       colorScheme: Theme.of(context).colorScheme,
