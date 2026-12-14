@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart' show DateFormat;
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart'
+    show GlassBackdropGroup;
 import 'package:material_3_expressive/material_3_expressive.dart'
     show M3EButton, M3EButtonGroup, M3EButtonGroupType;
 import 'package:mornye/l10n/l10n.dart';
@@ -31,6 +33,8 @@ import 'package:mornye/services/library_search.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/album_detail_header.dart'
+    show MornyeActionCapsule;
 import 'package:mornye/widgets/app_choice_chip.dart';
 import 'package:mornye/widgets/app_search_field.dart';
 import 'package:mornye/widgets/desktop/desktop_album_grid.dart';
@@ -338,6 +342,28 @@ void main() {
                     (widget.label! as Text).data == label)),
       )
       .hitTestable();
+
+  testWidgets('Mornye shares toolbar glass without grouping scrolling songs', (
+    tester,
+  ) async {
+    await pumpLibrary(tester, mornye: true);
+    final buttons = find.descendant(
+      of: find.byType(SliverAppBar),
+      matching: find.byType(MornyeActionCapsule),
+    );
+    expect(buttons, findsNWidgets(2));
+    final back = tester.element(buttons.first);
+    final search = tester.element(buttons.last);
+    final liquid = GlassBackdropGroup.keyOf(back);
+    final frosted = BackdropGroup.of(back);
+    expect(liquid, isNotNull);
+    expect(frosted, isNotNull);
+    expect(GlassBackdropGroup.keyOf(search), same(liquid));
+    expect(BackdropGroup.of(search), same(frosted));
+    final song = tester.element(find.text('Song 0'));
+    expect(GlassBackdropGroup.keyOf(song), isNull);
+    expect(BackdropGroup.of(song), isNull);
+  });
 
   for (final desktop in [false, true]) {
     for (final trackCount in <int?>[null, 0, 143]) {

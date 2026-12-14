@@ -7,6 +7,8 @@ import 'package:mornye/utils/logger.dart';
 import 'package:flutter/foundation.dart'
     show ValueListenable, listEquals, setEquals;
 import 'package:material_ui/material_ui.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart'
+    show GlassBackdropGroup;
 import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_choice_chip.dart';
 import 'package:mornye/widgets/app_content_card.dart';
@@ -1317,6 +1319,28 @@ class _QueueTabState extends ConsumerState<QueueTab> {
       });
     }
 
+    // The back and search lenses share one backdrop read. The group needs
+    // a box around the header slivers. Keep scrolling content out of it, as
+    // it can pass behind either button.
+    Widget libraryScrollView({
+      required NestedScrollViewHeaderSliversBuilder headerSliverBuilder,
+      required Widget body,
+    }) {
+      final groupToolbar =
+          widget.librarySection != null &&
+          context.isMornye &&
+          !isDesktopPlatform;
+      final scroll = NestedScrollView(
+        key: _libraryScrollKey,
+        controller: _libraryScrollController,
+        headerSliverBuilder: headerSliverBuilder,
+        body: groupToolbar
+            ? GlassBackdropGroup(enabled: false, child: body)
+            : body,
+      );
+      return groupToolbar ? GlassBackdropGroup(child: scroll) : scroll;
+    }
+
     final page = PopScope(
       canPop:
           !_isSelectionMode &&
@@ -1339,9 +1363,7 @@ class _QueueTabState extends ConsumerState<QueueTab> {
             behavior: ScrollConfiguration.of(
               context,
             ).copyWith(overscroll: false),
-            child: NestedScrollView(
-              key: _libraryScrollKey,
-              controller: _libraryScrollController,
+            child: libraryScrollView(
               headerSliverBuilder: (context, innerBoxIsScrolled) => [
                 if (widget.librarySection == null)
                   AppSliverHeader.tabRoot(
