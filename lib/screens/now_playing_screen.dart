@@ -357,15 +357,15 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
     }
     final mediaItem = ref.watch(currentMediaItemProvider).value;
     final mornye = context.isMornye;
-    final fullScreenCover = ref.watch(
-      settingsProvider.select(
-        (s) => s.playerCoverStyleFor(mornye: mornye) == 'fullscreen',
-      ),
+    final coverStyle = ref.watch(
+      settingsProvider.select((s) => s.playerCoverStyleFor(mornye: mornye)),
     );
+    final fullScreenCover = coverStyle == 'fullscreen';
+    final vinylCover = coverStyle == 'vinyl';
     return LyricsScreenAwake(
       visible: _currentPage == 1 && mediaItem != null,
       child: mornye
-          ? _buildPlayer(context, mediaItem, fullScreenCover: fullScreenCover)
+          ? _buildPlayer(context, mediaItem, fullScreenCover: fullScreenCover, vinylCover: vinylCover)
           // Material takes the track's artwork scheme. The providers it needs
           // are read above, so the scoped builder reads none. A skip moves
           // only the page background, so the whole player is not rebuilt
@@ -378,6 +378,7 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
                   context,
                   mediaItem,
                   fullScreenCover: fullScreenCover,
+                  vinylCover: vinylCover,
                 ),
               ),
             ),
@@ -388,8 +389,10 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
     BuildContext context,
     MediaItem? mediaItem, {
     required bool fullScreenCover,
+    required bool vinylCover,
   }) {
     final mornye = context.isMornye;
+    final playing = ref.watch(playbackStateProvider).value?.playing == true;
     final colorScheme = mornye
         ? MornyeTheme.fromContext(
             context,
@@ -419,7 +422,8 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
     // Material plays motion artwork only as the full-screen cover; the card
     // cover stays still.
     final motionState =
-        (mornye || materialFullScreen) &&
+        !vinylCover &&
+            (mornye || materialFullScreen) &&
             ref.watch(settingsProvider.select((s) => s.motionArtworkEnabled)) &&
             !MediaQuery.disableAnimationsOf(context)
         ? ref.watch(
@@ -454,7 +458,8 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
         motionArtwork == null || (motionRatio != null && motionRatio >= 0.95);
     // Motion artwork is always full-bleed in Mornye; still covers follow the
     // cover style setting through the same layout, as a square video would.
-    final fullBleed = mornye && (motionArtwork != null || fullScreenCover);
+    final fullBleed =
+        mornye && !vinylCover && (motionArtwork != null || fullScreenCover);
     final screen = MediaQuery.sizeOf(context);
     // A still cover is cropped at the sides to reach down to the title, as
     // in the Material full-screen style; landscape keeps the square card.
@@ -490,6 +495,8 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
     _artworkDimCover = dimCover;
     Widget artwork() => MornyePlayerArtwork(
       mediaItem: mediaItem,
+      vinyl: vinylCover,
+      playing: playing,
       videoUrl: motionArtwork?.source,
       resolvingVideo: motionState?.isLoading == true,
       onAspectRatioChanged: (ratio) {
