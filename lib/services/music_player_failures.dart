@@ -90,6 +90,9 @@ class _MusicFailures {
     required bool startPaused,
     bool sourceFailed = true,
   }) async {
+    if (handler._pendingQueue != null && !await handler._ensureQueue()) {
+      return true;
+    }
     if (!handler._isCurrentPlayRequest(generation, media)) return true;
     if (_networkLibrarySource(media)) {
       if (handler._cast.active ||

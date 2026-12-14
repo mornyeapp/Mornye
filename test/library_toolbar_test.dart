@@ -28,7 +28,6 @@ import 'package:mornye/services/history_database.dart';
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/services/library_directory_index.dart';
 import 'package:mornye/services/library_search.dart';
-import 'package:mornye/services/playable_media.dart' show PlayableMedia;
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
@@ -44,6 +43,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
 
 import 'support/empty_library_lyrics.dart';
+import 'support/library_playback_recorder.dart';
 import 'support/page_back.dart';
 import 'support/tooltip_finder.dart';
 
@@ -115,21 +115,6 @@ class _Collections extends LibraryCollectionsNotifier {
 class _Queue extends DownloadQueueNotifier {
   @override
   DownloadQueueState build() => DownloadQueueState();
-}
-
-class _Playback extends PlaybackController {
-  final queues = <List<String>>[];
-  final starts = <int>[];
-
-  @override
-  Future<void> playMediaQueue(
-    Iterable<PlayableMedia> queue, {
-    required int startIndex,
-    required String externalPath,
-  }) async {
-    queues.add([for (final media in queue) media.source]);
-    starts.add(startIndex);
-  }
 }
 
 void main() {
@@ -1204,7 +1189,7 @@ void main() {
         ),
       );
       final lists = <LibrarySongListRequest>[];
-      final player = _Playback();
+      final player = LibraryPlaybackRecorder();
       await pumpLibrary(
         tester,
         mornye: mornye,
@@ -1291,7 +1276,7 @@ void main() {
     testWidgets('an unsearched song plays on into the loaded Songs list '
         '(Mornye: $mornye)', (tester) async {
       final lists = <LibrarySongListRequest>[];
-      final player = _Playback();
+      final player = LibraryPlaybackRecorder();
       await pumpLibrary(
         tester,
         mornye: mornye,

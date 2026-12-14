@@ -91,6 +91,14 @@ part 'music_player_prefetch.dart';
 
 final _log = AppLogger('MusicPlayer');
 
+/// The list containing a known song and its position in that list. A
+/// missing list leaves just the song playing. [cancelled] lets a loader
+/// release its database read when Stop or a new selection takes over.
+typedef PlaybackQueueLoader =
+    Future<({List<PlayableMedia> items, int index})?> Function(
+      Future<void> cancelled,
+    );
+
 void _rememberSourceFormat(
   PlaybackDeck deck,
   String path,
@@ -243,6 +251,9 @@ class MusicPlayerHandler extends BaseAudioHandler
   int _index = -1;
   int _playRequestGeneration = 0;
   int _queueGeneration = 0;
+  // True when commands can use the loaded list, false when it was replaced.
+  Completer<bool>? _pendingQueue;
+  PlaybackQueueLoader? _deferredQueue;
   int _playbackInstance = 0;
   final _metadataChanges = <String, Object>{};
   String? _activeResolvedPath;
@@ -2471,6 +2482,21 @@ class MusicPlayerHandler extends BaseAudioHandler
     bool startPaused = false,
   }) async {
     if (items.isEmpty) return;
+    _replaceQueue(items, initialIndex, shuffle);
+    await _playIndex(
+      _index,
+      startPosition: initialPosition ?? Duration.zero,
+      resumeStored: initialPosition == null,
+      startPaused: startPaused,
+    );
+  }
+
+  void _replaceQueue(
+    List<PlayableMedia> items,
+    int initialIndex,
+    bool? shuffle,
+  ) {
+    _cancelPendingQueue();
     _autoplay.reset();
     _playRequestGeneration++;
     _queueGeneration++;
@@ -2489,12 +2515,111 @@ class MusicPlayerHandler extends BaseAudioHandler
     _markSessionQueueChanged();
     _playHistory.clear();
     queue.add(List<MediaItem>.unmodifiable(_queueItems));
-    await _playIndex(
-      _index,
-      startPosition: initialPosition ?? Duration.zero,
-      resumeStored: initialPosition == null,
-      startPaused: startPaused,
-    );
+  }
+
+  /// Start the chosen song immediately. Next, Previous and queue edits wait
+  /// for its neighbours, but a new selection or Stop supersedes them all.
+  Future<void> playWithQueue(
+    PlayableMedia song,
+    PlaybackQueueLoader load,
+  ) async {
+    _replaceQueue([song], 0, null);
+    final pending = _pendingQueue = Completer<bool>();
+    _deferredQueue = load;
+    try {
+      await _playIndex(0);
+    } finally {
+      // Give audio preparation first use of SQLite and the platform channel.
+      // A skip or a missing file can already have requested the list.
+      if (identical(_pendingQueue, pending)) unawaited(_ensureQueue());
+    }
+  }
+
+  void _cancelPendingQueue() {
+    _deferredQueue = null;
+    _pendingQueue?.complete(false);
+    _pendingQueue = null;
+  }
+
+  Future<bool> _ensureQueue() {
+    final pending = _pendingQueue!;
+    final load = _deferredQueue;
+    if (load != null) {
+      _deferredQueue = null;
+      unawaited(_loadQueue(load, pending));
+    }
+    return pending.future;
+  }
+
+  Future<void> _loadQueue(
+    PlaybackQueueLoader load,
+    Completer<bool> pending,
+  ) async {
+    try {
+      final result = await load(pending.future);
+      if (pending.isCompleted ||
+          result == null ||
+          result.items.length <= 1 ||
+          result.index < 0 ||
+          result.index >= result.items.length ||
+          _index != 0 ||
+          _media.length != 1) {
+        return;
+      }
+      // Preserve the playing entry, including any relocated file, cover or
+      // metadata resolved while the database was reading the list.
+      final index = result.index;
+      final items = result.items;
+      final entries = List<MediaItem>.filled(items.length, _queueItems.single);
+      for (var i = 0; i < items.length; i++) {
+        if (i != 0 && i % 512 == 0) {
+          // Let frames and new transport commands run between batches.
+          await Future<void>.delayed(Duration.zero);
+          if (pending.isCompleted) return;
+        }
+        if (i != index) entries[i] = _toMediaItem(items[i]);
+      }
+      entries[index] = _queueItems.single;
+      final current = _media.single;
+      _media
+        ..clear()
+        ..addAll(items);
+      _media[index] = current;
+      _queueItems
+        ..clear()
+        ..addAll(entries);
+      _index = index;
+      _originalQueueOrder = null;
+      if (_shuffle) {
+        final started = _playHistory.isNotEmpty;
+        _shuffleQueue();
+        // A slow source will record its first play when it actually loads.
+        if (!started) _playHistory.clear();
+      } else if (_playHistory.isNotEmpty) {
+        _playHistory
+          ..clear()
+          ..add(_index);
+      }
+      _markSessionQueueChanged();
+      queue.add(List<MediaItem>.unmodifiable(_queueItems));
+      final state = playbackState.value;
+      final position = state.position;
+      if (state.queueIndex != _index) {
+        playbackState.add(
+          state.copyWith(queueIndex: _index, updatePosition: position),
+        );
+      }
+      if (_sourceReady) unawaited(_persistSession(position: position));
+      _covers.fetchAhead();
+    } catch (error) {
+      _log.w('Could not load the rest of the queue: $error');
+    } finally {
+      if (!pending.isCompleted) {
+        _pendingQueue = null;
+        pending.complete(true);
+        unawaited(_autoplay.fill());
+      }
+    }
   }
 
   /// Loads queue entry [index] at [position] without starting it, so a
@@ -2510,6 +2635,7 @@ class MusicPlayerHandler extends BaseAudioHandler
   );
 
   Future<void> enqueue(PlayableMedia item, {bool playNext = false}) async {
+    if (_pendingQueue != null && !await _ensureQueue()) return;
     if (_media.isEmpty || _index < 0) {
       await setQueueAndPlay([item]);
       return;
@@ -2538,6 +2664,7 @@ class MusicPlayerHandler extends BaseAudioHandler
     bool playNext = false,
   }) async {
     if (items.isEmpty) return;
+    if (_pendingQueue != null && !await _ensureQueue()) return;
     if (_media.isEmpty || _index < 0) {
       await setQueueAndPlay(
         _settings.queueNoDuplicates
@@ -2631,19 +2758,52 @@ class MusicPlayerHandler extends BaseAudioHandler
   void removeQueuedItems(Iterable<MediaItem> items) {
     if (_disposed) return;
     final drop = Set<MediaItem>.identity()..addAll(items);
-    var removed = false;
-    for (var at = _queueItems.length - 1; at >= 0; at--) {
-      if (at == _index || !drop.contains(_queueItems[at])) continue;
-      _autoplay.dismiss(_media[at]);
-      _removeQueuedAt(at);
-      removed = true;
+    if (_index >= 0 && _index < _queueItems.length) {
+      drop.remove(_queueItems[_index]);
     }
-    if (!removed) return;
+    final index = _compactQueue(drop, dismiss: true);
+    if (index == null) return;
+    _index = index;
     _markSessionQueueChanged();
     unawaited(_cancelTransitions());
     queue.add(List<MediaItem>.unmodifiable(_queueItems));
     _broadcastState();
     unawaited(_persistSession(position: playbackState.value.position));
+  }
+
+  /// Remove a batch by entry identity, shifting each survivor at most once.
+  /// Translate the history and filter the saved shuffle order once too.
+  /// Returns the current song's new slot (its successor's if deleted).
+  int? _compactQueue(Set<MediaItem> drop, {bool dismiss = false}) {
+    if (drop.isEmpty) return null;
+    final indices = List<int>.filled(_media.length, -1);
+    var next = _index;
+    var kept = 0;
+    for (var i = 0; i < _media.length; i++) {
+      final entry = _queueItems[i];
+      if (drop.contains(entry)) {
+        if (dismiss) _autoplay.dismiss(_media[i]);
+        if (i < _index) next--;
+        continue;
+      }
+      if (kept != i) {
+        _media[kept] = _media[i];
+        _queueItems[kept] = entry;
+      }
+      indices[i] = kept++;
+    }
+    if (kept == _media.length) return null;
+    _media.length = kept;
+    _queueItems.length = kept;
+    _originalQueueOrder?.removeWhere(drop.contains);
+    final history = [
+      for (final i in _playHistory)
+        if (indices[i] >= 0) indices[i],
+    ];
+    _playHistory
+      ..clear()
+      ..addAll(history);
+    return next;
   }
 
   /// Drops the entry at [at], never the current one, from the queue, its
@@ -2672,7 +2832,15 @@ class MusicPlayerHandler extends BaseAudioHandler
       current: _index,
       incoming: items,
     );
-    plan.remove.forEach(_removeQueuedAt);
+    if (plan.remove.length == 1) {
+      _removeQueuedAt(plan.remove.single);
+    } else if (plan.remove.isNotEmpty) {
+      // Deduplication only removes upcoming entries, so the index stays put.
+      _compactQueue(
+        Set<MediaItem>.identity()
+          ..addAll(plan.remove.map((i) => _queueItems[i])),
+      );
+    }
     return plan.insert;
   }
 
@@ -2956,6 +3124,12 @@ class MusicPlayerHandler extends BaseAudioHandler
     var audio = media;
     if (isCueVirtualPath(media.source)) {
       if (_cast.active) {
+        if (_pendingQueue != null) {
+          if (!await _ensureQueue() ||
+              !_isCurrentPlayRequest(generation, media)) {
+            return;
+          }
+        }
         _refuseCastCueTrack(media, generation, startPaused: startPaused);
         return;
       }
@@ -3428,6 +3602,14 @@ class MusicPlayerHandler extends BaseAudioHandler
   }
 
   Future<void> _onComplete() async {
+    if (_pendingQueue != null) {
+      final generation = _playRequestGeneration;
+      if (!await _ensureQueue() ||
+          generation != _playRequestGeneration ||
+          _shouldIgnoreComplete) {
+        return;
+      }
+    }
     // The end-of-song sleep timer: whatever plays next loads paused.
     final sleep = _sleepAtEndOfSong;
     if (sleep) {
@@ -3814,6 +3996,7 @@ class MusicPlayerHandler extends BaseAudioHandler
   /// or media card is dismissed: the queue then stays for Home's Resume.
   @override
   Future<void> stop({bool keepResume = true}) async {
+    _cancelPendingQueue();
     _runtime.personalization.finish();
     unawaited(_runtime.personalization.flush());
     unawaited(_runtime.taste.flush());
@@ -3897,6 +4080,7 @@ class MusicPlayerHandler extends BaseAudioHandler
 
   @override
   Future<void> skipToNext() async {
+    if (_pendingQueue != null && !await _ensureQueue()) return;
     if (_chapterNavigation case (
       :final chapters,
       :final index,
@@ -3916,6 +4100,7 @@ class MusicPlayerHandler extends BaseAudioHandler
 
   @override
   Future<void> skipToPrevious() async {
+    if (_pendingQueue != null && !await _ensureQueue()) return;
     await _cancelTransitions();
     final position = playbackState.value.position;
     if (_chapterNavigation case (:final chapters, :final index)) {
@@ -4270,38 +4455,16 @@ class MusicPlayerHandler extends BaseAudioHandler
         _index < _media.length &&
         _media[_index].source == target;
 
-    var removedBeforeCurrent = 0;
-    final kept = <PlayableMedia>[];
-    final keptQueue = <MediaItem>[];
-    final newIndices = <int, int>{};
+    final drop = Set<MediaItem>.identity();
     for (var i = 0; i < _media.length; i++) {
-      if (_media[i].source == target) {
-        if (i < _index) removedBeforeCurrent++;
-        continue;
-      }
-      newIndices[i] = kept.length;
-      kept.add(_media[i]);
-      keptQueue.add(_queueItems[i]);
+      if (_media[i].source == target) drop.add(_queueItems[i]);
     }
-
-    if (kept.length == _media.length) return null;
-
-    _media
-      ..clear()
-      ..addAll(kept);
-    _queueItems
-      ..clear()
-      ..addAll(keptQueue);
-    final keptSet = Set<MediaItem>.identity()..addAll(keptQueue);
-    _originalQueueOrder?.removeWhere((item) => !keptSet.contains(item));
+    final nextIndex = _compactQueue(drop);
+    if (nextIndex == null) return null;
     _markSessionQueueChanged();
-    final keptHistory = [for (final index in _playHistory) ?newIndices[index]];
-    _playHistory
-      ..clear()
-      ..addAll(keptHistory);
     queue.add(List<MediaItem>.unmodifiable(_queueItems));
 
-    return (wasCurrent: wasCurrent, nextIndex: _index - removedBeforeCurrent);
+    return (wasCurrent: wasCurrent, nextIndex: nextIndex);
   }
 
   Future<void> dispose() => _disposeFuture ??= _dispose();
@@ -4347,6 +4510,7 @@ class MusicPlayerHandler extends BaseAudioHandler
   }
 
   Future<void> _dispose() async {
+    _cancelPendingQueue();
     TrackArtworkFolder.instance.removeListener(_covers.refreshTrackArtwork);
     _autoplay.reset();
     _prefetch.stop();

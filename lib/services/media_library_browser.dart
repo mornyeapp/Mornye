@@ -515,11 +515,12 @@ class MediaLibraryBrowser {
           includeLocal: includeLocal(),
           limit: size,
           offset: offset,
+          playbackOnly: true,
           cursor: cursor,
         ),
       );
       for (final row in page.rows) {
-        final item = Map<String, dynamic>.from(row['item'] as Map);
+        final item = row['item'] as Map<String, dynamic>;
         final media = switch (row['source']) {
           'local' => playableFromLocal(LocalLibraryItem.fromJson(item)),
           'downloaded' => playableFromHistory(

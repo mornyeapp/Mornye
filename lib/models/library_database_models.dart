@@ -349,6 +349,10 @@ class QueueLibraryDbQuery {
   final String sortMode;
   final bool includeLocal;
   final bool excludeNetwork;
+
+  /// For track pages used only to build a playback queue. Fields used by
+  /// the Library's details and editing screens can be omitted.
+  final bool playbackOnly;
   final QueueLibraryDbCursor? cursor;
 
   const QueueLibraryDbQuery({
@@ -370,6 +374,7 @@ class QueueLibraryDbQuery {
     this.sortMode = 'latest',
     this.includeLocal = true,
     this.excludeNetwork = false,
+    this.playbackOnly = false,
     this.cursor,
   }) : assert(sourceId == null || source == 'local');
 }

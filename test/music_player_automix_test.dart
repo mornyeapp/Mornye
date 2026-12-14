@@ -98,6 +98,35 @@ void main() {
   );
 
   test(
+    'Autoplay waits for a search queue before choosing suggestions',
+    () async {
+      var reads = 0;
+      autoplayLoader = (_) async {
+        reads++;
+        return _tracks;
+      };
+      setAutoplayEnabled(true);
+      final ready = Completer<void>();
+      await handler.playWithQueue(_tracks.first, (_) async {
+        await ready.future;
+        return (items: [_tracks.first, _tracks[1]], index: 0);
+      });
+      await pumpEventQueue();
+      expect(reads, 0);
+      ready.complete();
+      await _until(() => handler.queue.value.length == 3);
+      expect(reads, 1);
+      expect(handler.queue.value.map((item) => item.id), [
+        'one',
+        'two',
+        'three',
+      ]);
+      expect(handler.queue.value[1].extras?['autoplay'], isNull);
+      expect(handler.queue.value.last.extras?['autoplay'], true);
+    },
+  );
+
+  test(
     'Autoplay fills a single-track queue and follows its visible order',
     () async {
       setAutoplayEnabled(true);

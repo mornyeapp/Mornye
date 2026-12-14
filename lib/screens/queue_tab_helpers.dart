@@ -446,17 +446,11 @@ Future<_QueueLibraryPageData> _readQueueLibraryPage(
   final historyItems = <DownloadHistoryItem>[];
   final localItems = <LocalLibraryItem>[];
   for (final row in rows) {
-    final source = row['source'] as String? ?? '';
-    final itemJson = Map<String, dynamic>.from(row['item'] as Map);
-    if (source == 'local') {
-      final item = LocalLibraryItem.fromJson(itemJson);
-      localItems.add(item);
-      items.add(UnifiedLibraryItem.fromLocalLibrary(item));
-    } else if (source == 'downloaded') {
-      final item = DownloadHistoryItem.fromJson(itemJson);
-      historyItems.add(item);
-      items.add(UnifiedLibraryItem.fromDownloadHistory(item));
-    }
+    final item = UnifiedLibraryItem.fromQueueRow(row);
+    if (item == null) continue;
+    items.add(item);
+    if (item.localItem case final local?) localItems.add(local);
+    if (item.historyItem case final history?) historyItems.add(history);
   }
   return _QueueLibraryPageData(
     items: items,

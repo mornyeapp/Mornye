@@ -71,13 +71,49 @@ class LibraryQueueStore {
     ) GROUP BY album_key
   ''';
 
-  Future<QueueLibraryDbPage> trackPage(QueueLibraryDbQuery request) =>
-      _queuePage(
-        request,
-        _queueOrderTerms(request.sortMode, 'sort_track', 'id', songs: true),
-        _queueTrackUnionSql,
-        _queueTrackRowToJson,
-      );
+  Future<QueueLibraryDbPage> trackPage(QueueLibraryDbQuery request) {
+    final order = _queueOrderTerms(
+      request.sortMode,
+      'sort_track',
+      'id',
+      songs: true,
+    );
+    return _queuePage(
+      request,
+      order,
+      _queueTrackUnionSql,
+      _queueTrackRowToJson,
+      columns: request.playbackOnly ? _playbackColumns(order) : '*',
+    );
+  }
+
+  // A whole Library can cross the SQLite platform channel on a single tap.
+  // Keep the two row constructors' required fields, the playback metadata,
+  // and the exact cursor keys for this sort. Filtering still sees all tags.
+  String _playbackColumns(List<_QueueOrderTerm> order) => {
+    'queue_source',
+    'id',
+    'track_name',
+    'artist_name',
+    'album_name',
+    'album_artist',
+    'file_path',
+    'origin_file_path',
+    'cover_url',
+    'cover_path',
+    'track_number',
+    'disc_number',
+    'duration',
+    'bit_depth',
+    'sample_rate',
+    'bitrate',
+    'format',
+    'genre',
+    'service',
+    'downloaded_at',
+    'scanned_at',
+    for (final term in order) term.column,
+  }.join(', ');
 
   Future<QueueLibraryDbPage> albumPage(QueueLibraryDbQuery request) =>
       _queuePage(
@@ -105,8 +141,9 @@ class LibraryQueueStore {
       required bool usesCursor,
     })
     unionSql,
-    Map<String, dynamic> Function(Map<String, dynamic> row) mapRow,
-  ) async {
+    Map<String, dynamic> Function(Map<String, dynamic> row) mapRow, {
+    String columns = '*',
+  }) async {
     final args = <Object?>[];
     final usesCursor =
         request.cursor != null &&
@@ -119,7 +156,7 @@ class LibraryQueueStore {
     );
     final rows = await _db.rawQuery(
       '''
-      SELECT *
+      SELECT $columns
       FROM ($union)
       ORDER BY ${_queueOrderBy(orderTerms)}
       LIMIT ? ${usesCursor ? '' : 'OFFSET ?'}

@@ -18,7 +18,6 @@ import 'package:mornye/services/batch_track_actions.dart';
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/services/library_search.dart';
 import 'package:mornye/services/local_track_redownload_service.dart';
-import 'package:mornye/services/playable_media.dart' show PlayableMedia;
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/android_tv.dart';
@@ -86,6 +85,7 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
 
   LibrarySearchKind? _kind;
   int _pages = 1;
+  int _playRequest = 0;
 
   // Long-pressed songs, keyed by UnifiedLibraryItem.id in selection order.
   // Only resolved records are kept, so every bar action sees real files.
@@ -363,10 +363,12 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
     try {
       switch (hit.kind) {
         case LibrarySearchKind.songs:
+          final request = play ? ++_playRequest : null;
           final item = await ref.read(
             librarySearchTrackProvider((source: hit.source, id: hit.id)).future,
           );
           if (!mounted || item == null) return;
+          if (play && request != _playRequest) return;
           if (!play) {
             await prepareTrackDetailsCover(
               context,
@@ -383,7 +385,9 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
             );
             return;
           }
-          await _play(item);
+          await ref
+              .read(playbackProvider.notifier)
+              .playLibrarySong(item, list: widget.songList);
         case LibrarySearchKind.artists:
           widget.onOpenArtist(hit.title);
         case LibrarySearchKind.playlists:
@@ -425,41 +429,6 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
       if (!mounted) return;
       showCannotOpenFileSnackBar(context, error);
     }
-  }
-
-  /// Plays [item] within [LibrarySearchResults.songList] when the Library
-  /// places it there, so playback runs on into the songs after it.
-  Future<void> _play(UnifiedLibraryItem item) async {
-    PlayableMedia media(UnifiedLibraryItem song) => song.localItem != null
-        ? playableFromLocal(song.localItem!)
-        : playableFromHistory(song.historyItem!);
-    final songList = widget.songList;
-    // A list that cannot be read leaves the song to play on its own.
-    final placed = songList == null
-        ? null
-        : await placeInLibrarySongList(
-            ref,
-            item,
-            songList,
-          ).catchError((Object _) => null);
-    if (!mounted) return;
-    final songs = placed == null
-        ? [item]
-        : placed.songs
-              .where(
-                (song) =>
-                    identical(song, placed.item) ||
-                    song.filePath.trim().isNotEmpty,
-              )
-              .toList(growable: false);
-    final start = placed == null ? 0 : songs.indexOf(placed.item);
-    await ref
-        .read(playbackProvider.notifier)
-        .playMediaQueue(
-          songs.map(media),
-          startIndex: start,
-          externalPath: media(item).source,
-        );
   }
 
   Widget _row(LibrarySearchHit hit) {

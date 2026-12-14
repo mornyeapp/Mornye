@@ -21,7 +21,6 @@ import 'package:mornye/screens/track_metadata_screen.dart';
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/services/library_search.dart';
 import 'package:mornye/services/library_lyrics_search.dart';
-import 'package:mornye/services/music_player_service.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_choice_chip.dart';
@@ -36,24 +35,8 @@ import 'package:mornye/widgets/track_card.dart';
 import 'support/empty_library_lyrics.dart';
 import 'support/app_icon_finder.dart';
 import 'support/fixed_settings.dart';
+import 'support/library_playback_recorder.dart';
 import 'support/tooltip_finder.dart';
-
-class _PlaybackRecorder extends PlaybackController {
-  final paths = <String>[];
-  final queues = <List<String>>[];
-  final starts = <int>[];
-
-  @override
-  Future<void> playMediaQueue(
-    Iterable<PlayableMedia> queue, {
-    required int startIndex,
-    required String externalPath,
-  }) async {
-    paths.add(externalPath);
-    queues.add([for (final media in queue) media.source]);
-    starts.add(startIndex);
-  }
-}
 
 LibrarySearchHit _hit(
   LibrarySearchKind kind,
@@ -487,7 +470,7 @@ void main() {
                     downloadedAt: DateTime(2026),
                   ),
                 );
-          final player = _PlaybackRecorder();
+          final player = LibraryPlaybackRecorder();
           await tester.pumpWidget(
             ProviderScope(
               overrides: [
@@ -611,7 +594,8 @@ void main() {
           includeLocal: true,
         );
         final lists = <LibrarySongListRequest>[];
-        final player = _PlaybackRecorder();
+        final player = LibraryPlaybackRecorder();
+        final slow = Completer<UnifiedLibraryItem>();
         await tester.pumpWidget(
           ProviderScope(
             overrides: [
@@ -622,7 +606,7 @@ void main() {
                 (ref, request) async => request.kind == LibrarySearchKind.songs
                     ? [
                         // The second song is one the Hi-Res filter hides.
-                        for (final id in ['b', 'x'])
+                        for (final id in ['b', 'x', 'slow'])
                           LibrarySearchHit(
                             kind: LibrarySearchKind.songs,
                             id: id,
@@ -633,7 +617,8 @@ void main() {
                     : [],
               ),
               librarySearchTrackProvider.overrideWith(
-                (ref, key) async => local(key.id),
+                (ref, key) async =>
+                    key.id == 'slow' ? slow.future : local(key.id),
               ),
               librarySongListProvider.overrideWith((ref, request) async {
                 lists.add(request);
@@ -668,10 +653,15 @@ void main() {
         // Typing searched only; no list was read for playback yet.
         expect(lists, isEmpty);
 
-        // A tap on a song plays it as its Play button did.
+        // A slow lookup from an earlier tap must not replace the new song.
+        await tester.tap(find.text('Song slow'));
+        await tester.pump();
         await tester.tap(find.text('Song b'));
         await tester.pumpAndSettle();
+        slow.complete(local('slow'));
+        await tester.pumpAndSettle();
         expect(lists, [filtered]);
+        expect(player.paths, ['/music/b.mp3']);
         expect(player.queues.last, [
           '/music/a.mp3',
           '/music/b.mp3',
@@ -894,7 +884,7 @@ void main() {
             );
         final query = ValueNotifier('Song');
         addTearDown(query.dispose);
-        final player = _PlaybackRecorder();
+        final player = LibraryPlaybackRecorder();
         await tester.pumpWidget(
           ProviderScope(
             overrides: [

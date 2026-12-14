@@ -46,21 +46,8 @@ Future<List<UnifiedLibraryItem>> readLibrarySongs({
       ),
     );
     for (final row in page.rows) {
-      final json = Map<String, dynamic>.from(row['item'] as Map);
-      switch (row['source']) {
-        case 'local':
-          songs.add(
-            UnifiedLibraryItem.fromLocalLibrary(
-              LocalLibraryItem.fromJson(json),
-            ),
-          );
-        case 'downloaded':
-          songs.add(
-            UnifiedLibraryItem.fromDownloadHistory(
-              DownloadHistoryItem.fromJson(json),
-            ),
-          );
-      }
+      final song = UnifiedLibraryItem.fromQueueRow(row);
+      if (song != null) songs.add(song);
     }
     if (page.rows.length < pageSize || page.nextCursor == null) break;
     cursor = page.nextCursor;

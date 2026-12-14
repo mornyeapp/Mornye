@@ -344,6 +344,28 @@ void main() {
     );
   });
 
+  test('a missing search result waits for its list before skipping', () async {
+    final gone = await song('gone.flac');
+    final next = await song('next.flac');
+    await File(gone.source).delete();
+    native.sourceFailures.add(gone.source);
+    final p = await player(android: true, avPlayer: false);
+    final ready = Completer<void>();
+    final playing = p.handler.playWithQueue(gone, (_) async {
+      await ready.future;
+      return (items: [gone, next], index: 0);
+    });
+    await waitUntil(() => p.handler.mediaItem.value?.id == gone.id);
+    await pumpEventQueue();
+    expect(p.missing, isEmpty);
+    ready.complete();
+    await playing;
+    await waitUntil(() => native.resumedSources.isNotEmpty);
+    expect(native.resumedSources, [next.source]);
+    expect(p.missing, [gone.title]);
+    expect(p.handler.queue.value.single.id, next.id);
+  });
+
   test('a missing file skips without an unsupported format notice', () async {
     final gone = await song('one.ape');
     await File(gone.source).delete();

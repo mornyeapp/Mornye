@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/models/unified_library_item.dart';
 import 'package:mornye/providers/download_history_provider.dart';
+import 'package:mornye/providers/home_recommendations_provider.dart';
 import 'package:mornye/providers/library_counts_provider.dart';
 import 'package:mornye/providers/library_mixes_provider.dart';
 import 'package:mornye/providers/local_library_provider.dart';
@@ -278,6 +279,25 @@ void main() {
   });
 
   group('Recently added', () {
+    test(
+      'recommendation seeds keep download tags and omit local file IDs',
+      () async {
+        await HistoryDatabase.instance.upsert(
+          _download('d0', _path('d0.flac')),
+        );
+        await _addScanned('s0', _path('s0.m4a'));
+        final container = _container(
+          includeLocal: true,
+          recordListening: false,
+        );
+        final songs = await container.read(homeRecommendationSeedsProvider)();
+        expect(songs.map((song) => song.name), ['Scanned s0', 'Download d0']);
+        expect(songs.first.id, isEmpty);
+        expect(songs.first.albumName, 'Album s0');
+        expect(songs.last.isrc, 'ISRC-d0');
+      },
+    );
+
     for (final includeLocal in [true, false]) {
       test('reloads per Library revision, not per History change '
           '(Local Library ${includeLocal ? 'on' : 'off'})', () async {

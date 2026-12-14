@@ -84,6 +84,21 @@ class UnifiedLibraryItem {
     );
   }
 
+  /// Queue pages already contain typed JSON maps. Read them in place so
+  /// paging through the Library does not copy every track's metadata.
+  static UnifiedLibraryItem? fromQueueRow(Map<String, dynamic> row) {
+    final json = row['item'] as Map<String, dynamic>;
+    return switch (row['source']) {
+      'local' => UnifiedLibraryItem.fromLocalLibrary(
+        LocalLibraryItem.fromJson(json),
+      ),
+      'downloaded' => UnifiedLibraryItem.fromDownloadHistory(
+        DownloadHistoryItem.fromJson(json),
+      ),
+      _ => null,
+    };
+  }
+
   String? qualityForMode(String mode) {
     final history = historyItem;
     if (history != null) {

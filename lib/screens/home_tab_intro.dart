@@ -73,25 +73,8 @@ final homeRecentlyAddedProvider = FutureProvider.autoDispose<HomeRecentlyAdded>(
 
 /// The Library songs a page of queue rows holds, downloads and scanned
 /// files alike.
-List<UnifiedLibraryItem> _homeLibraryItemsOf(List<Map<String, dynamic>> rows) {
-  final items = <UnifiedLibraryItem>[];
-  for (final row in rows) {
-    final json = Map<String, dynamic>.from(row['item'] as Map);
-    switch (row['source']) {
-      case 'local':
-        items.add(
-          UnifiedLibraryItem.fromLocalLibrary(LocalLibraryItem.fromJson(json)),
-        );
-      case 'downloaded':
-        items.add(
-          UnifiedLibraryItem.fromDownloadHistory(
-            DownloadHistoryItem.fromJson(json),
-          ),
-        );
-    }
-  }
-  return items;
-}
+List<UnifiedLibraryItem> _homeLibraryItemsOf(List<Map<String, dynamic>> rows) =>
+    [for (final row in rows) ?UnifiedLibraryItem.fromQueueRow(row)];
 
 bool _sameQueueRows(
   List<Map<String, dynamic>> first,

@@ -2,6 +2,7 @@ import 'package:audio_service/audio_service.dart' show MediaItem;
 import 'package:mornye/models/download_history.dart';
 import 'package:mornye/models/library_database_models.dart';
 import 'package:mornye/models/track.dart';
+import 'package:mornye/models/unified_library_item.dart';
 import 'package:mornye/services/cover_store.dart';
 import 'package:mornye/services/media_kind.dart';
 import 'package:mornye/services/music_player_runtime.dart';
@@ -284,6 +285,21 @@ PlayableMedia playableFromTrack(Track track, String path) {
     duration: track.duration > 0 ? Duration(seconds: track.duration) : null,
     explicit: track.isExplicit,
     genre: track.genre,
+  );
+}
+
+PlayableMedia playableFromLibrary(UnifiedLibraryItem item) {
+  final history = item.historyItem;
+  if (history != null) return playableFromHistory(history);
+  final local = item.localItem;
+  if (local != null) return playableFromLocal(local);
+  return PlayableMedia(
+    id: item.id,
+    source: item.filePath,
+    title: item.trackName,
+    artist: item.artistName,
+    album: item.albumName,
+    artUri: normalizeArtUri(item.coverUrl ?? item.localCoverPath ?? ''),
   );
 }
 
