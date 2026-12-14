@@ -33,14 +33,14 @@ const _catalog = Extension(
 );
 
 class _Updates extends ExtensionAutoUpdateNotifier {
-  Completer<void>? installation;
-  final waiting = Completer<void>();
+  Completer<void>? _installation;
+  final _waiting = Completer<void>();
 
   @override
   Future<void>? latestInstallation(String id) {
-    if (id != 'catalog' || installation == null) return null;
-    if (!waiting.isCompleted) waiting.complete();
-    return installation!.future;
+    if (id != 'catalog' || _installation == null) return null;
+    if (!_waiting.isCompleted) _waiting.complete();
+    return _installation!.future;
   }
 }
 
@@ -429,11 +429,11 @@ void main() {
     'startup waits for a provider installation already in progress',
     () async {
       await collections.applyExternalPlaylist(local, _remote([]));
-      updates.installation = Completer<void>();
+      updates._installation = Completer<void>();
       final scan = sync.checkAfterStartup();
-      await updates.waiting.future;
+      await updates._waiting.future;
       expect(fetches, 0);
-      updates.installation!.complete();
+      updates._installation!.complete();
       await scan;
       expect(fetches, 1);
       expect(ids(), remote);
@@ -446,14 +446,14 @@ void main() {
       hold();
       final scan = sync.checkAfterStartup();
       await started!.future;
-      updates.installation = Completer<void>();
+      updates._installation = Completer<void>();
       failure = PlatformException(code: code);
       release!.complete();
       if (code == 'unavailable') {
-        await updates.waiting.future;
+        await updates._waiting.future;
         failure = null;
       }
-      updates.installation!.complete();
+      updates._installation!.complete();
       await scan;
       expect(fetches, code == 'unavailable' ? 2 : 1);
       expect(ids(), code == 'unavailable' ? remote : isEmpty);
