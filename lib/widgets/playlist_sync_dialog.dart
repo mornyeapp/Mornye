@@ -142,9 +142,18 @@ class _PlaylistSyncDialogState extends ConsumerState<_PlaylistSyncDialog> {
     final l10n = context.l10n;
     final links = ref.watch(externalPlaylistLinksProvider);
     final link = links.value?[widget.playlistId];
-    final status = ref.watch(
-      playlistSyncProvider.select((states) => states[link?.revision]),
+    final progress = playlistSyncProvider.select(
+      (states) => states[link?.revision],
     );
+    final status = ref.watch(progress);
+    ref.listen(progress, (_, next) {
+      if (!_working && next?.isLoading == true) {
+        setState(() {
+          _added = null;
+          _failure = null;
+        });
+      }
+    });
     final loading = _working || status?.isLoading == true || links.isLoading;
     final error = _failure ?? status?.error;
     final preview = link == null ? _preview : null;

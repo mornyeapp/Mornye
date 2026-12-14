@@ -36,6 +36,10 @@ class _Library extends LibraryCollectionsNotifier {
 class _Sync extends PlaylistSyncNotifier {
   Completer<int>? _pending;
 
+  void automatic(bool running) {
+    state = running ? {'new': const AsyncLoading<int>()} : {};
+  }
+
   @override
   Future<ExternalPlaylist> preview(
     String url, {
@@ -155,6 +159,11 @@ void main() {
       expect(find.text('Catalog'), findsOneWidget);
       expect(find.textContaining('Last synced'), findsOneWidget);
       expect(find.text('Already up to date'), findsOneWidget);
+      sync.automatic(true);
+      await tester.pump();
+      sync.automatic(false);
+      await tester.pumpAndSettle();
+      expect(find.text('Already up to date'), findsNothing);
       if (mornye) {
         expect(find.text('Done'), findsOneWidget);
       } else {
@@ -196,6 +205,12 @@ void main() {
           findsOneWidget,
         );
       }
+      sync.automatic(true);
+      await tester.pump();
+      expect(find.text('Syncing…'), findsOneWidget);
+      sync.automatic(false);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('incomplete playlist'), findsNothing);
       await tap('Unlink playlist');
       expect(find.textContaining('All local tracks will stay'), findsOneWidget);
       await tap('Cancel');
