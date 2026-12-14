@@ -8,7 +8,9 @@ part 'settings.g.dart';
 /// 'default' (a card) or 'fullscreen' once chosen, else empty for the app
 /// style's own ([AppSettings.playerCoverStyleFor]).
 String playerCoverStyleFromJson(Object? value) =>
-    value == 'default' || value == 'fullscreen' ? value as String : '';
+    value == 'default' || value == 'fullscreen' || value == 'vinyl'
+    ? value as String
+    : '';
 
 /// Pre-amp applied on top of ReplayGain during playback, in whole dB.
 /// -7 dB targets -25 LUFS from the -18 LUFS tag reference.
@@ -277,7 +279,7 @@ class AppSettings {
   @JsonKey(fromJson: musicHapticsLevelFromJson)
   final double musicHapticsStrength;
   @JsonKey(fromJson: playerCoverStyleFromJson)
-  final String playerCoverStyle; // 'default' (card), 'fullscreen' or ''
+  final String playerCoverStyle; // 'default', 'fullscreen', 'vinyl' or ''
   final bool landscapeLyricsArtwork;
   final bool autoHideLyricsControls;
 
@@ -705,14 +707,12 @@ class AppSettings {
     'prefer_best_timing': lyricsPreferBestTiming,
   };
 
-  /// The cover art style the player shows: the one chosen, else the app
-  /// style's own, full screen in Material and a card in Mornye.
-  String playerCoverStyleFor({required bool mornye}) =>
-      playerCoverStyle.isNotEmpty
-      ? playerCoverStyle
-      : mornye
-      ? 'default'
-      : 'fullscreen';
+  /// The chosen cover art style, limited to Mornye for vinyl.
+  String playerCoverStyleFor({required bool mornye}) {
+    if (playerCoverStyle == 'vinyl') return mornye ? 'vinyl' : 'fullscreen';
+    if (playerCoverStyle.isNotEmpty) return playerCoverStyle;
+    return mornye ? 'default' : 'fullscreen';
+  }
 
   bool shouldAutoHideLyricsControls({required bool accessibleNavigation}) =>
       autoHideLyricsControls &&
