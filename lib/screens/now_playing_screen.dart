@@ -365,7 +365,12 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
     return LyricsScreenAwake(
       visible: _currentPage == 1 && mediaItem != null,
       child: mornye
-          ? _buildPlayer(context, mediaItem, fullScreenCover: fullScreenCover, vinylCover: vinylCover)
+          ? _buildPlayer(
+              context,
+              mediaItem,
+              fullScreenCover: fullScreenCover,
+              vinylCover: vinylCover,
+            )
           // Material takes the track's artwork scheme. The providers it needs
           // are read above, so the scoped builder reads none. A skip moves
           // only the page background, so the whole player is not rebuilt
