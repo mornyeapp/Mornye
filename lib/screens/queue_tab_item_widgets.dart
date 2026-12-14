@@ -165,24 +165,7 @@ extension _QueueTabItemWidgets on _QueueTabState {
                             color: colorScheme.primary,
                           ),
                           const SizedBox(width: 4),
-                          Expanded(
-                            child: SmoothedProgressBuilder(
-                              builder: (context, progress, child) => Text(
-                                _formatDownloadStatusLine(
-                                  context,
-                                  item,
-                                  visualProgress: progress,
-                                ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: Theme.of(context).textTheme.labelSmall
-                                    ?.copyWith(
-                                      color: colorScheme.primary,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                              ),
-                            ),
-                          ),
+                          Expanded(child: _buildDownloadStatus(context, item)),
                         ],
                       ),
                     ],
@@ -210,6 +193,36 @@ extension _QueueTabItemWidgets on _QueueTabState {
                 ),
               ),
       ),
+    );
+  }
+
+  Widget _buildDownloadStatus(BuildContext context, DownloadItem item) {
+    final theme = Theme.of(context);
+    final style = theme.textTheme.labelSmall?.copyWith(
+      color: theme.colorScheme.primary,
+      fontWeight: FontWeight.w600,
+    );
+    // The displayed size and ETA can change between whole percentages.
+    // Reuse the text only while the entire formatted line is unchanged.
+    Text? previous;
+    return SmoothedProgressBuilder(
+      builder: (context, progress, _) {
+        final label = _formatDownloadStatusLine(
+          context,
+          item,
+          visualProgress: progress,
+        );
+        final current = previous;
+        if (current != null && current.data == label) return current;
+        final next = Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: style,
+        );
+        previous = next;
+        return next;
+      },
     );
   }
 

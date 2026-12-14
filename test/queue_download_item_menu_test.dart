@@ -37,9 +37,11 @@ class _Queue extends DownloadQueueNotifier {
   DownloadQueueState build() =>
       const DownloadQueueState().copyWith(items: items, isPaused: true);
 
-  void advance(double progress) {
+  void advance(double progress, {double? speed}) {
     state = state.copyWith(
-      items: [state.items.single.copyWith(progress: progress)],
+      items: [
+        state.items.single.copyWith(progress: progress, speedMBps: speed),
+      ],
     );
   }
 }
@@ -159,12 +161,15 @@ void main() {
   });
 
   for (final mornye in [false, true]) {
-    testWidgets('a downloading row only updates its number at rounding steps '
+    testWidgets('a downloading row only updates changed text '
         '(Mornye: $mornye)', (tester) async {
       debugDesktopPlatformOverride = false;
       await _pumpQueue(
         tester,
-        _download(DownloadStatus.downloading, progress: 0.5),
+        _download(
+          DownloadStatus.downloading,
+          progress: 0.5,
+        ).copyWith(speedMBps: 1, bytesTotal: 10 * 1024 * 1024),
         mornye: mornye,
         settle: false,
       );
@@ -178,6 +183,8 @@ void main() {
       await tester.pump();
       await tester.pump();
       final label = tester.widget<Text>(find.text('50'));
+      final status = find.text('5.0 MB / 10.0 MB • 50% • 1.0 MB/s • ~5s');
+      final line = tester.widget<Text>(status);
       await tester.pump(const Duration(milliseconds: 200));
       final ring = tester.widget<AppProgressIndicator>(
         find.byType(AppProgressIndicator),
@@ -187,8 +194,19 @@ void main() {
         allOf(greaterThan(0.5), lessThan(0.505)),
       );
       expect(tester.widget<Text>(find.text('50')), same(label));
+      expect(tester.widget<Text>(status), same(line));
       await tester.pump(const Duration(milliseconds: 400));
       expect(find.text('51'), findsOneWidget);
+      expect(
+        find.text('5.1 MB / 10.0 MB • 51% • 1.0 MB/s • ~5s'),
+        findsOneWidget,
+      );
+      queue.advance(0.51, speed: 2);
+      await tester.pump();
+      expect(
+        find.text('5.1 MB / 10.0 MB • 51% • 2.0 MB/s • ~2s'),
+        findsOneWidget,
+      );
       expect(tester.takeException(), isNull);
     });
 
