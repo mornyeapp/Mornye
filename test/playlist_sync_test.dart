@@ -270,6 +270,40 @@ void main() {
     },
   );
 
+  for (final gainsCode in [true, false]) {
+    test(
+      'shared ISRC ${gainsCode ? "appears" : "disappears"} on one copy',
+      () async {
+        final a = _song('a');
+        final coded = _song('a', isrc: 'X');
+        final b = _song('b', isrc: 'X');
+        await collections.applyExternalPlaylist(
+          local,
+          _remote([gainsCode ? a : coded, b]),
+        );
+        final first = gainsCode ? coded : a;
+        Future<int> apply(List<Track> tracks) async =>
+            collections.applyExternalPlaylist(
+              local,
+              _remote(tracks),
+              previous: await link(),
+            );
+        await close();
+        await open();
+        expect(await apply([first, b]), 0);
+        expect(await apply([b, first]), 0);
+        expect(await apply([coded, a]), 0);
+        expect(await apply([a, coded]), 0);
+        expect(playlist().tracksLoaded, isFalse);
+        await collections.ensurePlaylistLoaded(local);
+        expect(await apply([first, b]), 0);
+        expect(await apply([first, b, b]), 1);
+        expect(await apply([first, b, b]), 0);
+        expect(ids(), ['a', 'b', 'b']);
+      },
+    );
+  }
+
   test('lazy provider matches consume each local copy only once', () async {
     final originals = List.generate(
       260,

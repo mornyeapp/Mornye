@@ -28,16 +28,26 @@ String trackCollectionKey(Track track) => libraryTrackCollectionKey(
 /// Stable entry keys preserve repeated positions when importing a playlist.
 /// The first occurrence keeps the existing membership key, so re-importing
 /// fills missing occurrences without appending the entire playlist again.
-Iterable<String> playlistImportKeys(Iterable<Track> tracks) sync* {
+/// Sync can match by provider ID across an ISRC change. In that case only
+/// unmatched positions need a free key, which may be past the source count.
+Iterable<String> playlistImportKeys(
+  Iterable<Track> tracks, {
+  Set<String> occupied = const {},
+  Set<int>? matchedPositions,
+}) sync* {
   final occurrences = <String, int>{};
-  for (final track in tracks) {
+  for (final (index, track) in tracks.indexed) {
     final key = trackCollectionKey(track);
-    final count = occurrences.update(
-      key,
-      (value) => value + 1,
-      ifAbsent: () => 1,
-    );
-    yield count == 1 ? key : 'occurrence:$count:$key';
+    var count = occurrences[key] ?? 0;
+    String candidate;
+    do {
+      count++;
+      candidate = count == 1 ? key : 'occurrence:$count:$key';
+    } while (matchedPositions != null &&
+        !matchedPositions.contains(index) &&
+        occupied.contains(candidate));
+    occurrences[key] = count;
+    yield candidate;
   }
 }
 

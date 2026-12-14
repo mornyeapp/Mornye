@@ -20,70 +20,46 @@ extension _ExternalPlaylists on LibraryCollectionsNotifier {
     DateTime now,
   ) async {
     final keys = playlist.trackKeys;
-    Set<String> existing = keys;
+    Set<int>? matched;
     if (keys.isNotEmpty && tracks.isNotEmpty) {
       final match = await matchPlaylistOccurrences(keys, tracks);
-      if (match.unmatchedLocal.isNotEmpty && match.missingByKey.isNotEmpty) {
+      if (match != null && match.needsProviderIds) {
         await _matchProviderIds(playlist, match);
       }
+      matched = match?.finish(tracks);
       // A routine check should not stage or encode a second large batch.
-      if (match.missingByKey.isEmpty) {
+      if (matched == null || matched.length == tracks.length) {
         return PreparedCollectionTrackBatch(
           entries: const [],
           duplicates: tracks.length,
           rows: const [],
         );
       }
-      if (match.covered.isNotEmpty) existing = {...keys, ...match.covered};
     }
     return prepareCollectionTrackBatch(
       tracks: tracks,
-      existingKeys: existing,
+      existingKeys: keys,
+      matchedPositions: matched,
       addedAt: now,
       preserveOccurrences: true,
     );
   }
 
-  /// Extensions may start or stop supplying an ISRC. Count each unmatched
-  /// provider ID once, without writing alternate keys to the playlist.
+  // Only ISRC keys hide provider IDs. Read their metadata in bounded batches.
   Future<void> _matchProviderIds(
     UserPlaylistCollection playlist,
     PlaylistOccurrenceMatch match,
   ) async {
-    final aliases = <String, int>{};
-    void count(String key) => aliases[key] = (aliases[key] ?? 0) + 1;
-    final ambiguous = <String>{};
-    for (final key in match.unmatchedLocal) {
-      final base = playlistOccurrenceIdentity(key);
-      if (base.startsWith('isrc:')) {
-        ambiguous.add(key);
-      } else {
-        count(base);
+    if (playlist.tracksLoaded) {
+      for (final entry in playlist.tracks) {
+        if (match.needsProviderId(entry.key)) match.matchLocal(entry.track);
+      }
+    } else {
+      final keys = playlist.trackKeys.where(match.needsProviderId).toList();
+      await for (final track in _db.playlistTracksByKeys(playlist.id, keys)) {
+        match.matchLocal(track);
       }
     }
-
-    // Only ISRC keys hide the provider ID. Keep lazy reads bounded even
-    // when most local tracks aren't in the external playlist.
-    void countTrack(Track track) =>
-        count(libraryTrackCollectionKey(id: track.id, source: track.source));
-    if (ambiguous.isNotEmpty) {
-      if (playlist.tracksLoaded) {
-        for (final entry in playlist.tracks) {
-          if (ambiguous.contains(entry.key)) countTrack(entry.track);
-        }
-      } else {
-        await _db
-            .playlistTracksByKeys(playlist.id, ambiguous.toList())
-            .forEach(countTrack);
-      }
-    }
-    match.missingByKey.removeWhere((key, providerId) {
-      final remaining = aliases[providerId] ?? 0;
-      if (remaining == 0) return false;
-      aliases[providerId] = remaining - 1;
-      match.covered.add(key);
-      return true;
-    });
   }
 
   Future<void> _commitExternalPlaylist(

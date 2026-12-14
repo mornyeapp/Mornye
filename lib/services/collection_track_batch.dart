@@ -38,51 +38,93 @@ class PreparedCollectionTrackBatch {
   }
 }
 
-/// Match exact import keys first, then any remaining copies of the same
-/// recording. After deleting the first copy, occurrence:2 still counts as
-/// one. Only the unmatched entries need a provider-ID comparison.
-typedef PlaylistOccurrenceMatch = ({
-  Set<String> covered,
-  Set<String> unmatchedLocal,
-  Map<String, String> missingByKey,
-});
+/// Reserve provider IDs before assigning interchangeable ISRC copies.
+/// Otherwise a shared ISRC can take the only match for a track with no code.
+class PlaylistOccurrenceMatch {
+  final _remaining = <String, int>{};
+  final _positions = <String, List<int>>{};
+  final _matched = <int>{};
+  final _inspect = <String>{};
 
-Future<PlaylistOccurrenceMatch> matchPlaylistOccurrences(
+  bool get needsProviderIds => _inspect.isNotEmpty;
+  bool needsProviderId(String key) =>
+      _inspect.contains(playlistOccurrenceIdentity(key));
+
+  void matchLocal(Track track) =>
+      _match(trackCollectionKey(track), _providerId(track));
+
+  static String _providerId(Track track) =>
+      libraryTrackCollectionKey(id: track.id, source: track.source);
+
+  void _match(String identity, String providerId) {
+    final positions = _positions[providerId];
+    final remaining = _remaining[identity] ?? 0;
+    if (remaining == 0 || positions == null || positions.isEmpty) return;
+    _matched.add(positions.removeLast());
+    _remaining[identity] = remaining - 1;
+  }
+
+  Set<int> finish(List<Track> tracks) {
+    for (var i = 0; i < tracks.length; i++) {
+      if (_matched.contains(i)) continue;
+      final base = trackCollectionKey(tracks[i]);
+      final count = _remaining[base] ?? 0;
+      if (count > 0) {
+        _matched.add(i);
+        _remaining[base] = count - 1;
+      }
+    }
+    return _matched;
+  }
+}
+
+/// A null result means membership alone already covers the entire source.
+Future<PlaylistOccurrenceMatch?> matchPlaylistOccurrences(
   Set<String> keys,
   List<Track> tracks,
 ) async {
-  PlaylistOccurrenceMatch compare() {
-    final local = keys.toSet();
-    final missing = <String, String>{};
-    final imports = playlistImportKeys(tracks).iterator;
+  PlaylistOccurrenceMatch? compare() {
+    final result = PlaylistOccurrenceMatch();
+    final local = result._remaining;
+    for (final key in keys) {
+      final base = playlistOccurrenceIdentity(key);
+      local[base] = (local[base] ?? 0) + 1;
+    }
+    final demand = <String, int>{};
     for (final track in tracks) {
-      imports.moveNext();
-      if (local.remove(imports.current)) continue;
-      missing[imports.current] = libraryTrackCollectionKey(
-        id: track.id,
-        source: track.source,
-      );
+      final base = trackCollectionKey(track);
+      demand[base] = (demand[base] ?? 0) + 1;
     }
-
-    final covered = <String>{};
-    if (local.isNotEmpty && missing.isNotEmpty) {
-      final copies = <String, List<String>>{};
-      for (final key in local) {
-        (copies[playlistOccurrenceIdentity(key)] ??= []).add(key);
-      }
-      missing.removeWhere((key, _) {
-        final matches = copies[playlistOccurrenceIdentity(key)];
-        if (matches == null || matches.isEmpty) return false;
-        local.remove(matches.removeLast());
-        covered.add(key);
-        return true;
-      });
-    }
-    return (
-      covered: covered,
-      unmatchedLocal: missing.isEmpty ? const <String>{} : local,
-      missingByKey: missing,
+    final missing = demand.keys.where(
+      (key) => demand[key]! > (local[key] ?? 0),
     );
+    if (missing.isEmpty) return null;
+
+    // Only an unrecognised provider key can require looking inside an
+    // otherwise fully matched ISRC group. Keep ordinary lazy checks cheap.
+    final missingId = missing.any((key) => !key.startsWith('isrc:'));
+    for (final entry in local.entries) {
+      if (entry.key.startsWith('isrc:') &&
+          (missingId || entry.value > (demand[entry.key] ?? 0))) {
+        result._inspect.add(entry.key);
+      }
+    }
+    // Pop uncoded occurrences first: unlike coded copies they cannot
+    // match a second provider ID via ISRC. Preserve order within each set.
+    for (final coded in [true, false]) {
+      for (var i = tracks.length - 1; i >= 0; i--) {
+        final track = tracks[i];
+        final hasCode = track.isrc?.trim().isNotEmpty == true;
+        if (hasCode != coded) continue;
+        final id = PlaylistOccurrenceMatch._providerId(track);
+        (result._positions[id] ??= []).add(i);
+      }
+    }
+    for (final key in keys) {
+      final base = playlistOccurrenceIdentity(key);
+      if (!base.startsWith('isrc:')) result._match(base, base);
+    }
+    return result;
   }
 
   if (keys.length + tracks.length < _workerThreshold) return compare();
@@ -96,6 +138,7 @@ Future<PreparedCollectionTrackBatch> prepareCollectionTrackBatch({
   required Set<String> existingKeys,
   required DateTime addedAt,
   bool preserveOccurrences = false,
+  Set<int>? matchedPositions,
   bool? useNative,
   Directory? temporaryDirectory,
 }) async {
@@ -116,6 +159,7 @@ Future<PreparedCollectionTrackBatch> prepareCollectionTrackBatch({
         addedAt,
         inputDirectory,
         preserveOccurrences,
+        matchedPositions,
       );
     }
     return await Isolate.run(
@@ -125,6 +169,7 @@ Future<PreparedCollectionTrackBatch> prepareCollectionTrackBatch({
         addedAt,
         inputDirectory,
         preserveOccurrences,
+        matchedPositions,
       ),
     );
   } catch (_) {
@@ -139,15 +184,24 @@ PreparedCollectionTrackBatch _prepare(
   DateTime addedAt,
   String? inputDirectory,
   bool preserveOccurrences,
+  Set<int>? matchedPositions,
 ) {
   final keys = <String>{};
   final entries = <CollectionTrackEntry>[];
   var duplicates = 0;
   final importKeys = preserveOccurrences
-      ? playlistImportKeys(tracks).iterator
+      ? playlistImportKeys(
+          tracks,
+          occupied: existingKeys,
+          matchedPositions: matchedPositions,
+        ).iterator
       : null;
-  for (final track in tracks) {
+  for (final (index, track) in tracks.indexed) {
     importKeys?.moveNext();
+    if (matchedPositions?.contains(index) == true) {
+      duplicates++;
+      continue;
+    }
     final key = importKeys?.current ?? trackCollectionKey(track);
     if (existingKeys.contains(key) || !keys.add(key)) {
       duplicates++;
