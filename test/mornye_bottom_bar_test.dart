@@ -23,6 +23,7 @@ import 'package:mornye/widgets/mini_player.dart';
 import 'package:mornye/widgets/mornye_artist_header.dart';
 import 'package:mornye/widgets/mornye_bottom_bar.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
+import 'package:mornye/widgets/mornye_glass_press.dart';
 import 'package:mornye/widgets/mornye_liquid_backdrop.dart';
 import 'package:mornye/widgets/player_track_swipe.dart';
 
@@ -307,6 +308,49 @@ void main() {
         );
       }
     }
+  }
+
+  for (final full in [false, true]) {
+    testWidgets(
+      'pressing a tab updates only the active glass effects (full: $full)',
+      (tester) async {
+        MornyeGlass.debugShaderFilterSupport = true;
+        debugSelectionLensSupported = true;
+        addTearDown(() {
+          MornyeGlass.debugShaderFilterSupport = null;
+          debugSelectionLensSupported = null;
+        });
+        await pumpShell(tester, blur: true, fullLiquidGlass: full);
+        final glass = find.descendant(
+          of: find.byType(MornyeTabBar),
+          matching: find.byType(MornyeGlass),
+        );
+        final rest = tester.getTopLeft(glass);
+        final gesture = await tester.startGesture(
+          tester.getCenter(find.text('Home')),
+        );
+        await tester.pump();
+        final initial = tester.widget<MornyeGlass>(glass);
+        final capsule = tester
+            .element(glass)
+            .findAncestorRenderObjectOfType<RenderRepaintBoundary>()!;
+        final shadow = capsule.debugLayer!.firstChild;
+        await tester.pump(const Duration(milliseconds: 80));
+        final pressed = tester.widget<MornyeGlass>(glass);
+        expect(tester.getTopLeft(glass).dy, lessThan(rest.dy));
+        if (full) {
+          expect(pressed.refractionDepth, greaterThan(initial.refractionDepth));
+        } else {
+          expect(pressed, same(initial));
+          expect(shadow, isA<PictureLayer>());
+          expect(capsule.debugLayer!.firstChild, same(shadow));
+        }
+        await gesture.up();
+        await tester.pumpAndSettle();
+        expect(tester.getTopLeft(glass), rest);
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.android),
+    );
   }
 
   testWidgets(
@@ -805,13 +849,24 @@ void main() {
       find.byKey(const ValueKey('mornye-compact-search')),
     ];
     final made = <Widget>{};
+    final controls = <Widget>{};
     for (var i = 0; i < 20; i++) {
       await tester.pump(const Duration(milliseconds: 16));
       for (final button in buttons) {
         made.add(tester.widget(button));
+        controls.add(
+          tester.widget(
+            find.ancestor(of: button, matching: find.byType(MornyeGlassPress)),
+          ),
+        );
       }
     }
     expect(made, hasLength(2));
+    expect(
+      controls.length,
+      lessThanOrEqualTo(4),
+      reason: 'Only the handoff from the tab glass changes the controls',
+    );
     await tester.pumpAndSettle();
 
     // The kept buttons still act.
@@ -842,6 +897,43 @@ void main() {
     expect(chrome.value, isFalse);
     expect(tester.getSize(find.byType(MornyeBottomBar)).height, expandedHeight);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('hidden tabs rest while the compact glass keeps settling', (
+    tester,
+  ) async {
+    await pumpShell(tester, blur: true);
+    chrome.value = true;
+    await tester.pump();
+    for (
+      var i = 0;
+      i < 40 && find.byType(MornyeTabBar).evaluate().isNotEmpty;
+      i++
+    ) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(find.byType(MornyeTabBar), findsNothing);
+    final hidden = find.descendant(
+      of: find.byType(MornyeTabBar, skipOffstage: false),
+      matching: find.byType(MornyeGlass, skipOffstage: false),
+      skipOffstage: false,
+    );
+    final search = find.descendant(
+      of: find.ancestor(
+        of: find.byKey(const ValueKey('mornye-compact-search')),
+        matching: find.byType(MornyeGlassPress),
+      ),
+      matching: find.byType(MornyeGlass),
+    );
+    final tabs = tester.widget(hidden);
+    final corner = tester.getTopLeft(search);
+    await tester.pump(const Duration(milliseconds: 48));
+    expect(tester.getTopLeft(search), isNot(corner));
+    expect(tester.widget(hidden), same(tabs));
+    await tester.pumpAndSettle();
+    chrome.expand();
+    await tester.pumpAndSettle();
+    expect(find.byType(MornyeTabBar), findsOneWidget);
   });
 
   testWidgets(
