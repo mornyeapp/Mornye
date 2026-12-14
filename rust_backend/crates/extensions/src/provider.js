@@ -171,14 +171,17 @@
             // normalization drops null entries and pagination information.
             result.tracks_complete = false;
             try {
-                const total = first(value, ["total_tracks", "totalTracks", "total"]);
-                const more = page => page.has_more || page.hasMore || page.next ||
-                    page.next_page || page.nextPage || page.next_cursor || page.nextCursor || page.offset;
+                const complete = page => page.tracks_complete !== false && page.tracksComplete !== false &&
+                    page.complete !== false && !page.partial && !page.has_more && !page.hasMore &&
+                    !page.has_next_page && !page.hasNextPage && !page.next && !page.next_page &&
+                    !page.nextPage && !page.next_cursor && !page.nextCursor && !page.offset &&
+                    [page.total_tracks, page.totalTracks, page.total].every(total =>
+                        empty(total) || total === tracks.length ||
+                        (typeof total === "string" && /^\d+$/.test(total) && Number(total) === tracks.length));
                 result.tracks_complete = isArray(raw) && raw.length === tracks.length &&
-                    (empty(total) || Number(total) === tracks.length) &&
                     (empty(value.type) || value.type === "playlist") &&
-                    value.success !== false && !value.error && !value.partial &&
-                    value.complete !== false && !more(value) && !more(value.pagination || {}) &&
+                    value.success !== false && !value.error &&
+                    complete(value) && (empty(value.pagination) || complete(value.pagination)) &&
                     typeof globalThis.extension.getPlaylist === "function";
             } catch (_) {
                 // Optional fields with throwing getters must not break browsing.

@@ -8,6 +8,13 @@ function collection(id) {
     if (id === "missing") return {id, name: "Missing"};
     if (id === "partial") return {id, tracks: [], total_tracks: 1};
     if (id === "page") return {id, tracks: [{id: "a"}], next: "more"};
+    if (id === "incomplete") return {id, tracks: [], tracks_complete: false};
+    if (id === "flag") return {id, tracks: [{id: "a"}], tracksComplete: false};
+    if (id === "more") return {id, tracks: [], hasNextPage: true};
+    if (id === "nested") return {id, tracks: [], pagination: {has_next_page: true}};
+    if (id === "totals") return {id, tracks: [], total_tracks: 0, pagination: {total: 1}};
+    if (id === "invalid") return {id, tracks: [], total: false};
+    if (id === "full") return {id, tracks: [{id: "a"}], pagination: {total: "1"}};
     if (id === "gap") return {id, tracks: [null]};
     if (id === "null") return null;
     if (id === "bad") return {id: "bad", tracks: {}};
@@ -320,14 +327,29 @@ fn artist_concerts_survive_metadata_and_url_routes_without_provider_special_case
 #[test]
 fn playlist_sync_distinguishes_empty_from_incomplete_metadata() {
     let (_root, backend) = fixture();
-    for id in ["missing", "partial", "page", "gap", "scalar", "0", "2"] {
+    for id in [
+        "missing",
+        "partial",
+        "page",
+        "gap",
+        "scalar",
+        "incomplete",
+        "flag",
+        "more",
+        "nested",
+        "totals",
+        "invalid",
+        "full",
+        "0",
+        "2",
+    ] {
         let result = backend
             .get_provider_metadata_json(ID, "playlist", id, &|| Ok(()))
             .unwrap();
         let value: Value = serde_json::from_str(&result).unwrap();
         assert_eq!(
             value["playlist_info"]["tracks_complete"],
-            matches!(id, "0" | "2"),
+            matches!(id, "0" | "2" | "full"),
             "{id}"
         );
     }
