@@ -16,6 +16,7 @@
     <string name="player_widget_layout">Tata letak pemutar</string>
     <string name="player_widget_standard">Standar</string>
     <string name="player_widget_cd">Pemutar CD</string>
+    <string name="player_widget_vinyl">Vinil</string>
     <string name="player_widget_opacity">Opasitas latar</string>
     <string name="player_widget_show_queue">Tampilkan antrean putar</string>
     <string name="player_widget_up_next">BERIKUTNYA</string>
