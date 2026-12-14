@@ -14,8 +14,7 @@ Future<void> createExternalPlaylistSchema(Database db) => db.execute('''
     remote_id TEXT NOT NULL,
     name TEXT NOT NULL,
     last_sync TEXT NOT NULL,
-    revision TEXT NOT NULL DEFAULT (hex(randomblob(16))),
-    observed TEXT NOT NULL
+    revision TEXT NOT NULL DEFAULT (hex(randomblob(16)))
   )
 ''');
 
@@ -58,20 +57,6 @@ Future<bool> isCurrentExternalPlaylist(
   whereArgs: [link.playlistId, link.revision],
 )).isNotEmpty;
 
-Future<String> readExternalPlaylistHistory(
-  Database db,
-  ExternalPlaylistLink link,
-) async {
-  final rows = await db.query(
-    _table,
-    columns: ['observed'],
-    where: 'playlist_id = ? AND revision = ?',
-    whereArgs: [link.playlistId, link.revision],
-  );
-  if (rows.isEmpty) throw PlaylistSyncFailure.changed;
-  return rows.single['observed'] as String;
-}
-
 Future<void> deleteExternalPlaylistLink(
   Database db,
   ExternalPlaylistLink link,
@@ -91,7 +76,6 @@ Future<void> saveExternalPlaylistLink(
   required String playlistId,
   required ExternalPlaylist remote,
   required ExternalPlaylistLink? previous,
-  required String observed,
   required DateTime now,
 }) async {
   if (previous == null) {
@@ -103,21 +87,19 @@ Future<void> saveExternalPlaylistLink(
       'remote_id': remote.remoteId,
       'name': remote.name,
       'last_sync': now.toUtc().toIso8601String(),
-      'observed': observed,
     });
     return;
   }
   final changed = await txn.rawUpdate(
     '''
     UPDATE $_table SET provider_name = ?, name = ?, last_sync = ?,
-      observed = ?, revision = hex(randomblob(16))
+      revision = hex(randomblob(16))
     WHERE playlist_id = ? AND provider_id = ? AND remote_id = ? AND revision = ?
   ''',
     [
       remote.providerName,
       remote.name,
       now.toUtc().toIso8601String(),
-      observed,
       playlistId,
       remote.providerId,
       remote.remoteId,

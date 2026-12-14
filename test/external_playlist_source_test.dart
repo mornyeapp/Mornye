@@ -147,7 +147,7 @@ void main() {
   );
 
   test(
-    'malformed, truncated and mismatched snapshots cannot advance history',
+    'malformed, truncated and mismatched snapshots cannot update the playlist',
     () async {
       for (final bad in [
         {'playlist_info': _info},

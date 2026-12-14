@@ -41,6 +41,12 @@ Iterable<String> playlistImportKeys(Iterable<Track> tracks) sync* {
   }
 }
 
+final _occurrencePrefix = RegExp(r'^occurrence:\d+:');
+
+/// The recording identity shared by all copies from [playlistImportKeys].
+String playlistOccurrenceIdentity(String key) =>
+    key.replaceFirst(_occurrencePrefix, '');
+
 String collectionArtistId(String value) {
   final colonIndex = value.indexOf(':');
   if (colonIndex <= 0 || colonIndex == value.length - 1) {

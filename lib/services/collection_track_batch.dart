@@ -24,7 +24,6 @@ class PreparedCollectionTrackBatch {
     required this.rows,
     this.rowsPath,
     this.inputDirectory,
-    this.observed,
   });
 
   final List<CollectionTrackEntry> entries;
@@ -32,12 +31,62 @@ class PreparedCollectionTrackBatch {
   final List<Map<String, String>> rows;
   final String? rowsPath;
   final String? inputDirectory;
-  final String? observed;
 
   Future<void> dispose() async {
     final directory = inputDirectory;
     if (directory != null) await _removeDirectory(directory);
   }
+}
+
+/// Match exact import keys first, then any remaining copies of the same
+/// recording. After deleting the first copy, occurrence:2 still counts as
+/// one. Only the unmatched entries need a provider-ID comparison.
+typedef PlaylistOccurrenceMatch = ({
+  Set<String> covered,
+  Set<String> unmatchedLocal,
+  Map<String, String> missingByKey,
+});
+
+Future<PlaylistOccurrenceMatch> matchPlaylistOccurrences(
+  Set<String> keys,
+  List<Track> tracks,
+) async {
+  PlaylistOccurrenceMatch compare() {
+    final local = keys.toSet();
+    final missing = <String, String>{};
+    final imports = playlistImportKeys(tracks).iterator;
+    for (final track in tracks) {
+      imports.moveNext();
+      if (local.remove(imports.current)) continue;
+      missing[imports.current] = libraryTrackCollectionKey(
+        id: track.id,
+        source: track.source,
+      );
+    }
+
+    final covered = <String>{};
+    if (local.isNotEmpty && missing.isNotEmpty) {
+      final copies = <String, List<String>>{};
+      for (final key in local) {
+        (copies[playlistOccurrenceIdentity(key)] ??= []).add(key);
+      }
+      missing.removeWhere((key, _) {
+        final matches = copies[playlistOccurrenceIdentity(key)];
+        if (matches == null || matches.isEmpty) return false;
+        local.remove(matches.removeLast());
+        covered.add(key);
+        return true;
+      });
+    }
+    return (
+      covered: covered,
+      unmatchedLocal: missing.isEmpty ? const <String>{} : local,
+      missingByKey: missing,
+    );
+  }
+
+  if (keys.length + tracks.length < _workerThreshold) return compare();
+  return Isolate.run(compare);
 }
 
 /// Deduplication and encoding share one worker. Large native batches return a
@@ -47,7 +96,6 @@ Future<PreparedCollectionTrackBatch> prepareCollectionTrackBatch({
   required Set<String> existingKeys,
   required DateTime addedAt,
   bool preserveOccurrences = false,
-  String? previousObservations,
   bool? useNative,
   Directory? temporaryDirectory,
 }) async {
@@ -61,15 +109,13 @@ Future<PreparedCollectionTrackBatch> prepareCollectionTrackBatch({
         )).path;
   }
   try {
-    if (snapshot.length < _workerThreshold &&
-        (previousObservations?.length ?? 0) < 64 * 1024) {
+    if (snapshot.length < _workerThreshold) {
       return _prepare(
         snapshot,
         existingKeys,
         addedAt,
         inputDirectory,
         preserveOccurrences,
-        previousObservations,
       );
     }
     return await Isolate.run(
@@ -79,7 +125,6 @@ Future<PreparedCollectionTrackBatch> prepareCollectionTrackBatch({
         addedAt,
         inputDirectory,
         preserveOccurrences,
-        previousObservations,
       ),
     );
   } catch (_) {
@@ -94,47 +139,16 @@ PreparedCollectionTrackBatch _prepare(
   DateTime addedAt,
   String? inputDirectory,
   bool preserveOccurrences,
-  String? previousObservations,
 ) {
-  // Keep the high-water mark of each remote occurrence, including those
-  // already present locally. A removal (even followed by a remote re-add)
-  // never resurrects that occurrence. Unlinking resets this history.
-  final observed = previousObservations == null
-      ? null
-      : (jsonDecode(previousObservations) as List).cast<String>().toSet();
-  final previousCount = observed?.length;
-  final sourceCounts = <String, int>{};
   final keys = <String>{};
   final entries = <CollectionTrackEntry>[];
   var duplicates = 0;
-  final importKeys = preserveOccurrences || observed != null
+  final importKeys = preserveOccurrences
       ? playlistImportKeys(tracks).iterator
       : null;
   for (final track in tracks) {
     importKeys?.moveNext();
     final key = importKeys?.current ?? trackCollectionKey(track);
-    if (observed != null) {
-      // An extension can gain or lose ISRC data across releases. Remember
-      // the provider identity too, using its own occurrence count.
-      final sourceKey = libraryTrackCollectionKey(
-        id: track.id,
-        source: track.source,
-      );
-      final count = sourceCounts.update(
-        sourceKey,
-        (n) => n + 1,
-        ifAbsent: () => 1,
-      );
-      final alias = count == 1 ? sourceKey : 'occurrence:$count:$sourceKey';
-      final seen = observed.contains(key) || observed.contains(alias);
-      observed
-        ..add(key)
-        ..add(alias);
-      if (seen || existingKeys.contains(alias)) {
-        duplicates++;
-        continue;
-      }
-    }
     if (existingKeys.contains(key) || !keys.add(key)) {
       duplicates++;
     } else {
@@ -179,9 +193,6 @@ PreparedCollectionTrackBatch _prepare(
     rows: rows,
     rowsPath: rowsPath,
     inputDirectory: inputDirectory,
-    observed: observed == null || observed.length == previousCount
-        ? previousObservations
-        : jsonEncode(observed.toList()),
   );
 }
 

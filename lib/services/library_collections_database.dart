@@ -733,6 +733,27 @@ class LibraryCollectionsDatabase {
     ];
   }
 
+  /// Resolve only ambiguous identities without hydrating a lazy playlist.
+  Stream<Track> playlistTracksByKeys(
+    String playlistId,
+    List<String> keys,
+  ) async* {
+    final db = await database;
+    for (var start = 0; start < keys.length; start += 128) {
+      final chunk = keys.sublist(start, (start + 128).clamp(0, keys.length));
+      final rows = await db.query(
+        _tablePlaylistTracks,
+        columns: ['track_json'],
+        where:
+            'playlist_id = ? AND track_key IN (${List.filled(chunk.length, '?').join(',')})',
+        whereArgs: [playlistId, ...chunk],
+      );
+      for (final track in _decodeTracks(rows)) {
+        yield track;
+      }
+    }
+  }
+
   Future<List<Track>> loadPlaylistTracks(
     String playlistId, {
     int limit = 500,

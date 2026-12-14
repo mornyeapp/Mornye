@@ -294,13 +294,14 @@ playlist unchanged.
 
 Mornye checks when you open the app and again on returning after 15 minutes.
 Use **More > Linked playlist** to see the last successful check, sync now
-or unlink. Sync appends new tracks in source order without downloading audio,
-changing the source or rearranging your local tracks.
+or unlink. Each sync appends missing tracks in source order. Repeated tracks
+count separately. Mornye never downloads audio, changes the source or
+rearranges your local tracks during sync.
 
-Each occurrence counts separately. If you remove a track locally, it stays
-removed even if it leaves and rejoins the source. A new repeat beyond the
-previous highest count is added. Unlinking keeps your tracks and forgets this
-history, so linking again can bring back removed tracks.
+If you remove a track locally and it is still in the source, the next sync
+adds it back. Removing a track from the source never deletes it locally.
+To keep a track out of your local playlist, unlink before removing it.
+Unlinking keeps all local tracks.
 
 The link belongs to this device. Backups and Mornye Link carry playlist
 tracks only. After restoring your collections, link the playlist again.

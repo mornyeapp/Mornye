@@ -598,17 +598,14 @@ class LibraryCollectionsNotifier extends Notifier<LibraryCollectionsState> {
     }
 
     final now = DateTime.now();
-    final prepared = await prepareCollectionTrackBatch(
-      tracks: tracks,
-      existingKeys: playlist.trackKeys,
-      addedAt: now,
-      preserveOccurrences: preserveOccurrences,
-      previousObservations: remote == null
-          ? null
-          : previous == null
-          ? '[]'
-          : await readExternalPlaylistHistory(await _db.database, previous),
-    );
+    final prepared = remote == null
+        ? await prepareCollectionTrackBatch(
+            tracks: tracks,
+            existingKeys: playlist.trackKeys,
+            addedAt: now,
+            preserveOccurrences: preserveOccurrences,
+          )
+        : await _prepareSyncBatch(playlist, remote.tracks, now);
     try {
       if (!ref.mounted) {
         throw StateError('Library collections provider was disposed');

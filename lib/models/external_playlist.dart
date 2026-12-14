@@ -1,6 +1,6 @@
 import 'package:mornye/models/track.dart';
 
-/// Device-local metadata only. History is read separately, one sync at a time.
+/// Device-local link metadata. Track membership lives in the playlist itself.
 class ExternalPlaylistLink {
   const ExternalPlaylistLink({
     required this.playlistId,

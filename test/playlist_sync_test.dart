@@ -161,7 +161,7 @@ void main() {
   });
 
   test(
-    'preview, link, restart, append and respect local and remote removals',
+    'startup restores missing tracks in source order and keeps local extras',
     () async {
       final preview = await sync.preview(
         'https://example.org/playlist/mix?si=private',
@@ -182,18 +182,19 @@ void main() {
       remote.add('d');
       await sync.checkAfterStartup();
       expect(playlist().tracksLoaded, isFalse);
-      expect(playlist().trackCount, 3);
+      expect(playlist().trackCount, 4);
       await collections.ensurePlaylistLoaded(local);
-      expect(ids(), ['a', 'c', 'd']);
+      expect(ids(), ['a', 'c', 'b', 'd']);
+      expect(await refresh(), 0);
       remote = ['d'];
       expect(await refresh(), 0);
       remote = ['b', 'a', 'd', 'e'];
       expect(await refresh(), 1);
-      expect(ids(), ['a', 'c', 'd', 'e']);
+      expect(ids(), ['a', 'c', 'b', 'd', 'e']);
       await collections.unlinkExternalPlaylist(await link());
       expect(await readExternalPlaylistLinks(db), isEmpty);
-      expect(ids(), ['a', 'c', 'd', 'e']);
-      // Explicit relinking starts a new history.
+      expect(ids(), ['a', 'c', 'b', 'd', 'e']);
+      await collections.removeTracksFromPlaylist(local, ['catalog:b']);
       expect(
         await collections.applyExternalPlaylist(local, _remote([_song('b')])),
         1,
@@ -203,6 +204,103 @@ void main() {
       expect(await db.query('playlist_tracks'), isEmpty);
     },
   );
+
+  test(
+    'manual sync restores only missing tracks still in the source',
+    () async {
+      await collections.applyExternalPlaylist(
+        local,
+        _remote(remote.map(_song).toList()),
+      );
+      await collections.removeTracksFromPlaylist(local, [
+        'catalog:b',
+        'catalog:c',
+      ]);
+      remote.remove('c');
+      expect(await refresh(), 1);
+      expect(ids(), ['a', 'b']);
+      expect(await refresh(), 0);
+      remote.insert(0, 'c');
+      expect(await refresh(), 1);
+      expect(ids(), ['a', 'b', 'c']);
+    },
+  );
+
+  test('a surviving repeat counts when the remote list shrinks', () async {
+    remote = ['a', 'a'];
+    await collections.applyExternalPlaylist(
+      local,
+      _remote(remote.map(_song).toList()),
+    );
+    await collections.removeTracksFromPlaylist(local, ['catalog:a']);
+    remote.removeLast();
+    expect(await refresh(), 0);
+    expect(ids(), ['a']);
+    remote.add('a');
+    expect(await refresh(), 1);
+    expect(ids(), ['a', 'a']);
+    expect(await refresh(), 0);
+  });
+
+  test(
+    'a lazy playlist matches a provider ID when an ISRC disappears',
+    () async {
+      await collections.applyExternalPlaylist(
+        local,
+        _remote([_song('a', isrc: 'AB12')]),
+      );
+      await close();
+      await open();
+      remote = ['a'];
+      expect(await refresh(), 0);
+      expect(playlist().tracksLoaded, isFalse);
+      await collections.removeTracksFromPlaylist(local, ['isrc:AB12']);
+      expect(await refresh(), 1);
+      expect(await refresh(), 0);
+      expect(
+        await collections.applyExternalPlaylist(
+          local,
+          _remote([_song('a', isrc: 'AB12')]),
+          previous: await link(),
+        ),
+        0,
+      );
+    },
+  );
+
+  test('lazy provider matches consume each local copy only once', () async {
+    final originals = List.generate(
+      260,
+      (i) => _song('song-$i', isrc: 'ISRC$i'),
+    );
+    await collections.applyExternalPlaylist(local, _remote(originals));
+    await close();
+    await open();
+    remote = ['song-259', 'song-259', 'song-0', 'new'];
+    expect(await refresh(), 2);
+    expect(playlist().tracksLoaded, isFalse);
+    expect(await refresh(), 0);
+    await collections.ensurePlaylistLoaded(local);
+    expect(ids(), [...originals.map((track) => track.id), 'song-259', 'new']);
+    expect(playlist().tracks[260].key, 'occurrence:2:catalog:song-259');
+  });
+
+  test('a pending refresh uses the latest local edits', () async {
+    await collections.applyExternalPlaylist(
+      local,
+      _remote(remote.map(_song).toList()),
+    );
+    remote.add('d');
+    hold();
+    final pending = refresh();
+    await started!.future;
+    await collections.removeTracksFromPlaylist(local, ['catalog:b']);
+    await collections.addTrackToPlaylist(local, _song('d'));
+    release!.complete();
+    expect(await pending, 1);
+    expect(ids(), ['a', 'c', 'd', 'b']);
+    expect(await refresh(), 0);
+  });
 
   test(
     'overlap, cross-provider ISRC and repeated occurrences survive reorder',
@@ -240,9 +338,9 @@ void main() {
           _remote([...tracks, b]),
           previous: await link(),
         ),
-        1,
+        2,
       );
-      expect(ids(), ['a', 'b', 'other', 'local', 'b']);
+      expect(ids(), ['a', 'b', 'other', 'local', 'b', 'b']);
       expect(playlist().tracks.last.key, 'occurrence:3:catalog:b');
       expect(
         await collections.applyExternalPlaylist(
@@ -418,6 +516,10 @@ void main() {
       await close();
       await open();
       expect(await db.getVersion(), 4);
+      final columns = await db.rawQuery(
+        'PRAGMA table_info(external_playlist_links)',
+      );
+      expect(columns.map((row) => row['name']), isNot(contains('observed')));
       expect(await readExternalPlaylistLinks(db), isEmpty);
       await collections.applyExternalPlaylist(local, _remote([_song('new')]));
       await collections.ensurePlaylistLoaded(local);
