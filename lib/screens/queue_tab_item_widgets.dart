@@ -134,29 +134,6 @@ extension _QueueTabItemWidgets on _QueueTabState {
                 onLongPress: () => _showDownloadItemMenu(context, item),
                 onContextMenu: (position) =>
                     _showDownloadItemMenu(context, item, position: position),
-                background: item.status == DownloadStatus.downloading
-                    ? SmoothedProgressBuilder(
-                        builder: (context, progress, child) => Align(
-                          alignment: AlignmentDirectional.centerStart,
-                          child: FractionallySizedBox(
-                            widthFactor: progress,
-                            child: child,
-                          ),
-                        ),
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              begin: AlignmentDirectional.centerStart,
-                              end: AlignmentDirectional.centerEnd,
-                              colors: [
-                                colorScheme.primary.withValues(alpha: 0.16),
-                                colorScheme.primary.withValues(alpha: 0.04),
-                              ],
-                            ),
-                          ),
-                        ),
-                      )
-                    : null,
                 leading: isCompleted
                     ? Hero(
                         tag: 'cover_${item.id}',
@@ -642,48 +619,12 @@ extension _QueueTabItemWidgets on _QueueTabState {
             borderRadius: radius,
             child: ColoredBox(color: Colors.black.withValues(alpha: 0.45)),
           ),
-          if (indeterminate)
-            Center(
-              child: SizedBox(
-                width: coverSize * 0.6,
-                height: coverSize * 0.6,
-                child: AppProgressIndicator.circular(
-                  strokeWidth: 3,
-                  color: Colors.white,
-                  trackColor: Colors.white.withValues(alpha: 0.25),
-                ),
-              ),
-            )
-          else
-            SmoothedProgressBuilder(
-              builder: (context, visualProgress, child) => Stack(
-                fit: StackFit.expand,
-                children: [
-                  Center(
-                    child: SizedBox(
-                      width: coverSize * 0.6,
-                      height: coverSize * 0.6,
-                      child: AppProgressIndicator.circular(
-                        value: visualProgress,
-                        strokeWidth: 3,
-                        color: Colors.white,
-                        trackColor: Colors.white.withValues(alpha: 0.25),
-                      ),
-                    ),
-                  ),
-                  Center(
-                    child: Text(
-                      '${(visualProgress * 100).round()}',
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+          Center(
+            child: _DownloadCoverProgress(
+              size: coverSize * 0.6,
+              determinate: !indeterminate,
             ),
+          ),
         ],
       ),
     );
@@ -1884,6 +1825,52 @@ extension _QueueTabItemWidgets on _QueueTabState {
         ).textTheme.labelSmall?.copyWith(color: colorScheme.onSurfaceVariant),
       ),
     );
+  }
+}
+
+/// Only the ring follows every frame. The number inside it (below it on
+/// the grid) changes when the rounded percentage advances.
+class _DownloadCoverProgress extends StatelessWidget {
+  const _DownloadCoverProgress({
+    required this.size,
+    required this.determinate,
+    this.grid = false,
+  });
+
+  final double size;
+  final bool determinate;
+  final bool grid;
+
+  @override
+  Widget build(BuildContext context) {
+    final indicator = SizedBox.square(
+      dimension: size,
+      child: AppProgressIndicator.circular(
+        valueListenable: determinate ? SmoothedProgressScope.of(context) : null,
+        strokeWidth: 3,
+        color: Colors.white,
+        trackColor: Colors.white.withValues(alpha: 0.25),
+      ),
+    );
+    if (!determinate) return indicator;
+    final label = ValueListenableBuilder<int>(
+      valueListenable: SmoothedProgressScope.percentOf(context),
+      builder: (context, percent, _) => Text(
+        grid ? '$percent%' : '$percent',
+        style: TextStyle(
+          color: Colors.white,
+          fontWeight: FontWeight.w700,
+          fontSize: grid ? 14 : 11,
+        ),
+      ),
+    );
+    if (grid) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [indicator, const SizedBox(height: 6), label],
+      );
+    }
+    return Stack(alignment: Alignment.center, children: [indicator, label]);
   }
 }
 
