@@ -220,25 +220,12 @@ impl Backend {
                 .preparing(&request.item_id, "resolving_metadata");
         }
         let mut selected = request.service.trim().to_owned();
-        let priorities: Value = serde_json::from_str(
-            &self
-                .provider_priorities()
-                .map_err(|error| error.to_string())?,
-        )
-        .map_err(|error| error.to_string())?;
-        let mut priority: Vec<String> = serde_json::from_value(priorities["download"].clone())
-            .map_err(|error| error.to_string())?;
-        if !request.use_fallback {
-            if selected.is_empty() {
-                selected = request.source.trim().to_owned();
-            }
-            if !selected.is_empty() {
-                priority = vec![selected.clone()];
-            }
-        } else if !request.service.is_empty() {
-            priority.retain(|id| !id.eq_ignore_ascii_case(&request.service));
-            priority.insert(0, request.service.clone());
+        if !request.use_fallback && selected.is_empty() {
+            selected = request.source.trim().to_owned();
         }
+        let priority = self
+            .download_provider_order(&selected, request.use_fallback)
+            .map_err(|error| error.to_string())?;
 
         if prepared == Some(false)
             && excluded.is_empty()
@@ -270,6 +257,9 @@ impl Backend {
         }
 
         let mut last = None;
+        // A challenge from an optional provider should only interrupt the
+        // queue if none of the remaining providers can supply the recording.
+        let mut pending_verification = None;
         let mut tried = excluded.clone();
         let mut attempts = VecDeque::new();
         if !request.source.is_empty() && selected == request.source {
@@ -313,6 +303,7 @@ impl Backend {
             let account_mode = self
                 .account_download_enabled(&id)
                 .map_err(|error| error.to_string())?;
+            let optional = request.use_fallback && id != selected && !account_mode;
             let availability = if direct {
                 source_availability
                     .clone()
@@ -332,13 +323,18 @@ impl Backend {
                             return Ok(asked(response, tried.len()));
                         }
                         if response["error_type"] == "verification_required" {
-                            self.cache_prepared(&key, &request, true);
-                            return Ok(failure(
+                            let challenge = failure(
                                 &id,
                                 &format!("Download failed: {error}"),
                                 "verification_required",
                                 0,
-                            ));
+                            );
+                            if optional {
+                                pending_verification.get_or_insert(challenge);
+                                continue;
+                            }
+                            self.cache_prepared(&key, &request, true);
+                            return Ok(challenge);
                         }
                         last = Some(response);
                         continue;
@@ -351,7 +347,7 @@ impl Backend {
                     return Ok(asked(stopped(&id, &availability, ""), tried.len()));
                 }
                 let reason = text(&availability, "reason").trim();
-                last = Some(failure(
+                let response = failure(
                     &id,
                     if reason.is_empty() {
                         "No matching track available from this provider"
@@ -362,7 +358,12 @@ impl Backend {
                     availability["retry_after_seconds"]
                         .as_i64()
                         .unwrap_or_default(),
-                ));
+                );
+                if optional && response["error_type"] == "verification_required" {
+                    pending_verification.get_or_insert(response);
+                } else {
+                    last = Some(response);
+                }
                 continue;
             }
             let track_id = if id == request.source {
@@ -413,13 +414,13 @@ impl Backend {
                 ));
             }
             if kind == "verification_required" {
+                let challenge = failure(&id, &format!("Download failed: {message}"), kind, retry);
+                if optional && !stop {
+                    pending_verification.get_or_insert(challenge);
+                    continue;
+                }
                 self.cache_prepared(&key, &request, true);
-                return Ok(failure(
-                    &id,
-                    &format!("Download failed: {message}"),
-                    kind,
-                    retry,
-                ));
+                return Ok(challenge);
             }
             if storage_failure(kind, message) {
                 return Ok(failure(
@@ -441,6 +442,10 @@ impl Backend {
             last = Some(response);
         }
         check()?;
+        if let Some(challenge) = pending_verification {
+            self.cache_prepared(&key, &request, true);
+            return Ok(asked(challenge, tried.len()));
+        }
         Ok(match last {
             Some(mut last) => {
                 if tried.len() > 1 {

@@ -859,9 +859,9 @@ extension _DownloadQueueNativeWorker on DownloadQueueNotifier {
     DownloadItem item,
     AppSettings settings,
   ) async {
-    if (!_hasActiveDownloadProvider(item.service)) {
-      return null;
-    }
+    final service = _availableQueuedService(item.service);
+    if (service == null) return null;
+    if (service != item.service) item = item.copyWith(service: service);
 
     var quality = item.qualityOverride ?? state.audioQuality;
     if (quality == 'DEFAULT') quality = state.audioQuality;

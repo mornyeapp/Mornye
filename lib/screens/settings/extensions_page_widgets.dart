@@ -166,31 +166,29 @@ class _SearchProviderSelector extends ConsumerWidget {
 
     final hasAnyProvider = searchProviders.isNotEmpty;
 
-    final resolvedProviderId =
-        (settings.searchProvider != null && settings.searchProvider!.isNotEmpty)
-        ? settings.searchProvider!
-        : searchProviders.firstOrNull?.id;
-    String currentProviderName = context.l10n.optionsPrimaryProviderSubtitle;
-    if (resolvedProviderId != null && resolvedProviderId.isNotEmpty) {
-      final ext = searchProviders
-          .where((e) => e.id == resolvedProviderId)
-          .firstOrNull;
-      currentProviderName = ext?.displayName ?? resolvedProviderId;
-    }
+    final selected = resolveSearchExtension(
+      searchProviders,
+      settings.searchProvider,
+    );
+    final selectedId = selected?.id == settings.searchProvider
+        ? selected?.id
+        : null;
 
     return SettingsDimmed(
       enabled: hasAnyProvider,
       child: SettingsItem(
         icon: Icons.manage_search,
         title: context.l10n.extensionsSearchProvider,
-        subtitle: hasAnyProvider
-            ? currentProviderName
-            : context.l10n.extensionsNoCustomSearch,
+        subtitle: selected == null
+            ? context.l10n.extensionsNoCustomSearch
+            : selectedId == null
+            ? '${context.l10n.extensionsHomeFeedAuto} (${selected.displayName})'
+            : selected.displayName,
         onTap: hasAnyProvider
             ? () => _showSearchProviderPicker(
                 context,
                 ref,
-                settings,
+                selectedId,
                 searchProviders,
               )
             : null,
@@ -201,7 +199,7 @@ class _SearchProviderSelector extends ConsumerWidget {
   void _showSearchProviderPicker(
     BuildContext context,
     WidgetRef ref,
-    AppSettings settings,
+    String? selectedId,
     List<Extension> searchProviders,
   ) {
     final colorScheme = Theme.of(context).colorScheme;
@@ -218,6 +216,29 @@ class _SearchProviderSelector extends ConsumerWidget {
           children: [
             AppSheetOptions(
               children: [
+                AppSheetOption(
+                  leading: AppIcon(
+                    Icons.auto_awesome,
+                    color: colorScheme.primary,
+                  ),
+                  title: Text(ctx.l10n.extensionsHomeFeedAuto),
+                  subtitle: Text(
+                    resolveSearchExtension(searchProviders)!.displayName,
+                  ),
+                  selected: selectedId == null,
+                  trailing: AppIcon(
+                    selectedId == null
+                        ? Icons.check_circle
+                        : Icons.circle_outlined,
+                    color: selectedId == null
+                        ? colorScheme.primary
+                        : colorScheme.outline,
+                  ),
+                  onTap: () {
+                    ref.read(settingsProvider.notifier).setSearchProvider(null);
+                    Navigator.pop(ctx);
+                  },
+                ),
                 ...searchProviders.map(
                   (ext) => AppSheetOption(
                     leading: AppIcon(
@@ -229,8 +250,8 @@ class _SearchProviderSelector extends ConsumerWidget {
                       ext.searchBehavior?.placeholder ??
                           ctx.l10n.extensionsCustomSearch,
                     ),
-                    selected: settings.searchProvider == ext.id,
-                    trailing: settings.searchProvider == ext.id
+                    selected: selectedId == ext.id,
+                    trailing: selectedId == ext.id
                         ? AppIcon(
                             Icons.check_circle,
                             color: colorScheme.primary,

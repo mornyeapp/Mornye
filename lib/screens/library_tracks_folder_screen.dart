@@ -1397,7 +1397,6 @@ class _LibraryTracksFolderScreenState
         LibraryTracksFolderMode.playlist => context.l10n.collectionPlaylist,
       },
       playlistName: playlistName,
-      resolveDefaultService: false,
     );
   }
 

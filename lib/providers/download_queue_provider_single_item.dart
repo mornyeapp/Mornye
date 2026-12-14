@@ -137,8 +137,8 @@ class _DownloadRun {
   String? fakeHiResOriginalPath;
 
   Future<void> _run() async {
-    final normalizedService = n._normalizeQueuedService(item.service);
-    if (normalizedService != item.service) {
+    final normalizedService = n._availableQueuedService(item.service);
+    if (normalizedService != null && normalizedService != item.service) {
       item = item.copyWith(service: normalizedService);
       n.state = n.state.copyWith(
         items: [
@@ -152,7 +152,7 @@ class _DownloadRun {
       n._saveQueueToStorage();
     }
 
-    if (!isNetworkDownload && !n._hasActiveDownloadProvider(item.service)) {
+    if (!isNetworkDownload && normalizedService == null) {
       _log.w('No active download provider "${item.service}" for ${item.id}');
       n._recordFailedDownload(
         item.id,
@@ -202,7 +202,7 @@ class _DownloadRun {
           await _persistCompletionAndNotify();
           return;
         }
-        if (!n._hasActiveDownloadProvider(item.service)) {
+        if (normalizedService == null) {
           throw StateError('Download provider is no longer available');
         }
       }

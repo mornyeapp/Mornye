@@ -193,9 +193,6 @@ Future<Set<int>> localLibraryMatchIndices(
 /// quality/service picker or resolves a default service, before enqueueing
 /// the rest.
 ///
-/// Set [resolveDefaultService] to false to match screens that pass
-/// `settings.defaultService` straight through without resolving it against
-/// enabled extensions (playlist / library-folder screens do this today).
 /// [forceQualityPicker] lets an explicit multi-select action choose one
 /// provider and quality for the complete batch. [onQueued] runs only after
 /// tracks are actually added, not when the picker is merely opened.
@@ -207,7 +204,6 @@ Future<void> queueTracksSkippingDownloaded(
   bool matchAlbum = false,
   String? recommendedService,
   String? playlistName,
-  bool resolveDefaultService = true,
   bool forceQualityPicker = false,
   VoidCallback? onQueued,
 }) async {
@@ -305,22 +301,16 @@ Future<void> queueTracksSkippingDownloaded(
     return;
   }
 
-  String service;
-  if (resolveDefaultService) {
-    final extensionState = ref.read(extensionProvider);
-    service = resolveEffectiveDownloadService(
-      settings.defaultService,
-      extensionState,
+  final service = resolveEffectiveDownloadService(
+    settings.defaultService,
+    ref.read(extensionProvider),
+  );
+  if (service.isEmpty) {
+    showAppSnackBar(
+      context,
+      content: Text(context.l10n.extensionsNoDownloadProvider),
     );
-    if (service.isEmpty) {
-      showAppSnackBar(
-        context,
-        content: Text(context.l10n.extensionsNoDownloadProvider),
-      );
-      return;
-    }
-  } else {
-    service = settings.defaultService;
+    return;
   }
   ref
       .read(downloadQueueProvider.notifier)

@@ -93,43 +93,23 @@ class DownloadServicePicker extends ConsumerStatefulWidget {
 class _DownloadServicePickerState extends ConsumerState<DownloadServicePicker> {
   late String _selectedService;
 
-  List<Extension> _downloadExtensions() {
-    final extensionState = ref.read(extensionProvider);
-    return extensionState.extensions
-        .where((ext) => ext.enabled && ext.hasDownloadProvider)
-        .toList(growable: false);
-  }
-
-  bool _serviceExists(String serviceId, List<Extension> downloadExtensions) {
-    if (serviceId.isEmpty) return false;
-    return downloadExtensions.any((ext) => ext.id == serviceId);
-  }
-
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final notifier = ref.read(extensionProvider.notifier);
-      for (final extension in _downloadExtensions()) {
+      for (final extension in ref.read(extensionProvider).downloadProviders()) {
         if (extension.hasServiceHealth) {
           unawaited(notifier.checkExtensionHealth(extension.id));
         }
       }
     });
-    final downloadExtensions = _downloadExtensions();
-    final recommended = widget.recommendedService;
-    if (recommended != null &&
-        _serviceExists(recommended, downloadExtensions)) {
-      _selectedService = recommended;
-    } else {
-      _selectedService = ref.read(settingsProvider).defaultService;
-    }
-    if (!_serviceExists(_selectedService, downloadExtensions)) {
-      _selectedService = downloadExtensions.isNotEmpty
-          ? downloadExtensions.first.id
-          : '';
-    }
+    _selectedService = resolveEffectiveDownloadService(
+      ref.read(settingsProvider).defaultService,
+      ref.read(extensionProvider),
+      recommendedService: widget.recommendedService,
+    );
   }
 
   List<QualityOption> _getQualityOptions(List<Extension> downloadExtensions) {
@@ -156,12 +136,19 @@ class _DownloadServicePickerState extends ConsumerState<DownloadServicePicker> {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final extensions = ref.watch(
-      extensionProvider.select((state) => state.extensions),
+    // Health updates belong to the individual service rows.
+    ref.watch(
+      extensionProvider.select((s) => (s.extensions, s.providerPriority)),
     );
-    final downloadExtensions = extensions
-        .where((ext) => ext.enabled && ext.hasDownloadProvider)
-        .toList(growable: false);
+    final state = ref.read(extensionProvider);
+    final downloadExtensions = state.downloadProviders();
+    if (!downloadExtensions.any((ext) => ext.id == _selectedService)) {
+      _selectedService = resolveEffectiveDownloadService(
+        ref.read(settingsProvider).defaultService,
+        state,
+        recommendedService: widget.recommendedService,
+      );
+    }
     final hasProviders = downloadExtensions.isNotEmpty;
     final qualityOptions = _getQualityOptions(downloadExtensions);
     if (context.isMornye && isDesktopPlatform) {

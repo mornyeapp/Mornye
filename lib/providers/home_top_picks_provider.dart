@@ -3,10 +3,7 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:mornye/models/settings.dart';
 import 'package:mornye/providers/explore_provider.dart';
-import 'package:mornye/providers/extension_provider.dart';
-import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/services/listening_statistics.dart' show listeningDay;
 import 'package:mornye/utils/logger.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -76,28 +73,9 @@ List<ExploreItem> pickTopPicks(
   ];
 }
 
-/// Respect the Home feed selection. Auto uses the first available extension;
-/// Off or an unavailable selection does not query another extension.
-@visibleForTesting
-String? pickTopPicksExtension(List<String> available, String? homeFeed) {
-  if (homeFeed == AppSettings.homeFeedProviderOff) return null;
-  if (homeFeed != null && homeFeed.isNotEmpty) {
-    return available.contains(homeFeed) ? homeFeed : null;
-  }
-  return available.firstOrNull;
-}
-
-final homeTopPicksExtensionProvider = Provider<String?>((ref) {
-  final homeFeed = ref.watch(
-    settingsProvider.select((settings) => settings.homeFeedProvider),
-  );
-  final available = ref
-      .watch(extensionProvider.select((state) => state.extensions))
-      .where((extension) => extension.enabled && extension.hasHomeFeed);
-  return pickTopPicksExtension([
-    for (final extension in available) extension.id,
-  ], homeFeed);
-});
+final homeTopPicksExtensionProvider = Provider<String?>(
+  (ref) => ref.watch(homeFeedExtensionProvider)?.id,
+);
 
 /// A day's random extension playlists and albums, kept for that day. A failed
 /// read falls back on the last day's picks and is tried again on the next

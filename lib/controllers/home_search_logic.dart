@@ -147,26 +147,11 @@ List<T> sortHomeSearchItems<T>({
 class HomeSearchProviderPolicy {
   const HomeSearchProviderPolicy._();
 
-  static Extension? defaultExtension(List<Extension> extensions) {
-    return defaultSearchExtension(extensions);
-  }
-
   static String? resolveProvider(
     String? explicitSearchProvider,
     List<Extension> extensions,
   ) {
-    final explicit = explicitSearchProvider?.trim();
-    if (explicit != null &&
-        explicit.isNotEmpty &&
-        extensions.any(
-          (extension) =>
-              extension.enabled &&
-              extension.hasCustomSearch &&
-              extension.id == explicit,
-        )) {
-      return explicit;
-    }
-    return defaultExtension(extensions)?.id;
+    return resolveSearchExtension(extensions, explicitSearchProvider)?.id;
   }
 
   static bool hasProvider(

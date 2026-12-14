@@ -45,23 +45,11 @@ class _SearchProviderDropdown extends ConsumerWidget {
       );
     }
 
-    final resolvedCurrentProvider =
-        rawCurrentProvider != null &&
-            rawCurrentProvider.isNotEmpty &&
-            searchProviders.any((e) => e.id == rawCurrentProvider)
-        ? rawCurrentProvider
-        : HomeSearchProviderPolicy.defaultExtension(searchProviders)?.id;
-    final currentProvider =
-        resolvedCurrentProvider != null && resolvedCurrentProvider.isNotEmpty
-        ? resolvedCurrentProvider
-        : null;
-
-    Extension? currentExt;
-    if (currentProvider != null && currentProvider.isNotEmpty) {
-      currentExt = searchProviders
-          .where((e) => e.id == currentProvider)
-          .firstOrNull;
-    }
+    final currentExt = resolveSearchExtension(
+      searchProviders,
+      rawCurrentProvider,
+    );
+    final automatic = currentExt?.id != rawCurrentProvider;
 
     IconData displayIcon = Icons.search;
     String? iconPath;
@@ -127,11 +115,18 @@ class _SearchProviderDropdown extends ConsumerWidget {
           onProviderChanged?.call();
         },
         items: [
+          AppMenuItem(
+            value: '',
+            label:
+                '${context.l10n.extensionsHomeFeedAuto} (${resolveSearchExtension(searchProviders)!.displayName})',
+            selected: automatic,
+            leading: const Icon(Icons.auto_awesome, size: 20),
+          ),
           for (final ext in searchProviders)
             AppMenuItem(
               value: ext.id,
               label: ext.displayName,
-              selected: currentProvider == ext.id,
+              selected: !automatic && currentExt?.id == ext.id,
               leading: ext.iconPath != null && ext.iconPath!.isNotEmpty
                   ? ClipRRect(
                       borderRadius: BorderRadius.circular(4),

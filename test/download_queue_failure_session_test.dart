@@ -24,6 +24,8 @@ class _Settings extends SettingsNotifier {
   @override
   AppSettings build() => AppSettings(
     downloadDirectory: _directory,
+    // Start with all fallback providers deselected.
+    downloadFallbackExtensionIds: const [],
     embedMetadata: false,
     saveDownloadHistory: false,
   );
@@ -117,6 +119,7 @@ void main() {
       );
       final summaries = <String>[];
       final attempts = <String>[];
+      String? replacement;
       final resetIds = <String>[];
       final shortAudio = File('${directory.path}/short.flac');
       final excluded = <Object?>[];
@@ -163,6 +166,7 @@ void main() {
         final request = jsonDecode(call.arguments as String) as Map;
         final id = request['item_id'] as String;
         attempts.add(id);
+        if (id == 'unavailable') replacement = request['service'] as String?;
         // On manual retry the first provider's file can only be measured
         // during finalization. The fallback must stay in this same job.
         if (id == 'backend-failure' && resetIds.isNotEmpty) {
@@ -293,6 +297,16 @@ void main() {
         'Song not found on any service',
       );
       expect(summaries, ['0 downloaded, 4 failed', '0 downloaded, 1 failed']);
+      // On a later retry the previously unavailable item can use a newly
+      // permitted fallback without rebuilding the queue.
+      container.read(settingsProvider.notifier).setDownloadFallbackExtensionIds(
+        ['example-provider'],
+      );
+      finished = Completer<void>();
+      await queue.retryItem('unavailable');
+      await finished.future.timeout(const Duration(seconds: 10));
+      expect(attempts.last, 'unavailable');
+      expect(replacement, 'example-provider');
       await queue.flushQueuePersistence();
       await (await AppStateDatabase.instance.database).close();
     },

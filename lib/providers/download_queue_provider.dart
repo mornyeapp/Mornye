@@ -506,29 +506,26 @@ class DownloadQueueNotifier extends Notifier<DownloadQueueState> {
       return normalized;
     }
 
-    final replacement = ref
-        .read(extensionProvider.notifier)
-        .replacedBuiltInDownloadProviderFor(normalized);
-    if (replacement != null && replacement.isNotEmpty) {
-      return replacement;
-    }
-
-    return normalized;
+    // Keep unavailable selections until execution, when extensions are ready
+    // and we know the current Auto Fallback settings.
+    return ref
+            .read(extensionProvider)
+            .queuedDownloadService(
+              normalized,
+              autoFallback: false,
+              fallbackIds: null,
+            ) ??
+        normalized;
   }
 
-  bool _hasActiveDownloadProvider(String service) {
-    final normalized = service.trim();
-    if (normalized.isEmpty) {
-      return false;
-    }
-
-    final extensionState = ref.read(extensionProvider);
-    return extensionState.extensions.any(
-      (ext) =>
-          ext.enabled &&
-          ext.hasDownloadProvider &&
-          ext.id.toLowerCase() == normalized.toLowerCase(),
-    );
+  String? _availableQueuedService(String service) {
+    return ref
+        .read(extensionProvider)
+        .queuedDownloadService(
+          service,
+          autoFallback: state.autoFallback,
+          fallbackIds: ref.read(settingsProvider).downloadFallbackExtensionIds,
+        );
   }
 
   /// Builds the backend [DownloadRequestPayload] shared by the native-worker

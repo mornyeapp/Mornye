@@ -76,27 +76,24 @@ void main() {
         hasMetadataProvider: true,
       );
 
-  test(
-    'configured providers precede remaining enabled alphabetical providers',
-    () {
-      final ordered = service.orderedProviders(
-        ExtensionState(
-          extensions: [
-            provider('third', 'Zeta'),
-            provider('second', 'Alpha'),
-            provider('first', 'Beta'),
-            provider('disabled', 'Disabled', enabled: false),
-          ],
-          metadataProviderPriority: const ['missing', 'third', 'third'],
-        ),
-      );
-      expect(ordered.map((extension) => extension.id), [
-        'third',
-        'second',
-        'first',
-      ]);
-    },
-  );
+  test('configured providers precede remaining enabled providers', () {
+    final ordered = service.orderedProviders(
+      ExtensionState(
+        extensions: [
+          provider('third', 'Zeta'),
+          provider('second', 'Alpha'),
+          provider('first', 'Beta'),
+          provider('disabled', 'Disabled', enabled: false),
+        ],
+        metadataProviderPriority: const ['missing', 'third', 'third'],
+      ),
+    );
+    expect(ordered.map((extension) => extension.id), [
+      'third',
+      'second',
+      'first',
+    ]);
+  });
 
   test('Unicode title/artist and exact ISRC matches retain confidence', () {
     expect(service.normalizeText(' 春の歌 — 歌手 '), '春の歌 歌手');
@@ -238,34 +235,43 @@ void main() {
     expect(result.sourceId, 'Example.Lyrics');
   });
 
-  test('the source choice for lyrics alone lists lyrics extensions only', () {
-    Extension extension(String id, {bool lyrics = false, bool on = true}) =>
-        Extension(
-          id: id,
-          name: id,
-          displayName: id,
-          version: '1.0.0',
-          description: '',
-          enabled: on,
-          status: 'loaded',
-          hasMetadataProvider: !lyrics,
-          hasLyricsProvider: lyrics,
-        );
-    final state = ExtensionState(
-      extensions: [
-        extension('metadata'),
-        extension('words-b', lyrics: true),
-        extension('words-a', lyrics: true),
-        extension('words-off', lyrics: true, on: false),
-      ],
-    );
-    expect(MetadataAutofillService.lyricsOnly({'lyrics'}), isTrue);
-    expect(MetadataAutofillService.lyricsOnly({'lyrics', 'cover'}), isFalse);
-    expect(MetadataAutofillService.lyricsOnly({'cover'}), isFalse);
-    expect(service.lyricsProviders(state).map((e) => e.id), [
-      'words-a',
-      'words-b',
-    ]);
-    expect(service.orderedProviders(state).map((e) => e.id), ['metadata']);
-  });
+  test(
+    'lyrics-only sources follow the configured lyrics order and exclusions',
+    () {
+      Extension extension(String id, {bool lyrics = false, bool on = true}) =>
+          Extension(
+            id: id,
+            name: id,
+            displayName: id,
+            version: '1.0.0',
+            description: '',
+            enabled: on,
+            status: 'loaded',
+            hasMetadataProvider: !lyrics,
+            hasLyricsProvider: lyrics,
+          );
+      final state = ExtensionState(
+        extensions: [
+          extension('metadata'),
+          extension('words-b', lyrics: true),
+          extension('words-a', lyrics: true),
+          extension('words-unselected', lyrics: true),
+          extension('words-off', lyrics: true, on: false),
+        ],
+      );
+      expect(MetadataAutofillService.lyricsOnly({'lyrics'}), isTrue);
+      expect(MetadataAutofillService.lyricsOnly({'lyrics', 'cover'}), isFalse);
+      expect(MetadataAutofillService.lyricsOnly({'cover'}), isFalse);
+      final sources = state.lyricsExtensions(const [
+        'extension:words-off',
+        'extension:words-b',
+        'extension:metadata',
+        'extension:words-a',
+        'extension:words-b',
+      ]);
+      expect(sources.map((e) => e.id), ['words-b', 'words-a']);
+      expect(state.lyricsExtensions(const []), isEmpty);
+      expect(service.orderedProviders(state).map((e) => e.id), ['metadata']);
+    },
+  );
 }

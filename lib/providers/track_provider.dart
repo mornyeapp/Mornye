@@ -370,34 +370,11 @@ class TrackNotifier extends Notifier<TrackState> {
     final settings = ref.read(settingsProvider);
     final extensionState = ref.read(extensionProvider);
 
-    String? resolvedProvider;
-    final explicitProvider = settings.searchProvider?.trim();
-    if (explicitProvider != null && explicitProvider.isNotEmpty) {
-      resolvedProvider = explicitProvider;
-    } else {
-      resolvedProvider = defaultSearchExtension(extensionState.extensions)?.id;
-    }
-
-    if (resolvedProvider != null &&
-        resolvedProvider.isNotEmpty &&
-        !extensionState.extensions.any(
-          (ext) => ext.enabled && ext.id == resolvedProvider,
-        ) &&
-        settings.searchProvider?.trim() == resolvedProvider) {
-      ref.read(settingsProvider.notifier).setSearchProvider(null);
-      resolvedProvider = defaultSearchExtension(extensionState.extensions)?.id;
-    }
-
-    final isEnabledExtensionProvider =
-        resolvedProvider != null &&
-        resolvedProvider.isNotEmpty &&
-        extensionState.extensions.any(
-          (ext) => ext.enabled && ext.id == resolvedProvider,
-        );
-
-    if (resolvedProvider != null &&
-        resolvedProvider.isNotEmpty &&
-        isEnabledExtensionProvider) {
+    final resolvedProvider = resolveSearchExtension(
+      extensionState.extensions,
+      settings.searchProvider,
+    )?.id;
+    if (resolvedProvider != null && resolvedProvider.isNotEmpty) {
       final resolvedFilter = requestFilter ?? 'track';
       Map<String, dynamic>? options;
       options = {'filter': resolvedFilter};
