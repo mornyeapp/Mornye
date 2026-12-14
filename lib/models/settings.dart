@@ -5,7 +5,7 @@ import 'package:mornye/utils/artist_utils.dart';
 
 part 'settings.g.dart';
 
-/// 'default' (a card) or 'fullscreen' once chosen, else empty for the app
+/// 'default', 'fullscreen' or 'vinyl' when chosen, else empty for the app
 /// style's own ([AppSettings.playerCoverStyleFor]).
 String playerCoverStyleFromJson(Object? value) =>
     value == 'default' || value == 'fullscreen' || value == 'vinyl'
