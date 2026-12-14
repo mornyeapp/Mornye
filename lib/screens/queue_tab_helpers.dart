@@ -88,10 +88,8 @@ class _FilterContentData {
       filteredGroupedAlbums.length + filteredGroupedLocalAlbums.length;
 }
 
-class _QueueLibraryPageRequest
-    implements QueueLibraryPageKey<_QueueLibraryPageRequest> {
+class _QueueLibraryPageRequest implements QueueLibraryPageKey {
   final String filterMode;
-  @override
   final int limit;
   @override
   final int offset;
@@ -147,47 +145,30 @@ class _QueueLibraryPageRequest
           filterMode == 'singles');
 
   @override
-  bool hasSamePageScope(_QueueLibraryPageRequest other) =>
-      filterMode == other.filterMode &&
-      limit == other.limit &&
-      searchQuery == other.searchQuery &&
-      filterSource == other.filterSource &&
-      filterQuality == other.filterQuality &&
-      filterFormat == other.filterFormat &&
-      filterMetadata == other.filterMetadata &&
-      sortMode == other.sortMode &&
-      localLibraryEnabled == other.localLibraryEnabled;
+  QueueLibraryPageScope get pageScope => (
+    filterMode: filterMode,
+    filters: (
+      limit,
+      searchQuery,
+      filterSource,
+      filterQuality,
+      filterFormat,
+      filterMetadata,
+      sortMode,
+      localLibraryEnabled,
+    ),
+  );
 
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is _QueueLibraryPageRequest &&
-          filterMode == other.filterMode &&
-          limit == other.limit &&
           offset == other.offset &&
-          searchQuery == other.searchQuery &&
-          filterSource == other.filterSource &&
-          filterQuality == other.filterQuality &&
-          filterFormat == other.filterFormat &&
-          filterMetadata == other.filterMetadata &&
-          sortMode == other.sortMode &&
-          localLibraryEnabled == other.localLibraryEnabled &&
+          pageScope == other.pageScope &&
           cursor == other.cursor;
 
   @override
-  int get hashCode => Object.hash(
-    filterMode,
-    limit,
-    offset,
-    searchQuery,
-    filterSource,
-    filterQuality,
-    filterFormat,
-    filterMetadata,
-    sortMode,
-    localLibraryEnabled,
-    cursor,
-  );
+  int get hashCode => Object.hash(pageScope, offset, cursor);
 }
 
 class _QueueLibraryPageData implements QueueLibraryPageContent {
