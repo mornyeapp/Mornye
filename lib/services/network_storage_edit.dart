@@ -30,7 +30,7 @@ extension NetworkStorageEdit on NetworkStorageService {
         'MOVE',
         from,
         headers: {
-          'Destination': networkTarget(connection, to).toString(),
+          'Destination': _destinationHeader(networkTarget(connection, to)),
           'Overwrite': 'F',
         },
       );

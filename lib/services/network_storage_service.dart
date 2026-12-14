@@ -229,6 +229,11 @@ Uri networkTarget(NetworkConnection connection, String path) {
   );
 }
 
+/// WebDAV `Destination` header value. [Uri] leaves `'` and `,` unencoded, which
+/// RFC 3986 allows but IIS rejects with 400 Invalid Destination Header.
+String _destinationHeader(Uri target) =>
+    target.toString().replaceAll("'", '%27').replaceAll(',', '%2C');
+
 /// Inclusive byte range; a null header means the entire representation.
 ({int start, int end}) networkByteRange(String? header, int size) {
   if (header == null) return (start: 0, end: size - 1);

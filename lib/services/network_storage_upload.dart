@@ -326,7 +326,7 @@ extension NetworkStorageUpload on NetworkStorageService {
           'MOVE',
           temporary,
           headers: {
-            'Destination': networkTarget(c, path).toString(),
+            'Destination': _destinationHeader(networkTarget(c, path)),
             'Overwrite': 'F',
           },
         );

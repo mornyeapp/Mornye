@@ -14,6 +14,7 @@ class _Dav {
   final methods = <String>[];
   bool rejectWrites = false;
   bool loseMoveResponse = false;
+  final destinations = <String>[];
   int puts = 0;
   Future<void> start() async {
     server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
@@ -69,6 +70,7 @@ class _Dav {
           }
           r.response.statusCode = 201;
         case 'MOVE':
+          destinations.add(r.headers.value('destination')!);
           final target = Uri.decodeComponent(
             Uri.parse(r.headers.value('destination')!).path,
           );
@@ -145,10 +147,11 @@ void main() {
   Future<File> prepare({
     String dir = 'Artist/Album/',
     bool lyrics = false,
+    String name = 'Song #1.flac',
   }) async {
     final work = await staging.workDirectory('item');
     final audio = await File(
-      '${work.path}/Song #1.flac',
+      '${work.path}/$name',
     ).writeAsBytes(List.generate(300000, (i) => i % 251));
     if (lyrics) {
       await File('${work.path}/Song #1.lrc').writeAsString('[00:01.00]Lyrics');
@@ -361,6 +364,14 @@ void main() {
       expect(utf8.decode(dav.files['/music/converted.lrc']!), 'Lyrics');
     },
   );
+
+  test('MOVE Destination encodes apostrophes and commas for IIS', () async {
+    await prepare(dir: '', name: "Wasg'ood, Ariis.flac");
+    await publish();
+    final path = Uri.parse(dav.destinations.single).path;
+    expect(path, '/music/Wasg%27ood%2C%20Ariis.flac');
+    expect(dav.files.keys.toList(), ["/music/Wasg'ood, Ariis.flac"]);
+  });
 
   test(
     'lost MOVE response is reconciled by bytes without duplicate upload',
