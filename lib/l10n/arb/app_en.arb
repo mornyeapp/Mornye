@@ -9398,6 +9398,14 @@
   "@playerCoverStyleFullScreenDescription": {
     "description": "Subtitle of the full screen cover art style"
   },
+  "playerCoverStyleVinyl": "Vinyl",
+  "@playerCoverStyleVinyl": {
+    "description": "Player cover art style with a spinning record"
+  },
+  "playerCoverStyleVinylDescription": "A record that spins while music plays, with album art on its center label.",
+  "@playerCoverStyleVinylDescription": {
+    "description": "Subtitle of the vinyl player cover art style"
+  },
   "musicHaptics": "Music haptics",
   "@musicHaptics": {
     "description": "Setting that vibrates the phone along with the music"
