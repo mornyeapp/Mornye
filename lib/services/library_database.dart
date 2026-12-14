@@ -520,6 +520,19 @@ class LibraryDatabase {
     rebuild: isAlbumCompletenessFilter(request.metadata),
   );
 
+  /// Reads the playable rows in Songs order, without paging limits.
+  /// A shadow snapshot retry may decode the same row again.
+  Future<List<T>> readPlaybackTracks<T extends Object>(
+    QueueLibraryDbQuery request,
+    T Function(Map<String, Object?> row) decode, {
+    bool Function()? isCancelled,
+  }) => _queueRead(
+    (store) => store.playbackTracks(request, decode, isCancelled: isCancelled),
+    includeLocal: request.includeLocal,
+    sizes: request,
+    rebuild: isAlbumCompletenessFilter(request.metadata),
+  );
+
   Future<QueueLibraryCounts> getQueueCounts(QueueLibraryDbQuery request) =>
       _queueRead(
         (store) => store.counts(request),

@@ -71,13 +71,11 @@ class LibraryQueueStore {
     ) GROUP BY album_key
   ''';
 
+  List<_QueueOrderTerm> _trackOrder(String sortMode) =>
+      _queueOrderTerms(sortMode, 'sort_track', 'id', songs: true);
+
   Future<QueueLibraryDbPage> trackPage(QueueLibraryDbQuery request) {
-    final order = _queueOrderTerms(
-      request.sortMode,
-      'sort_track',
-      'id',
-      songs: true,
-    );
+    final order = _trackOrder(request.sortMode);
     return _queuePage(
       request,
       order,
@@ -87,20 +85,98 @@ class LibraryQueueStore {
     );
   }
 
-  // A whole Library can cross the SQLite platform channel on a single tap.
-  // Keep the two row constructors' required fields, the playback metadata,
-  // and the exact cursor keys for this sort. Filtering still sees all tags.
-  String _playbackColumns(List<_QueueOrderTerm> order) => {
-    'queue_source',
-    'id',
+  // Independent requests (including a new tap during cancellation) may
+  // share the same database connection.
+  static int _nextPlaybackRead = 0;
+  static const _playbackBatch = 512;
+
+  /// Sort just the keys once. A wide Android cursor can restart the sorted
+  /// query every time its native window fills up. SQLite gives the rows of
+  /// CREATE TABLE AS SELECT consecutive rowids in the selected order, so
+  /// each batch can seek straight to the next keys and fetch only their tags.
+  Future<List<T>> playbackTracks<T extends Object>(
+    QueueLibraryDbQuery request,
+    T Function(Map<String, Object?> row) decode, {
+    bool Function()? isCancelled,
+  }) async {
+    if (isCancelled?.call() == true) return [];
+    final order = _trackOrder(request.sortMode);
+    final args = <Object?>[];
+    final union = _queueTrackUnionSql(
+      request,
+      args,
+      orderTerms: order,
+      usesCursor: false,
+      wholeList: true,
+    );
+    final ordered = 'FROM ($union) ORDER BY ${_queueOrderBy(order)}';
+    final keys = 'temp.playback_order_${_nextPlaybackRead++}';
+    try {
+      await _db.execute(
+        'CREATE TEMP TABLE $keys AS SELECT queue_source, id $ordered',
+        args,
+      );
+      try {
+        final sql = _playbackBatchSql(keys);
+        final tracks = <T>[];
+        for (var offset = 0; ; offset += _playbackBatch) {
+          if (isCancelled?.call() == true) return [];
+          final rows = await _db.rawQuery(sql, [offset, _playbackBatch]);
+          for (final row in rows) {
+            if (isCancelled?.call() == true) return [];
+            // A concurrent removal can leave a key without a file.
+            if ((row['file_path'] as String?)?.trim().isNotEmpty == true) {
+              tracks.add(decode(row));
+            }
+          }
+          if (rows.length < _playbackBatch) return tracks;
+        }
+      } finally {
+        await _db.execute('DROP TABLE IF EXISTS $keys');
+      }
+    } on DatabaseException catch (error) {
+      // Some connection pools cannot see the writer's temporary tables on
+      // reads. A single cursor needs no temporary table on those connections.
+      if (!error.isNoSuchTableError(keys) && !error.isReadOnlyError()) rethrow;
+    }
+    if (isCancelled?.call() == true) return [];
+    final cursor = await _db.rawQueryCursor(
+      'SELECT ${_playbackColumns()} $ordered',
+      args,
+      bufferSize: _playbackBatch,
+    );
+    final tracks = <T>[];
+    try {
+      while (await cursor.moveNext()) {
+        if (isCancelled?.call() == true) return [];
+        final row = cursor.current;
+        if ((row['file_path'] as String).trim().isEmpty) continue;
+        tracks.add(decode(row));
+      }
+      return tracks;
+    } finally {
+      await cursor.close();
+    }
+  }
+
+  String _playbackBatchSql(String keys) =>
+      '''
+    SELECT q.queue_source, q.id, l.cover_path, h.cover_url, h.origin_file_path,
+      $_joinedPlaybackTags
+    FROM $keys q
+    LEFT JOIN library l ON q.queue_source = 'local' AND l.id = q.id
+    LEFT JOIN history_db.history h ON q.queue_source = 'downloaded' AND h.id = q.id
+    WHERE q.rowid > ? ORDER BY q.rowid LIMIT ?
+  ''';
+
+  static const _playbackNames = [
     'track_name',
     'artist_name',
     'album_name',
     'album_artist',
     'file_path',
-    'origin_file_path',
-    'cover_url',
-    'cover_path',
+  ];
+  static const _playbackTags = [
     'track_number',
     'disc_number',
     'duration',
@@ -109,10 +185,31 @@ class LibraryQueueStore {
     'bitrate',
     'format',
     'genre',
-    'service',
-    'downloaded_at',
-    'scanned_at',
-    for (final term in order) term.column,
+  ];
+  static final _joinedPlaybackTags = [
+    for (final tag in [..._playbackNames, ..._playbackTags, 'explicit'])
+      'COALESCE(l.$tag, h.$tag) AS $tag',
+  ].join(', ');
+
+  // A whole Library can cross the SQLite platform channel on a single tap.
+  // Only paged reads need dates and sort keys. A whole playback queue
+  // decodes the SQL rows directly without building Library display models.
+  String _playbackColumns([List<_QueueOrderTerm>? pageOrder]) => {
+    'queue_source',
+    'id',
+    ..._playbackNames,
+    'origin_file_path',
+    'cover_url',
+    'cover_path',
+    ..._playbackTags,
+    if (pageOrder == null)
+      'explicit'
+    else ...[
+      'service',
+      'downloaded_at',
+      'scanned_at',
+      for (final term in pageOrder) term.column,
+    ],
   }.join(', ');
 
   Future<QueueLibraryDbPage> albumPage(QueueLibraryDbQuery request) =>
@@ -594,8 +691,23 @@ class LibraryQueueStore {
     List<Object?> args, {
     required List<_QueueOrderTerm> orderTerms,
     required bool usesCursor,
+    bool wholeList = false,
   }) {
     final parts = <String>[];
+    void addSource(String sql) {
+      parts.add(
+        wholeList
+            ? sql
+            : _boundedQueuePart(
+                sql,
+                request,
+                args,
+                orderTerms,
+                usesCursor: usesCursor,
+              ),
+      );
+    }
+
     if (request.source != 'local') {
       final where = <String>[];
       _appendQueueHistoryFilters(where, args, request);
@@ -662,22 +774,14 @@ class LibraryQueueStore {
           h.sort_album,
           h.sort_genre,
           ${_releaseSortColumn(request.sortMode, 'h')},
-          h.sort_added
+          h.sort_added${wholeList ? ', h.explicit' : ''}
           ${_trackSizeColumns(request.sortMode)}
           ${_albumOrderColumns(request.sortMode, 'h')}
         FROM history_db.history h
         ${_sizeJoin(request.sortMode, 'history_db', 'h')}
         ${where.isEmpty ? '' : 'WHERE ${where.join(' AND ')}'}
         ''';
-      parts.add(
-        _boundedQueuePart(
-          selectSql,
-          request,
-          args,
-          orderTerms,
-          usesCursor: usesCursor,
-        ),
-      );
+      addSource(selectSql);
     }
 
     if (request.includeLocal && request.source != 'downloaded') {
@@ -747,22 +851,14 @@ class LibraryQueueStore {
           l.album_name_norm AS sort_album,
           l.sort_genre,
           ${_releaseSortColumn(request.sortMode, 'l')},
-          l.sort_added
+          l.sort_added${wholeList ? ', l.explicit' : ''}
           ${_trackSizeColumns(request.sortMode)}
           ${_albumOrderColumns(request.sortMode, 'l')}
         FROM ${LibrarySchema.visibleView} l
         ${_sizeJoin(request.sortMode, 'main', 'l')}
         ${where.isEmpty ? '' : 'WHERE ${where.join(' AND ')}'}
         ''';
-      parts.add(
-        _boundedQueuePart(
-          selectSql,
-          request,
-          args,
-          orderTerms,
-          usesCursor: usesCursor,
-        ),
-      );
+      addSource(selectSql);
     }
 
     if (parts.isEmpty) {
@@ -813,7 +909,7 @@ class LibraryQueueStore {
           NULL AS sort_album,
           NULL AS sort_genre,
           NULL AS sort_release,
-          NULL AS sort_added
+          NULL AS sort_added${wholeList ? ', NULL AS explicit' : ''}
           ${isLibrarySizeSort(request.sortMode) ? ', NULL AS file_size_bytes, 1 AS sort_size_unknown, 0 AS sort_size' : ''}
           ${isAlbumOrderSort(request.sortMode) ? ', 0 AS sort_disc, 999 AS sort_track_number' : ''}
         WHERE 0

@@ -90,20 +90,20 @@ extension _QueueTabNavigation on _QueueTabState {
     List<UnifiedLibraryItem> loaded, {
     required bool complete,
   }) async {
-    var songs = loaded;
+    List<LibraryPlaybackSong>? songs;
     if (!complete &&
         _searchQuery.isEmpty &&
         ref.read(settingsProvider).playerMode == 'internal') {
       // A list that cannot be read leaves the loaded songs to play.
-      songs =
-          await readLibrarySongList(
-            ProviderScope.containerOf(context, listen: false),
-            _songListFor('all', _sortMode),
-          ).catchError((Object _) => null) ??
-          loaded;
+      songs = await readLibrarySongList(
+        ProviderScope.containerOf(context, listen: false),
+        _songListFor('all', _sortMode),
+      ).catchError((Object _) => null);
       if (!mounted) return;
     }
-    final playable = _playableSongs(songs);
+    final playable =
+        songs?.map((song) => song.media) ??
+        _playableSongs(loaded).map(playableFromLibrary);
     if (playable.isEmpty) return;
     final start = Random().nextInt(playable.length);
     try {
@@ -111,9 +111,9 @@ extension _QueueTabNavigation on _QueueTabState {
       await ref
           .read(playbackProvider.notifier)
           .playMediaQueue(
-            playable.map(playableFromLibrary),
+            playable,
             startIndex: start,
-            externalPath: playable[start].filePath,
+            externalPath: playable.elementAt(start).source,
           );
     } catch (e) {
       if (mounted) showCannotOpenFileSnackBar(context, e);

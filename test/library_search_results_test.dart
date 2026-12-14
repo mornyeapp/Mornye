@@ -627,7 +627,7 @@ void main() {
                       in request == filtered
                           ? ['a', 'b', 'c']
                           : ['w', 'x', 'a', 'b', 'c'])
-                    local(id),
+                    libraryPlaybackSong(local(id)),
                 ];
               }),
             ],

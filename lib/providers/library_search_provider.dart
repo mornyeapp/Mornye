@@ -9,6 +9,7 @@ import 'package:mornye/services/library_database.dart';
 import 'package:mornye/services/history_database.dart';
 import 'package:mornye/services/library_playlist_search.dart';
 import 'package:mornye/services/library_search.dart';
+import 'package:mornye/services/playable_media.dart';
 
 /// [source] is the part of the Library searched, a [LibrarySource] value.
 /// Playlists belong to no source and are searched whole.
@@ -103,54 +104,49 @@ typedef LibrarySongListRequest = ({
   bool includeLocal,
 });
 
-/// Every song of a Library list in its order, through the same queries
-/// the list pages with. Read once when a search result plays, never while
-/// the search is typed.
+/// The source-qualified Library ID distinguishes a scanned song from a
+/// download with the same player ID.
+typedef LibraryPlaybackSong = ({String id, PlayableMedia media});
+
+LibraryPlaybackSong libraryPlaybackSong(UnifiedLibraryItem item) =>
+    (id: item.id, media: playableFromLibrary(item));
+
+/// Every playable song in the list's order. Read once when a search result
+/// plays, never while the search is typed.
 final librarySongListProvider = FutureProvider.autoDispose
-    .family<List<UnifiedLibraryItem>, LibrarySongListRequest>(
+    .family<List<LibraryPlaybackSong>, LibrarySongListRequest>(
       _readSongList,
       retry: (_, _) => null,
     );
 
-Future<List<UnifiedLibraryItem>> _readSongList(
+Future<List<LibraryPlaybackSong>> _readSongList(
   Ref ref,
   LibrarySongListRequest request,
-) async {
-  const pageSize = 1000;
-  final songs = <UnifiedLibraryItem>[];
-  QueueLibraryDbCursor? cursor;
-  for (var offset = 0; ; offset += pageSize) {
-    final page = await LibraryDatabase.instance.getQueueTrackPageResult(
-      QueueLibraryDbQuery(
-        limit: pageSize,
-        offset: offset,
-        playbackOnly: true,
-        filterMode: request.filterMode,
-        searchQuery: '',
-        source: LibrarySource.kind(request.source),
-        sourceId: LibrarySource.folderId(request.source),
-        quality: request.quality,
-        format: request.format,
-        metadata: request.metadata,
-        sortMode: request.sortMode,
-        includeLocal: request.includeLocal,
-        cursor: cursor,
-      ),
-    );
-    if (!ref.mounted) return const [];
-    for (final row in page.rows) {
-      final song = UnifiedLibraryItem.fromQueueRow(row);
-      if (song != null) songs.add(song);
-    }
-    if (page.rows.length < pageSize) break;
-    cursor = page.nextCursor;
-  }
-  return songs;
-}
+) => LibraryDatabase.instance.readPlaybackTracks(
+  QueueLibraryDbQuery(
+    combineAlbumSources: true,
+    filterMode: request.filterMode,
+    source: LibrarySource.kind(request.source),
+    sourceId: LibrarySource.folderId(request.source),
+    quality: request.quality,
+    format: request.format,
+    metadata: request.metadata,
+    sortMode: request.sortMode,
+    includeLocal: request.includeLocal,
+  ),
+  (row) {
+    final media = playableFromQueueRow(row);
+    final source = row['queue_source'] == 'local'
+        ? LibraryItemSource.local
+        : LibraryItemSource.downloaded;
+    return (id: source.qualifyId(media.id), media: media);
+  },
+  isCancelled: () => !ref.mounted,
+);
 
-/// Hold a single subscription per caller. Concurrent requests share the
-/// pages, and the last cancellation lets the reader stop at the next page.
-Future<List<UnifiedLibraryItem>?> readLibrarySongList(
+/// Hold a single subscription per caller. Concurrent requests share one
+/// read, and the last cancellation lets the reader stop fetching batches.
+Future<List<LibraryPlaybackSong>?> readLibrarySongList(
   ProviderContainer container,
   LibrarySongListRequest request, {
   Future<void>? cancelled,
@@ -172,7 +168,7 @@ Future<List<UnifiedLibraryItem>?> readLibrarySongList(
 /// [item], matched by record and then by file. A song the list's filters
 /// leave out is placed in the whole Songs list in the same sort. Null when
 /// the Library has no place for it.
-Future<({List<UnifiedLibraryItem> songs, UnifiedLibraryItem item})?>
+Future<({List<LibraryPlaybackSong> songs, LibraryPlaybackSong item})?>
 placeInLibrarySongList(
   Ref ref,
   UnifiedLibraryItem item,
@@ -200,7 +196,9 @@ placeInLibrarySongList(
         songs.where((song) => song.id == item.id).firstOrNull ??
         (path.isEmpty
             ? null
-            : songs.where((song) => song.filePath.trim() == path).firstOrNull);
+            : songs
+                  .where((song) => song.media.source.trim() == path)
+                  .firstOrNull);
     if (match != null) return (songs: songs, item: match);
   }
   return null;

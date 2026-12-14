@@ -30,6 +30,53 @@ class _RecordingDatabase implements Database {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+class _ReadOnlyError extends DatabaseException {
+  _ReadOnlyError() : super('readonly database');
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _ReadOnlyDatabase extends _RecordingDatabase {
+  final cursor = _PlaybackCursor();
+  int? bufferSize;
+
+  @override
+  Future<void> execute(String sql, [List<Object?>? arguments]) async {
+    throw _ReadOnlyError();
+  }
+
+  @override
+  Future<QueryCursor> rawQueryCursor(
+    String sql,
+    List<Object?>? arguments, {
+    int? bufferSize,
+  }) async {
+    this.bufferSize = bufferSize;
+    queries.add(_normalized(sql));
+    return cursor;
+  }
+}
+
+class _PlaybackCursor implements QueryCursor {
+  int position = -1;
+  int closes = 0;
+
+  @override
+  Map<String, Object?> get current => {
+    'file_path': position == 1 ? '  ' : '/song-$position.flac',
+    'id': position,
+  };
+
+  @override
+  Future<bool> moveNext() async => ++position < 1500;
+
+  @override
+  Future<void> close() async {
+    closes++;
+  }
+}
+
 const _sortModes = [
   'latest',
   'oldest',
@@ -326,6 +373,58 @@ Future<String> _digest(
 }
 
 void main() {
+  group('read-only playback cursor fallback', () {
+    late _ReadOnlyDatabase db;
+    late LibraryQueueStore store;
+    const request = QueueLibraryDbQuery(sortMode: 'artist-asc');
+
+    setUp(() {
+      db = _ReadOnlyDatabase();
+      store = LibraryQueueStore(db, historyFts: false, localFts: false);
+    });
+
+    test('sorts once, reads bounded batches and skips blank paths', () async {
+      final ids = await store.playbackTracks(
+        request,
+        (row) => row['id'] as int,
+      );
+      expect(ids, [
+        for (var i = 0; i < 1500; i++)
+          if (i != 1) i,
+      ]);
+      expect(db.bufferSize, inInclusiveRange(1, 1499));
+      expect(db.queries.single.split('ORDER BY'), hasLength(2));
+      expect(db.queries.single, isNot(contains(' LIMIT ')));
+      expect(db.cursor.closes, 1);
+    });
+
+    test(
+      'a cancelled read releases the cursor and drops partial results',
+      () async {
+        var cancelled = true;
+        Future<List<int>> read() => store.playbackTracks(request, (row) {
+          final id = row['id'] as int;
+          if (id == 520) cancelled = true;
+          return id;
+        }, isCancelled: () => cancelled);
+        expect(await read(), isEmpty);
+        expect(db.queries, isEmpty);
+        cancelled = false;
+        expect(await read(), isEmpty);
+        expect(db.cursor.position, lessThan(522));
+        expect(db.cursor.closes, 1);
+      },
+    );
+
+    test('a failed decode also releases the cursor', () async {
+      await expectLater(
+        store.playbackTracks<int>(request, (_) => throw StateError('bad row')),
+        throwsStateError,
+      );
+      expect(db.cursor.closes, 1);
+    });
+  });
+
   test(
     'queue SQL is pinned for every sort mode, filter and page shape',
     () async {

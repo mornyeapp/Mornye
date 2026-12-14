@@ -303,6 +303,36 @@ PlayableMedia playableFromLibrary(UnifiedLibraryItem item) {
   );
 }
 
+/// Reads a playback-only SQL row. Keep the same tag and artwork handling
+/// as [playableFromLocal] and [playableFromHistory] without decoding dates
+/// or building the quality labels of Library display rows.
+PlayableMedia playableFromQueueRow(Map<String, Object?> row) {
+  final local = row['queue_source'] == 'local';
+  final albumArtist = row['album_artist'] as String?;
+  final seconds = (row['duration'] as num?)?.toInt() ?? 0;
+  return PlayableMedia(
+    id: row['id'] as String,
+    source: row['file_path'] as String,
+    originSource: row['origin_file_path'] as String?,
+    title: composeUnicode(row['track_name'] as String),
+    artist: row['artist_name'] as String,
+    album: composeUnicode(row['album_name'] as String),
+    albumArtist: local ? albumArtist : normalizeOptionalString(albumArtist),
+    trackNumber: (row['track_number'] as num?)?.toInt(),
+    discNumber: (row['disc_number'] as num?)?.toInt(),
+    artUri: local
+        ? normalizeArtUri(row['cover_path'] as String? ?? '')
+        : normalizeCoverReference(row['cover_url'] as String?),
+    duration: seconds > 0 ? Duration(seconds: seconds) : null,
+    bitDepth: (row['bit_depth'] as num?)?.toInt(),
+    sampleRate: (row['sample_rate'] as num?)?.toInt(),
+    bitrate: (row['bitrate'] as num?)?.toInt(),
+    format: row['format'] as String?,
+    explicit: parseExplicitFlag(row['explicit']) == true,
+    genre: row['genre'] as String?,
+  );
+}
+
 PlayableMedia playableFromHistory(DownloadHistoryItem item) {
   return PlayableMedia(
     id: item.id,

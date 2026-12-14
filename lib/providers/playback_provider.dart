@@ -171,21 +171,23 @@ class PlaybackController extends Notifier<PlaybackState> {
         cancelled: cancelled,
       ).catchError((Object _) => null);
       if (!active || !ref.mounted) return null;
-      final selected = placed?.item ?? item;
+      final selectedId = placed?.item.id ?? item.id;
       final items = <PlayableMedia>[];
       var index = -1;
-      final songs = placed?.songs ?? fallback;
-      for (var i = 0; i < songs.length; i++) {
-        if (i != 0 && i % 512 == 0) {
+      final songs = placed?.songs;
+      final length = songs?.length ?? fallback.length;
+      for (var i = 0; i < length; i++) {
+        // A failed read leaves the display rows to convert on this isolate.
+        if (songs == null && i > 0 && i % 512 == 0) {
           await Future<void>.delayed(Duration.zero);
           if (!active || !ref.mounted) return null;
         }
-        final entry = songs[i];
-        if (index < 0 && entry.id == selected.id) {
+        final entry = songs?[i] ?? libraryPlaybackSong(fallback[i]);
+        if (index < 0 && entry.id == selectedId) {
           index = items.length;
           items.add(song);
-        } else if (entry.filePath.trim().isNotEmpty) {
-          items.add(playableFromLibrary(entry));
+        } else if (entry.media.source.trim().isNotEmpty) {
+          items.add(entry.media);
         }
       }
       return index < 0 ? null : (items: items, index: index);

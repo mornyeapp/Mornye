@@ -102,7 +102,7 @@ void main() {
   test(
     'concurrent search reads release the list only after the last cancellation',
     () async {
-      final ready = Completer<List<UnifiedLibraryItem>>();
+      final ready = Completer<List<LibraryPlaybackSong>>();
       var reads = 0;
       var disposed = 0;
       final session = ProviderContainer(
@@ -136,7 +136,7 @@ void main() {
       expect(await second, isNull);
       await session.pump();
       expect(disposed, 1);
-      ready.complete([song('a')]);
+      ready.complete([libraryPlaybackSong(song('a'))]);
     },
   );
 
@@ -145,7 +145,7 @@ void main() {
     () async {
       final remote = _Remote();
       player.remote = remote;
-      final ready = Completer<List<UnifiedLibraryItem>>();
+      final ready = Completer<List<LibraryPlaybackSong>>();
       final session = ProviderContainer(
         overrides: [
           settingsProvider.overrideWith(_Settings.new),
@@ -161,10 +161,10 @@ void main() {
       await first;
       expect(remote.calls, isEmpty);
       ready.complete([
-        song('blank'),
-        song('a'),
-        song('other', path: _paths['b']),
-        song('c'),
+        libraryPlaybackSong(song('blank')),
+        libraryPlaybackSong(song('a')),
+        libraryPlaybackSong(song('other', path: _paths['b'])),
+        libraryPlaybackSong(song('c')),
       ]);
       await last;
       expect(remote.calls, [('a b c', 1)]);
