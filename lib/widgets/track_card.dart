@@ -118,7 +118,7 @@ class TrackCardSegment extends InheritedWidget {
 /// The one track row in the app.
 ///
 /// Screens provide [leading], [subtitle], [trailing], and an optional
-/// [background] layer for download progress.
+/// [background] layer. Download progress lives in the cover and subtitle.
 class TrackCard extends StatelessWidget {
   const TrackCard({
     super.key,
@@ -170,8 +170,7 @@ class TrackCard extends StatelessWidget {
   /// fill's content colour, so build its colours inside it.
   final Widget? trailing;
 
-  /// Painted behind the content, clipped to the card. Used for the queue's
-  /// progress fill.
+  /// Painted behind the content, clipped to the card.
   final Widget? background;
 
   final TrackCardStyle style;
