@@ -24,7 +24,7 @@ import org.json.JSONObject
 class PlayerWidgetConfigurationActivity : Activity() {
     private var widgetId = AppWidgetManager.INVALID_APPWIDGET_ID
     private var theme = "artwork"
-    private var style = "cd"
+    private var style = "vinyl"
     private var opacity = 100
     private var showArtist = true
     private var showQueue = false
@@ -42,7 +42,7 @@ class PlayerWidgetConfigurationActivity : Activity() {
         if (widgetId == AppWidgetManager.INVALID_APPWIDGET_ID) { finish(); return }
         val prefs = PlayerWidgetProvider.preferences(this)
         theme = prefs.getString("theme_$widgetId", "artwork") ?: "artwork"
-        style = prefs.getString("style_$widgetId", "cd") ?: "cd"
+        style = prefs.getString("style_$widgetId", "vinyl") ?: "vinyl"
         opacity = prefs.getInt("opacity_$widgetId", 100)
         showArtist = prefs.getBoolean("artist_$widgetId", true)
         showQueue = prefs.getBoolean("queue_$widgetId", false)
@@ -68,6 +68,7 @@ class PlayerWidgetConfigurationActivity : Activity() {
         listOf(
             "standard" to R.string.player_widget_standard,
             "cd" to R.string.player_widget_cd,
+            "vinyl" to R.string.player_widget_vinyl,
         ).forEachIndexed { index, (key, label) ->
             val tile = layoutTile(key, getString(label))
             layouts.addView(tile, LinearLayout.LayoutParams(0, dp(48), 1f).apply {
@@ -116,7 +117,7 @@ class PlayerWidgetConfigurationActivity : Activity() {
             prefs.edit()
                 .putString("theme_$widgetId", theme)
                 .putString("style_$widgetId", style)
-                .putInt("layout_version_$widgetId", 1)
+                .putInt("layout_version_$widgetId", 2)
                 .putInt("opacity_$widgetId", opacity)
                 .putBoolean("artist_$widgetId", showArtist)
                 .putBoolean("queue_$widgetId", showQueue)
