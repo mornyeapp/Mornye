@@ -493,6 +493,13 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
                   context.l10n.playerCoverStyleFullScreen,
                   context.l10n.playerCoverStyleFullScreenDescription,
                 ),
+                if (context.isMornye)
+                  (
+                    'vinyl',
+                    Icons.album_outlined,
+                    context.l10n.playerCoverStyleVinyl,
+                    context.l10n.playerCoverStyleVinylDescription,
+                  ),
               ])
                 SettingsItem(
                   icon: icon,
