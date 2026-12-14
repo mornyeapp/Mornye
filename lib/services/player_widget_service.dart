@@ -59,13 +59,14 @@ class PlayerWidgetService {
           ? int.tryParse(command.substring('queue:'.length))
           : null;
       if (!const {
-        'play',
-        'pause',
-        'toggle',
-        'next',
-        'previous',
-        'open',
-      }.contains(command) && (queueIndex == null || queueIndex < 0)) {
+            'play',
+            'pause',
+            'toggle',
+            'next',
+            'previous',
+            'open',
+          }.contains(command) &&
+          (queueIndex == null || queueIndex < 0)) {
         return false;
       }
       final operation = _commands.then((_) async {
@@ -156,9 +157,7 @@ class PlayerWidgetService {
           )
           .listen((_) => unawaited(publish())),
     );
-    _subscriptions.add(
-      handler.queue.listen((_) => unawaited(publish())),
-    );
+    _subscriptions.add(handler.queue.listen((_) => unawaited(publish())));
   }
 
   Future<void> _updateArtwork(Uri? uri, int generation) async {
@@ -184,7 +183,7 @@ class PlayerWidgetService {
       queue.add({
         'id': queueItem.id,
         'title': queueItem.title,
-        'artist': queueItem.artist,
+        'artist': queueItem.artist ?? '',
       });
     }
     final payload = <String, Object?>{
