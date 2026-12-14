@@ -154,11 +154,7 @@ class VinylRecordPainter extends CustomPainter {
       radius,
       Paint()
         ..shader = const RadialGradient(
-          colors: [
-            Color(0xff303238),
-            Color(0xff17191d),
-            Color(0xff08090b),
-          ],
+          colors: [Color(0xff303238), Color(0xff17191d), Color(0xff08090b)],
           stops: [0, 0.58, 1],
         ).createShader(bounds),
     );
@@ -170,9 +166,7 @@ class VinylRecordPainter extends CustomPainter {
         center,
         grooveRadius,
         Paint()
-          ..color = Colors.white.withValues(
-            alpha: index.isEven ? 0.17 : 0.055,
-          )
+          ..color = Colors.white.withValues(alpha: index.isEven ? 0.17 : 0.055)
           ..style = PaintingStyle.stroke
           ..strokeWidth = radius * 0.008,
       );
