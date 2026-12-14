@@ -10,6 +10,7 @@ import 'package:mornye/providers/playlist_sync_provider.dart';
 import 'package:mornye/services/external_playlist_source.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/playlist_sync_dialog.dart';
 
 class _TestLinks extends Notifier<ExternalPlaylistLink?> {
@@ -121,20 +122,61 @@ void main() {
       }
 
       await tap('Open');
+      expect(
+        find.text(
+          'Paste a Spotify or other supported playlist link. '
+          'On launch, Mornye keeps your tracks and adds missing ones.',
+        ),
+        findsOneWidget,
+      );
       await tap('Preview');
       expect(find.text('Enter a valid playlist URL.'), findsOneWidget);
+      if (!mornye) {
+        tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.byType(EditableText));
+        expect(find.byType(EditableText).hitTestable(), findsOneWidget);
+        expect(find.text('Preview').hitTestable(), findsOneWidget);
+        tester.view.resetViewInsets();
+        await tester.pumpAndSettle();
+      }
       await tester.enterText(
         find.byType(EditableText),
         'https://example.org/playlist/abc',
       );
       await tap('Preview');
       expect(find.text('Road trip'), findsOneWidget);
-      expect(find.text('0 tracks'), findsOneWidget);
+      expect(
+        find.text(mornye ? '0 tracks' : 'Catalog · 0 tracks'),
+        findsOneWidget,
+      );
       expect(container.read(_links), isNull);
       await tap('Link playlist');
       expect(find.text('Catalog'), findsOneWidget);
       expect(find.textContaining('Last synced'), findsOneWidget);
       expect(find.text('Already up to date'), findsOneWidget);
+      if (mornye) {
+        expect(find.text('Done'), findsOneWidget);
+      } else {
+        expect(find.text('Done'), findsNothing);
+        expect(find.byTooltip('Close'), findsOneWidget);
+        final syncButton = find.widgetWithText(ExpressiveButton, 'Sync now');
+        final unlinkButton = find.widgetWithText(
+          ExpressiveButton,
+          'Unlink playlist',
+        );
+        final syncRect = tester.getRect(syncButton);
+        expect(syncRect.width, greaterThan(230));
+        expect(syncRect.width, tester.getSize(unlinkButton).width);
+        expect(
+          syncRect.bottom,
+          lessThanOrEqualTo(tester.getTopLeft(unlinkButton).dy),
+        );
+        await tester.tap(find.byTooltip('Close'));
+        await tester.pumpAndSettle();
+        expect(container.read(_links), isNotNull);
+        await tap('Open');
+      }
       for (final result in [2, 0, -1]) {
         await tester.tap(find.text('Sync now'));
         await tester.pump();
@@ -164,4 +206,63 @@ void main() {
       expect(find.text('Open'), findsOneWidget);
     });
   }
+
+  testWidgets(
+    'narrow dark Material dialog supports long names and larger text',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 568);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final link = ExternalPlaylistLink(
+        playlistId: 'local',
+        providerId: 'catalog',
+        providerName: 'Spotify Web',
+        remoteId: 'abc',
+        name:
+            'Instrumental soundtracks for long journeys through the mountains',
+        lastSync: DateTime(2026),
+        revision: 'initial',
+      );
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            externalPlaylistLinksProvider.overrideWith(
+              (_) async => {'local': link},
+            ),
+            playlistSyncProvider.overrideWith(_Sync.new),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.dark(),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(
+                context,
+              ).copyWith(textScaler: TextScaler.linear(1.3)),
+              child: child!,
+            ),
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => TextButton(
+                  onPressed: () => showPlaylistSyncDialog(context, 'local'),
+                  child: const Text('Open'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+      expect(find.text(link.name), findsOneWidget);
+      expect(find.text(link.providerName), findsOneWidget);
+      for (final label in ['Sync now', 'Unlink playlist']) {
+        await tester.ensureVisible(find.text(label));
+        await tester.pumpAndSettle();
+        expect(find.text(label).hitTestable(), findsOneWidget);
+      }
+      expect(find.byTooltip('Close').hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

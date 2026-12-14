@@ -8,11 +8,13 @@ import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/playlist_sync_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/theme/app_tokens.dart';
+import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/app_text_field.dart';
+import 'package:mornye/widgets/expressive_button.dart';
 
 Future<void> showPlaylistSyncDialog(BuildContext context, String playlistId) =>
     showAppDialog<void>(
@@ -147,12 +149,41 @@ class _PlaylistSyncDialogState extends ConsumerState<_PlaylistSyncDialog> {
     final error = _failure ?? status?.error;
     final preview = link == null ? _preview : null;
     final name = link?.name ?? preview?.name;
-    final added = _added;
+    final feedback = _feedback(
+      loading: loading,
+      checking: name == null,
+      error: error,
+    );
     final scheme = Theme.of(context).colorScheme;
+    final material = !context.isMornye;
+    final managing = material && link != null && !links.hasError;
+    final title = Text(
+      link == null ? l10n.playlistSyncLink : l10n.playlistSyncManage,
+    );
+    final unlink = link == null
+        ? null
+        : AppDialogAction(
+            onPressed: () => _unlink(link),
+            isDestructive: true,
+            child: Text(l10n.playlistSyncUnlink),
+          );
     return AppAlertDialog(
-      title: Text(
-        link == null ? l10n.playlistSyncLink : l10n.playlistSyncManage,
-      ),
+      title: managing
+          ? Row(
+              children: [
+                Expanded(child: title),
+                AppIconButton(
+                  constraints: const BoxConstraints.tightFor(
+                    width: 48,
+                    height: 48,
+                  ),
+                  tooltip: l10n.dialogClose,
+                  onPressed: () => Navigator.pop(context),
+                  icon: const AppIcon.adaptive(Icons.close_rounded),
+                ),
+              ],
+            )
+          : title,
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -166,7 +197,12 @@ class _PlaylistSyncDialogState extends ConsumerState<_PlaylistSyncDialog> {
               )
             else if (links.hasValue) ...[
               if (link == null) ...[
-                Text(l10n.playlistSyncDescription),
+                Padding(
+                  padding: EdgeInsets.only(
+                    bottom: material ? context.tokens.gapSm : 0,
+                  ),
+                  child: Text(l10n.playlistSyncDescription),
+                ),
                 AbsorbPointer(
                   absorbing: loading,
                   child: AppTextField(
@@ -193,7 +229,20 @@ class _PlaylistSyncDialogState extends ConsumerState<_PlaylistSyncDialog> {
                   ),
                 ),
               ],
-              if (name != null) ...[
+              if (name != null && material) ...[
+                _MaterialPlaylistSummary(
+                  name: name,
+                  provider: link?.providerName ?? preview!.providerName,
+                  count: preview?.tracks.length,
+                ),
+                if (link != null)
+                  Text(
+                    _lastSync(link.lastSync),
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+              ] else if (name != null) ...[
                 Text(name, style: Theme.of(context).textTheme.titleMedium),
                 Text(link?.providerName ?? preview!.providerName),
                 if (preview != null)
@@ -201,68 +250,104 @@ class _PlaylistSyncDialogState extends ConsumerState<_PlaylistSyncDialog> {
                 if (link != null) Text(_lastSync(link.lastSync)),
               ],
             ],
-            Semantics(
-              liveRegion: true,
-              child: loading
-                  ? Row(
-                      children: [
-                        const AppLoadingIndicator(size: 18, strokeWidth: 2),
-                        SizedBox(width: context.tokens.gapSm),
-                        Flexible(
-                          child: Text(
-                            name == null
-                                ? l10n.playlistSyncChecking
-                                : l10n.playlistSyncSyncing,
-                          ),
-                        ),
-                      ],
-                    )
-                  : error is PlaylistSyncFailure
-                  ? Text(
-                      _message(l10n, error),
-                      style: TextStyle(color: scheme.error),
-                    )
-                  : added != null
-                  ? Text(
-                      added == 0
-                          ? l10n.playlistSyncCurrent
-                          : l10n.playlistSyncAdded(added),
-                      style: TextStyle(color: scheme.primary),
-                    )
-                  : const SizedBox.shrink(),
-            ),
+            if (feedback != null || !material)
+              Semantics(
+                liveRegion: true,
+                child: feedback ?? const SizedBox.shrink(),
+              ),
           ],
         ),
       ),
-      actions: [
-        AppDialogAction(
-          onPressed: () => Navigator.pop(context),
-          child: Text(link == null ? l10n.dialogCancel : l10n.dialogDone),
-        ),
-        if (link != null)
-          AppDialogAction(
-            onPressed: () => _unlink(link),
-            isDestructive: true,
-            child: Text(l10n.playlistSyncUnlink),
-          ),
-        if (links.hasError)
-          AppDialogAction(
-            onPressed: () => ref.invalidate(externalPlaylistLinksProvider),
-            child: Text(l10n.dialogRetry),
-          )
-        else
-          AppDialogAction(
-            filled: true,
-            onPressed: loading ? null : () => _submit(link),
-            child: Text(
-              link != null
-                  ? l10n.playlistSyncNow
-                  : preview == null
-                  ? l10n.playlistSyncPreview
-                  : l10n.playlistSyncConfirm,
-            ),
-          ),
+      actions: managing
+          ? [
+              // One action group keeps both buttons aligned even when the
+              // translated labels cannot fit in a horizontal action bar.
+              SizedBox(
+                width: double.infinity,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: context.tokens.gapXs,
+                  children: [
+                    ExpressiveButton(
+                      onPressed: loading ? null : () => _submit(link),
+                      icon: const AppIcon.adaptive(
+                        Icons.sync_rounded,
+                        size: 20,
+                      ),
+                      child: Text(l10n.playlistSyncNow),
+                    ),
+                    unlink!,
+                  ],
+                ),
+              ),
+            ]
+          : [
+              AppDialogAction(
+                onPressed: () => Navigator.pop(context),
+                child: Text(link == null ? l10n.dialogCancel : l10n.dialogDone),
+              ),
+              ?unlink,
+              if (links.hasError)
+                AppDialogAction(
+                  onPressed: () =>
+                      ref.invalidate(externalPlaylistLinksProvider),
+                  child: Text(l10n.dialogRetry),
+                )
+              else
+                AppDialogAction(
+                  filled: true,
+                  onPressed: loading ? null : () => _submit(link),
+                  child: Text(
+                    link != null
+                        ? l10n.playlistSyncNow
+                        : preview == null
+                        ? l10n.playlistSyncPreview
+                        : l10n.playlistSyncConfirm,
+                  ),
+                ),
+            ],
+    );
+  }
+
+  Widget? _feedback({
+    required bool loading,
+    required bool checking,
+    required Object? error,
+  }) {
+    final l10n = context.l10n;
+    final scheme = Theme.of(context).colorScheme;
+    Widget row(Widget icon, Widget text) => Row(
+      children: [
+        icon,
+        SizedBox(width: context.tokens.gapSm),
+        Flexible(child: text),
       ],
+    );
+
+    if (loading) {
+      return row(
+        const AppLoadingIndicator(size: 18, strokeWidth: 2),
+        Text(checking ? l10n.playlistSyncChecking : l10n.playlistSyncSyncing),
+      );
+    }
+    if (error is PlaylistSyncFailure) {
+      return Text(_message(l10n, error), style: TextStyle(color: scheme.error));
+    }
+    final added = _added;
+    if (added == null) return null;
+    final result = Text(
+      added == 0 ? l10n.playlistSyncCurrent : l10n.playlistSyncAdded(added),
+      style: TextStyle(color: scheme.primary),
+    );
+    if (context.isMornye) return result;
+    return row(
+      AppIcon.adaptive(
+        Icons.check_circle_outline,
+        size: 20,
+        color: scheme.primary,
+      ),
+      result,
     );
   }
 
@@ -278,4 +363,61 @@ class _PlaylistSyncDialogState extends ConsumerState<_PlaylistSyncDialog> {
         PlaylistSyncFailure.changed => l10n.playlistSyncChanged,
         PlaylistSyncFailure.storage => l10n.playlistSyncStorage,
       };
+}
+
+class _MaterialPlaylistSummary extends StatelessWidget {
+  const _MaterialPlaylistSummary({
+    required this.name,
+    required this.provider,
+    this.count,
+  });
+
+  final String name;
+  final String provider;
+  final int? count;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final tokens = context.tokens;
+    final details = [
+      provider,
+      if (count case final tracks?)
+        context.l10n.collectionPlaylistTracks(tracks),
+    ].join(' · ');
+    return Row(
+      children: [
+        DecoratedBox(
+          decoration: BoxDecoration(
+            color: scheme.primaryContainer,
+            shape: BoxShape.circle,
+          ),
+          child: Padding(
+            padding: EdgeInsets.all(tokens.gapSm),
+            child: AppIcon.adaptive(
+              Icons.queue_music,
+              color: scheme.onPrimaryContainer,
+            ),
+          ),
+        ),
+        SizedBox(width: tokens.gapMd),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: tokens.gapXs,
+            children: [
+              Text(name, style: theme.textTheme.titleMedium),
+              Text(
+                details,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
 }

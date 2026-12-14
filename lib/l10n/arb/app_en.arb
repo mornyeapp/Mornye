@@ -5762,7 +5762,7 @@
   "@playlistSyncManage": {
     "description": "Manage the external source of a local playlist"
   },
-  "playlistSyncDescription": "Paste a Spotify or other supported playlist link. When you open Mornye, new tracks are added in order. Your tracks stay in place and no audio is downloaded.",
+  "playlistSyncDescription": "Paste a Spotify or other supported playlist link. On launch, Mornye keeps your tracks and adds missing ones.",
   "@playlistSyncDescription": {
     "description": "Explains one-way playlist sync"
   },
