@@ -24,7 +24,7 @@ class _VinylPlayerArtworkState extends State<VinylPlayerArtwork>
     with SingleTickerProviderStateMixin {
   late final AnimationController _rotation = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 1800),
+    duration: const Duration(milliseconds: 6000),
   );
 
   @override
