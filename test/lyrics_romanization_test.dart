@@ -333,21 +333,18 @@ void main() {
 
     test('leaves to the AI only what it cannot romanize', () {
       expect(
-        linesNeedingAiRomanization(_lyrics([_line(1, '사랑해'), _line(2, '我爱你')])),
+        segmentsNeedingAiRomanization(
+          _lyrics([_line(1, '사랑해'), _line(2, '我爱你')]),
+        ),
         isEmpty,
       );
       expect(
-        linesNeedingAiRomanization(
+        segmentsNeedingAiRomanization(
           _lyrics([_line(1, 'きみのなまえ'), _line(2, '君の名前')]),
-        ).map((line) => line.text),
-        ['君の名前'],
+        ),
+        {1},
       );
-      expect(
-        linesNeedingAiRomanization(
-          _lyrics([_line(1, 'สวัสดี')]),
-        ).map((line) => line.text),
-        ['สวัสดี'],
-      );
+      expect(segmentsNeedingAiRomanization(_lyrics([_line(1, 'สวัสดี')])), {0});
       expect(lyricsNeedPinyin(_lyrics([_line(1, '我爱你')])), isTrue);
       expect(lyricsNeedPinyin(_lyrics([_line(1, '君の名前は')])), isFalse);
     });
@@ -439,13 +436,9 @@ void main() {
         _line(4, '사랑해'),
       ]);
       final japanese = scriptsReadIn('ja');
-      expect(
-        linesNeedingAiRomanization(
-          lyrics,
-          readerScripts: japanese,
-        ).map((line) => line.text),
-        ['สวัสดี'],
-      );
+      expect(segmentsNeedingAiRomanization(lyrics, readerScripts: japanese), {
+        2,
+      });
       expect(
         lyricsWithOfflineRomanization(
           lyrics,

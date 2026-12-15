@@ -13,9 +13,12 @@ import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/services/lyrics_sidecar.dart';
 import 'package:mornye/services/lyrics_translation.dart';
 import 'package:mornye/services/lyrics_translation_alignment.dart';
+import 'package:mornye/services/romanization/japanese.dart';
 import 'package:mornye/services/source_metadata_events.dart';
 import 'package:mornye/utils/lyrics_parser.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'support/japanese_readings_mock.dart';
 
 const _song = (
   source: '/Music/Example Artist - Example Song.flac',
@@ -82,7 +85,12 @@ http.Response _reply(http.Request request) {
               'content': jsonEncode({
                 'lines': [
                   for (final item in items.cast<Map<String, dynamic>>())
-                    {'id': item['id'], 'text': 'es:${item['text']}'},
+                    {
+                      'id': item['id'],
+                      'text': 'es:${item['text']}',
+                      if (item['text'] == '謎の') 'romanization': 'nazo no',
+                      if (item['text'] == '君の名前') 'romanization': 'unwanted',
+                    },
                 ],
               }),
             },
@@ -132,6 +140,7 @@ void main() {
     AppSettings settings = _settings,
     String lyrics = _lrc,
     _Sidecar? sidecar,
+    JapaneseReadingLoader? japanese,
   }) {
     final queue = _Queue();
     final translatorProvider = Provider<DownloadLyricsTranslator>(
@@ -147,6 +156,8 @@ void main() {
     final container = ProviderContainer(
       overrides: [
         initialSettingsProvider.overrideWithValue(settings),
+        if (japanese != null)
+          japaneseReadingLoaderProvider.overrideWithValue(japanese),
         lyricsAiKeyStoreProvider.overrideWithValue(_Keys()),
         lyricsTranslationCacheProvider.overrideWithValue(
           LyricsTranslationCache(directory: () async => directory),
@@ -168,6 +179,36 @@ void main() {
       queue: queue,
     );
   }
+
+  test(
+    'downloads save only AI readings that local conversion missed',
+    () async {
+      mockJapaneseReadings(
+        (_) => {
+          '君の名前': ['君', 'キミ', 'の', ' ノ', '名前', ' ナマエ'],
+        },
+      );
+      final (container: _, :translator, queue: _) = setUpTranslator(
+        lyrics: '[00:01.00]君の名前\n[00:03.00]謎の\n[00:05.00]猫だ',
+        japanese: JapaneseReadingLoader(
+          enabled: true,
+          cacheDirectory: Directory.systemTemp,
+        ),
+        sidecar: _Sidecar(existing: '[00:05.00]猫だ\n[x-romanized:5000:neko da]'),
+      );
+      final write = await translator.translate(_song);
+      final body = jsonDecode(requests.single.body) as Map;
+      expect(
+        ((body['messages'] as List).first as Map)['content'],
+        contains('only for input IDs [1]'),
+      );
+      expect(write!.shown.lines.map((line) => line.romanization), [
+        null,
+        'nazo no',
+        'neko da',
+      ]);
+    },
+  );
 
   test('saves the translation into the song\'s own lyrics', () async {
     final (:container, :translator, queue: _) = setUpTranslator();

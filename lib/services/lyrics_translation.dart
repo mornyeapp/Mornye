@@ -624,6 +624,16 @@ class LyricsTranslationResult {
   int get missing => translations.where((value) => value == null).length;
 
   bool get romanized => romanizations.any((value) => value != null);
+
+  /// Upgrading a line-only translation still reuses existing pronunciations.
+  LyricsTranslationResult forWordSync(bool wordSync) {
+    if (!wordSync || wordSynced) return this;
+    return LyricsTranslationResult(
+      List<String?>.filled(translations.length, null),
+      romanizations: romanizations,
+      romanizationAlignments: romanizationAlignments,
+    );
+  }
 }
 
 /// Sends a song's lines in bounded batches. A malformed batch is retried
@@ -651,6 +661,7 @@ class LyricsTranslator {
     required String systemPrompt,
     List<List<String>> sourceWords = const [],
     LyricsTranslationResult? initialResult,
+    Set<int>? romanizationIds,
     LyricsTranslationCancelToken? cancel,
     void Function(int done, int total)? onProgress,
   }) async {
@@ -685,7 +696,9 @@ class LyricsTranslator {
     ];
     final settled = <int>{
       for (var i = 0; i < translations.length; i++)
-        if (translations[i]?.trim().isNotEmpty == true) i,
+        if (translations[i]?.trim().isNotEmpty == true &&
+            romanizationIds?.contains(i) != true)
+          i,
     };
     var reported = -1;
     var stopped = false;
@@ -722,16 +735,23 @@ class LyricsTranslator {
         cancel?.throwIfCancelled();
         if (stopped) throw const LyricsTranslationCancelled();
         result.forEach((id, line) {
-          translations[id] = line.text;
-          romanizations[id] = line.romanization ?? romanizations[id];
-          if (items[id].words.isNotEmpty &&
-              line.alignment.every(
-                (chunk) => chunk.source < items[id].words.length,
-              )) {
-            alignments[id] = line.alignment;
+          // A pronunciation-only retry must not replace a cached translation.
+          if (translations[id] == null) {
+            translations[id] = line.text;
+            if (items[id].words.isNotEmpty &&
+                line.alignment.every(
+                  (chunk) => chunk.source < items[id].words.length,
+                )) {
+              alignments[id] = line.alignment;
+            }
           }
-          if (line.romanization != null &&
-              items[id].words.isNotEmpty &&
+          // Providers sometimes return readings for every line despite the
+          // prompt. Keep unsolicited text and alignment out of the cache.
+          if (romanizationIds != null && !romanizationIds.contains(id)) return;
+          if (line.romanization == null) return;
+          romanizations[id] = line.romanization;
+          romanizationAlignments[id] = const [];
+          if (items[id].words.isNotEmpty &&
               line.romanizationAlignment.every(
                 (chunk) => chunk.source < items[id].words.length,
               )) {

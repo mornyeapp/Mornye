@@ -167,6 +167,27 @@ fn unknown_method_is_unimplemented() {
 }
 
 #[test]
+fn japanese_readings_round_trip_through_the_desktop_bridge() {
+    let cache = tempfile::tempdir().unwrap();
+    let result = call(
+        "runNativeDataJob",
+        json!({
+            "request_id": "japanese-readings",
+            "operation": "japanese_readings",
+            "request_json": json!({"operation": "japanese_readings", "lines": ["君と Hello！"], "cache_directory": cache.path()}).to_string(),
+        }),
+    )
+    .unwrap();
+    let rows: Value = serde_json::from_str(result.as_str().unwrap()).unwrap();
+    assert_eq!(
+        rows["君と Hello！"],
+        json!([
+            "君", "キミ", "と", " ト", " ", " ", "Hello", "Hello", "！", "！"
+        ])
+    );
+}
+
+#[test]
 fn binary_argument_is_restored_under_its_key() {
     let args = json!({
         "request_id": "palette-job",

@@ -344,6 +344,22 @@ If a file has none, tap **Search online** on the player's lyrics page.
 </details>
 
 <details>
+<summary><b>Can I read Japanese lyrics in romaji offline?</b></summary>
+<br>
+
+Turn on **Settings > Lyrics > Romanize lyrics**. Mornye keeps usable
+word-timed romaji and reads the remaining Japanese lines on your device.
+When the original has word timing, the romaji follows it. A compound may
+highlight as one word even if its kanji have separate timestamps.
+
+These local readings stay in memory and leave the song file untouched.
+If a name or word is missing from the dictionary, Mornye keeps any supplied
+reading. With **Add Romanization** enabled, a translation request can fill
+missing readings. A missing reading alone never starts an AI request.
+
+</details>
+
+<details>
 <summary><b>Where are my listening statistics stored?</b></summary>
 <br>
 

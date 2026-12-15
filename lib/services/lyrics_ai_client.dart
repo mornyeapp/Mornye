@@ -200,7 +200,8 @@ const _anthropicBase = 'https://api.anthropic.com/v1';
 /// System prompt for one translation request. [title] and [artist] name
 /// the song, when known, so the model reads its lines in context.
 /// [instruction] is the user's optional extra guidance. With [romanize],
-/// each line not written in the Latin alphabet also comes back romanized.
+/// each non-Latin line gets a reading. [romanizationIds] limits this to the
+/// listed IDs, with an empty set disabling pronunciation.
 String lyricsTranslationSystemPrompt({
   required String languageName,
   required String languageCode,
@@ -208,8 +209,10 @@ String lyricsTranslationSystemPrompt({
   String artist = '',
   String instruction = '',
   bool romanize = false,
+  Set<int>? romanizationIds,
   bool wordSync = false,
 }) {
+  final requestReadings = romanizationIds?.isNotEmpty ?? romanize;
   final song = title.trim();
   final by = artist.trim();
   final extra = instruction.trim();
@@ -230,11 +233,15 @@ String lyricsTranslationSystemPrompt({
         'Keep names, places and titles as they are, and vocal sounds such as '
         '"oh", "yeah" or "la la" too. Return a line unchanged when it is '
         'already in the target language.',
-    if (romanize) ...[
+    if (requestReadings) ...[
       'Do not merge, split, reorder or skip lines, and do not add notes, '
           'quotes or explanations.',
-      'For each line written in a script other than the Latin alphabet, '
-          'also give its romanization: how the original line is sung, '
+      if (romanizationIds != null)
+        'Include "romanization" only for input IDs ${jsonEncode(romanizationIds.toList())}. '
+            'Omit both pronunciation fields for every other ID. Translate every input ID.'
+      else
+        'Include romanization for each line written in a non-Latin script.',
+      'Romanization is how the original line is sung, '
           'written in the Latin alphabet with the usual system for its '
           'language, such as Hepburn romaji for Japanese, Revised '
           'Romanization for Korean, Hanyu Pinyin with tone marks for '
@@ -264,7 +271,7 @@ String lyricsTranslationSystemPrompt({
           'Use meaningful words or short phrases, never individual characters '
           'or syllables. Several chunks may refer to one source unit. Never invent '
           'timestamps. Omit alignment when the input has no "words".',
-    if (wordSync && romanize)
+    if (wordSync && requestReadings)
       'For each romanization with input "words", also add '
           '"romanizationAlignment" using the same chunk format. Its chunks '
           'must join exactly to "romanization", including spaces. Map the '

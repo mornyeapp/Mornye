@@ -17,6 +17,7 @@ uniffi = ["dep:uniffi", "dep:mornye-cast", "dep:mornye-link"]
 containr = { version = "=0.1.1", features = ["mp4"] }
 mornye-cast = { workspace = true, optional = true }
 mornye-core.workspace = true
+lindera-segmenter = { version = "=7.4.2", default-features = false, features = ["mmap"] }
 mornye-link = { path = "../link", default-features = false, optional = true }
 mornye-network.workspace = true
 mornye-providers.workspace = true
@@ -36,6 +37,7 @@ chrono.workspace = true
 regex.workspace = true
 unicode-normalization.workspace = true
 zip.workspace = true
+flate2 = "1"
 roxmltree.workspace = true
 rusqlite.workspace = true
 

@@ -17,8 +17,11 @@ import 'package:mornye/services/lyrics_translation.dart';
 import 'package:mornye/services/lyrics_translation_alignment.dart';
 import 'package:mornye/services/lyrics_translation_sharing.dart';
 import 'package:mornye/services/lyrics_translation_song_languages.dart';
+import 'package:mornye/services/romanization/japanese.dart';
 import 'package:mornye/utils/lyrics_parser.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'support/japanese_readings_mock.dart';
 
 class MemoryLyricsAiKeyStore implements LyricsAiKeyStore {
   MemoryLyricsAiKeyStore([Map<String, String>? keys]) : keys = keys ?? {};
@@ -101,6 +104,8 @@ http.Response _reply(http.Request request) {
   final romanize = (system['content'] as String).contains('"romanization"');
   final user = (body['messages'] as List).last as Map;
   final items = jsonDecode(user['content'] as String) as List;
+  // Also return unsolicited readings to check that the client discards them.
+  String reading(Object? text) => text == '謎の' ? 'nazo no' : 'r:$text';
   return http.Response.bytes(
     utf8.encode(
       jsonEncode({
@@ -113,11 +118,11 @@ http.Response _reply(http.Request request) {
                     {
                       'id': item['id'],
                       'text': 'es:${item['text']}',
-                      if (romanize) 'romanization': 'r:${item['text']}',
+                      if (romanize) 'romanization': reading(item['text']),
                       if (romanize &&
                           (item['words'] as List?)?.isNotEmpty == true)
                         'romanizationAlignment': [
-                          {'text': 'r:${item['text']}', 'source': 0},
+                          {'text': reading(item['text']), 'source': 0},
                         ],
                       if ((item['words'] as List?)?.isNotEmpty == true)
                         'alignment': [
@@ -169,10 +174,13 @@ void main() {
     Map<String, String>? keys,
     LyricsTranslationCache? cache,
     PinyinDataLoader? pinyin,
+    JapaneseReadingLoader? japanese,
   }) async {
     final container = ProviderContainer(
       overrides: [
         initialSettingsProvider.overrideWithValue(settings),
+        if (japanese != null)
+          japaneseReadingLoaderProvider.overrideWithValue(japanese),
         if (pinyin != null) pinyinDataLoaderProvider.overrideWithValue(pinyin),
         lyricsAiKeyStoreProvider.overrideWithValue(
           MemoryLyricsAiKeyStore(keys ?? {'openai': 'sk-test'}),
@@ -473,6 +481,8 @@ void main() {
       expect((await controller.translate(lyrics)).error, isNull);
       expect(requests, hasLength(1));
       final displayed = controller.display(lyrics).lines.single;
+      expect(displayed.translation, 'Old translation');
+      expect(displayed.translationWords.single.text, 'Old translation');
       expect(displayed.romanizationWords.single.time.inSeconds, 10);
       expect(displayed.romanizationWords.single.end!.inSeconds, 14);
       expect((await outgoing).result.romanizationWordSynced, isTrue);
@@ -681,10 +691,8 @@ void main() {
       expect(system['content'], contains('"romanization"'));
       final shown = controller.display(lyrics);
       expect(shown.lines.map((line) => line.romanization), ['r:愛してる', null]);
-      expect(shown.lines.map((line) => line.translation), [
-        'es:愛してる',
-        'es:Baby',
-      ]);
+      // Filling a missing reading preserves both cached translations.
+      expect(shown.lines.map((line) => line.translation), ['te amo', 'nene']);
 
       // Now that it is saved with its romanizations, nothing is sent again.
       expect((await controller.translate(lyrics)).error, isNull);
@@ -985,6 +993,204 @@ void main() {
       final system = (body['messages'] as List).first as Map;
       return (system['content'] as String).contains('"romanization"');
     }
+
+    test(
+      'Japanese readings refresh the player and avoid an AI reading request',
+      () async {
+        var calls = 0;
+        mockJapaneseReadings((lines) {
+          calls++;
+          expect(lines, ['君の名前', 'わたしはきみへ']);
+          return {
+            '君の名前': ['君', 'キミ', 'の', ' ノ', '名前', ' ナマエ'],
+            'わたしはきみへ': ['わたし', 'ワタシ', 'は', ' ワ', 'きみ', ' キミ', 'へ', ' エ'],
+          };
+        });
+        final loader = JapaneseReadingLoader(
+          enabled: true,
+          cacheDirectory: Directory.systemTemp,
+        );
+        final container = await containerFor(japanese: loader);
+        final controller = container.read(lyricsTranslationProvider.notifier);
+        final lyrics = song(['君の名前', 'わたしはきみへ', '君の名前']);
+        expect(controller.shown(lyrics).lines.first.romanization, isNull);
+        await loadJapaneseReadings(loader, lyrics, const {});
+        expect(
+          controller.shown(lyrics).lines.map((line) => line.romanization),
+          ['kimi no namae', 'watashi wa kimi e', 'kimi no namae'],
+        );
+        expect(requests, isEmpty);
+        await controller.translate(lyrics);
+        expect(asksRomanization(), isFalse);
+        expect(
+          controller.shown(lyrics).lines.first.romanization,
+          'kimi no namae',
+        );
+        expect(calls, 1);
+      },
+    );
+
+    test(
+      'only unresolved Japanese segments receive AI text and timing',
+      () async {
+        var calls = 0;
+        mockJapaneseReadings((lines) {
+          calls++;
+          return {
+            '君の名前': ['君', 'キミ', 'の', ' ノ', '名前', ' ナマエ'],
+            '謎の': ['謎', '謎', 'の', ' ノ'],
+          };
+        });
+        final loader = JapaneseReadingLoader(
+          enabled: true,
+          cacheDirectory: Directory.systemTemp,
+        );
+        final container = await containerFor(
+          japanese: loader,
+          settings: _settings.copyWith(lyricsAiWordSync: true),
+        );
+        final controller = container.read(lyricsTranslationProvider.notifier);
+        final lyrics = LyricsParser.parse(
+          '[00:01.00]<00:01.00>君の<00:02.00>名前<00:03.00>\n'
+          '[00:03.00]<00:03.00>謎<00:04.00>の<00:05.00>\n'
+          '[00:05.00]猫だ\n[x-romanized:5000:neko da]\n'
+          '[00:07.00]ちょっと\n'
+          '[00:09.00]謎の\n[x-romanized:9000:my version]',
+        );
+        expect((await controller.translate(lyrics)).error, isNull);
+        final body = jsonDecode(requests.single.body) as Map;
+        expect(
+          ((body['messages'] as List).first as Map)['content'],
+          contains('only for input IDs [1]'),
+        );
+        final saved = controller.display(lyrics);
+        expect(saved.lines.map((l) => l.romanization), [
+          null,
+          'nazo no',
+          'neko da',
+          null,
+          'my version',
+        ]);
+        expect(saved.lines.first.romanizationWords, isEmpty);
+        expect(saved.lines[1].romanizationWords.single.time.inSeconds, 3);
+        expect(saved.lines[1].romanizationWords.single.end!.inSeconds, 5);
+        expect(controller.shown(lyrics).lines.map((l) => l.romanization), [
+          'kimi no namae',
+          'nazo no',
+          'neko da',
+          'chotto',
+          'my version',
+        ]);
+        await controller.translate(lyrics);
+        expect(requests, hasLength(1));
+        expect(calls, 1);
+      },
+    );
+
+    test('an existing translation does not trigger AI on a miss', () async {
+      mockJapaneseReadings(
+        (_) => {
+          '君の名前': ['君', 'キミ', 'の', ' ノ', '名前', ' ナマエ'],
+          '謎の': ['謎', '謎', 'の', ' ノ'],
+        },
+      );
+      final loader = JapaneseReadingLoader(
+        enabled: true,
+        cacheDirectory: directory,
+      );
+      final cache = _DelayedCache();
+      final container = await containerFor(
+        settings: _settings.copyWith(lyricsAutoTranslate: true),
+        japanese: loader,
+        cache: cache,
+      );
+      final controller = container.read(lyricsTranslationProvider.notifier);
+      const lyrics = ParsedLyrics(
+        synced: true,
+        wordSynced: false,
+        plainText: '君の名前\n謎の',
+        lines: [
+          LyricLine(
+            time: Duration.zero,
+            text: '君の名前',
+            translation: 'Tu nombre',
+          ),
+          LyricLine(
+            time: Duration(seconds: 2),
+            text: '謎の',
+            translation: 'Misterio',
+          ),
+        ],
+      );
+      controller.shown(lyrics);
+      await loadJapaneseReadings(loader, lyrics, const {});
+      cache.readGate.complete(null);
+      await pumpEventQueue();
+      final shown = controller.shown(lyrics);
+      expect(shown.lines.first.romanization, 'kimi no namae');
+      expect(shown.lines.last, same(lyrics.lines.last));
+      expect(requests, isEmpty);
+    });
+
+    test(
+      'disabled AI pronunciation never requests a Japanese reading',
+      () async {
+        final loader = JapaneseReadingLoader(
+          enabled: true,
+          cacheDirectory: Directory.systemTemp,
+        );
+        final container = await containerFor(
+          japanese: loader,
+          settings: _settings.copyWith(lyricsAiRomanize: false),
+        );
+        final controller = container.read(lyricsTranslationProvider.notifier);
+        final lyrics = song(['謎の']);
+        await controller.translate(lyrics);
+        expect(asksRomanization(), isFalse);
+        expect(loader.cached(lyrics), isNull);
+        expect(controller.display(lyrics).lines.single.romanization, isNull);
+      },
+    );
+
+    test('partial cached readings only request the missing segment', () async {
+      final lyrics = song(['謎の', '猫だ']);
+      final cache = LyricsTranslationCache(directory: () async => directory);
+      await cache.write(
+        lyricsTranslationCacheKey(
+          sourceHash: LyricsTranslationSource.of(lyrics).hash,
+          language: 'es',
+          config: lyricsAiConfigFor(_settings),
+        ),
+        const LyricsTranslationResult(
+          ['misterio', 'gato'],
+          romanizations: [null, 'neko da'],
+        ),
+      );
+      final container = await containerFor(
+        cache: cache,
+        japanese: JapaneseReadingLoader(
+          enabled: true,
+          cacheDirectory: Directory.systemTemp,
+        ),
+      );
+      final controller = container.read(lyricsTranslationProvider.notifier);
+      expect((await controller.translate(lyrics)).error, isNull);
+      final body = jsonDecode(requests.single.body) as Map;
+      final items =
+          jsonDecode(
+                ((body['messages'] as List).last as Map)['content'] as String,
+              )
+              as List;
+      expect(items.cast<Map<String, dynamic>>().map((item) => item['id']), [0]);
+      expect(controller.display(lyrics).lines.map((l) => l.translation), [
+        'misterio',
+        'gato',
+      ]);
+      expect(controller.shown(lyrics).lines.map((l) => l.romanization), [
+        'nazo no',
+        'neko da',
+      ]);
+    });
 
     test('asks the AI only for what the device cannot romanize', () async {
       final container = await containerFor();

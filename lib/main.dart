@@ -169,6 +169,9 @@ void main() {
         yield LicenseEntryWithLineBreaks(const [
           'Unihan (Unicode Han Database)',
           'phrase-pinyin-data',
+          'Lindera',
+          'MeCab IPADIC',
+          'UniDic CWJ',
         ], await rootBundle.loadString('assets/licenses/romanization.txt'));
         yield LicenseEntryWithLineBreaks(const [
           'FFmpeg',
