@@ -64,49 +64,37 @@ class _VinylPlayerArtworkState extends State<VinylPlayerArtwork>
       final discSide = side * 0.9;
       final record = SizedBox.square(
         dimension: discSide,
-        child: DecoratedBox(
-          decoration: const BoxDecoration(
-            shape: BoxShape.circle,
-            boxShadow: [
-              BoxShadow(
-                color: Color(0x66000000),
-                blurRadius: 20,
-                offset: Offset(0, 10),
-              ),
-            ],
-          ),
-          child: Stack(
-            fit: StackFit.expand,
-            alignment: Alignment.center,
-            children: [
-              CustomPaint(
-                painter: VinylRecordPainter(colorScheme: widget.colorScheme),
-              ),
-              Center(
-                child: SizedBox.square(
-                  dimension: discSide * 0.48,
-                  child: ClipOval(
-                    child: PlayerArtwork(
-                      artUri: widget.artUri,
-                      colorScheme: widget.colorScheme,
-                      cacheWidth: PlayerArtwork.transitionCacheWidth(context),
-                    ),
+        child: Stack(
+          fit: StackFit.expand,
+          alignment: Alignment.center,
+          children: [
+            CustomPaint(
+              painter: VinylRecordPainter(colorScheme: widget.colorScheme),
+            ),
+            Center(
+              child: SizedBox.square(
+                dimension: discSide * 0.48,
+                child: ClipOval(
+                  child: PlayerArtwork(
+                    artUri: widget.artUri,
+                    colorScheme: widget.colorScheme,
+                    cacheWidth: PlayerArtwork.transitionCacheWidth(context),
                   ),
                 ),
               ),
-              Center(
-                child: Container(
-                  width: discSide * 0.022,
-                  height: discSide * 0.022,
-                  decoration: BoxDecoration(
-                    color: const Color(0xffe5e1d8),
-                    shape: BoxShape.circle,
-                    border: Border.all(color: const Color(0xff383a3d)),
-                  ),
+            ),
+            Center(
+              child: Container(
+                width: discSide * 0.022,
+                height: discSide * 0.022,
+                decoration: BoxDecoration(
+                  color: const Color(0xffe5e1d8),
+                  shape: BoxShape.circle,
+                  border: Border.all(color: const Color(0xff383a3d)),
                 ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       );
 
