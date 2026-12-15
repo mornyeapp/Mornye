@@ -1,6 +1,3 @@
-Warning: truncated output (original token count: 7787)
-Total output lines: 618
-
 package com.zarz.mornye
 
 import android.app.ActivityOptions
@@ -230,7 +227,137 @@ class PlayerWidgetProvider : AppWidgetProvider() {
             }
             views.setImageViewResource(R.id.player_widget_play_shape, if (playing) R.drawable.widget_shape_squircle else R.drawable.widget_shape_pill)
             bind(R.id.player_widget_play, R.id.player_widget_play_shape, R.id.player_widget_play_icon,
-                if (playing) R.drawable.ic_widget_pause else R.drawable.ic_widget_play, colors.primary, colors.onPrimary, "toggle")…1787 tokens truncated…   return result
+                if (playing) R.drawable.ic_widget_pause else R.drawable.ic_widget_play, colors.primary, colors.onPrimary, "toggle")
+            if (!compact || showQueue || style in setOf("cd", "vinyl")) {
+                bind(R.id.player_widget_previous, R.id.player_widget_previous_shape, R.id.player_widget_previous_icon,
+                    R.drawable.ic_widget_previous, colors.tonal, colors.onTonal, "previous")
+                bind(R.id.player_widget_next, R.id.player_widget_next_shape, R.id.player_widget_next_icon,
+                    R.drawable.ic_widget_next, colors.tonal, colors.onTonal, "next")
+            }
+            if (showQueue) {
+                val adapter = Intent(context, PlayerWidgetQueueService::class.java).apply {
+                    putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
+                    data = Uri.parse("${context.packageName}://player-widget-queue/$widgetId")
+                }
+                views.setRemoteAdapter(R.id.player_widget_queue, adapter)
+                views.setEmptyView(R.id.player_widget_queue, R.id.player_widget_queue_empty)
+                val template = PendingIntent.getBroadcast(
+                    context, 8300 + widgetId,
+                    Intent(context, PlayerWidgetProvider::class.java)
+                        .setAction(ACTION)
+                        .putExtra(COMMAND, "queue_item"),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
+                )
+                views.setPendingIntentTemplate(R.id.player_widget_queue, template)
+            }
+            views.setContentDescription(R.id.player_widget_play, context.getString(if (playing) R.string.player_widget_pause else R.string.player_widget_play))
+            views.setOnClickPendingIntent(R.id.player_widget_root, launchIntent(context, "open"))
+            return views
+        }
+
+        fun seed(state: JSONObject) = state.optLong("background", 0xff292433).toInt()
+
+        class Palette(
+            val container: Int,
+            val onContainer: Int,
+            val onContainerVariant: Int,
+            val primary: Int,
+            val onPrimary: Int,
+            val tonal: Int,
+            val onTonal: Int,
+        )
+
+        /**
+         * Light and Dark follow the wallpaper's dynamic colours where the
+         * system provides them. Artwork derives tonal roles from the cover.
+         */
+        fun palette(context: Context, theme: String?, seed: Int): Palette {
+            if (theme != "light" && theme != "dark") return tonalPalette(seed, dark = true)
+            val dark = theme == "dark"
+            if (Build.VERSION.SDK_INT < 31) return tonalPalette(0xff6750a4.toInt(), dark)
+            fun c(id: Int) = context.getColor(id)
+            return if (dark) Palette(
+                c(android.R.color.system_neutral1_900), c(android.R.color.system_neutral1_50),
+                c(android.R.color.system_neutral2_200), c(android.R.color.system_accent1_200),
+                c(android.R.color.system_accent1_800), c(android.R.color.system_accent2_700),
+                c(android.R.color.system_accent2_100),
+            ) else Palette(
+                c(android.R.color.system_neutral1_50), c(android.R.color.system_neutral1_900),
+                c(android.R.color.system_neutral2_700), c(android.R.color.system_accent1_600),
+                c(android.R.color.system_accent1_0), c(android.R.color.system_accent2_100),
+                c(android.R.color.system_accent2_900),
+            )
+        }
+
+        private fun tonalPalette(seed: Int, dark: Boolean): Palette {
+            val hsl = FloatArray(3)
+            ColorUtils.colorToHSL(seed, hsl)
+            val s = hsl[1]
+            fun tone(saturation: Float, lightness: Float) =
+                ColorUtils.HSLToColor(floatArrayOf(hsl[0], saturation.coerceIn(0f, 1f), lightness))
+            return if (dark) Palette(
+                container = tone(minOf(s, 0.42f), 0.15f),
+                onContainer = tone(minOf(s, 0.12f), 0.95f),
+                onContainerVariant = tone(minOf(s, 0.18f), 0.76f),
+                primary = tone(s.coerceIn(0.35f, 0.75f), 0.80f),
+                onPrimary = tone(minOf(s, 0.5f), 0.16f),
+                tonal = tone(minOf(s, 0.38f), 0.26f),
+                onTonal = tone(minOf(s, 0.3f), 0.90f),
+            ) else Palette(
+                container = tone(minOf(s, 0.4f), 0.96f),
+                onContainer = tone(minOf(s, 0.2f), 0.11f),
+                onContainerVariant = tone(minOf(s, 0.15f), 0.32f),
+                primary = tone(s.coerceIn(0.3f, 0.6f), 0.42f),
+                onPrimary = Color.WHITE,
+                tonal = tone(minOf(s, 0.45f), 0.88f),
+                onTonal = tone(minOf(s, 0.4f), 0.14f),
+            )
+        }
+
+        private fun roundedCover(source: Bitmap): Bitmap {
+            val size = 384
+            val scaled = Bitmap.createScaledBitmap(source, size, size, true)
+            val result = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+            // Expressive covers use large corners: about a fifth of the side.
+            val radius = size * 0.2f
+            Canvas(result).drawRoundRect(0f, 0f, size.toFloat(), size.toFloat(), radius, radius, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = BitmapShader(scaled, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+            })
+            if (scaled !== source) scaled.recycle()
+            return result
+        }
+
+        /** A static CD-inspired layout: reflective disc rings around the album cover. */
+        private fun cdCover(source: Bitmap?, colors: Palette): Bitmap {
+            val size = 384
+            val result = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(result)
+            val center = size / 2f
+            val outer = center - 4f
+            canvas.drawCircle(center, center, outer, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = LinearGradient(0f, 0f, size.toFloat(), size.toFloat(),
+                    intArrayOf(0xfff4f3f7.toInt(), 0xff777982.toInt(), 0xffe4e2e8.toInt(), 0xff575a63.toInt()),
+                    null, Shader.TileMode.CLAMP)
+            })
+            for (radius in listOf(outer * 0.88f, outer * 0.83f, outer * 0.77f)) {
+                canvas.drawCircle(center, center, radius, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.WHITE
+                    alpha = if (radius > outer * 0.85f) 36 else 20
+                    style = Paint.Style.STROKE
+                    strokeWidth = 2f
+                })
+            }
+            val label = outer * 0.54f
+            val scaled = source?.let { Bitmap.createScaledBitmap(it, 192, 192, true) }
+            val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = colors.tonal
+                shader = scaled?.let { BitmapShader(it, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP) }
+            }
+            canvas.drawCircle(center, center, label, labelPaint)
+            scaled?.recycle()
+            canvas.drawCircle(center, center, label * 0.16f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xff30323a.toInt() })
+            canvas.drawCircle(center, center, label * 0.07f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xffd8d9de.toInt() })
+            return result
         }
 
         /** A static grooved record with album art on its center label. */
