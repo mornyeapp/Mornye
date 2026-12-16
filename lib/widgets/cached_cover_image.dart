@@ -96,22 +96,22 @@ class CachedCoverImage extends StatelessWidget {
     var autoMemCacheWidth =
         memCacheWidth ??
         (memCacheHeight == null
-            ? _cacheExtentForLogicalSize(context, width)
+            ? cacheExtentForLogicalSize(context, width)
             : null);
     // ResizeImage stretches the decoded bitmap when both axes are supplied.
     // Keep one decode axis so BoxFit can crop the original proportions.
     var autoMemCacheHeight = autoMemCacheWidth == null
-        ? memCacheHeight ?? _cacheExtentForLogicalSize(context, height)
+        ? memCacheHeight ?? cacheExtentForLogicalSize(context, height)
         : null;
     if (autoMemCacheWidth == null && autoMemCacheHeight == null) {
       // Infer one axis to preserve the source aspect ratio and respect any
       // explicit decode override used by large artwork/header consumers.
-      autoMemCacheWidth = _cacheExtentForLogicalSize(
+      autoMemCacheWidth = cacheExtentForLogicalSize(
         context,
         constraints.maxWidth,
       );
       if (autoMemCacheWidth == null) {
-        autoMemCacheHeight = _cacheExtentForLogicalSize(
+        autoMemCacheHeight = cacheExtentForLogicalSize(
           context,
           constraints.maxHeight,
         );
@@ -148,7 +148,8 @@ class CachedCoverImage extends StatelessWidget {
     return image;
   }
 
-  static int? _cacheExtentForLogicalSize(BuildContext context, double? size) {
+  /// A detail page can use the card's exact decode as its preview.
+  static int? cacheExtentForLogicalSize(BuildContext context, double? size) {
     if (size == null || !size.isFinite || size <= 0) return null;
     final dpr = MediaQuery.devicePixelRatioOf(
       context,

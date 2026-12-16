@@ -385,6 +385,7 @@ Future<void> navigateToAlbum(
   String? albumId,
   String? artistName,
   String? coverUrl,
+  int? previewCacheWidth,
   String? extensionId,
 }) async {
   if (albumName.trim().isEmpty) {
@@ -400,6 +401,7 @@ Future<void> navigateToAlbum(
       albumId: albumId,
       albumName: albumName,
       coverUrl: coverUrl,
+      previewCacheWidth: previewCacheWidth,
       extensionId: extensionId,
       card: card,
     );
@@ -453,6 +455,9 @@ Future<void> navigateToAlbum(
       albumId: resolvedId,
       albumName: resolvedName,
       coverUrl: resolvedImage ?? coverUrl,
+      previewCacheWidth: resolvedImage == null || resolvedImage == coverUrl
+          ? previewCacheWidth
+          : null,
       extensionId: resolvedProviderId,
       card: card,
     );
@@ -587,6 +592,7 @@ void _pushAlbumScreen(
   required String albumId,
   required String albumName,
   String? coverUrl,
+  int? previewCacheWidth,
   String? extensionId,
   TappedCard? card,
 }) {
@@ -601,6 +607,7 @@ void _pushAlbumScreen(
             albumId: albumId,
             albumName: albumName,
             coverUrl: coverUrl,
+            previewCacheWidth: previewCacheWidth,
           )
         : AlbumScreen(
             albumId: albumId,

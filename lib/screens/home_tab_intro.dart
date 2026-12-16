@@ -1966,6 +1966,7 @@ class _HomeNewReleasesShelf extends StatelessWidget {
                 albumId: release.id,
                 artistName: release.artist,
                 coverUrl: release.coverUrl,
+                previewCacheWidth: cacheWidth,
                 extensionId: release.providerId,
               ),
             );
@@ -2618,6 +2619,7 @@ class _HomeTopPicksShelfState extends State<_HomeTopPicksShelf> {
             albumId: release.id,
             artistName: release.artist,
             coverUrl: release.coverUrl,
+            previewCacheWidth: MornyeAlbumPick.coverCacheWidth(context, width),
             extensionId: release.providerId,
           ),
           child: MornyeAlbumPick(
@@ -2631,15 +2633,22 @@ class _HomeTopPicksShelfState extends State<_HomeTopPicksShelf> {
       case _FeedAlbumPick(:final item):
         return _card(
           label: l10n.a11yOpenAlbum(item.name),
-          onTap: () => pushCardPage<void>(
-            context,
-            (_) => ExtensionAlbumScreen(
-              extensionId: item.providerId ?? '',
-              albumId: item.id,
-              albumName: item.name,
-              coverUrl: item.coverUrl,
-            ),
-          ),
+          onTap: () {
+            final previewWidth = MornyeAlbumPick.coverCacheWidth(
+              context,
+              width,
+            );
+            pushCardPage<void>(
+              context,
+              (_) => ExtensionAlbumScreen(
+                extensionId: item.providerId ?? '',
+                albumId: item.id,
+                albumName: item.name,
+                coverUrl: item.coverUrl,
+                previewCacheWidth: previewWidth,
+              ),
+            );
+          },
           child: MornyeAlbumPick(
             artUri: item.coverUrl,
             title: item.name,

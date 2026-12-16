@@ -6,8 +6,6 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/cover_palette.dart';
 import 'package:mornye/widgets/collection_scaffold.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:cached_network_image/cached_network_image.dart';
-import 'package:mornye/services/cover_cache_manager.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/track.dart';
 import 'package:mornye/providers/download_queue_provider.dart';
@@ -79,6 +77,11 @@ class AlbumScreen extends ConsumerStatefulWidget {
   final String albumId;
   final String albumName;
   final String? coverUrl;
+
+  /// The picture already shown by the card or loading header, kept until
+  /// the larger cover has a frame and as a fallback if it fails.
+  final Widget? coverPreview;
+
   final String? headerVideoUrl;
   final String? headerImageUrl;
   final List<String>? audioTraits;
@@ -93,6 +96,7 @@ class AlbumScreen extends ConsumerStatefulWidget {
     required this.albumId,
     required this.albumName,
     this.coverUrl,
+    this.coverPreview,
     this.headerVideoUrl,
     this.headerImageUrl,
     this.audioTraits,
@@ -597,27 +601,44 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
         : cacheWidth;
     final headerBgUrl =
         _headerImageUrl ?? widget.headerImageUrl ?? widget.coverUrl;
-    Widget headerBgImage() => headerBgUrl != null
-        ? CachedNetworkImage(
-            imageUrl: highResCoverUrl(headerBgUrl) ?? headerBgUrl,
-            fit: BoxFit.cover,
-            memCacheWidth: bgCacheWidth,
-            cacheManager: CoverCacheManager.instance,
-            placeholder: (_, _) => Container(color: colorScheme.surface),
-            errorWidget: (_, _, _) => Container(color: colorScheme.surface),
-          )
-        : Container(
-            color: colorScheme.surfaceContainerHighest,
-            child: Icon(
-              Icons.album,
-              size: 80,
-              color: colorScheme.onSurfaceVariant,
-            ),
-          );
+    final fullCoverUrl = highResCoverUrl(coverThumbUrl);
+    final fullHeaderUrl = headerBgUrl == coverThumbUrl
+        ? fullCoverUrl
+        : highResCoverUrl(headerBgUrl);
+
+    Widget missingCover(double iconSize) => ColoredBox(
+      color: colorScheme.surfaceContainerHighest,
+      child: Icon(
+        Icons.album,
+        size: iconSize,
+        color: colorScheme.onSurfaceVariant,
+      ),
+    );
+
+    Widget artwork(String url, int decodeWidth, {double? size}) =>
+        LocalOrNetworkCoverImage(
+          url: url,
+          width: size,
+          height: size,
+          networkCacheWidth: decodeWidth,
+          localCacheWidth: decodeWidth,
+          // A local file needs an explicit duration to show the preview
+          // until its first frame. Web images use the normal cover fade.
+          fadeInDuration: isHttpCoverUrl(url) ? null : Duration.zero,
+          placeholder: (_) =>
+              widget.coverPreview ??
+              (size == null
+                  ? ColoredBox(color: colorScheme.surface)
+                  : missingCover(48)),
+        );
+
+    final headerImage = fullHeaderUrl == null
+        ? missingCover(80)
+        : artwork(fullHeaderUrl, bgCacheWidth);
 
     final Widget background = hasMotion
-        ? MotionHeaderBanner(videoUrl: motionUrl, fallback: headerBgImage())
-        : headerBgImage();
+        ? MotionHeaderBanner(videoUrl: motionUrl, fallback: headerImage)
+        : headerImage;
 
     // A Mornye album centers its cover; an animated cover or a service's own
     // banner fills the top.
@@ -639,48 +660,22 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
       coverBuilder: showSquareCover
           ? (context, coverSize) => context.isMornye && hasMotion
                 ? background
-                : coverThumbUrl != null
+                : fullCoverUrl != null
                 ? CoverViewerTap(
-                    cover: highResCoverUrl(coverThumbUrl) ?? coverThumbUrl,
+                    cover: fullCoverUrl,
                     title: widget.albumName,
                     artist: artistName,
                     child: DownloadableCover(
-                      coverUrl: highResCoverUrl(coverThumbUrl) ?? coverThumbUrl,
+                      coverUrl: fullCoverUrl,
                       baseName: [
                         if (artistName != null && artistName.isNotEmpty)
                           artistName,
                         widget.albumName,
                       ].join(' - '),
-                      child: CachedNetworkImage(
-                        imageUrl:
-                            highResCoverUrl(coverThumbUrl) ?? coverThumbUrl,
-                        fit: BoxFit.cover,
-                        width: coverSize,
-                        height: coverSize,
-                        memCacheWidth: cacheWidth,
-                        cacheManager: CoverCacheManager.instance,
-                        placeholder: (_, _) => Container(
-                          color: colorScheme.surfaceContainerHighest,
-                        ),
-                        errorWidget: (_, _, _) => Container(
-                          color: colorScheme.surfaceContainerHighest,
-                          child: Icon(
-                            Icons.album,
-                            size: 48,
-                            color: colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ),
+                      child: artwork(fullCoverUrl, cacheWidth, size: coverSize),
                     ),
                   )
-                : Container(
-                    color: colorScheme.surfaceContainerHighest,
-                    child: Icon(
-                      Icons.album,
-                      size: 48,
-                      color: colorScheme.onSurfaceVariant,
-                    ),
-                  )
+                : missingCover(48)
           : null,
       subtitle: (artistName != null && artistName.isNotEmpty)
           // Built inside the header, so desktop reads its artwork scheme.

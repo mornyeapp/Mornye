@@ -35,6 +35,7 @@ import 'package:mornye/widgets/lazy_tab_view.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/mornye_context_menu.dart';
 
+import 'support/album_cover.dart';
 import 'support/empty_library_lyrics.dart';
 import 'support/tooltip_finder.dart';
 
@@ -668,6 +669,65 @@ void main() {
         inInclusiveRange(1, query.length - 1),
       );
     }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+  }
+
+  for (final featured in [false, true]) {
+    testWidgets(
+      'opening a feed album keeps the artwork (featured: $featured)',
+      (tester) async {
+        tester.view.physicalSize = const Size(780, 1840);
+        tester.view.devicePixelRatio = 2;
+        addTearDown(tester.view.reset);
+        await checkOpeningCover(
+          tester,
+          // At 390dp the square is 133dp and the editorial card is 342dp.
+          cacheWidth: featured ? 684 : 266,
+          open: (cover) async {
+            final extensions = _StartupExtensions();
+            final explore = _StartupExplore();
+            await _pumpStartupHome(
+              tester,
+              extensions,
+              explore,
+              mornye: false,
+              mode: HomeTabMode.search,
+            );
+            extensions.update(
+              const ExtensionState(
+                extensions: [_feedExtension],
+                isInitialized: true,
+              ),
+            );
+            await tester.pump();
+            explore.update(
+              ExploreState(
+                sections: [
+                  ExploreSection(
+                    uri: 'example:new',
+                    title: 'New',
+                    isFeatured: featured,
+                    items: [
+                      ExploreItem(
+                        id: 'a',
+                        uri: 'example:album:a',
+                        type: 'album',
+                        name: 'Example Album',
+                        artists: 'Example artist',
+                        providerId: 'example',
+                        coverUrl: cover,
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            );
+            await tester.pump();
+            await tester.pump(const Duration(seconds: 1));
+            await tester.tap(find.text('Example Album'));
+          },
+        );
+      },
+    );
   }
 
   testWidgets('Material desktop Search runs across a full screen window', (

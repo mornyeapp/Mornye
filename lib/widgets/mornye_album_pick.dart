@@ -39,6 +39,12 @@ class MornyeAlbumPick extends StatefulWidget {
   final String subtitle;
   final double width;
 
+  /// Share the card's decode with the album while its larger cover loads.
+  static int coverCacheWidth(BuildContext context, double width) {
+    final pixels = (width * MediaQuery.devicePixelRatioOf(context)).round();
+    return isDesktopPlatform ? ((pixels + 63) ~/ 64) * 64 : pixels;
+  }
+
   /// Where down the cover its soft copy starts to show, as a share of the
   /// cover's height. It hides the cover's last row.
   static const softStart = 0.8;
@@ -216,11 +222,7 @@ class _MornyeAlbumPickState extends State<MornyeAlbumPick>
   /// Asks for the cover again when the card's width in pixels changed; on
   /// desktop in 64 px steps, so a window drag does not decode every frame.
   void _resolveAtWidth() {
-    final rawWidth = (widget.width * MediaQuery.devicePixelRatioOf(context))
-        .round();
-    final cacheWidth = isDesktopPlatform
-        ? ((rawWidth + 63) ~/ 64) * 64
-        : rawWidth;
+    final cacheWidth = MornyeAlbumPick.coverCacheWidth(context, widget.width);
     if (cacheWidth == _cacheWidth) return;
     _cacheWidth = cacheWidth;
     _resolve();

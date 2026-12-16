@@ -178,7 +178,14 @@ extension _HomeTabExploreUI on _HomeTabState {
       button: true,
       label: context.l10n.a11yOpenItem(item.type, item.name),
       child: TvTapTarget(
-        onTap: () => _navigateToExploreItem(item, itemContext),
+        onTap: () => _navigateToExploreItem(
+          item,
+          itemContext,
+          previewCacheWidth: CachedCoverImage.cacheExtentForLogicalSize(
+            itemContext,
+            coverSize,
+          ),
+        ),
         child: SizedBox(
           width: cardSize,
           child: Padding(
@@ -317,8 +324,9 @@ extension _HomeTabExploreUI on _HomeTabState {
 
   void _navigateToExploreItem(
     ExploreItem item,
-    BuildContext itemContext,
-  ) async {
+    BuildContext itemContext, {
+    int? previewCacheWidth,
+  }) async {
     final extensionId = _providerIdForExploreItem(item);
 
     switch (item.type) {
@@ -337,6 +345,7 @@ extension _HomeTabExploreUI on _HomeTabState {
             albumId: item.id,
             albumName: item.name,
             coverUrl: item.coverUrl,
+            previewCacheWidth: previewCacheWidth,
           ),
         );
         return;
@@ -880,7 +889,7 @@ class _ExploreSectionPage extends StatelessWidget {
   final double itemExtent;
   final double itemHeight;
   final Widget Function(BuildContext context, ExploreItem item) itemBuilder;
-  final void Function(ExploreItem item, BuildContext itemContext) onOpen;
+  final ExploreItemTap onOpen;
 
   static const double _gap = 24;
 
@@ -903,11 +912,19 @@ class _ExploreSectionPage extends StatelessWidget {
     final colorScheme = theme.colorScheme;
     final radius = BorderRadius.circular(context.tokens.radiusThumb);
     final cover = item.coverUrl;
+    final thumbSize = width * 0.16;
     final description = item.description?.trim() ?? '';
     return Builder(
       builder: (itemContext) => InkWell(
         borderRadius: radius,
-        onTap: () => onOpen(item, itemContext),
+        onTap: () => onOpen(
+          item,
+          itemContext,
+          previewCacheWidth: CachedCoverImage.cacheExtentForLogicalSize(
+            itemContext,
+            cover == item.featuredCoverUrl ? width : thumbSize,
+          ),
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -986,8 +1003,8 @@ class _ExploreSectionPage extends StatelessWidget {
                             const SizedBox(width: 12),
                             CachedCoverImage(
                               imageUrl: cover,
-                              width: width * 0.16,
-                              height: width * 0.16,
+                              width: thumbSize,
+                              height: thumbSize,
                               borderRadius: radius,
                             ),
                           ],
