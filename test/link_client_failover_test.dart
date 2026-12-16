@@ -433,6 +433,29 @@ void main() {
     });
   });
 
+  group('LAN recheck timer', () {
+    test('stops while paused and after dispose', () {
+      _fake((async) {
+        final network = _Network()..answering.add(_publicHost);
+        final session = _session(network, _record(publicAddress: _public))
+          ..start();
+        async.elapse(LinkClientSession.defaultLanTimeout);
+        expect(session.activeOrigin, Uri.parse(_public));
+        final probes = network.probes.length;
+
+        session.pause();
+        async.elapse(LinkClientSession.defaultLanRecheckInterval * 3);
+        expect(network.probes, hasLength(probes));
+        expect(async.periodicTimerCount, 0);
+
+        unawaited(session.dispose());
+        async.flushMicrotasks();
+        expect(async.pendingTimers, isEmpty);
+        return session;
+      });
+    });
+  });
+
   group('working links', () {
     test('a slow LAN answer does not drop a link that works', () {
       _fake((async) {

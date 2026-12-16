@@ -126,6 +126,28 @@ HttpClient _fixtureTrustedClient(Uri origin) => HttpClient()
       sha256.convert(certificate.der).toString() ==
           _fixtureCertificateFingerprint();
 
+/// [linkProbeInfo] with a future for how the first check ended, which can
+/// be after the LAN connected.
+(LinkInfoProbe, Future<Object>) _watchedProbe() {
+  final ended = Completer<Object>();
+  Future<LinkProbedInfo> probe(
+    Uri origin,
+    HttpClient client,
+    Duration timeout,
+  ) async {
+    try {
+      final result = await linkProbeInfo(origin, client, timeout);
+      if (!ended.isCompleted) ended.complete(result);
+      return result;
+    } on Object catch (error) {
+      if (!ended.isCompleted) ended.complete(error);
+      rethrow;
+    }
+  }
+
+  return (probe, ended.future.timeout(const Duration(seconds: 10)));
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   HttpOverrides.global = null;
@@ -227,12 +249,14 @@ void main() {
         addTearDown(() => server.close(force: true));
         final accesses = <Uri>[];
         final socketUris = <Uri>[];
+        final (probe, probed) = _watchedProbe();
         final session = LinkClientSession(
           server: _record(publicAddress: 'https://127.0.0.1:${server.port}'),
           apiKey: 'secret-key',
           device: _device,
           httpClient: (_) => HttpClient(),
           ensureAccess: (uri) async => accesses.add(uri),
+          probeInfo: probe,
           connectSocket: (uri, _, _) async {
             socketUris.add(uri);
             return _Socket('server-1');
@@ -244,6 +268,9 @@ void main() {
         await session.connectionStates.firstWhere(
           (state) => state == LinkConnectionState.connected,
         );
+        // The LAN connects first; judge the public check once it ended.
+        expect(await probed, isA<TlsException>());
+        await pumpEventQueue();
 
         expect(paths, isEmpty);
         expect(authorization, isEmpty);
@@ -252,16 +279,24 @@ void main() {
           socketUris.single.toString(),
           'wss://192.0.2.10:47710$linkSocketPath',
         );
+        expect(session.activeOrigin, Uri.parse(_record().address));
+        expect(session.server.publicAddressInvalid, isFalse);
       },
     );
 
     test(
       'falls back to LAN when the public certificate hostname mismatches',
       () async {
-        final server = await _secureHost();
+        final paths = <String>[];
+        final authorization = <String?>[];
+        final server = await _secureHost(
+          paths: paths,
+          authorization: authorization,
+        );
         addTearDown(() => server.close(force: true));
         final accesses = <Uri>[];
         final socketUris = <Uri>[];
+        final (probe, probed) = _watchedProbe();
         final session = LinkClientSession(
           server: _record(publicAddress: 'https://localhost:${server.port}'),
           apiKey: 'secret-key',
@@ -269,6 +304,7 @@ void main() {
           publicHttpClient: _fixtureTrustedClient,
           httpClient: (_) => HttpClient(),
           ensureAccess: (uri) async => accesses.add(uri),
+          probeInfo: probe,
           connectSocket: (uri, _, _) async {
             socketUris.add(uri);
             return _Socket('server-1');
@@ -280,7 +316,14 @@ void main() {
         await session.connectionStates.firstWhere(
           (state) => state == LinkConnectionState.connected,
         );
+        // The LAN connects first; judge the public check once it ended.
+        expect(await probed, isA<TlsException>());
+        await pumpEventQueue();
 
+        expect(paths, isEmpty);
+        expect(authorization, isEmpty);
+        expect(session.activeOrigin, Uri.parse(_record().address));
+        expect(session.server.publicAddressInvalid, isFalse);
         expect(accesses, isEmpty);
         expect(
           socketUris.single.toString(),
