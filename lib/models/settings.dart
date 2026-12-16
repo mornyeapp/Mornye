@@ -8,6 +8,7 @@ import 'package:mornye/utils/artist_utils.dart';
 
 part 'settings.g.dart';
 
+/// 'default', 'fullscreen' or 'vinyl' when chosen, else empty for the app
 enum StartupTab { home, search, library, radio }
 
 /// A saved Home layout, or the shipped one when there is none to read.
@@ -23,7 +24,9 @@ LibraryLayout libraryLayoutFromJson(Object? value) => value is Map
 /// 'default' (a card) or 'fullscreen' once chosen, else empty for the app
 /// style's own ([AppSettings.playerCoverStyleFor]).
 String playerCoverStyleFromJson(Object? value) =>
-    value == 'default' || value == 'fullscreen' ? value as String : '';
+    value == 'default' || value == 'fullscreen' || value == 'vinyl'
+    ? value as String
+    : '';
 
 /// How far up a full screen cover its fade reaches: 'short', 'medium' or
 /// 'long'.
@@ -386,6 +389,7 @@ class AppSettings {
   @JsonKey(fromJson: musicHapticsLevelFromJson)
   final double musicHapticsStrength;
   @JsonKey(fromJson: playerCoverStyleFromJson)
+  final String playerCoverStyle; // 'default', 'fullscreen', 'vinyl' or ''
   final String playerCoverStyle; // 'default' (card), 'fullscreen' or ''
   @JsonKey(fromJson: playerCoverFadeFromJson)
   final String playerCoverFade; // 'short', 'medium' or 'long'
@@ -912,6 +916,12 @@ class AppSettings {
     'prefer_best_timing': lyricsPreferBestTiming,
   };
 
+  /// The chosen cover art style, limited to Mornye for vinyl.
+  String playerCoverStyleFor({required bool mornye}) {
+    if (playerCoverStyle == 'vinyl') return mornye ? 'vinyl' : 'fullscreen';
+    if (playerCoverStyle.isNotEmpty) return playerCoverStyle;
+    return mornye ? 'default' : 'fullscreen';
+  }
   /// Whether this app plays the music. With another app chosen, settings
   /// that only shape the built-in player are hidden.
   bool get usesBuiltInPlayer => playerMode == 'internal';

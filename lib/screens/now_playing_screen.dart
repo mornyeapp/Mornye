@@ -437,11 +437,11 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
     }
     final mediaItem = ref.watch(currentMediaItemProvider).value;
     final mornye = context.isMornye;
-    final fullScreenCover = ref.watch(
-      settingsProvider.select(
-        (s) => s.playerCoverStyleFor(mornye: mornye) == 'fullscreen',
-      ),
+    final coverStyle = ref.watch(
+      settingsProvider.select((s) => s.playerCoverStyleFor(mornye: mornye)),
     );
+    final fullScreenCover = coverStyle == 'fullscreen';
+    final vinylCover = coverStyle == 'vinyl';
     final coverFade = ref.watch(
       settingsProvider.select((s) => s.playerCoverFade),
     );
@@ -455,6 +455,7 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
               context,
               mediaItem,
               fullScreenCover: fullScreenCover,
+              vinylCover: vinylCover,
               coverFade: coverFade,
               wholeCover: wholeCover,
             )
@@ -470,6 +471,7 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
                   context,
                   mediaItem,
                   fullScreenCover: fullScreenCover,
+                  vinylCover: vinylCover,
                   coverFade: coverFade,
                   wholeCover: wholeCover,
                 ),
@@ -482,6 +484,10 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
     BuildContext context,
     MediaItem? mediaItem, {
     required bool fullScreenCover,
+    required bool vinylCover,
+  }) {
+    final mornye = context.isMornye;
+    final playing = ref.watch(playbackStateProvider).value?.playing == true;
     required String coverFade,
     required bool wholeCover,
   }) {
@@ -513,6 +519,34 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
     final materialBackdrop =
         !mornye && fullScreenCover && !playerShort(MediaQuery.sizeOf(context));
     // Two-pane landscape keeps its side-by-side cover over the blurred surface.
+    final materialFullScreen =
+        materialBackdrop &&
+        MediaQuery.orientationOf(context) == Orientation.portrait;
+    // Material plays motion artwork only as the full-screen cover; the card
+    // cover stays still.
+    final motionState =
+        !vinylCover &&
+            (mornye || materialFullScreen) &&
+            ref.watch(settingsProvider.select((s) => s.motionArtworkEnabled)) &&
+            !MediaQuery.disableAnimationsOf(context)
+        ? ref.watch(
+            songMotionArtworkProvider((
+              album: mediaItem.album ?? '',
+              artist: mediaItem.artist ?? '',
+              source: source,
+            )),
+          )
+        : null;
+    // A new song looks up its artwork for a few frames. The outgoing motion
+    // cover keeps its layout meanwhile, so the gradient and its fade do not
+    // drop to the still cover's layout and come back.
+    final lookingUp =
+        motionState != null && motionState.isLoading && !motionState.hasValue;
+    final resolvedMotion = lookingUp ? _shownMotionArtwork : motionState?.value;
+    _shownMotionArtwork = resolvedMotion;
+    final motionArtwork = resolvedMotion?.source == _failedMotionSource
+        ? null
+        : resolvedMotion;
     final materialFullScreen = materialBackdrop && !_twoPane;
     final motionSong = (
       album: mediaItem.album ?? '',
@@ -541,6 +575,7 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
     // Motion artwork is always full-bleed in Mornye; still covers follow the
     // cover style setting through the same layout, as a square video would.
     final fullBleed =
+        mornye && !vinylCover && (motionArtwork != null || fullScreenCover);
         mornye && !_short && (motionArtwork != null || fullScreenCover);
     final screen = MediaQuery.sizeOf(context);
     // A still cover is cropped at the sides to reach down to the title, as
@@ -615,6 +650,8 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
     // gradient and shade change on; cut in, it sits on the old ones.
     Widget artwork({bool onPage = true}) => MornyePlayerArtwork(
       mediaItem: mediaItem,
+      vinyl: vinylCover,
+      playing: playing,
       videoUrl: motionArtwork?.source,
       resolvingVideo: motion.resolving,
       crossfade: onPage ? mornyePlayerPanelMotion(context) : null,

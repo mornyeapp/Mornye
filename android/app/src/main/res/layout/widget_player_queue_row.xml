@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/player_widget_queue_row" android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:gravity="center_vertical" android:minHeight="32dp" android:orientation="vertical" android:paddingStart="4dp" android:paddingEnd="4dp">
+    <TextView android:id="@+id/player_widget_queue_title" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:ellipsize="end" android:fontFamily="sans-serif-medium" android:singleLine="true" android:textColor="@color/widgetTextPrimary" android:textSize="12sp" />
+    <TextView android:id="@+id/player_widget_queue_artist" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:ellipsize="end" android:singleLine="true" android:textColor="@color/widgetTextSecondary" android:textSize="10sp" />
+</LinearLayout>

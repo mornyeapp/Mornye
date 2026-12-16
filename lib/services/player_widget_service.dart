@@ -68,14 +68,18 @@ class PlayerWidgetService {
       }
       if (call.method != 'command' || call.arguments is! String) return false;
       final command = call.arguments as String;
+      final queueIndex = command.startsWith('queue:')
+          ? int.tryParse(command.substring('queue:'.length))
+          : null;
       if (!const {
-        'play',
-        'pause',
-        'toggle',
-        'next',
-        'previous',
-        'open',
-      }.contains(command)) {
+            'play',
+            'pause',
+            'toggle',
+            'next',
+            'previous',
+            'open',
+          }.contains(command) &&
+          (queueIndex == null || queueIndex < 0)) {
         return false;
       }
       final operation = _commands.then((_) async {
@@ -171,6 +175,7 @@ class PlayerWidgetService {
           )
           .listen((_) => unawaited(publish())),
     );
+    _subscriptions.add(handler.queue.listen((_) => unawaited(publish())));
   }
 
   Future<void> _updateArtwork(Uri? uri, int generation) async {
@@ -193,6 +198,14 @@ class PlayerWidgetService {
     if (handler == null) return Future.value();
     final item = handler.mediaItem.value;
     final state = handler.playbackState.value;
+    final queue = <Map<String, String>>[];
+    for (final queueItem in handler.queue.value.take(50)) {
+      queue.add({
+        'id': queueItem.id,
+        'title': queueItem.title,
+        'artist': queueItem.artist ?? '',
+      });
+    }
     final lyric = item == null ? null : _lyricLine.value;
     final payload = <String, Object?>{
       'id': item?.id ?? '',
@@ -214,6 +227,7 @@ class PlayerWidgetService {
       'canNext': state.controls.any(
         (control) => control.action == MediaAction.skipToNext,
       ),
+      'queue': queue,
       'artworkKey': _artwork == null ? '' : _artUri.toString(),
       'background': _artwork?.background ?? 0xff292433,
     };

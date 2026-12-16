@@ -171,6 +171,13 @@ from the upstream package are not vendored.
   views see the window (owner-approved). The app's queue-platform test covers
   mapping, mutations, pending sends, codec size and platform scope;
   `QueueItemIndexTest.java` covers native and legacy ID handling.
+- Android: interpret rapid presses of a headset's single multifunction button
+  (`HEADSETHOOK` or the Android-rerouted `MEDIA_PLAY_PAUSE`) as transport
+  gestures. One press toggles play/pause after Android's 300 ms multi-click
+  window, two presses skip forward and three or more skip back. Dedicated
+  next/previous keys still dispatch immediately, and a pending gesture is
+  discarded when the media session is released. `HeadsetClickTrackerTest.java`
+  covers the gesture mapping.
 - Dart: on Android, `_observeQueue` holds back a queue whose window has the
   same start, length and entries as the last send except for the `artUri`
   or `extras` of some entries (same id and other fields; `rating` by

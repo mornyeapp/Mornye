@@ -648,6 +648,14 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
                         .setSkipBackSeconds,
                   ),
                 ),
+                if (context.isMornye)
+                  (
+                    'vinyl',
+                    Icons.album_outlined,
+                    context.l10n.playerCoverStyleVinyl,
+                    context.l10n.playerCoverStyleVinylDescription,
+                  ),
+              ])
                 SettingsItem(
                   icon: Icons.forward_30,
                   title: context.l10n.settingsSkipForward,

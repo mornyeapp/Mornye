@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Scrollable upcoming tracks with the player controls kept above the list. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/player_widget_root" android:layout_width="match_parent" android:layout_height="match_parent">
+    <ImageView android:id="@+id/player_widget_background" android:layout_width="match_parent" android:layout_height="match_parent"
+        android:scaleType="fitXY" android:src="@drawable/widget_shape_container" android:tint="@color/widgetBackground" android:importantForAccessibility="no" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:padding="10dp">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="44dp" android:gravity="center_vertical" android:orientation="horizontal">
+            <ImageView android:id="@+id/player_widget_art" android:layout_width="40dp" android:layout_height="40dp"
+                android:scaleType="fitCenter" android:src="@drawable/widget_art_placeholder" android:importantForAccessibility="no" />
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="10dp" android:orientation="vertical">
+                <TextView android:id="@+id/player_widget_title" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:ellipsize="end" android:fontFamily="sans-serif-medium" android:includeFontPadding="false" android:singleLine="true"
+                    android:text="@string/player_widget_name" android:textColor="@color/widgetTextPrimary" android:textSize="15sp" android:textStyle="bold" />
+                <TextView android:id="@+id/player_widget_artist" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:ellipsize="end" android:fontFamily="sans-serif" android:singleLine="true"
+                    android:text="@string/player_widget_empty" android:textColor="@color/widgetTextSecondary" android:textSize="12sp" />
+            </LinearLayout>
+        </LinearLayout>
+        <include layout="@layout/widget_player_controls" android:layout_width="match_parent" android:layout_height="40dp" android:layout_marginTop="4dp" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="3dp"
+            android:fontFamily="sans-serif-medium" android:text="@string/player_widget_up_next" android:textColor="@color/widgetTextSecondary" android:textSize="11sp" />
+        <ListView android:id="@+id/player_widget_queue" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+            android:divider="@android:color/transparent" android:dividerHeight="2dp" android:scrollbars="none" />
+        <TextView android:id="@+id/player_widget_queue_empty" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+            android:gravity="center_vertical" android:text="@string/player_widget_queue_empty" android:textColor="@color/widgetTextSecondary" android:textSize="12sp" />
+    </LinearLayout>
+</FrameLayout>

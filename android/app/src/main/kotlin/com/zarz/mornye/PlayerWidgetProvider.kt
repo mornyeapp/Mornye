@@ -13,8 +13,10 @@ import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Shader
+import android.net.Uri
 import android.os.Bundle
 import android.os.Build
 import android.os.Handler
@@ -67,7 +69,14 @@ class PlayerWidgetProvider : AppWidgetProvider() {
 
     override fun onDeleted(context: Context, ids: IntArray) {
         val editor = preferences(context).edit()
-        ids.forEach { editor.remove("theme_$it").remove("artist_$it") }
+        ids.forEach {
+            editor.remove("theme_$it")
+                .remove("artist_$it")
+                .remove("style_$it")
+                .remove("opacity_$it")
+                .remove("queue_$it")
+                .remove("layout_version_$it")
+        }
         editor.apply()
         val count = AppWidgetManager.getInstance(context)
             .getAppWidgetIds(ComponentName(context, PlayerWidgetProvider::class.java))
@@ -78,8 +87,12 @@ class PlayerWidgetProvider : AppWidgetProvider() {
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
         if (intent.action != ACTION) return
-        val command = intent.getStringExtra(COMMAND) ?: return
-        if (command !in setOf("toggle", "next", "previous")) return
+        val rawCommand = intent.getStringExtra(COMMAND) ?: return
+        val queueIndex = intent.getIntExtra(QUEUE_INDEX, -1)
+        val command = if (rawCommand == "queue_item" && queueIndex >= 0) {
+            "queue:$queueIndex"
+        } else rawCommand
+        if (command !in setOf("toggle", "next", "previous") && !command.startsWith("queue:")) return
         val pending = goAsync()
         if (!PlayerWidgetBridge.command(command) { pending.finish() }) {
             // A killed process has no audio engine. A widget click may launch
@@ -106,6 +119,7 @@ class PlayerWidgetProvider : AppWidgetProvider() {
     companion object {
         const val ACTION = "com.zarz.mornye.PLAYER_WIDGET_ACTION"
         const val COMMAND = "player_widget_command"
+        const val QUEUE_INDEX = "player_widget_queue_index"
         private const val DISABLED_ALPHA = 0.38f
         // One thread renders every widget update, so an older frame never lands last.
         internal val widgetExecutor = Executors.newSingleThreadExecutor { runnable ->
@@ -133,18 +147,25 @@ class PlayerWidgetProvider : AppWidgetProvider() {
             val state = stateOverride ?: state(context)
             val cover = cover(context, state)
             for (id in widgets) {
+                // Move untouched defaults to Vinyl once; preserve an explicit CD choice.
+                if (prefs.getInt("layout_version_$id", 0) < 2) {
+                    val savedStyle = prefs.getString("style_$id", null)
+                    val editor = prefs.edit().putInt("layout_version_$id", 2)
+                    if (savedStyle == null || savedStyle == "standard") editor.putString("style_$id", "vinyl")
+                    editor.apply()
+                }
                 val options = manager.getAppWidgetOptions(id)
                 val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 280)
                 val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 150)
-                val created = mutableListOf<Bitmap>()
-                val views = render(
-                    context, state, cover, prefs.getString("theme_$id", "artwork"),
-                    prefs.getBoolean("artist_$id", true), width, height,
-                    ownedBitmaps = created,
-                )
-                manager.updateAppWidget(id, views)
-                for (bmp in created) {
-                    if (bmp !== cover && !bmp.isRecycled) bmp.recycle()
+                manager.updateAppWidget(id, render(
+                    context, id, state, cover, prefs.getString("theme_$id", "artwork"),
+                    prefs.getString("style_$id", "vinyl") ?: "vinyl",
+                    prefs.getInt("opacity_$id", 100),
+                    prefs.getBoolean("artist_$id", true),
+                    prefs.getBoolean("queue_$id", false), width, height,
+                ))
+                if (prefs.getBoolean("queue_$id", false)) {
+                    manager.notifyAppWidgetViewDataChanged(id, R.id.player_widget_queue)
                 }
             }
             cover?.recycle()
@@ -198,6 +219,9 @@ class PlayerWidgetProvider : AppWidgetProvider() {
 
         /** Builds one widget instance; the configuration screen reuses it as a live preview. */
         fun render(
+            context: Context, widgetId: Int, state: JSONObject, cover: Bitmap?, theme: String?,
+            style: String, opacity: Int, showArtist: Boolean, showQueue: Boolean,
+            width: Int, height: Int,
             context: Context, state: JSONObject, cover: Bitmap?, theme: String?,
             showArtist: Boolean, width: Int, height: Int,
             ownedBitmaps: MutableList<Bitmap>? = null,
@@ -208,17 +232,31 @@ class PlayerWidgetProvider : AppWidgetProvider() {
             val corner = if (Build.VERSION.SDK_INT >= 31) {
                 context.resources.getDimension(android.R.dimen.system_app_widget_background_radius)
             } else 28 * density
-            val compact = isCompact(width, height)
-            val views = RemoteViews(context.packageName, layout(width, height))
+            // Reserve the one-button layouts for genuinely narrow or short widget bounds.
+            val wide = width >= 340 && height < 240
+            val compact = width < 200 || height < 130
+            val layout = when {
+                showQueue -> R.layout.widget_player_queue
+                style in setOf("cd", "vinyl") && compact -> R.layout.widget_player_cd_compact
+                style in setOf("cd", "vinyl") -> R.layout.widget_player_cd
+                wide -> R.layout.widget_player_wide
+                compact -> R.layout.widget_player_compact
+                else -> R.layout.widget_player
+            }
+            val views = RemoteViews(context.packageName, layout)
             val colors = palette(context, theme, seed(state))
             views.setInt(R.id.player_widget_background, "setColorFilter", colors.container)
-            setText(context, views, state)
+            views.setInt(R.id.player_widget_background, "setImageAlpha", (opacity.coerceIn(0, 100) * 255) / 100)
+            views.setTextViewText(R.id.player_widget_title, state.optString("title").ifEmpty { context.getString(R.string.player_widget_name) })
+            views.setTextViewText(R.id.player_widget_artist, if (active) state.optString("artist") else context.getString(R.string.player_widget_empty))
             views.setViewVisibility(R.id.player_widget_artist, if (showArtist) View.VISIBLE else View.GONE)
             // Over a full-bleed cover the text sits on a dark scrim.
-            val overCover = compact && cover != null
+            val overCover = compact && !showQueue && style !in setOf("cd", "vinyl") && cover != null
             views.setTextColor(R.id.player_widget_title, if (overCover) Color.WHITE else colors.onContainer)
             views.setTextColor(R.id.player_widget_artist, if (overCover) 0xd9ffffff.toInt() else colors.onContainerVariant)
-            val artBitmap = when {
+            views.setImageViewBitmap(R.id.player_widget_art, when {
+                style == "cd" -> cdCover(cover, colors)
+                style == "vinyl" -> vinylCover(cover, colors)
                 compact -> filledCover(context, cover, width, height, density, corner, colors)
                 cover != null -> roundedCover(cover)
                 else -> placeholder(context, colors)
@@ -255,11 +293,27 @@ class PlayerWidgetProvider : AppWidgetProvider() {
             views.setImageViewResource(R.id.player_widget_play_shape, if (playing) R.drawable.widget_shape_squircle else R.drawable.widget_shape_pill)
             bind(R.id.player_widget_play, R.id.player_widget_play_shape, R.id.player_widget_play_icon,
                 if (playing) R.drawable.ic_widget_pause else R.drawable.ic_widget_play, colors.primary, colors.onPrimary, "toggle")
-            if (!compact) {
+            if (!compact || showQueue || style in setOf("cd", "vinyl")) {
                 bind(R.id.player_widget_previous, R.id.player_widget_previous_shape, R.id.player_widget_previous_icon,
                     R.drawable.ic_widget_previous, colors.tonal, colors.onTonal, "previous")
                 bind(R.id.player_widget_next, R.id.player_widget_next_shape, R.id.player_widget_next_icon,
                     R.drawable.ic_widget_next, colors.tonal, colors.onTonal, "next")
+            }
+            if (showQueue) {
+                val adapter = Intent(context, PlayerWidgetQueueService::class.java).apply {
+                    putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
+                    data = Uri.parse("${context.packageName}://player-widget-queue/$widgetId")
+                }
+                views.setRemoteAdapter(R.id.player_widget_queue, adapter)
+                views.setEmptyView(R.id.player_widget_queue, R.id.player_widget_queue_empty)
+                val template = PendingIntent.getBroadcast(
+                    context, 8300 + widgetId,
+                    Intent(context, PlayerWidgetProvider::class.java)
+                        .setAction(ACTION)
+                        .putExtra(COMMAND, "queue_item"),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
+                )
+                views.setPendingIntentTemplate(R.id.player_widget_queue, template)
             }
             views.setContentDescription(R.id.player_widget_play, context.getString(if (playing) R.string.player_widget_pause else R.string.player_widget_play))
             views.setOnClickPendingIntent(R.id.player_widget_root, launchIntent(context, "open"))
@@ -340,6 +394,147 @@ class PlayerWidgetProvider : AppWidgetProvider() {
                 shader = BitmapShader(scaled, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
             })
             if (scaled !== source) scaled.recycle()
+            return result
+        }
+
+        /** A static CD-inspired layout: reflective disc rings around the album cover. */
+        private fun cdCover(source: Bitmap?, colors: Palette): Bitmap {
+            val size = 384
+            val result = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(result)
+            val center = size / 2f
+            val outer = center - 4f
+            canvas.drawCircle(center, center, outer, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = LinearGradient(0f, 0f, size.toFloat(), size.toFloat(),
+                    intArrayOf(0xfff4f3f7.toInt(), 0xff777982.toInt(), 0xffe4e2e8.toInt(), 0xff575a63.toInt()),
+                    null, Shader.TileMode.CLAMP)
+            })
+            for (radius in listOf(outer * 0.88f, outer * 0.83f, outer * 0.77f)) {
+                canvas.drawCircle(center, center, radius, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.WHITE
+                    alpha = if (radius > outer * 0.85f) 36 else 20
+                    style = Paint.Style.STROKE
+                    strokeWidth = 2f
+                })
+            }
+            val label = outer * 0.54f
+            val scaled = source?.let { Bitmap.createScaledBitmap(it, 192, 192, true) }
+            val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = colors.tonal
+                shader = scaled?.let { BitmapShader(it, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP) }
+            }
+            canvas.drawCircle(center, center, label, labelPaint)
+            scaled?.recycle()
+            canvas.drawCircle(center, center, label * 0.16f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xff30323a.toInt() })
+            canvas.drawCircle(center, center, label * 0.07f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xffd8d9de.toInt() })
+            return result
+        }
+
+        /** A static grooved record with album art on its center label. */
+        private fun vinylCover(source: Bitmap?, colors: Palette): Bitmap {
+            val size = 384
+            val result = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(result)
+            val center = size / 2f
+            val outer = center - 4f
+            val discPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = android.graphics.RadialGradient(
+                    center,
+                    center,
+                    outer,
+                    intArrayOf(0xff303238.toInt(), 0xff17191d.toInt(), 0xff08090b.toInt()),
+                    floatArrayOf(0f, 0.62f, 1f),
+                    Shader.TileMode.CLAMP,
+                )
+            }
+            canvas.drawCircle(center, center, outer, discPaint)
+            for (index in 0 until 28) {
+                val fraction = index / 27f
+                val radius = outer * (0.55f + fraction * 0.41f)
+                canvas.drawCircle(center, center, radius, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.WHITE
+                    alpha = if (index % 2 == 0) 30 else 12
+                    style = Paint.Style.STROKE
+                    strokeWidth = 1.5f
+                })
+            }
+            canvas.drawCircle(center, center, outer * 0.985f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = 0x553f4249
+                style = Paint.Style.STROKE
+                strokeWidth = 3f
+            })
+
+            val labelRadius = outer * 0.48f
+            canvas.drawCircle(center, center, labelRadius + 3f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = colors.primary
+                style = Paint.Style.STROKE
+                strokeWidth = 3f
+            })
+            val scaled = source?.let { bitmap ->
+                val cropSide = minOf(bitmap.width, bitmap.height)
+                val cropped = Bitmap.createBitmap(
+                    bitmap,
+                    (bitmap.width - cropSide) / 2,
+                    (bitmap.height - cropSide) / 2,
+                    cropSide,
+                    cropSide,
+                )
+                val resized = Bitmap.createScaledBitmap(cropped, 192, 192, true)
+                if (cropped !== bitmap && cropped !== resized) cropped.recycle()
+                resized
+            }
+            val labelShader = scaled?.let { bitmap ->
+                BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
+                    setLocalMatrix(
+                        Matrix().apply {
+                            setTranslate(
+                                center - bitmap.width / 2f,
+                                center - bitmap.height / 2f,
+                            )
+                        },
+                    )
+                }
+            }
+            val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+                color = colors.tonal
+                shader = labelShader
+            }
+            canvas.drawCircle(center, center, labelRadius, labelPaint)
+            if (scaled !== source) scaled?.recycle()
+
+            val pivotX = size * 0.83f
+            val pivotY = size * 0.14f
+            val arm = android.graphics.Path().apply {
+                moveTo(pivotX, pivotY)
+                lineTo(size * 0.79f, size * 0.22f)
+                lineTo(size * 0.68f, size * 0.34f)
+            }
+            canvas.drawPath(arm, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = 0xff08090b.toInt()
+                style = Paint.Style.STROKE
+                strokeWidth = 12f
+                strokeCap = Paint.Cap.ROUND
+                strokeJoin = Paint.Join.ROUND
+            })
+            canvas.drawPath(arm, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = 0xffd5d4d0.toInt()
+                style = Paint.Style.STROKE
+                strokeWidth = 5f
+                strokeCap = Paint.Cap.ROUND
+                strokeJoin = Paint.Join.ROUND
+            })
+            canvas.drawCircle(pivotX, pivotY, 13f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = 0xff34373d.toInt()
+            })
+            canvas.drawCircle(pivotX, pivotY, 7f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = 0xffe0ddd6.toInt()
+            })
+            canvas.drawCircle(size * 0.68f, size * 0.34f, 5f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = 0xffeee6d9.toInt()
+            })
+            canvas.drawCircle(center, center, labelRadius * 0.07f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = 0xffe2e0dc.toInt()
+            })
             return result
         }
 
