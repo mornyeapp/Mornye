@@ -32,6 +32,19 @@ fn split_artist_credits_recognize_variants_without_splitting_band_words() {
     assert_eq!(split_artists("R&B, Malcolm X"), vec!["R&B", "Malcolm X"]);
     assert_eq!(split_artists("One & Two"), vec!["One", "Two"]);
     assert_eq!(
+        split_artists("Earth, Wind & Fire feat. 50 Cent & Mumford & Sons"),
+        vec!["Earth, Wind & Fire", "50 Cent", "Mumford & Sons"]
+    );
+    assert_eq!(
+        split_artists("Tyler, The Creator, U2"),
+        vec!["Tyler, The Creator", "U2"]
+    );
+    assert_eq!(
+        split_artists("Simon & Garfunkelish"),
+        vec!["Simon", "Garfunkelish"]
+    );
+    assert_eq!(split_artists("AC/DC / Jay-Z"), vec!["AC/DC / Jay-Z"]);
+    assert_eq!(
         split_artists("One Featured Two; Three"),
         vec!["One", "Two", "Three"]
     );
@@ -51,6 +64,12 @@ fn primary_artist_uses_the_shared_separator_set() {
     for (input, expected) in [
         ("Above & Beyond & Guest", "Above & Beyond"),
         ("Simon & Garfunkel", "Simon & Garfunkel"),
+        ("Earth, Wind & Fire feat. Guest", "Earth, Wind & Fire"),
+        (
+            "Crosby, Stills, Nash & Young",
+            "Crosby, Stills, Nash & Young",
+        ),
+        ("Mumford & Sons, Guest", "Mumford & Sons"),
         ("R&B", "R&B"),
         ("Calle 24, Chino Pacas", "Calle 24"),
         ("Calle 24 & Chino Pacas", "Calle 24"),

@@ -9,38 +9,94 @@ pub(super) fn primary_artist_mode(mode: &str) -> bool {
     mode.trim().eq_ignore_ascii_case("primary")
 }
 
-fn artist_credits(value: &str) -> impl Iterator<Item = String> + '_ {
-    static SEPARATOR: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r"(?i)\s*[,;]\s*|\s+x\s+|\s+(?:feat(?:uring|ured|ure)?|ft|with)\.?(?:\s+|$)")
-            .unwrap()
+/// Group names that hold a separator, kept whole when a credit names one
+/// completely. Flat provider credits have no artist IDs. Keep in sync with
+/// artist_utils.dart and NativeFinalizationPolicy.kt.
+const ARTIST_GROUP_NAMES: &[&str] = &[
+    "Above & Beyond",
+    "Belle & Sebastian",
+    "Blood, Sweat & Tears",
+    "Brooks & Dunn",
+    "Chase & Status",
+    "Crosby, Stills & Nash",
+    "Crosby, Stills, Nash & Young",
+    "Daryl Hall & John Oates",
+    "Earth, Wind & Fire",
+    "Echo & the Bunnymen",
+    "Emerson, Lake & Palmer",
+    "Hall & Oates",
+    "Iron & Wine",
+    "Kool & the Gang",
+    "Mumford & Sons",
+    "Peter, Paul and Mary",
+    "Peter, Paul & Mary",
+    "Sam & Dave",
+    "Simon & Garfunkel",
+    "Sly & the Family Stone",
+    "Tyler, the Creator",
+];
+
+/// Same separators as artist_utils.dart and NativeFinalizationPolicy.kt.
+static SEPARATOR: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"(?i)\s*[,;\x00]\s*|\s+&\s+|\s+x\s+|\s+(?:feat(?:uring|ured|ure)?|ft|with)\.?(?:\s+|$)",
+    )
+    .unwrap()
+});
+
+fn artist_credits(value: &str) -> Vec<String> {
+    static GROUPS: LazyLock<(BTreeSet<String>, usize)> = LazyLock::new(|| {
+        let keys = ARTIST_GROUP_NAMES
+            .iter()
+            .map(|name| lowercase(name))
+            .collect();
+        let parts = ARTIST_GROUP_NAMES
+            .iter()
+            .map(|name| SEPARATOR.split(name).count())
+            .max()
+            .unwrap_or(1);
+        (keys, parts)
     });
-    static AMPERSAND: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\s+&\s+").unwrap());
-    SEPARATOR
-        .split(value.trim())
-        .map(str::trim)
-        .filter(|part| !part.is_empty())
-        .flat_map(|credit| {
-            let mut parts = AMPERSAND.split(credit).peekable();
-            std::iter::from_fn(move || {
-                let first = parts.next()?;
-                if let Some(second) = parts.peek() {
-                    // Flat provider credits have no artist IDs. Match whole
-                    // names as in artist_utils.dart and NativeFinalizationPolicy.
-                    let pair = format!("{first} & {second}");
-                    if pair.eq_ignore_ascii_case("Above & Beyond")
-                        || pair.eq_ignore_ascii_case("Simon & Garfunkel")
-                    {
-                        parts.next();
-                        return Some(pair);
-                    }
+    let (groups, max_parts) = &*GROUPS;
+    let value = value.trim();
+    // (start, end, separator after) of each part between separators.
+    let mut parts = Vec::new();
+    let mut start = 0;
+    for separator in SEPARATOR.find_iter(value) {
+        parts.push((start, separator.start(), separator.as_str().trim()));
+        start = separator.end();
+    }
+    parts.push((start, value.len(), ""));
+    let part = |index: usize| lowercase(value[parts[index].0..parts[index].1].trim());
+
+    let mut credits = Vec::new();
+    let mut i = 0;
+    while i < parts.len() {
+        let mut last = i;
+        if matches!(parts[i].2, "," | "&") {
+            let mut key = part(i);
+            let mut j = i + 1;
+            while j < parts.len() && j - i < *max_parts && matches!(parts[j - 1].2, "," | "&") {
+                key.push_str(if parts[j - 1].2 == "," { ", " } else { " & " });
+                key.push_str(&part(j));
+                if groups.contains(&key) {
+                    last = j;
                 }
-                Some(first.to_owned())
-            })
-        })
+                j += 1;
+            }
+        }
+        let credit = value[parts[i].0..parts[last].1].trim();
+        if !credit.is_empty() {
+            credits.push(credit.to_owned());
+        }
+        i = last + 1;
+    }
+    credits
 }
 
 pub(super) fn primary_artist(value: &str) -> String {
     artist_credits(value)
+        .into_iter()
         .next()
         .unwrap_or_else(|| value.trim().to_owned())
 }
@@ -93,6 +149,7 @@ pub(super) fn split_artists(value: &str) -> Vec<String> {
     }
     let mut seen = BTreeSet::new();
     let mut result: Vec<String> = artist_credits(value)
+        .into_iter()
         .filter(|part| seen.insert(lowercase(part)))
         .collect();
     if result.is_empty() {

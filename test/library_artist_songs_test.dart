@@ -140,7 +140,7 @@ void main() {
       _download('group', 'Simon & Garfunkel'),
     ]);
     final db = await library.database;
-    await _addScanned(db, 'pair2', 'Finn, Eva', albumArtist: 'Finn / Eva');
+    await _addScanned(db, 'pair2', 'Finn, Eva', albumArtist: 'Finn; Eva');
     await _addScanned(db, 'eva', 'Eva');
 
     expect(await _songIds('Eva'), {'dl_pair', 'local_pair2', 'local_eva'});
@@ -155,7 +155,7 @@ void main() {
     expect(keys.toSet(), hasLength(keys.length));
     expect(keys, containsAll(['eva', 'finn', 'simon & garfunkel']));
     expect(keys, isNot(contains('eva & finn')));
-    expect(keys, isNot(contains('finn / eva')));
+    expect(keys, isNot(contains('finn; eva')));
     int count(String key) =>
         artists.singleWhere((a) => a['artist_key'] == key)['track_count']
             as int;

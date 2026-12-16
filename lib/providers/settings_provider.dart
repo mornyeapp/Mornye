@@ -227,25 +227,12 @@ class SettingsNotifier extends Notifier<AppSettings> {
 
   @override
   AppSettings build() {
-    // Artists written with the chosen separators read back as separate
-    // artists in the Library.
-    listenSelf(
-      (_, next) => configureArtistSeparators([
-        next.metadataSeparators.artist,
-        next.metadataSeparators.albumArtist,
-      ]),
-    );
     unawaited(
       ensureLoaded().catchError((Object error, StackTrace stack) {
         _log.e('Failed to load settings', error, stack);
       }),
     );
-    final initial = ref.read(initialSettingsProvider);
-    configureArtistSeparators([
-      initial.metadataSeparators.artist,
-      initial.metadataSeparators.albumArtist,
-    ]);
-    return initial;
+    return ref.read(initialSettingsProvider);
   }
 
   /// Startup and extension actions share loading, including preference migrations.

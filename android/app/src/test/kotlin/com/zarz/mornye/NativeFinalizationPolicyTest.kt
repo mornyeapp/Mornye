@@ -64,6 +64,10 @@ class NativeFinalizationPolicyTest {
         for ((input, expected) in listOf(
             "Above & Beyond & Guest" to "Above & Beyond",
             "Simon & Garfunkel" to "Simon & Garfunkel",
+            "Earth, Wind & Fire feat. Guest" to "Earth, Wind & Fire",
+            "Crosby, Stills, Nash & Young" to "Crosby, Stills, Nash & Young",
+            "Mumford & Sons, Guest" to "Mumford & Sons",
+            "Simon & Garfunkelish" to "Simon",
             "R&B" to "R&B",
             "Calle 24, Chino Pacas" to "Calle 24",
             "Calle 24 & Chino Pacas" to "Calle 24",

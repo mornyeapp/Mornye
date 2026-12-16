@@ -1,15 +1,25 @@
-/// Separators between credited artists in one artist string. Commas,
-/// semicolons and NUL (several tag values read as one) need no spaces; "/",
-/// "x" and "×" need a space on both sides, so "AC/DC" and "Malcolm X" stay
-/// whole. A spaced "&" is split after these, keeping known groups.
-const _artistNameSeparatorSource =
-    r'\s*[,;\u0000]\s*|\s+[/x×]\s+|'
-    r'\s+\b(?:feat(?:uring|ured|ure)?|ft|with)\.?(?=\s|$)\s*';
+// Same separators as the Rust tag writer and the Android finalizer. A spaced
+// "&", "x" or "feat." splits; "AC/DC", "R&B" and "Malcolm X" stay whole.
+final RegExp _artistNameSplitPattern = RegExp(
+  r'\s*[,;\u0000]\s*|\s+&\s+|\s+x\s+|\s+\b(?:feat(?:uring|ured|ure)?|ft|with)\.?(?=\s|$)\s*',
+  caseSensitive: false,
+);
 
-/// Group names that contain a separator. Written as one artist, they stay
-/// one artist; tags with several values and the provider's separate artist
-/// credits are still the reliable way to list a group next to others.
-/// Compared case-insensitively, as whole names, with any spacing.
+const artistTagModeJoined = 'joined';
+const artistTagModeSplitVorbis = 'split_vorbis';
+const artistTagModePrimary = 'primary';
+
+const artistTagModes = {
+  artistTagModeJoined,
+  artistTagModeSplitVorbis,
+  artistTagModePrimary,
+};
+
+/// Group names that hold a separator. A credit that names one completely
+/// keeps it whole, also beside other artists. Flat credits without IDs are
+/// ambiguous, so only these names are kept. Keep in sync with
+/// `ARTIST_GROUP_NAMES` in the Rust writer and `artistGroupNames` in
+/// NativeFinalizationPolicy.kt; artist_utils_test.dart compares them.
 const knownArtistNamesWithSeparators = [
   'Above & Beyond',
   'Belle & Sebastian',
@@ -22,7 +32,6 @@ const knownArtistNamesWithSeparators = [
   'Earth, Wind & Fire',
   'Echo & the Bunnymen',
   'Emerson, Lake & Palmer',
-  'Florence + the Machine',
   'Hall & Oates',
   'Iron & Wine',
   'Kool & the Gang',
@@ -35,76 +44,68 @@ const knownArtistNamesWithSeparators = [
   'Tyler, the Creator',
 ];
 
-final RegExp _knownArtistNamePattern = RegExp(
-  '(?<![\\p{L}\\p{N}])(?:${knownArtistNamesWithSeparators.map((name) => RegExp.escape(name).replaceAll(' ', r'\s+')).join('|')})(?![\\p{L}\\p{N}])',
-  caseSensitive: false,
-  unicode: true,
-);
-final RegExp _protectedNamePlaceholder = RegExp('(\\d+)');
-
-RegExp _artistNameSplitPattern = _buildArtistNameSplitPattern(const []);
-List<String> _extraArtistSeparators = const [];
-
-RegExp _buildArtistNameSplitPattern(List<String> extra) {
-  final custom = [
-    for (final separator in extra)
-      if (separator.trim() case final trimmed when trimmed.isNotEmpty)
-        trimmed.contains(RegExp(r'[\p{L}\p{N}]', unicode: true))
-            ? '\\s+${RegExp.escape(trimmed)}\\s+'
-            : '\\s*${RegExp.escape(trimmed)}\\s*',
-  ];
-  return RegExp(
-    [_artistNameSeparatorSource, ...custom].join('|'),
-    caseSensitive: false,
-    unicode: true,
-  );
-}
-
-/// Also split artist strings on [separators]: the artist and album-artist
-/// separators chosen in the metadata settings, which downloads write into
-/// tags. Empty values are ignored.
-void configureArtistSeparators(Iterable<String> separators) {
-  final next = {
-    for (final separator in separators)
-      if (separator.trim().isNotEmpty) separator,
-  }.toList(growable: false);
-  if (next.length == _extraArtistSeparators.length &&
-      next.every(_extraArtistSeparators.contains)) {
-    return;
-  }
-  _extraArtistSeparators = next;
-  _artistNameSplitPattern = _buildArtistNameSplitPattern(next);
-  _splitArtistCache.clear();
-}
-
-const artistTagModeJoined = 'joined';
-const artistTagModeSplitVorbis = 'split_vorbis';
-const artistTagModePrimary = 'primary';
-
-const artistTagModes = {
-  artistTagModeJoined,
-  artistTagModeSplitVorbis,
-  artistTagModePrimary,
+final _artistGroupKeys = {
+  for (final name in knownArtistNamesWithSeparators) name.toLowerCase(),
 };
+final _maxArtistGroupParts = knownArtistNamesWithSeparators
+    .map((name) => name.split(_artistNameSplitPattern).length)
+    .reduce((a, b) => a > b ? a : b);
 
-// Flat credits without IDs are ambiguous. Match complete names only, even
-// inside a collaboration. Keep in sync with the Rust and Android writers.
-const _ampersandGroups = {'above & beyond', 'simon & garfunkel'};
-final _ampersand = RegExp(r'\s+&\s+');
+/// [raw] cut at each separator into credits, a group name being one credit.
+/// The separator after each credit is kept, so "&" can be rejoined.
+List<({int start, int end, String join})> _artistCredits(String raw) {
+  final starts = [0];
+  final ends = <int>[];
+  final joins = <String>[];
+  for (final match in _artistNameSplitPattern.allMatches(raw)) {
+    ends.add(match.start);
+    starts.add(match.end);
+    joins.add(match[0]!.trim());
+  }
+  ends.add(raw.length);
+  joins.add('');
+  String part(int index) =>
+      raw.substring(starts[index], ends[index]).trim().toLowerCase();
 
-Iterable<String> _splitAmpersands(String credit) sync* {
-  final parts = credit.split(_ampersand);
-  for (var i = 0; i < parts.length; i++) {
-    if (i + 1 < parts.length) {
-      final pair = '${parts[i]} & ${parts[i + 1]}';
-      if (_ampersandGroups.contains(pair.toLowerCase())) {
-        yield pair;
-        i++;
-        continue;
+  final credits = <({int start, int end, String join})>[];
+  for (var i = 0; i < starts.length;) {
+    var last = i;
+    if (joins[i] == ',' || joins[i] == '&') {
+      var key = part(i);
+      for (
+        var j = i + 1;
+        j < starts.length && j - i < _maxArtistGroupParts;
+        j++
+      ) {
+        final join = joins[j - 1];
+        if (join != ',' && join != '&') break;
+        key += '${join == ',' ? ',' : ' &'} ${part(j)}';
+        if (_artistGroupKeys.contains(key)) last = j;
       }
     }
-    yield parts[i];
+    credits.add((start: starts[i], end: ends[last], join: joins[last]));
+    i = last + 1;
   }
+  return credits;
+}
+
+/// The names of [credits], with credits joined by "&" kept as one name
+/// unless [splitAmpersands].
+List<String> _artistCreditNames(
+  String raw,
+  List<({int start, int end, String join})> credits, {
+  required bool splitAmpersands,
+}) {
+  final names = <String>[];
+  int? start;
+  for (final credit in credits) {
+    start ??= credit.start;
+    if (!splitAmpersands && credit.join == '&') continue;
+    final name = raw.substring(start, credit.end).trim();
+    if (name.isNotEmpty) names.add(name);
+    start = null;
+  }
+  return names;
 }
 
 final RegExp _metadataKeyPunctuation = RegExp(r'[^A-Z0-9]');
@@ -113,8 +114,8 @@ final _splitArtistCache = <(String, int?), List<String>>{};
 const _maxSplitArtistCacheEntries = 512;
 
 /// The artists an artist string credits, in order: "A, B", "A & B",
-/// "A feat. B", "A / B", "A x B" and several tag values each list two. Known
-/// group names that hold a separator ([knownArtistNamesWithSeparators]) stay
+/// "A feat. B", "A x B" and several tag values each list two. Known group
+/// names that hold a separator ([knownArtistNamesWithSeparators]) stay
 /// whole. This is the one splitter for artist identity: Library artists,
 /// artist pages, statistics and "Go to artist" all use it, while the string
 /// itself is still what a song shows.
@@ -125,27 +126,12 @@ List<String> splitArtistNames(String rawArtists, {int? creditedArtistCount}) {
   final cached = _splitArtistCache[cacheKey];
   if (cached != null) return cached;
 
-  final protected = <String>[];
-  final masked = raw.replaceAllMapped(_knownArtistNamePattern, (match) {
-    protected.add(match[0]!);
-    return '${protected.length - 1}';
-  });
-  final credits = masked
-      .split(_artistNameSplitPattern)
-      .map(
-        (part) => part
-            .replaceAllMapped(
-              _protectedNamePlaceholder,
-              (match) => protected[int.parse(match[1]!)],
-            )
-            .trim(),
-      )
-      .where((part) => part.isNotEmpty)
-      .toList(growable: false);
+  final credits = _artistCredits(raw);
   // Prefer the credit boundaries confirmed by the provider's artist IDs.
-  final names = credits.length == creditedArtistCount || !raw.contains('&')
-      ? credits
-      : credits.expand(_splitAmpersands).toList(growable: false);
+  final unsplit = _artistCreditNames(raw, credits, splitAmpersands: false);
+  final names = unsplit.length == creditedArtistCount || !raw.contains('&')
+      ? unsplit
+      : _artistCreditNames(raw, credits, splitAmpersands: true);
   // "and" can be part of a band's name. Only treat it as a separator when
   // the provider's separate artist IDs confirm that many credited artists.
   var result = names;
