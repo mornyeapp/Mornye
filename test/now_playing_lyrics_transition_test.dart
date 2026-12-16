@@ -1587,6 +1587,59 @@ void main() {
     });
   }
 
+  for (final landscape in [false, true]) {
+    testWidgets('Mornye lyrics run to the edge of the screen behind their '
+        'hidden controls (landscape: $landscape)', (tester) async {
+      tester.view.padding = FakeViewPadding(top: 40, bottom: 24);
+      tester.view.viewPadding = FakeViewPadding(top: 40, bottom: 24);
+      addTearDown(tester.view.resetPadding);
+      addTearDown(tester.view.resetViewPadding);
+      final screen = landscape ? const Size(852, 393) : const Size(393, 852);
+      await pumpNowPlaying(
+        tester,
+        theme: MornyeTheme.build(Brightness.dark),
+        size: screen,
+        playback: PlaybackState(playing: true),
+      );
+      mediaItems.add(item('many'));
+      await settlePlayer(tester);
+      final toggle = findAppIcon(CupertinoIcons.quote_bubble);
+      await tester.tap(toggle);
+      await settlePlayer(tester);
+      final list = find.byType(ListView);
+      final scroll = tester.state<ScrollableState>(
+        find.descendant(of: list, matching: find.byType(Scrollable)).first,
+      );
+      MornyeLyricsFadeMask mask() => tester.widget(
+        find.ancestor(of: list, matching: find.byType(MornyeLyricsFadeMask)),
+      );
+
+      // Laid out to the edge from the start, so hiding the controls moves
+      // nothing, and cut off above the controls while they show.
+      final bounds = tester.getRect(list);
+      expect(bounds.bottom, closeTo(screen.height, 1));
+      final shown =
+          tester.getRect(find.byType(MornyeLyricsFadeMask)).top +
+          mask().clipBottom!;
+      expect(shown, lessThanOrEqualTo(tester.getRect(toggle).top));
+
+      await tester.pump(const Duration(seconds: 6));
+      await settlePlayer(tester);
+      expect(toggle.hitTestable(), findsNothing);
+      expect(mask().opaque, isTrue);
+      expect(mask().clipBottom, isNull);
+      expect(tester.getRect(list), bounds);
+      expect(
+        tester.state<ScrollableState>(
+          find.descendant(of: list, matching: find.byType(Scrollable)).first,
+        ),
+        same(scroll),
+      );
+      await tester.pumpWidget(const SizedBox());
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   for (final reducedMotion in [false, true]) {
     testWidgets(
       'static cover shrinks on pause without moving controls (reduced motion: $reducedMotion)',

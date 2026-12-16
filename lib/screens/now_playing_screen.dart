@@ -192,6 +192,10 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
   MotionArtwork? _shownMotionArtwork;
   double? _shownMotionRatio;
   bool _lyricsControlsHidden = false;
+
+  /// How far the screen goes on under Mornye's portrait layout: its footer
+  /// and the inset below, where the lyrics show while the controls hide.
+  final _lyricsRoomBelow = ValueNotifier<double>(0);
   bool _lyricsControlsHiddenManually = false;
   bool _lyricsOptionsOpen = false;
   bool _audioOutputOpen = false;
@@ -416,6 +420,7 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
     }
     _artworkRoute?.readArtwork = null;
     _lyricsIdleTimer?.cancel();
+    _lyricsRoomBelow.dispose();
     _coverControls.dispose();
     if (_statusBarHidden) AppStatusBar.release();
     _mediaItemSub?.close();
@@ -859,6 +864,7 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
                           controlsHeadroom: reservesPlayingOnRow
                               ? _mornyeControlsHeadroom
                               : 0,
+                          lyricsRoomBelow: _lyricsRoomBelow,
                           coverControlsHidden: coverFills,
                           onToggleCoverControls: coverMayFill
                               ? _coverControls.toggle
@@ -1087,6 +1093,7 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
                   ),
                 ),
                 collapse: true,
+                roomBelow: homeIndicatorBelowRow ?? bottomInset,
               ),
               if (homeIndicatorBelowRow != null)
                 SizedBox(height: homeIndicatorBelowRow),
@@ -1561,7 +1568,13 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
   /// Mornye fades the controls in place; Material folds a [collapse] row
   /// away so the lyrics take its room. Mornye folds that row too once an
   /// animated cover fills the screen, and the song's bar takes its room.
-  Widget _autoHidingLyricsControls(Widget child, {bool collapse = false}) {
+  /// Its lyrics run behind the faded row and the [roomBelow] it, to the
+  /// edge of the screen.
+  Widget _autoHidingLyricsControls(
+    Widget child, {
+    bool collapse = false,
+    double roomBelow = 0,
+  }) {
     if (!context.isMornye) {
       return collapse
           ? PlayerLyricsControlsCollapse(hidden: _lyricsImmersive, child: child)
@@ -1575,7 +1588,14 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
       child: child,
     );
     return collapse
-        ? PlayerLyricsControlsCollapse(hidden: _coverFills, child: fading)
+        ? PlayerLyricsControlsCollapse(
+            hidden: _coverFills,
+            child: PlayerFooterExtent(
+              extent: _lyricsRoomBelow,
+              below: roomBelow,
+              child: fading,
+            ),
+          )
         : fading;
   }
 

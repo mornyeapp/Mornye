@@ -1,4 +1,5 @@
 import 'package:audio_service/audio_service.dart';
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
@@ -67,6 +68,7 @@ class MornyePlayerLayout extends ConsumerWidget {
     this.showSourceLabel = true,
     this.artworkAspectRatio,
     this.controlsHeadroom = 0,
+    this.lyricsRoomBelow = const AlwaysStoppedAnimation(0),
     this.coverControlsHidden = false,
     this.onToggleCoverControls,
   });
@@ -82,6 +84,10 @@ class MornyePlayerLayout extends ConsumerWidget {
   /// Spare height kept above the volume row while portrait has it to give,
   /// which holds the track header and timeline higher than the toolbar.
   final double controlsHeadroom;
+
+  /// How far the screen goes on under this layout. The lyrics are laid out
+  /// that far past it, to show there once the controls and the footer hide.
+  final ValueListenable<double> lyricsRoomBelow;
   final bool insetArtwork;
   final double artworkTopInset;
   final MornyePlayerArtworkKeys artworkKeys;
@@ -462,6 +468,7 @@ class MornyePlayerLayout extends ConsumerWidget {
                 leadingAction: mediaKindOf(mediaItem).isSong
                     ? null
                     : PlayerSleepButton(colorScheme: colorScheme),
+                roomBelow: lyricsRoomBelow,
               ),
             ),
           );
@@ -478,6 +485,7 @@ class MornyePlayerLayout extends ConsumerWidget {
               compactHeight: compactHeaderHeight,
               compactStart: _mornyeContentInset + compactCoverSize + 12,
               expandLyrics: showLyrics,
+              lyricsRoomBelow: lyricsRoomBelow,
               textDirection: Directionality.of(context),
             ),
             children: [
@@ -838,13 +846,15 @@ class _PlayerHeaderLayout extends MultiChildLayoutDelegate {
     required this.compactHeight,
     required this.compactStart,
     required this.expandLyrics,
+    required this.lyricsRoomBelow,
     required this.textDirection,
-  });
+  }) : super(relayout: lyricsRoomBelow);
 
   final double progress;
   final double compactHeight;
   final double compactStart;
   final bool expandLyrics;
+  final ValueListenable<double> lyricsRoomBelow;
   final TextDirection textDirection;
 
   @override
@@ -879,15 +889,19 @@ class _PlayerHeaderLayout extends MultiChildLayoutDelegate {
         .clamp(0.0, contentHeight);
     layoutChild(
       _PlayerHeaderSlot.stage,
-      // Lyrics always extend behind controls. The minimum height marks their
-      // unobscured area for the paint mask; hiding controls never changes either
-      // constraint, scroll padding or the Scrollable's identity.
+      // Lyrics always extend behind controls, and past this layout behind
+      // the footer under it. The minimum height marks their unobscured area
+      // for the paint mask; hiding controls never changes either constraint,
+      // scroll padding or the Scrollable's identity.
       BoxConstraints(
         minWidth: size.width,
         maxWidth: size.width,
         minHeight: stageHeight,
         maxHeight:
-            stageHeight + (expandLyrics ? controls.height * progress : 0),
+            stageHeight +
+            (expandLyrics
+                ? (controls.height + lyricsRoomBelow.value) * progress
+                : 0),
       ),
     );
     positionChild(_PlayerHeaderSlot.stage, Offset.zero);
@@ -921,5 +935,6 @@ class _PlayerHeaderLayout extends MultiChildLayoutDelegate {
       compactHeight != oldDelegate.compactHeight ||
       compactStart != oldDelegate.compactStart ||
       expandLyrics != oldDelegate.expandLyrics ||
+      lyricsRoomBelow != oldDelegate.lyricsRoomBelow ||
       textDirection != oldDelegate.textDirection;
 }

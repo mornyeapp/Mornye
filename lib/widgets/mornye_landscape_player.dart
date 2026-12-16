@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -11,6 +12,8 @@ import 'package:mornye/widgets/player_fitted_pane.dart';
 import 'package:mornye/widgets/player_lyrics.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/android_tv.dart';
+
+const _landscapeMargin = EdgeInsets.symmetric(horizontal: 16, vertical: 24);
 
 /// Landscape opens on the player. Lyrics can hide their bottom actions until
 /// the user touches the player, while the cover and header stay in place.
@@ -31,7 +34,12 @@ class MornyeLandscapePlayer extends StatefulWidget {
     this.autoHideLyricsControls = true,
     this.autoHideLyricsControlsWithAccessibility = false,
     this.leadingAction,
+    this.roomBelow = const AlwaysStoppedAnimation(0),
   });
+
+  /// How far the screen goes on under this player, where the lyrics show
+  /// once their actions hide.
+  final ValueListenable<double> roomBelow;
 
   /// In place of the lyrics button, for an item without lyrics.
   final Widget? leadingAction;
@@ -147,7 +155,7 @@ class _MornyeLandscapePlayerState extends State<MornyeLandscapePlayer> {
     onPointerUp: (_) => _scheduleHide(),
     onPointerCancel: (_) => _scheduleHide(),
     child: Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+      padding: _landscapeMargin,
       child: Row(
         children: [
           Expanded(
@@ -252,6 +260,7 @@ class _MornyeLandscapePlayerState extends State<MornyeLandscapePlayer> {
                                               _LandscapeLyricsViewport(
                                                 controlsVisible:
                                                     _actionsVisible,
+                                                roomBelow: widget.roomBelow,
                                                 child: widget.lyrics,
                                               ),
                                               if (widget.lyricsOptions != null)
@@ -388,53 +397,81 @@ class _MornyeLandscapePlayerState extends State<MornyeLandscapePlayer> {
 class _LandscapeLyricsViewport extends ConsumerWidget {
   const _LandscapeLyricsViewport({
     required this.controlsVisible,
+    required this.roomBelow,
     required this.child,
   });
 
   final bool controlsVisible;
+  final ValueListenable<double> roomBelow;
   final Widget child;
 
+  // The lyrics go on under the player's own margin and the room below it,
+  // to the edge of the screen, where they show once the actions hide.
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context, WidgetRef ref) =>
+      ValueListenableBuilder<double>(
+        valueListenable: roomBelow,
+        builder: (context, room, _) =>
+            _viewport(context, _landscapeMargin.bottom + room),
+      );
+
+  Widget _viewport(BuildContext context, double below) {
     return ClipRect(
       key: const ValueKey('landscape-lyrics-viewport'),
-      child: TweenAnimationBuilder<double>(
-        tween: Tween(end: controlsVisible ? 1 : 0),
-        // Follows the actions it makes room for.
-        duration: MediaQuery.disableAnimationsOf(context)
-            ? Duration.zero
-            : MornyeMotion.effectsFast.duration,
-        curve: MornyeMotion.effectsFast.curve,
-        child: child,
-        builder: (context, progress, child) => Stack(
-          fit: StackFit.expand,
-          children: [
-            MornyeLyricsFadeMask(
+      clipper: _LyricsRoomBelowClipper(below),
+      child: LayoutBuilder(
+        builder: (context, constraints) => OverflowBox(
+          alignment: Alignment.topCenter,
+          minHeight: constraints.maxHeight + below,
+          maxHeight: constraints.maxHeight + below,
+          child: TweenAnimationBuilder<double>(
+            tween: Tween(end: controlsVisible ? 1 : 0),
+            // Follows the actions it makes room for.
+            duration: MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : MornyeMotion.effectsFast.duration,
+            curve: MornyeMotion.effectsFast.curve,
+            child: child,
+            builder: (context, progress, child) => MornyeLyricsFadeMask(
               opaque: progress == 0,
-              maskKey: progress,
-              shaderCallback: (bounds) => LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [
-                  Colors.white,
-                  Colors.white,
-                  Colors.white.withValues(alpha: 1 - progress),
-                  Colors.white.withValues(alpha: 1 - progress),
-                ],
-                stops: [
-                  0,
-                  (1 - 112 / bounds.height).clamp(0, 1),
-                  (1 - 48 / bounds.height).clamp(0, 1),
-                  1,
-                ],
-              ).createShader(bounds),
+              maskKey: (progress, below),
+              // Nothing shows under the actions' row while it is up.
+              clipBottom: progress == 1 ? constraints.maxHeight - 48 : null,
+              shaderCallback: (bounds) {
+                final height = bounds.height.clamp(1.0, double.infinity);
+                // The actions' row, which ends where the margin starts.
+                final end = (height - below - 48).clamp(0.0, height);
+                final start = (end - 64).clamp(0.0, end);
+                final under = Colors.white.withValues(alpha: 1 - progress);
+                return LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [Colors.white, Colors.white, under, under],
+                  stops: [0, start / height, end / height, 1],
+                ).createShader(bounds);
+              },
               child: LyricsMaskEdgeClip(child: child!),
             ),
-          ],
+          ),
         ),
       ),
     );
   }
+}
+
+/// Clips to the box and the room [below] it.
+class _LyricsRoomBelowClipper extends CustomClipper<Rect> {
+  const _LyricsRoomBelowClipper(this.below);
+
+  final double below;
+
+  @override
+  Rect getClip(Size size) =>
+      Rect.fromLTRB(0, 0, size.width, size.height + below);
+
+  @override
+  bool shouldReclip(_LyricsRoomBelowClipper oldClipper) =>
+      below != oldClipper.below;
 }
 
 /// A lyrics fade that paints its child directly while [opaque] says the
