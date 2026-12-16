@@ -188,13 +188,13 @@ bool _validOp(String op) =>
 /// with backoff from [minBackoff] doubling to [maxBackoff].
 ///
 /// A host can answer at two addresses: its LAN address, reached over the
-/// pinned certificate, and an optional public HTTPS origin (saved by the
-/// person, or announced by the host). Each connect tries the LAN first for
-/// at most [lanTimeout] while the public origin's identity is checked in
-/// parallel, so the LAN wins at home and the public origin takes over at
-/// once elsewhere. The route that worked is kept until the network changes;
-/// [networkChanged] reconnects immediately and returns to the LAN when the
-/// phone is home again.
+/// pinned certificate, and an optional public HTTPS origin the person saved
+/// (one the host announces is only offered to them). Each connect tries the
+/// LAN first for at most [lanTimeout] while the public origin's identity is
+/// checked in parallel, so the LAN wins at home and the public origin takes
+/// over at once elsewhere. The route that worked is kept until the network
+/// changes; [networkChanged] reconnects immediately and returns to the LAN
+/// when the phone is home again.
 class LinkClientSession implements LinkSession, LinkPublicOriginClient {
   LinkClientSession({
     required LinkServerRecord server,
@@ -315,13 +315,11 @@ class LinkClientSession implements LinkSession, LinkPublicOriginClient {
 
   Uri get _origin => _activeOrigin ?? Uri.parse(_server.address);
 
-  /// The public origin to fall back on: the saved one, else the one the host
-  /// announced; none once a public identity did not match the pairing.
+  /// The public origin the person saved; none once its identity did not
+  /// match the pairing. An origin the host only announced is never used.
   Uri? get _publicOrigin {
     if (_server.publicAddressInvalid) return null;
-    final url =
-        linkPublicUrl(_server.publicAddress) ??
-        linkPublicUrl(_server.suggestedPublicAddress);
+    final url = linkPublicUrl(_server.publicAddress);
     return url == null ? null : Uri.parse(url);
   }
 
@@ -558,19 +556,23 @@ class LinkClientSession implements LinkSession, LinkPublicOriginClient {
     try {
       final probed = await _probeInfo(origin, client, _requestTimeout);
       final info = probed.info;
-      if (info != null &&
-          (info.serverId != _server.serverId ||
-              info.fingerprint.toLowerCase() !=
-                  _server.fingerprint.toLowerCase())) {
+      if (info == null) {
+        throw const LinkException(
+          LinkClientErrors.unavailable,
+          'The public address did not answer as a Link host',
+        );
+      }
+      if (info.serverId != _server.serverId ||
+          info.fingerprint.toLowerCase() != _server.fingerprint.toLowerCase()) {
         throw const LinkException(LinkClientErrors.identityMismatch);
       }
-      if (info != null && info.protocol != linkProtocolVersion) {
+      if (info.protocol != linkProtocolVersion) {
         throw const LinkException('incompatible');
       }
       return _PublicRoute(
         origin,
         client,
-        info?.publicEndpoint?.url,
+        info.publicEndpoint?.url,
         pinned:
             probed.certificateFingerprint == _server.fingerprint.toLowerCase(),
       );

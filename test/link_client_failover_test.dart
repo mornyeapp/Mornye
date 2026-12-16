@@ -93,9 +93,16 @@ class _Network {
   /// Hosts that refuse at once (no route); the rest hang until timed out.
   final refusing = <String>{};
 
+  /// Hosts that answer `info` with a page that is not a Link host's, and
+  /// would accept any socket.
+  final strangers = <String>{};
+
   final connects = <String>[];
   final probes = <String>[];
   final sockets = <_Socket>[];
+
+  /// Hosts that were sent the Link key.
+  final keyed = <String>[];
 
   Future<LinkSocket> connect(
     Uri uri,
@@ -103,7 +110,10 @@ class _Network {
     HttpClient client,
   ) {
     connects.add(uri.host);
-    if (answering.contains(uri.host)) {
+    if (headers.containsKey(HttpHeaders.authorizationHeader)) {
+      keyed.add(uri.host);
+    }
+    if (answering.contains(uri.host) || strangers.contains(uri.host)) {
       final socket = _Socket();
       sockets.add(socket);
       return Future.value(socket);
@@ -122,6 +132,9 @@ class _Network {
     probes.add(origin.host);
     if (answering.contains(origin.host)) {
       return Future.value(const LinkProbedInfo(_info));
+    }
+    if (strangers.contains(origin.host)) {
+      return Future.value(const LinkProbedInfo(null));
     }
     if (refusing.contains(origin.host)) {
       return Future.error(const SocketException('No route to host'));
@@ -184,15 +197,48 @@ void main() {
       });
     });
 
-    test('the origin the host announced is used when none is saved', () {
+    test('the origin the host announced stays a suggestion', () {
       _fake((async) {
         final network = _Network()
           ..answering.add(_publicHost)
           ..refusing.add(_lanHost);
         final session = _session(network, _record(suggested: _public))..start();
         async.flushMicrotasks();
-        expect(session.connectionState, LinkConnectionState.connected);
-        expect(session.activeOrigin, Uri.parse(_public));
+        async.elapse(const Duration(seconds: 30));
+        expect(session.connectionState, isNot(LinkConnectionState.connected));
+        expect(network.probes, isNot(contains(_publicHost)));
+        expect(network.connects, isNot(contains(_publicHost)));
+        expect(session.server.publicAddressInvalid, isFalse);
+        return session;
+      });
+    });
+
+    test('a public origin that answers as something else gets no key', () {
+      _fake((async) {
+        final network = _Network()
+          ..strangers.add(_publicHost)
+          ..refusing.add(_lanHost);
+        final session = _session(network, _record(publicAddress: _public))
+          ..start();
+        async.flushMicrotasks();
+        async.elapse(const Duration(seconds: 30));
+        expect(network.probes, contains(_publicHost));
+        expect(network.keyed, isNot(contains(_publicHost)));
+        expect(session.connectionState, isNot(LinkConnectionState.connected));
+        return session;
+      });
+    });
+
+    test('a public origin that does not answer gets no key', () {
+      _fake((async) {
+        final network = _Network()..refusing.add(_lanHost);
+        final session = _session(network, _record(publicAddress: _public))
+          ..start();
+        async.flushMicrotasks();
+        async.elapse(const Duration(seconds: 60));
+        expect(network.probes, contains(_publicHost));
+        expect(network.keyed, isNot(contains(_publicHost)));
+        expect(session.connectionState, isNot(LinkConnectionState.connected));
         return session;
       });
     });
