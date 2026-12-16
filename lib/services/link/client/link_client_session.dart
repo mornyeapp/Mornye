@@ -354,6 +354,9 @@ class LinkClientSession implements LinkSession, LinkPublicOriginClient {
   Uri get activeOrigin => _origin;
 
   @override
+  bool get activeOriginIsPublic => _activePublic;
+
+  @override
   bool get activeOriginUsesSystemTrust => _activePublic && !_activePinned;
 
   HttpClient get _client {

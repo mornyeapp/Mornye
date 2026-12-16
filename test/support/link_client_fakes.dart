@@ -61,6 +61,9 @@ class FakeLinkSession implements LinkSession, LinkPublicOriginClient {
   Uri get activeOrigin => publicOrigin ?? Uri.parse(server.address);
 
   @override
+  bool get activeOriginIsPublic => publicOrigin != null;
+
+  @override
   bool get activeOriginUsesSystemTrust => usingSystemTrust;
 
   void emit(LinkConnectionState state, [LinkSessionIssue? reason]) {

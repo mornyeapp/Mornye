@@ -347,10 +347,7 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
     // The session says whether it reached the host at its public address.
     final session = ref.watch(linkActiveClientProvider);
     final publicOrigin = switch (active ? session : null) {
-      LinkPublicOriginClient(
-        activeOriginUsesSystemTrust: true,
-        :final activeOrigin,
-      ) =>
+      LinkPublicOriginClient(activeOriginIsPublic: true, :final activeOrigin) =>
         activeOrigin,
       _ => null,
     };

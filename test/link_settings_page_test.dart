@@ -977,6 +977,31 @@ void main() {
       await tester.pump();
     });
 
+    testWidgets('a public address on the pairing certificate is the internet', (
+      tester,
+    ) async {
+      final harness = await pumpPage(tester);
+      await ProviderScope.containerOf(
+            tester.element(find.byType(LinkSettingsPage)),
+          )
+          .read(linkClientControllerProvider.notifier)
+          .pair(linkTestTarget('a'), '123456');
+      await _settle(tester);
+      // A port forward hands TLS to the computer: no CA trust involved.
+      final session = harness.sessions.single
+        ..publicOrigin = Uri.parse('https://music.example.net')
+        ..usingSystemTrust = false;
+      session.emit(LinkConnectionState.connecting);
+      session.emit(LinkConnectionState.connected);
+      await _settle(tester);
+      expect(
+        find.text('${_l10n.linkStateConnectedInternet} · music.example.net'),
+        findsOneWidget,
+      );
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump();
+    });
+
     testWidgets('has no Transfers row before a computer is paired', (
       tester,
     ) async {
