@@ -63,6 +63,39 @@ void main() {
   };
 
   for (final mornye in [false, true]) {
+    testWidgets('Settings scrolls to the last group and back ($mornye)', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(393, 620);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await pumpSettings(
+        tester,
+        theme: mornye ? MornyeTheme.build(Brightness.dark) : AppTheme.light(),
+      );
+      final l10n = lookupAppLocalizations(const Locale('en'));
+      final about = find.text(l10n.settingsAbout);
+      expect(find.text(l10n.settingsAppearance), findsOneWidget);
+      if (!mornye) expect(about, findsNothing);
+      final scroll = find
+          .descendant(
+            of: find.byType(CustomScrollView),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      await tester.scrollUntilVisible(about, 240, scrollable: scroll);
+      await tester.pumpAndSettle();
+      expect(about.hitTestable(), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text(l10n.settingsAppearance),
+        -240,
+        scrollable: scroll,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.settingsAppearance).hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('support row sits beside About without goal progress '
         '($mornye)', (tester) async {
       SharedPreferences.setMockInitialValues({

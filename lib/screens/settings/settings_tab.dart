@@ -1001,19 +1001,28 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
 
     final List<Widget> body;
     if (query.isEmpty) {
-      body = [
-        for (final group in groups)
-          SliverToBoxAdapter(
-            child: SettingsGroup(
-              margin: margin,
-              children: [
-                for (var i = 0; i < group.destinations.length; i++)
-                  _itemFor(
-                    group.destinations[i],
-                    showDivider: i != group.destinations.length - 1,
-                  ),
-              ],
+      Widget card(_Group group) => SettingsGroup(
+        margin: margin,
+        children: [
+          for (var i = 0; i < group.destinations.length; i++)
+            _itemFor(
+              group.destinations[i],
+              showDivider: i != group.destinations.length - 1,
             ),
+        ],
+      );
+
+      // Material's taller rows leave whole groups beyond the viewport.
+      // The shorter Mornye rows often fit in the viewport and its cache.
+      // Building those cards up front keeps the sheet's opening frame light.
+      body = [
+        if (context.isMornye)
+          for (final group in groups) SliverToBoxAdapter(child: card(group))
+        else
+          SliverList.builder(
+            itemCount: groups.length,
+            addSemanticIndexes: false,
+            itemBuilder: (_, index) => card(groups[index]),
           ),
       ];
     } else {
