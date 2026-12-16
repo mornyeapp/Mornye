@@ -249,6 +249,60 @@ void main() {
     expect(find.text('during'), findsNothing);
   });
 
+  testWidgets('low-end Material tabs fade through the solid shell color', (
+    tester,
+  ) async {
+    const color = Color(0xff123456);
+    final opacity = AnimationController(vsync: tester, value: 0.25);
+    addTearDown(opacity.dispose);
+    Future<void> show(Color surface, {bool lowEnd = true}) => tester.pumpWidget(
+      Theme(
+        data: material.copyWith(scaffoldBackgroundColor: surface),
+        child: PageScalePolicy(
+          lowEnd: lowEnd,
+          child: MaterialTabTransition(
+            scale: const AlwaysStoppedAnimation(0.92),
+            opacity: opacity,
+            child: const SizedBox.expand(),
+          ),
+        ),
+      ),
+    );
+
+    double layer() => tester
+        .widget<FadeTransition>(find.byType(FadeTransition))
+        .opacity
+        .value;
+    Transform scale() => tester.widget<Transform>(find.byType(Transform));
+    final tint = find.byType(CustomPaint);
+
+    await show(color);
+    expect(layer(), 1);
+    expect(scale().filterQuality, isNull);
+    expect(scale().transform.entry(0, 0), closeTo(0.92, 0.0001));
+    expect(
+      tester.renderObject(tint),
+      paints..rect(color: color.withValues(alpha: 0.75)),
+    );
+    opacity.value = 0;
+    await tester.pump();
+    expect(layer(), 0);
+    opacity.value = 1;
+    await tester.pump();
+    expect(layer(), 1);
+    expect(tester.renderObject(tint), isNot(paints..rect()));
+
+    opacity.value = 0.25;
+    await show(color.withValues(alpha: 0.5));
+    expect(layer(), 0.25);
+    expect(scale().filterQuality, FilterQuality.low);
+    await show(color, lowEnd: false);
+    expect(layer(), 0.25);
+    expect(scale().filterQuality, FilterQuality.low);
+    expect(tester.widget<CustomPaint>(tint).foregroundPainter, isNull);
+    expect(find.byType(SnapshotWidget), findsNothing);
+  });
+
   testWidgets('a picture scale draws its child as itself at rest', (
     tester,
   ) async {

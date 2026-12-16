@@ -585,7 +585,7 @@ class _MainShellState extends ConsumerState<MainShell>
     _audioOpenSubscription?.cancel();
     _pageController.dispose();
     _selection.dispose();
-    _settingsSheetSettled.dispose();
+    _settingsSlide.dispose();
     _tabJumpOpacity.dispose();
     _tabJumpScaleCurve.dispose();
     _tabJumpTransitionController.dispose();
@@ -635,7 +635,7 @@ class _MainShellState extends ConsumerState<MainShell>
   }
 
   bool _settingsPageOpen = false;
-  final _settingsSheetSettled = ValueNotifier(false);
+  final _settingsSlide = ValueNotifier<Animation<double>?>(null);
 
   /// Settings on a phone or tablet: Mornye's page sheet, or a Material page.
   Future<void> _openProfileSettings() async {
@@ -647,8 +647,8 @@ class _MainShellState extends ConsumerState<MainShell>
       if (context.isMornye) {
         await showSettingsSheet(
           context,
-          onSettledChanged: (settled) {
-            if (mounted) _settingsSheetSettled.value = settled;
+          onSlide: (slide) {
+            if (mounted) _settingsSlide.value = slide;
           },
         );
       } else {
@@ -660,7 +660,7 @@ class _MainShellState extends ConsumerState<MainShell>
       }
     } finally {
       _settingsPageOpen = false;
-      if (mounted) _settingsSheetSettled.value = false;
+      if (mounted) _settingsSlide.value = null;
     }
   }
 
@@ -1275,6 +1275,11 @@ class _MainShellState extends ConsumerState<MainShell>
         );
 
     final stacked = context.isMornye || isAndroidTv;
+    final cacheLeaving =
+        context.isMornye &&
+        !isDesktopPlatform &&
+        !isAndroidTv &&
+        ref.watch(lowEndDeviceProvider);
     final pages = [
       for (var index = 0; index < tabs.length; index++)
         KeyedSubtree(
@@ -1288,6 +1293,7 @@ class _MainShellState extends ConsumerState<MainShell>
           ? _withSelection(
               (index) => LazyTabView(
                 index: index.clamp(0, maxIndex),
+                cacheLeaving: cacheLeaving,
                 preloadKeys: isAndroidTv
                     ? const {}
                     : {const ValueKey('tab-search')},
@@ -1303,37 +1309,35 @@ class _MainShellState extends ConsumerState<MainShell>
                 children: pages,
               ),
             )
-          : FadeTransition(
+          : MaterialTabTransition(
               opacity: _tabOpacity,
-              child: PictureScaleTransition(
-                scale: _tabJumpScale,
-                child: PageView.builder(
-                  controller: _pageController,
-                  itemCount: tabs.length,
-                  onPageChanged: _onPageChanged,
-                  physics: const NeverScrollableScrollPhysics(),
-                  // A page keeps its state when a destination before it is
-                  // shown or hidden.
-                  findChildIndexCallback: (key) {
-                    final index = order.indexOf(
-                      (key as ValueKey<ShellTab>).value,
-                    );
-                    return index < 0 ? null : index;
-                  },
-                  // TickerMode mutes animations and lets visibility-aware widgets
-                  // (e.g. MotionHeaderBanner) pause when their tab is hidden;
-                  // kept-alive pages otherwise keep running offscreen.
-                  itemBuilder: (context, index) => _KeepAliveTabPage(
-                    key: ValueKey(order[index]),
-                    child: _withSelection(
-                      (selected) => TickerMode(
-                        enabled: index == selected,
-                        // Kept-alive hidden pages keep their last size, so
-                        // resizes and rail motion rebuild only the page shown.
-                        child: HiddenTabMediaQuery(
-                          hidden: index != selected,
-                          child: pages[index],
-                        ),
+              scale: _tabJumpScale,
+              child: PageView.builder(
+                controller: _pageController,
+                itemCount: tabs.length,
+                onPageChanged: _onPageChanged,
+                physics: const NeverScrollableScrollPhysics(),
+                // A page keeps its state when a destination before it is
+                // shown or hidden.
+                findChildIndexCallback: (key) {
+                  final index = order.indexOf(
+                    (key as ValueKey<ShellTab>).value,
+                  );
+                  return index < 0 ? null : index;
+                },
+                // TickerMode mutes animations and lets visibility-aware widgets
+                // (e.g. MotionHeaderBanner) pause when their tab is hidden;
+                // kept-alive pages otherwise keep running offscreen.
+                itemBuilder: (context, index) => _KeepAliveTabPage(
+                  key: ValueKey(order[index]),
+                  child: _withSelection(
+                    (selected) => TickerMode(
+                      enabled: index == selected,
+                      // Kept-alive hidden pages keep their last size, so
+                      // resizes and rail motion rebuild only the page shown.
+                      child: HiddenTabMediaQuery(
+                        hidden: index != selected,
+                        child: pages[index],
                       ),
                     ),
                   ),
@@ -1443,11 +1447,13 @@ class _MainShellState extends ConsumerState<MainShell>
     return DownloadQueueFeedback(
       // Mornye's glass bar is the costly part of a page under a moving
       // player. Material flies its cover as a Hero out of the live page.
-      child: ValueListenableBuilder<bool>(
-        valueListenable: _settingsSheetSettled,
-        builder: (context, settled, child) => ClipRect(
-          clipBehavior: settled ? Clip.hardEdge : Clip.none,
-          clipper: settled ? MornyeSheetBackdropClipper(context) : null,
+      child: ValueListenableBuilder<Animation<double>?>(
+        valueListenable: _settingsSlide,
+        builder: (context, slide, child) => ClipRect(
+          clipBehavior: slide == null ? Clip.none : Clip.hardEdge,
+          clipper: slide == null
+              ? null
+              : MornyeSheetBackdropClipper(context, slide),
           child: child,
         ),
         child: PlayerUnderlay(enabled: context.isMornye, child: shell),

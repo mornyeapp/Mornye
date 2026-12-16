@@ -142,10 +142,10 @@ class _Group {
 Future<void> showSettingsSheet(
   BuildContext context, {
   AppRemoteConfigService? remoteConfigService,
-  ValueChanged<bool>? onSettledChanged,
+  ValueChanged<Animation<double>>? onSlide,
 }) => showMornyePageSheet<void>(
   context: context,
-  onSettledChanged: onSettledChanged,
+  onSlide: onSlide,
   builder: (_) => Scaffold(
     body: SettingsTab(asPage: true, remoteConfigService: remoteConfigService),
   ),

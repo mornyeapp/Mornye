@@ -616,7 +616,7 @@ void main() {
         widget is ClipRect && widget.clipper is MornyeSheetBackdropClipper,
   );
 
-  testWidgets('only a resting Settings sheet clips the shell behind it', (
+  testWidgets('the Settings sheet clips only the shell it covers as it moves', (
     tester,
   ) async {
     await pumpShell(tester, desktop: false, mornye: true);
@@ -624,15 +624,22 @@ void main() {
     await tester.pump();
     final home = ShellNavigationService.activeTabNavigator();
     expect(home, isNotNull);
+    expect(clippedShell, findsNothing);
     ShellNavigationService.requestTab(ShellTab.settings);
     await tester.pump();
-    expect(clippedShell, findsNothing);
-    await settle(tester);
-    await settle(tester);
     final clip = tester.widget<ClipRect>(clippedShell);
-    expect(clip.clipBehavior, Clip.hardEdge);
     final size = tester.getSize(clippedShell);
-    final visible = clip.clipper!.getClip(size);
+    Rect visibleArea() => clip.clipper!.getClip(size);
+    expect(visibleArea(), Offset.zero & size);
+    for (var i = 0; i < 9; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    final opening = visibleArea();
+    expect(opening.height, inExclusiveRange(size.height / 4, size.height));
+    await settle(tester);
+    await settle(tester);
+    expect(clip.clipBehavior, Clip.hardEdge);
+    final visible = visibleArea();
     final sheet = find
         .ancestor(
           of: find.byType(MornyePageSheetHeader),
@@ -658,17 +665,25 @@ void main() {
     await drag.moveBy(const Offset(0, 25));
     await drag.moveBy(const Offset(0, 60));
     await tester.pump();
-    expect(clippedShell, findsNothing);
+    expect(visibleArea().height, greaterThan(visible.height));
+    expect(
+      visibleArea().bottom,
+      closeTo(tester.getTopLeft(sheet).dy + radius, 0.01),
+    );
     await tester.pump(const Duration(milliseconds: 150));
     await drag.up();
     await settle(tester);
     await settle(tester);
     expect(clippedShell, findsOneWidget);
+    expect(visibleArea(), visible);
 
     await tester.binding.handlePopRoute();
     await tester.pump();
-    expect(clippedShell, findsNothing);
+    expect(clippedShell, findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(visibleArea().height, greaterThan(visible.height));
     await settle(tester);
+    expect(clippedShell, findsNothing);
     expect(find.byType(SettingsTab), findsNothing);
     expect(ShellNavigationService.activeTabNavigator(), same(home));
   });

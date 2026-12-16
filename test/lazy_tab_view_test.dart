@@ -1,7 +1,10 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/utils/raster_snapshots.dart';
 import 'package:mornye/widgets/lazy_tab_view.dart';
+import 'package:mornye/widgets/motion_header_banner.dart';
 
 void main() {
   testWidgets(
@@ -450,6 +453,137 @@ void main() {
     expect(visible('Home'), isFalse);
     expect(opacity('Search'), 1);
     expect(tester.hasRunningAnimations, isFalse);
+  });
+
+  testWidgets('only the inactive tab is cached through a quick return', (
+    tester,
+  ) async {
+    final taps = <String>[];
+    final labels = ['Home', 'Library', 'Search'];
+    final pages = [
+      for (final name in labels)
+        GestureDetector(
+          key: ValueKey(name),
+          behavior: HitTestBehavior.opaque,
+          onTap: () => taps.add(name),
+          child: Text(name),
+        ),
+    ];
+    Future<void> show(int index, {bool motion = true}) => tester.pumpWidget(
+      MaterialApp(
+        home: LazyTabView(
+          index: index,
+          cacheLeaving: true,
+          fade: motion
+              ? const AppMotionSpec(Duration(milliseconds: 200), Curves.linear)
+              : null,
+          children: pages,
+        ),
+      ),
+    );
+    Finder above(String name, Type type) => find
+        .ancestor(
+          of: find.text(name, skipOffstage: false),
+          matching: find.byType(type, skipOffstage: false),
+        )
+        .first;
+    bool cached(String name) => tester
+        .widget<SnapshotWidget>(above(name, SnapshotWidget))
+        .controller
+        .allowSnapshotting;
+    double opacity(String name) => tester
+        .widget<FadeTransition>(above(name, FadeTransition))
+        .opacity
+        .value;
+
+    await show(0);
+    final home = tester.element(find.text('Home'));
+    expect(cached('Home'), isFalse);
+    await show(1);
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(cached('Home'), isTrue);
+    expect(cached('Library'), isFalse);
+    expect(opacity('Home'), closeTo(0.75, 0.001));
+    expect(opacity('Library'), 1);
+    await tester.tapAt(tester.getCenter(find.byType(LazyTabView)));
+    expect(taps, ['Library']);
+
+    await show(0);
+    expect(cached('Home'), isFalse);
+    expect(cached('Library'), isTrue);
+    expect(opacity('Library'), closeTo(0.25, 0.001));
+    expect(tester.element(find.text('Home')), same(home));
+    await tester.pumpAndSettle();
+    expect(cached('Library'), isFalse);
+
+    await show(1);
+    await tester.pump(const Duration(milliseconds: 20));
+    await show(2);
+    expect(cached('Home'), isTrue);
+    expect(cached('Library'), isFalse);
+    expect(cached('Search'), isFalse);
+    await show(2, motion: false);
+    expect(cached('Home'), isFalse);
+    expect(opacity('Search'), 1);
+    expect(tester.hasRunningAnimations, isFalse);
+  });
+
+  testWidgets('a fading tab releases its image for video, a hidden surface '
+      'or memory pressure', (tester) async {
+    const surface = MethodChannel('com.zarz.mornye/surface');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(surface, (_) async => true);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(surface, null);
+      MotionHeaderBanner.activeVideoCount.value = 0;
+      RasterSnapshots.debugReset();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    });
+    await RasterSnapshots.start();
+    Future<void> show(int index) => tester.pumpWidget(
+      MaterialApp(
+        home: LazyTabView(
+          index: index,
+          cacheLeaving: true,
+          fade: const AppMotionSpec(Duration(milliseconds: 150), Curves.linear),
+          children: const [Text('Home'), Text('Library')],
+        ),
+      ),
+    );
+
+    await show(0);
+    await show(1);
+    final picture = tester
+        .widget<SnapshotWidget>(
+          find
+              .ancestor(
+                of: find.text('Home'),
+                matching: find.byType(SnapshotWidget),
+              )
+              .first,
+        )
+        .controller;
+    expect(picture.allowSnapshotting, isTrue);
+    MotionHeaderBanner.activeVideoCount.value = 1;
+    expect(picture.allowSnapshotting, isFalse);
+    MotionHeaderBanner.activeVideoCount.value = 0;
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    expect(picture.allowSnapshotting, isFalse);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    expect(picture.allowSnapshotting, isTrue);
+    tester.binding.handleMemoryPressure();
+    expect(picture.allowSnapshotting, isFalse);
+    await show(1);
+    expect(picture.allowSnapshotting, isFalse);
+    await tester.pumpAndSettle();
+    expect(picture.allowSnapshotting, isFalse);
+    await show(0);
+    await tester.pumpAndSettle();
+    await show(1);
+    expect(picture.allowSnapshotting, isTrue);
+    await tester.pumpAndSettle();
+    expect(picture.allowSnapshotting, isFalse);
   });
 
   testWidgets('a tab fade uses one opacity layer in either direction', (

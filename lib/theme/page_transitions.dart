@@ -25,9 +25,8 @@ class SteadyPageRoute<T> extends MaterialPageRoute<T> with SteadyStartRoute<T> {
   });
 }
 
-/// A leaving Android card normally scales as a picture. On low-end phones
-/// the extra full-screen render target costs more than drawing the scaled
-/// page directly, especially while the route underneath is moving too.
+/// On low-end Android phones, drawing a scaled card or tab directly avoids
+/// the extra full-screen render target needed to filter it as a picture.
 class PageScalePolicy extends InheritedWidget {
   const PageScalePolicy({
     super.key,
@@ -53,9 +52,11 @@ class PictureScaleTransition extends AnimatedWidget {
   const PictureScaleTransition({
     super.key,
     required Animation<double> scale,
+    this.filterQuality = FilterQuality.low,
     this.child,
   }) : super(listenable: scale);
 
+  final FilterQuality? filterQuality;
   final Widget? child;
 
   @override
@@ -63,10 +64,68 @@ class PictureScaleTransition extends AnimatedWidget {
     final scale = (listenable as Animation<double>).value;
     return Transform.scale(
       scale: scale,
-      filterQuality: scale == 1 ? null : FilterQuality.low,
+      filterQuality: scale == 1 ? null : filterQuality,
       child: child,
     );
   }
+}
+
+/// The two halves of a Material tab switch share the shell's flat background.
+/// Fading that color over the live page gives the same mix as fading the page
+/// over the color, without blending a second full-size layer on a small GPU.
+class MaterialTabTransition extends StatelessWidget {
+  const MaterialTabTransition({
+    super.key,
+    required this.opacity,
+    required this.scale,
+    required this.child,
+  });
+
+  final Animation<double> opacity;
+  final Animation<double> scale;
+  final Widget child;
+
+  // Keep the zero-alpha paint and semantics cut-off of FadeTransition.
+  static final _visible = CurveTween(curve: const Threshold(0.5 / 255));
+
+  @override
+  Widget build(BuildContext context) {
+    final background = Theme.of(context).scaffoldBackgroundColor;
+    final direct = PageScalePolicy._lowEndOf(context) && background.a == 1;
+    return FadeTransition(
+      opacity: direct ? opacity.drive(_visible) : opacity,
+      child: CustomPaint(
+        foregroundPainter: direct ? _TabFadePainter(opacity, background) : null,
+        child: PictureScaleTransition(
+          scale: scale,
+          filterQuality: direct ? null : FilterQuality.low,
+          child: child,
+        ),
+      ),
+    );
+  }
+}
+
+class _TabFadePainter extends CustomPainter {
+  _TabFadePainter(this.opacity, this.color) : super(repaint: opacity);
+
+  final Animation<double> opacity;
+  final Color color;
+  final _paint = Paint();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final alpha = 1 - opacity.value;
+    if (alpha <= 0) return;
+    canvas.drawRect(
+      Offset.zero & size,
+      _paint..color = color.withValues(alpha: alpha),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_TabFadePainter old) =>
+      old.opacity != opacity || old.color != color;
 }
 
 /// Material page transitions: Android phones push a solid page and pop it as
