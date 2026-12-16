@@ -466,7 +466,7 @@ class PlayerMetadataController extends ChangeNotifier {
         item.extras?['displayMetadata'] is Map) {
       _generation++;
       _probePending = false;
-      _resetOnlineSearch();
+      _resetLyricsSources();
       _item = null;
       _requestKey = (item.id, source, null);
       _loadedPath = null;
@@ -480,7 +480,7 @@ class PlayerMetadataController extends ChangeNotifier {
       if (_requestKey == null) return;
       _generation++;
       _probePending = false;
-      _resetOnlineSearch();
+      _resetLyricsSources();
       _requestKey = null;
       _loadedPath = null;
       final pending = _replaceMetadata(const {});
@@ -495,11 +495,9 @@ class PlayerMetadataController extends ChangeNotifier {
     if (!sameItem) {
       _generation++;
       _probePending = false;
-      _resetOnlineSearch();
+      _resetLyricsSources();
       _requestKey = key;
       _loadedPath = null;
-      _saved = null;
-      _lrcFileLyrics = null;
     }
     if (const {'http', 'https'}.contains(Uri.tryParse(source)?.scheme)) {
       _loadedPath = source;
@@ -634,7 +632,10 @@ class PlayerMetadataController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void _resetOnlineSearch() {
+  void _resetLyricsSources() {
+    // An item without a file must not inherit the previous song's sidecars.
+    _saved = null;
+    _lrcFileLyrics = null;
     _searchingOnline = false;
     _onlineSearchMissed = false;
     _onlineSearchFailed = false;
