@@ -14,6 +14,7 @@ Future<void> checkOpeningCover(
   WidgetTester tester, {
   required int cacheWidth,
   required Future<void> Function(String url) open,
+  bool pendingTitle = false,
 }) async {
   const cover = 'https://images.example.test/choice.jpg';
   SharedPreferences.setMockInitialValues({});
@@ -49,6 +50,16 @@ Future<void> checkOpeningCover(
   // The first layout of a pushed route happens offstage.
   await tester.pump(const Duration(milliseconds: 16));
   final album = find.byType(ExtensionAlbumScreen);
+  if (pendingTitle) {
+    expect(
+      find.descendant(of: album, matching: find.text('Album')),
+      findsNothing,
+    );
+    expect(
+      find.byKey(const ValueKey('collection-title-skeleton')),
+      findsOneWidget,
+    );
+  }
   final artwork = find.descendant(
     of: album,
     matching: find.byWidgetPredicate(

@@ -721,8 +721,8 @@ class _QuickPicksPageView extends StatefulWidget {
   final ColorScheme colorScheme;
   final int itemsPerPage;
   final int totalPages;
-  final void Function(ExploreItem, BuildContext) onItemTap;
-  final void Function(ExploreItem, BuildContext) onItemMenu;
+  final ExploreItemTap onItemTap;
+  final ExploreItemTap onItemMenu;
 
   const _QuickPicksPageView({
     required this.section,
@@ -892,8 +892,15 @@ class _QuickPicksPageViewState extends State<_QuickPicksPageView> {
   }
 
   Widget _buildQuickPickItem(BuildContext itemContext, ExploreItem item) {
+    const coverSize = 48.0;
+    int? previewWidth() =>
+        CachedCoverImage.cacheExtentForLogicalSize(itemContext, coverSize);
     return InkWell(
-      onTap: () => widget.onItemTap(item, itemContext),
+      onTap: () => widget.onItemTap(
+        item,
+        itemContext,
+        previewCacheWidth: previewWidth(),
+      ),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         child: Row(
@@ -906,12 +913,12 @@ class _QuickPicksPageViewState extends State<_QuickPicksPageView> {
                 child: item.coverUrl != null && item.coverUrl!.isNotEmpty
                     ? CachedCoverImage(
                         imageUrl: item.coverUrl!,
-                        width: 48,
-                        height: 48,
+                        width: coverSize,
+                        height: coverSize,
                         fit: BoxFit.cover,
                         errorWidget: (context, url, error) => Container(
-                          width: 48,
-                          height: 48,
+                          width: coverSize,
+                          height: coverSize,
                           color: widget.colorScheme.surfaceContainerHighest,
                           child: Icon(
                             Icons.music_note,
@@ -921,8 +928,8 @@ class _QuickPicksPageViewState extends State<_QuickPicksPageView> {
                         ),
                       )
                     : Container(
-                        width: 48,
-                        height: 48,
+                        width: coverSize,
+                        height: coverSize,
                         color: widget.colorScheme.surfaceContainerHighest,
                         child: Icon(
                           Icons.music_note,
@@ -967,7 +974,11 @@ class _QuickPicksPageViewState extends State<_QuickPicksPageView> {
                   color: widget.colorScheme.onSurfaceVariant,
                   size: 20,
                 ),
-                onPressed: () => widget.onItemMenu(item, buttonContext),
+                onPressed: () => widget.onItemMenu(
+                  item,
+                  buttonContext,
+                  previewCacheWidth: previewWidth(),
+                ),
                 padding: EdgeInsets.zero,
                 constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
               ),

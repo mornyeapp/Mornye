@@ -59,6 +59,7 @@ class AlbumDetailHeader extends StatelessWidget {
   const AlbumDetailHeader({
     super.key,
     required this.title,
+    this.titlePlaceholder,
     required this.expandedHeight,
     required this.showTitleInAppBar,
     this.showTitleListenable,
@@ -91,6 +92,10 @@ class AlbumDetailHeader extends StatelessWidget {
   final List<List<ContextMenuAction>> Function()? moreMenu;
 
   final String title;
+
+  /// Keeps the title line in place when a song only supplied an album ID.
+  final Widget? titlePlaceholder;
+
   final double expandedHeight;
   final bool showTitleInAppBar;
 
@@ -313,6 +318,7 @@ class AlbumDetailHeader extends StatelessWidget {
       desktopDetailHeaderSlivers(
         context,
         title: title,
+        titlePlaceholder: titlePlaceholder,
         artwork: (context, size) =>
             coverBuilder?.call(context, size) ?? background,
         paletteSource: paletteSource,
@@ -368,14 +374,15 @@ class AlbumDetailHeader extends StatelessWidget {
             ),
           ),
         if (!immersive) const SizedBox(height: 20),
-        Text(
-          title,
-          textAlign: TextAlign.center,
-          style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-            fontSize: 22,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
+        titlePlaceholder ??
+            Text(
+              title,
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                fontSize: 22,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
         if (subtitle != null) ...[
           SizedBox(height: immersive ? 5 : 1),
           subtitle!,
@@ -489,6 +496,7 @@ class AlbumDetailHeader extends StatelessWidget {
             plainArtworkHeader: plainArtworkHeader,
             shadowColor: headerScheme.shadow,
             title: title,
+            titlePlaceholder: titlePlaceholder,
             titleColor: onHeader,
             titleFontSize: _titleFontSize(),
             subtitle: subtitle,
@@ -635,6 +643,7 @@ class _AlbumHeaderBody extends StatefulWidget {
     required this.plainArtworkHeader,
     required this.shadowColor,
     required this.title,
+    required this.titlePlaceholder,
     required this.titleColor,
     required this.titleFontSize,
     required this.subtitle,
@@ -648,6 +657,7 @@ class _AlbumHeaderBody extends StatefulWidget {
   final bool plainArtworkHeader;
   final Color shadowColor;
   final String title;
+  final Widget? titlePlaceholder;
   final Color titleColor;
   final double titleFontSize;
   final Widget? subtitle;
@@ -676,6 +686,7 @@ class _AlbumHeaderBodyState extends State<_AlbumHeaderBody> {
         oldWidget.plainArtworkHeader != widget.plainArtworkHeader ||
         oldWidget.shadowColor != widget.shadowColor ||
         oldWidget.title != widget.title ||
+        oldWidget.titlePlaceholder != widget.titlePlaceholder ||
         oldWidget.titleColor != widget.titleColor ||
         oldWidget.titleFontSize != widget.titleFontSize ||
         oldWidget.subtitle != widget.subtitle ||
@@ -720,18 +731,19 @@ class _AlbumHeaderBodyState extends State<_AlbumHeaderBody> {
           ),
           const SizedBox(height: 20),
         ],
-        Text(
-          widget.title,
-          style: TextStyle(
-            color: widget.titleColor,
-            fontSize: widget.titleFontSize,
-            fontWeight: FontWeight.bold,
-            height: 1.2,
-          ),
-          textAlign: TextAlign.center,
-          maxLines: 3,
-          overflow: TextOverflow.ellipsis,
-        ),
+        widget.titlePlaceholder ??
+            Text(
+              widget.title,
+              style: TextStyle(
+                color: widget.titleColor,
+                fontSize: widget.titleFontSize,
+                fontWeight: FontWeight.bold,
+                height: 1.2,
+              ),
+              textAlign: TextAlign.center,
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
+            ),
         if (widget.subtitle != null) ...[
           const SizedBox(height: 6),
           widget.subtitle!,

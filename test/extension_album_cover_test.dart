@@ -94,6 +94,7 @@ void main() {
           '(Mornye: $mornye)', (tester) async {
         SharedPreferences.setMockInitialValues({});
         final dense = target == _card;
+        final missingTitle = dense && !fails;
         final thumbWidth = dense ? 264 : 132;
         tester.view.devicePixelRatio = dense ? 2 : 1;
         tester.view.physicalSize = dense
@@ -177,7 +178,7 @@ void main() {
                 child: ExtensionAlbumScreen(
                   extensionId: 'example-metadata',
                   albumId: 'record-$mornye',
-                  albumName: 'Example Album',
+                  albumName: missingTitle ? '' : 'Example Album',
                   coverUrl: _card,
                   previewCacheWidth: thumbWidth,
                 ),
@@ -190,6 +191,11 @@ void main() {
         );
         final preview = picture(thumbnail);
         expect(preview, findsWidgets);
+        final titleBone = find.byKey(
+          const ValueKey('collection-title-skeleton'),
+        );
+        expect(titleBone, missingTitle ? findsOneWidget : findsNothing);
+        if (!missingTitle) expect(find.text('Example Album'), findsWidgets);
         final area = tester.getRect(preview.last);
         expect(area.width, greaterThan(132));
         await _checkCover(tester, area.center);
@@ -206,6 +212,8 @@ void main() {
         await tester.pump();
         await tester.pump();
         expect(find.byType(AlbumScreen), findsOneWidget);
+        expect(titleBone, findsNothing);
+        expect(find.text('Example Album'), findsWidgets);
         expect(preview, findsWidgets);
         expect(tester.getRect(preview.last), area);
         await _checkCover(tester, area.center);

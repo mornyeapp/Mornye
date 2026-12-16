@@ -60,17 +60,21 @@ import 'package:mornye/widgets/downloadable_cover.dart';
 import 'package:mornye/widgets/disc_separator_chip.dart';
 import 'package:mornye/widgets/mornye_artist_header.dart';
 
+typedef _CachedAlbum = ({
+  List<Track> tracks,
+  String? name,
+  String? description,
+});
+
 class _AlbumCache {
-  static final _cache = TtlCache<({List<Track> tracks, String? description})>(
+  static final _cache = TtlCache<_CachedAlbum>(
     const Duration(minutes: 10),
     maxEntries: 40,
   );
 
-  static ({List<Track> tracks, String? description})? get(String key) =>
-      _cache.get(key);
+  static _CachedAlbum? get(String key) => _cache.get(key);
 
-  static void set(String key, List<Track> tracks, String? description) =>
-      _cache.set(key, (tracks: tracks, description: description));
+  static void set(String key, _CachedAlbum album) => _cache.set(key, album);
 }
 
 class AlbumScreen extends ConsumerStatefulWidget {
@@ -117,6 +121,7 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
         CollapsingHeaderScrollMixin<AlbumScreen> {
   final _historySnapshot = TrackHistorySnapshot();
   List<Track>? _tracks;
+  String? _fetchedName;
   bool _isLoading = false;
   String? _error;
   String? _artistId;
@@ -153,27 +158,38 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
     );
   }
 
-  @override
-  void initState() {
-    super.initState();
+  String? get _knownName =>
+      normalizeOptionalString(widget.albumName) ?? _fetchedName;
 
+  String get _albumName =>
+      _knownName ?? (_isLoading ? '' : context.l10n.trackAlbum);
+
+  void _recordAlbumAccess() {
+    final name = _knownName;
+    if (name == null) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       final providerId = _effectiveMetadataProviderIdFromAlbumId();
       ref
           .read(recentAccessProvider.notifier)
           .recordAlbumAccess(
             id: widget.albumId,
-            name: widget.albumName,
+            name: name,
             artistName:
                 widget.artistName ??
-                widget.tracks?.firstOrNull?.albumArtist ??
-                widget.tracks?.firstOrNull?.artistName,
+                _tracks?.firstOrNull?.albumArtist ??
+                _tracks?.firstOrNull?.artistName,
             imageUrl: widget.coverUrl,
             providerId: providerId,
           );
     });
+  }
 
+  @override
+  void initState() {
+    super.initState();
     final cached = _AlbumCache.get(_cacheKey);
+    _fetchedName = cached?.name;
     _description = widget.description ?? cached?.description;
     if (widget.tracks != null && widget.tracks!.isNotEmpty) {
       _tracks = widget.tracks;
@@ -190,6 +206,7 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
     if (_tracks == null || _tracks!.isEmpty) {
       _fetchTracks();
     }
+    _recordAlbumAccess();
   }
 
   @override
@@ -268,14 +285,18 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
                 as List?)
             ?.map((e) => e.toString())
             .toList();
+    final albumName = resolveCatalogAlbumName(
+      albumId: widget.albumId,
+      initialName: widget.albumName,
+      albumInfo: albumInfo,
+      tracks: trackList,
+    );
     final tracks = trackList
         .map(
           (t) => _parseTrack(
             albumTrackMetadata(
               t as Map<String, dynamic>,
-              albumName:
-                  normalizeOptionalString(albumInfo?['name']?.toString()) ??
-                  widget.albumName,
+              albumName: albumName ?? '',
               albumId: widget.albumId,
               coverUrl:
                   normalizeCoverReference(
@@ -294,11 +315,17 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
     final description =
         albumDescriptionFromMetadata(albumInfo) ??
         albumDescriptionFromMetadata(fallbackSource);
-    _AlbumCache.set(_cacheKey, tracks, description);
+    _AlbumCache.set(_cacheKey, (
+      tracks: tracks,
+      name: albumName,
+      description: description,
+    ));
 
     if (mounted) {
+      final waitingForName = _knownName == null;
       setState(() {
         _tracks = tracks;
+        _fetchedName = albumName;
         _description = description;
         _artistId = artistId;
         _albumType = albumType;
@@ -315,6 +342,7 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
         _error = null;
         _isLoading = false;
       });
+      if (waitingForName) _recordAlbumAccess();
     }
   }
 
@@ -502,7 +530,7 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
         if (_description != null && !(context.isMornye && isDesktopPlatform))
           SliverToBoxAdapter(
             child: AlbumDescription(
-              title: widget.albumName,
+              title: _albumName,
               description: _description!,
               underSheetEdge: !context.isMornye && !isDesktopPlatform,
             ),
@@ -548,7 +576,7 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
           if (!isSelectionMode)
             CatalogAlbumRelatedShelves(
               albumId: widget.albumId,
-              albumName: widget.albumName,
+              albumName: _albumName,
               providerId: _directMetadataProviderId(),
               artistId: _artistId,
               artistName:
@@ -646,8 +674,12 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
         context.isMornye && (hasMotion || headerBgUrl != coverThumbUrl);
     _centeredCover = context.isMornye && !immersive && !isDesktopPlatform;
 
+    final albumName = _albumName;
     return AlbumDetailHeader(
-      title: widget.albumName,
+      title: albumName,
+      titlePlaceholder: albumName.isEmpty
+          ? CollectionHeaderSkeletonRows.title(context)
+          : null,
       immersive: immersive,
       squareArtwork: !hasMotion && headerBgUrl == coverThumbUrl,
       expandedHeight: expandedHeight,
@@ -663,14 +695,14 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
                 : fullCoverUrl != null
                 ? CoverViewerTap(
                     cover: fullCoverUrl,
-                    title: widget.albumName,
+                    title: albumName,
                     artist: artistName,
                     child: DownloadableCover(
                       coverUrl: fullCoverUrl,
                       baseName: [
                         if (artistName != null && artistName.isNotEmpty)
                           artistName,
-                        widget.albumName,
+                        albumName,
                       ].join(' - '),
                       child: artwork(fullCoverUrl, cacheWidth, size: coverSize),
                     ),
@@ -701,7 +733,7 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
       meta: _buildHeaderMeta(context, releaseDate, commonQualityTrack),
       desktopDescription: _description != null && context.isMornye
           ? AlbumDescription(
-              title: widget.albumName,
+              title: albumName,
               description: _description!,
               inHeader: true,
             )
@@ -993,7 +1025,7 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
       ref,
       selectedTracks,
       matchAlbum: true,
-      artistNameForPicker: widget.albumName,
+      artistNameForPicker: _albumName,
       recommendedService: _recommendedDownloadService(),
       forceQualityPicker: true,
       onQueued: exitSelectionMode,
@@ -1022,7 +1054,7 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
       ref,
       tracks,
       matchAlbum: true,
-      artistNameForPicker: widget.albumName,
+      artistNameForPicker: _albumName,
       recommendedService: _recommendedDownloadService(),
     );
   }
@@ -1036,13 +1068,13 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
   /// The name a playlist made from this whole album starts with.
   String? _playlistName(List<Track> tracks, String? artistName) =>
       albumPlaylistName(
-        album: widget.albumName,
+        album: _albumName,
         artist: _albumArtists(tracks, artistName),
       );
 
   void _shareAlbum(List<Track> tracks, String? artistName) => showSongShare(
     context,
-    title: widget.albumName,
+    title: _albumName,
     artist: _albumArtists(tracks, artistName),
     album: true,
   );
@@ -1147,7 +1179,7 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
 
     CrossExtensionShareSheet.show(
       context,
-      name: widget.albumName,
+      name: _albumName,
       artists: resolvedArtists,
       type: 'album',
       sourceExtensionId: sourceExtensionId,

@@ -111,8 +111,7 @@ class _LoadingOrErrorScaffold extends StatelessWidget {
         );
       }
       if (collectionHeader) {
-        // The real header with the title and cover already known; only the
-        // rows that wait for the tracks are skeletons.
+        // Keep any known title and cover while the rest of the album loads.
         final cover = coverUrl;
         final hasCover = cover != null && cover.isNotEmpty;
         final colors = Theme.of(context).colorScheme;
@@ -139,6 +138,9 @@ class _LoadingOrErrorScaffold extends StatelessWidget {
             slivers: [
               AlbumDetailHeader(
                 title: title,
+                titlePlaceholder: title.isEmpty
+                    ? CollectionHeaderSkeletonRows.title(context)
+                    : null,
                 expandedHeight: collectionHeaderExpandedHeight(context),
                 showTitleInAppBar: false,
                 paletteSource: hasCover ? cover : null,
@@ -590,8 +592,13 @@ class _ExtensionAlbumScreenState extends ConsumerState<ExtensionAlbumScreen> {
       final artistId = (albumInfo['artist_id'] ?? albumInfo['artistId'])
           ?.toString();
       final albumName =
-          normalizeOptionalString(albumInfo['name']?.toString()) ??
-          widget.albumName;
+          resolveCatalogAlbumName(
+            albumId: widget.albumId,
+            initialName: widget.albumName,
+            albumInfo: albumInfo,
+            tracks: trackList,
+          ) ??
+          context.l10n.trackAlbum;
       final albumCover =
           normalizeCoverReference(
             (albumInfo['cover_url'] ?? albumInfo['images'])?.toString(),
@@ -692,7 +699,9 @@ class _ExtensionAlbumScreenState extends ConsumerState<ExtensionAlbumScreen> {
           );
     if (_isLoading || _error != null) {
       return _LoadingOrErrorScaffold(
-        title: widget.albumName,
+        title:
+            normalizeOptionalString(widget.albumName) ??
+            (_isLoading ? '' : context.l10n.trackAlbum),
         collectionHeader: true,
         coverUrl: cover,
         albumPreview: preview,

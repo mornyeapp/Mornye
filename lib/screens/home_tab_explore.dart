@@ -331,7 +331,11 @@ extension _HomeTabExploreUI on _HomeTabState {
 
     switch (item.type) {
       case 'track':
-        _showTrackBottomSheet(item, itemContext);
+        _showTrackBottomSheet(
+          item,
+          itemContext,
+          previewCacheWidth: previewCacheWidth,
+        );
         return;
       case 'album':
         if (extensionId == null) {
@@ -385,7 +389,14 @@ extension _HomeTabExploreUI on _HomeTabState {
     }
   }
 
-  void _showTrackBottomSheet(ExploreItem item, BuildContext itemContext) {
+  void _showTrackBottomSheet(
+    ExploreItem item,
+    BuildContext itemContext, {
+    int? previewCacheWidth,
+  }) {
+    void openAlbum() =>
+        _navigateToTrackAlbum(item, previewCacheWidth: previewCacheWidth);
+
     if (isDesktopPlatform) {
       final origin =
           contextMenuPositionBelow(itemContext) ??
@@ -404,7 +415,7 @@ extension _HomeTabExploreUI on _HomeTabState {
             ContextMenuAction(
               icon: Icons.album,
               label: context.l10n.homeGoToAlbum,
-              onSelected: () => _navigateToTrackAlbum(item),
+              onSelected: openAlbum,
             ),
           ],
         ],
@@ -436,7 +447,7 @@ extension _HomeTabExploreUI on _HomeTabState {
                 label: menuContext.l10n.homeGoToAlbum,
                 onPressed: () {
                   Navigator.pop(menuContext);
-                  _navigateToTrackAlbum(item);
+                  openAlbum();
                 },
               ),
             ],
@@ -530,7 +541,7 @@ extension _HomeTabExploreUI on _HomeTabState {
                   title: Text(context.l10n.homeGoToAlbum),
                   onTap: () {
                     Navigator.pop(context);
-                    _navigateToTrackAlbum(item);
+                    openAlbum();
                   },
                 ),
               ],
@@ -847,7 +858,7 @@ extension _HomeTabExploreUI on _HomeTabState {
     );
   }
 
-  Future<void> _navigateToTrackAlbum(ExploreItem item) async {
+  void _navigateToTrackAlbum(ExploreItem item, {int? previewCacheWidth}) {
     if (item.albumId != null && item.albumId!.isNotEmpty) {
       final extensionId = _providerIdForExploreItem(item);
       if (extensionId == null) {
@@ -860,8 +871,9 @@ extension _HomeTabExploreUI on _HomeTabState {
         (context) => ExtensionAlbumScreen(
           extensionId: extensionId,
           albumId: item.albumId!,
-          albumName: item.albumName ?? 'Album',
+          albumName: item.albumName ?? '',
           coverUrl: item.coverUrl,
+          previewCacheWidth: previewCacheWidth,
         ),
       );
     } else {
