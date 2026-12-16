@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mornye/services/link/client/link_client_http.dart';
 import 'package:mornye/services/link/client/link_client_pairing.dart';
 import 'package:mornye/services/link/client/link_client_session.dart';
 import 'package:mornye/services/link/link_client_api.dart';
@@ -388,6 +389,40 @@ void main() {
         expect(authorization.last, 'Bearer secret-key');
       },
     );
+
+    test('the pairing certificate passes only at the saved origin', () async {
+      final pin = _fixtureCertificateFingerprint();
+      final server = await _secureHost(fingerprint: pin);
+      addTearDown(() => server.close(force: true));
+      final target = Uri.parse(
+        'https://127.0.0.1:${server.port}$linkApiPath/info',
+      );
+      Future<LinkHttpResponse> fetch(String? fingerprint, String origin) {
+        final client = linkPublicTlsHttpClient(
+          pairedFingerprint: fingerprint,
+          origin: Uri.parse(origin),
+        );
+        addTearDown(() => client.close(force: true));
+        return linkHttpSend(client, 'GET', target);
+      }
+
+      final saved = 'https://127.0.0.1:${server.port}';
+      expect((await fetch(pin, saved)).statusCode, HttpStatus.ok);
+      for (final (fingerprint, origin) in [
+        ('b' * 64, saved),
+        (pin.substring(0, 32), saved),
+        (pin, 'https://localhost:${server.port}'),
+        (pin, 'https://127.0.0.1:${server.port + 1}'),
+        (pin, 'http://127.0.0.1:${server.port}'),
+        (null, saved),
+      ]) {
+        await expectLater(
+          fetch(fingerprint, origin),
+          throwsA(isA<TlsException>()),
+          reason: origin,
+        );
+      }
+    });
 
     test(
       'a socket drop on the LAN keeps the pinned HTTP client and its requests',
