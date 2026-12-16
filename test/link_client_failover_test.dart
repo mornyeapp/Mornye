@@ -9,6 +9,7 @@ import 'package:mornye/services/link/client/link_client_pairing.dart';
 import 'package:mornye/services/link/client/link_client_session.dart';
 import 'package:mornye/services/link/link_client_api.dart';
 import 'package:mornye/services/link/link_protocol.dart';
+import 'package:mornye/services/local_network_access.dart';
 
 const _lan = 'https://192.168.1.3:47710';
 const _public = 'https://nas.example.ts.net:8443';
@@ -110,6 +111,11 @@ class _Network {
   /// Hosts that were sent the Link key.
   final keyed = <String>[];
 
+  /// Whether local network access is allowed, and the hosts it was asked
+  /// for.
+  bool lanAllowed = true;
+  final accessRequests = <String>[];
+
   Future<LinkSocket> connect(
     Uri uri,
     Map<String, dynamic> headers,
@@ -159,7 +165,11 @@ LinkClientSession _session(_Network network, LinkServerRecord record) =>
       device: _device,
       httpClient: (_) => HttpClient(),
       publicHttpClient: (_) => HttpClient(),
-      ensureAccess: (_) async {},
+      ensureAccess: (uri) async {
+        network.accessRequests.add(uri.host);
+        if (!network.lanAllowed) throw const LocalNetworkPermissionException();
+      },
+      checkAccess: (_) async => network.lanAllowed,
       connectSocket: network.connect,
       probeInfo: network.probe,
     );
@@ -415,6 +425,62 @@ void main() {
         async.elapse(LinkClientSession.defaultLanRecheckInterval);
         expect(session.connectionState, LinkConnectionState.connected);
         expect(session.activeOrigin, Uri.parse(_lan));
+        return session;
+      });
+    });
+  });
+
+  group('local network permission', () {
+    test('is never asked for while a public origin is saved', () {
+      _fake((async) {
+        final network = _Network()
+          ..lanAllowed = false
+          ..answering.addAll([_lanHost, _publicHost]);
+        final session = _session(network, _record(publicAddress: _public))
+          ..start();
+        async.flushMicrotasks();
+        expect(session.connectionState, LinkConnectionState.connected);
+        expect(session.activeOrigin, Uri.parse(_public));
+        expect(network.connects, [_publicHost]);
+
+        // Network events and the periodic LAN check only look.
+        session.networkChanged(localNetwork: true);
+        async.flushMicrotasks();
+        async.elapse(LinkClientSession.defaultLanRecheckInterval * 2);
+        expect(session.activeOrigin, Uri.parse(_public));
+        expect(network.accessRequests, isEmpty);
+        expect(network.probes, isNot(contains(_lanHost)));
+        return session;
+      });
+    });
+
+    test('a public route that fails keeps retrying without asking', () {
+      _fake((async) {
+        final network = _Network()
+          ..lanAllowed = false
+          ..refusing.add(_publicHost);
+        final session = _session(network, _record(publicAddress: _public))
+          ..start();
+        async.flushMicrotasks();
+        async.elapse(const Duration(seconds: 3));
+        expect(session.issue, LinkSessionIssue.unreachable);
+
+        network.refusing.remove(_publicHost);
+        network.answering.add(_publicHost);
+        async.elapse(const Duration(seconds: 4));
+        expect(session.connectionState, LinkConnectionState.connected);
+        expect(network.accessRequests, isEmpty);
+        return session;
+      });
+    });
+
+    test('is asked for when the LAN is the only route, as before', () {
+      _fake((async) {
+        final network = _Network()..answering.add(_lanHost);
+        final session = _session(network, _record())..start();
+        async.flushMicrotasks();
+        expect(session.connectionState, LinkConnectionState.connected);
+        expect(network.accessRequests, [_lanHost]);
         return session;
       });
     });

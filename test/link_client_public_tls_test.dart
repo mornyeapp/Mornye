@@ -146,6 +146,7 @@ void main() {
         final publicAddress = 'https://127.0.0.1:${server.port}';
         final record = _record(publicAddress: publicAddress);
         final accesses = <Uri>[];
+        final checks = <Uri>[];
         final socketUris = <Uri>[];
         final socketHeaders = <Map<String, dynamic>>[];
         final publicClients = <HttpClient>[];
@@ -165,6 +166,10 @@ void main() {
             return client;
           },
           ensureAccess: (uri) async => accesses.add(uri),
+          checkAccess: (uri) async {
+            checks.add(uri);
+            return true;
+          },
           connectSocket: (uri, headers, client) async {
             socketUris.add(uri);
             socketHeaders.add(headers);
@@ -192,9 +197,11 @@ void main() {
           'Bearer secret-key',
         );
         expect(publicClients, hasLength(1));
-        // The LAN was tried first, over the pinned client.
+        // The LAN was tried first, over the pinned client, and LAN access
+        // was only checked: a public route never asks for it.
         expect(pinnedClients, hasLength(1));
-        expect(accesses, [Uri.parse(_record().address)]);
+        expect(checks, [Uri.parse(_record().address)]);
+        expect(accesses, isEmpty);
         expect(session.server.fingerprint, _serverFingerprint);
         expect(session.server.address, publicAddress);
         expect(session.activeOriginUsesSystemTrust, isTrue);
@@ -240,7 +247,7 @@ void main() {
 
         expect(paths, isEmpty);
         expect(authorization, isEmpty);
-        expect(accesses, [Uri.parse(_record().address)]);
+        expect(accesses, isEmpty);
         expect(
           socketUris.single.toString(),
           'wss://192.0.2.10:47710$linkSocketPath',
@@ -274,7 +281,7 @@ void main() {
           (state) => state == LinkConnectionState.connected,
         );
 
-        expect(accesses, [Uri.parse(_record().address)]);
+        expect(accesses, isEmpty);
         expect(
           socketUris.single.toString(),
           'wss://192.0.2.10:47710$linkSocketPath',
@@ -330,7 +337,7 @@ void main() {
           expect(session.issue, LinkSessionIssue.identityMismatch);
           expect(session.server.publicAddressInvalid, isTrue);
           expect(session.activeOrigin, Uri.parse(_record().address));
-          expect(accesses, [Uri.parse(_record().address)]);
+          expect(accesses, isEmpty);
           expect(sockets, 1);
           expect(paths, ['$linkApiPath/info']);
           expect(authorization, [null]);

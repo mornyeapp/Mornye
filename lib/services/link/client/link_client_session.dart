@@ -229,6 +229,7 @@ class LinkClientSession implements LinkSession, LinkPublicOriginClient {
     HttpClient Function(Uri origin)? publicHttpClient,
     LinkSocketConnector? connectSocket,
     Future<void> Function(Uri)? ensureAccess,
+    Future<bool> Function(Uri)? checkAccess,
     LinkTimerFactory? timer,
     LinkInfoProbe? probeInfo,
     Duration requestTimeout = linkRequestTimeout,
@@ -243,6 +244,7 @@ class LinkClientSession implements LinkSession, LinkPublicOriginClient {
        _createPublicHttpClient = publicHttpClient,
        _connectSocket = connectSocket ?? linkConnectWebSocket,
        _ensureAccess = ensureAccess ?? LocalNetworkAccess.instance.ensureAccess,
+       _checkAccess = checkAccess ?? LocalNetworkAccess.instance.hasAccess,
        _timer = timer ?? Timer.new,
        _probeInfo = probeInfo ?? linkProbeInfo,
        _requestTimeout = requestTimeout,
@@ -268,6 +270,9 @@ class LinkClientSession implements LinkSession, LinkPublicOriginClient {
   final HttpClient Function(Uri origin)? _createPublicHttpClient;
   final LinkSocketConnector _connectSocket;
   final Future<void> Function(Uri) _ensureAccess;
+
+  /// Whether LAN access is allowed, without asking for it.
+  final Future<bool> Function(Uri) _checkAccess;
   final LinkTimerFactory _timer;
   final LinkInfoProbe _probeInfo;
   final Duration _requestTimeout;
@@ -479,16 +484,20 @@ class LinkClientSession implements LinkSession, LinkPublicOriginClient {
     }
   }
 
+  /// Whether LAN access is allowed already; never asks for it.
+  Future<bool> _mayReachLan(Uri origin) async {
+    try {
+      return await _checkAccess(origin);
+    } on Object {
+      return false;
+    }
+  }
+
   /// Whether the host answers `info` on its LAN address within
   /// [_lanTimeout], as the paired computer.
   Future<bool> _lanAnswers() async {
     final origin = Uri.parse(_server.address);
-    try {
-      await _ensureAccess(origin);
-    } on Object {
-      return false;
-    }
-    if (_disposed) return false;
+    if (!await _mayReachLan(origin) || _disposed) return false;
     // The LAN client stays for the requests already on it; a public link
     // probes with a client of its own.
     final shared = !_activePublic ? _http : null;
@@ -727,18 +736,22 @@ class LinkClientSession implements LinkSession, LinkPublicOriginClient {
       // Without Wi-Fi a LAN-only address cannot answer, and on a network
       // where the public origin already worked it is not worth the wait.
       final lanOnly = linkLanOnlyAddress(localOrigin);
-      final tryLan =
+      var tryLan =
           publicOrigin == null ||
           (!_preferPublic && (_localNetwork || !lanOnly));
       if (publicOrigin != null) {
         // Checked while the LAN is tried, so a LAN that does not answer
         // costs no more than its short timeout.
         publicRoute = _preparePublic(publicOrigin)..ignore();
+        // With a public route there, LAN access is only checked: the person
+        // asks for it from the Link page.
+        if (tryLan) tryLan = await _mayReachLan(localOrigin);
+        if (attempt != _attempt) return;
       }
       Object? lanError;
       if (tryLan) {
         try {
-          await _ensureAccess(localOrigin);
+          if (publicRoute == null) await _ensureAccess(localOrigin);
           if (attempt != _attempt) return;
           final client = _http ??= _createHttpClient(_server);
           _activeOrigin = localOrigin;
