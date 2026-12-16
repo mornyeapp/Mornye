@@ -84,7 +84,7 @@ class AlbumScreen extends ConsumerStatefulWidget {
 
   /// The picture already shown by the card or loading header, kept until
   /// the larger cover has a frame and as a fallback if it fails.
-  final Widget? coverPreview;
+  final LocalOrNetworkCoverImage? coverPreview;
 
   final String? headerVideoUrl;
   final String? headerImageUrl;
@@ -483,6 +483,7 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
       return MornyeArtistSurface(
         imageSource:
             widget.coverUrl ?? _headerImageUrl ?? widget.headerImageUrl,
+        previewSource: widget.coverPreview?.url,
         neutralActions: true,
         child: Builder(builder: _buildPage),
       );
@@ -688,6 +689,7 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
       backgroundColor: pageBackgroundColor,
       background: background,
       paletteSource: coverThumbUrl,
+      previewSource: widget.coverPreview?.url,
       blurAndScrimBackground: showSquareCover,
       coverBuilder: showSquareCover
           ? (context, coverSize) => context.isMornye && hasMotion

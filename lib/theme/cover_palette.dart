@@ -569,12 +569,16 @@ class CoverPaletteBuilder extends StatefulWidget {
   const CoverPaletteBuilder({
     super.key,
     required this.imageSource,
+    this.previewSource,
     required this.builder,
   });
 
   /// A cover string in any form [coverImageSource] reads. Null disables
   /// palette extraction.
   final String? imageSource;
+
+  /// Reuse an already visible preview's scheme without starting another decode.
+  final String? previewSource;
 
   final Widget Function(BuildContext context, ColorScheme scheme) builder;
 
@@ -682,7 +686,17 @@ class _CoverPaletteBuilderState extends State<CoverPaletteBuilder> {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = _scheme ?? Theme.of(context).colorScheme;
+    final preview = widget.previewSource;
+    final scheme =
+        _scheme ??
+        (preview == null
+            ? null
+            : CoverPalette.peek(
+                preview,
+                Theme.of(context).brightness,
+                neutralGrayscale: !context.isMornye,
+              )) ??
+        Theme.of(context).colorScheme;
     return HeaderPalette(
       scheme: scheme,
       child: widget.builder(context, scheme),

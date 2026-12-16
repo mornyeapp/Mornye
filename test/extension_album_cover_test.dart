@@ -18,6 +18,7 @@ import 'package:mornye/screens/album_screen.dart';
 import 'package:mornye/screens/extension_collection_screens.dart';
 import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/theme/cover_palette.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -26,6 +27,7 @@ import 'support/fixed_settings.dart';
 
 const _card = 'https://images.example.test/card.jpg';
 const _detail = 'https://images.example.test/album.jpg';
+const _missing = 'https://images.example.test/missing.jpg';
 const _page = ValueKey('album-page');
 
 class _Recent extends RecentAccessNotifier {
@@ -49,6 +51,22 @@ Future<ui.Image> _solid(Color color) async {
   final image = await picture.toImage(16, 16);
   picture.dispose();
   return image;
+}
+
+ImageProvider<Object> _sample(String url) => ResizeImage(
+  coverImageProvider(url)!,
+  width: 112,
+  height: 112,
+  policy: ResizeImagePolicy.fit,
+);
+
+Future<void> _seed(ImageProvider<Object> provider, ui.Image image) async {
+  PaintingBinding.instance.imageCache.putIfAbsent(
+    await provider.obtainKey(ImageConfiguration.empty),
+    () => OneFrameImageStreamCompleter(
+      SynchronousFuture(ImageInfo(image: image.clone())),
+    ),
+  );
 }
 
 // A red card dissolves into a blue cover. Neither color contains green.
@@ -76,6 +94,11 @@ void main() {
   setUpAll(() async {
     thumbnail = await _solid(const Color(0xffff0000));
     full = await _solid(const Color(0xff0000ff));
+    // Resolve the opening and replacement tints without network or disk IO.
+    for (final (url, image) in [(_card, thumbnail), (_detail, full)]) {
+      await _seed(_sample(url), image);
+      expect(await CoverPalette.resolve(url, Brightness.light), isNotNull);
+    }
   });
   tearDownAll(() {
     thumbnail.dispose();
@@ -85,7 +108,7 @@ void main() {
   for (final mornye in [false, true]) {
     for (final (target, fails, outcome) in [
       (_detail, false, 'a different URL loads'),
-      (_detail, true, 'a different URL fails'),
+      (_missing, true, 'a different URL fails'),
       (_card, false, 'a larger decode of the same URL loads'),
       (_card, true, 'a larger decode of the same URL fails'),
       ('/example/cover.jpg', false, 'a file loads'),
@@ -116,32 +139,18 @@ void main() {
           cache.clear();
           cache.clearLiveImages();
         });
-        // Seed the card and palette samples, without disk or network IO.
-        for (final provider in [
+        await _seed(
           coverImageProvider(_card, cacheWidth: thumbWidth)!,
-          for (final url in {_card, target})
-            ResizeImage(
-              coverImageProvider(url)!,
-              width: 112,
-              height: 112,
-              policy: ResizeImagePolicy.fit,
-            ),
-        ]) {
-          final key = await provider.obtainKey(ImageConfiguration.empty);
-          cache.putIfAbsent(
-            key,
-            () => OneFrameImageStreamCompleter(
-              SynchronousFuture(ImageInfo(image: thumbnail.clone())),
-            ),
-          );
-        }
+          thumbnail,
+        );
         final pending = Completer<ui.Image>();
         // Material also decodes a smaller copy for its blurred backdrop.
-        for (final width in [
-          dense ? 780 : 390,
-          if (!mornye) dense ? 273 : 192,
+        for (final provider in [
+          coverImageProvider(target, cacheWidth: dense ? 780 : 390)!,
+          if (!mornye)
+            coverImageProvider(target, cacheWidth: dense ? 273 : 192)!,
+          if (target == _missing) _sample(target),
         ]) {
-          final provider = coverImageProvider(target, cacheWidth: width)!;
           cache.putIfAbsent(
             await provider.obtainKey(ImageConfiguration.empty),
             () => OneFrameImageStreamCompleter(
@@ -191,6 +200,10 @@ void main() {
         );
         final preview = picture(thumbnail);
         expect(preview, findsWidgets);
+        Color surface(Finder image) =>
+            HeaderPalette.of(tester.element(image.last)).surface;
+        final previewSurface = surface(preview);
+        expect(previewSurface.r, greaterThan(previewSurface.b));
         final titleBone = find.byKey(
           const ValueKey('collection-title-skeleton'),
         );
@@ -216,6 +229,7 @@ void main() {
         expect(find.text('Example Album'), findsWidgets);
         expect(preview, findsWidgets);
         expect(tester.getRect(preview.last), area);
+        if (fails) expect(surface(preview), previewSurface);
         await _checkCover(tester, area.center);
         await tester.pump(const Duration(seconds: 1));
         expect(preview, findsWidgets);
@@ -233,7 +247,13 @@ void main() {
         }
         await tester.pump(const Duration(milliseconds: 600));
         expect(preview, fails ? findsWidgets : findsNothing);
-        expect(tester.getRect(picture(fails ? thumbnail : full).last), area);
+        final visible = picture(fails ? thumbnail : full);
+        expect(tester.getRect(visible.last), area);
+        if (fails) expect(surface(visible), previewSurface);
+        if (target == _detail) {
+          final updated = surface(visible);
+          expect(updated.b, greaterThan(updated.r));
+        }
         await tester.pumpWidget(const SizedBox.shrink());
         await tester.pump(const Duration(seconds: 6));
         expect(tester.takeException(), isNull);

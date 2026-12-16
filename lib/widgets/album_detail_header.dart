@@ -65,6 +65,7 @@ class AlbumDetailHeader extends StatelessWidget {
     this.showTitleListenable,
     required this.background,
     this.paletteSource,
+    this.previewSource,
     this.blurAndScrimBackground = true,
     this.coverBuilder,
     this.coverShadow = true,
@@ -108,6 +109,9 @@ class AlbumDetailHeader extends StatelessWidget {
   /// Cover URL or local path the header palette is derived from. Null keeps the
   /// app's own colour scheme.
   final String? paletteSource;
+
+  /// Retain the opening picture's tint while its replacement loads.
+  final String? previewSource;
 
   /// Blur the background and dim it 35%; disable for motion banners and
   /// placeholder backgrounds.
@@ -170,6 +174,7 @@ class AlbumDetailHeader extends StatelessWidget {
     }
     return CoverPaletteBuilder(
       imageSource: paletteSource,
+      previewSource: previewSource,
       builder: (context, headerScheme) => _buildAppBar(context, headerScheme),
     );
   }
