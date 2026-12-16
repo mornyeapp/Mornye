@@ -237,12 +237,15 @@ fn fallback_uses_all_allowed_download_providers_even_with_incomplete_priority() 
                 checkAvailability(){
                     const mode = storage.get('mode');
                     if (mode === 'verify') throw new Error('verification_required');
-                    if (mode === 'match' || mode === 'verifyDownload') {
+                    if (mode === 'match' || mode === 'verifyDownload' || mode === 'limited') {
                         return {available:true,track_id:'track'};
                     }
                     return {available:false,reason:'Track not found',skip_fallback:mode === 'stop'};
                 },
                 download(id,quality,path){
+                    if (storage.get('mode') === 'limited') {
+                        return {success:false,error_type:'rate_limit',error_message:'Rate limit',retry_after_seconds:45};
+                    }
                     if (storage.get('mode') === 'verifyDownload') {
                         return {success:false,error_type:'verification_required',error_message:'Verify'};
                     }
@@ -295,6 +298,14 @@ fn fallback_uses_all_allowed_download_providers_even_with_incomplete_priority() 
     assert_eq!(missing["providers_tried"], 4);
     assert_eq!(missing["service"], ids[3]);
     assert_eq!(download(false)["providers_tried"], 1);
+    // An empty fallback catalog must not hide a failed stream resolution.
+    mode(ids[0], "limited");
+    let limited = download(true);
+    assert_eq!(limited["providers_tried"], 4);
+    assert_eq!(limited["service"], ids[0]);
+    assert_eq!(limited["error_type"], "rate_limit");
+    assert_eq!(limited["retry_after_seconds"], 45);
+    mode(ids[0], "miss");
     backend.set_enabled(ids[3], false).unwrap();
     assert_eq!(download(true)["providers_tried"], 3);
     backend.set_enabled(ids[3], true).unwrap();

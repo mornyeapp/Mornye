@@ -256,7 +256,16 @@ impl Backend {
             self.enrich_download_source(&mut request, lease.clone())?;
         }
 
-        let mut last = None;
+        let mut last: Option<Value> = None;
+        // A later catalog miss says nothing about a provider that matched
+        // the recording but could not deliver it. Keep its retry information.
+        let mut remember_failure = |response: Value| {
+            let catalog_miss =
+                |value: &Value| matches!(text(value, "error_type"), "unknown" | "not_found");
+            if !catalog_miss(&response) || last.as_ref().is_none_or(catalog_miss) {
+                last = Some(response);
+            }
+        };
         // A challenge from an optional provider should only interrupt the
         // queue if none of the remaining providers can supply the recording.
         let mut pending_verification = None;
@@ -336,7 +345,7 @@ impl Backend {
                             self.cache_prepared(&key, &request, true);
                             return Ok(challenge);
                         }
-                        last = Some(response);
+                        remember_failure(response);
                         continue;
                     }
                 }
@@ -362,7 +371,7 @@ impl Backend {
                 if optional && response["error_type"] == "verification_required" {
                     pending_verification.get_or_insert(response);
                 } else {
-                    last = Some(response);
+                    remember_failure(response);
                 }
                 continue;
             }
@@ -439,7 +448,7 @@ impl Backend {
                     tried.len(),
                 ));
             }
-            last = Some(response);
+            remember_failure(response);
         }
         check()?;
         if let Some(challenge) = pending_verification {
@@ -449,9 +458,12 @@ impl Backend {
         Ok(match last {
             Some(mut last) => {
                 if tried.len() > 1 {
-                    last["error"] =
-                        format!("All providers failed. Last error: {}", text(&last, "error"))
-                            .into();
+                    last["error"] = format!(
+                        "All providers failed. {} reported {}",
+                        text(&last, "service"),
+                        text(&last, "error")
+                    )
+                    .into();
                 }
                 if last["error_type"] == "unknown" {
                     last["error_type"] = "not_found".into();
