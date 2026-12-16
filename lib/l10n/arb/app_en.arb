@@ -2900,6 +2900,22 @@
   "@lyricsLockScreenSubtitleIos": {
     "description": "Subtitle of the Lyrics on lock screen switch on iOS, where it also shows in Control Center. Keep 'Mornye' as is: it is the app name"
   },
+  "lyricsLockScreenPreference": "Preferred lyrics",
+  "@lyricsLockScreenPreference": {
+    "description": "Choice of which version of each lyric line to show on the lock screen"
+  },
+  "lyricsLockScreenPreferenceDescription": "Use lyrics saved in the song or its lyrics files. Show the original line when the preferred version is missing.",
+  "@lyricsLockScreenPreferenceDescription": {
+    "description": "Explains the source and per-line fallback for the lock screen lyrics choice"
+  },
+  "lyricsOriginal": "Original",
+  "@lyricsOriginal": {
+    "description": "Choice to show the original lyrics in the language they are sung in"
+  },
+  "lyricsRomanization": "Romanization",
+  "@lyricsRomanization": {
+    "description": "Choice to show the pronunciation of a lyric line in Latin letters"
+  },
   "lyricsLockScreenKeepTitle": "Keep the song title",
   "@lyricsLockScreenKeepTitle": {
     "description": "Switch under Lyrics on lock screen: the line being sung replaces the artist's name instead of the song title"

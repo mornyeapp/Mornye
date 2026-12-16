@@ -238,6 +238,13 @@ AppSettings _$AppSettingsFromJson(Map<String, dynamic> json) => AppSettings(
   lyricsMode: json['lyricsMode'] as String? ?? 'embed',
   keepScreenOnLyrics: json['keepScreenOnLyrics'] as bool? ?? true,
   lockScreenLyrics: json['lockScreenLyrics'] as bool? ?? false,
+  lockScreenLyricsPreference:
+      $enumDecodeNullable(
+        _$LockScreenLyricsPreferenceEnumMap,
+        json['lockScreenLyricsPreference'],
+        unknownValue: LockScreenLyricsPreference.original,
+      ) ??
+      LockScreenLyricsPreference.original,
   lockScreenLyricsKeepTitle:
       json['lockScreenLyricsKeepTitle'] as bool? ?? false,
   lockScreenLyricsInNotification:
@@ -466,6 +473,8 @@ Map<String, dynamic> _$AppSettingsToJson(
   'lyricsMode': instance.lyricsMode,
   'keepScreenOnLyrics': instance.keepScreenOnLyrics,
   'lockScreenLyrics': instance.lockScreenLyrics,
+  'lockScreenLyricsPreference':
+      _$LockScreenLyricsPreferenceEnumMap[instance.lockScreenLyricsPreference]!,
   'lockScreenLyricsKeepTitle': instance.lockScreenLyricsKeepTitle,
   'lockScreenLyricsInNotification': instance.lockScreenLyricsInNotification,
   'lockScreenLyricsInWidget': instance.lockScreenLyricsInWidget,
@@ -559,4 +568,10 @@ const _$StartupTabEnumMap = {
   StartupTab.search: 'search',
   StartupTab.library: 'library',
   StartupTab.radio: 'radio',
+};
+
+const _$LockScreenLyricsPreferenceEnumMap = {
+  LockScreenLyricsPreference.original: 'original',
+  LockScreenLyricsPreference.romanization: 'romanization',
+  LockScreenLyricsPreference.translation: 'translation',
 };

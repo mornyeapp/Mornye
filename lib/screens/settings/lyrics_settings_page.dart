@@ -1,9 +1,9 @@
-import 'dart:io';
-
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/controllers/clickable_metadata.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/models/settings.dart';
 import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/providers/lyrics_translation_provider.dart';
 import 'package:mornye/providers/runtime_profile_provider.dart';
@@ -29,6 +29,8 @@ class LyricsSettingsPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(settingsProvider);
+    final android = defaultTargetPlatform == TargetPlatform.android;
+    final ios = defaultTargetPlatform == TargetPlatform.iOS;
     final extensionProviderNames = <String, String>{
       for (final extension in ref.watch(extensionProvider).extensions)
         'extension:${extension.id.toLowerCase()}': extension.displayName,
@@ -67,11 +69,11 @@ class LyricsSettingsPage extends ConsumerWidget {
                         .read(settingsProvider.notifier)
                         .setKeepScreenOnLyrics(value),
                   ),
-                  if (Platform.isAndroid || Platform.isIOS)
+                  if (android || ios) ...[
                     SettingsSwitchItem(
                       icon: Icons.screen_lock_portrait_outlined,
                       title: context.l10n.lyricsLockScreen,
-                      subtitle: Platform.isIOS
+                      subtitle: ios
                           ? context.l10n.lyricsLockScreenSubtitleIos
                           : context.l10n.lyricsLockScreenSubtitle,
                       value: settings.lockScreenLyrics,
@@ -79,7 +81,7 @@ class LyricsSettingsPage extends ConsumerWidget {
                           .read(settingsProvider.notifier)
                           .setLockScreenLyrics(value),
                     ),
-                  if (Platform.isAndroid || Platform.isIOS)
+                    _lockScreenPreference(context, ref, settings),
                     SettingsSwitchItem(
                       key: const ValueKey('lock-screen-lyrics-keep-title'),
                       icon: Icons.title_rounded,
@@ -97,8 +99,9 @@ class LyricsSettingsPage extends ConsumerWidget {
                           .read(settingsProvider.notifier)
                           .setLockScreenLyricsKeepTitle(value),
                     ),
+                  ],
                   // iOS shows the line wherever Mornye is in the background.
-                  if (Platform.isAndroid)
+                  if (android)
                     SettingsSwitchItem(
                       key: const ValueKey('lock-screen-lyrics-notification'),
                       icon: Icons.notifications_outlined,
@@ -116,7 +119,7 @@ class LyricsSettingsPage extends ConsumerWidget {
                           .read(settingsProvider.notifier)
                           .setLockScreenLyricsInNotification(value),
                     ),
-                  if (Platform.isAndroid || Platform.isIOS)
+                  if (android || ios)
                     SettingsSwitchItem(
                       key: const ValueKey('lock-screen-lyrics-widget'),
                       icon: Icons.widgets_outlined,
@@ -347,6 +350,54 @@ class LyricsSettingsPage extends ConsumerWidget {
               lyricsProviderDisplayName(provider, extensionProviderNames),
         )
         .join(' > ');
+  }
+
+  Widget _lockScreenPreference(
+    BuildContext context,
+    WidgetRef ref,
+    AppSettings settings,
+  ) {
+    final l10n = context.l10n;
+    final enabled = settings.lockScreenLyrics;
+    final selected = settings.lockScreenLyricsPreference;
+    final choices = <AppChoice<LockScreenLyricsPreference>>[
+      AppChoice(
+        LockScreenLyricsPreference.original,
+        Icons.lyrics_outlined,
+        l10n.lyricsOriginal,
+      ),
+      AppChoice(
+        LockScreenLyricsPreference.romanization,
+        Icons.record_voice_over_outlined,
+        l10n.lyricsRomanization,
+      ),
+      AppChoice(
+        LockScreenLyricsPreference.translation,
+        Icons.translate_rounded,
+        l10n.lyricsAiSectionTranslation,
+      ),
+    ];
+    return SettingsDimmed(
+      enabled: enabled,
+      child: SettingsChoiceItem<LockScreenLyricsPreference>(
+        key: const ValueKey('lock-screen-lyrics-preference'),
+        icon: Icons.translate_rounded,
+        title: l10n.lyricsLockScreenPreference,
+        description: l10n.lyricsLockScreenPreferenceDescription,
+        subtitle: enabled
+            ? null
+            : [
+                choices.firstWhere((choice) => choice.value == selected).title,
+                l10n.lyricsSettingNeedsSwitch(l10n.lyricsLockScreen),
+              ].join('\n\n'),
+        selected: selected,
+        choices: choices,
+        enabled: enabled,
+        onSelected: ref
+            .read(settingsProvider.notifier)
+            .setLockScreenLyricsPreference,
+      ),
+    );
   }
 
   List<AppChoice<String>> _lyricsModeChoices(BuildContext context) => [

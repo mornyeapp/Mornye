@@ -5,6 +5,37 @@ import 'package:mornye/models/theme_settings.dart';
 import 'package:mornye/utils/artist_utils.dart';
 
 void main() {
+  test('lock screen lyrics default to the original and restore by name', () {
+    const original = LockScreenLyricsPreference.original;
+    expect(const AppSettings().lockScreenLyricsPreference, original);
+    for (final json in <Map<String, dynamic>>[
+      {},
+      {'lockScreenLyricsPreference': null},
+      {'lockScreenLyricsPreference': 'unknown'},
+      {'lockScreenLyricsPreference': 1},
+    ]) {
+      expect(AppSettings.fromJson(json).lockScreenLyricsPreference, original);
+    }
+    const settings = AppSettings(
+      lyricsRomanize: false,
+      lyricsRomanizedMainLine: false,
+      playerLyricSnippetTranslation: true,
+    );
+    for (final choice in LockScreenLyricsPreference.values) {
+      final next = settings.copyWith(lockScreenLyricsPreference: choice);
+      expect(next.toJson(), {
+        ...settings.toJson(),
+        'lockScreenLyricsPreference': choice.name,
+      });
+      expect(
+        AppSettings.fromJson(
+          next.toJson(),
+        ).copyWith(lockScreenLyrics: true).lockScreenLyricsPreference,
+        choice,
+      );
+    }
+  });
+
   test('startup tab round-trips and falls back to Home for old settings', () {
     expect(const AppSettings().startupTab, StartupTab.home);
     for (final json in <Map<String, dynamic>>[

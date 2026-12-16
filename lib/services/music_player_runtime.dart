@@ -596,6 +596,7 @@ class MusicPlayerRuntime {
     playbackPitch.value = _pitchFor(settings);
     configureLockScreenLyrics(
       enabled: settings.lockScreenLyrics,
+      preference: settings.lockScreenLyricsPreference,
       keepTitle: settings.lockScreenLyricsKeepTitle,
       // iOS already shows the line wherever Mornye is in the background.
       inNotification:

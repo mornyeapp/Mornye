@@ -957,6 +957,7 @@ class SettingsSearchCatalog {
          {
            l10n.lyricsKeepScreenOn,
            l10n.lyricsLockScreen,
+           l10n.lyricsLockScreenPreference,
            l10n.lyricsLockScreenKeepTitle,
            l10n.lyricsLockScreenNotification,
            l10n.lyricsLockScreenWidget,
@@ -976,6 +977,21 @@ class SettingsSearchCatalog {
                icon: Icons.screen_lock_portrait_outlined,
                title: l10n.lyricsLockScreen,
                keywords: const ['lockscreen', 'notification', 'media controls'],
+             ),
+           if (!isDesktopPlatform)
+             SettingsSearchEntry(
+               icon: Icons.translate_rounded,
+               title: l10n.lyricsLockScreenPreference,
+               subtitle: l10n.lyricsLockScreenPreferenceDescription,
+               keywords: [
+                 l10n.lyricsLockScreen,
+                 l10n.lyricsOriginal,
+                 l10n.lyricsRomanization,
+                 l10n.lyricsAiSectionTranslation,
+                 'lockscreen',
+                 'pronunciation',
+                 'transliteration',
+               ],
              ),
            if (!isDesktopPlatform)
              SettingsSearchEntry(

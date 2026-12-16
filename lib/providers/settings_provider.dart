@@ -949,6 +949,9 @@ class SettingsNotifier extends Notifier<AppSettings> {
   void setLockScreenLyrics(bool enabled) =>
       _commit(state.copyWith(lockScreenLyrics: enabled));
 
+  void setLockScreenLyricsPreference(LockScreenLyricsPreference preference) =>
+      _commit(state.copyWith(lockScreenLyricsPreference: preference));
+
   void setLockScreenLyricsKeepTitle(bool keep) =>
       _commit(state.copyWith(lockScreenLyricsKeepTitle: keep));
 

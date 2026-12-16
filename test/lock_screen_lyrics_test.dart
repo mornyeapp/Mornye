@@ -5,9 +5,12 @@ import 'package:audio_service_platform_interface/audio_service_platform_interfac
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/controllers/player_metadata_controller.dart';
+import 'package:mornye/models/settings.dart';
 import 'package:mornye/models/theme_settings.dart';
 import 'package:mornye/providers/song_lyrics_offset_provider.dart';
 import 'package:mornye/services/lock_screen_lyrics.dart';
+import 'package:mornye/services/lyrics_sidecar.dart';
+import 'package:mornye/services/lyrics_translation.dart';
 import 'package:mornye/utils/lyrics_parser.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -57,8 +60,23 @@ const _lyrics = {
       '[00:20.00]\n'
       '[00:30.00]Third line',
   'music/b.flac': '[00:02.00]Another song',
+  'music/d.flac':
+      '[00:01.00]青い空\n'
+      '[x-romanized:1000:Aoi sora]\n'
+      '[x-translated:1000:Blue sky]\n'
+      '[00:05.00]雲\n'
+      '[x-translated:5000:Clouds]',
   'content://library/c.flac': '[00:01.00]From a picked folder',
 };
+
+class _Sidecar extends LyricsSidecarStore {
+  _Sidecar(this.text);
+
+  final String text;
+
+  @override
+  Future<String?> read(String source) async => text;
+}
 
 SetMediaItemRequest _item(String id, String title, {String? source}) =>
     SetMediaItemRequest(
@@ -86,6 +104,12 @@ class _Harness {
 
   final WidgetTester tester;
   final bool restatePosition;
+  int reads = 0;
+  int searches = 0;
+  final pending = <String, Future<String>>{};
+  LyricsSidecarStore? lrcFile;
+  LyricsSidecarStore? sidecar;
+  late PlayerMetadataController metadata;
 
   /// True reads the offsets the app stores; otherwise lyrics are in sync.
   final bool? storedOffsets;
@@ -101,9 +125,18 @@ class _Harness {
     widgetLine: widget,
     lockScreen: () => _lockScreen.stream,
     screenOn: () => _screenOn.stream,
-    metadata: () => PlayerMetadataController(
-      readMetadata: (path) async => {'lyrics': _lyrics[path] ?? ''},
+    metadata: () => metadata = PlayerMetadataController(
+      readMetadata: (path) async {
+        reads++;
+        return {'lyrics': await pending[path] ?? _lyrics[path] ?? ''};
+      },
       parseLyrics: (raw) async => LyricsParser.parse(raw),
+      fetchOnlineLyrics: (_) async {
+        searches++;
+        return '';
+      },
+      lrcFile: lrcFile,
+      sidecar: sidecar,
     ),
     lyricsOffset: storedOffsets == true ? null : (_) async => Duration.zero,
     restatePosition: restatePosition,
@@ -144,7 +177,123 @@ class _Harness {
 }
 
 void main() {
+  const original = LockScreenLyricsPreference.original;
+  const romanization = LockScreenLyricsPreference.romanization;
+  const translation = LockScreenLyricsPreference.translation;
+
   group('LockScreenLyricTimeline', () {
+    for (final (choice, expected) in [
+      (original, ['雨', '雪', '風', '空', '海']),
+      (romanization, ['雨', 'Yuki', '風', 'Sora', '海']),
+      (translation, ['雨', '雪', 'Wind', 'Sky', '海']),
+    ]) {
+      test('selects $choice independently for every line', () {
+        final timeline = LockScreenLyricTimeline([
+          _line(1, '雨'),
+          _line(2, '雪').withTranslation(null, romanization: 'Yuki'),
+          _line(3, '風').withTranslation('Wind'),
+          _line(4, '空').withTranslation('Sky', romanization: ' Sora '),
+          _line(5, '海').withTranslation(' \n ', romanization: ''),
+        ], preference: choice);
+        expect([
+          for (var i = 1; i <= 5; i++) timeline.at(_seconds(i)).line,
+        ], expected);
+      });
+    }
+
+    test('alternatives leave simultaneous leads, echoes and breaks alone', () {
+      final timeline = LockScreenLyricTimeline([
+        _line(1, '月').withTranslation('Moon 🌙'),
+        _line(1, '星').withTranslation('Stars'),
+        _line(2, '声', background: true).withTranslation('Voice'),
+        _line(3, ' ').withTranslation('Ignore'),
+        _line(8, '光').withTranslation('Light'),
+      ], preference: translation);
+      expect(timeline.at(_seconds(2)), (line: 'Moon 🌙', next: _seconds(3)));
+      expect(timeline.at(_seconds(4)), (line: null, next: _seconds(8)));
+      expect(timeline.at(_seconds(8)).line, 'Light');
+    });
+
+    test('splits each saved text by its own words inside the original bounds', () {
+      final lyrics = LyricsParser.parse(
+        '[00:01.00]<00:01.00>朝<00:09.00>\n'
+        '[x-romanized:1000:Asa no hikari sora ni afureru]\n'
+        '[x-romanized-words:1000:<00:01.00>Asa no hikari <00:03.00>sora ni afureru<00:06.00>]\n'
+        '[x-translated:1000:Morning light fills the sky]\n'
+        '[x-translated-words:1000:<00:01.00>Morning light <00:06.00>fills the sky<00:11.00>]',
+      );
+      for (final (choice, first, second, split) in [
+        (romanization, 'Asa no hikari', 'sora ni afureru', 3.5),
+        (translation, 'Morning light', 'fills the sky', 6.5),
+      ]) {
+        final timeline = LockScreenLyricTimeline(
+          lyrics.lines,
+          offset: _seconds(0.5),
+          preference: choice,
+        );
+        expect(timeline.at(_seconds(1)).line, isNull);
+        expect(timeline.at(_seconds(1.5)), (
+          line: first,
+          next: _seconds(split),
+        ));
+        expect(timeline.at(_seconds(split)), (
+          line: second,
+          next: _seconds(9.5),
+        ));
+        expect(timeline.at(_seconds(9.5)).line, isNull);
+      }
+      expect(lyrics.lines.single.text, '朝');
+    });
+
+    test(
+      'untimed text uses the source word end but never its word positions',
+      () {
+        final line = LyricLine(
+          time: _seconds(1),
+          text: 'Sunlight over the distant hill',
+          words: [
+            LyricWord(time: _seconds(1), text: 'Sunlight over '),
+            LyricWord(
+              time: _seconds(3),
+              text: 'the distant hill',
+              end: _seconds(9),
+            ),
+          ],
+          romanization: '  ',
+          translation: 'Morning light fills the sky',
+        );
+        final fallback = LockScreenLyricTimeline([
+          line,
+        ], preference: romanization);
+        expect(fallback.at(_seconds(1)).next, _seconds(3));
+        final translated = LockScreenLyricTimeline([
+          line,
+        ], preference: translation);
+        expect(translated.at(_seconds(4)).line, 'Morning light');
+        expect(translated.at(_seconds(6)), (
+          line: 'fills the sky',
+          next: _seconds(9),
+        ));
+        expect(translated.at(_seconds(9)).line, isNull);
+      },
+    );
+
+    test('ignores saved word starts outside the lead line', () {
+      final lyrics = LyricsParser.parse(
+        '[00:01.00]朝\n'
+        '[x-translated:1000:Morning light fills the sky]\n'
+        '[x-translated-words:1000:<00:01.00>Morning light <00:12.00>fills the sky]\n'
+        '[00:08.00]昼',
+      );
+      final timeline = LockScreenLyricTimeline(
+        lyrics.lines,
+        preference: translation,
+      );
+      expect(timeline.at(_seconds(1)).line, 'Morning light');
+      expect(timeline.at(_seconds(5)).line, 'fills the sky');
+      expect(timeline.at(_seconds(8)).line, '昼');
+    });
+
     test('shows each lead line until the next one', () {
       final timeline = LockScreenLyricTimeline([
         _line(1, 'First'),
@@ -280,6 +429,136 @@ void main() {
   });
 
   group('LockScreenLyrics', () {
+    testWidgets('changes the current line without reading or searching again', (
+      tester,
+    ) async {
+      final h = _Harness(tester);
+      h.session
+        ..inWidget = true
+        ..inNotification = true
+        ..enabled = true;
+      await h.play('d', 'Song');
+      await h.elapse(1.5);
+      expect(h.os.titles.last, '青い空');
+      h.session.preference = romanization;
+      expect(h.os.titles.last, 'Aoi sora');
+      expect(h.widget.value?.text, 'Aoi sora');
+      h.session.preference = translation;
+      await h.elapse(0.5);
+      expect(h.os.titles.last, 'Blue sky');
+      h.session.keepTitle = true;
+      expect(h.os.titles.last, 'Song');
+      expect(h.os.artists.last, 'Blue sky');
+      expect(h.widget.value, (text: 'Blue sky', keepTitle: true));
+      h.session.preference = original;
+      await h.elapse(0.5);
+      expect(h.os.artists.last, '青い空');
+      // Only the last choice should reach the pending publish and next line.
+      h.session.preference = romanization;
+      h.session.preference = translation;
+      await h.elapse(0.5);
+      expect(h.os.artists.last, 'Blue sky');
+      await h.elapse(2);
+      expect(h.os.artists.last, 'Clouds');
+      expect(h.widget.value?.text, 'Clouds');
+      expect(h.reads, 1);
+      expect(h.searches, 0);
+      await h.close();
+    });
+
+    testWidgets(
+      'applies changes while hidden, after seeking and on re-enable',
+      (tester) async {
+        final h = _Harness(tester, restatePosition: true)
+          ..session.enabled = true;
+        await h.play('d', 'Song');
+        await h.lock(true);
+        await h.elapse(2);
+        await h.lock(false);
+        h.session.preference = romanization;
+        await h.elapse(1);
+        expect(h.os.titles.last, 'Song');
+        await h.lock(true);
+        expect(h.os.titles.last, 'Aoi sora');
+        h.session.setState(_state(h.now, position: 6));
+        await h.elapse(0.5);
+        expect(h.os.titles.last, '雲');
+        h.session.setState(_state(h.now, position: 2, playing: false));
+        await h.elapse(0.5);
+        expect(h.os.titles.last, 'Song');
+        h.session.setState(_state(h.now, position: 2));
+        await h.elapse(0.5);
+        expect(h.os.titles.last, 'Aoi sora');
+        h.session.enabled = false;
+        await h.elapse(0.5);
+        expect(h.os.titles.last, 'Song');
+        h.session.enabled = true;
+        await h.lock(true);
+        await h.elapse(0.5); // The title was just restored on disable.
+        expect(h.os.titles.last, 'Aoi sora');
+        expect(h.widget.value, isNull);
+        await h.close();
+      },
+    );
+
+    testWidgets('uses LRC and saved MLRC, independent of unsaved player text', (
+      tester,
+    ) async {
+      final h = _Harness(tester)
+        ..lrcFile = _Sidecar(
+          '[00:01.00]空\n[x-romanized:1000:Sora]\n[00:04.00]海',
+        )
+        ..sidecar = _Sidecar(
+          '[x-mlrc:2]\n[00:01.00]空\n[x-translated:1000:Sky]',
+        );
+      h.session
+        ..preference = romanization
+        ..enabled = true;
+      await h.lock(true);
+      await h.play('sidecar', 'Song');
+      await h.elapse(2);
+      expect(h.os.titles.last, 'Sora');
+      final file = h.metadata.lyrics;
+      final shown = applyLyricsTranslation(
+        file,
+        LyricsTranslationSource.of(file),
+        ['Draft sky', 'Draft sea'],
+        romanizations: [null, 'Umi'],
+      );
+      expect(shown.lines.last.translation, 'Draft sea');
+      expect(shown.lines.last.romanization, 'Umi');
+      h.session.preference = translation;
+      expect(h.os.titles.last, 'Sky');
+      await h.elapse(2);
+      expect(h.os.titles.last, '海');
+      h.session.preference = romanization;
+      await h.elapse(1);
+      expect(h.os.titles.last, '海');
+      expect(h.metadata.lyrics, same(file));
+      // An item without a file cannot inherit the previous song's sidecar.
+      await h.play('stream', 'Station', source: '');
+      await h.elapse(2);
+      expect(h.os.titles.last, 'Station');
+      await h.close();
+    });
+
+    testWidgets('a late previous song cannot replace the new choice', (
+      tester,
+    ) async {
+      final lateFile = Completer<String>();
+      final h = _Harness(tester)..pending['music/a.flac'] = lateFile.future;
+      h.session.enabled = true;
+      await h.lock(true);
+      await h.play('a', 'Old');
+      h.session.preference = translation;
+      await h.play('d', 'New');
+      await h.elapse(2);
+      lateFile.complete(_lyrics['music/a.flac']);
+      await h.elapse(1);
+      expect(h.os.titles, ['Old', 'New', 'Blue sky']);
+      await h.close();
+    });
+
     testWidgets('shows the line being sung only while the lock screen shows', (
       tester,
     ) async {
