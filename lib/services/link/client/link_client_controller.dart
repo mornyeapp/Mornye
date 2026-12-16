@@ -544,7 +544,7 @@ class LinkClientController extends Notifier<LinkClientState> {
       unawaited(_syncBackgroundConnection(force: true));
       // Control Centre and permission dialogs can change the network without
       // ever putting the app into the paused lifecycle state.
-      unawaited(_refreshNetworkConnection());
+      unawaited(_refreshNetworkConnection(resumed: true));
     } else {
       _updateDiscovery();
     }
@@ -765,15 +765,22 @@ class LinkClientController extends Notifier<LinkClientState> {
     return true;
   }
 
-  Future<void> _refreshNetworkConnection() async {
+  /// [resumed]: the app came back to the foreground, which by itself is no
+  /// network change; the session's own resume already started a connect.
+  Future<void> _refreshNetworkConnection({bool resumed = false}) async {
     final told = await _refreshLocalNetwork();
     if (_disposed) return;
     // Before discovery: the session reconnects at once, over the public
     // origin when the LAN cannot answer, and back to the LAN at home. A
     // move between two Wi-Fi networks changes no availability, so it is
     // told here.
-    if (!told) {
+    if (!told && !resumed) {
       _session?.networkChanged(localNetwork: state.localNetworkAvailable);
+    } else if (!told &&
+        _connected &&
+        state.connection != LinkConnectionState.connected) {
+      // Skips the rest of a backoff; a connect in progress is left alone.
+      _session?.reconnectNow();
     }
     _networkDiscovery?.cancel();
     _networkDiscovery = null;

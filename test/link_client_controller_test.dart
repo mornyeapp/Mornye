@@ -751,8 +751,40 @@ void main() {
       AppLifecycleState.inactive,
       AppLifecycleState.resumed,
     ]);
-    expect(session.calls, ['start', 'pause', 'resume', 'network']);
+    expect(session.calls, ['start', 'pause', 'resume', 'reconnect']);
     expect(harness.browser.started, 2);
+  });
+
+  test('returning to the app starts one connect, not two', () async {
+    var connects = 0;
+    final harness = LinkClientHarness(
+      platform: 'ios',
+      createSession: (server, apiKey, device) => LinkClientSession(
+        server: server,
+        apiKey: apiKey,
+        device: device,
+        ensureAccess: (_) async {},
+        // The computer never answers, so each attempt stays connecting.
+        connectSocket: (_, _, _) {
+          connects++;
+          return Completer<LinkSocket>().future;
+        },
+      ),
+    );
+    addTearDown(harness.container.dispose);
+    await harness.start();
+    await harness.controller.pair(linkTestTarget('a'), '123456');
+    await pumpEventQueue();
+    expect(connects, 1);
+
+    await _lifecycle([AppLifecycleState.hidden, AppLifecycleState.paused]);
+    await _lifecycle([
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]);
+    expect(connects, 2);
+    expect(harness.state.connection, LinkConnectionState.connecting);
   });
 
   test('the session stays connected in the background when asked', () async {
@@ -781,7 +813,7 @@ void main() {
     ]);
     harness.keepConnected(false);
     await pumpEventQueue();
-    expect(session.calls, ['start', 'pause', 'resume', 'network']);
+    expect(session.calls, ['start', 'pause', 'resume', 'reconnect']);
   });
 
   test('an idle Android phone remains available after backgrounding', () async {

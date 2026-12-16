@@ -336,12 +336,22 @@ class LinkClientHarness {
     this.platform = 'android',
     this.networkChanges = const Stream<void>.empty(),
     this.updateBackgroundConnection,
+    this.createSession,
   });
 
   final bool supported;
   final String platform;
   final Stream<void> networkChanges;
   final Future<void> Function(String?)? updateBackgroundConnection;
+
+  /// Builds the sessions instead of [FakeLinkSession], which then stays
+  /// out of [sessions].
+  final LinkSession Function(
+    LinkServerRecord server,
+    String apiKey,
+    LinkDeviceIdentity device,
+  )?
+  createSession;
   final backgroundConnections = <String?>[];
   final browser = FakeLinkBrowser();
   final bridge = FakeLinkBridge();
@@ -359,6 +369,9 @@ class LinkClientHarness {
         appVersion: '5.3.0',
         createBrowser: () => browser,
         createSession: (server, apiKey, device) {
+          if (createSession case final create?) {
+            return create(server, apiKey, device);
+          }
           final session = FakeLinkSession(server, apiKey);
           sessions.add(session);
           return session;
