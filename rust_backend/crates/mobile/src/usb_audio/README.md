@@ -71,6 +71,7 @@ settings; no product-name match or assumption that PCM support implies DSD:
 | 16d0:071a (Amanero Combo384) | 2 | 019b, 0203 | U32 BE |
 | 2772:0230 (Pro-Ject Pre Box S2 Digital) | 2 | any | U32 BE |
 | 20b1:3089 (Mola-Mola) | 2 | any | U32 BE |
+| 2fc6:f082 (iFi USB Audio SE / Uno) | 4 | any | U32 BE |
 
 DoP is a separate opt-in for a DAC explicitly known to support it; USB audio
 descriptors do not announce DoP support. Keep it disabled for ordinary USB
