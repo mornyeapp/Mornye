@@ -9,6 +9,7 @@ import 'package:mornye/providers/library_artist_songs_provider.dart';
 import 'package:mornye/providers/library_song_reads.dart';
 import 'package:mornye/services/history_database.dart';
 import 'package:mornye/services/library_database.dart';
+import 'package:mornye/services/library_queue_store.dart';
 import 'package:mornye/services/library_row_mapper.dart';
 import 'package:mornye/services/library_search.dart';
 import 'package:mornye/services/sqlite_helpers.dart' as sqlite;
@@ -55,6 +56,31 @@ Future<void> _addScanned(
   final batch = db.batch();
   sqlite.putPathKeysInBatch(batch, 'library_path_keys', id, filePath);
   await batch.commit(noResult: true);
+}
+
+/// Counts the reads that list every album artist.
+class _CountingDatabase implements Database {
+  _CountingDatabase(this._inner);
+
+  final Database _inner;
+  int artistLists = 0;
+  int ownerReads = 0;
+
+  @override
+  Future<List<Map<String, Object?>>> rawQuery(
+    String sql, [
+    List<Object?>? arguments,
+  ]) {
+    if (sql.contains('GROUP BY artist_key')) artistLists++;
+    if (sql.contains('AS owner')) ownerReads++;
+    return _inner.rawQuery(sql, arguments);
+  }
+
+  @override
+  Batch batch() => _inner.batch();
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 /// Songs of one artist's own albums, songs that credit the artist beside
@@ -220,6 +246,56 @@ void main() {
       expect(await _songIds('Beyond'), isEmpty);
     },
   );
+
+  test('artist names are split once for each Library change', () async {
+    final db = _CountingDatabase(
+      await LibraryDatabase.instance.openWithHistory(),
+    );
+    final store = LibraryQueueStore(db, historyFts: false, localFts: false);
+    await HistoryDatabase.instance.upsertBatch([
+      _download('pair', 'Eva & Finn'),
+    ]);
+    final all = await store.artistPage(const QueueLibraryDbQuery(limit: 500));
+    final keys = [for (final artist in all) artist['artist_key']];
+    expect(keys, containsAll(['eva', 'finn']));
+    final pages = [
+      for (final offset in [0, 2, 4])
+        ...await store.artistPage(
+          QueueLibraryDbQuery(limit: 2, offset: offset),
+        ),
+    ];
+    expect(pages, all.take(6));
+    expect(
+      (await store.artistPage(
+        const QueueLibraryDbQuery(searchQuery: 'FIN'),
+      )).single['artist_key'],
+      'finn',
+    );
+    for (final read in [store.albumPage, store.counts, store.albumPage]) {
+      await read(const QueueLibraryDbQuery(albumArtist: 'Finn'));
+    }
+    expect(db.artistLists, 1);
+    expect(db.ownerReads, 1);
+
+    // A write to either database makes the next read list it.
+    await HistoryDatabase.instance.upsertBatch([
+      _download('zed', 'Zed & Finn'),
+    ]);
+    final after = await store.artistPage(const QueueLibraryDbQuery(limit: 500));
+    expect([for (final artist in after) artist['artist_key']], contains('zed'));
+    final albums = await store.albumPage(
+      const QueueLibraryDbQuery(
+        albumArtist: 'Finn',
+        includeSingleTrackAlbums: true,
+      ),
+    );
+    expect(
+      albums.rows.map((album) => album['album_name']),
+      unorderedEquals(['Album pair', 'Album zed']),
+    );
+    expect(db.artistLists, 2);
+    expect(db.ownerReads, 2);
+  });
 
   test('scanned songs stay out while the scanned Library is off', () async {
     expect(await _songIds('Ana', includeLocal: false), {

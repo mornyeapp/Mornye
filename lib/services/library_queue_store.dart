@@ -21,6 +21,24 @@ String missingReplayGainSqlPredicate({required String hasReplayGainExpr}) =>
 /// page or count read, before it builds the query's filters.
 final _albumArtistOwnerKeys = Expando<List<String>>('albumArtistOwnerKeys');
 
+/// What artist reads derive from every album artist: the Artists list for
+/// each source and the album artists that credit each artist. Kept until
+/// either database is written ([sqlite.readWriteStamp]), so names are split
+/// once per Library change rather than on every page read.
+class _ArtistCredits {
+  _ArtistCredits(this.db, this.stamp);
+
+  final Database db;
+  final String? stamp;
+
+  /// Sorted, unmodifiable artist rows by [_artistListKey].
+  final lists = <String, List<Map<String, Object?>>>{};
+
+  /// Album-artist keys by each artist they credit, for keys that credit
+  /// someone other than themselves ("a & b" under "a" and "b").
+  Map<String, List<String>>? owners;
+}
+
 /// Each Library artist an album-artist key credits, by key: "a & b" credits
 /// "a" and "b". A key that names one artist credits only itself.
 Set<String> libraryCreditedArtistKeys(String? ownerKey) {
@@ -66,6 +84,27 @@ class LibraryQueueStore {
     required this.localFts,
     this.shadowSnapshot = false,
   });
+
+  // Stores are made for each read, so the cache outlives them.
+  static _ArtistCredits? _artistCredits;
+
+  Future<_ArtistCredits> _currentArtistCredits() async {
+    final stamp = await sqlite.readWriteStamp(_db, const [
+      'main',
+      'history_db',
+    ]);
+    final cached = _artistCredits;
+    if (stamp != null &&
+        cached != null &&
+        identical(cached.db, _db) &&
+        cached.stamp == stamp) {
+      return cached;
+    }
+    final credits = _ArtistCredits(_db, stamp);
+    // Without a stamp nothing tells when the Library changed: keep nothing.
+    _artistCredits = stamp == null ? null : credits;
+    return credits;
+  }
 
   String _notShadowedByHistory(String alias) =>
       sqlite.libraryNotShadowedSql(alias, snapshot: shadowSnapshot);
@@ -119,6 +158,7 @@ class LibraryQueueStore {
     bool Function()? isCancelled,
   }) async {
     if (isCancelled?.call() == true) return [];
+    await _resolveAlbumArtistOwners(request);
     final order = _trackOrder(request.sortMode);
     final args = <Object?>[];
     final union = _queueTrackUnionSql(
@@ -528,12 +568,35 @@ class LibraryQueueStore {
   /// Album artists across downloaded and scanned music, without loading tracks
   /// into Dart. Scanned paths already represented by downloads are excluded.
   /// An album artist that credits several artists ("A & B", "A feat. B")
-  /// counts toward each of them, so every artist is listed once.
+  /// counts toward each of them, so every artist is listed once. The whole
+  /// list is built once per Library change and source; a page is a slice.
   Future<List<Map<String, dynamic>>> artistPage(
     QueueLibraryDbQuery request,
   ) async {
-    final onDevice = request.source == 'on-device';
     final local = request.includeLocal && request.source != 'downloaded';
+    final credits = await _currentArtistCredits();
+    final listKey =
+        '${request.source}|${request.sourceId}|$local|$shadowSnapshot';
+    final artists = credits.lists[listKey] ??= await _readArtistList(
+      request,
+      local: local,
+    );
+    final search = libraryArtistKey(request.searchQuery);
+    final found = search.isEmpty
+        ? artists
+        : [
+            for (final artist in artists)
+              if ((artist['artist_key']! as String).contains(search)) artist,
+          ];
+    return found.skip(request.offset).take(request.limit).toList();
+  }
+
+  /// Every Library artist of [request]'s source, sorted by key.
+  Future<List<Map<String, Object?>>> _readArtistList(
+    QueueLibraryDbQuery request, {
+    required bool local,
+  }) async {
+    final onDevice = request.source == 'on-device';
     final folder = request.sourceId;
     final parts = <String>[
       if (request.source != 'local')
@@ -607,15 +670,10 @@ class LibraryQueueStore {
         }
       }
     }
-    final search = libraryArtistKey(request.searchQuery);
-    final keys = [
-      for (final key in artists.keys)
-        if (search.isEmpty || key.contains(search)) key,
-    ]..sort();
-    return [
-      for (final key in keys.skip(request.offset).take(request.limit))
-        artists[key]!,
-    ];
+    return List.unmodifiable([
+      for (final key in artists.keys.toList()..sort())
+        Map<String, Object?>.unmodifiable(artists[key]!),
+    ]);
   }
 
   /// Genre tags across downloaded and scanned music, one row for each
@@ -733,37 +791,35 @@ class LibraryQueueStore {
     return rows;
   }
 
-  /// Reads the album-artist keys that credit [QueueLibraryDbQuery.albumArtist]
-  /// once per query, so an artist's albums include the albums credited to
-  /// them with others ("A & B"). Only the album-artist indexes are read; the
-  /// page query still applies source visibility.
+  /// Finds the album-artist keys that credit [QueueLibraryDbQuery.albumArtist]
+  /// for this query, so an artist's albums include the albums credited to
+  /// them with others ("A & B"). The page query still applies the source.
   Future<void> _resolveAlbumArtistOwners(QueueLibraryDbQuery request) async {
     final artist = libraryArtistKey(request.albumArtist);
     // Read on every call: a const query object is shared between reads.
     if (artist.isEmpty) return;
-    final rows = await _db.rawQuery(
-      '''
+    final credits = await _currentArtistCredits();
+    final owners = credits.owners ??= await _readAlbumArtistOwners();
+    _albumArtistOwnerKeys[request] = [artist, ...?owners[artist]];
+  }
+
+  /// Every album-artist key that credits someone other than itself, under
+  /// each artist it credits. Only the album-artist indexes are read.
+  Future<Map<String, List<String>>> _readAlbumArtistOwners() async {
+    final rows = await _db.rawQuery('''
       SELECT DISTINCT sort_album_artist AS owner FROM history_db.history
-      WHERE sort_album_artist LIKE ? ESCAPE '\\'
-      ${request.includeLocal ? '''
       UNION
       SELECT DISTINCT album_artist_norm AS owner FROM library
-      WHERE album_artist_norm LIKE ? ESCAPE '\\'
-      ''' : ''}
-    ''',
-      [
-        '%${_escapeLikePattern(artist)}%',
-        if (request.includeLocal) '%${_escapeLikePattern(artist)}%',
-      ],
-    );
-    _albumArtistOwnerKeys[request] = [
-      artist,
-      for (final row in rows)
-        if (row['owner'] case final String owner
-            when owner != artist &&
-                libraryCreditedArtistKeys(owner).contains(artist))
-          owner,
-    ];
+    ''');
+    final owners = <String, List<String>>{};
+    for (final row in rows) {
+      if (row['owner'] case final String owner when owner.isNotEmpty) {
+        for (final artist in libraryCreditedArtistKeys(owner)) {
+          if (artist != owner) owners.putIfAbsent(artist, () => []).add(owner);
+        }
+      }
+    }
+    return owners;
   }
 
   void _appendAlbumArtistFilter(

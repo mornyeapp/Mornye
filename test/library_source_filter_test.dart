@@ -17,32 +17,36 @@ void main() {
   late SqliteProcessDatabase db;
   late LibraryQueueStore store;
 
-  Future<void> addDownload(String id, String name, int number, String path) =>
-      db.insert('history_db.history', {
-        'id': id,
-        'track_name': '$name Song $number',
-        'artist_name': '$name Artist',
-        'album_name': '$name Album',
-        'album_artist': '$name Artist',
-        'file_path': path,
-        'downloaded_at': '2026-01-01',
-        'service': 'example-provider',
-        'album_key': '${name.toLowerCase()} album|${name.toLowerCase()} artist',
-        'track_number': number,
-        'total_tracks': 2,
-        'disc_number': 1,
-        'total_discs': 1,
-        'release_date': '2026',
-        'sort_track': '${name.toLowerCase()} song $number',
-        'sort_artist': '${name.toLowerCase()} artist',
-        'sort_album': '${name.toLowerCase()} album',
-        'sort_album_artist': '${name.toLowerCase()} artist',
-        'sort_genre': '',
-        'sort_release': '2026',
-        'sort_added': 1,
-        'search_text': '$name song $number $name artist $name album'
-            .toLowerCase(),
-      });
+  Future<void> addDownload(
+    String id,
+    String name,
+    int number,
+    String path, {
+    String? albumArtist,
+  }) => db.insert('history_db.history', {
+    'id': id,
+    'track_name': '$name Song $number',
+    'artist_name': '$name Artist',
+    'album_name': '$name Album',
+    'album_artist': albumArtist ?? '$name Artist',
+    'file_path': path,
+    'downloaded_at': '2026-01-01',
+    'service': 'example-provider',
+    'album_key': '${name.toLowerCase()} album|${name.toLowerCase()} artist',
+    'track_number': number,
+    'total_tracks': 2,
+    'disc_number': 1,
+    'total_discs': 1,
+    'release_date': '2026',
+    'sort_track': '${name.toLowerCase()} song $number',
+    'sort_artist': '${name.toLowerCase()} artist',
+    'sort_album': '${name.toLowerCase()} album',
+    'sort_album_artist': (albumArtist ?? '$name Artist').toLowerCase(),
+    'sort_genre': '',
+    'sort_release': '2026',
+    'sort_added': 1,
+    'search_text': '$name song $number $name artist $name album'.toLowerCase(),
+  });
 
   Future<void> addScanned(
     String id,
@@ -50,6 +54,7 @@ void main() {
     int number, {
     required String folder,
     required String path,
+    String? albumArtist,
   }) => db.insert(
     'library',
     LibraryRowMapper.encode(
@@ -59,6 +64,7 @@ void main() {
         trackName: '$name Song $number',
         artistName: '$name Artist',
         albumName: '$name Album',
+        albumArtist: albumArtist,
         filePath: path,
         scannedAt: DateTime.utc(2026),
         fileModTime: 1,
@@ -305,6 +311,77 @@ void main() {
       ),
       isEmpty,
     );
+  });
+
+  test('albums credited to several artists follow the source', () async {
+    await addDownload(
+      'd9',
+      'Pair',
+      1,
+      '/downloads/d9.flac',
+      albumArtist: 'Down Artist & Guest',
+    );
+    await addScanned(
+      'g1',
+      'Duo',
+      1,
+      folder: 'studio',
+      path: '/music/studio/g1.flac',
+      albumArtist: 'Studio Artist & Guest',
+    );
+    await addScanned(
+      'g2',
+      'Trio',
+      1,
+      folder: 'shelf',
+      path: 'network://shelf/music/g2.flac',
+      albumArtist: 'Guest; Shelf Artist',
+    );
+
+    expect(await browse(studio, artists: true), ['Guest', 'Studio Artist']);
+    expect(await browse(LibrarySource.downloaded, artists: true), [
+      'Down Artist', 'Far Artist', 'Guest', //
+    ]);
+    expect(await browse(LibrarySource.onDevice, artists: true), [
+      'Down Artist', 'Guest', 'Home Artist', 'Studio Artist', //
+    ]);
+
+    QueueLibraryDbQuery guest(String? source, {bool songs = false}) =>
+        QueueLibraryDbQuery(
+          limit: 100,
+          includeSingleTrackAlbums: true,
+          albumArtist: songs ? null : 'Guest',
+          creditedArtist: songs ? 'Guest' : null,
+          source: LibrarySource.kind(source),
+          sourceId: LibrarySource.folderId(source),
+        );
+    Future<List<String>> albums(String? source) async => [
+      for (final row in (await store.albumPage(guest(source))).rows)
+        '${row['album_name']}',
+    ]..sort();
+    Future<List<String>> credited(String? source) async => [
+      for (final row in (await store.trackPage(
+        guest(source, songs: true),
+      )).rows)
+        '${(row['item'] as Map)['id']}',
+    ]..sort();
+
+    for (final (source, albumNames, songIds) in [
+      (null, ['Duo Album', 'Pair Album', 'Trio Album'], ['d9', 'g1', 'g2']),
+      (LibrarySource.onDevice, ['Duo Album', 'Pair Album'], ['d9', 'g1']),
+      (LibrarySource.downloaded, ['Pair Album'], ['d9']),
+      (LibrarySource.local, ['Duo Album', 'Trio Album'], ['g1', 'g2']),
+      (studio, ['Duo Album'], ['g1']),
+      (shelf, ['Trio Album'], ['g2']),
+    ]) {
+      expect(await albums(source), albumNames, reason: '$source');
+      expect(await credited(source), songIds, reason: '$source');
+      expect(
+        (await store.counts(guest(source))).allTrackCount,
+        songIds.length,
+        reason: '$source',
+      );
+    }
   });
 
   test('the Library search follows the source', () async {

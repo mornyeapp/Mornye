@@ -184,7 +184,11 @@ for line in sys.stdin:
 class _Batch implements Batch {
   _Batch(this.database);
   final SqliteProcessDatabase database;
-  final _operations = <Future<int> Function()>[];
+  final _operations = <Future<Object?> Function()>[];
+
+  @override
+  void rawQuery(String sql, [List<Object?>? arguments]) =>
+      _operations.add(() => database.rawQuery(sql, arguments));
 
   @override
   void insert(
@@ -227,6 +231,10 @@ class _Batch implements Batch {
     _operations.clear();
     return results;
   }
+
+  @override
+  Future<List<Object?>> apply({bool? noResult, bool? continueOnError}) =>
+      commit(noResult: noResult, continueOnError: continueOnError);
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
