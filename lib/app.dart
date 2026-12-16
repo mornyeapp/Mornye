@@ -7,6 +7,7 @@ import 'package:mornye/screens/main_shell.dart';
 import 'package:mornye/screens/setup_screen.dart';
 import 'package:mornye/screens/tutorial_screen.dart';
 import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/providers/runtime_profile_provider.dart';
 import 'package:mornye/providers/equalizer_provider.dart';
 import 'package:mornye/services/app_navigation_service.dart';
 import 'package:mornye/services/app_orientation.dart';
@@ -23,6 +24,7 @@ import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_scroll_physics.dart';
 import 'package:mornye/theme/dynamic_color_wrapper.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/theme/page_transitions.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/l10n/supported_locales.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
@@ -270,7 +272,13 @@ class _AppMediaQuery extends ConsumerWidget {
             : mediaQuery.navigationMode,
       ),
       child: MornyeGlassPreparation(
-        child: AdaptiveUiScaler(userScale: interfaceScale, child: child),
+        child: AdaptiveUiScaler(
+          userScale: interfaceScale,
+          child: PageScalePolicy(
+            lowEnd: ref.watch(lowEndDeviceProvider),
+            child: child,
+          ),
+        ),
       ),
     );
   }

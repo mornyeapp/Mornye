@@ -25,9 +25,30 @@ class SteadyPageRoute<T> extends MaterialPageRoute<T> with SteadyStartRoute<T> {
   });
 }
 
+/// A leaving Android card normally scales as a picture. On low-end phones
+/// the extra full-screen render target costs more than drawing the scaled
+/// page directly, especially while the route underneath is moving too.
+class PageScalePolicy extends InheritedWidget {
+  const PageScalePolicy({
+    super.key,
+    required this.lowEnd,
+    required super.child,
+  });
+
+  final bool lowEnd;
+
+  static bool _lowEndOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<PageScalePolicy>()?.lowEnd ??
+      false;
+
+  @override
+  bool updateShouldNotify(PageScalePolicy oldWidget) =>
+      lowEnd != oldWidget.lowEnd;
+}
+
 /// A scale that moves its child as a picture. Text at a new size every frame
-/// is drawn again glyph by glyph, which costs the raster thread its frames;
-/// at rest, a scale of one, the child is drawn as itself.
+/// is drawn again glyph by glyph, which costs the raster thread its frames.
+/// At rest, a scale of one, the child is drawn as itself.
 class PictureScaleTransition extends AnimatedWidget {
   const PictureScaleTransition({
     super.key,
@@ -528,9 +549,9 @@ class _LeavingCard extends AnimatedWidget {
       child: Transform.scale(
         scale:
             1 - (1 - MaterialPhonePageTransitionsBuilder._cardScale) * drawnIn,
-        // Scaled as a picture: text at a new size every frame is drawn
-        // again glyph by glyph, which costs the raster thread its frames.
-        filterQuality: drawnIn > 0 ? FilterQuality.low : null,
+        filterQuality: drawnIn > 0 && !PageScalePolicy._lowEndOf(context)
+            ? FilterQuality.low
+            : null,
         // Always in the tree, so the page keeps its state when it leaves.
         child: ClipRRect(
           clipBehavior: drawnIn > 0 ? Clip.antiAlias : Clip.none,

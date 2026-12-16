@@ -135,6 +135,14 @@ class _PageSheetRoute<T> extends PopupRoute<T>
 
   double get _height => subtreeContext?.size?.height ?? 0;
 
+  double get _offset => 1 - (_followsFinger ? animation! : _eased).value;
+
+  @override
+  Rect Function(Size) barrierTintBounds(BuildContext context) {
+    final backdrop = MornyeSheetBackdropClipper(context);
+    return (size) => backdrop._visibleArea(size, _offset);
+  }
+
   void _reportSettled(AnimationStatus status) {
     onSettledChanged?.call(status == AnimationStatus.completed);
   }
@@ -294,10 +302,8 @@ class _PageSheetRoute<T> extends PopupRoute<T>
     Widget child,
   ) => AnimatedBuilder(
     animation: animation,
-    builder: (context, child) => FractionalTranslation(
-      translation: Offset(0, 1 - (_followsFinger ? animation : _eased).value),
-      child: child,
-    ),
+    builder: (context, child) =>
+        FractionalTranslation(translation: Offset(0, _offset), child: child),
     child: child,
   );
 
@@ -347,8 +353,14 @@ class MornyeSheetBackdropClipper extends CustomClipper<Rect> {
   final double _height;
 
   @override
-  Rect getClip(Size size) =>
-      Rect.fromLTWH(0, 0, size.width, math.min(size.height, _height));
+  Rect getClip(Size size) => _visibleArea(size, 0);
+
+  Rect _visibleArea(Size size, double offset) {
+    // An overshooting spring can briefly uncover the bottom edge too.
+    if (offset < 0) return Offset.zero & size;
+    final height = _height + offset * size.height;
+    return Rect.fromLTWH(0, 0, size.width, math.min(size.height, height));
+  }
 
   @override
   bool shouldReclip(MornyeSheetBackdropClipper oldClipper) =>

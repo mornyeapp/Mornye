@@ -47,21 +47,28 @@ mixin OverlayUnderlayRoute<T> on ModalRoute<T> {
   VoidCallback? _releaseOverlayMotion;
   bool _forcedOverlayMotion = false;
 
+  /// Limit dimming to the exposed part of a page under an opaque sheet.
+  /// The barrier itself always covers the full route for taps and semantics.
+  Rect Function(Size)? barrierTintBounds(BuildContext context) => null;
+
   @override
   Widget buildModalBarrier() {
     final barrier = super.buildModalBarrier();
     if (barrier is! AnimatedModalBarrier) return barrier;
     // Follow the route's own colour animation in paint. The dismissal
     // gestures and accessibility actions stay in place between ticks.
-    return CustomPaint(
-      painter: _BarrierTint(barrier.color),
-      child: ModalBarrier(
-        dismissible: barrier.dismissible,
-        onDismiss: barrier.onDismiss,
-        semanticsLabel: barrier.semanticsLabel,
-        barrierSemanticsDismissible: barrier.barrierSemanticsDismissible,
-        clipDetailsNotifier: barrier.clipDetailsNotifier,
-        semanticsOnTapHint: barrier.semanticsOnTapHint,
+    final dismissal = ModalBarrier(
+      dismissible: barrier.dismissible,
+      onDismiss: barrier.onDismiss,
+      semanticsLabel: barrier.semanticsLabel,
+      barrierSemanticsDismissible: barrier.barrierSemanticsDismissible,
+      clipDetailsNotifier: barrier.clipDetailsNotifier,
+      semanticsOnTapHint: barrier.semanticsOnTapHint,
+    );
+    return Builder(
+      builder: (context) => CustomPaint(
+        painter: _BarrierTint(barrier.color, barrierTintBounds(context)),
+        child: dismissal,
       ),
     );
   }
@@ -105,20 +112,25 @@ mixin OverlayUnderlayRoute<T> on ModalRoute<T> {
 }
 
 class _BarrierTint extends CustomPainter {
-  _BarrierTint(this.color) : super(repaint: color);
+  _BarrierTint(this.color, this.bounds) : super(repaint: color);
 
   final Animation<Color?> color;
+  final Rect Function(Size)? bounds;
   final _paint = Paint();
 
   @override
   void paint(Canvas canvas, Size size) {
     final value = color.value;
     if (value == null || value.a == 0) return;
-    canvas.drawRect(Offset.zero & size, _paint..color = value);
+    canvas.drawRect(
+      bounds?.call(size) ?? Offset.zero & size,
+      _paint..color = value,
+    );
   }
 
   @override
-  bool shouldRepaint(_BarrierTint oldDelegate) => color != oldDelegate.color;
+  bool shouldRepaint(_BarrierTint oldDelegate) =>
+      color != oldDelegate.color || bounds != oldDelegate.bounds;
 }
 
 class _PlayerUnderlayState extends State<PlayerUnderlay> {

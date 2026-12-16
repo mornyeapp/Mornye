@@ -201,6 +201,54 @@ void main() {
     expect(tester.getTopLeft(find.byType(Scaffold)).dx, 0);
   });
 
+  testWidgets('low-end Material Android scales a live card without a filter', (
+    tester,
+  ) async {
+    final label = ValueNotifier('before');
+    addTearDown(label.dispose);
+    await tester.pumpWidget(
+      PageScalePolicy(
+        lowEnd: true,
+        child: MaterialApp(
+          navigatorKey: _navigatorKey,
+          theme: material.copyWith(platform: TargetPlatform.android),
+          home: const Scaffold(body: Text('home')),
+        ),
+      ),
+    );
+    final width = tester.getSize(find.byType(Scaffold)).width;
+    _navigatorKey.currentState!.push(
+      SteadyPageRoute<void>(
+        builder: (_) => Scaffold(
+          body: ValueListenableBuilder<String>(
+            valueListenable: label,
+            builder: (_, value, _) => Text(value),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    _navigatorKey.currentState!.pop();
+    await tester.pump();
+    await _frames(tester, 8);
+    label.value = 'during';
+    await tester.pump(const Duration(milliseconds: 16));
+
+    final card = find.byType(Scaffold).last;
+    expect(tester.getSize(card).width, width);
+    expect(tester.getRect(card).width, inExclusiveRange(width * 0.87, width));
+    expect(_pictureAbove(tester, 'during'), isFalse);
+    expect(find.text('during'), findsOneWidget);
+    expect(find.byType(SnapshotWidget), findsNothing);
+    expect(
+      find.ancestor(of: card, matching: find.byType(ClipRRect)),
+      findsOneWidget,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('home'), findsOneWidget);
+    expect(find.text('during'), findsNothing);
+  });
+
   testWidgets('a picture scale draws its child as itself at rest', (
     tester,
   ) async {
@@ -211,6 +259,16 @@ void main() {
       const PictureScaleTransition(
         scale: AlwaysStoppedAnimation(0.92),
         child: SizedBox(),
+      ),
+    );
+    expect(quality(), FilterQuality.low);
+    await tester.pumpWidget(
+      const PageScalePolicy(
+        lowEnd: true,
+        child: PictureScaleTransition(
+          scale: AlwaysStoppedAnimation(0.92),
+          child: SizedBox(),
+        ),
       ),
     );
     expect(quality(), FilterQuality.low);
